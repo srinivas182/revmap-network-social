@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Listings;
 
 use App\Models\User;
+use App\Modules\Billing\Contracts\Packages;
 use App\Modules\Listings\Contracts\IncomingListing;
 use App\Modules\Listings\Contracts\ListingIntake;
 use App\Modules\People\Contracts\AgencyDirectory;
@@ -20,12 +21,12 @@ final class Listings implements ListingIntake
     private const OURS = ['package', 'bonus', 'agency_id', 'created_by', 'published_at'];
 
     /** Not worth a line in the history. */
-    private const QUIET = ['updated_at', 'created_at', 'source_modified_at', 'source_hash', 'source', 'id'];
+    private const QUIET = ['updated_at', 'created_at', 'source_modified_at', 'source_hash', 'source', 'crm_status', 'id'];
 
     /** Written both ways by different CRMs. */
     private const STREETS = ['rd' => 'road', 'st' => 'street', 'ave' => 'avenue', 'av' => 'avenue', 'dr' => 'drive', 'drv' => 'drive', 'ct' => 'court', 'crt' => 'court', 'pl' => 'place', 'cres' => 'crescent', 'cr' => 'crescent', 'cl' => 'close', 'tce' => 'terrace', 'ter' => 'terrace', 'pde' => 'parade', 'hwy' => 'highway', 'bvd' => 'boulevard', 'blvd' => 'boulevard', 'cct' => 'circuit', 'gr' => 'grove', 'gve' => 'grove', 'ln' => 'lane', 'wy' => 'way', 'esp' => 'esplanade', 'sq' => 'square'];
 
-    public function __construct(private readonly EventRecorder $events, private readonly AgencyDirectory $directory) {}
+    public function __construct(private readonly EventRecorder $events, private readonly AgencyDirectory $directory, private readonly Packages $packages) {}
 
     /** @param array<string, mixed> $fields */
     public function save(Listing $listing, array $fields, ?User $by, string $source = 'person'): Listing
@@ -72,7 +73,26 @@ final class Listings implements ListingIntake
             throw ValidationException::withMessages(['status' => 'Still needed: '.implode('; ', $missing).'.']);
         }
 
+        if (in_array($to->value, Status::live(), true) && $this->needsPackage($listing)) {
+            throw ValidationException::withMessages(['status' => 'Choose a package first.']);
+        }
+
         $this->save($listing, [...$with, 'status' => $to, 'published_at' => $listing->published_at ?? ($to === Status::Draft ? null : now())], $by);
+    }
+
+    /** Nobody sees a home before its package is paid. One that is already on the site stays there. */
+    public function needsPackage(Listing $listing): bool
+    {
+        return $listing->package === null && ! in_array($listing->status->value, Status::live(), true) && $this->packages->needed($listing->agency_id, $listing->is_rental, $listing->kind->value);
+    }
+
+    public function publish(Listing $listing, string $package, bool $early, ?User $by): void
+    {
+        $theirs = Status::tryFrom((string) $listing->crm_status);
+        $to = match (true) {
+            $listing->status !== Status::Draft => $listing->status, $early => Status::EarlyAccess, $theirs !== null && in_array($theirs->value, Status::live(), true) => $theirs, default => Status::Active,
+        };
+        $this->save($listing, ['package' => $package, 'status' => $to, 'published_at' => $listing->published_at ?? now()], $by);
     }
 
     public function receive(IncomingListing $incoming): array
@@ -118,6 +138,16 @@ final class Listings implements ListingIntake
             // "Current" in the CRM does not end an Early Access or Coming soon started here.
             if ($status === Status::Active && in_array($listing->status, [Status::EarlyAccess, Status::ComingSoon], true) && ! $isNew) {
                 $status = null;
+            }
+
+            if ($status !== null) {
+                $listing->crm_status = $status->value;
+                $listing->fill(array_intersect_key($fields, ['kind' => 1, 'is_rental' => 1]));
+
+                // The CRM says it is on the market. Here it waits as a draft until someone chooses a package.
+                if (in_array($status->value, Status::live(), true) && $this->needsPackage($listing)) {
+                    $status = $isNew ? Status::Draft : null;
+                }
             }
 
             $fields = array_diff_key($fields, ['status' => 1]);
@@ -217,7 +247,13 @@ final class Listings implements ListingIntake
 
                 if (isset($change['status'])) {
                     $change['status'] = Status::from($change['status']);
-                    $change['published_at'] = $home->published_at ?? now();
+                    $change['crm_status'] = $change['status']->value;
+
+                    if (in_array($change['status']->value, Status::live(), true) && $this->needsPackage($home)) {
+                        unset($change['status']);
+                    } else {
+                        $change['published_at'] = $home->published_at ?? now();
+                    }
                 }
 
                 $this->save($home, $change, $by);

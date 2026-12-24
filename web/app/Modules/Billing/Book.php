@@ -60,7 +60,7 @@ final class Book
                 return 'extra';
             }
 
-            if ($id !== null && ((int) $intent['amount_received'] !== $bill->total || $intent['currency'] !== 'aud')) {
+            if ($intent !== null && ((int) ($intent['amount_received'] ?? 0) !== $bill->total || ($intent['currency'] ?? '') !== 'aud')) {
                 throw new RuntimeException("Payment {$id} does not match bill {$bill->id}.");
             }
 

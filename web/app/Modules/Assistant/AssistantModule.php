@@ -64,6 +64,11 @@ final class AssistantModule extends Module
         };
     }
 
+    public function listeners(): array
+    {
+        return ['billing.paid' => [OnPaid::class]];
+    }
+
     public function commands(): array
     {
         return [ReturnLost::class];

@@ -32,7 +32,8 @@ enum Status: string
 
         return match ($this) {
             self::Draft => [self::Active, self::ComingSoon, self::EarlyAccess],
-            self::EarlyAccess, self::ComingSoon => [self::Active, self::UnderOffer, $end, self::OffMarket, self::Withdrawn],
+            self::EarlyAccess => [self::ComingSoon, self::Active, self::UnderOffer, $end, self::OffMarket, self::Withdrawn],
+            self::ComingSoon => [self::Active, self::UnderOffer, $end, self::OffMarket, self::Withdrawn],
             self::Active => [self::UnderOffer, $end, self::OffMarket, self::Withdrawn],
             self::UnderOffer => [self::Active, $end, self::OffMarket, self::Withdrawn],
             // A rental is let again and again. A sale is final.

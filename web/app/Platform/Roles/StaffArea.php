@@ -12,6 +12,7 @@ enum StaffArea: string
     case Listings = 'listings';
     case Feeds = 'feeds';
     case Adverts = 'adverts';
+    case Money = 'money';
     case Pages = 'pages';
     case Assistant = 'assistant';
     case Integrations = 'integrations';
@@ -29,6 +30,7 @@ enum StaffArea: string
             self::Listings => 'Listings',
             self::Feeds => 'CRM feeds',
             self::Adverts => 'Adverts',
+            self::Money => 'Money and packages',
             self::Pages => 'Website pages',
             self::Assistant => 'AI and credits',
             self::Integrations => 'Integrations',

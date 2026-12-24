@@ -137,13 +137,13 @@ final class Checkout implements Packages, Till
 
         foreach ($orders as $order) {
             $product = $products[$order->productId] ?? null;
-            $rule = $product?->rules();
-            $fee = $product === null || $product->kind !== $kind ? null : ($kind === Kind::Listing ? ($order->value === null ? null : $product->price()?->forHome($order->value, $rule?->campaign)) : $product->price()?->forPostcode($order->postcode));
+            $fee = $product === null || $product->kind !== $kind ? null : ($kind === Kind::Listing ? ($order->value === null ? null : $product->price()?->forHome($order->value, $product->rules()->campaign)) : $product->price()?->forPostcode($order->postcode));
 
-            if ($product === null || $rule === null || $fee === null) {
+            if ($product === null || $fee === null) {
                 throw ValidationException::withMessages(['order' => "There is no price for {$order->words} yet."]);
             }
 
+            $rule = $product->rules();
             $full = $rule->full($fee);
             $first = $rule->first($fee);
             $lines[] = ['product_id' => $product->id, 'subject_id' => $order->subjectId, 'words' => mb_substr("{$product->name}: {$order->words}".($first < $full ? ' (first payment)' : ''), 0, 250), 'amount' => $first, 'full_amount' => $full, 'rule' => $rule->toArray()];

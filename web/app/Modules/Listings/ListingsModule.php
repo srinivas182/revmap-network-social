@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Listings;
 
 use App\Modules\Listings\Contracts\AgencyListings;
+use App\Modules\Listings\Contracts\HomesToPublish;
 use App\Modules\Listings\Contracts\ListingIntake;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Platform\Modules\MenuItem;
@@ -47,7 +48,12 @@ final class ListingsModule extends Module
 
     public function bindings(): array
     {
-        return [ListingIntake::class => Listings::class, AgencyListings::class => AgencyHomes::class, PublicHomes::class => OpenHomes::class];
+        return [ListingIntake::class => Listings::class, AgencyListings::class => AgencyHomes::class, PublicHomes::class => OpenHomes::class, HomesToPublish::class => Waiting::class];
+    }
+
+    public function listeners(): array
+    {
+        return ['billing.paid' => [OnPaid::class]];
     }
 
     public function overview(): string

@@ -6,6 +6,7 @@ namespace App\Modules\Listings;
 
 use App\Models\User;
 use App\Modules\Assistant\Contracts\AiDesk;
+use App\Modules\Billing\Contracts\Packages;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Listings\Contracts\Kind;
 use App\Platform\Roles\CurrentRole;
@@ -24,7 +25,7 @@ final class ListingsController
 {
     public function __construct(private readonly Listings $listings, private readonly CurrentRole $current, private readonly FileStore $files) {}
 
-    public function index(#[CurrentUser] User $user, Request $request): Response
+    public function index(#[CurrentUser] User $user, Request $request, Packages $packages): Response
     {
         $role = $this->current->get();
         $status = Status::tryFrom((string) $request->string('show'));
@@ -53,7 +54,7 @@ final class ListingsController
 
                 return ['at' => $week, 'total' => (int) ($weeks[$week] ?? 0)];
             }, range(7, 0)),
-            'mayAdd' => $role->approved ?? false,
+            'mayAdd' => $role->approved ?? false, 'forPackage' => $packages->needed($role?->agencyId, false, 'residential') || $packages->needed($role?->agencyId, true, 'residential') ? $mine()->where('status', Status::Draft->value)->whereNull('package')->count() : 0,
         ]);
     }
 
@@ -79,13 +80,13 @@ final class ListingsController
         return Inertia::render('listings/edit', ['listing' => $this->full($listing), 'options' => $this->options(), 'same' => $same, 'ai' => $desk->offer($user, $this->current->get()?->agencyId)]);
     }
 
-    public function show(#[CurrentUser] User $user, int $id): Response
+    public function show(#[CurrentUser] User $user, Packages $packages, int $id): Response
     {
         $listing = $this->find($user, $id)->load(['media', 'visits', 'agent:id,name']);
 
         return Inertia::render('listings/show', [
-            'listing' => $this->full($listing),
-            'moves' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label()], $listing->status->next($listing->is_rental)),
+            'listing' => $this->full($listing), 'needsPackage' => $this->listings->needsPackage($listing), 'package' => $listing->package === null ? null : ($packages->names([$listing->package])[$listing->package] ?? null),
+            'moves' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label()], $this->moves($listing)),
             'history' => $listing->events()->with('user:id,name')->limit(40)->get()->map(fn (ListingEvent $event): array => [
                 'id' => $event->id, 'kind' => $event->kind, 'at' => $event->created_at->toIso8601String(), 'who' => $event->user->name ?? ($event->source === 'crm' ? 'Your CRM' : 'System'),
                 'changes' => collect($event->changes)->except(['published_at', 'notes', 'crm_agent', 'agency_id', 'agent_id', 'created_by', 'external_id'])->map(fn (array $pair): array => array_map(fn (mixed $value): ?string => $value === null ? null : Str::limit(is_scalar($value) ? (string) $value : (string) json_encode($value), 80), $pair))->all(),
@@ -105,9 +106,9 @@ final class ListingsController
     public function move(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         $listing = $this->find($user, $id);
-        abort_if($listing->fromCrm(), 409, 'Change this in your CRM. It arrives here by itself.');
         $input = $request->validate(['status' => ['required', Rule::enum(Status::class)], 'sold_price' => ['nullable', 'integer', 'min:1', 'max:2000000000'], 'show_sold_price' => ['nullable', 'boolean'], 'sold_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today']]);
         $to = Status::from($input['status']);
+        abort_if($listing->fromCrm() && ! in_array($to, $this->moves($listing), true), 409, 'Change this in your CRM. It arrives here by itself.');
         $this->listings->move($listing, $to, $user, $to === Status::Sold ? ['sold_price' => $input['sold_price'] ?? null, 'show_sold_price' => $input['show_sold_price'] ?? true, 'sold_on' => $input['sold_on'] ?? today()->toDateString()] : []);
 
         return redirect("/listings/{$listing->id}")->with('message', $to === Status::Active ? 'Your listing is live.' : "Changed to {$to->label()}.");
@@ -185,6 +186,14 @@ final class ListingsController
     private function find(User $user, int $id): Listing
     {
         return Listing::query()->ownedBy($user, $this->current->get())->findOrFail($id);
+    }
+
+    /** @return list<Status> a CRM looks after its own homes, but knows nothing of our Early Access */
+    private function moves(Listing $listing): array
+    {
+        $next = $listing->status->next($listing->is_rental);
+
+        return ! $listing->fromCrm() ? $next : (in_array($listing->status, [Status::EarlyAccess, Status::ComingSoon], true) ? array_values(array_filter([$listing->status === Status::EarlyAccess ? Status::ComingSoon : null, Status::Active])) : []);
     }
 
     /** @return array<string, mixed> */

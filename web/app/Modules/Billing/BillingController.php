@@ -1,0 +1,129 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Billing;
+
+use App\Models\User;
+use App\Modules\Billing\Contracts\Till;
+use App\Modules\Listings\Contracts\HomesToPublish;
+use App\Platform\Roles\CurrentRole;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
+
+/** What an agency or person bought, what is next, and every invoice. */
+final class BillingController
+{
+    public function __construct(private readonly CurrentRole $current) {}
+
+    public function index(#[CurrentUser] User $user, HomesToPublish $homes): Response
+    {
+        $payer = Payer::for($user, $this->current->get());
+        $bills = Bill::query()->with('lines')->where('payer_id', $payer->id)->whereNotNull('number')->latest('id')->cursorPaginate(25);
+        $parts = FeePart::query()->with('plan')->where('status', 'waiting')->whereHas('plan', fn ($plan) => $plan->where('payer_id', $payer->id))->orderBy('due_on')->limit(50)->get();
+        $owed = Bill::query()->toBase()->where('payer_id', $payer->id)->whereIn('status', Bill::OWED)->selectRaw("coalesce(sum(total), 0) as total, count(*) as count, count(*) filter (where status = 'late') as late")->first();
+        $year = Bill::query()->toBase()->where(['payer_id' => $payer->id, 'status' => 'paid'])->where('paid_at', '>=', now()->subYear())->selectRaw("to_char(paid_at at time zone 'Australia/Melbourne', 'YYYY-MM') as month, sum(total - refunded) as total")->groupBy('month')->pluck('total', 'month');
+        $addresses = $homes->addresses(array_values($parts->pluck('plan.listing_id')->all()));
+
+        return Inertia::render('billing/index', [
+            'payer' => $payer->only(['name', 'email', 'abn']), 'method' => $payer->method['label'] ?? null, 'owed' => (int) ($owed->total ?? 0), 'owedCount' => (int) ($owed->count ?? 0), 'late' => (int) ($owed->late ?? 0),
+            'months' => array_map(fn (int $ago): array => ['at' => $at = Product::today()->startOfMonth()->subMonths($ago)->format('Y-m'), 'total' => (int) ($year[$at] ?? 0)], range(11, 0)),
+            'next' => $parts->map(fn (FeePart $one): array => ['id' => $one->id, 'on' => $one->due_on->toDateString(), 'amount' => $one->amount, 'words' => $one->plan->words, 'home' => $addresses[$one->plan->listing_id] ?? null, 'mayChange' => $one->from_on !== null]),
+            'bills' => array_map(self::card(...), $bills->items()), 'older' => $bills->nextPageUrl(), 'newer' => $bills->previousPageUrl(),
+        ]);
+    }
+
+    public function show(#[CurrentUser] User $user, Till $till, int $id): Response
+    {
+        $bill = $this->mine($user, $id);
+
+        return Inertia::render('billing/show', [
+            'bill' => [...self::card($bill), 'gst' => $bill->gst, 'seller' => $bill->seller, 'buyer' => $bill->buyer, 'problem' => $bill->status === 'open' && $bill->tries > 0 ? Post::why($bill->problem) : null, 'tryAt' => $bill->try_at?->toDateString(),
+                'lines' => $bill->lines->map(fn (BillLine $one): array => ['id' => $one->id, 'words' => $one->words, 'amount' => $one->amount, 'later' => max(0, (int) $one->full_amount - $one->amount)]),
+                'refunds' => $bill->refunds->where('status', '<>', 'failed')->map(fn (Refund $one): array => ['number' => $one->number, 'amount' => $one->amount, 'on' => $one->created_at->toDateString(), 'reason' => $one->reason, 'done' => $one->status === 'done'])->values()],
+            'mayPay' => in_array($bill->status, ['open', 'late'], true) && $till->isOpen($user),
+        ]);
+    }
+
+    public function pay(#[CurrentUser] User $user, Checkout $checkout, int $id): HttpResponse
+    {
+        $bill = $this->mine($user, $id);
+
+        if (! in_array($bill->status, ['open', 'late'], true)) {
+            return redirect("/billing/{$id}")->with('message', 'This is paid, or on its way.');
+        }
+
+        return Inertia::location($checkout->pay($bill, "/billing/{$id}"));
+    }
+
+    /** The person comes back from Stripe. We ask at once, so nobody waits for the news to arrive. */
+    public function done(#[CurrentUser] User $user, Stripe $stripe, Book $book, int $id): RedirectResponse
+    {
+        $bill = $this->mine($user, $id);
+
+        if ($bill->status !== 'paid' && $bill->session !== null) {
+            rescue(fn (): string => NewsController::look($bill, (string) ($stripe->get('checkout/sessions/'.rawurlencode($bill->session))['payment_intent'] ?? ''), $stripe, $book));
+            $bill->refresh();
+        }
+
+        $isPaid = $bill->status === 'paid';
+        $words = match (true) {
+            ! $isPaid => $bill->status === 'moving' ? 'Thank you. Your bank is sending the money. We tell you when it arrives.' : 'We are waiting for your bank. This page changes by itself.',
+            $bill->kind === Kind::Listing && $bill->lines->contains(fn (BillLine $line): bool => $line->full_amount !== null) => 'Paid. Your '.($bill->lines->count() === 1 ? 'home goes' : 'homes go').' live in a moment.',
+            $bill->kind === Kind::Advert => 'Paid. We check your advert before it shows.', $bill->kind === Kind::Credits => 'Paid. Your credits are ready.', default => 'Thank you, it is paid.',
+        };
+
+        return redirect(match (true) {
+            ! $isPaid => "/billing/{$id}", $bill->kind === Kind::Listing => '/listings', $bill->kind === Kind::Credits => '/ai-credits', default => "/billing/{$id}",
+        })->with('message', $words);
+    }
+
+    public function paper(#[CurrentUser] User $user, Paper $paper, int $id): HttpResponse
+    {
+        $bill = $this->mine($user, $id);
+        abort_if($bill->number === null, 404);
+
+        return $paper->bill($bill);
+    }
+
+    public function details(#[CurrentUser] User $user, Request $request): RedirectResponse
+    {
+        $input = $request->validate(['name' => ['required', 'string', 'max:120'], 'email' => ['required', 'email:rfc', 'max:200'], 'abn' => ['nullable', 'string', 'regex:/^[0-9 ]{11,14}$/']], ['abn.regex' => 'An ABN has 11 numbers.']);
+        $abn = preg_replace('/\D/', '', (string) ($input['abn'] ?? '')) ?: null;
+
+        if ($abn !== null && strlen($abn) !== 11) {
+            throw ValidationException::withMessages(['abn' => 'An ABN has 11 numbers.']);
+        }
+
+        Payer::for($user, $this->current->get())->update(['name' => $input['name'], 'email' => $input['email'], 'abn' => $abn]);
+
+        return back()->with('message', 'Saved. New invoices use these details.');
+    }
+
+    public function forget(#[CurrentUser] User $user, Stripe $stripe): RedirectResponse
+    {
+        $payer = Payer::for($user, $this->current->get());
+        $method = $payer->method;
+        $payer->update(['method' => null]);
+        // It also ends the agreement at the bank.
+        $method === null || rescue(fn () => $stripe->post("payment_methods/{$method['id']}/detach", [], "forget-{$method['id']}"));
+
+        return back()->with('message', 'Removed. We email you an invoice when something is due.');
+    }
+
+    /** @return array<string, mixed> */
+    public static function card(Bill $bill): array
+    {
+        return ['id' => $bill->id, 'number' => $bill->number, 'words' => $bill->words(), 'status' => $bill->status, 'total' => $bill->total, 'refunded' => $bill->refunded, 'on' => $bill->issued_on?->toDateString(), 'due' => $bill->due_on?->toDateString(), 'paidWith' => $bill->paid_with];
+    }
+
+    private function mine(User $user, int $id): Bill
+    {
+        return Bill::query()->with(['lines', 'refunds', 'payer'])->where('payer_id', Payer::for($user, $this->current->get())->id)->findOrFail($id);
+    }
+}

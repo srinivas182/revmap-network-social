@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Billing;
+
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Support\Facades\Route;
+
+// Stripe has no session. Its signature is what proves who it is.
+Route::post('/stripe/news', NewsController::class)->withoutMiddleware(PreventRequestForgery::class);
+
+Route::middleware(['auth', 'module:billing.on', 'role:agent,agency,staff,property-manager,buyers-agent,advertiser'])->group(function (): void {
+    Route::get('/publish', [PublishController::class, 'show'])->middleware('can-do:listings');
+    Route::post('/publish', [PublishController::class, 'store'])->middleware(['approved', 'can-do:billing', 'throttle:form']);
+
+    Route::middleware('can-do:billing')->prefix('billing')->controller(BillingController::class)->group(function (): void {
+        Route::get('/', 'index');
+        Route::put('/details', 'details');
+        Route::delete('/method', 'forget')->middleware('recent');
+        Route::get('/{id}', 'show')->whereNumber('id');
+        Route::post('/{id}/pay', 'pay')->whereNumber('id')->middleware('throttle:form');
+        Route::get('/{id}/done', 'done')->whereNumber('id');
+        Route::get('/{id}/pdf', 'paper')->whereNumber('id')->middleware('throttle:form');
+    });
+});
+
+Route::middleware(['auth', 'staff:money'])->prefix('admin')->group(function (): void {
+    Route::controller(AdminMoneyController::class)->prefix('money')->group(function (): void {
+        Route::get('/', 'index');
+        Route::get('/download', 'download');
+        Route::get('/{id}/pdf', 'paper')->whereNumber('id');
+        Route::post('/{id}/refund', 'refund')->whereNumber('id')->middleware('recent');
+    });
+    Route::controller(AdminPackagesController::class)->prefix('packages')->group(function (): void {
+        Route::get('/', 'index');
+        Route::post('/', 'store')->middleware('recent');
+        Route::put('/{id}', 'update')->whereNumber('id')->middleware('recent');
+        Route::put('/{id}/switch', 'switch')->whereNumber('id')->middleware('recent');
+        Route::post('/{id}/prices', 'price')->whereNumber('id')->middleware('recent');
+    });
+});
