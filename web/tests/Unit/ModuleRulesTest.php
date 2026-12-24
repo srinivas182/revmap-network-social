@@ -8,12 +8,12 @@ it('keeps modules apart', function (): void {
     $broken = [];
     $root = dirname(__DIR__, 2).'/app/';
 
-    foreach (Finder::create()->files()->name('*.php')->in([$root.'Modules', $root.'Platform', $root.'Models']) as $file) {
+    foreach (Finder::create()->files()->name('*.php')->notPath('Tests/')->in([$root.'Modules', $root.'Platform', $root.'Models']) as $file) {
         $own = str_starts_with($file->getPathname(), $root.'Modules/') ? explode('/', $file->getRelativePathname())[0] : null;
         preg_match_all('/App\\\\Modules\\\\(\w+)\\\\(\w+)/', $file->getContents(), $uses, PREG_SET_ORDER);
 
         foreach ($uses as [$text, $module, $part]) {
-            // A module may use another only through its Contracts folder.
+            // A module may use another only through its Contracts folder. Tests may walk through several.
             if ($module !== $own && ($own === null || $part !== 'Contracts')) {
                 $broken[] = $file->getRelativePathname()." uses {$text}";
             }

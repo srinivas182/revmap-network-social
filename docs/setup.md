@@ -15,7 +15,7 @@ php artisan platform:staff you@example.com
 npm run build && php artisan serve
 ```
 
-Also run `php artisan queue:work`, `php artisan schedule:work` and `php artisan inertia:start-ssr`. Tests use a second database called `sre_test`.
+Email: set `MAIL_MAILER` to a mail catcher such as Mailpit, or switch Brevo on in Admin. Also run `php artisan queue:work`, `php artisan schedule:work` and `php artisan inertia:start-ssr`. Tests use a second database called `sre_test`.
 
 ## Fonts and photos
 

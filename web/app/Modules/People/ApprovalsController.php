@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\People;
+
+use App\Models\User;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+final class ApprovalsController
+{
+    /** Who keeps the licence register in each state. */
+    private const REGISTERS = [
+        'VIC' => 'Business Licensing Authority, Consumer Affairs Victoria', 'NSW' => 'NSW Fair Trading', 'QLD' => 'Queensland Office of Fair Trading', 'WA' => 'WA Consumer Protection',
+        'SA' => 'SA Consumer and Business Services', 'TAS' => 'Property Agents Board, Tasmania', 'ACT' => 'Access Canberra', 'NT' => 'NT licensing register',
+    ];
+
+    public function index(): Response
+    {
+        $waiting = Check::query()->with(['membership.user', 'membership.agency'])->where('status', 'waiting')->oldest('id')->limit(100)->get();
+        $decided = Check::query()->toBase()->where('decided_at', '>=', now()->subDays(30))
+            ->selectRaw("count(*) as total, count(*) filter (where status = 'approved') as approved, avg(extract(epoch from decided_at - created_at)) filter (where decided_by is not null) as seconds")->firstOrFail();
+
+        return Inertia::render('people/approvals', [
+            'waiting' => $waiting->map(fn (Check $check): array => $this->row($check)),
+            'total' => Check::query()->where('status', 'waiting')->count(),
+            'decided' => (int) $decided->total, 'approved' => (int) $decided->approved,
+            'hours' => $decided->seconds === null ? null : round($decided->seconds / 3600, 1),
+        ]);
+    }
+
+    public function show(int $id): Response
+    {
+        $check = Check::query()->with(['membership.user', 'membership.agency', 'documents'])->findOrFail($id);
+
+        return Inertia::render('people/approval', ['check' => [
+            ...$this->row($check),
+            'status' => $check->status, 'reason' => $check->reason,
+            'abn' => $check->abn, 'register' => $check->abn_result, 'licenceNumber' => $check->licence_number, 'licenceState' => $check->licence_state,
+            'licenceEnds' => $check->licence_expires_on?->toDateString(), 'keeper' => self::REGISTERS[$check->licence_state] ?? null,
+            'needsLicence' => $check->membership->role->needsLicence(),
+            'documents' => $check->documents->map(fn (CheckDocument $file): array => ['id' => $file->id, 'kind' => $file->kind, 'name' => $file->name, 'size' => $file->size]),
+        ]]);
+    }
+
+    public function decide(Request $request, #[CurrentUser] User $user, Checks $checks, int $id): RedirectResponse
+    {
+        $check = Check::query()->with('membership.user')->findOrFail($id);
+        abort_if($check->membership->user_id === $user->id, 403, 'Someone else must approve you.');
+
+        $input = $request->validate([
+            'decision' => ['required', Rule::in(['approved', 'refused', 'more'])],
+            'reason' => ['required_unless:decision,approved', 'nullable', 'string', 'min:5', 'max:500'],
+            'checked' => [Rule::requiredIf(fn (): bool => $request->input('decision') === 'approved' && $check->membership->role->needsLicence()), 'boolean'],
+        ], ['reason.required_unless' => 'Tell them what to do. They will read this.']);
+
+        if ($input['decision'] === 'approved' && $check->membership->role->needsLicence() && ! ($input['checked'] ?? false)) {
+            return back()->withErrors(['checked' => 'Look the licence up first, then tick this.']);
+        }
+
+        $checks->decide($check, $input['decision'], $input['reason'] ?? null, $user);
+        $next = Check::query()->where('status', 'waiting')->oldest('id')->value('id');
+
+        return redirect($next === null ? '/admin/approvals' : "/admin/approvals/{$next}")->with('message', 'Saved. We told them by email.');
+    }
+
+    /** @return array<string, mixed> */
+    private function row(Check $check): array
+    {
+        return [
+            'id' => $check->id, 'name' => $check->membership->user->name, 'email' => $check->membership->user->email, 'userId' => $check->membership->user_id,
+            'role' => $check->membership->role->label(), 'business' => $check->business_name ?? $check->membership->agency?->name,
+            'abnOk' => $check->abn_result === null ? null : $check->abn_result['active'], 'sentAt' => $check->created_at->toIso8601String(),
+            'waitingHours' => (int) $check->created_at->diffInHours(now()), 'renewal' => $check->membership->status === 'active',
+        ];
+    }
+}

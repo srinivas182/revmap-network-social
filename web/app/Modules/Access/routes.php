@@ -2,12 +2,47 @@
 
 declare(strict_types=1);
 
+use App\Modules\Access\IntroducerLink;
+use App\Modules\Access\JoinController;
+use App\Modules\Access\SecurityController;
 use App\Modules\Access\SignInController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function (): void {
-    Route::get('/admin/sign-in', [SignInController::class, 'show'])->name('staff.sign-in');
-    Route::post('/admin/sign-in', [SignInController::class, 'store']);
+    Route::controller(SignInController::class)->prefix('login')->group(function (): void {
+        Route::get('/', 'show')->name('login');
+        Route::post('/', 'start')->middleware('throttle:form');
+        Route::post('/way', 'choose')->middleware('throttle:form');
+        Route::post('/answer', 'answer')->middleware('throttle:form');
+        Route::post('/restart', 'restart');
+    });
+
+    Route::controller(JoinController::class)->prefix('join')->group(function (): void {
+        Route::get('/', 'show')->name('join');
+        Route::post('/', 'start')->middleware('throttle:form');
+        Route::post('/again', 'again')->middleware('throttle:form');
+        Route::post('/change', 'change');
+        Route::post('/code', 'finish')->middleware('throttle:form');
+    });
 });
 
+Route::redirect('/register', '/join');
+Route::redirect('/admin/sign-in', '/login');
+Route::get('/r/{code}', IntroducerLink::class)->where('code', '[A-Za-z0-9]{8}')->name('introducer');
 Route::post('/sign-out', [SignInController::class, 'destroy'])->middleware('auth')->name('sign-out');
+
+Route::middleware('auth')->prefix('account')->controller(SecurityController::class)->group(function (): void {
+    Route::get('/protect', 'protect')->name('protect');
+    Route::get('/security', 'show')->name('security');
+    Route::get('/confirm', 'confirm');
+    Route::post('/confirm/send', 'sendConfirm')->middleware('throttle:form');
+    Route::post('/confirm', 'storeConfirm');
+    Route::middleware('recent')->group(function (): void {
+        Route::put('/password', 'password');
+        Route::put('/two-step', 'twoStep');
+        Route::post('/phone', 'phone')->middleware('throttle:form');
+        Route::delete('/devices', 'endOthers');
+        Route::delete('/devices/{id}', 'endDevice');
+    });
+    Route::post('/phone/code', 'phoneCode')->middleware('throttle:form');
+});

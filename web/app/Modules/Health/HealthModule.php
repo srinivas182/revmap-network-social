@@ -6,6 +6,7 @@ namespace App\Modules\Health;
 
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
+use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
 
 final class HealthModule extends Module
@@ -32,7 +33,7 @@ final class HealthModule extends Module
 
     public function menu(): array
     {
-        return [new MenuItem('Platform health', '/admin/health', 'health', 40)];
+        return [new MenuItem('Platform health', '/admin/health', 'health', 40, StaffArea::Health)];
     }
 
     public function settings(): array

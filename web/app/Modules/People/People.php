@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\People;
+
+use App\Models\User;
+use App\Modules\People\Contracts\Memberships;
+use App\Platform\Audit\Audit;
+use App\Platform\Events\EventRecorder;
+use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
+use App\Platform\Roles\RoleSource;
+use Illuminate\Support\Facades\DB;
+
+/** Adds, reads and ends roles. */
+final class People implements Memberships, RoleSource
+{
+    public function __construct(private readonly EventRecorder $events, private readonly Audit $audit) {}
+
+    public function join(User $user, Role $role): void
+    {
+        DB::transaction(function () use ($user, $role): void {
+            // Everyone can look for a home, so every account starts as a member.
+            $member = $this->add($user, Role::Buyer);
+            $chosen = $role === Role::Buyer ? $member : $this->add($user, $role);
+            $user->forceFill(['last_role' => (string) $chosen->id])->save();
+        });
+    }
+
+    /** @param list<string>|null $permissions */
+    public function add(User $user, Role $role, ?Agency $agency = null, ?string $status = null, ?array $permissions = null): Membership
+    {
+        return DB::transaction(function () use ($user, $role, $agency, $status, $permissions): Membership {
+            $existing = Membership::query()->where(['user_id' => $user->id, 'role' => $role->value, 'agency_id' => $agency?->id])->where('status', '<>', 'ended')->first();
+
+            if ($existing !== null) {
+                return $existing;
+            }
+
+            $membership = Membership::query()->create([
+                'user_id' => $user->id, 'role' => $role, 'agency_id' => $agency?->id, 'permissions' => $permissions,
+                'status' => $status ?? ($role->needsApproval() ? 'todo' : 'active'),
+                'approved_at' => $role->needsApproval() ? null : now(),
+            ]);
+            $this->audit->record('role.added', 'user:'.$user->id, after: ['role' => $role->value]);
+
+            return $membership;
+        });
+    }
+
+    public function setStatus(Membership $membership, string $status, ?string $reason = null): void
+    {
+        $before = $membership->status;
+
+        if ($before === $status) {
+            return;
+        }
+
+        DB::transaction(function () use ($membership, $status, $before, $reason): void {
+            $membership->update(['status' => $status, 'approved_at' => $status === 'active' ? ($membership->approved_at ?? now()) : $membership->approved_at]);
+            $this->audit->record('role.changed', 'user:'.$membership->user_id, ['status' => $before], ['role' => $membership->role->value, 'status' => $status], $reason);
+            $this->events->record(new RoleChanged($membership->user_id, $membership->id, $membership->role->value, $membership->agency_id, $status));
+        });
+    }
+
+    public function needsTwoSteps(User $user): bool
+    {
+        $roles = array_column(array_filter(Role::cases(), fn (Role $role): bool => $role->needsTwoSteps()), 'value');
+
+        return Membership::query()->where('user_id', $user->id)->where('status', '<>', 'ended')->whereIn('role', $roles)->exists();
+    }
+
+    public function all(User $user): array
+    {
+        $contexts = Membership::query()->with('agency')->where('user_id', $user->id)->where('status', '<>', 'ended')
+            ->orderBy('id')->get()->map(fn (Membership $membership): RoleContext => $membership->context())->all();
+
+        return $user->is_staff
+            ? [new RoleContext('admin', Role::Admin, true, permissions: $user->staff_areas), ...array_values($contexts)]
+            : array_values($contexts);
+    }
+}

@@ -14,7 +14,10 @@ return [
     |
     */
 
-    'default' => env('MAIL_MAILER', 'log'),
+    // Brevo when Admin has switched it on, otherwise the server's mailer below.
+    'default' => env('MAIL_DEFAULT', 'platform'),
+
+    'server_mailer' => env('MAIL_MAILER', 'log'),
 
     /*
     |--------------------------------------------------------------------------
@@ -36,6 +39,8 @@ return [
     */
 
     'mailers' => [
+
+        'platform' => ['transport' => 'platform'],
 
         'smtp' => [
             'transport' => 'smtp',

@@ -2,8 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Modules\Access\CheckDevice;
 use App\Modules\Health\RecordRequest;
+use App\Platform\Http\Middleware\EnsureApproved;
+use App\Platform\Http\Middleware\EnsureCan;
 use App\Platform\Http\Middleware\EnsureModuleIsOn;
+use App\Platform\Http\Middleware\EnsureRecentSignIn;
+use App\Platform\Http\Middleware\EnsureRole;
 use App\Platform\Http\Middleware\EnsureStaff;
 use App\Platform\Http\Middleware\HandleInertiaRequests;
 use App\Platform\Http\Middleware\SecurityHeaders;
@@ -22,12 +27,12 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(
-            append: [HandleInertiaRequests::class, SecurityHeaders::class],
+            append: [CheckDevice::class, HandleInertiaRequests::class, SecurityHeaders::class],
             prepend: [RecordRequest::class],
         );
-        $middleware->alias(['module' => EnsureModuleIsOn::class, 'staff' => EnsureStaff::class]);
-        $middleware->redirectGuestsTo(fn (): string => route('staff.sign-in'));
-        $middleware->redirectUsersTo('/admin');
+        $middleware->alias(['module' => EnsureModuleIsOn::class, 'staff' => EnsureStaff::class, 'role' => EnsureRole::class, 'can-do' => EnsureCan::class, 'approved' => EnsureApproved::class, 'recent' => EnsureRecentSignIn::class]);
+        $middleware->redirectGuestsTo(fn (): string => route('login'));
+        $middleware->redirectUsersTo('/dashboard');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

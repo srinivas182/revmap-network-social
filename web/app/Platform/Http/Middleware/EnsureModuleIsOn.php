@@ -23,7 +23,7 @@ final class EnsureModuleIsOn
 
         // Someone whose session has ended is asked to sign in, not told "not found".
         if ($user === null && $request->is('admin/*') && $this->features->audience($switch) !== Audience::Off) {
-            throw new AuthenticationException(redirectTo: route('staff.sign-in'));
+            throw new AuthenticationException(redirectTo: route('login'));
         }
 
         abort_unless($this->features->enabled($switch, $user instanceof FeatureSubject ? $user : null), 404);

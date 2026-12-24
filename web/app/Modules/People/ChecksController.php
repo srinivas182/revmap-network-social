@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\People;
+
+use App\Models\User;
+use App\Platform\Audit\Audit;
+use App\Platform\Roles\CurrentRole;
+use App\Platform\Roles\Role;
+use App\Platform\Roles\StaffArea;
+use Closure;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** Where a person sends the details that open their role. */
+final class ChecksController
+{
+    public const STATES = ['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'];
+
+    public function current(CurrentRole $current): RedirectResponse
+    {
+        $role = $current->get();
+
+        return redirect($role !== null && $role->role->needsAbn() ? "/checks/{$role->id}" : '/dashboard');
+    }
+
+    public function show(#[CurrentUser] User $user, int $id): Response
+    {
+        $membership = $this->own($user, $id);
+        $last = $membership->checks()->with('documents')->latest('id')->first();
+
+        return Inertia::render('people/check', [
+            'membership' => ['id' => $membership->id, 'role' => $membership->role->label(), 'status' => $membership->status, 'agency' => $membership->agency?->name, 'needsName' => in_array($membership->role, [Role::Agency, Role::Community, Role::Advertiser], true), 'needsLicence' => $membership->role->needsLicence(), 'needsProof' => $membership->role === Role::Community],
+            'last' => $last === null ? null : [
+                'status' => $last->status, 'reason' => $last->reason, 'sentAt' => $last->created_at->toIso8601String(),
+                'businessName' => $last->business_name, 'abn' => $last->abn, 'licenceNumber' => $last->licence_number, 'licenceState' => $last->licence_state, 'licenceEnds' => $last->licence_expires_on?->toDateString(),
+                'documents' => $last->documents->map(fn (CheckDocument $file): array => ['id' => $file->id, 'kind' => $file->kind, 'name' => $file->name]),
+            ],
+            'states' => self::STATES,
+        ]);
+    }
+
+    public function abn(Request $request, AbnRegister $register): JsonResponse
+    {
+        $abn = Abn::tidy($request->string('abn')->toString());
+
+        return response()->json(['valid' => $abn !== null, 'result' => $abn === null ? null : $register->look($abn)]);
+    }
+
+    public function store(Request $request, #[CurrentUser] User $user, Checks $checks, int $id): RedirectResponse
+    {
+        $membership = $this->own($user, $id);
+        $licence = $membership->role->needsLicence();
+        $named = in_array($membership->role, [Role::Agency, Role::Community, Role::Advertiser], true);
+        $file = ['file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'];
+
+        $input = $request->validate([
+            'business_name' => [$named ? 'required' : 'nullable', 'string', 'max:120'],
+            'abn' => ['required', 'string', function (string $name, mixed $value, Closure $fail): void {
+                Abn::tidy((string) $value) ?? $fail('That is not a valid ABN. Check the 11 numbers.');
+            }],
+            'licence_number' => [$licence ? 'required' : 'nullable', 'string', 'max:40'],
+            'licence_state' => [$licence ? 'required' : 'nullable', Rule::in(self::STATES)],
+            'licence_expires_on' => [$licence ? 'required' : 'nullable', 'date_format:Y-m-d', 'after:today'],
+            'licence' => [$licence ? 'required' : 'nullable', ...$file],
+            'proof' => [$membership->role === Role::Community ? 'required' : 'nullable', ...$file],
+            'id' => ['nullable', ...$file],
+        ], ['mimes' => 'Use a PDF or a photo.', 'max.file' => 'Use a file under 10 MB.', 'after' => 'This licence has ended. Enter the new date.', 'required' => 'Please fill this in.']);
+
+        $files = array_filter(['licence' => $request->file('licence'), 'proof' => $request->file('proof'), 'id' => $request->file('id')], fn ($one): bool => $one instanceof UploadedFile);
+        $check = $checks->send($membership, [
+            'business_name' => $input['business_name'] ?? null, 'abn' => (string) Abn::tidy($input['abn']),
+            'licence_number' => $input['licence_number'] ?? null, 'licence_state' => $input['licence_state'] ?? null, 'licence_expires_on' => $input['licence_expires_on'] ?? null,
+        ], $files);
+
+        return redirect('/dashboard')->with('message', $check->status === 'approved' ? 'You are approved.' : 'Sent. We will email you when it is checked.');
+    }
+
+    public function document(#[CurrentUser] User $user, CurrentRole $current, Documents $documents, Audit $audit, string $id): HttpResponse
+    {
+        $document = CheckDocument::query()->with('check.membership')->findOrFail($id);
+        $approver = $current->get()?->can(StaffArea::Approvals) ?? false;
+        abort_unless($approver || $document->check->membership->user_id === $user->id, 404);
+
+        if ($approver) {
+            $audit->record('document.opened', 'user:'.$document->check->membership->user_id, after: ['kind' => $document->kind]);
+        }
+
+        return $documents->open($document);
+    }
+
+    private function own(User $user, int $id): Membership
+    {
+        $membership = Membership::query()->with('agency')->where('user_id', $user->id)->where('status', '<>', 'ended')->findOrFail($id);
+        abort_unless($membership->role->needsAbn(), 404);
+
+        return $membership;
+    }
+}

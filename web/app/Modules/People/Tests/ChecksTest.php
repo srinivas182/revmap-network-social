@@ -1,0 +1,139 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\User;
+use App\Modules\Integrations\Integration;
+use App\Modules\Messages\LetterMail;
+use App\Modules\People\Abn;
+use App\Modules\People\Check;
+use App\Modules\People\CheckDocument;
+use App\Modules\People\Membership;
+use App\Modules\People\People;
+use App\Platform\Roles\Role;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+
+const GOOD_ABN = '51 824 753 556';
+
+beforeEach(function (): void {
+    Mail::fake();
+    Storage::fake('local');
+});
+
+function person(Role $role): User
+{
+    $user = User::factory()->create();
+    app(People::class)->join($user, $role);
+
+    return $user;
+}
+
+function roleOf(User $user, Role $role): Membership
+{
+    return Membership::query()->where(['user_id' => $user->id, 'role' => $role->value])->sole();
+}
+
+/** @return array<string, mixed> */
+function licence(array $change = []): array
+{
+    return [...['business_name' => 'Sample Realty', 'abn' => GOOD_ABN, 'licence_number' => '012345', 'licence_state' => 'VIC', 'licence_expires_on' => now()->addYear()->toDateString(), 'licence' => UploadedFile::fake()->create('licence.pdf', 100, 'application/pdf')], ...$change];
+}
+
+it('knows a real ABN', function (string $abn, ?string $clean): void {
+    expect(Abn::tidy($abn))->toBe($clean);
+})->with([[GOOD_ABN, '51824753556'], ['51824753557', null], ['123', null], ['00000000000', null]]);
+
+it('takes an agency from details to approved', function (): void {
+    $user = person(Role::Agency);
+    $role = roleOf($user, Role::Agency);
+    $this->actingAs($user)->get('/team')->assertRedirect('/checks');
+    $this->post("/checks/{$role->id}", licence())->assertRedirect('/dashboard');
+    $this->get('/team')->assertRedirect('/checks');
+
+    $check = Check::query()->sole();
+    $this->actingAs(staff());
+    $this->post("/admin/approvals/{$check->id}", ['decision' => 'approved'])->assertSessionHasErrors('checked');
+    $this->post("/admin/approvals/{$check->id}", ['decision' => 'approved', 'checked' => true])->assertRedirect('/admin/approvals');
+    $this->post("/admin/approvals/{$check->id}", ['decision' => 'refused', 'reason' => 'Changed my mind'])->assertConflict();
+
+    expect($role->refresh()->status)->toBe('active')->and($role->agency?->name)->toBe('Sample Realty');
+    Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => $mail->hasTo($user->email) && $mail->letter->title === 'You are approved');
+    $this->actingAs($user)->get('/team')->assertOk();
+});
+
+it('says what is missing and lets the person send it again', function (): void {
+    $user = person(Role::Agent);
+    $role = roleOf($user, Role::Agent);
+    $this->actingAs($user)->post("/checks/{$role->id}", licence());
+    $check = Check::query()->sole();
+    $this->actingAs(staff())->post("/admin/approvals/{$check->id}", ['decision' => 'more'])->assertSessionHasErrors('reason');
+    $this->post("/admin/approvals/{$check->id}", ['decision' => 'more', 'reason' => 'Send the back of the licence.']);
+    expect($role->refresh()->status)->toBe('more');
+
+    $this->actingAs($user)->post("/checks/{$role->id}", licence());
+    expect($role->refresh()->status)->toBe('waiting')->and(Check::query()->where('status', 'waiting')->count())->toBe(1);
+});
+
+it('opens a local advertiser with a live ABN by itself', function (string $status, string $result): void {
+    Integration::query()->create(['service' => 'abn-lookup', 'credentials' => ['guid' => 'x'], 'is_on' => true]);
+    Http::fake(['abr.business.gov.au/*' => Http::response('callback({"Abn":"51824753556","AbnStatus":"'.$status.'","EntityName":"SAMPLE PLUMBING","BusinessName":[]})')]);
+    $user = person(Role::Advertiser);
+    $role = roleOf($user, Role::Advertiser);
+    $this->actingAs($user)->post("/checks/{$role->id}", ['business_name' => 'Sample Plumbing', 'abn' => GOOD_ABN]);
+
+    expect($role->refresh()->status)->toBe($result);
+})->with([['Active', 'active'], ['Cancelled', 'waiting']]);
+
+it('keeps files private and unreadable on disk', function (): void {
+    $user = person(Role::Agent);
+    $this->actingAs($user)->post('/checks/'.roleOf($user, Role::Agent)->id, licence(['licence' => UploadedFile::fake()->createWithContent('licence.pdf', '%PDF-1.4 secret words')]));
+    $document = CheckDocument::query()->sole();
+
+    expect(Storage::disk('local')->get($document->path))->not->toContain('secret words');
+    expect($this->get("/documents/{$document->id}")->assertOk()->getContent())->toContain('secret words');
+    $this->actingAs(person(Role::Agent))->get("/documents/{$document->id}")->assertNotFound();
+    $this->actingAs(User::factory()->staff()->create(['staff_areas' => ['people']]))->get("/documents/{$document->id}")->assertNotFound();
+    $this->actingAs(staff())->get("/documents/{$document->id}")->assertOk();
+    $this->assertDatabaseHas('audit_log', ['action' => 'document.opened']);
+});
+
+it('refuses a file that only pretends to be a photo', function (): void {
+    $path = tempnam(sys_get_temp_dir(), 'sre');
+    file_put_contents($path, '<?php echo 1;');
+    $user = person(Role::Agent);
+    $this->actingAs($user)->post('/checks/'.roleOf($user, Role::Agent)->id, licence(['licence' => new UploadedFile($path, 'licence.jpg', 'image/jpeg', null, true)]))->assertSessionHasErrors('licence');
+});
+
+it('reminds before a licence ends, then pauses the role', function (): void {
+    $user = person(Role::Agent);
+    $role = roleOf($user, Role::Agent);
+    $role->update(['status' => 'active', 'licence_expires_on' => today()->addDays(7)]);
+    $this->artisan('people:follow-licences')->assertSuccessful();
+    Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => $mail->letter->subject === 'Your licence ends in 7 days');
+
+    $this->travel(8)->days();
+    $this->artisan('people:follow-licences');
+    expect($role->refresh()->status)->toBe('paused');
+});
+
+it('deletes ID files 30 days after the decision and keeps the licence', function (): void {
+    $user = person(Role::Agent);
+    $this->actingAs($user)->post('/checks/'.roleOf($user, Role::Agent)->id, licence(['id' => UploadedFile::fake()->image('id.jpg')]));
+    $check = Check::query()->sole();
+    $check->update(['status' => 'approved', 'decided_at' => now()]);
+    $this->travel(31)->days();
+    $this->artisan('people:follow-licences');
+
+    expect(CheckDocument::query()->pluck('kind')->all())->toBe(['licence']);
+});
+
+it('stops people approving themselves', function (): void {
+    $user = User::factory()->staff()->create();
+    app(People::class)->join($user, Role::Agent);
+    $role = roleOf($user, Role::Agent);
+    $this->actingAs($user)->post("/checks/{$role->id}", licence());
+    $this->post('/admin/approvals/'.Check::query()->sole()->id, ['decision' => 'approved', 'checked' => true])->assertForbidden();
+});

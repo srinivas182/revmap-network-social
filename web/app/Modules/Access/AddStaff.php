@@ -44,7 +44,7 @@ final class AddStaff extends Command
         $user->save();
         $audit->record('staff.added', 'user:'.$user->id);
 
-        $this->info("{$email} can now sign in at ".route('staff.sign-in'));
+        $this->info("{$email} can now sign in at ".route('login'));
 
         return self::SUCCESS;
     }

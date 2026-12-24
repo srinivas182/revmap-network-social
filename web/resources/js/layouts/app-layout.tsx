@@ -1,22 +1,25 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Activity, ArchiveRestore, HeartPulse, House, LogOut, Menu, Palette, Plug, ToggleRight, type LucideIcon } from 'lucide-react';
+import { Activity, ArchiveRestore, BadgeCheck, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldCheck, ToggleRight, Users, UsersRound, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Dialog } from '@/ui/dialog';
 
 type Item = { label: string; href: string; icon: string };
-type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; flash: { message: string | null } };
+type Role = { id: string; key: string; label: string; agency: string | null; status: string; approved: boolean };
+type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null } };
 
-const icons: Record<string, LucideIcon> = { home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, backup: ArchiveRestore, activity: Activity, design: Palette };
+const icons: Record<string, LucideIcon> = { home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, people: Users, team: UsersRound, security: ShieldCheck };
 
 const isHere = (url: string, href: string) => {
     const path = url.split('?')[0] ?? '';
-    return href === '/admin' ? path === href : path === href || path.startsWith(`${href}/`);
+    return href === '/admin' || href === '/dashboard' ? path === href : path === href || path.startsWith(`${href}/`);
 };
 const signOut = () => router.post('/sign-out');
 
-export function AdminLayout({ children }: { children: ReactNode }) {
+export function AppLayout({ children }: { children: ReactNode }) {
     const { url, props } = usePage<Shared>();
     const [more, setMore] = useState(false);
+    const [switching, setSwitching] = useState(false);
+    const home = props.role?.key === 'admin' ? '/admin' : '/dashboard';
     const user = props.auth.user;
     const tabs = props.menu.slice(0, 4);
     const here = props.menu.find((item) => isHere(url, item.href));
@@ -26,7 +29,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             <a href="#main" className="sr-only z-50 rounded-control bg-surface p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to the page</a>
 
             <nav aria-label="Main" className="hidden bg-side px-2.5 pb-6 text-white lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto">
-                <Link href="/admin" className="flex h-18 items-center gap-3 px-3 text-lg font-semibold"><img src="/brand/mark.webp" alt="" width="36" height="32" className="h-8 w-auto" />Social Real Estate</Link>
+                <Link href={home} className="flex h-18 items-center gap-3 px-3 text-lg font-semibold"><img src="/brand/mark.webp" alt="" width="36" height="32" className="h-8 w-auto" />Social Real Estate</Link>
                 <ul className="space-y-1">{props.menu.map((item) => {
                     const Icon = icons[item.icon] ?? House;
                     const active = isHere(url, item.href);
@@ -37,14 +40,15 @@ export function AdminLayout({ children }: { children: ReactNode }) {
 
             <div className="min-w-0">
                 <header className="flex h-16 items-center gap-3 border-b border-line bg-surface px-4 lg:h-18 lg:px-7">
-                    <Link href="/admin" className="grid min-h-11 min-w-11 place-items-center lg:hidden"><img src="/brand/mark.webp" alt="Admin home" width="36" height="32" className="h-8 w-auto" /></Link>
-                    <p className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">Hey {user?.name.split(' ')[0]}!</strong><span className="text-ink-soft">{here?.label ?? 'Admin'}</span></p>
-                    <span aria-hidden className="grid size-11 place-items-center rounded-pill bg-action font-semibold text-white">{user?.name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
+                    <Link href={home} className="grid min-h-11 min-w-11 place-items-center lg:hidden"><img src="/brand/mark.webp" alt="Home" width="36" height="32" className="h-8 w-auto" /></Link>
+                    <p className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">Hey {user?.name.split(' ')[0]}!</strong><span className="block truncate text-ink-soft">{props.role?.agency ?? here?.label ?? props.role?.label}</span></p>
+                    <button type="button" onClick={() => setSwitching(true)} className="flex min-h-11 max-w-[46vw] items-center gap-2 rounded-control border border-line-strong px-3 font-medium hover:bg-canvas"><Users size={18} aria-hidden className="shrink-0" /><span className="sr-only">Login As, now </span><span className="truncate">{props.role?.label}</span><ChevronDown size={18} aria-hidden className="shrink-0" /></button>
+                    <span aria-hidden className="hidden size-11 place-items-center rounded-pill bg-action sm:grid font-semibold text-white">{user?.name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
                 </header>
                 <main id="main" tabIndex={-1} className="mx-auto max-w-[1500px] px-4 pt-5 pb-28 outline-none lg:px-7 lg:pb-10">{children}</main>
             </div>
 
-            <nav aria-label="Phone" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
+            <nav aria-label="Phone" className="fixed inset-x-0 bottom-0 z-20 flex border-t *:flex-1 border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
                 {tabs.map((item) => {
                     const Icon = icons[item.icon] ?? House;
                     const active = isHere(url, item.href);
@@ -61,12 +65,22 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                 <button type="button" onClick={signOut} className="flex min-h-13 w-full items-center gap-3.5 text-lg"><LogOut size={21} aria-hidden />Sign out</button>
             </Dialog>
 
+            <Dialog title="Login As" open={switching} onClose={() => setSwitching(false)}>
+                <ul className="space-y-2">{props.roles.map((role) => (
+                    <li key={role.id}><button type="button" onClick={() => router.post('/roles/switch', { id: role.id }, { onSuccess: () => setSwitching(false) })} aria-current={role.id === props.role?.id ? 'true' : undefined} className={`flex min-h-15 w-full items-center gap-3 rounded-control border px-4 text-left ${role.id === props.role?.id ? 'border-action bg-action-soft' : 'border-line hover:bg-canvas'}`}>
+                        <span className="min-w-0 flex-1"><strong className="block font-semibold">{role.label}</strong><span className="block truncate text-ink-soft">{role.approved ? role.agency ?? 'Ready to use' : role.status === 'waiting' ? 'Waiting for approval' : 'Needs your details'}</span></span>
+                        {role.id === props.role?.id && <Check size={20} aria-hidden className="text-action-dark" />}
+                    </button></li>
+                ))}</ul>
+                <Link href="/roles" onClick={() => setSwitching(false)} className="mt-3 flex min-h-13 items-center gap-3 px-4 font-semibold text-action-dark hover:underline"><Plus size={20} aria-hidden />Add another role</Link>
+            </Dialog>
+
             <Toast message={props.flash.message} visit={url} />
         </div>
     );
 }
 
-const shortName: Record<string, string> = { home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health' };
+const shortName: Record<string, string> = { home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health', team: 'Team', people: 'People', approvals: 'Approvals', checks: 'Checks', security: 'Security' };
 
 function Toast({ message, visit }: { message: string | null; visit: string }) {
     const [text, setText] = useState<string | null>(null);

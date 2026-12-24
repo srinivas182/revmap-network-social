@@ -4,75 +4,65 @@ declare(strict_types=1);
 
 namespace App\Modules\Access;
 
-use App\Platform\Audit\Audit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 final class SignInController
 {
-    private const TRIES = 5;
+    public function __construct(private readonly SignIn $signIn) {}
 
     public function show(): Response
     {
-        return Inertia::render('access/sign-in');
+        return Inertia::render('access/login', ['now' => $this->signIn->view()]);
     }
 
-    public function store(Request $request, Audit $audit): RedirectResponse
+    public function start(Request $request): RedirectResponse
     {
-        $input = $request->validate([
-            'email' => ['required', 'string', 'email'],
-            'password' => ['required', 'string'],
-            'remember' => ['boolean'],
-        ]);
+        $this->signIn->start($request->validate(['email' => ['required', 'string', 'email', 'max:255']])['email']);
 
-        // One limit for the account and address together, one for the address alone.
-        $limits = [
-            'sign-in:'.sha1(Str::lower($input['email']).'|'.$request->ip()) => self::TRIES,
-            'sign-in-address:'.sha1((string) $request->ip()) => self::TRIES * 6,
-        ];
+        return redirect('/login');
+    }
 
-        foreach ($limits as $key => $tries) {
-            if (RateLimiter::tooManyAttempts($key, $tries)) {
-                $minutes = (int) ceil(RateLimiter::availableIn($key) / 60);
+    public function choose(Request $request): RedirectResponse
+    {
+        $this->signIn->choose($request->validate(['way' => ['required', Rule::in(['email', 'text', 'password'])]])['way']);
 
-                throw ValidationException::withMessages([
-                    'email' => "Too many tries. Please wait {$minutes} ".Str::plural('minute', $minutes).' and try again.',
-                ]);
-            }
+        return redirect('/login');
+    }
+
+    public function answer(Request $request): RedirectResponse
+    {
+        $input = $request->validate(['answer' => ['required', 'string', 'max:200'], 'remember' => ['boolean']]);
+        $user = $this->signIn->prove($input['answer']);
+
+        if ($user === null) {
+            return redirect('/login');
         }
 
-        $valid = Auth::attempt(
-            ['email' => Str::lower($input['email']), 'password' => $input['password'], 'is_staff' => true],
-            (bool) ($input['remember'] ?? false),
-        );
-
-        if (! $valid) {
-            foreach (array_keys($limits) as $key) {
-                RateLimiter::hit($key, 300);
-            }
-
-            throw ValidationException::withMessages(['email' => 'That email and password do not match.']);
-        }
-
-        RateLimiter::clear((string) array_key_first($limits));
+        Auth::login($user, (bool) ($input['remember'] ?? false));
         $request->session()->regenerate();
-        $audit->record('staff.signed-in', 'user:'.Auth::id());
 
-        return redirect()->intended('/admin');
+        return redirect()->intended('/dashboard');
+    }
+
+    public function restart(): RedirectResponse
+    {
+        $this->signIn->restart();
+
+        return redirect('/login');
     }
 
     public function destroy(Request $request): RedirectResponse
     {
+        Device::query()->whereKey($request->session()->get('device'))->update(['ended_at' => now()]);
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('home');
+        return redirect('/');
     }
 }

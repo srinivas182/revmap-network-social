@@ -7,6 +7,7 @@ namespace App\Modules\Backups;
 use App\Modules\Backups\Contracts\BackupHistory;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
+use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
 
 final class BackupsModule extends Module
@@ -33,7 +34,7 @@ final class BackupsModule extends Module
 
     public function menu(): array
     {
-        return [new MenuItem('Backups', '/admin/backups', 'backup', 50)];
+        return [new MenuItem('Backups', '/admin/backups', 'backup', 50, StaffArea::Backups)];
     }
 
     public function settings(): array
