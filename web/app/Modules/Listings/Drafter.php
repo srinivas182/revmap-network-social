@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Modules\Listings;
 
-use App\Modules\Assistant\Contracts\Writer;
+use App\Models\User;
+use App\Modules\Assistant\Contracts\AiDesk;
+use App\Modules\Assistant\Contracts\Reply;
+use App\Modules\Assistant\Contracts\Task;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
@@ -14,22 +17,44 @@ final class Drafter
     private const RULES = 'You write Australian property listings in plain, warm English. Use only the facts given; never invent a feature, view, school, distance, price, return or legal claim. '
         .'Do not describe who should live there. No emojis, no capitals for effect, no "nestled" or "stunning". First line: a headline of at most 9 words, no full stop. Then a blank line. Then 110 to 150 words in 3 short paragraphs. Output nothing else.';
 
-    public function __construct(private readonly Writer $writer) {}
+    /** What the button offers => what we ask for. */
+    public const WAYS = [
+        'tidy' => 'Correct spelling and grammar only. Keep every other word.',
+        'shorter' => 'Make it about a third shorter. Keep the strongest facts.',
+        'warmer' => 'Make it warmer and easier to picture, with about the same length.',
+        'clearer' => 'Use plain words and short sentences, with about the same length.',
+    ];
 
-    /** @return array{headline: string, description: string, byAi: bool} */
-    public function draft(Listing $listing): array
+    private const IMPROVE = 'You edit Australian property listings written by an agent. Keep every fact and the agent\'s meaning. Never add a feature, view, school, distance, price, return or legal claim that is not in the text or the facts. '
+        .'Do not describe who should live there. Australian spelling. No emojis. First line: the headline, at most 9 words, no full stop. Then a blank line. Then the description in paragraphs. Output nothing else.';
+
+    public function __construct(private readonly AiDesk $desk) {}
+
+    /** @return array{headline: string, description: string, byAi: bool, left: int|null, problem: string|null} */
+    public function draft(Listing $listing, User $user, ?int $agencyId): array
     {
-        $text = $this->writer->write(self::RULES, $this->facts($listing), 230);
+        $reply = $this->desk->ask($user, $agencyId, Task::ListingDraft, self::RULES, $this->facts($listing), 230);
+        $found = $this->split($reply);
 
-        if ($text !== null) {
-            [$headline, $description] = array_pad(preg_split('/\R\s*\R/', $text, 2) ?: [], 2, '');
+        return [...($found ?? $this->plain($listing)), 'byAi' => $found !== null, 'left' => $reply->left, 'problem' => $reply->state === 'off' ? null : $reply->problem()];
+    }
 
-            if (trim($description) !== '') {
-                return ['headline' => Str::limit(trim($headline, " \t\n\r#*\""), 140, ''), 'description' => trim($description), 'byAi' => true];
-            }
-        }
+    /** @return array{headline: string|null, description: string|null, left: int|null, problem: string|null} */
+    public function improve(Listing $listing, User $user, ?int $agencyId, string $how, string $headline, string $description): array
+    {
+        $facts = $this->facts($listing)."\n\nThe text to improve:\n".($headline === '' ? '' : "{$headline}\n\n").$description;
+        $reply = $this->desk->ask($user, $agencyId, Task::ListingImprove, self::IMPROVE.' '.self::WAYS[$how], $facts, min(1200, str_word_count($description) + 200));
+        $found = $this->split($reply);
 
-        return [...$this->plain($listing), 'byAi' => false];
+        return ['headline' => $found['headline'] ?? null, 'description' => $found['description'] ?? null, 'left' => $reply->left, 'problem' => $reply->problem() ?? ($found === null ? 'The AI did not keep the headline and text apart. Please try again.' : null)];
+    }
+
+    /** @return array{headline: string, description: string}|null */
+    private function split(Reply $reply): ?array
+    {
+        [$headline, $description] = array_pad(preg_split('/\R\s*\R/', (string) $reply->text, 2) ?: [], 2, '');
+
+        return trim($description) === '' ? null : ['headline' => Str::limit(trim($headline, " \t\n\r#*\""), 140, ''), 'description' => trim($description)];
     }
 
     private function facts(Listing $listing): string

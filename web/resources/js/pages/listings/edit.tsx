@@ -1,6 +1,8 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { Check, Sparkles } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { postJson } from '@/lib/post-json';
+import { AiTools, type AiOffer } from '@/ui/ai-tools';
 import { Button } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';
 import { SelectField, TextField, Toggle } from '@/ui/field';
@@ -10,7 +12,7 @@ import type { Listing, Options } from './types';
 const steps = [['address', 'Address'], ['details', 'Details'], ['photos', 'Photos'], ['words', 'Words'], ['price', 'Price'], ['check', 'Check']] as const;
 type Step = (typeof steps)[number][0];
 
-export default function Edit({ listing, options, same }: { listing: Listing | null; options: Options; same: number | null }) {
+export default function Edit({ listing, options, same, ai }: { ai: AiOffer | null; listing: Listing | null; options: Options; same: number | null }) {
     const asked = new URLSearchParams(usePage().url.split('?')[1]).get('step') as Step | null;
     const step: Step = listing && steps.some(([key]) => key === asked) ? (asked as Step) : 'address';
     const now = steps.findIndex(([key]) => key === step);
@@ -26,7 +28,7 @@ export default function Edit({ listing, options, same }: { listing: Listing | nu
             </nav>
             {same && <div className="mb-4"><Notice tone="warn">You already have a live listing at this address. <Link href={`/listings/${same}`} className="font-semibold underline">Open it</Link></Notice></div>}
             <div className="mx-auto max-w-3xl"><Card key={step} title={steps[now]?.[1]}>
-                {!listing ? <NewHome options={options} /> : step === 'address' ? <Address listing={listing} options={options} /> : step === 'details' ? <Details listing={listing} options={options} /> : step === 'photos' ? <><Photos listing={listing.id} media={listing.media} locked={false} /><Button className="mt-5 min-h-13 w-full text-lg" onClick={() => router.visit(`/listings/${listing.id}/edit?step=words`)}>Continue</Button></> : step === 'words' ? <Words listing={listing} /> : step === 'price' ? <Price listing={listing} /> : <Review listing={listing} />}
+                {!listing ? <NewHome options={options} /> : step === 'address' ? <Address listing={listing} options={options} /> : step === 'details' ? <Details listing={listing} options={options} /> : step === 'photos' ? <><Photos listing={listing.id} media={listing.media} locked={false} /><Button className="mt-5 min-h-13 w-full text-lg" onClick={() => router.visit(`/listings/${listing.id}/edit?step=words`)}>Continue</Button></> : step === 'words' ? <Words listing={listing} ai={ai ?? { on: false, left: 0, costs: {} }} /> : step === 'price' ? <Price listing={listing} /> : <Review listing={listing} />}
             </Card></div>
         </>
     );
@@ -93,22 +95,34 @@ function Details({ listing, options }: { listing: Listing; options: Options }) {
     );
 }
 
-function Words({ listing }: { listing: Listing }) {
+function Words({ listing, ai }: { listing: Listing; ai: AiOffer }) {
     const form = useForm({ headline: listing.headline ?? '', description: listing.description ?? '', video_url: listing.video_url ?? '', tour_url: listing.tour_url ?? '', go: 'price' });
     const [writing, setWriting] = useState(false);
-    const [made, setMade] = useState<string | null>(null);
+    const [said, setSaid] = useState<{ tone: 'info' | 'warn'; text: string } | null>(null);
+    const [left, setLeft] = useState(ai.left);
+    const [before, setBefore] = useState<{ headline: string; description: string } | null>(null);
     const words = form.data.description.trim() === '' ? 0 : form.data.description.trim().split(/\s+/).length;
-    const draft = async () => {
+    const hasText = words >= 5;
+    const run = async (address: string, body: Record<string, unknown>, good: (byAi: boolean) => string) => {
         setWriting(true);
-        const token = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '');
-        const answer = await fetch(`/listings/${listing.id}/draft`, { method: 'POST', headers: { Accept: 'application/json', 'X-XSRF-TOKEN': token } }).then((one) => (one.ok ? one.json() : null)).catch(() => null) as { headline: string; description: string; byAi: boolean } | null;
-        if (answer) { form.setData({ ...form.data, headline: answer.headline, description: answer.description }); setMade(answer.byAi ? 'Drafted by AI from your details. Read it and change anything that is not right.' : 'A simple start from your details. Add what makes this home special.'); } else setMade('That did not work. Please try again.');
+        const mine = { headline: form.data.headline, description: form.data.description };
+        const answer = await postJson<{ headline: string | null; description: string | null; byAi?: boolean; left: number | null; problem: string | null }>(`/listings/${listing.id}/${address}`, body);
+        if (answer?.left != null) setLeft(answer.left);
+        if (answer?.description) {
+            form.setData({ ...form.data, headline: answer.headline || mine.headline, description: answer.description });
+            if (mine.description.trim() !== '') setBefore(mine);
+        }
+        setSaid(answer === null ? { tone: 'warn', text: 'That did not work. Please try again.' } : answer.problem ? { tone: 'warn', text: `${answer.problem}${answer.description ? ' We made a simple start from your details.' : ''}` } : { tone: 'info', text: good(answer.byAi ?? true) });
         setWriting(false);
     };
+    const check = 'Read it and change anything that is not right.';
     return (
         <form onSubmit={(event: FormEvent) => { event.preventDefault(); form.put(`/listings/${listing.id}`); }} className="space-y-5">
-            <Button look="line" onClick={draft} busy={writing} busyText="Writing" className="min-h-13 w-full border-action text-action-dark"><Sparkles size={20} aria-hidden />{form.data.description ? 'Write a new draft' : 'Write a draft for me'}</Button>
-            {made && <Notice tone="info">{made}</Notice>}
+            <AiTools offer={ai} task="listing" hasText={hasText} busy={writing} left={left}
+                draft={() => run('draft', {}, (byAi) => byAi ? `Drafted by AI from your details. ${check}` : 'A simple start from your details. Add what makes this home special.')}
+                improve={(how) => run('improve', { how, headline: form.data.headline, description: form.data.description }, () => `Improved by AI. ${check}`)}
+                undo={before && (() => { form.setData({ ...form.data, ...before }); setBefore(null); setSaid(null); })} />
+            {said && <Notice tone={said.tone}>{said.text}</Notice>}
             <TextField label="Headline" maxLength={150} value={form.data.headline} onChange={(event) => form.setData('headline', event.target.value)} error={form.errors.headline} />
             <div><label htmlFor="description" className="font-medium">Description</label><textarea id="description" rows={10} value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} className="mt-1.5 block w-full rounded-control border border-line-strong px-3.5 py-3" /><p className={`mt-1 text-sm ${words >= 20 ? 'text-good' : 'text-ink-soft'}`}>{words} words{words < 20 ? ', 20 or more needed' : ''}</p>{form.errors.description && <p role="alert" className="font-medium text-bad">{form.errors.description}</p>}</div>
             <div className="grid gap-4 sm:grid-cols-2"><TextField label="Video link (if you have one)" type="url" placeholder="https://" value={form.data.video_url} onChange={(event) => form.setData('video_url', event.target.value)} error={form.errors.video_url} /><TextField label="3D tour link (if you have one)" type="url" placeholder="https://" value={form.data.tour_url} onChange={(event) => form.setData('tour_url', event.target.value)} error={form.errors.tour_url} /></div>

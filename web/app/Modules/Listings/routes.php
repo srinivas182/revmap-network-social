@@ -17,6 +17,7 @@ Route::middleware(['auth', 'role:agent,agency,staff,property-manager', 'can-do:l
         Route::put('/', 'update');
         Route::post('/status', 'move')->middleware('approved');
         Route::post('/draft', 'draft')->middleware('throttle:form');
+        Route::post('/improve', 'improve')->middleware('throttle:form');
         Route::post('/photos', 'addPhotos');
         Route::put('/photos', 'arrangePhotos');
         Route::put('/photos/{media}', 'photo');

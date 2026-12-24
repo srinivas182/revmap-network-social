@@ -1,0 +1,162 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Assistant;
+
+use App\Models\User;
+use App\Modules\Assistant\Contracts\AiDesk;
+use App\Modules\Assistant\Contracts\Reply;
+use App\Modules\Assistant\Contracts\Task;
+use App\Modules\Assistant\Contracts\Writer;
+use App\Platform\Features\Features;
+use App\Platform\Settings\Settings;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+
+/** Counts AI credits. Free ones are used first, and start again each month. */
+final class Credits implements AiDesk
+{
+    public function __construct(private readonly Writer $writer, private readonly Settings $settings, private readonly Features $features) {}
+
+    public function ask(User $user, ?int $agencyId, Task $task, string $rules, string $facts, int $words): Reply
+    {
+        if (! $this->isOn($user)) {
+            return new Reply('off');
+        }
+
+        $use = $this->take($user, $agencyId, $task);
+
+        if (is_string($use)) {
+            return new Reply($use);
+        }
+
+        $answer = $this->writer->write($rules, $facts, $words);
+
+        // A number that is not in the facts is made up. A buyer must never read it.
+        if ($answer === null || $this->madeUp($answer['text'], $facts)) {
+            $this->giveBack($use);
+
+            return new Reply('failed', left: $this->purse($user, $agencyId)->left());
+        }
+
+        DB::table('ai_uses')->where('id', $use)->update(['status' => 'done', 'tokens_in' => $answer['in'], 'tokens_out' => $answer['out']]);
+
+        return new Reply('done', $answer['text'], $this->purse($user, $agencyId)->left());
+    }
+
+    public function offer(User $user, ?int $agencyId): array
+    {
+        $on = $this->isOn($user);
+
+        return ['on' => $on, 'left' => $on ? $this->purse($user, $agencyId)->left() : 0, 'costs' => $this->costs()];
+    }
+
+    public function isOn(User $user): bool
+    {
+        return $this->features->enabled('assistant.tools', $user) && $this->writer->isReady();
+    }
+
+    /** @return array<string, int> */
+    public function costs(): array
+    {
+        $costs = [];
+
+        foreach (Task::cases() as $task) {
+            $costs[$task->value] = (int) $this->settings->get($task->setting());
+        }
+
+        return $costs;
+    }
+
+    /** Finds the purse, and fills it with this month's free credits when a new month has begun. */
+    public function purse(User $user, ?int $agencyId): Purse
+    {
+        $month = now('Australia/Melbourne')->format('Y-m');
+        $free = $this->freeEachMonth($agencyId !== null);
+        $purse = Purse::query()->createOrFirst($agencyId === null ? ['user_id' => $user->id] : ['agency_id' => $agencyId], ['month' => $month, 'free' => $free]);
+
+        if ($purse->month !== $month) {
+            // Only the first request of the month fills it, even when two arrive together.
+            Purse::query()->whereKey($purse->id)->where('month', '<>', $month)->update(['month' => $month, 'free' => $free]);
+            $purse->refresh();
+        }
+
+        return $purse;
+    }
+
+    public function freeEachMonth(bool $agency): int
+    {
+        return (int) $this->settings->get($agency ? 'assistant.free-agency' : 'assistant.free-person');
+    }
+
+    public function used(Purse $purse, ?int $userId = null): int
+    {
+        return (int) -DB::table('ai_uses')->where('purse_id', $purse->id)->where('task', '<>', 'added')->where('status', '<>', 'returned')->where('created_at', '>=', self::monthStart())
+            ->when($userId !== null, fn ($query) => $query->where('user_id', $userId))->sum(DB::raw('free + extra'));
+    }
+
+    public static function monthStart(): CarbonImmutable
+    {
+        return CarbonImmutable::now('Australia/Melbourne')->startOfMonth()->utc();
+    }
+
+    public function add(Purse $purse, int $credits, string $note, ?User $by): void
+    {
+        DB::transaction(function () use ($purse, $credits, $note, $by): void {
+            Purse::query()->whereKey($purse->id)->increment('extra', $credits, ['asked_at' => null]);
+            DB::table('ai_uses')->insert(['purse_id' => $purse->id, 'user_id' => $by?->id, 'task' => 'added', 'extra' => $credits, 'status' => 'done', 'note' => $note, 'created_at' => now()]);
+        });
+    }
+
+    /** Puts credits back when an answer never came, such as after a crash. */
+    public function giveBack(int $useId): void
+    {
+        DB::transaction(function () use ($useId): void {
+            $use = DB::table('ai_uses')->where(['id' => $useId, 'status' => 'running'])->lockForUpdate()->first();
+
+            if ($use === null) {
+                return;
+            }
+
+            DB::table('ai_uses')->where('id', $useId)->update(['status' => 'returned']);
+            Purse::query()->whereKey($use->purse_id)->toBase()->incrementEach(['free' => -$use->free, 'extra' => -$use->extra]);
+        });
+    }
+
+    /** @return int|string the number of the use, or why it was refused */
+    private function take(User $user, ?int $agencyId, Task $task): int|string
+    {
+        $cost = $this->costs()[$task->value];
+        $purse = $this->purse($user, $agencyId);
+
+        return DB::transaction(function () use ($user, $purse, $task, $cost): int|string {
+            $purse = Purse::query()->lockForUpdate()->findOrFail($purse->id);
+            $limit = DB::table('ai_limits')->where(['purse_id' => $purse->id, 'user_id' => $user->id])->value('month_limit');
+
+            if ($purse->left() < $cost) {
+                return 'empty';
+            }
+
+            if ($limit !== null && $this->used($purse, $user->id) + $cost > (int) $limit) {
+                return 'limit';
+            }
+
+            $free = min($purse->free, $cost);
+            $purse->update(['free' => $purse->free - $free, 'extra' => $purse->extra - ($cost - $free)]);
+
+            return DB::table('ai_uses')->insertGetId(['purse_id' => $purse->id, 'user_id' => $user->id, 'task' => $task->value, 'free' => -$free, 'extra' => -($cost - $free), 'status' => 'running', 'created_at' => now()]);
+        });
+    }
+
+    private function madeUp(string $text, string $facts): bool
+    {
+        $numbers = function (string $words): array {
+            preg_match_all('/\d+(?:\.\d+)?/', str_replace(',', '', $words), $found);
+
+            return array_unique($found[0]);
+        };
+
+        return array_diff($numbers($text), $numbers($facts)) !== [];
+    }
+}
