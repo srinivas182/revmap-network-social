@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Integrations;
+
+use App\Modules\Integrations\Contracts\Credentials;
+use App\Platform\Modules\MenuItem;
+use App\Platform\Modules\Module;
+
+final class IntegrationsModule extends Module
+{
+    public function key(): string
+    {
+        return 'integrations';
+    }
+
+    public function name(): string
+    {
+        return 'Integrations';
+    }
+
+    public function description(): string
+    {
+        return 'Connects outside services, such as payments, email and SMS, without a developer.';
+    }
+
+    public function isCore(): bool
+    {
+        return true;
+    }
+
+    public function bindings(): array
+    {
+        return [Credentials::class => Integrations::class];
+    }
+
+    public function overview(): string
+    {
+        return IntegrationsOverview::class;
+    }
+
+    public function menu(): array
+    {
+        return [new MenuItem('Integrations', '/admin/integrations', 'plug', 20)];
+    }
+}

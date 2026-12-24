@@ -1,0 +1,57 @@
+name: Checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ["**.md"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults: { run: { working-directory: web } }
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: sre, POSTGRES_PASSWORD: sre, POSTGRES_DB: sre_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U sre" --health-interval 5s --health-retries 10
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports: ["6379:6379"]
+    env: { DB_HOST: 127.0.0.1, REDIS_HOST: 127.0.0.1 }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: "8.4", extensions: "redis, pdo_pgsql, intl, sodium", coverage: none, tools: composer }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: composer install --prefer-dist --no-progress --no-interaction
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: cp .env.example .env && php artisan key:generate
+      - name: Code style and types (PHP)
+        run: composer lint && composer analyse
+      - name: Style, types and tests (screens)
+        run: npm run check
+      - run: npm run build
+      - name: Tests, and proof that a module comes and goes cleanly
+        run: ./prove-module.sh
+      - name: Known security problems in packages
+        run: composer audit && npm audit --audit-level=high
+
+  deploy-proof:
+    # Drafts get the quick checks only.
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Deploy, undo, refuse a bad version, restore a backup
+        run: deploy/prove.sh

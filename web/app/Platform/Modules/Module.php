@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Platform\Modules;
+
+use App\Platform\Features\Audience;
+use App\Platform\Features\Feature;
+use App\Platform\Overview\ProvidesOverview;
+use App\Platform\Settings\SettingDefinition;
+use Illuminate\Console\Command;
+use ReflectionClass;
+
+/**
+ * One self-contained part of the platform.
+ *
+ * A module owns its folder: routes, migrations, pages, settings, switches and
+ * tests. Other modules may only use its Contracts and Events folders. The
+ * registry finds modules by folder, so adding or deleting one never means
+ * editing another.
+ */
+abstract class Module
+{
+    /** Short, permanent name used in the database and in addresses. */
+    abstract public function key(): string;
+
+    abstract public function name(): string;
+
+    abstract public function description(): string;
+
+    /** Core modules hold the platform up and cannot be switched off. */
+    public function isCore(): bool
+    {
+        return false;
+    }
+
+    /** @return list<Feature> */
+    public function features(): array
+    {
+        return [];
+    }
+
+    /** @return list<SettingDefinition> */
+    public function settings(): array
+    {
+        return [];
+    }
+
+    /** @return list<MenuItem> */
+    public function menu(): array
+    {
+        return [];
+    }
+
+    /**
+     * Event name => classes with a handle(RecordedEvent) method.
+     *
+     * @return array<string, list<class-string>>
+     */
+    public function listeners(): array
+    {
+        return [];
+    }
+
+    /** @return list<class-string<Command>> */
+    public function commands(): array
+    {
+        return [];
+    }
+
+    /**
+     * Contract => the class in this module that fulfils it.
+     *
+     * @return array<class-string, class-string>
+     */
+    public function bindings(): array
+    {
+        return [];
+    }
+
+    /** @return class-string<ProvidesOverview>|null numbers and jobs for the Admin dashboard */
+    public function overview(): ?string
+    {
+        return null;
+    }
+
+    /** Who sees the module before anyone changes its switch. */
+    public function defaultAudience(): Audience
+    {
+        return Audience::Off;
+    }
+
+    /** Switch that turns the whole module on or off. */
+    final public function switchKey(): string
+    {
+        return 'module.'.$this->key();
+    }
+
+    final public function path(string $path = ''): string
+    {
+        $folder = dirname((string) (new ReflectionClass($this))->getFileName());
+
+        return $path === '' ? $folder : $folder.'/'.$path;
+    }
+}

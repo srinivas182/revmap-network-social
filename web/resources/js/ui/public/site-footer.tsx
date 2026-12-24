@@ -1,0 +1,29 @@
+import { Link } from '@inertiajs/react';
+
+const groups: [string, [string, string][]][] = [
+    ['Company', [['About Us', '/about'], ['Advertise with Us', '/advertise'], ['FAQs', '/faqs'], ['Contact Us', '/contact'], ['News', '/news'], ['Trust Centre', '/trust-centre']]],
+    ['All Member Access', [['Agency login', '/login'], ['Agent login', '/login'], ['Socialiser / Member login', '/login'], ['Join Now', '/register']]],
+    ['Support', [['Submit a ticket', '/support'], ['Privacy Policy', '/privacy-policy'], ['Terms of Use', '/terms-and-conditions']]],
+    ['Search', [['Buy Properties', '/buy'], ['Rentals', '/rent'], ['Sold Properties', '/sold'], ['Find Agents', '/compare-agents'], ['Become a Socialiser', '/socialisers']]],
+];
+
+export function SiteFooter() {
+    return (
+        <footer className="bg-footer px-5 pt-9 pb-6 font-medium text-white md:px-[4%]">
+            <div className="mx-auto grid max-w-[1500px] grid-cols-2 gap-x-6 gap-y-7 lg:grid-cols-[2fr_1fr_1.2fr_1fr_1fr]">
+                <div className="col-span-2 lg:col-span-1">
+                    <img src="/brand/logo.webp" alt="Social Real Estate" width="480" height="133" loading="lazy" className="mb-3 h-15 w-auto brightness-0 invert" />
+                    <p className="font-bold">Real estate, by word of mouth.</p>
+                    <p className="mt-2 max-w-sm">We market agents’ properties through people’s social networks, and share our marketing revenue with whoever helps us. The money flows back into the communities it came from.</p>
+                </div>
+                {groups.map(([title, links]) => (
+                    <nav key={title} aria-label={title}>
+                        <h2 className="mb-1 font-bold">{title}</h2>
+                        <ul>{links.map(([label, href]) => <li key={label}><Link href={href} className="flex min-h-11 items-center hover:underline lg:min-h-8">{label}</Link></li>)}</ul>
+                    </nav>
+                ))}
+            </div>
+            <p className="mx-auto mt-7 max-w-[1500px] border-t border-white/50 pt-4">© 2026 Social Real Estate Pty Ltd</p>
+        </footer>
+    );
+}
