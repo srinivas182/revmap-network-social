@@ -29,7 +29,7 @@ final class FeedsModule extends Module
 
     public function description(): string
     {
-        return 'Takes listings from Eagle and any CRM that sends ReaXML, and keeps them fresh.';
+        return 'Takes listings from Soldly, Eagle and any CRM that sends ReaXML, and keeps them fresh.';
     }
 
     public function isCore(): bool
@@ -46,7 +46,7 @@ final class FeedsModule extends Module
     {
         return match (true) {
             $role->role === Role::Admin => $this->menu(),
-            $role->agencyId !== null && $role->can(Permission::Crm) && app(Features::class)->enabled('feeds.self-service', auth()->user()) => [new MenuItem('Your CRM', '/crm', 'feeds', 17, permission: Permission::Crm)],
+            $role->agencyId !== null && $role->can(Permission::Crm) && app(Features::class)->enabled('feeds.self-service', auth()->user()) => [new MenuItem('Integrations', '/crm', 'feeds', 17, permission: Permission::Crm)],
             default => [],
         };
     }
@@ -55,7 +55,8 @@ final class FeedsModule extends Module
     {
         return [
             new Feature('feeds.self-service', 'Agencies connect their CRM', 'The page where an agency connects its CRM and answers questions.'),
-            ...array_map(fn (Crm $crm): Feature => new Feature($crm->switch(), "{$crm->label()} is open", $crm === Crm::Other ? 'Any CRM that sends ReaXML by a private link.' : 'Turn on when this company has added Social Real Estate.'), Crm::cases()),
+            new Feature('feeds.agents', 'Agents connect their own CRM', 'An agent can add a CRM of their own beside the one of their agency.'),
+            ...array_map(fn (Crm $crm): Feature => new Feature($crm->switch(), "{$crm->label()} is open", $crm->givesAddress() ? ($crm === Crm::Soldly ? 'We collect from Soldly every 15 minutes. Nothing has to be arranged first.' : 'Any CRM that sends ReaXML, by an address or a private link.') : 'Turn on when this company has added Social Real Estate.'), Crm::cases()),
         ];
     }
 
@@ -66,12 +67,13 @@ final class FeedsModule extends Module
 
     public function commands(): array
     {
-        return [CollectFiles::class, CleanUp::class, Watch::class, Nightly::class];
+        return [CollectFiles::class, CollectAll::class, CleanUp::class, Watch::class, Nightly::class];
     }
 
     public function schedule(Schedule $schedule): void
     {
         $schedule->command('feeds:collect')->everyMinute()->withoutOverlapping(10)->onOneServer();
+        $schedule->command('feeds:collect-addresses')->everyFifteenMinutes()->withoutOverlapping(10)->onOneServer();
         $schedule->command('feeds:watch')->everyFifteenMinutes()->withoutOverlapping(10)->onOneServer();
         $schedule->command('feeds:nightly')->dailyAt('02:20')->timezone('Australia/Melbourne')->onOneServer();
         $schedule->command('feeds:clean-up')->daily()->onOneServer();

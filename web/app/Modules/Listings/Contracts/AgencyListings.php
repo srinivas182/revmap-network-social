@@ -8,7 +8,10 @@ namespace App\Modules\Listings\Contracts;
 interface AgencyListings
 {
     /** @return array<string, string> the CRM's own number => address, for homes that are on the market now */
-    public function active(int $agencyId): array;
+    public function active(int $agencyId, ?string $source = null): array;
+
+    /** @return array<string, int> CRM link => homes on the market that it looks after */
+    public function bySource(int $agencyId): array;
 
     /**
      * Homes people can see that lack something a buyer looks for.

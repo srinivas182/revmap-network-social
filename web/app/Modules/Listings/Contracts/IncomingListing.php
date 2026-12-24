@@ -18,6 +18,9 @@ final readonly class IncomingListing
      * @param  list<array{0: string, 1: string}>|null  $visits  start and end, null when not mentioned
      * @param  list<string>  $notes  things a person should look at
      * @param  bool  $hold  keep a new listing as a draft, because we do not know its status
+     * @param  string|null  $source  which CRM link it came by
+     * @param  list<string>  $running  the agency's other CRM links that are on: their homes are left alone
+     * @param  int|null  $onlyAgent  an agent's own CRM may not take over a colleague's home
      */
     public function __construct(
         public int $agencyId,
@@ -29,5 +32,8 @@ final readonly class IncomingListing
         public ?array $visits = null,
         public array $notes = [],
         public bool $hold = false,
+        public ?string $source = null,
+        public array $running = [],
+        public ?int $onlyAgent = null,
     ) {}
 }

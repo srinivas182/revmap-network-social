@@ -62,7 +62,7 @@ final class Watch extends Command
 
         return match (true) {
             ! $one->is_on => null,
-            $failed >= 3 => 'failing',
+            $failed >= 3, $one->collect_fails >= 3 => 'failing',
             $waiting > 0 => 'stuck',
             $one->last_received_at !== null => $one->last_received_at->lt(now()->subHours($limit)) ? 'quiet' : null,
             // Waiting for the CRM company is not the agency's fault.
@@ -109,6 +109,8 @@ final class Watch extends Command
         foreach (Wish::query()->with('user')->whereNull('told_at')->limit(200)->get() as $wish) {
             if ($features->enabled('feeds.self-service', $wish->user) && $features->enabled($wish->crm->switch(), $wish->user)) {
                 $wish->update(['told_at' => now()]);
+                // It sent files by hand until now. Now we can ask for the real link.
+                $wish->crm->weAsk() && Connection::query()->where(['agency_id' => $wish->agency_id, 'crm' => $wish->crm->value])->whereNull('asked_at')->update(['asked_at' => now()]);
                 $messenger->email($wish->user->email, new Letter("You can connect {$wish->crm->label()} now", "{$wish->crm->label()} is ready", $wish->user->firstName(), ['You asked us to tell you. It takes a few minutes, and your listings then come by themselves.'], button: 'Connect now', link: url('/crm')));
             }
         }

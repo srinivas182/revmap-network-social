@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $agent_id
  * @property int|null $created_by
  * @property string|null $external_id
+ * @property string|null $source
  * @property CarbonImmutable|null $source_modified_at
  * @property string|null $source_hash
  * @property Kind $kind

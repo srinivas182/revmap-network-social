@@ -191,7 +191,7 @@ final class ReaXml
             $fields['rent_week'] = ($year = $this->number($node->commercialRent)) === null ? null : (int) round($year / 52);
         }
 
-        $auction = $this->time((string) ($node->auction['date'] ?? $node->auctionDate ?? ''));
+        $auction = $this->time((string) ($node->auction['date'] ?? $node->auctionDate ?? ''), $this->zone($node));
 
         return [...$fields, 'auction_at' => $auction?->toIso8601String(), 'authority' => $this->short($node->authority['value'] ?? $node->commercialAuthority['value'] ?? null, 20)];
     }
@@ -332,7 +332,7 @@ final class ReaXml
         return ['QLD' => 'Australia/Brisbane', 'WA' => 'Australia/Perth', 'SA' => 'Australia/Adelaide', 'NT' => 'Australia/Darwin', 'TAS' => 'Australia/Hobart', 'NSW' => 'Australia/Sydney', 'ACT' => 'Australia/Sydney'][Str::upper((string) $this->text($node->address->state ?? null))] ?? 'Australia/Melbourne';
     }
 
-    private function time(string $value): ?CarbonImmutable
+    private function time(string $value, string $zone = 'Australia/Melbourne'): ?CarbonImmutable
     {
         $value = trim($value);
 
@@ -341,7 +341,7 @@ final class ReaXml
             return null;
         }
 
-        return CarbonImmutable::create((int) $part[1], (int) $part[2], (int) $part[3], (int) ($part[4] ?? 0), (int) ($part[5] ?? 0), (int) ($part[6] ?? 0), 'Australia/Melbourne')?->utc();
+        return CarbonImmutable::create((int) $part[1], (int) $part[2], (int) $part[3], (int) ($part[4] ?? 0), (int) ($part[5] ?? 0), (int) ($part[6] ?? 0), $zone)?->utc();
     }
 
     private function area(?SimpleXMLElement $node): ?int

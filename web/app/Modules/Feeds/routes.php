@@ -16,6 +16,9 @@ Route::middleware(['auth', 'module:feeds.self-service', 'role:agent,agency,staff
     Route::post('/', 'store')->middleware('approved');
     Route::post('/wish', 'wish');
     Route::put('/questions/{id}', 'answer')->whereNumber('id');
+    Route::put('/{id}', 'switch')->whereNumber('id')->middleware('approved');
+    Route::put('/{id}/address', 'address')->whereNumber('id')->middleware(['approved', 'throttle:form']);
+    Route::post('/{id}/upload', 'upload')->whereNumber('id')->middleware(['approved', 'throttle:form']);
     Route::delete('/{id}', 'destroy')->whereNumber('id');
     Route::post('/{id}/email', 'email')->whereNumber('id')->middleware('throttle:form');
     Route::post('/{id}/check', 'check')->whereNumber('id')->middleware('throttle:form');

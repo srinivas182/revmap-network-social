@@ -33,7 +33,7 @@ export default function Feeds({ connections, messages, problems, agencies, crms,
             <Head title="CRM feeds" />
             <PageTitle title="CRM feeds" actions={<><Button look="line" onClick={() => setOpen('file')}><Upload size={18} aria-hidden />Send a file</Button><Button onClick={() => setOpen('add')}><Plus size={19} aria-hidden />Connect</Button></>}>Every update is kept, then applied in each agency’s own lane.</PageTitle>
             <KpiGrid items={[
-                { label: 'Connected', value: formatNumber(connections.filter((one) => one.on).length), note: 'Agencies', tone: 'plain' },
+                { label: 'Connected', value: formatNumber(connections.filter((one) => one.on).length), note: 'CRM links', tone: 'plain' },
                 { label: 'Time to show', value: seconds === null ? 'No data yet' : seconds < 90 ? `${seconds} s` : `${Math.round(seconds / 60)} min`, note: '95 of 100 are faster, target 2 min', tone: seconds === null ? 'plain' : seconds <= 120 ? 'good' : 'bad' },
                 { label: 'Updates', value: formatNumber(day), note: 'Last 24 hours', tone: 'plain', trend: hours.map((hour) => hour.total) },
                 { label: 'Waiting', value: formatNumber(waiting), note: waiting ? 'Being applied' : 'Nothing waiting', tone: waiting > 500 ? 'warn' : 'good' },

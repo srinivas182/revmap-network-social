@@ -8,7 +8,7 @@ use App\Models\User;
 
 interface ListingIntake
 {
-    /** @return array{result: string, id: int|null} result is new, changed, same, older or unknown */
+    /** @return array{result: string, id: int|null} result is new, changed, same, older, unknown, or twin when another CRM link already looks after this home */
     public function receive(IncomingListing $incoming): array;
 
     /**
@@ -17,6 +17,7 @@ interface ListingIntake
      * @param  list<string>  $externalIds
      * @param  array<string, mixed>  $fields
      * @param  string|null  $note  the note this answer ends
+     * @param  string|null  $source  which CRM link the homes came by
      */
-    public function correct(int $agencyId, array $externalIds, array $fields, ?string $note, User $by): int;
+    public function correct(int $agencyId, array $externalIds, array $fields, ?string $note, User $by, ?string $source = null): int;
 }

@@ -45,7 +45,7 @@ final class CompareHomes implements ShouldBeUnique, ShouldQueue
         }
 
         $theirs = $eagle->current((string) $connection->account);
-        $ours = $listings->active($connection->agency_id);
+        $ours = $listings->active($connection->agency_id, $connection->source());
 
         // Not one number in common means the two lists use different numbers, not that every home is wrong.
         $state = $theirs !== [] && $ours !== [] && array_intersect_key($theirs, $ours) === [] ? 'unlike' : 'done';
