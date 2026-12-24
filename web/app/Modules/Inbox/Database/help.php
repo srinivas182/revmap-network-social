@@ -1,0 +1,19 @@
+<?php
+
+declare(strict_types=1);
+
+// The first help pages. After this, Admin changes them on the site.
+return [
+    ['start', 'Join and sign in', "You need only your name and email. We send you a code, and there is no password to remember.\n\n## You did not get the code\n\n- Look in your spam folder\n- Check the email address for a typing mistake\n- Ask for a new code after a minute. Only the newest code works\n\n## One account, many roles\n\nYou can be a buyer, an agent and a socialiser with one account. Press the button with your role at the top of the page, then **Add another role**."],
+    ['start', 'Keep your account safe', "Open **Security** in the menu.\n\n- Add a passkey, so you sign in with your face or finger\n- See every device that is signed in, and sign out the ones you do not know\n- Turn on a second step\n\nWe never ask for your code by phone, email or chat. If someone asks for it, do not give it."],
+    ['buy', 'Search the way you talk', "Type what you want in your own words, such as *a house with a yard near a school under 700k*. We turn it into filters, and you can change each one.\n\nPress the heart to save a home. Press **Save this search** and we email you when a new home fits."],
+    ['buy', 'Book, move or cancel a visit', "Open the home and choose a time. If no time suits you, ask for a private visit, and the agent says yes or offers another time.\n\nThe email has a link to change or cancel. You can also open **My visits**."],
+    ['buy', 'Write to an agent', "Open the home and press **Ask**. Your question goes to one agent, and to nobody else.\n\nThe answer comes in **Messages**. Without an account you get it by email, with a private page where you can answer."],
+    ['safety', 'Spot a payment trick', "Criminals sometimes pretend to be an agent and send new bank details.\n\n- Never pay after a message with new or changed bank details\n- Call the agent on the number on their page, not the number in the message\n- Never pay with gift cards or crypto\n- Do not pay a bond for a rental you have not seen\n\nDoes a message look wrong? Press the three dots, then **Report a message**. If you have paid, call your bank at once."],
+    ['safety', 'Block or report someone', "Open the conversation and press the three dots.\n\n- **Block** stops all new messages between you\n- **Report** sends one message to SRE. We see that message and a few around it, and nothing else\n\nIn danger? Call 000."],
+    ['agents', 'Bring your homes from your CRM', "Open **Integrations** and choose your CRM. We show the steps for it, and you can email them to your CRM's support.\n\nNew homes arrive as drafts. You choose which ones to publish. After that, changes in your CRM show here by themselves."],
+    ['agents', 'Answer leads faster', "New leads are at the top of **Leads**, with the ones who wait longest first.\n\n- Press **Call**, or write in **Messages**\n- Make saved replies. We fill in the name, the home, the price and the next open home\n- Open **Alerts** and choose texts for new leads"],
+    ['agents', 'Run an open home', "Open **Inspections** and choose the time. Show the QR code at the door, and visitors check in on their own phone. It also works without internet, and sends the names when you are back online.\n\nThe next morning the thank-you emails are ready. Read them and press send."],
+    ['money', 'Packages, bills and refunds', "You pay for a package once for each home. Open **Billing** to see every bill and download it.\n\nIf we take money and cannot give you what you bought, it goes back by itself. A bank needs a few working days to show it."],
+    ['money', 'Advertise in your area', "Open **My adverts** and choose a postcode and a spot. There are only a few places in each area. If one is full, you can wait for it.\n\nWe read each advert before it shows. When we cannot approve it, you get all your money back."],
+];

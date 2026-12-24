@@ -31,6 +31,9 @@ final class SecurityHeaders
             'Permissions-Policy' => 'camera=(self), microphone=(), geolocation=(self)',
         ]);
 
+        // The live line is a socket on our own address.
+        $live = config('broadcasting.default') === 'reverb' ? ' '.($request->isSecure() ? 'wss' : 'ws').'://'.(config('broadcasting.public_port') === null ? $request->getHttpHost() : $request->getHost().':'.config('broadcasting.public_port')) : '';
+
         // Vite's development server loads scripts from its own address.
         if (! Vite::isRunningHot()) {
             $response->headers->set('Content-Security-Policy', implode('; ', [
@@ -39,7 +42,7 @@ final class SecurityHeaders
                 "style-src 'self' 'unsafe-inline'",
                 "img-src 'self' data: blob:{$map}",
                 "font-src 'self'",
-                "connect-src 'self'{$map}",
+                "connect-src 'self'{$map}{$live}",
                 "worker-src 'self' blob:",
                 "frame-src {$frames}",
                 "frame-ancestors 'none'",

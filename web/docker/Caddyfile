@@ -1,0 +1,16 @@
+{
+	frankenphp
+	admin off
+	auto_https off
+}
+
+:8080 {
+	root * /app/public
+	encode zstd br gzip
+
+	# The live line: a socket that tells open pages there is news.
+	@live path /app/*
+	reverse_proxy @live {$LIVE_HOST:live}:8090
+
+	php_server
+}

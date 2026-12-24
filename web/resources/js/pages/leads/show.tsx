@@ -1,10 +1,10 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Bell, Mail, Phone, PhoneCall, Sparkles, StickyNote } from 'lucide-react';
+import { ArrowLeft, Bell, Mail, MessageCircle, Phone, PhoneCall, Sparkles, StickyNote } from 'lucide-react';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { postJson } from '@/lib/post-json';
 import type { AiOffer } from '@/ui/ai-tools';
-import { Button } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Notice } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
@@ -13,10 +13,10 @@ import { ago, dollars, EndDialog, Heat, type LeadCard, type Stage } from './part
 
 type Event = { id: number; kind: string; words: string | null; at: string; who: string | null };
 type Full = LeadCard & { email: string | null; message: string | null; wants: string[]; reasons: string[]; agreed: string; remindOf: string | null; agentId: number | null; lostWhy: string | null; link: string | null; cleared: boolean };
-type Props = { lead: Full; stages: Stage[]; team: Record<string, string>; ai: AiOffer; canEmail: boolean; events: Event[] };
-const said: Record<string, string> = { came: 'Asked', again: 'Asked again', note: 'Note', call: 'Call', email: 'Email sent', moved: 'Moved to', given: 'Given to', reminder: 'Reminder set', booked: 'Booked a visit', visited: 'Came to see it', feedback: 'Told us after the visit', cancelled: 'Cancelled the visit' };
+type Props = { lead: Full; stages: Stage[]; team: Record<string, string>; ai: AiOffer; canEmail: boolean; talk: number | null; events: Event[] };
+const said: Record<string, string> = { came: 'Asked', again: 'Asked again', note: 'Note', call: 'Call', chat: 'Answered in messages', email: 'Email sent', moved: 'Moved to', given: 'Given to', reminder: 'Reminder set', booked: 'Booked a visit', visited: 'Came to see it', feedback: 'Told us after the visit', cancelled: 'Cancelled the visit' };
 
-export default function LeadPage({ lead, stages, team, ai, canEmail, events }: Props) {
+export default function LeadPage({ lead, stages, team, ai, canEmail, talk, events }: Props) {
     const [open, setOpen] = useState<'email' | 'call' | 'note' | 'remind' | null>(null);
     const [ending, setEnding] = useState<Stage | null>(null);
     const [left, setLeft] = useState(ai.left);
@@ -40,7 +40,7 @@ export default function LeadPage({ lead, stages, team, ai, canEmail, events }: P
                         {lead.message && <blockquote className="mt-3 border-l-4 border-line-strong pl-4 text-lg whitespace-pre-line wrap-anywhere">{lead.message}</blockquote>}
                         {lead.cleared ? <p className="mt-4 text-ink-soft">This lead is old, so the personal details are removed.</p> : <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
                             {lead.phone && <a href={`tel:${lead.phone.replace(/[^\d+]/g, '')}`} onClick={() => setTimeout(() => setOpen('call'), 800)} className="flex min-h-13 items-center justify-center gap-2 rounded-control bg-action px-5 font-semibold text-white hover:bg-action-dark"><Phone size={19} aria-hidden />Call {lead.phone}</a>}
-                            {lead.email && canEmail && <Button look={lead.phone ? 'line' : 'action'} className="min-h-13" onClick={() => setOpen('email')}><Mail size={19} aria-hidden />Write to {first}</Button>}
+                            {talk ? <ButtonLink href={`/messages/${talk}`} look={lead.phone ? 'line' : 'action'} className="min-h-13"><MessageCircle size={19} aria-hidden />Open the messages</ButtonLink> : lead.email && canEmail && <Button look={lead.phone ? 'line' : 'action'} className="min-h-13" onClick={() => setOpen('email')}><Mail size={19} aria-hidden />Write to {first}</Button>}
                         </div>}
                         <div className="mt-2.5 grid grid-cols-3 gap-2.5"><Button look="line" className="px-2" onClick={() => setOpen('note')}><StickyNote size={18} aria-hidden />Note</Button><Button look="line" className="px-2" onClick={() => setOpen('call')}><PhoneCall size={18} aria-hidden />I called</Button><Button look="line" className="px-2" onClick={() => setOpen('remind')}><Bell size={18} aria-hidden />Remind</Button></div>
                         {lead.remindAt && <p className="mt-3 font-medium text-warn">Reminder: {formatDateTime(lead.remindAt)}{lead.remindOf && `, ${lead.remindOf}`}</p>}

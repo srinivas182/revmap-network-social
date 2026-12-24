@@ -6,15 +6,18 @@ namespace App\Modules\Inspections;
 
 use App\Models\User;
 use App\Modules\Listings\Contracts\VisitHome;
+use App\Modules\Messages\Contracts\Alert;
+use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
+use App\Modules\Messages\Contracts\Notifier;
 use App\Platform\Features\Features;
 use Illuminate\Support\Str;
 
 /** The emails and texts about visits. Each one that changes a time carries the calendar entry. */
 final class Post
 {
-    public function __construct(private readonly Messenger $messenger, private readonly Features $features) {}
+    public function __construct(private readonly Messenger $messenger, private readonly Features $features, private readonly Notifier $notifier) {}
 
     public function booked(Booking $booking, VisitHome $home): void
     {
@@ -69,7 +72,7 @@ final class Post
     public function followUp(User $agent, int $people): void
     {
         $words = $people === 1 ? '1 visitor' : "{$people} visitors";
-        $this->messenger->canEmail() && $this->messenger->email($agent->email, new Letter("Thank {$words} today", "{$words} to thank", $agent->firstName(), ['The words are ready. Read them, change what you like, and send.'], button: 'Send the thank-you', link: url('/inspections/follow-up')));
+        $this->notifier->tell($agent, new Alert(AlertKind::Visit, 'thanks.'.now('Australia/Melbourne')->toDateString(), "Thank {$words} today", 'The words are ready.', '/inspections/follow-up', new Letter("Thank {$words} today", "{$words} to thank", $agent->firstName(), ['The words are ready. Read them, change what you like, and send.'], button: 'Send the thank-you', link: url('/inspections/follow-up'))));
     }
 
     public function heard(Booking $booking, VisitHome $home, string $words): void
@@ -95,8 +98,7 @@ final class Post
     {
         $user = $home->agentId === null ? null : User::query()->whereKey($home->agentId)->first();
 
-        if ($user !== null && $this->messenger->canEmail()) {
-            $this->messenger->email($user->email, new Letter($subject, $title, $user->firstName(), $lines, button: $button, link: url($link), replyTo: $booking->email));
-        }
+        // The same booking can be moved more than once, so the time is part of the key.
+        $user === null || $this->notifier->tell($user, new Alert(AlertKind::Visit, "visit.{$booking->id}.".substr(md5($subject.$booking->starts_at->timestamp.implode('', $lines)), 0, 12), $subject, $lines[0] ?? null, $link, new Letter($subject, $title, $user->firstName(), $lines, button: $button, link: url($link), replyTo: $booking->email), "{$subject}. ".url($link)));
     }
 }

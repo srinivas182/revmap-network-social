@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { sendForm } from '@/lib/post-json';
-import { Button } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
 import { TextArea } from '@/ui/text-area';
@@ -15,7 +15,7 @@ export function AskForm({ kind, id, rental = false, done }: { kind: 'home' | 'ag
     const [form, setForm] = useState({ name: '', email: '', phone: '', message: '', wants: [] as string[], agree: false, company_url: '' });
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
-    const [sent, setSent] = useState(false);
+    const [sent, setSent] = useState<{ talk?: number | null } | null>(null);
     useEffect(() => {
         const stop = new AbortController();
         fetch(`/ask/${kind}/${id}`, { headers: { Accept: 'application/json' }, signal: stop.signal }).then(async (answer) => {
@@ -28,13 +28,13 @@ export function AskForm({ kind, id, rental = false, done }: { kind: 'home' | 'ag
     }, [kind, id]);
     if (to === null) return <p role="status" className="py-8 text-center text-ink-soft">One moment</p>;
     if (to === false) return <p role="alert" className="py-6 text-center">This form is not open now. Please call instead.</p>;
-    if (sent) return <div role="status" className="py-4 text-center"><span aria-hidden className="mx-auto grid size-14 place-items-center rounded-pill bg-good-soft text-good"><Check size={30} /></span><p className="mt-3 text-xl font-bold">Sent to {to.to}</p><p className="mt-1 text-ink-soft">They answer you directly.</p><Button className="mt-5 w-full" onClick={done}>Done</Button></div>;
+    if (sent) return <div role="status" className="py-4 text-center"><span aria-hidden className="mx-auto grid size-14 place-items-center rounded-pill bg-good-soft text-good"><Check size={30} /></span><p className="mt-3 text-xl font-bold">Sent to {to.to}</p><p className="mt-1 text-ink-soft">{sent.talk ? 'The answer comes in your messages.' : 'They answer you directly.'}</p><div className={`mt-5 grid gap-2.5 ${sent.talk ? 'grid-cols-2' : ''}`}><Button look={sent.talk ? 'line' : 'action'} onClick={done}>Done</Button>{sent.talk && <ButtonLink href={`/messages/${sent.talk}`}>Open it</ButtonLink>}</div></div>;
     const send = async (event: FormEvent) => {
         event.preventDefault();
         setBusy(true);
-        const answer = await sendForm<{ ok: boolean }>(`/ask/${kind}/${id}`, { ...form, email: form.email || null, phone: form.phone || null, agreement: to.agreement });
+        const answer = await sendForm<{ ok: boolean; talk?: number | null }>(`/ask/${kind}/${id}`, { ...form, email: form.email || null, phone: form.phone || null, agreement: to.agreement });
         setBusy(false);
-        if (answer.ok) setSent(true); else setErrors(answer.errors);
+        if (answer.ok) setSent(answer.answer); else setErrors(answer.errors);
     };
     const text = (key: 'name' | 'email' | 'phone') => ({ value: form[key], error: errors[key], onChange: (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value }) });
     const turn = (key: string) => setForm({ ...form, wants: form.wants.includes(key) ? form.wants.filter((one) => one !== key) : [...form.wants, key] });

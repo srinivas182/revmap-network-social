@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Messages\Contracts;
+
+use App\Platform\Roles\Role;
+
+/** What an alert is about. A person chooses for each kind how they hear of it. */
+enum AlertKind: string
+{
+    case Chat = 'chat';
+    case Lead = 'lead';
+    case Visit = 'visit';
+    case Team = 'team';
+    case Advert = 'advert';
+    case Support = 'support';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Chat => 'Messages', self::Lead => 'Leads', self::Visit => 'Visits', self::Team => 'My team', self::Advert => 'My adverts', self::Support => 'Help from SRE',
+        };
+    }
+
+    public function about(): string
+    {
+        return match ($this) {
+            self::Chat => 'Someone writes to you, and you have not read it after ten minutes', self::Lead => 'Someone asks about a home or an advert, or waits too long', self::Visit => 'Someone asks for a visit, changes or cancels it',
+            self::Team => 'Someone leaves, or you take over their homes', self::Advert => 'Approved, ending soon, or a place is free', self::Support => 'We answered your question',
+        };
+    }
+
+    /** A new lead is worth a text. The rest can wait for an email. */
+    public function textByDefault(): bool
+    {
+        return $this === self::Lead;
+    }
+
+    /** @return list<self> */
+    public static function for(Role $role): array
+    {
+        return match ($role) {
+            Role::Agent, Role::PropertyManager, Role::Agency, Role::Staff => [self::Chat, self::Lead, self::Visit, self::Team, self::Support],
+            Role::Advertiser => [self::Chat, self::Lead, self::Advert, self::Support],
+            default => [self::Chat, self::Support],
+        };
+    }
+}

@@ -7,9 +7,12 @@ namespace App\Modules\Leads;
 use App\Models\User;
 use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Assistant\Contracts\Task;
+use App\Modules\Inbox\Contracts\Conversations;
+use App\Modules\Inbox\Contracts\Question;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
+use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
@@ -54,15 +57,16 @@ final class LeadsController
         ]);
     }
 
-    public function show(#[CurrentUser] User $user, AiDesk $desk, AgencyDirectory $directory, int $id): Response
+    public function show(#[CurrentUser] User $user, AiDesk $desk, AgencyDirectory $directory, Notifier $notifier, Conversations $talks, int $id): Response
     {
         $lead = $this->board->find($user, $id);
+        $notifier->seen($user->id, "lead.{$lead->id}.");
         $late = now()->subHours((int) $this->settings->get('leads.late-hours'));
         $team = $this->board->agency() !== null && $this->board->seesAll() ? $directory->team((int) $this->board->agency()) : [];
 
         return Inertia::render('leads/show', [
             'lead' => [...$this->card($lead, $late, $team), 'email' => $lead->email, 'message' => $lead->message, 'wants' => array_map(fn (string $one): string => AskController::WANTS[$one] ?? $one, $lead->wants), 'reasons' => $lead->reasons, 'agreed' => $lead->agreed, 'remindOf' => $lead->remind_of, 'agentId' => $lead->agent_id, 'lostWhy' => $lead->lost_why, 'link' => $lead->kind === 'home' ? "/property/{$lead->subject_id}" : null, 'cleared' => $lead->cleared_at !== null],
-            'stages' => Board::stages($lead->board)->map(fn (Stage $one): array => ['id' => $one->id, 'name' => $one->name, 'kind' => $one->kind]), 'team' => $team, 'ai' => $desk->offer($user, $this->board->agency()), 'canEmail' => app(Messenger::class)->canEmail(),
+            'stages' => Board::stages($lead->board)->map(fn (Stage $one): array => ['id' => $one->id, 'name' => $one->name, 'kind' => $one->kind]), 'team' => $team, 'ai' => $desk->offer($user, $this->board->agency()), 'canEmail' => app(Messenger::class)->canEmail(), 'talk' => $talks->ofLead($lead->id),
             'events' => DB::table('lead_events')->leftJoin('users', 'users.id', '=', 'user_id')->where('lead_id', $lead->id)->orderByDesc('lead_events.id')->limit(100)->get(['lead_events.id', 'lead_events.kind', 'words', 'lead_events.created_at', 'users.name'])->map(fn (stdClass $one): array => ['id' => $one->id, 'kind' => $one->kind, 'words' => $one->words, 'at' => CarbonImmutable::parse($one->created_at)->toIso8601String(), 'who' => $one->name]),
         ]);
     }
@@ -102,11 +106,21 @@ final class LeadsController
     }
 
     /** Their answer comes straight to the person who wrote. */
-    public function email(#[CurrentUser] User $user, Request $request, Messenger $messenger, int $id): RedirectResponse
+    public function email(#[CurrentUser] User $user, Request $request, Messenger $messenger, Conversations $talks, int $id): RedirectResponse
     {
         $lead = $this->board->find($user, $id);
         abort_if($lead->email === null || ! $messenger->canEmail(), 422);
         $input = $request->validate(['subject' => ['required', 'string', 'max:120'], 'words' => ['required', 'string', 'max:4000']]);
+        $talk = $talks->ofLead($lead->id) ?? $talks->open(new Question($lead->id, $lead->kind, $lead->subject_id, $lead->about, $this->board->agency(), $lead->agent_id ?? $user->id, $lead->person_id, $lead->name, $lead->email, null), false);
+
+        // One conversation, whichever page the agent writes from.
+        if ($talk !== null) {
+            $talks->answer($talk, $user, $input['words']);
+            $lead->answered();
+
+            return redirect()->to("/messages/{$talk}")->with('message', "Sent to {$lead->name}.");
+        }
+
         $lines = array_values(array_filter(array_map(trim(...), preg_split('/\R\s*\R/', $input['words']) ?: [])));
         $messenger->email($lead->email, new Letter($input['subject'], $input['subject'], Str::before($lead->name, ' '), $lines, note: "{$user->name} wrote this. Answer this email to reach them.", replyTo: $user->email));
         $lead->note('email', "{$input['subject']}\n\n{$input['words']}", $user->id);
@@ -126,7 +140,7 @@ final class LeadsController
         return back()->with('message', $at === null ? 'The reminder is off.' : 'We will remind you.');
     }
 
-    public function assign(#[CurrentUser] User $user, Request $request, AgencyDirectory $directory, Alerts $alerts, int $id): RedirectResponse
+    public function assign(#[CurrentUser] User $user, Request $request, AgencyDirectory $directory, Alerts $alerts, Conversations $talks, int $id): RedirectResponse
     {
         abort_unless($this->board->seesAll() && $this->board->agency() !== null, 403);
         $lead = $this->board->find($user, $id);
@@ -136,6 +150,7 @@ final class LeadsController
         if ($lead->agent_id !== $to) {
             $lead->update(['agent_id' => $to, 'late_told_at' => null]);
             $lead->note('given', $team[$to], $user->id);
+            $talks->hand($lead->id, $to);
             $person = User::query()->whereKey($to)->first();
             $person === null || $person->id === $user->id || $alerts->given($person, $lead, $user);
         }

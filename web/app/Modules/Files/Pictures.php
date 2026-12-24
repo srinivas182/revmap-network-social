@@ -18,6 +18,39 @@ final class Pictures implements PictureMaker
 
     public function make(string $folder, string $bytes, array $sizes): array
     {
+        $photo = $this->read($bytes);
+        $width = imagesx($photo);
+        $height = imagesy($photo);
+        $path = "{$folder}/".Str::lower(Str::random(20));
+        $place = '';
+
+        foreach ($sizes as $size => $most) {
+            $place = $this->files->put("{$path}-{$size}.webp", $this->webp($photo, $most), 'image/webp');
+        }
+
+        return ['place' => $place, 'path' => $path, 'width' => $width, 'height' => $height];
+    }
+
+    public function clean(string $bytes, int $widest): string
+    {
+        return $this->webp($this->read($bytes), $widest);
+    }
+
+    /** A new picture carries no location or camera details from the old one. */
+    private function webp(GdImage $photo, int $most): string
+    {
+        $small = imagescale($photo, max(1, min(imagesx($photo), $most)), -1, IMG_BICUBIC) ?: throw new BadPicture('This photo could not be resized.');
+        imagepalettetotruecolor($small);
+        // Logos often have a clear background.
+        imagesavealpha($small, true);
+        ob_start();
+        imagewebp($small, null, 82);
+
+        return (string) ob_get_clean();
+    }
+
+    private function read(string $bytes): GdImage
+    {
         $info = @getimagesizefromstring($bytes);
 
         if ($info === false || ! in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP, IMAGETYPE_GIF], true)) {
@@ -30,24 +63,8 @@ final class Pictures implements PictureMaker
         }
 
         $photo = @imagecreatefromstring($bytes) ?: throw new BadPicture('This photo is damaged.');
-        $photo = $this->turnUpright($photo, $info[2] === IMAGETYPE_JPEG ? $bytes : null);
-        $width = imagesx($photo);
-        $height = imagesy($photo);
-        $path = "{$folder}/".Str::lower(Str::random(20));
-        $place = '';
 
-        foreach ($sizes as $size => $most) {
-            // A new picture carries no location or camera details from the old one.
-            $small = imagescale($photo, max(1, min($width, $most)), -1, IMG_BICUBIC) ?: throw new BadPicture('This photo could not be resized.');
-            imagepalettetotruecolor($small);
-            // Logos often have a clear background.
-            imagesavealpha($small, true);
-            ob_start();
-            imagewebp($small, null, 82);
-            $place = $this->files->put("{$path}-{$size}.webp", (string) ob_get_clean(), 'image/webp');
-        }
-
-        return ['place' => $place, 'path' => $path, 'width' => $width, 'height' => $height];
+        return $this->turnUpright($photo, $info[2] === IMAGETYPE_JPEG ? $bytes : null);
     }
 
     private function turnUpright(GdImage $photo, ?string $jpeg): GdImage

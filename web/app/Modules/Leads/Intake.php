@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Leads;
 
 use App\Models\User;
+use App\Modules\Inbox\Contracts\Conversations;
+use App\Modules\Inbox\Contracts\Question;
 use App\Platform\Events\EventRecorder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -12,7 +14,7 @@ use Illuminate\Support\Str;
 /** Keeps a question, scores it, and tells the one person it is for, at once. */
 final class Intake
 {
-    public function __construct(private readonly Score $score, private readonly EventRecorder $events, private readonly Alerts $alerts) {}
+    public function __construct(private readonly Score $score, private readonly EventRecorder $events, private readonly Alerts $alerts, private readonly Conversations $talks) {}
 
     /** @param array<string, mixed> $input checked already */
     public function take(Target $target, array $input, ?User $user): Lead
@@ -46,6 +48,9 @@ final class Intake
             return [$lead, $isNew];
         });
 
+        $wants = array_map(fn (string $one): string => AskController::WANTS[$one] ?? $one, array_diff($input['wants'] ?? [], ['question']));
+        $words = trim(($input['message'] ?? '').($wants === [] ? '' : "\n\nI would like: ".implode(', ', $wants).'.'));
+        $this->talks->open(new Question($lead->id, $lead->kind, $lead->subject_id, $lead->about, $target->agency(), $lead->agent_id ?? $target->tell, $lead->person_id, $lead->name, $lead->email, $words === '' ? null : $words));
         $this->alerts->came($lead, $target, $isNew);
 
         return $lead;

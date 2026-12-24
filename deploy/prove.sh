@@ -7,7 +7,7 @@ mkdir -p deploy/.state
 rm -f deploy/.state/current deploy/.state/previous
 
 sed -e "s#^APP_KEY=.*#APP_KEY=base64:$(openssl rand -base64 32)#" -e "s#^BACKUP_KEY=.*#BACKUP_KEY=$(openssl rand -base64 32)#" \
-    -e 's#^APP_ENV=.*#APP_ENV=production#' -e 's#^APP_DEBUG=.*#APP_DEBUG=false#' web/.env.example > "$SRE_ENV_FILE"
+    -e 's#^APP_ENV=.*#APP_ENV=production#' -e 's#^APP_DEBUG=.*#APP_DEBUG=false#' -e "s#^REVERB_APP_KEY=.*#REVERB_APP_KEY=proof-key#" -e "s#^REVERB_APP_SECRET=.*#REVERB_APP_SECRET=$(openssl rand -hex 20)#" web/.env.example > "$SRE_ENV_FILE"
 
 build() { docker build -q -f web/Dockerfile --target app --build-arg VERSION="$1" -t "sre-proof:$1" .; docker build -q -f web/Dockerfile --target ssr -t "sre-proof-ssr:$1" .; }
 live() { docker compose exec -T app printenv APP_VERSION; }
@@ -25,6 +25,9 @@ expect one "a version goes live"
 page=$(curl -fsS http://127.0.0.1:8000/)
 grep -q 'data-server-rendered' <<<"$page" || { echo "FAILED: the page was not made on the server"; exit 1; }
 echo "PROVED: pages are made on the server"
+hello=$(curl -sN --max-time 4 --http1.1 -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: c3JlLXByb29mLTEyMzQ1Ng==" -H "Origin: http://localhost" "http://127.0.0.1:8000/app/proof-key?protocol=7" | tr -d '\0' || true)
+grep -q 'connection_established' <<<"$hello" || { echo "FAILED: the live line did not answer"; docker compose logs --tail 30 live; exit 1; }
+echo "PROVED: the live line answers on the address of the site"
 deploy/deploy.sh two
 expect two "a new version replaces it"
 deploy/deploy.sh --undo

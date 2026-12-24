@@ -1,13 +1,14 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { CalendarDays, ChartColumn, Inbox, GraduationCap, Package, Wallet, Activity, ArchiveRestore, FileText, IdCard, Megaphone, Share2, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, type LucideIcon } from 'lucide-react';
+import { Bell, CalendarDays, LifeBuoy, Mail, MessageCircle, ChartColumn, Inbox, GraduationCap, Package, Wallet, Activity, ArchiveRestore, FileText, IdCard, Megaphone, Share2, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useNews, type News } from '@/lib/live';
 import { Dialog } from '@/ui/dialog';
 
 type Item = { label: string; href: string; icon: string };
 type Role = { id: string; key: string; label: string; agency: string | null; status: string; approved: boolean };
-type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null } };
+type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null }; news: News | null };
 
-const icons: Record<string, LucideIcon> = { visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, money: Wallet, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, shares: Share2, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, ai: Sparkles, people: Users, team: UsersRound, security: ShieldCheck };
+const icons: Record<string, LucideIcon> = { messages: MessageCircle, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, money: Wallet, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, shares: Share2, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, ai: Sparkles, people: Users, team: UsersRound, security: ShieldCheck };
 
 const isHere = (url: string, href: string) => {
     const path = url.split('?')[0] ?? '';
@@ -22,6 +23,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
     const home = props.role?.key === 'admin' ? '/admin' : '/dashboard';
     const user = props.auth.user;
     const tabs = props.menu.slice(0, 4);
+    // A new page brings its own numbers. In between, the live line does.
+    const [fresh, setFresh] = useState<{ page: News | null; alerts: number; chats: number } | null>(null);
+    const count = fresh && fresh.page === props.news ? fresh : { alerts: props.news?.alerts ?? 0, chats: props.news?.chats ?? 0 };
+    useNews(props.news ? 'alerts' : null, async () => {
+        const answer = await fetch('/alerts/count', { headers: { Accept: 'application/json' } }).catch(() => null);
+        if (answer?.ok) setFresh({ page: props.news, ...((await answer.json()) as { alerts: number; chats: number }) });
+    }, 60);
+    const dot = (item: Item) => (item.icon === 'messages' && count.chats > 0 ? <span className="grid h-6 min-w-6 place-items-center rounded-pill bg-search px-1.5 text-sm font-semibold text-white">{count.chats}<span className="sr-only"> new</span></span> : null);
     const here = props.menu.find((item) => isHere(url, item.href));
 
     return (
@@ -33,7 +42,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <ul className="space-y-1">{props.menu.map((item) => {
                     const Icon = icons[item.icon] ?? House;
                     const active = isHere(url, item.href);
-                    return <li key={item.href}><Link href={item.href} prefetch aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center gap-3 rounded-control px-3 ${active ? 'bg-action font-semibold' : 'hover:bg-side-active'}`}><Icon size={19} aria-hidden />{item.label}</Link></li>;
+                    return <li key={item.href}><Link href={item.href} prefetch aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center gap-3 rounded-control px-3 ${active ? 'bg-action font-semibold' : 'hover:bg-side-active'}`}><Icon size={19} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link></li>;
                 })}</ul>
                 <button type="button" onClick={signOut} className="mt-1 flex min-h-11 w-full items-center gap-3 rounded-control px-3 hover:bg-side-active"><LogOut size={19} aria-hidden />Sign out</button>
             </nav>
@@ -42,7 +51,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <header className="flex h-16 items-center gap-3 border-b border-line bg-surface px-4 lg:h-18 lg:px-7">
                     <Link href={home} className="grid min-h-11 min-w-11 place-items-center lg:hidden"><img src="/brand/mark.webp" alt="Home" width="36" height="32" className="h-8 w-auto" /></Link>
                     <p className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">Hey {user?.name.split(' ')[0]}!</strong><span className="block truncate text-ink-soft">{props.role?.agency ?? here?.label ?? props.role?.label}</span></p>
-                    <button type="button" onClick={() => setSwitching(true)} className="flex min-h-11 max-w-[46vw] items-center gap-2 rounded-control border border-line-strong px-3 font-medium hover:bg-canvas"><Users size={18} aria-hidden className="shrink-0" /><span className="sr-only">Login As, now </span><span className="truncate">{props.role?.label}</span><ChevronDown size={18} aria-hidden className="shrink-0" /></button>
+                    <Link href="/alerts" aria-label={count.alerts > 0 ? `Alerts, ${count.alerts} new` : 'Alerts'} className="relative grid size-11 shrink-0 place-items-center rounded-control hover:bg-canvas"><Bell size={22} aria-hidden />{count.alerts > 0 && <span aria-hidden className="absolute top-0.5 right-0 grid h-5.5 min-w-5.5 place-items-center rounded-pill bg-search px-1 text-sm font-semibold text-white">{count.alerts > 99 ? '99+' : count.alerts}</span>}</Link>
+                    <button type="button" onClick={() => setSwitching(true)} className="flex min-h-11 max-w-33 items-center gap-2 sm:max-w-none rounded-control border border-line-strong px-3 font-medium hover:bg-canvas"><Users size={18} aria-hidden className="shrink-0 max-sm:hidden" /><span className="sr-only">Login As, now </span><span className="truncate">{props.role?.label}</span><ChevronDown size={18} aria-hidden className="shrink-0" /></button>
                     <span aria-hidden className="hidden size-11 place-items-center rounded-pill bg-action sm:grid font-semibold text-white">{user?.name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
                 </header>
                 <main id="main" tabIndex={-1} className="mx-auto max-w-[1500px] px-4 pt-5 pb-28 outline-none lg:px-7 lg:pb-10">{children}</main>
@@ -52,7 +62,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 {tabs.map((item) => {
                     const Icon = icons[item.icon] ?? House;
                     const active = isHere(url, item.href);
-                    return <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} aria-label={item.label} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-sm ${active ? 'font-semibold text-action-dark' : 'text-ink-soft'}`}><Icon size={22} aria-hidden />{shortName[item.icon] ?? item.label}</Link>;
+                    return <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} aria-label={item.label} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-sm ${active ? 'font-semibold text-action-dark' : 'text-ink-soft'}`}><span className="relative"><Icon size={22} aria-hidden /><span className="absolute -top-2.5 left-3.5">{dot(item)}</span></span>{shortName[item.icon] ?? item.label}</Link>;
                 })}
                 <button type="button" onClick={() => setMore(true)} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-sm ${here && !tabs.includes(here) ? 'font-semibold text-action-dark' : 'text-ink-soft'}`}><Menu size={22} aria-hidden />More</button>
             </nav>
@@ -60,7 +70,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <Dialog title="Menu" open={more} onClose={() => setMore(false)}>
                 <ul>{props.menu.map((item) => {
                     const Icon = icons[item.icon] ?? House;
-                    return <li key={item.href}><Link href={item.href} onClick={() => setMore(false)} className="flex min-h-13 items-center gap-3.5 border-b border-line text-lg"><Icon size={21} aria-hidden />{item.label}</Link></li>;
+                    return <li key={item.href}><Link href={item.href} onClick={() => setMore(false)} className="flex min-h-13 items-center gap-3.5 border-b border-line text-lg"><Icon size={21} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link></li>;
                 })}</ul>
                 <button type="button" onClick={signOut} className="flex min-h-13 w-full items-center gap-3.5 text-lg"><LogOut size={21} aria-hidden />Sign out</button>
             </Dialog>
@@ -80,7 +90,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     );
 }
 
-const shortName: Record<string, string> = { visits: 'Visits', leads: 'Leads', schools: 'Schools', money: 'Billing', packages: 'Packages', adverts: 'Adverts', pages: 'Pages', profile: 'My page', shares: 'Shares', home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health', team: 'Team', people: 'People', approvals: 'Approvals', checks: 'Checks', listings: 'Listings', feeds: 'CRM', ai: 'AI', search: 'Search', saved: 'Saved', security: 'Security' };
+const shortName: Record<string, string> = { messages: 'Messages', support: 'Help desk', help: 'Help', mail: 'Emails', visits: 'Visits', leads: 'Leads', schools: 'Schools', money: 'Billing', packages: 'Packages', adverts: 'Adverts', pages: 'Pages', profile: 'My page', shares: 'Shares', home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health', team: 'Team', people: 'People', approvals: 'Approvals', checks: 'Checks', listings: 'Listings', feeds: 'CRM', ai: 'AI', search: 'Search', saved: 'Saved', security: 'Security' };
 
 function Toast({ message, visit }: { message: string | null; visit: string }) {
     const [text, setText] = useState<string | null>(null);

@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\People;
 
 use App\Models\User;
+use App\Modules\Messages\Contracts\Alert;
+use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
+use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Audit\Audit;
 use App\Platform\Roles\Role;
@@ -19,7 +22,7 @@ final class Team
 {
     public function __construct(
         private readonly People $people,
-        private readonly Messenger $messenger,
+        private readonly Messenger $messenger, private readonly Notifier $notifier,
         private readonly Audit $audit,
         private readonly AgencyDirectory $directory,
     ) {}
@@ -85,10 +88,11 @@ final class Team
         $owner = User::query()->whereKey($this->directory->owner($agency))->first();
         $name = $membership->user->name;
 
-        if ($owner !== null && $this->messenger->canEmail()) {
-            $this->messenger->email($owner->email, $lastDay === null
+        if ($owner !== null) {
+            $letter = $lastDay === null
                 ? new Letter("{$name} left your agency", "{$name} left", Str::before($owner->name, ' '), ["{$name} no longer has access.", 'Their homes and open leads are yours now. You can give them to someone else.'], button: 'See your team', link: url('/team'))
-                : new Letter("{$name} leaves on {$lastDay->format('j F')}", "{$name} leaves on {$lastDay->format('j F')}", Str::before($owner->name, ' '), ['Until then they work as usual.', 'Choose who takes over their homes and open leads. If you choose nobody, you get them.'], button: 'Choose who takes over', link: url('/team')));
+                : new Letter("{$name} leaves on {$lastDay->format('j F')}", "{$name} leaves on {$lastDay->format('j F')}", Str::before($owner->name, ' '), ['Until then they work as usual.', 'Choose who takes over their homes and open leads. If you choose nobody, you get them.'], button: 'Choose who takes over', link: url('/team'));
+            $this->notifier->tell($owner, new Alert(AlertKind::Team, "team.{$membership->id}.left.{$lastDay?->toDateString()}", $letter->subject, $letter->lines[0], '/team', $letter));
         }
     }
 
@@ -117,8 +121,10 @@ final class Team
 
         $new = $lastDay !== null || $heir === null ? null : User::query()->whereKey($heir)->first();
 
-        if ($new !== null && $this->messenger->canEmail()) {
-            $this->messenger->email($new->email, new Letter("You take over from {$membership->user->name}", "You take over from {$membership->user->name}", Str::before($new->name, ' '), ["The homes and open leads of {$membership->user->name} are yours now."], button: 'See your homes', link: url('/listings')));
+        if ($new !== null) {
+            $title = "You take over from {$membership->user->name}";
+            $words = "The homes and open leads of {$membership->user->name} are yours now.";
+            $this->notifier->tell($new, new Alert(AlertKind::Team, "team.{$membership->id}.heir", $title, $words, '/listings', new Letter($title, $title, $new->firstName(), [$words], button: 'See your homes', link: url('/listings'))));
         }
     }
 

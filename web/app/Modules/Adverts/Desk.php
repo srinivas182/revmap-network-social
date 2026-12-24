@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace App\Modules\Adverts;
 
 use App\Models\User;
+use App\Modules\Messages\Contracts\Alert;
+use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Letter;
-use App\Modules\Messages\Contracts\Messenger;
-use Illuminate\Support\Str;
+use App\Modules\Messages\Contracts\Notifier;
 
-/** Emails about an advert, to the person who bought it. */
+/** News about an advert, to the person who bought it. */
 final class Desk
 {
-    public function __construct(private readonly Messenger $messenger) {}
+    public function __construct(private readonly Notifier $notifier) {}
 
     public function tell(Advert $advert, string $title, string $words, string $button, string $link = '/my-adverts'): void
     {
@@ -22,8 +23,7 @@ final class Desk
 
     public function write(User $user, string $title, string $words, string $button, string $link): void
     {
-        if ($this->messenger->canEmail()) {
-            $this->messenger->email($user->email, new Letter($title, $title, Str::before($user->name, ' '), [$words], button: $button, link: url($link)));
-        }
+        // The same words on the same day are the same news.
+        $this->notifier->tell($user, new Alert(AlertKind::Advert, 'advert.'.substr(md5($title.$words.$link), 0, 16).'.'.today()->format('ymd'), $title, $words, $link, new Letter($title, $title, $user->firstName(), [$words], button: $button, link: url($link))));
     }
 }

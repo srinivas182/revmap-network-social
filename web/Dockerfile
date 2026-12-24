@@ -49,5 +49,5 @@ RUN mkdir -p storage/app/private storage/app/public storage/app/backups storage/
 USER www-data
 EXPOSE 8080
 ENTRYPOINT ["/app/docker/start.sh"]
-CMD ["frankenphp", "php-server", "--root", "public/", "--listen", ":8080"]
+CMD ["frankenphp", "run", "--config", "/app/docker/Caddyfile"]
 HEALTHCHECK --interval=10s --timeout=5s --start-period=20s CMD curl -fsS http://127.0.0.1:8080/up || exit 1

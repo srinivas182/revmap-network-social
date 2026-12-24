@@ -26,6 +26,11 @@ const dateTime = new Intl.DateTimeFormat('en-AU', { timeZone: zone, day: 'numeri
 const day = new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', day: 'numeric', month: 'short' });
 const hour = new Intl.DateTimeFormat('en-AU', { timeZone: zone, hour: 'numeric' });
 
+const whole = new Intl.DateTimeFormat('en-AU', { timeZone: zone, weekday: 'long', day: 'numeric', month: 'long' });
+const clock = new Intl.DateTimeFormat('en-AU', { timeZone: zone, hour: 'numeric', minute: '2-digit' });
+export const formatWholeDay = (iso: string) => whole.format(new Date(iso));
+export const formatClock = (iso: string) => clock.format(new Date(iso));
+
 export const formatDateTime = (iso: string) => dateTime.format(new Date(iso));
 export const formatDay = (date: string) => day.format(new Date(`${date}T00:00:00Z`));
 export const formatHour = (iso: string) => hour.format(new Date(iso)).replace(' ', '');

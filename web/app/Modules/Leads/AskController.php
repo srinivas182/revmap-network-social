@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Leads;
 
 use App\Models\User;
+use App\Modules\Inbox\Contracts\Conversations;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ final class AskController
         return response()->json(['to' => $target->to, 'agreement' => $target->agreement(), 'name' => $user?->name, 'email' => $user?->email, 'phone' => $user?->phone]);
     }
 
-    public function store(#[CurrentUser] ?User $user, Request $request, Intake $intake, string $kind, int $id): JsonResponse
+    public function store(#[CurrentUser] ?User $user, Request $request, Intake $intake, Conversations $talks, string $kind, int $id): JsonResponse
     {
         $target = Target::find($kind, $id) ?? abort(404);
         $input = $request->validate([
@@ -36,8 +37,13 @@ final class AskController
             return response()->json(['ok' => true]);
         }
 
-        $intake->take($target, $input, $user);
+        // Someone who is blocked gets the same answer as everyone, and nothing is sent.
+        if ($talks->areApart($user?->id, $target->agent ?? $target->tell)) {
+            return response()->json(['ok' => true, 'to' => $target->to, 'talk' => null]);
+        }
 
-        return response()->json(['ok' => true, 'to' => $target->to]);
+        $lead = $intake->take($target, $input, $user);
+
+        return response()->json(['ok' => true, 'to' => $target->to, 'talk' => $user === null ? null : $talks->ofLead($lead->id)]);
     }
 }
