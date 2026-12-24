@@ -28,10 +28,7 @@ appId: ai.socialrealestate.app
 - inputText: "daniel@example.test"
 - pressKey: Enter
 - extendedWaitUntil:
-    visible: "Use my password"
-    timeout: 30000
-- tapOn: "Use my password"
-- extendedWaitUntil:
+    # Without a mail server in the checks, the password comes first.
     visible: "Your password"
     timeout: 30000
 - inputText: "a long enough password"
