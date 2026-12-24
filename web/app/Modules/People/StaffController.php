@@ -5,11 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\People;
 
 use App\Models\User;
-use App\Modules\Access\Contracts\AccountGuard;
-use App\Modules\Messages\Contracts\Letter;
-use App\Modules\Messages\Contracts\Messenger;
-use App\Platform\Audit\Audit;
 use App\Platform\Roles\StaffArea;
+use App\Platform\Work\SecondPerson;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,6 +18,8 @@ use Inertia\Response;
 /** Admin: who works at SRE, and which parts of Admin each person may open. */
 final class StaffController
 {
+    public function __construct(private readonly SecondPerson $second) {}
+
     public function index(#[CurrentUser] User $by): Response
     {
         return Inertia::render('people/staff', [
@@ -32,39 +31,50 @@ final class StaffController
         ]);
     }
 
-    public function store(Request $request, #[CurrentUser] User $by, Messenger $messenger, Audit $audit): RedirectResponse
+    public function store(Request $request, #[CurrentUser] User $by, StaffDesk $desk): RedirectResponse
     {
         $input = $request->validate(['email' => ['required', 'email:rfc', 'max:255'], 'name' => ['required', 'string', 'max:80'], ...$this->rules($by)]);
         $email = Str::lower($input['email']);
-        $user = User::query()->firstOrNew(['email' => $email], ['name' => $input['name']]);
-        abort_if($user->is_staff, 422, 'They are already in the SRE team.');
-        $user->forceFill(['is_staff' => true, 'staff_areas' => $input['areas'], 'email_verified_at' => $user->email_verified_at])->save();
-        $audit->record('staff.added', 'user:'.$user->id, after: ['areas' => $input['areas'] ?? 'all'], reason: $input['reason']);
-        $messenger->email($email, new Letter('You can now use SRE Admin', 'Welcome to the SRE team', $user->firstName(), ["{$by->name} gave you access to Social Real Estate Admin. Sign in with this email and we will send you a code."], button: 'Sign in', link: url('/login')));
+        abort_if(User::query()->where(['email' => $email, 'is_staff' => true])->exists(), 422, 'They are already in the SRE team.');
 
-        return back()->with('message', "{$user->name} was added.");
+        return $this->go($desk, $by, ['do' => 'add', 'email' => $email, 'name' => $input['name'], 'areas' => $input['areas']], "Give {$input['name']} access to Admin", "{$email}. ".self::words($input['areas']), $input['reason']);
     }
 
-    public function update(Request $request, #[CurrentUser] User $by, Audit $audit, User $user): RedirectResponse
+    public function update(Request $request, #[CurrentUser] User $by, StaffDesk $desk, User $user): RedirectResponse
     {
         $this->mayChange($by, $user);
         $input = $request->validate($this->rules($by));
-        $before = $user->staff_areas;
-        $user->forceFill(['staff_areas' => $input['areas']])->save();
-        $audit->record('staff.areas-changed', 'user:'.$user->id, ['areas' => $before ?? 'all'], ['areas' => $input['areas'] ?? 'all'], $input['reason']);
 
-        return back()->with('message', 'Saved.');
+        return $this->go($desk, $by, ['do' => 'change', 'user' => $user->id, 'areas' => $input['areas']], "Change what {$user->name} may open", 'Now: '.self::words($user->staff_areas).' New: '.self::words($input['areas']), $input['reason']);
     }
 
-    public function destroy(Request $request, #[CurrentUser] User $by, AccountGuard $guard, Audit $audit, User $user): RedirectResponse
+    /** Taking access away never waits. It can be urgent. */
+    public function destroy(Request $request, #[CurrentUser] User $by, StaffDesk $desk, User $user): RedirectResponse
     {
         $this->mayChange($by, $user);
         $reason = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:300']])['reason'];
-        $user->forceFill(['is_staff' => false, 'staff_areas' => null])->save();
-        $guard->signOutEverywhere($user);
-        $audit->record('staff.removed', 'user:'.$user->id, reason: $reason);
 
-        return back()->with('message', "{$user->name} no longer has Admin access.");
+        return back()->with('message', $desk->apply(['do' => 'remove', 'user' => $user->id, 'reason' => $reason], $by));
+    }
+
+    /** @param array<string, mixed> $data */
+    private function go(StaffDesk $desk, User $by, array $data, string $title, string $detail, string $reason): RedirectResponse
+    {
+        $data['reason'] = $reason;
+
+        if ($this->second->isNeeded($by, StaffArea::Team)) {
+            $this->second->ask($by, StaffArea::Team, 'people.staff', $data, $title, Str::limit($detail, 390), $reason);
+
+            return back()->with('message', 'Another person must agree. It is in their list.');
+        }
+
+        return back()->with('message', $desk->apply($data, $by));
+    }
+
+    /** @param list<string>|null $areas */
+    private static function words(?array $areas): string
+    {
+        return $areas === null ? 'Everything.' : implode(', ', array_map(fn (string $one): string => StaffArea::from($one)->label(), $areas)).'.';
     }
 
     private function mayChange(User $by, User $user): void

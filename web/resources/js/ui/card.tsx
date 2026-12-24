@@ -28,7 +28,7 @@ export function PageTitle({ title, children, actions }: { title: string; childre
                 <h1 className="text-2xl font-bold sm:text-3xl">{title}</h1>
                 {children && <p className="mt-1 max-w-2xl text-ink-soft">{children}</p>}
             </div>
-            {actions && <div className="flex gap-2.5 *:flex-1 sm:*:flex-none">{actions}</div>}
+            {actions && <div className="flex flex-wrap gap-2.5 *:flex-1 sm:*:flex-none">{actions}</div>}
         </div>
     );
 }

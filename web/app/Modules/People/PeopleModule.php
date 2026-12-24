@@ -14,6 +14,7 @@ use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\RoleSource;
 use App\Platform\Roles\StaffArea;
+use App\Platform\Settings\SettingDefinition;
 use Illuminate\Console\Scheduling\Schedule;
 
 final class PeopleModule extends Module
@@ -41,7 +42,6 @@ final class PeopleModule extends Module
     public function menu(): array
     {
         return [
-            new MenuItem('Approvals', '/admin/approvals', 'approvals', 12, StaffArea::Approvals),
             new MenuItem('People', '/admin/people', 'people', 14, StaffArea::People),
             new MenuItem('SRE team', '/admin/team', 'team', 65, StaffArea::Team),
         ];
@@ -89,5 +89,20 @@ final class PeopleModule extends Module
     public function overview(): string
     {
         return PeopleOverview::class;
+    }
+
+    public function settings(): array
+    {
+        return [new SettingDefinition('people.check-hours', 'Check new members within this many hours', 'Agents, agencies, groups and new licences.', 'integer', 24, ['min:1', 'max:120'])];
+    }
+
+    public function work(): string
+    {
+        return ChecksWork::class;
+    }
+
+    public function sensitive(): array
+    {
+        return ['people.staff' => StaffDesk::class];
     }
 }

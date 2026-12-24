@@ -29,6 +29,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property bool $is_rental
  * @property string|null $category
  * @property Status $status
+ * @property CarbonImmutable|null $held_at SRE took it off the site
+ * @property string|null $held_why
  * @property string|null $unit
  * @property string|null $street_number
  * @property string|null $street
@@ -74,14 +76,14 @@ final class Listing extends Model
 {
     protected $guarded = [];
 
-    protected $attributes = ['status' => 'draft', 'is_rental' => false, 'features' => '[]', 'notes' => '[]', 'show_address' => true, 'show_price' => true, 'show_sold_price' => true];
+    protected $attributes = ['status' => 'draft', 'is_rental' => false, 'features' => '[]', 'notes' => '[]', 'show_address' => true, 'show_price' => true, 'show_sold_price' => true, 'held_at' => null, 'held_why' => null];
 
     protected function casts(): array
     {
         return [
             'kind' => Kind::class, 'status' => Status::class, 'is_rental' => 'boolean', 'show_address' => 'boolean', 'show_price' => 'boolean', 'show_sold_price' => 'boolean',
             'features' => 'array', 'notes' => 'array', 'crm_agent' => 'array', 'source_modified_at' => 'immutable_datetime', 'auction_at' => 'immutable_datetime', 'published_at' => 'immutable_datetime',
-            'available_on' => 'immutable_date', 'sold_on' => 'immutable_date', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime',
+            'available_on' => 'immutable_date', 'sold_on' => 'immutable_date', 'held_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime',
             'price' => 'integer', 'rent_week' => 'integer', 'bond' => 'integer', 'beds' => 'integer', 'baths' => 'integer', 'cars' => 'integer', 'land_m2' => 'integer', 'building_m2' => 'integer', 'sold_price' => 'integer', 'bonus' => 'integer',
         ];
     }
@@ -161,5 +163,11 @@ final class Listing extends Model
             'A description of 20 words or more' => str_word_count((string) $this->description) < 20,
             'One photo or more' => ! $this->media->contains(fn (Media $one): bool => $one->kind === 'photo' && $one->status !== 'failed'),
         ]));
+    }
+
+    /** People can see it. The one place that decides it. */
+    public function isShown(): bool
+    {
+        return $this->status->isPublic() && $this->held_at === null;
     }
 }

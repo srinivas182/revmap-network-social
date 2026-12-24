@@ -24,7 +24,7 @@ export default function Approval({ check }: { check: Check }) {
     return (
         <>
             <Head title={`Approve ${check.name}`} />
-            <Link href="/admin/approvals" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />All approvals</Link>
+            <Link href="/admin/approvals" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />All checks</Link>
             <PageTitle title={check.business ?? check.name}>{check.role}, {check.name}, {check.email}. Sent {formatDateTime(check.sentAt)}.</PageTitle>
             <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid gap-4 lg:gap-5">

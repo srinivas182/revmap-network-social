@@ -25,6 +25,7 @@ Route::middleware(['auth', 'module:billing.on', 'role:agent,agency,staff,propert
         // Each of these looks for a bill of this person, or of an agency whose money they may spend.
         Route::get('/{id}', 'show')->whereNumber('id');
         Route::post('/{id}/pay', 'pay')->whereNumber('id')->middleware('throttle:form');
+        Route::post('/{id}/refund', 'askBack')->whereNumber('id')->middleware('throttle:form');
         Route::get('/{id}/done', 'done')->whereNumber('id');
         Route::get('/{id}/pdf', 'paper')->whereNumber('id')->middleware('throttle:form');
     });
@@ -37,6 +38,7 @@ Route::middleware(['auth', 'staff:money'])->prefix('admin')->group(function (): 
         Route::put('/monthly', 'monthly')->middleware('recent');
         Route::get('/{id}/pdf', 'paper')->whereNumber('id');
         Route::post('/{id}/refund', 'refund')->whereNumber('id')->middleware('recent');
+        Route::post('/asks/{id}/refuse', 'refuse')->whereNumber('id')->middleware('recent');
     });
     Route::controller(AdminPackagesController::class)->prefix('packages')->group(function (): void {
         Route::get('/', 'index');

@@ -16,7 +16,7 @@ async function start(news: News) {
     const secure = location.protocol === 'https:';
     const port = news.line.port ?? (Number(location.port) || (secure ? 443 : 80));
     const line = new Pusher(news.line.key, {
-        cluster: 'own', wsHost: location.hostname, wsPort: port, wssPort: port, forceTLS: secure, enabledTransports: ['ws', 'wss'], disableStats: true,
+        cluster: 'own', wsHost: location.hostname, wsPort: port, wssPort: port, forceTLS: secure, enabledTransports: secure ? ['ws', 'wss'] : ['ws'], disableStats: true,
         channelAuthorization: { endpoint: '/broadcasting/auth', transport: 'ajax', headersProvider: () => ({ 'X-XSRF-TOKEN': token() }) },
     });
     line.connection.bind('state_change', ({ current }: { current: string }) => {

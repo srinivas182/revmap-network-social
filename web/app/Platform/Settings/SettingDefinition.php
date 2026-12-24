@@ -17,6 +17,8 @@ final readonly class SettingDefinition
         public string $type,
         public string|int|bool|null $default,
         public array $rules = [],
+        /** A second person must agree, and it cannot be tried out. */
+        public bool $isSensitive = false,
     ) {}
 
     /** @return list<string> */

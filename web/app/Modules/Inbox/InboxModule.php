@@ -54,6 +54,7 @@ final class InboxModule extends Module
         return [
             new SettingDefinition('support.hours', 'Answer help requests within this many hours', 'People see this time when they ask.', 'integer', 24, ['min:1', 'max:120']),
             new SettingDefinition('support.urgent-hours', 'Answer about safety within this many hours', 'Such as a payment trick.', 'integer', 2, ['min:1', 'max:48']),
+            new SettingDefinition('support.report-hours', 'Decide about a reported message within this many hours', 'A scam can reach someone else while it waits.', 'integer', 12, ['min:1', 'max:72']),
             new SettingDefinition('inbox.keep-months', 'Keep conversations for this many months', 'Counted from the last message. Then the words and files are removed.', 'integer', 24, ['min:3', 'max:84']),
             new SettingDefinition('inbox.reply-domain', 'Domain for answers by email', 'Such as reply.socialrealestate.ai. Leave empty until Brevo receives email for it. The steps are on the Help pages page.', 'text', null, ['regex:/^[a-z0-9.-]+\.[a-z]{2,}$/']),
         ];
@@ -90,6 +91,11 @@ final class InboxModule extends Module
     {
         $schedule->command('inbox:rounds')->everyMinute()->withoutOverlapping(5)->onOneServer();
         $schedule->command('inbox:forget')->dailyAt('03:25')->timezone('Australia/Melbourne')->onOneServer();
+    }
+
+    public function work(): string
+    {
+        return InboxWork::class;
     }
 
     public function overview(): string

@@ -8,6 +8,7 @@ import { landSize, type Card } from '@/pages/search/types';
 import { Button } from '@/ui/button';
 import { AdvertBox, AdvertStrip, type Advert } from '@/ui/public/advert';
 import { BookDialog } from '@/ui/public/book';
+import { ReportHome } from '@/ui/public/report-home';
 import { AskDialog } from '@/ui/public/ask';
 import { ShareDialog } from '@/ui/public/share-dialog';
 import { Section, SiteShell } from '@/ui/public/site-shell';
@@ -35,6 +36,7 @@ export default function Property(props: Props) {
     const [booking, setBooking] = useState<{ first: number | null } | null>(null);
     const mayBook = viewing.private || (viewing.open && page.visits.length > 0);
     const mayAsk = (usePage().props as unknown as { leads: boolean }).leads && (agent !== null || agency !== null);
+    const reports = (usePage().props as unknown as { reports: boolean }).reports;
     const zone = zones[suburb.state] ?? 'Australia/Melbourne';
     const day = (iso: string) => new Intl.DateTimeFormat('en-AU', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso));
     const hour = (iso: string) => new Intl.DateTimeFormat('en-AU', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
@@ -78,6 +80,7 @@ export default function Property(props: Props) {
                         {place && <Part id="map" title="Location Map" action={<a href={`https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}`} target="_blank" rel="noopener" className="flex min-h-11 items-center gap-2 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas"><Navigation size={18} aria-hidden />Directions</a>}>{map ? <PlaceMap map={map} place={place} name={home.address} /> : <p className="text-ink-soft">{home.address}</p>}</Part>}
                         {plans.length > 0 && <Part id="plan" title="Floor Plan"><Plans plans={plans} /></Part>}
                         {schools.zoned.length + schools.near.length > 0 && <Part id="schools" title="Schools"><SchoolsPart {...schools} /></Part>}
+                        {reports && <div><ReportHome id={home.id} /></div>}
                     </div>
                     <aside id="agent" className="h-fit scroll-mt-20 space-y-5 lg:sticky lg:top-20">
                         <div className="overflow-hidden rounded-2xl border border-line shadow-md"><div style={strip} className="grid h-16 place-items-center bg-strip px-3 font-semibold text-white">{agency?.logo ? <img src={agency.logo} alt="" className="h-10 w-auto" /> : home.agency}</div><div className="p-5 text-center"><Face name={agent?.name ?? home.agent ?? home.agency} photo={agent?.photo ?? null} /><p className="mt-2.5 text-xl font-bold">{agent ? <Link href={`/agent/${agent.slug}`} className="inline-flex min-h-11 items-center hover:underline">{agent.name}</Link> : (home.agent ?? home.agency)}</p><p className="text-ink-soft">{home.agency}</p><div className="mt-4 grid gap-2.5">{mayAsk && <Button className="min-h-12" onClick={() => setAsking(true)}>Send Enquiry</Button>}{phone && <a href={`tel:${phone}`} className={`flex min-h-12 items-center justify-center gap-2 rounded-control px-5 font-semibold ${mayAsk ? 'border border-line-strong hover:bg-canvas' : 'bg-action text-white hover:bg-action-dark'}`}><Phone size={18} aria-hidden />Call {page.phone}</a>}{agent && <Link href={`/agent/${agent.slug}`} className="flex min-h-12 items-center justify-center rounded-control border border-line-strong px-5 font-semibold hover:bg-canvas">See all their homes</Link>}</div></div></div>

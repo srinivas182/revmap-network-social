@@ -1,14 +1,19 @@
-import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage, usePoll } from '@inertiajs/react';
 import { ArrowLeft, Download, Lock } from 'lucide-react';
 import { useState } from 'react';
-import { formatDay, formatMoney } from '@/lib/format';
+import { formatDateTime, formatDay, formatMoney } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';
+import { Dialog } from '@/ui/dialog';
+import { TextArea } from '@/ui/text-area';
 import { BillStatus, type Bill } from './bill-status';
 
 type Full = Bill & { gst: number; problem: string | null; tryAt: string | null; lines: { id: number; words: string; amount: number; later: number }[]; refunds: { number: string; amount: number; on: string; reason: string; done: boolean }[] };
 
-export default function Show({ bill, mayPay }: { bill: Full; mayPay: boolean }) {
+type Ask = { status: 'waiting' | 'given' | 'refused'; words: string; answer: string | null; at: string } | null;
+
+export default function Show({ bill, ask, mayAsk, mayPay }: { bill: Full; ask: Ask; mayAsk: boolean; mayPay: boolean }) {
+    const [asking, setAsking] = useState(false);
     const errors = usePage().props.errors as Record<string, string>;
     const [busy, setBusy] = useState(false);
     const waits = ['cart', 'moving'].includes(bill.status);
@@ -31,10 +36,18 @@ export default function Show({ bill, mayPay }: { bill: Full; mayPay: boolean }) 
                     <div className="mb-3 flex items-center justify-between"><span className="text-2xl font-bold">{formatMoney(bill.total)}</span><BillStatus bill={bill} /></div>
                     <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2">{bill.gst > 0 && <><dt className="text-ink-soft">GST in it</dt><dd className="text-right">{formatMoney(bill.gst)}</dd></>}{bill.paidWith && <><dt className="text-ink-soft">Paid with</dt><dd className="text-right">{bill.paidWith}</dd></>}{bill.status !== 'paid' && bill.due && <><dt className="text-ink-soft">Pay by</dt><dd className="text-right">{formatDay(bill.due)}</dd></>}</dl>
                     {mayPay && <Button className="mt-4 min-h-13 w-full" busy={busy} busyText="Opening the payment page" onClick={() => router.post(`/billing/${bill.id}/pay`, {}, { onStart: () => setBusy(true), onError: () => setBusy(false) })}><Lock size={18} aria-hidden />Pay {formatMoney(bill.total)}</Button>}
+                    {ask && <div className="mt-4"><Notice tone={ask.status === 'waiting' ? 'info' : ask.status === 'given' ? 'good' : 'warn'}>{ask.status === 'waiting' ? `You asked for a refund on ${formatDateTime(ask.at)}. We answer soon.` : ask.status === 'given' ? 'Your refund was agreed.' : `We could not give a refund. ${ask.answer ?? ''}`}</Notice></div>}
+                    {mayAsk && <Button look="line" className="mt-4 w-full" onClick={() => setAsking(true)}>Ask for a refund</Button>}
                 </Card>
             </div>
+            <Dialog title="Ask for a refund" open={asking} onClose={() => setAsking(false)}><AskBack id={bill.id} done={() => setAsking(false)} /></Dialog>
         </>
     );
+}
+
+function AskBack({ id, done }: { id: number; done: () => void }) {
+    const form = useForm({ words: '' });
+    return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/billing/${id}/refund`, { preserveScroll: true, onSuccess: done }); }}><TextArea label="What went wrong?" required rows={4} maxLength={1000} help="A person at SRE reads it and answers you by email." value={form.data.words} onChange={(event) => form.setData('words', event.target.value)} error={form.errors.words} /><Button type="submit" busy={form.processing} className="w-full">Send</Button></form>;
 }
 
 function Look() {

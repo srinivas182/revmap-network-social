@@ -106,7 +106,7 @@ final class Times implements OpenTimes
 
         return new VisitHome(
             $home->id, $home->show_address ? $home->address() : $suburb, $home->address() ?: $suburb, HomeTime::zone($home->state), implode(' at ', array_filter([$agent['name'] ?? $home->crm_agent['name'] ?? null, $agency['name'] ?? null])) ?: 'the agent', $home->agent_id, $home->agency_id,
-            $agent['phone'] ?? $home->crm_agent['phone'] ?? $agency['phone'] ?? null, $home->priceLabel(), $home->is_rental, $home->status->isPublic() && ! in_array($home->status, [Status::Sold, Status::Let], true), $home->fromCrm(), "/property/{$home->id}",
+            $agent['phone'] ?? $home->crm_agent['phone'] ?? $agency['phone'] ?? null, $home->priceLabel(), $home->is_rental, $home->isShown() && ! in_array($home->status, [Status::Sold, Status::Let], true), $home->fromCrm(), "/property/{$home->id}",
         );
     }
 }

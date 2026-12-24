@@ -6,6 +6,7 @@ namespace App\Modules\Adverts;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
 /**
@@ -33,6 +34,7 @@ use Illuminate\Validation\Rule;
  * @property array{title: string, words: string|null, website: string|null, phone: string|null, licence: string|null, picture: array{place: string, path: string, width: int, height: int}|null}|null $change waits for SRE
  * @property bool $is_resting the owner stopped it for now; the days go on
  * @property CarbonImmutable|null $reminded_at
+ * @property Carbon|null $updated_at
  */
 final class Advert extends Model
 {

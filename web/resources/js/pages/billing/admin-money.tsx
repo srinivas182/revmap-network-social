@@ -1,7 +1,7 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { Download } from 'lucide-react';
 import { useState } from 'react';
-import { formatDay, formatMoney, formatMonth, formatNumber } from '@/lib/format';
+import { formatDateTime, formatDay, formatMoney, formatMonth, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, PageTitle } from '@/ui/card';
 import { LineChart, RankBars } from '@/ui/charts';
@@ -9,16 +9,19 @@ import { DataTable } from '@/ui/data-table';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField, Toggle } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
+import { ReasonDialog } from '@/ui/reason-dialog';
 import { BillStatus, type Bill } from './bill-status';
 
 type Row = Bill & { payer: string; problem: string | null; mayRefund: boolean; xero: string | null; refundProblem: string | null };
 type Month = { at: string; total: number; listing: number; credits: number; advert: number };
 type Account = { id: number; name: string; limit: number; used: number };
-type Props = { agencies: Record<string, string>; monthly: Account[]; show: string; search: string; shows: Record<string, string>; months: Month[]; owed: number; owedCount: number; late: number; lateCount: number; coming: number; packages: { label: string; value: number }[]; bills: Row[]; older: string | null; newer: string | null };
+type Ask = { id: number; words: string; who: string | null; at: string; bill: Row };
+type Props = { asks: Ask[]; agencies: Record<string, string>; monthly: Account[]; show: string; search: string; shows: Record<string, string>; months: Month[]; owed: number; owedCount: number; late: number; lateCount: number; coming: number; packages: { label: string; value: number }[]; bills: Row[]; older: string | null; newer: string | null };
 
-export default function Money({ agencies, monthly, show, search, shows, months, owed, owedCount, late, lateCount, coming, packages, bills, older, newer }: Props) {
+export default function Money({ asks, agencies, monthly, show, search, shows, months, owed, owedCount, late, lateCount, coming, packages, bills, older, newer }: Props) {
     const [text, setText] = useState(search);
     const [giving, setGiving] = useState<Row | null>(null);
+    const [refusing, setRefusing] = useState<Ask | null>(null);
     const [taking, setTaking] = useState(false);
     const [account, setAccount] = useState<Account | 'new' | null>(null);
     const [now, before] = [months.at(-1)?.total ?? 0, months.at(-2)?.total ?? 0];
@@ -35,6 +38,7 @@ export default function Money({ agencies, monthly, show, search, shows, months, 
                 { label: 'To pay', value: formatMoney(owed), note: `${formatNumber(owedCount)} ${owedCount === 1 ? 'invoice' : 'invoices'}`, tone: 'plain', href: '/admin/money?show=owed' },
                 { label: 'Overdue', value: formatMoney(late), note: lateCount ? `${formatNumber(lateCount)} to call` : 'None', tone: lateCount ? 'bad' : 'good', href: '/admin/money?show=late' },
             ]} />
+            {asks.length > 0 && <div className="mb-5"><Card title="Asked for money back" note={`${asks.length} to answer`}><ul>{asks.map((one) => <li key={one.id} className="flex flex-col gap-3 border-t border-line py-4 first:border-0 first:pt-0 last:pb-0 md:flex-row md:items-center md:gap-5"><div className="min-w-0 flex-1"><p className="font-semibold">{one.bill.payer}, {one.bill.number}, {formatMoney(one.bill.total - one.bill.refunded)}</p><p className="text-ink-soft">{one.bill.words}</p><blockquote className="mt-1.5 border-l-4 border-line-strong pl-3 wrap-anywhere">{one.words}</blockquote><p className="mt-1 text-sm text-ink-soft">{one.who ?? 'Someone who left'}, {formatDateTime(one.at)}</p></div><div className="grid grid-cols-2 gap-2.5 md:w-72"><Button look="line" className="px-3" onClick={() => setRefusing(one)}>Say no</Button><Button className="px-3" disabled={!one.bill.mayRefund} onClick={() => setGiving(one.bill)}>Give back</Button></div></li>)}</ul></Card></div>}
             <div className="mb-5 grid gap-4 lg:grid-cols-[1.7fr_1fr] lg:gap-5">
                 <Card title="Money in" note="dollars by month, after refunds"><LineChart title="Money in by month" labels={months.map((one) => formatMonth(one.at))} series={[{ name: 'Packages', values: dollars('listing') }, { name: 'AI credits', values: dollars('credits') }, { name: 'Adverts', values: dollars('advert') }]} /></Card>
                 <Card title="Sold most" note="last 90 days">{packages.length === 0 ? <p className="text-ink-soft">Nothing sold yet.</p> : <RankBars items={packages.map((one) => ({ label: one.label, value: Number(one.value) }))} />}</Card>
@@ -56,6 +60,7 @@ export default function Money({ agencies, monthly, show, search, shows, months, 
             </Card>
             <Dialog title={`Refund ${giving?.number ?? ''}`} open={giving !== null} onClose={() => setGiving(null)}>{giving && <Give key={giving.id} bill={giving} done={() => setGiving(null)} />}</Dialog>
             <Dialog title={account === 'new' || account === null ? 'One bill a month' : account.name} open={account !== null} onClose={() => setAccount(null)}>{account && <Monthly account={account === 'new' ? null : account} agencies={agencies} done={() => setAccount(null)} />}</Dialog>
+            <ReasonDialog title={refusing ? 'Say no to this refund' : null} text="They read your reason in an email. Think of Australian Consumer Law: a service that was not given, or not as promised, must be put right." action={`/admin/money/asks/${refusing?.id}/refuse`} onClose={() => setRefusing(null)} />
             <Dialog title="For the accountant" open={taking} onClose={() => setTaking(false)}><Take /></Dialog>
         </>
     );

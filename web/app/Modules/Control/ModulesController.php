@@ -4,16 +4,25 @@ declare(strict_types=1);
 
 namespace App\Modules\Control;
 
+use App\Models\User;
+use App\Platform\Audit\AuditEntry;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Modules\ModuleRegistry;
+use App\Platform\Roles\StaffArea;
+use App\Platform\Settings\SettingDefinition;
 use App\Platform\Settings\Settings;
+use App\Platform\Work\SecondPerson;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use InvalidArgumentException;
 
 final class ModulesController
 {
@@ -45,7 +54,7 @@ final class ModulesController
                     'key' => $feature->key,
                     'name' => $feature->name,
                     'description' => $feature->description,
-                    'audience' => $features->audience($feature->key)->value,
+                    'audience' => $features->audience($feature->key)->value, 'usual' => $feature->default->value,
                     'wholeModule' => $feature->key === $module->switchKey(),
                 ], $switches)),
                 'settings' => array_map(fn ($setting): array => [
@@ -53,7 +62,7 @@ final class ModulesController
                     'label' => $setting->label,
                     'help' => $setting->help,
                     'type' => $setting->type,
-                    'value' => $settings->get($setting->key),
+                    'value' => $settings->real($setting->key), 'trial' => array_key_exists($setting->key, $settings->trial()) ? $setting->cast($settings->trial()[$setting->key]) : null, 'isTried' => array_key_exists($setting->key, $settings->trial()), 'sensitive' => $setting->isSensitive, 'usual' => $setting->default,
                 ], $module->settings()),
                 'failedEvents' => (int) ($deliveries->get($module->key())?->firstWhere('status', 'failed')->total ?? 0),
             ];
@@ -67,7 +76,7 @@ final class ModulesController
         ]);
     }
 
-    public function updateSwitch(Request $request, Features $features, string $key): RedirectResponse
+    public function updateSwitch(#[CurrentUser] User $user, Request $request, Features $features, SecondPerson $second, string $key): RedirectResponse
     {
         abort_unless(isset($features->definitions()[$key]), 404);
 
@@ -77,23 +86,59 @@ final class ModulesController
         ]);
 
         $audience = Audience::from($input['audience']);
+
+        // Nobody switches off the second person alone.
+        if ($key === 'control.second-person' && $second->isNeeded($user, StaffArea::Switches)) {
+            $second->ask($user, StaffArea::Switches, 'control.setting', ['switch' => $key, 'audience' => $audience->value, 'reason' => $input['reason']], "{$features->definitions()[$key]->name}: {$audience->label()}", "Now: {$features->audience($key)->label()}.", $input['reason']);
+
+            return back()->with('message', 'Another person must agree. It is in their list.');
+        }
+
         $features->change($key, $audience, $input['reason']);
 
         return back()->with('message', "{$features->definitions()[$key]->name}: {$audience->label()}.");
     }
 
-    public function updateSetting(Request $request, ModuleRegistry $modules, Settings $settings, string $key): RedirectResponse
+    public function updateSetting(#[CurrentUser] User $user, Request $request, Settings $settings, SecondPerson $second, string $key): RedirectResponse
     {
-        $known = array_merge(...array_map(fn ($module) => array_column($module->settings(), 'key'), array_values($modules->all())));
-        abort_unless(in_array($key, $known, true), 404);
+        $definition = self::setting($settings, $key);
+        $input = $request->validate(['value' => $definition->validationRules(), 'reason' => ['required', 'string', 'min:3', 'max:300']]);
+        $value = $definition->cast($input['value'] ?? null);
 
-        $input = $request->validate([
-            'value' => $settings->definition($key)->validationRules(),
-            'reason' => ['required', 'string', 'min:3', 'max:300'],
-        ]);
+        if ($definition->isSensitive && $value !== $settings->real($key) && $second->isNeeded($user, StaffArea::Switches)) {
+            $second->ask($user, StaffArea::Switches, 'control.setting', ['key' => $key, 'value' => $value, 'reason' => $input['reason']], "{$definition->label}: ".self::words($value), 'Now: '.self::words($settings->real($key)).". {$definition->help}", $input['reason']);
 
-        $settings->set($key, $input['value'] ?? null, $input['reason']);
+            return back()->with('message', 'Another person must agree. It is in their list.');
+        }
+
+        $settings->set($key, $value, $input['reason']);
 
         return back()->with('message', 'Saved.');
+    }
+
+    /** What it was before, by whom and why. Any of these can be put back. */
+    public function history(Request $request): JsonResponse
+    {
+        $input = $request->validate(['kind' => ['required', Rule::in(['setting', 'switch'])], 'key' => ['required', 'string', 'max:80']]);
+        $field = $input['kind'] === 'setting' ? 'value' : 'audience';
+        $rows = AuditEntry::query()->with('user:id,name')->where(['action' => "{$input['kind']}.changed", 'subject' => $input['key']])->latest('id')->limit(12)->get();
+
+        return response()->json(['changes' => $rows->map(fn (AuditEntry $one): array => ['id' => $one->id, 'at' => $one->created_at->toIso8601String(), 'who' => $one->user->name ?? 'System', 'why' => $one->reason, 'before' => $one->before[$field] ?? null, 'after' => $one->after[$field] ?? null])]);
+    }
+
+    public static function setting(Settings $settings, string $key): SettingDefinition
+    {
+        try {
+            return $settings->definition($key);
+        } catch (InvalidArgumentException) {
+            abort(404);
+        }
+    }
+
+    private static function words(string|int|bool|null $value): string
+    {
+        return match ($value) {
+            null => 'not set', true => 'yes', false => 'no', default => Str::limit((string) $value, 100)
+        };
     }
 }

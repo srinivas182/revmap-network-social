@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace App\Modules\Control;
 
+use App\Platform\Features\Feature;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
 use App\Platform\Roles\StaffArea;
+use App\Platform\Settings\SettingDefinition;
+use App\Platform\Settings\Settings;
+use App\Platform\Work\SecondPerson;
+use Illuminate\Console\Scheduling\Schedule;
+use Inertia\Inertia;
 
 final class ControlModule extends Module
 {
@@ -33,8 +39,50 @@ final class ControlModule extends Module
     public function menu(): array
     {
         return [
+            new MenuItem('To decide', '/admin/work', 'approvals', 11),
             new MenuItem('Modules and switches', '/admin/modules', 'switches', 30, StaffArea::Switches),
             new MenuItem('Activity', '/admin/activity', 'activity', 60, StaffArea::Activity),
         ];
+    }
+
+    public function features(): array
+    {
+        return [new Feature('control.second-person', 'Two people for sensitive changes', 'Access to Admin, larger refunds, monthly credit and tax details need a yes from a second person at SRE. Works from two people on.')];
+    }
+
+    public function settings(): array
+    {
+        return [new SettingDefinition('control.change-hours', 'A second person answers within this many hours', 'After that, everyone who runs SRE hears it. After 7 days the question ends by itself.', 'integer', 24, ['min:1', 'max:96'])];
+    }
+
+    public function bindings(): array
+    {
+        return [SecondPerson::class => TwoPeople::class];
+    }
+
+    public function work(): string
+    {
+        return ControlWork::class;
+    }
+
+    public function sensitive(): array
+    {
+        return ['control.setting' => ChangeSetting::class];
+    }
+
+    public function commands(): array
+    {
+        return [RemindWork::class];
+    }
+
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->command('work:remind')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
+    }
+
+    public function boot(): void
+    {
+        // A band on every page says that someone looks at values that nobody else has.
+        Inertia::share('trial', fn (): array => array_map(fn (string $key): string => app(Settings::class)->definition($key)->label, array_keys(app(Settings::class)->trial())));
     }
 }
