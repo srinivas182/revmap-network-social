@@ -18,10 +18,10 @@ final class OnPaid
             return;
         }
 
-        $by = User::query()->find($event->payload['by']);
+        $by = User::query()->whereKey($event->payload['by'])->first();
 
         foreach ($event->payload['lines'] as $line) {
-            $home = Listing::query()->lockForUpdate()->find($line['subject']);
+            $home = Listing::query()->whereKey($line['subject'])->lockForUpdate()->first();
             $home === null || $this->listings->publish($home, (string) $line['product'], (bool) $line['early'], $by);
         }
     }

@@ -21,6 +21,8 @@ final class OnListingChanged
 
         if (in_array('status', $fields, true) && in_array($status, ['sold', 'withdrawn', 'off_market'], true)) {
             $this->fees->end((int) $id, $status === 'sold');
+        } elseif (in_array('status', $fields, true) && in_array($status, ['early_access', 'coming_soon', 'active', 'under_offer'], true)) {
+            $this->fees->resume((int) $id);
         }
     }
 }

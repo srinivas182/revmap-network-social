@@ -56,7 +56,7 @@ final class Checkout implements Packages, Till
         };
     }
 
-    public function buy(User $user, ?RoleContext $role, array $orders, string $back): string
+    public function buy(User $user, ?RoleContext $role, array $orders, string $back, ?string $code = null): string
     {
         if (! $this->isOpen($user)) {
             throw ValidationException::withMessages(['order' => 'Paying online is not open yet.']);
@@ -68,7 +68,7 @@ final class Checkout implements Packages, Till
             throw ValidationException::withMessages(['order' => 'An earlier invoice is overdue. Please pay it first, in Billing.']);
         }
 
-        $bill = DB::transaction(fn (): Bill => $this->write($user, $payer, $orders));
+        $bill = DB::transaction(fn (): Bill => $this->write($user, $payer, $orders, $code));
 
         if ($bill->total === 0) {
             $this->book->settle($bill->id, null);
@@ -124,7 +124,7 @@ final class Checkout implements Packages, Till
     }
 
     /** @param list<Order> $orders */
-    private function write(User $user, Payer $payer, array $orders): Bill
+    private function write(User $user, Payer $payer, array $orders, ?string $code): Bill
     {
         $products = Product::query()->with('prices')->where('is_on', true)->whereKey(array_map(fn (Order $one): int => $one->productId, $orders))->get()->keyBy('id');
         $kind = $products->first()->kind ?? throw ValidationException::withMessages(['order' => 'This is not on sale any more.']);
@@ -133,7 +133,9 @@ final class Checkout implements Packages, Till
         // Two people in one office may press at the same moment.
         array_map(fn (int $id) => DB::select('select pg_advisory_xact_lock(hashtext(?))', ["billing.{$kind->value}.{$id}"]), $subjects);
         $this->clear($kind, $subjects);
+        $coupon = $this->coupon($user, $code, $products);
         $lines = [];
+        $was = 0;
 
         foreach ($orders as $order) {
             $product = $products[$order->productId] ?? null;
@@ -144,16 +146,41 @@ final class Checkout implements Packages, Till
             }
 
             $rule = $product->rules();
+            $was += $rule->first($fee);
+            $fee = $coupon?->percent !== null && in_array($coupon->product_id, [null, $product->id], true) ? intdiv($fee * (100 - $coupon->percent) + 50, 100) : $fee;
             $full = $rule->full($fee);
             $first = $rule->first($fee);
-            $lines[] = ['product_id' => $product->id, 'subject_id' => $order->subjectId, 'words' => mb_substr("{$product->name}: {$order->words}".($first < $full ? ' (first payment)' : ''), 0, 250), 'amount' => $first, 'full_amount' => $full, 'rule' => $rule->toArray()];
+            $lines[] = ['product_id' => $product->id, 'subject_id' => $order->subjectId, 'words' => mb_substr("{$product->name}: {$order->words}".($first < $full ? ' (first payment)' : ''), 0, 250), 'amount' => $first, 'full_amount' => $full, 'rule' => [...$rule->toArray(), 'most' => $rule->full((int) ($product->kind === Kind::Listing ? $product->price()?->forHome((int) $order->value, $rule->campaign) : $fee))]];
+        }
+
+        // A fixed amount comes off what is paid now.
+        $off = (int) $coupon?->amount;
+
+        foreach (array_keys($lines) as $at) {
+            $less = in_array($coupon?->product_id, [null, $lines[$at]['product_id']], true) ? min($off, $lines[$at]['amount']) : 0;
+            $lines[$at]['amount'] -= $less;
+            $lines[$at]['full_amount'] -= $less;
+            $off -= $less;
         }
 
         $total = array_sum(array_column($lines, 'amount'));
-        $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $user->id, 'kind' => $kind, 'total' => $total, 'gst' => $this->book->gst($total)]);
+        $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $user->id, 'kind' => $kind, 'total' => $total, 'gst' => $this->book->gst($total), 'coupon_id' => $coupon?->id, 'discount' => $was - $total]);
         $bill->lines()->createMany($lines);
 
         return $bill->load('lines');
+    }
+
+    /** @param Collection<int, Product> $products */
+    private function coupon(User $user, ?string $code, Collection $products): ?Coupon
+    {
+        if (blank($code) || ! $this->features->enabled('billing.codes', $user)) {
+            return null;
+        }
+
+        $coupon = Coupon::query()->where('code', Str::upper(trim((string) $code)))->lockForUpdate()->first();
+        $problem = $coupon === null ? 'We do not know this code.' : ($coupon->problem() ?? ($coupon->product_id !== null && ! $products->has($coupon->product_id) ? 'This code is for another package.' : null));
+
+        return $problem === null ? $coupon : throw ValidationException::withMessages(['code' => $problem]);
     }
 
     /**

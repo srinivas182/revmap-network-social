@@ -34,13 +34,15 @@ enum Campaign: string
     }
 
     /** Said in full before anyone pays. */
-    public function words(int $first, int $days): string
+    public function words(int $first, int $days, bool $endsFree): string
     {
-        return match (true) {
-            $first === 100 || $this === self::ExtendedRent => 'Paid once.',
-            $this === self::ExtendedSale => "{$first}% now. The rest after ".self::REST_AFTER.' days, or sooner if the home is sold, withdrawn or taken off the market.',
-            default => "{$first}% now. The rest day by day for up to {$days} days, a little less each day. Sell sooner, and you pay only for the days used. If the home is withdrawn or taken off the market, the rest is due.",
-        };
+        if ($first === 100 || $this === self::ExtendedRent) {
+            return 'Paid once.';
+        }
+
+        $words = $this === self::ExtendedSale ? "{$first}% now. The rest after ".self::REST_AFTER.' days, or when the home is sold, if sooner.' : "{$first}% now. The rest day by day for up to {$days} days, a little less each day. Sell sooner, and you pay only for the days used.";
+
+        return $words.($endsFree ? ' If you take the home off the market, nothing more is charged.' : ' If you take the home off the market, the rest is due then.');
     }
 
     /**

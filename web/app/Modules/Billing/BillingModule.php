@@ -44,6 +44,7 @@ final class BillingModule extends Module
         return [
             new Feature('billing.on', 'Buying and paying online', 'People can buy packages, credits and adverts. Needs Stripe in Integrations, and your business name and ABN in the settings.'),
             new Feature('billing.packages', 'A home needs a package', 'New homes, also from a CRM, wait as drafts until a package is chosen and paid. Homes that are already on the site stay.'),
+            new Feature('billing.codes', 'Discount codes', 'A box for a code when paying. You make the codes in Admin, Packages.'),
         ];
     }
 

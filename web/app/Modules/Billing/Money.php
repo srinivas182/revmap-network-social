@@ -13,9 +13,8 @@ final class Money
     public static function months(int $count): array
     {
         $start = Product::today()->startOfMonth()->subMonths($count - 1);
-        $month = fn (string $column): string => "to_char({$column} at time zone 'Australia/Melbourne', 'YYYY-MM')";
-        $in = Bill::query()->toBase()->where('status', 'paid')->where('paid_at', '>=', $start->subDay())->selectRaw("{$month('paid_at')} as month, kind, sum(total) as total")->groupBy('month', 'kind')->get();
-        $out = DB::table('refunds')->join('bills', 'bills.id', '=', 'bill_id')->where('refunds.status', '<>', 'failed')->where('refunds.created_at', '>=', $start->subDay())->selectRaw("{$month('refunds.created_at')} as month, kind, -sum(amount) as total")->groupBy('month', 'kind')->get();
+        $in = Bill::query()->toBase()->where('status', 'paid')->where('paid_at', '>=', $start->subDay())->selectRaw("to_char(paid_at at time zone 'Australia/Melbourne', 'YYYY-MM') as month, kind, sum(total) as total")->groupBy('month', 'kind')->get();
+        $out = DB::table('refunds')->join('bills', 'bills.id', '=', 'bill_id')->where('refunds.status', '<>', 'failed')->where('refunds.created_at', '>=', $start->subDay())->selectRaw("to_char(refunds.created_at at time zone 'Australia/Melbourne', 'YYYY-MM') as month, kind, -sum(amount) as total")->groupBy('month', 'kind')->get();
         $all = $in->concat($out);
 
         return array_map(function (int $ahead) use ($start, $all): array {
