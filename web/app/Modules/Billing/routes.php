@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Route;
 // Stripe has no session. Its signature is what proves who it is.
 Route::post('/stripe/news', NewsController::class)->withoutMiddleware(PreventRequestForgery::class);
 
+Route::get('/prices', PricesController::class)->middleware(['module:site.public', 'module:billing.on']);
+
 Route::middleware(['auth', 'module:billing.on', 'role:agent,agency,staff,property-manager,buyers-agent,advertiser'])->group(function (): void {
     Route::get('/publish', [PublishController::class, 'show'])->middleware('can-do:listings');
     Route::post('/publish', [PublishController::class, 'store'])->middleware(['approved', 'can-do:billing', 'throttle:form']);
@@ -36,6 +38,7 @@ Route::middleware(['auth', 'staff:money'])->prefix('admin')->group(function (): 
         Route::get('/', 'index');
         Route::post('/', 'store')->middleware('recent');
         Route::post('/starter', 'starter')->middleware('recent');
+        Route::post('/spots', 'spots')->middleware('recent');
         Route::post('/codes', 'addCode')->middleware('recent');
         Route::delete('/codes/{id}', 'endCode')->whereNumber('id')->middleware('recent');
         Route::put('/{id}', 'update')->whereNumber('id')->middleware('recent');

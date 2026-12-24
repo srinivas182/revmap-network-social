@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Adverts;
 
+use App\Modules\Billing\Contracts\Till;
 use App\Modules\Files\Contracts\BadPicture;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Files\Contracts\PictureMaker;
@@ -23,19 +24,19 @@ use stdClass;
 /** Admin: every advert, with a pause for one advert, a spot or a postcode. */
 final class AdminAdvertsController
 {
-    private const PICTURE = ['s' => 480, 'm' => 960];
+    public const PICTURE = ['s' => 480, 'm' => 960];
 
     public function index(Request $request, FileStore $files): Response
     {
         $postcode = (string) $request->string('postcode')->limit(4, '');
         $sums = DB::table('advert_days')->where('day', '>=', today()->subDays(29)->toDateString())->selectRaw('advert_id, sum(views) as views, sum(clicks) as clicks, sum(visits) as visits')->groupBy('advert_id')->get()->keyBy('advert_id');
         $days = DB::table('advert_days')->where('day', '>=', today()->subDays(13)->toDateString())->selectRaw('day, sum(clicks) as clicks, sum(views) as views')->groupBy('day')->get()->keyBy('day');
-        $adverts = Advert::query()->when($postcode !== '', fn ($query) => $query->where('postcode', $postcode))->orderByRaw("status = 'waiting' desc")->latest('id')->limit(200)->get();
+        $adverts = Advert::query()->where('status', '<>', 'unpaid')->when($postcode !== '', fn ($query) => $query->where('postcode', $postcode))->orderByRaw("status = 'waiting' desc")->latest('id')->limit(200)->get();
 
         return Inertia::render('adverts/admin', [
             'postcode' => $postcode, 'categories' => Advert::CATEGORIES, 'licensed' => Advert::LICENSED, 'spots' => array_map(fn (Spot $one): array => ['value' => (string) $one->value, 'label' => $one->label()], Spot::cases()),
             'adverts' => $adverts->map(fn (Advert $one): array => [
-                'id' => $one->id, 'business' => $one->business, 'title' => $one->title, 'category' => $one->category, 'spot' => $one->spot->label(), 'postcode' => $one->postcode, 'state' => $one->state(), 'starts' => $one->starts_on->toDateString(), 'ends' => $one->ends_on->toDateString(),
+                'id' => $one->id, 'words' => $one->words, 'website' => $one->website, 'phone' => $one->phone, 'licence' => $one->licence, 'bought' => $one->user_id !== null, 'reason' => $one->reason, 'business' => $one->business, 'title' => $one->title, 'category' => $one->category, 'spot' => $one->spot->label(), 'postcode' => $one->postcode, 'state' => $one->state(), 'starts' => $one->starts_on->toDateString(), 'ends' => $one->ends_on->toDateString(),
                 'picture' => $one->picture === null ? null : $files->url($one->picture['place'], "{$one->picture['path']}-s.webp"), 'views' => (int) ($sums->get($one->id)->views ?? 0), 'clicks' => (int) ($sums->get($one->id)->clicks ?? 0), 'visits' => (int) ($sums->get($one->id)->visits ?? 0),
             ]),
             'pauses' => DB::table('advert_pauses')->whereNull('ended_at')->orderByDesc('id')->get()->map(fn (stdClass $one): array => ['id' => $one->id, 'spot' => $one->spot === null ? null : Spot::from($one->spot)->label(), 'postcode' => $one->postcode, 'reason' => $one->reason, 'at' => CarbonImmutable::parse($one->started_at)->toIso8601String()]),
@@ -46,18 +47,14 @@ final class AdminAdvertsController
 
     public function store(Request $request, PictureMaker $pictures, Audit $audit): RedirectResponse
     {
-        $input = $request->validate([
-            'spot' => ['required', Rule::enum(Spot::class)], 'postcode' => ['required', 'digits:4'], 'category' => ['required', Rule::in(Advert::CATEGORIES)], 'business' => ['required', 'string', 'max:80'], 'title' => ['required', 'string', 'max:80'], 'words' => ['nullable', 'string', 'max:160'],
-            'website' => ['nullable', 'url:https', 'max:300', 'required_without:phone'], 'phone' => ['nullable', 'string', 'max:20', 'regex:/^[0-9+() ]{6,20}$/'], 'licence' => ['nullable', 'string', 'max:40', Rule::requiredIf(in_array($request->input('category'), Advert::LICENSED, true))],
-            'starts_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'], 'ends_on' => ['required', 'date_format:Y-m-d', 'after:starts_on'], 'picture' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
-        ], ['website.required_without' => 'Give a website or a phone number.', 'licence.required' => 'This trade must show its licence number.']);
+        $input = $request->validate([...Advert::rules($request->input('category')), 'starts_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'], 'ends_on' => ['required', 'date_format:Y-m-d', 'after:starts_on']], Advert::SAY);
 
         $input = Arr::except($input, 'picture');
         $advert = DB::transaction(function () use ($input): Advert {
-            DB::select('select pg_advisory_xact_lock(?, ?)', [6_001, (int) $input['postcode'] * 10 + (int) $input['spot']]);
-            $same = Advert::query()->where(['postcode' => $input['postcode'], 'spot' => $input['spot'], 'status' => 'live'])->where('starts_on', '<=', $input['ends_on'])->where('ends_on', '>=', $input['starts_on'])->count();
+            $spot = Spot::from((int) $input['spot']);
+            Room::lock($input['postcode'], $spot);
 
-            if ($same >= Spot::SHARED_BY) {
+            if (Room::isFull($input['postcode'], $spot, CarbonImmutable::parse($input['starts_on']), CarbonImmutable::parse($input['ends_on']))) {
                 throw ValidationException::withMessages(['spot' => 'Three advertisers already share this spot on these dates.']);
             }
 
@@ -79,6 +76,38 @@ final class AdminAdvertsController
         $audit->record('advert.added', "advert:{$advert->id}", after: Arr::only($input, ['business', 'postcode', 'spot', 'starts_on', 'ends_on']));
 
         return back()->with('message', 'The advert is added.');
+    }
+
+    /** It starts on its day, or today when that day has passed. The person always gets every day they paid for. */
+    public function approve(Audit $audit, Desk $desk, int $id): RedirectResponse
+    {
+        $advert = DB::transaction(function () use ($id, $audit): Advert {
+            $advert = Advert::query()->where('status', 'waiting')->lockForUpdate()->findOrFail($id);
+            $late = $advert->starts_on->lt(today()) ? (int) $advert->starts_on->diffInDays(today()) : 0;
+            $advert->update(['status' => 'live', 'starts_on' => $advert->starts_on->addDays($late), 'ends_on' => $advert->ends_on->addDays($late)]);
+            $audit->record('advert.approved', "advert:{$id}", after: ['business' => $advert->business, 'starts_on' => $advert->starts_on->toDateString()]);
+
+            return $advert;
+        });
+        $desk->tell($advert, 'Your advert is approved', "{$advert->business} shows in {$advert->postcode}, {$advert->spot->label()}, from {$advert->starts_on->format('j F')} to {$advert->ends_on->format('j F')}.", 'See how it does');
+
+        return back()->with('message', 'Approved. We told them.');
+    }
+
+    public function refuse(Request $request, Audit $audit, Desk $desk, Till $till, int $id): RedirectResponse
+    {
+        $reason = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:300']])['reason'];
+        $advert = DB::transaction(function () use ($id, $reason, $audit, $till): Advert {
+            $advert = Advert::query()->where('status', 'waiting')->lockForUpdate()->findOrFail($id);
+            $advert->update(['status' => 'refused', 'reason' => $reason]);
+            $till->giveBack('advert', $id, "Your advert was not approved: {$reason}");
+            $audit->record('advert.refused', "advert:{$id}", after: ['business' => $advert->business], reason: $reason);
+
+            return $advert;
+        });
+        $desk->tell($advert, 'We could not approve your advert', "{$reason} All your money is on its way back. Change the advert and send it again when you like.", 'Make a new one');
+
+        return back()->with('message', 'Refused. The money goes back, and we told them why.');
     }
 
     public function pause(Request $request, Audit $audit, int $id): RedirectResponse

@@ -91,7 +91,7 @@ function Frame({ title, labels, series, unit = '', height = 210, columns = false
                             <text x={left - 8} y={y(top * part) + 5} textAnchor="end" fontSize="14" fill="var(--color-ink-soft)">{shortNumber(top * part)}</text>
                         </g>
                     ))}
-                    {labels.map((label, index) => showLabel(index, count, slot) && (
+                    {labels.map((label, index) => showLabel(index, count, slot, columns ? undefined : 82) && (
                         <text key={index} x={x(index)} y={height - 6} textAnchor={!columns && index === count - 1 ? 'end' : !columns && index === 0 ? 'start' : 'middle'} fontSize="14" fill="var(--color-ink-soft)">{label}</text>
                     ))}
                     {active !== null && !columns && <line x1={x(active)} x2={x(active)} y1={14} y2={base} stroke="var(--color-line-strong)" />}

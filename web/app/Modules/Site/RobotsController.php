@@ -30,7 +30,7 @@ final class RobotsController
     {
         return $this->text(implode("\n", [
             '# Social Real Estate', '', '> An Australian property site. Agents list homes for sale and rent, and people share them with people they know.', '',
-            '## Pages', '- [Search]('.url('/search').'): homes to buy and rent', '- [Agents]('.url('/agents').'): find an agent by name or suburb', '- [Questions and answers]('.url('/faqs').')', '- [About]('.url('/about').')', '',
+            '## Pages', '- [Search]('.url('/search').'): homes to buy and rent', '- [Agents]('.url('/agents').'): find an agent by name or suburb', ...($this->features->enabled('billing.on') ? ['- [Prices]('.url('/prices').'): what it costs to list a home or show an advert, with GST'] : []), '- [Questions and answers]('.url('/faqs').')', '- [About]('.url('/about').')', '',
             '## Good to know', '- Each home has one page under /property, with its price, rooms, open times and agent.', '- Suburb numbers come only from homes on this site, and a middle price is shown only when 5 or more homes give one.', '- Boxes marked Advertisement are paid for by local businesses.', '',
         ]));
     }
@@ -60,7 +60,7 @@ final class RobotsController
 
     public function pages(HomeLists $lists): Response
     {
-        $paths = ['/', '/agents', ...array_map(fn (string $who): string => "/for/{$who}", FrontController::PEOPLE), ...array_map(fn (SitePage $one): string => "/{$one->value}", SitePage::cases()), ...array_map(fn (array $one): string => "/suburb/{$one['slug']}", $lists->suburbs(self::EACH))];
+        $paths = ['/', '/agents', ...($this->features->enabled('billing.on') ? ['/prices'] : []), ...array_map(fn (string $who): string => "/for/{$who}", FrontController::PEOPLE), ...array_map(fn (SitePage $one): string => "/{$one->value}", SitePage::cases()), ...array_map(fn (array $one): string => "/suburb/{$one['slug']}", $lists->suburbs(self::EACH))];
 
         return $this->list(array_map(fn (string $path): array => [$path, null], $paths));
     }

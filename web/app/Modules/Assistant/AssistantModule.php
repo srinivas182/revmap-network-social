@@ -59,7 +59,7 @@ final class AssistantModule extends Module
     {
         return match (true) {
             $role->role === Role::Admin => [new MenuItem('AI and credits', '/admin/ai', 'ai', 22, StaffArea::Assistant)],
-            in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent], true) && app(Features::class)->enabled('assistant.tools', auth()->user()) => [new MenuItem('AI credits', '/ai-credits', 'ai', 60)],
+            in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) && app(Features::class)->enabled('assistant.tools', auth()->user()) => [new MenuItem('AI credits', '/ai-credits', 'ai', 60)],
             default => [],
         };
     }

@@ -145,6 +145,7 @@ final class Checkout implements Packages, Till
                 throw ValidationException::withMessages(['order' => "There is no price for {$order->words} yet."]);
             }
 
+            $fee *= $order->times;
             $rule = $product->rules();
             $was += $rule->first($fee);
             $fee = $coupon?->percent !== null && in_array($coupon->product_id, [null, $product->id], true) ? intdiv($fee * (100 - $coupon->percent) + 50, 100) : $fee;
