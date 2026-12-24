@@ -1,0 +1,473 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Billing\Tests;
+
+use App\Models\User;
+use App\Modules\Billing\Bill;
+use App\Modules\Billing\Campaign;
+use App\Modules\Billing\Contracts\Till;
+use App\Modules\Billing\Coupon;
+use App\Modules\Billing\FeePart;
+use App\Modules\Billing\FeePlan;
+use App\Modules\Billing\Kind;
+use App\Modules\Billing\Money;
+use App\Modules\Billing\Payer;
+use App\Modules\Billing\PriceTable;
+use App\Modules\Billing\Product;
+use App\Modules\Billing\Refunds;
+use App\Modules\Billing\Rule;
+use App\Modules\Integrations\Contracts\Credentials;
+use App\Modules\Listings\Contracts\IncomingListing;
+use App\Modules\Listings\Contracts\ListingIntake;
+use App\Modules\Listings\Listing;
+use App\Modules\Listings\Listings;
+use App\Modules\Listings\Status;
+use App\Modules\Messages\LetterMail;
+use App\Modules\People\Agency;
+use App\Modules\People\People;
+use App\Platform\Features\Audience;
+use App\Platform\Features\Features;
+use App\Platform\Http\Middleware\EnsureRecentSignIn;
+use App\Platform\Roles\Role;
+use App\Platform\Settings\Settings;
+use Carbon\CarbonImmutable;
+use GuzzleHttp\Promise\PromiseInterface;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
+
+/** Stands in for Stripe. It remembers what was asked, and says yes or no as told. */
+final class FakeStripe
+{
+    /** @var list<array{path: string, with: array<string, mixed>, once: string}> */
+    public array $asked = [];
+
+    public string $charge = 'succeeded';
+
+    public string $session = 'paid';
+
+    /** @var array<string, array<string, mixed>> */
+    public array $payments = [];
+
+    public function __invoke(Request $request): PromiseInterface
+    {
+        $path = Str::before(Str::after($request->url(), '/v1/'), '?');
+        $with = $request->method() === 'POST' ? $request->data() : [];
+        $request->method() === 'POST' && $this->asked[] = ['path' => $path, 'with' => $with, 'once' => $request->header('Idempotency-Key')[0] ?? ''];
+        $card = ['id' => 'pm_1', 'type' => 'card', 'card' => ['brand' => 'visa', 'last4' => '4242']];
+
+        return match (true) {
+            $path === 'customers' => Http::response(['id' => 'cus_1']),
+            $path === 'checkout/sessions' => Http::response(['id' => 'cs_'.$with['client_reference_id'], 'url' => 'https://checkout.stripe.com/c/'.$with['client_reference_id']]),
+            str_ends_with($path, '/expire') => Http::response(['status' => $this->session === 'paid' ? 'complete' : 'expired'], $this->session === 'paid' ? 400 : 200),
+            str_starts_with($path, 'checkout/sessions/') => Http::response(['status' => 'complete', 'payment_intent' => 'pi_page_'.Str::after($path, 'cs_')]),
+            str_starts_with($path, 'payment_intents/') => Http::response($this->payments[Str::after($path, '/')] ?? []),
+            $path === 'payment_intents' && $this->charge !== 'succeeded' && $this->charge !== 'processing' => Http::response(['error' => ['message' => 'Declined', 'decline_code' => $this->charge]], 402),
+            $path === 'payment_intents' => Http::response(['id' => 'pi_auto_'.$with['metadata']['bill'].'_'.$with['metadata']['try'], 'status' => $this->charge, 'amount_received' => (int) $with['amount'], 'currency' => 'aud', 'payment_method' => $card, 'metadata' => $with['metadata']]),
+            $path === 'refunds' => Http::response(['id' => 're_'.count($this->asked), 'status' => 'succeeded']),
+            default => Http::response([]),
+        };
+    }
+
+    public function pay(Bill $bill, ?string $id = null, string $status = 'succeeded'): string
+    {
+        $id ??= "pi_page_{$bill->id}";
+        $this->payments[$id] = ['id' => $id, 'status' => $status, 'amount_received' => $bill->total, 'currency' => 'aud', 'setup_future_usage' => 'off_session', 'metadata' => ['bill' => (string) $bill->id], 'payment_method' => ['id' => 'pm_1', 'type' => 'card', 'card' => ['brand' => 'visa', 'last4' => '4242']]];
+
+        return $id;
+    }
+
+    /** @return list<array{path: string, with: array<string, mixed>, once: string}> */
+    public function to(string $path): array
+    {
+        return array_values(array_filter($this->asked, fn (array $one): bool => $one['path'] === $path));
+    }
+}
+
+beforeEach(function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-01-20 10:00', 'Australia/Melbourne'));
+    Mail::fake();
+    Storage::fake('local');
+    Storage::fake('media');
+    $this->mock(Credentials::class)->shouldReceive('for')->andReturnUsing(fn (string $service): ?array => $service === 'stripe' ? ['secret_key' => 'sk_test_1', 'webhook_secret' => 'whsec_1'] : null);
+    $this->stripe = new FakeStripe;
+    Http::fake($this->stripe->__invoke(...));
+    app(Settings::class)->set('billing.seller-name', 'Sample Seller Pty Ltd', 'test');
+    app(Settings::class)->set('billing.seller-abn', '51824753556', 'test');
+
+    foreach (['billing.on', 'billing.packages'] as $switch) {
+        app(Features::class)->change($switch, Audience::Everyone, 'test');
+    }
+
+    $this->admin = staff();
+    $this->owner = User::factory()->create(['name' => 'Olivia Owner', 'email' => 'olivia@example.test']);
+    $this->agency = Agency::query()->create(['name' => 'Bay Realty', 'owner_id' => $this->owner->id]);
+    $member = app(People::class)->add($this->owner, Role::Agency, $this->agency, 'active');
+    $this->owner->forceFill(['last_role' => (string) $member->id])->save();
+    $this->sell = function (string $campaign, string $table = "500000\t800\n1000000\t1200", array $rule = []): Product {
+        $product = Product::query()->create(['kind' => Kind::Listing, 'name' => Campaign::from($campaign)->label(), 'is_on' => true, 'rule' => (new Rule(Campaign::from($campaign), $rule['first'] ?? 50, $rule['days'] ?? 20, $rule['kinds'] ?? [], $rule['credits'] ?? 0, null, $rule['endsFree'] ?? false))->toArray()]);
+        $product->prices()->create(['starts_on' => '2027-01-01', 'rows' => PriceTable::read($table, $product)]);
+
+        return $product;
+    };
+    $this->home = fn (array $with = []): Listing => Listing::query()->create(['agency_id' => $this->agency->id, 'agent_id' => $this->owner->id, 'external_id' => fake()->unique()->numerify('E####'), 'crm_status' => 'active', 'kind' => 'residential', 'category' => 'House', 'street_number' => '1', 'street' => 'Bay Road', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'price' => 480000, ...$with]);
+    $this->buy = function (Listing|array $homes, string $campaign, array $with = []): Bill {
+        $this->actingAs($this->owner)->post('/publish', ['homes' => array_map(fn (Listing $one): int => $one->id, is_array($homes) ? $homes : [$homes]), 'campaign' => $campaign, ...$with], ['X-Inertia' => 'true'])->assertStatus(409);
+
+        return Bill::query()->latest('id')->first();
+    };
+    $this->news = function (string $type, array $about, string $id = ''): TestResponse {
+        $body = (string) json_encode(['id' => $id ?: 'evt_'.Str::random(12), 'type' => $type, 'data' => ['object' => $about]]);
+        $time = now()->getTimestamp();
+
+        return $this->call('POST', '/stripe/news', server: ['HTTP_STRIPE_SIGNATURE' => "t={$time},v1=".hash_hmac('sha256', "{$time}.{$body}", 'whsec_1'), 'CONTENT_TYPE' => 'application/json'], content: $body);
+    };
+    $this->paid = function (Bill $bill): Bill {
+        $id = $this->stripe->pay($bill);
+        ($this->news)('checkout.session.completed', ['object' => 'checkout.session', 'id' => "cs_{$bill->id}", 'payment_intent' => $id, 'metadata' => ['bill' => (string) $bill->id]])->assertOk();
+
+        return $bill->refresh();
+    };
+    $this->on = fn (string $day) => tap($this->travelTo(CarbonImmutable::parse("{$day} 09:00", 'Australia/Melbourne')), fn () => $this->artisan('billing:run'));
+    $this->move = fn (Listing $home, Status $to) => app(Listings::class)->save($home->refresh(), ['status' => $to], null);
+});
+
+it('holds a CRM home as a draft, keeps it fresh, and publishes it when the package is paid', function (): void {
+    ($this->sell)('extended_sale', rule: ['credits' => 5]);
+    $send = fn (string $price, string $time, string $status = 'active') => app(ListingIntake::class)->receive(new IncomingListing($this->agency->id, 'E1', CarbonImmutable::parse($time), md5($time), ['kind' => 'residential', 'category' => 'House', 'status' => $status, 'street_number' => '1', 'street' => 'Bay Road', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'price' => (int) $price], source: 'feed:1'));
+    $send('480000', '2027-01-20 08:00');
+    $home = Listing::query()->sole();
+    expect($home->status)->toBe(Status::Draft)->and($home->published_at)->toBeNull();
+    $send('490000', '2027-01-20 09:00', 'under_offer');
+    expect($home->refresh()->price)->toBe(490000)->and($home->status)->toBe(Status::Draft);
+
+    $this->actingAs($this->owner)->get('/listings')->assertInertia(fn ($page) => $page->where('forPackage', 1));
+    $this->get('/publish')->assertInertia(fn ($page) => $page->where('homes.0.fees.extended_sale', ['now' => 40000, 'full' => 80000])->where('homes.0.ready', true));
+    $bill = ($this->buy)($home, 'extended_sale');
+    expect($bill->status)->toBe('cart')->and($bill->number)->toBeNull()->and($home->refresh()->status)->toBe(Status::Draft)
+        ->and($this->stripe->to('checkout/sessions')[0]['with'])->toMatchArray(['mode' => 'payment', 'customer' => 'cus_1', 'payment_method_types' => ['card']])
+        ->and($this->stripe->to('checkout/sessions')[0]['with']['payment_method_options']['card']['setup_future_usage'])->toBe('off_session');
+
+    $bill = ($this->paid)($bill);
+    expect($bill->only(['status', 'number', 'total', 'gst']))->toBe(['status' => 'paid', 'number' => 'SRE-00001', 'total' => 40000, 'gst' => 3636])
+        // What the CRM last said.
+        ->and($home->refresh()->status)->toBe(Status::UnderOffer)->and($home->published_at)->not->toBeNull()
+        ->and($bill->payer->method['label'])->toBe('Visa ending 4242')->and(DB::table('ai_purses')->value('extra'))->toBe(5);
+    $send('495000', '2027-01-20 10:00');
+    expect($home->refresh()->status)->toBe(Status::Active)->and($home->price)->toBe(495000);
+    Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => $mail->hasTo('olivia@example.test') && $mail->letter->subject === 'Paid: $400');
+});
+
+it('leaves homes alone while packages are off, and while SRE cannot take money', function (): void {
+    ($this->sell)('extended_sale');
+    app(Features::class)->change('billing.packages', Audience::Off, 'test');
+    $draft = ($this->home)();
+    expect(app(Listings::class)->needsPackage($draft))->toBeFalse();
+    app(Features::class)->change('billing.packages', Audience::Everyone, 'test');
+    expect(app(Listings::class)->needsPackage($draft))->toBeTrue()->and(app(Listings::class)->needsPackage(($this->home)(['status' => 'active'])))->toBeFalse()->and(app(Listings::class)->needsPackage(($this->home)(['is_rental' => true])))->toBeFalse();
+    app(Settings::class)->set('billing.seller-abn', null, 'test');
+    expect(app(Listings::class)->needsPackage($draft))->toBeFalse();
+});
+
+it('charges the rest of an Extended Sale after 30 days, or when it is sold', function (): void {
+    ($this->sell)('extended_sale');
+    [$slow, $fast] = [($this->home)(), ($this->home)(['price' => 900000])];
+    ($this->paid)(($this->buy)([$slow, $fast], 'extended_sale'));
+    expect(Bill::query()->sole()->total)->toBe(100000);
+    ($this->on)('2027-01-25');
+    ($this->move)($fast, Status::Sold);
+    $this->artisan('billing:run');
+    $rest = Bill::query()->latest('id')->first();
+    expect($rest->only(['status', 'total', 'number']))->toBe(['status' => 'paid', 'total' => 60000, 'number' => 'SRE-00002']);
+    ($this->on)('2027-02-18');
+    expect(Bill::query()->count())->toBe(2);
+    ($this->on)('2027-02-19');
+    expect(Bill::query()->count())->toBe(3)->and(Bill::query()->latest('id')->first()->total)->toBe(40000);
+    ($this->move)($slow, Status::Sold);
+    $this->artisan('billing:run');
+    expect(Bill::query()->count())->toBe(3)->and((int) Bill::query()->sum('total'))->toBe(200000);
+});
+
+it('charges by the day as before, with one invoice a month', function (): void {
+    // 0.1% listing fee and 0.06% marketing bonus of the home's own price: $768.
+    ($this->sell)('accelerated', "500000\t0.1\t0.06");
+    $home = ($this->home)();
+    ($this->paid)(($this->buy)($home, 'accelerated'));
+    $each = Campaign::days(38400, 20);
+    expect(array_sum($each))->toBe(38400)->and($each[0])->toBe(3700)->and($each[1])->toBe(3500);
+    ($this->on)('2027-02-01');
+    expect(Bill::query()->latest('id')->first()->total)->toBe(array_sum(array_slice($each, 0, 12)));
+    ($this->on)('2027-02-03');
+    ($this->move)($home, Status::Sold);
+    $this->artisan('billing:run');
+    // 1, 2 and 3 February, and not a day more.
+    expect(Bill::query()->latest('id')->first()->total)->toBe(array_sum(array_slice($each, 12, 3)));
+    ($this->on)('2027-03-10');
+    expect(Bill::query()->count())->toBe(3);
+});
+
+it('asks for the rest when a home by the day is taken off the market', function (): void {
+    ($this->sell)('phased_release');
+    $home = ($this->home)();
+    ($this->paid)(($this->buy)($home, 'phased_release'));
+    expect($home->refresh()->status)->toBe(Status::EarlyAccess);
+    $this->actingAs($this->owner)->post("/listings/{$home->id}/status", ['status' => 'coming_soon'])->assertSessionHasNoErrors();
+    $this->post("/listings/{$home->id}/status", ['status' => 'withdrawn'])->assertStatus(409);
+    ($this->on)('2027-01-23');
+    ($this->move)($home, Status::Withdrawn);
+    $this->artisan('billing:run');
+    expect((int) Bill::query()->sum('total'))->toBe(80000);
+    ($this->move)($home, Status::Active);
+    ($this->on)('2027-03-23');
+    expect((int) Bill::query()->sum('total'))->toBe(80000);
+});
+
+it('ends free when the package says so, and cannot be used to pay nothing', function (): void {
+    ($this->sell)('extended_sale', rule: ['endsFree' => true]);
+    [$back, $sold, $gone] = [($this->home)(), ($this->home)(), ($this->home)()];
+    ($this->paid)(($this->buy)([$back, $sold, $gone], 'extended_sale'));
+    // Due on 19 February. On the 18th, one day is left.
+    ($this->on)('2027-02-18');
+    foreach ([$back, $sold, $gone] as $home) {
+        ($this->move)($home, Status::Withdrawn);
+    }
+    ($this->on)('2027-04-01');
+    expect(Bill::query()->count())->toBe(1);
+    ($this->move)($back, Status::Active);
+    ($this->move)($sold, Status::Sold);
+    $this->artisan('billing:run');
+    expect(Bill::query()->latest('id')->first()->total)->toBe(40000)->and(Bill::query()->count())->toBe(2);
+    ($this->on)('2027-04-02');
+    expect(Bill::query()->count())->toBe(3)->and((int) Bill::query()->sum('total'))->toBe(200000);
+});
+
+it('goes on by the day where it stopped', function (): void {
+    ($this->sell)('accelerated', rule: ['endsFree' => true]);
+    $home = ($this->home)();
+    ($this->paid)(($this->buy)($home, 'accelerated'));
+    $each = Campaign::days(40000, 20);
+    ($this->on)('2027-01-22');
+    ($this->move)($home, Status::Withdrawn);
+    $this->artisan('billing:run');
+    expect(Bill::query()->latest('id')->first()->total)->toBe(array_sum(array_slice($each, 0, 3)));
+    ($this->on)('2027-03-01');
+    ($this->move)($home, Status::Active);
+    ($this->on)('2027-04-01');
+    expect((int) Bill::query()->sum('total'))->toBe(80000)->and(Bill::query()->latest('id')->first()->total)->toBe(array_sum(array_slice($each, 3)));
+});
+
+it('asks for the difference when the price goes up, and once only', function (): void {
+    ($this->sell)('extended_sale');
+    $home = ($this->home)();
+    ($this->paid)(($this->buy)($home, 'extended_sale'));
+    foreach ([450000, 700000, 600000, 900000] as $price) {
+        app(Listings::class)->save($home->refresh(), ['price' => $price], null);
+    }
+    $this->artisan('billing:run');
+    expect(Bill::query()->latest('id')->first()->total)->toBe(40000)->and(Bill::query()->count())->toBe(2);
+});
+
+it('takes a rental fee once', function (): void {
+    ($this->sell)('extended_rent', '1000	195', ['first' => 100]);
+    $home = ($this->home)(['is_rental' => true, 'rent_week' => 650, 'price' => null]);
+    ($this->paid)(($this->buy)($home, 'extended_rent'));
+    ($this->on)('2027-06-01');
+    expect(Bill::query()->sole()->total)->toBe(19500)->and($home->refresh()->status)->toBe(Status::Active);
+});
+
+it('never takes money twice for one thing', function (): void {
+    ($this->sell)('extended_sale');
+    $home = ($this->home)();
+    $this->stripe->session = 'open';
+    $first = ($this->buy)($home, 'extended_sale');
+    $second = ($this->buy)($home, 'extended_sale');
+    expect($first->refresh()->status)->toBe('cancelled')->and($second->status)->toBe('cart');
+    ($this->paid)($second);
+    ($this->paid)($second);
+    // The first page was somehow paid as well: that money goes straight back.
+    ($this->paid)($first);
+    expect(Bill::query()->where('status', 'paid')->count())->toBe(1)->and($this->stripe->to('refunds'))->toHaveCount(1)->and($this->stripe->to('refunds')[0]['with']['payment_intent'])->toBe("pi_page_{$first->id}")->and(FeePlan::query()->count())->toBe(1);
+    $this->actingAs($this->owner)->post('/publish', ['homes' => [$home->id], 'campaign' => 'extended_sale'])->assertSessionHasErrors('order');
+    // The same piece of news twice.
+    ($this->news)('charge.dispute.created', ['payment_intent' => "pi_page_{$second->id}"], 'evt_same');
+    $second->refresh()->update(['problem' => null]);
+    ($this->news)('charge.dispute.created', ['payment_intent' => "pi_page_{$second->id}"], 'evt_same');
+    expect($second->refresh()->problem)->toBeNull();
+});
+
+it('believes only Stripe', function (): void {
+    ($this->sell)('extended_sale');
+    $bill = ($this->buy)(($this->home)(), 'extended_sale');
+    $this->stripe->pay($bill);
+    $body = (string) json_encode(['id' => 'evt_1', 'type' => 'checkout.session.completed', 'data' => ['object' => ['object' => 'checkout.session', 'payment_intent' => "pi_page_{$bill->id}", 'metadata' => ['bill' => $bill->id]]]]);
+    foreach (['', 't='.now()->getTimestamp().',v1='.str_repeat('a', 64), 't='.($old = now()->subMinutes(6)->getTimestamp()).',v1='.hash_hmac('sha256', "{$old}.{$body}", 'whsec_1')] as $mark) {
+        $this->call('POST', '/stripe/news', server: ['HTTP_STRIPE_SIGNATURE' => $mark], content: $body)->assertStatus(400);
+    }
+    // A real payment that is for something else, or for less.
+    $this->stripe->payments['pi_other'] = [...$this->stripe->payments["pi_page_{$bill->id}"], 'id' => 'pi_other', 'metadata' => ['bill' => '999']];
+    ($this->news)('checkout.session.completed', ['object' => 'checkout.session', 'payment_intent' => 'pi_other', 'metadata' => ['bill' => (string) $bill->id]])->assertOk();
+    $this->stripe->payments['pi_less'] = [...$this->stripe->payments["pi_page_{$bill->id}"], 'id' => 'pi_less', 'amount_received' => 100];
+    ($this->news)('checkout.session.completed', ['object' => 'checkout.session', 'payment_intent' => 'pi_less', 'metadata' => ['bill' => (string) $bill->id]])->assertServerError();
+    expect($bill->refresh()->status)->toBe('cart');
+    $this->actingAs($this->owner)->get("/billing/{$bill->id}/done")->assertRedirect('/listings');
+    expect($bill->refresh()->status)->toBe('paid');
+});
+
+it('tries again when a card fails, tells them each time, and stops', function (): void {
+    ($this->sell)('extended_sale');
+    ($this->paid)(($this->buy)(($this->home)(), 'extended_sale'));
+    $this->stripe->charge = 'insufficient_funds';
+    ($this->on)('2027-02-19');
+    $bill = Bill::query()->latest('id')->first();
+    expect($bill->only(['status', 'tries']))->toBe(['status' => 'open', 'tries' => 1]);
+    // Stripe also sends the news of the same failure.
+    ($this->news)('payment_intent.payment_failed', ['object' => 'payment_intent', 'id' => 'pi_x', 'metadata' => ['bill' => (string) $bill->id, 'try' => '0'], 'last_payment_error' => ['decline_code' => 'insufficient_funds']]);
+    expect($bill->refresh()->tries)->toBe(1);
+    Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => in_array('There was not enough money in the account.', $mail->letter->lines, true));
+    foreach (['2027-02-20', '2027-02-21', '2027-02-22', '2027-02-24', '2027-02-26', '2027-02-27', '2027-03-20'] as $day) {
+        ($this->on)($day);
+    }
+    expect($bill->refresh()->only(['status', 'tries']))->toBe(['status' => 'late', 'tries' => 5])->and(array_unique(array_column($this->stripe->to('payment_intents'), 'once')))->toHaveCount(5);
+
+    $this->actingAs($this->owner)->post('/publish', ['homes' => [($this->home)()->id], 'campaign' => 'extended_sale'])->assertSessionHasErrors(['order' => 'An earlier invoice is overdue. Please pay it first, in Billing.']);
+    $this->post("/billing/{$bill->id}/pay")->assertRedirect();
+    ($this->paid)($bill->refresh());
+    expect($bill->refresh()->status)->toBe('paid');
+});
+
+it('asks the same question again after no answer', function (): void {
+    ($this->sell)('extended_sale');
+    ($this->paid)(($this->buy)(($this->home)(), 'extended_sale'));
+    $this->stripe->charge = 'processing';
+    ($this->on)('2027-02-19');
+    $bill = Bill::query()->latest('id')->first();
+    expect($bill->status)->toBe('moving');
+    ($this->on)('2027-02-21');
+    expect($this->stripe->to('payment_intents'))->toHaveCount(1);
+    $id = $this->stripe->pay($bill, "pi_auto_{$bill->id}_0");
+    ($this->news)('payment_intent.succeeded', ['object' => 'payment_intent', 'id' => $id, 'metadata' => ['bill' => (string) $bill->id, 'try' => '0']]);
+    expect($bill->refresh()->status)->toBe('paid');
+});
+
+it('sends an invoice when no card is saved, and says when it is late', function (): void {
+    ($this->sell)('extended_sale');
+    ($this->paid)(($this->buy)(($this->home)(), 'extended_sale'));
+    $this->actingAs($this->owner)->withSession(['access.confirmed_at' => now()->getTimestamp()]);
+    Payer::query()->sole()->update(['method' => null]);
+    ($this->on)('2027-02-19');
+    $bill = Bill::query()->latest('id')->first();
+    expect($bill->status)->toBe('open')->and($bill->due_on->toDateString())->toBe('2027-02-26')->and($this->stripe->to('payment_intents'))->toBe([]);
+    ($this->on)('2027-02-26');
+    expect($bill->refresh()->status)->toBe('open');
+    ($this->on)('2027-02-27');
+    expect($bill->refresh()->status)->toBe('late');
+});
+
+it('gives money back, in part or all, never more', function (): void {
+    ($this->sell)('extended_sale');
+    $bill = ($this->paid)(($this->buy)(($this->home)(), 'extended_sale'));
+    $refunds = app(Refunds::class);
+    $refunds->give($bill, 10000, 'A kind gesture', $this->admin);
+    expect(fn () => $refunds->give($bill, 30001, 'Too much', $this->admin))->toThrow(ValidationException::class);
+    $refund = $refunds->give($bill, 30000, 'The rest', $this->admin, true);
+    expect($bill->refresh()->refunded)->toBe(40000)->and($refund->refresh()->only(['number', 'status', 'gst']))->toBe(['number' => 'SRE-R00002', 'status' => 'done', 'gst' => 2727])->and(FeePart::query()->where('status', 'waiting')->count())->toBe(0);
+    ($this->news)('refund.failed', ['id' => $refund->stripe_id, 'status' => 'failed', 'failure_reason' => 'lost_or_stolen_card']);
+    expect($bill->refresh()->refunded)->toBe(10000)->and(Money::months(1)[0]['total'])->toBe(30000);
+});
+
+it('takes a discount code within its limits', function (): void {
+    $product = ($this->sell)('extended_sale');
+    Coupon::query()->create(['code' => 'HALF', 'percent' => 50, 'most' => 1]);
+    Coupon::query()->create(['code' => 'OLD', 'amount' => 5000, 'ends_on' => '2027-01-19']);
+    $home = ($this->home)();
+    expect(($this->buy)($home, 'extended_sale', ['code' => 'HALF'])->total)->toBe(40000);
+    app(Features::class)->change('billing.codes', Audience::Everyone, 'test');
+    $this->stripe->session = 'open';
+    foreach (['NOPE' => 'We do not know this code.', 'old' => 'This code has ended.'] as $code => $words) {
+        $this->actingAs($this->owner)->post('/publish', ['homes' => [$home->id], 'campaign' => 'extended_sale', 'code' => $code])->assertSessionHasErrors(['code' => $words]);
+    }
+    $bill = ($this->buy)($home, 'extended_sale', ['code' => ' half ']);
+    expect($bill->only(['total', 'discount']))->toBe(['total' => 20000, 'discount' => 20000]);
+    ($this->paid)($bill);
+    $this->post('/publish', ['homes' => [($this->home)()->id], 'campaign' => 'extended_sale', 'code' => 'HALF'])->assertSessionHasErrors(['code' => 'This code has been used up.']);
+    // A price rise asks for the difference of the list price only, not for the discount.
+    app(Listings::class)->save($home->refresh(), ['price' => 900000], null);
+    expect(FeePart::query()->where('amount', 40000)->count())->toBe(1);
+    Coupon::query()->create(['code' => 'FREE', 'percent' => 100, 'product_id' => $product->id]);
+    $gift = ($this->home)();
+    $this->post('/publish', ['homes' => [$gift->id], 'campaign' => 'extended_sale', 'code' => 'FREE'], ['X-Inertia' => 'true'])->assertStatus(409);
+    expect($gift->refresh()->status)->toBe(Status::Active)->and($this->stripe->to('checkout/sessions'))->toHaveCount(2);
+});
+
+it('keeps money pages apart', function (): void {
+    ($this->sell)('extended_sale');
+    $bill = ($this->paid)(($this->buy)(($this->home)(), 'extended_sale'));
+    $agent = User::factory()->create();
+    $member = app(People::class)->add($agent, Role::Agent, $this->agency, 'active', ['listings']);
+    $agent->forceFill(['last_role' => (string) $member->id])->save();
+    $mine = ($this->home)(['agent_id' => $agent->id]);
+    $this->actingAs($agent)->get('/billing')->assertForbidden();
+    $this->get('/publish')->assertInertia(fn ($page) => $page->where('mayPay', false)->has('homes', 1));
+    $this->post('/publish', ['homes' => [$mine->id], 'campaign' => 'extended_sale'])->assertForbidden();
+    $other = User::factory()->create();
+    $their = Agency::query()->create(['name' => 'Hill Homes', 'owner_id' => $other->id]);
+    $other->forceFill(['last_role' => (string) app(People::class)->add($other, Role::Agency, $their, 'active')->id])->save();
+    foreach (['', '/pdf', '/done'] as $end) {
+        $this->actingAs($other)->get("/billing/{$bill->id}{$end}")->assertNotFound();
+    }
+    $this->post('/publish', ['homes' => [$mine->id], 'campaign' => 'extended_sale'])->assertSessionHasErrors('order');
+    $this->get('/admin/money')->assertNotFound();
+
+    $this->actingAs($this->owner)->get('/billing')->assertInertia(fn ($page) => $page->where('next.0.amount', 40000)->where('bills.0.number', 'SRE-00001'));
+    $pdf = $this->get("/billing/{$bill->id}/pdf")->assertOk();
+    expect($pdf->headers->get('Content-Type'))->toBe('application/pdf')->and(substr((string) $pdf->getContent(), 0, 5))->toBe('%PDF-');
+    $this->actingAs($this->admin)->get('/admin/money')->assertInertia(fn ($page) => $page->where('coming', 40000)->where('bills.0.payer', 'Bay Realty'));
+    expect($this->get('/admin/money/download?from=2027-01-01&to=2027-01-31')->streamedContent())->toContain('SRE-00001');
+});
+
+it('sells credits to the purse of the agency', function (): void {
+    app(Features::class)->change('assistant.tools', Audience::Everyone, 'test');
+    $pack = Product::query()->create(['kind' => Kind::Credits, 'name' => '200 AI credits', 'is_on' => true, 'rule' => (new Rule(credits: 200))->toArray()]);
+    $pack->prices()->create(['starts_on' => '2027-01-01', 'rows' => [['amount' => 4900]]]);
+    $this->actingAs($this->owner)->get('/ai-credits')->assertInertia(fn ($page) => $page->where('packs.0.credits', 200)->where('packs.0.price', 4900));
+    $this->post('/ai-credits/buy', ['pack' => $pack->id], ['X-Inertia' => 'true'])->assertStatus(409);
+    ($this->paid)(Bill::query()->sole());
+    expect(DB::table('ai_purses')->where('agency_id', $this->agency->id)->value('extra'))->toBe(200);
+});
+
+it('lets Admin start, price and switch on a package, and plan a new price', function (): void {
+    $this->actingAs($this->admin)->withSession(['confirmed' => 1]);
+    $this->withoutMiddleware(EnsureRecentSignIn::class);
+    $this->post('/admin/packages/starter')->assertSessionHasNoErrors();
+    $product = Product::query()->where('name', 'Extended Sale')->sole();
+    expect(Product::query()->where('is_on', true)->count())->toBe(0)->and($product->rules()->endsFree)->toBeTrue()->and(Product::query()->where('name', 'Accelerated')->sole()->rules()->endsFree)->toBeFalse();
+    $this->put("/admin/packages/{$product->id}/switch", ['on' => true])->assertSessionHasErrors('on');
+    $this->post("/admin/packages/{$product->id}/prices", ['starts_on' => '2027-01-20', 'table' => "Price up to\tFee\n$350,000\t$650\n300000 600"])->assertSessionHasNoErrors();
+    $this->post("/admin/packages/{$product->id}/prices", ['starts_on' => '2027-02-01', 'table' => '300000 700'])->assertSessionHasNoErrors();
+    $this->post("/admin/packages/{$product->id}/prices", ['starts_on' => '2027-01-19', 'table' => '300000 1'])->assertSessionHasErrors('starts_on');
+    $this->put("/admin/packages/{$product->id}/switch", ['on' => true])->assertSessionHasNoErrors();
+    $till = app(Till::class);
+    expect([$till->price($product->id, 300000), $till->price($product->id, 300001), $till->price($product->id, 9_000_000)])->toBe([60000, 65000, 65000]);
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 00:01', 'Australia/Melbourne'));
+    expect($till->price($product->id, 300000))->toBe(70000);
+});
+
+it('reads a price table as people paste it, and says which line is wrong', function (string $kind, string $table, array|string $want): void {
+    $read = fn (): array => PriceTable::read($table, new Product(['kind' => $kind]));
+    is_array($want) ? expect($read())->toBe($want) : expect($read)->toThrow(ValidationException::class, $want);
+})->with([
+    ['listing', "300,000\t$600\n\n350,000\t$650.50", [['upto' => 300000, 'amount' => 60000], ['upto' => 350000, 'amount' => 65050]]],
+    ['listing', '500000  0.12%  0.08%', [['upto' => 500000, 'list' => 0.12, 'social' => 0.08]]],
+    ['listing', "300000\t600\n300000\t700", 'The same amount is there twice.'],
+    ['listing', "300000\t600\n350000\tabout 700", 'Line 2: Use numbers only.'],
+    ['listing', "300000\t0.5", 'Line 1: A price is 0, or from $1 to $100,000.'],
+    ['credits', '49', [['amount' => 4900]]],
+    ['advert', "90\n3220\t120", [['amount' => 9000], ['postcode' => '3220', 'amount' => 12000]]],
+]);

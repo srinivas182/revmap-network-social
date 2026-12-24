@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Billing;
+
+use App\Modules\Billing\Contracts\Packages;
+use App\Modules\Billing\Contracts\Till;
+use App\Platform\Features\Feature;
+use App\Platform\Features\Features;
+use App\Platform\Modules\MenuItem;
+use App\Platform\Modules\Module;
+use App\Platform\Roles\Permission;
+use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
+use App\Platform\Roles\StaffArea;
+use App\Platform\Settings\SettingDefinition;
+use Illuminate\Console\Scheduling\Schedule;
+
+final class BillingModule extends Module
+{
+    public function key(): string
+    {
+        return 'billing';
+    }
+
+    public function name(): string
+    {
+        return 'Packages and payments';
+    }
+
+    public function description(): string
+    {
+        return 'The four listing packages, AI credits and local adverts, with card and bank payments, invoices and refunds.';
+    }
+
+    public function isCore(): bool
+    {
+        return true;
+    }
+
+    public function features(): array
+    {
+        return [
+            new Feature('billing.on', 'Buying and paying online', 'People can buy packages, credits and adverts. Needs Stripe in Integrations, and your business name and ABN in the settings.'),
+            new Feature('billing.packages', 'A home needs a package', 'New homes, also from a CRM, wait as drafts until a package is chosen and paid. Homes that are already on the site stay.'),
+            new Feature('billing.codes', 'Discount codes', 'A box for a code when paying. You make the codes in Admin, Packages.'),
+        ];
+    }
+
+    public function settings(): array
+    {
+        return [
+            new SettingDefinition('billing.seller-name', 'Business name on invoices', 'The legal name that sells.', 'text', null, ['max:120']),
+            new SettingDefinition('billing.seller-abn', 'ABN on invoices', '11 numbers.', 'text', null, ['regex:/^[0-9 ]{11,14}$/']),
+            new SettingDefinition('billing.seller-address', 'Address on invoices', 'One line.', 'text', null),
+            new SettingDefinition('billing.seller-email', 'Email on invoices', 'Where people ask about an invoice.', 'email', null),
+            new SettingDefinition('billing.gst', 'Prices include GST', 'On when the business is registered for GST.', 'boolean', true),
+            new SettingDefinition('billing.payto', 'Pay with PayTo', 'Pay straight from a bank app. Turn it on in Stripe first.', 'boolean', false),
+            new SettingDefinition('billing.debit', 'Pay with direct debit', 'For listing packages. Turn it on in Stripe first. Money takes some days.', 'boolean', false),
+            new SettingDefinition('billing.pay-days', 'Days to pay an invoice', 'For someone with no saved card.', 'integer', 7, ['min:1', 'max:60']),
+        ];
+    }
+
+    public function menuFor(RoleContext $role): array
+    {
+        return match (true) {
+            $role->role === Role::Admin => [new MenuItem('Money', '/admin/money', 'money', 19, StaffArea::Money), new MenuItem('Packages', '/admin/packages', 'packages', 19, StaffArea::Money)],
+            in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) && app(Features::class)->enabled('billing.on', auth()->user()) => [new MenuItem('Billing', '/billing', 'money', 58, permission: Permission::Billing)],
+            default => [],
+        };
+    }
+
+    public function listeners(): array
+    {
+        return ['listing.changed' => [OnListingChanged::class]];
+    }
+
+    public function commands(): array
+    {
+        return [RunBilling::class];
+    }
+
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->command('billing:run')->everyThirtyMinutes()->withoutOverlapping(25)->onOneServer();
+    }
+
+    public function bindings(): array
+    {
+        return [Till::class => Checkout::class, Packages::class => Checkout::class];
+    }
+
+    public function overview(): string
+    {
+        return BillingOverview::class;
+    }
+}

@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Billing;
+
+use App\Models\User;
+use App\Modules\Billing\Contracts\Order;
+use App\Modules\Billing\Contracts\Till;
+use App\Modules\Listings\Contracts\HomesToPublish;
+use App\Platform\Features\Features;
+use App\Platform\Roles\CurrentRole;
+use App\Platform\Roles\Permission;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
+
+/** Choose a package for one home or many, see the whole cost, and pay. */
+final class PublishController
+{
+    public function __construct(private readonly CurrentRole $current, private readonly HomesToPublish $homes) {}
+
+    public function show(#[CurrentUser] User $user, Request $request, Till $till, Features $features): Response
+    {
+        $role = $this->current->get();
+        $homes = $this->homes->waiting($user, $role);
+        $products = Product::query()->with('prices')->where(['kind' => Kind::Listing->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get()->filter(fn (Product $one): bool => $one->price() !== null);
+        $values = $this->values($request);
+
+        return Inertia::render('billing/publish', [
+            'open' => $till->isOpen($user), 'codes' => $features->enabled('billing.codes', $user), 'mayPay' => $role?->can(Permission::Billing) ?? false, 'chosen' => array_values(array_filter(array_map(intval(...), explode(',', (string) $request->string('homes')->limit(2000, ''))))),
+            'saved' => Payer::for($user, $role)->method['label'] ?? null,
+            'campaigns' => array_values($products->groupBy(fn (Product $one): string => (string) $one->rules()->campaign?->value)->map(fn (Collection $some, string $key): array => [
+                'key' => $key, 'name' => $some->first()?->name, 'summary' => $some->first()?->summary, 'points' => $some->first()->points ?? [], 'words' => $some->first()?->rules()->words(), 'rental' => $some->first()?->rules()->campaign?->isRental(), 'credits' => $some->first()?->rules()->credits,
+            ])->all()),
+            'homes' => array_map(function (array $home) use ($products, $values): array {
+                $value = $home['value'] ?? $values[$home['id']] ?? null;
+                $fees = [];
+
+                foreach (Campaign::cases() as $campaign) {
+                    $product = self::pick($products, $campaign, $home['rental'], $home['kind']);
+                    $fee = $product === null || $value === null ? null : $product->price()?->forHome($value, $campaign);
+
+                    if ($product !== null) {
+                        $fees[$campaign->value] = $fee === null ? null : ['now' => $product->rules()->first($fee), 'full' => $product->rules()->full($fee)];
+                    }
+                }
+
+                return [...$home, 'value' => $value, 'needsValue' => $home['value'] === null, 'fees' => (object) $fees, 'ready' => $home['fromCrm'] ? $home['address'] !== 'No address yet' : $home['missing'] === []];
+            }, $homes),
+        ]);
+    }
+
+    public function store(#[CurrentUser] User $user, Request $request, Till $till): HttpResponse
+    {
+        $role = $this->current->get();
+        abort_unless($role?->can(Permission::Billing) ?? false, 403);
+        $input = $request->validate(['homes' => ['required', 'array', 'min:1', 'max:100'], 'homes.*' => ['integer', 'distinct'], 'code' => ['nullable', 'string', 'max:30'], 'campaign' => ['required', Rule::enum(Campaign::class)]]);
+        $campaign = Campaign::from($input['campaign']);
+        $values = $this->values($request);
+        $homes = $this->homes->waiting($user, $role, array_values(array_map(intval(...), $input['homes'])));
+
+        if (count($homes) !== count($input['homes'])) {
+            throw ValidationException::withMessages(['order' => 'One of these homes is not waiting any more. Please choose again.']);
+        }
+
+        $products = Product::query()->with('prices')->where(['kind' => Kind::Listing->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get();
+        $orders = array_map(function (array $home) use ($products, $campaign, $values): Order {
+            $product = self::pick($products, $campaign, $home['rental'], $home['kind']);
+            $value = $home['value'] ?? $values[$home['id']] ?? null;
+            $problem = match (true) {
+                $product === null => "{$campaign->label()} is not for {$home['address']}.", $value === null => "Type a price for {$home['address']}.", ! $home['fromCrm'] && $home['missing'] !== [] => "{$home['address']} still needs: ".implode('; ', $home['missing']).'.', default => null,
+            };
+
+            return $problem === null ? new Order($product->id, $home['id'], $home['address'], $value) : throw ValidationException::withMessages(['order' => $problem]);
+        }, $homes);
+
+        return Inertia::location($till->buy($user, $role, $orders, '/publish?homes='.implode(',', array_column($homes, 'id')), $input['code'] ?? null));
+    }
+
+    /**
+     * The package for exactly this kind of property wins over the one for every kind.
+     *
+     * @param  Collection<int, Product>  $products
+     */
+    private static function pick(Collection $products, Campaign $campaign, bool $rental, string $kind): ?Product
+    {
+        return $products->filter(fn (Product $one): bool => $one->rules()->campaign === $campaign && $one->rules()->fits($rental, $kind))->sortByDesc(fn (Product $one): int => $one->rules()->kinds === [] ? 0 : 1)->first();
+    }
+
+    /** @return array<int, int> home => a price typed only to work out the fee */
+    private function values(Request $request): array
+    {
+        return collect((array) $request->input('values', []))->filter(fn (mixed $one): bool => is_numeric($one) && $one >= 1 && $one <= 2_000_000_000)->mapWithKeys(fn (mixed $one, int|string $id): array => [(int) $id => (int) $one])->all();
+    }
+}

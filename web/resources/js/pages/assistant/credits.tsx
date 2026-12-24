@@ -1,7 +1,7 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import { formatDateTime, formatDay, formatNumber } from '@/lib/format';
+import { formatDateTime, formatDay, formatMoney, formatNumber } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { ColumnChart } from '@/ui/charts';
@@ -12,19 +12,22 @@ import { KpiGrid } from '@/ui/kpi';
 
 type Person = { id: number; name: string; used: number; limit: number | null };
 type Props = {
+    packs: { id: number; name: string; credits: number; price: number | null }[];
     free: number; extra: number; freeEachMonth: number; used: number; renews: string; on: boolean; shared: boolean; mayManage: boolean; asked: boolean; myLimit: number | null;
     tasks: { label: string; cost: number; used: number }[]; days: { at: string; total: number }[]; people: Person[]; history: { id: number; at: string; what: string; who: string; credits: number }[];
 };
 
-export default function Credits({ free, extra, freeEachMonth, used, renews, on, shared, mayManage, asked, myLimit, tasks, days, people, history }: Props) {
+export default function Credits({ free, extra, freeEachMonth, used, renews, on, shared, mayManage, asked, myLimit, tasks, days, people, history, packs }: Props) {
+    const [buying, setBuying] = useState(false);
     const [person, setPerson] = useState<Person | null>(null);
     const left = free + extra;
     return (
         <>
             <Head title="AI credits" />
-            <PageTitle title="AI credits" actions={mayManage || !shared ? <Button disabled={asked} onClick={() => router.post('/ai-credits/more', {}, { preserveScroll: true })}><Plus size={19} aria-hidden />{asked ? 'We have your request' : 'Ask for more'}</Button> : undefined}>{shared ? 'Everyone in your agency shares these.' : 'Use them to write faster.'}</PageTitle>
+            <PageTitle title="AI credits" actions={packs.length > 0 ? <Button onClick={() => setBuying(true)}><Plus size={19} aria-hidden />Buy credits</Button> : mayManage || !shared ? <Button disabled={asked} onClick={() => router.post('/ai-credits/more', {}, { preserveScroll: true })}><Plus size={19} aria-hidden />{asked ? 'We have your request' : 'Ask for more'}</Button> : undefined}>{shared ? 'Everyone in your agency shares these.' : 'Use them to write faster.'}</PageTitle>
             {!on && <div className="mb-4"><Notice>AI is not switched on yet. Your credits wait for you.</Notice></div>}
             {myLimit !== null && <div className="mb-4"><Notice>Your agency gives you up to {formatNumber(myLimit)} credits a month.</Notice></div>}
+            <Dialog title="Buy credits" open={buying} onClose={() => setBuying(false)}><p className="mb-4 text-ink-soft">Bought credits never end. Your free ones are used first.</p><ul className="grid gap-2.5">{packs.map((one) => <li key={one.id}><Button look="line" className="w-full justify-between! px-4" onClick={() => router.post('/ai-credits/buy', { pack: one.id })}><span>{formatNumber(one.credits)} credits</span><strong>{one.price === null ? '' : formatMoney(one.price)}</strong></Button></li>)}</ul></Dialog>
             <KpiGrid items={[
                 { label: 'Left', value: formatNumber(left), note: left < 10 ? 'Running low' : 'Ready to use', tone: left < 10 ? 'warn' : 'good' },
                 { label: 'Used this month', value: formatNumber(used), note: shared && !mayManage ? 'By you' : shared ? 'By your agency' : 'By you', tone: 'plain' },

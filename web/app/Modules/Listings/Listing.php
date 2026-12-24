@@ -61,6 +61,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property list<string> $notes
  * @property string|null $package
  * @property int|null $bonus
+ * @property string|null $crm_status
  * @property CarbonImmutable|null $published_at
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at

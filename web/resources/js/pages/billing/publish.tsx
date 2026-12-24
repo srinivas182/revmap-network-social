@@ -1,0 +1,93 @@
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Check, House, Lock } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { formatMoney, formatNumber } from '@/lib/format';
+import { Button, ButtonLink } from '@/ui/button';
+import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
+import { TextField } from '@/ui/field';
+
+type Fee = { now: number; full: number } | null;
+type Home = { id: number; address: string; rental: boolean; kindLabel: string; price: string; photo: string | null; missing: string[]; fromCrm: boolean; value: number | null; needsValue: boolean; ready: boolean; fees: Record<string, Fee | undefined> };
+type Campaign = { key: string; name: string; summary: string | null; points: string[]; words: string; rental: boolean; credits: number };
+type Props = { open: boolean; codes: boolean; mayPay: boolean; chosen: number[]; saved: string | null; campaigns: Campaign[]; homes: Home[] };
+
+export default function Publish({ open, codes, mayPay, chosen, campaigns, homes }: Props) {
+    const errors = usePage().props.errors as Record<string, string>;
+    const first = homes.find((one) => chosen.includes(one.id)) ?? homes[0];
+    const sides = [false, true].filter((rental) => homes.some((one) => one.rental === rental) && campaigns.some((one) => one.rental === rental));
+    const [rental, setRental] = useState(first?.rental && sides.includes(true) ? true : (sides[0] ?? false));
+    const offers = campaigns.filter((one) => one.rental === rental);
+    const [picked, setPicked] = useState<string | null>(null);
+    const campaign = offers.find((one) => one.key === picked) ?? offers[0];
+    const [ids, setIds] = useState<number[]>(chosen);
+    const [values, setValues] = useState<Record<number, string>>({});
+    const [code, setCode] = useState('');
+    const [busy, setBusy] = useState(false);
+    const shown = homes.filter((one) => one.rental === rental);
+    const fits = (one: Home) => one.ready && campaign !== undefined && one.fees[campaign.key] !== undefined;
+    const cart = shown.filter((one) => ids.includes(one.id) && fits(one));
+    const fee = (one: Home) => (campaign ? one.fees[campaign.key] : null) ?? null;
+    const now = cart.reduce((sum, one) => sum + (fee(one)?.now ?? 0), 0);
+    const full = cart.reduce((sum, one) => sum + (fee(one)?.full ?? 0), 0);
+    const unpriced = cart.filter((one) => fee(one) === null);
+    const all = shown.filter(fits);
+    const turn = (id: number) => setIds(ids.includes(id) ? ids.filter((one) => one !== id) : [...ids, id]);
+    const price = (more: Record<number, string>) => router.reload({ only: ['homes'], data: { homes: ids.join(','), values: more } });
+    const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
+    // The fee appears while they type, with no button to press.
+    const type = (id: number, text: string) => { const more = { ...values, [id]: text.replace(/\D/g, '').slice(0, 10) }; setValues(more); clearTimeout(soon.current); soon.current = setTimeout(() => price(more), 500); };
+    const pay = () => router.post('/publish', { homes: cart.map((one) => one.id), campaign: campaign?.key ?? '', values, code }, { preserveScroll: true, onStart: () => setBusy(true), onError: () => setBusy(false) });
+    if (homes.length === 0) return <><Head title="Choose a package" /><PageTitle title="Choose a package" /><Card><Empty title="No homes are waiting">New homes from your CRM, and drafts you write here, appear on this page.</Empty><div className="flex justify-center pb-4"><ButtonLink href="/listings">My listings</ButtonLink></div></Card></>;
+    return (
+        <>
+            <Head title="Choose a package" />
+            <PageTitle title="Choose a package">Pick the package, tick the homes, and see the whole cost before you pay.</PageTitle>
+            {!open && <div className="mb-4"><Notice>Paying online opens soon. You can look at the packages now.</Notice></div>}
+            {open && !mayPay && <div className="mb-4"><Notice tone="warn">Your agency owner decides who may pay. Please ask them.</Notice></div>}
+            {errors.order && <div className="mb-4"><Notice tone="bad">{errors.order}</Notice></div>}
+            {sides.length > 1 && <div role="group" aria-label="Homes" className="mb-4 flex gap-2">{sides.map((one) => <button key={String(one)} type="button" aria-pressed={rental === one} onClick={() => setRental(one)} className={`min-h-11 rounded-pill border px-5 font-medium ${rental === one ? 'border-action bg-action text-white' : 'border-line-strong bg-surface hover:bg-canvas'}`}>{one ? 'For rent' : 'For sale'} {homes.filter((home) => home.rental === one).length}</button>)}</div>}
+            <fieldset className="mb-5"><legend className="sr-only">Package</legend><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {offers.map((one) => { const on = one.key === campaign?.key; return (
+                    <label key={one.key} className={`flex cursor-pointer flex-col rounded-card border-2 bg-surface p-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-action sm:p-5 ${on ? 'border-action' : 'border-line hover:border-line-strong'}`}>
+                        <span className="flex items-center justify-between gap-3"><strong className="text-xl">{one.name}</strong><span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-pill border-2 ${on ? 'border-action bg-action text-white' : 'border-line-strong'}`}>{on && <Check size={17} strokeWidth={3} />}</span></span>
+                        <input type="radio" name="package" className="sr-only" checked={on} onChange={() => setPicked(one.key)} />
+                        {one.summary && <span className="mt-0.5 text-ink-soft">{one.summary}</span>}
+                        <span className="mt-3 grid gap-1.5">{one.points.map((point) => <span key={point} className="flex gap-2"><Check size={19} aria-hidden className="mt-0.5 shrink-0 text-good" />{point}</span>)}{one.credits > 0 && <span className="flex gap-2"><Check size={19} aria-hidden className="mt-0.5 shrink-0 text-good" />{one.credits} AI credits with each home</span>}</span>
+                    </label>
+                ); })}
+            </div></fieldset>
+            <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr] lg:items-start lg:gap-5">
+                <Card title="Homes" note={`${shown.length} waiting`}>
+                    {all.length > 1 && <label className="flex min-h-12 cursor-pointer items-center gap-3 border-b border-line pb-2 font-medium"><input type="checkbox" className="size-5.5 accent-action" checked={cart.length === all.length} onChange={(event) => setIds(event.target.checked ? all.map((one) => one.id) : [])} />All {all.length} homes</label>}
+                    <ul>{shown.map((one) => { const mine = fee(one); const may = fits(one); return (
+                        <li key={one.id} className="border-t border-line first:border-0">
+                            <label className={`flex items-start gap-3 py-3.5 ${may ? 'cursor-pointer' : ''}`}>
+                                <input type="checkbox" aria-label={one.address} disabled={!may} className="mt-1 size-5.5 shrink-0 accent-action" checked={may && ids.includes(one.id)} onChange={() => turn(one.id)} />
+                                {one.photo ? <img src={one.photo} alt="" width="96" height="72" loading="lazy" className="h-18 w-24 shrink-0 rounded-control object-cover" /> : <span className="grid h-18 w-24 shrink-0 place-items-center rounded-control bg-canvas text-ink-soft"><House size={24} aria-hidden /></span>}
+                                <span className="min-w-0 flex-1 sm:flex sm:justify-between sm:gap-4">
+                                    <span><strong className="block font-semibold">{one.address}</strong><span className="block text-ink-soft">{one.kindLabel}, {one.price}</span>{!one.ready && <span className="mt-1 block text-warn">Still needed: {one.missing.join('. ')}</span>}{one.ready && !may && campaign && <span className="mt-1 block text-ink-soft">{campaign.name} is not for this kind of property</span>}</span>
+                                    {may && mine && <span className="mt-1 block shrink-0 sm:mt-0 sm:text-right"><strong className="text-lg">{formatMoney(mine.now)}</strong><span className="block text-sm text-ink-soft max-sm:ml-2 max-sm:inline">{mine.full > mine.now ? `of ${formatMoney(mine.full)}` : 'in all'}</span></span>}
+                                </span>
+                            </label>
+                            {may && one.needsValue && ids.includes(one.id) && <div className="mb-4 pl-8.5"><TextField label={rental ? 'Weekly rent ($)' : 'Expected price ($)'} help="Only for the fee. Nobody else sees it" inputMode="numeric" value={values[one.id] ? formatNumber(Number(values[one.id])) : ''} onChange={(event) => type(one.id, event.target.value)} /></div>}
+                            {!one.ready && !one.fromCrm && <Link href={`/listings/${one.id}/edit?step=details`} className="mb-2 ml-8.5 inline-flex min-h-11 items-center font-medium text-action-dark hover:underline">Finish it</Link>}
+                        </li>
+                    ); })}</ul>
+                </Card>
+                <div className="lg:sticky lg:top-4"><Card title="What you pay">
+                    {cart.length === 0 ? <p className="text-ink-soft">Tick at least one home.</p> : (
+                        <>
+                            <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2"><dt className="text-ink-soft">{campaign?.name}</dt><dd className="text-right">{cart.length} {cart.length === 1 ? 'home' : 'homes'}</dd>{full > now && <><dt className="text-ink-soft">Later, at most</dt><dd className="text-right">{formatMoney(full - now)}</dd><dt className="text-ink-soft">Whole fee</dt><dd className="text-right">{formatMoney(full)}</dd></>}<dt className="border-t border-line pt-3 text-xl font-bold">Now</dt><dd className="border-t border-line pt-3 text-right text-xl font-bold">{formatMoney(now)}</dd></dl>
+                            <p className="mt-1 text-sm text-ink-soft">GST is included.</p>
+                            <p className="mt-3 rounded-control bg-canvas p-3.5">{campaign?.words}</p>
+                            {codes && <div className="mt-3"><TextField label="Discount code" autoCapitalize="characters" autoComplete="off" value={code} onChange={(event) => setCode(event.target.value)} error={errors.code} help={code ? 'It comes off on the next page' : undefined} /></div>}
+                        </>
+                    )}
+                    {unpriced.length > 0 && <div className="mt-3"><Badge tone="warn">Type a price for {unpriced.length} {unpriced.length === 1 ? 'home' : 'homes'}</Badge></div>}
+                    <Button className="mt-4 w-full min-h-13" busy={busy} busyText="Opening the payment page" disabled={!open || !mayPay || cart.length === 0 || unpriced.length > 0} onClick={pay}><Lock size={18} aria-hidden />{now === 0 && cart.length > 0 ? 'Publish' : `Pay ${cart.length > 0 ? formatMoney(now) : ''} and publish`}</Button>
+                    <p className="mt-2.5 text-sm text-ink-soft">You pay on Stripe’s secure page. We never see your card.{full > now ? ' The later part uses the same card or account.' : ''}</p>
+                </Card></div>
+            </div>
+        </>
+    );
+}

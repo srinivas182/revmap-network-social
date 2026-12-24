@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Billing;
+
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/** Admin: money in, invoices and refunds. */
+final class AdminMoneyController
+{
+    private const SHOW = ['all' => 'All', 'paid' => 'Paid', 'owed' => 'To pay', 'late' => 'Overdue', 'refunded' => 'Refunded', 'refund-failed' => 'Refund failed', 'disputed' => 'Disputed'];
+
+    public function index(Request $request): Response
+    {
+        $show = array_key_exists((string) $request->string('show'), self::SHOW) ? (string) $request->string('show') : 'all';
+        $search = trim((string) $request->string('search')->limit(80, ''));
+        $page = $this->bills($show, $search)->cursorPaginate(30)->withQueryString();
+        $months = Money::months(12);
+        $sum = Bill::query()->toBase()->selectRaw("coalesce(sum(total) filter (where status in ('open', 'moving')), 0) as owed, count(*) filter (where status in ('open', 'moving')) as owed_count, coalesce(sum(total) filter (where status = 'late'), 0) as late, count(*) filter (where status = 'late') as late_count")->first();
+        $next = FeePart::query()->where('status', 'waiting')->where('due_on', '<=', Product::today()->addDays(30));
+
+        return Inertia::render('billing/admin-money', [
+            'show' => $show, 'search' => $search, 'shows' => self::SHOW, 'months' => $months, 'owed' => (int) ($sum->owed ?? 0), 'owedCount' => (int) ($sum->owed_count ?? 0), 'late' => (int) ($sum->late ?? 0), 'lateCount' => (int) ($sum->late_count ?? 0), 'coming' => (int) $next->sum('amount'),
+            'packages' => BillLine::query()->join('bills', 'bills.id', '=', 'bill_id')->join('products', 'products.id', '=', 'product_id')->where('bills.status', 'paid')->where('paid_at', '>=', now()->subDays(90))->whereNotNull('full_amount')->selectRaw('products.name as label, count(*) as value')->groupBy('products.name')->orderByDesc('value')->limit(8)->toBase()->get(),
+            'bills' => array_map(fn (Bill $one): array => [...BillingController::card($one), 'payer' => $one->payer->name, 'problem' => $one->problem, 'mayRefund' => $one->status === 'paid' && $one->intent !== null && $one->total > $one->refunded, 'refundProblem' => $one->refunds->firstWhere('status', 'failed')?->problem], $page->items()),
+            'older' => $page->nextPageUrl(), 'newer' => $page->previousPageUrl(),
+        ]);
+    }
+
+    public function refund(#[CurrentUser] User $user, Request $request, Refunds $refunds, int $id): RedirectResponse
+    {
+        $input = $request->validate(['amount' => ['required', 'numeric', 'min:0.01', 'max:1000000'], 'reason' => ['required', 'string', 'min:3', 'max:300'], 'stop' => ['required', 'boolean']]);
+        $refund = $refunds->give(Bill::query()->findOrFail($id), (int) round((float) $input['amount'] * 100), $input['reason'], $user, (bool) $input['stop']);
+
+        return back()->with('message', Bill::money($refund->amount).' is on its way back.');
+    }
+
+    public function paper(Paper $paper, int $id): HttpResponse
+    {
+        return $paper->bill(Bill::query()->with(['lines', 'refunds', 'payer'])->whereNotNull('number')->findOrFail($id));
+    }
+
+    /** For the accountant. */
+    public function download(Request $request): StreamedResponse
+    {
+        $input = $request->validate(['from' => ['required', 'date_format:Y-m-d'], 'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from']]);
+
+        return response()->streamDownload(function () use ($input): void {
+            $out = fopen('php://output', 'w');
+
+            if ($out === false) {
+                return;
+            }
+
+            fputcsv($out, ['Date', 'Number', 'Kind', 'Customer', 'ABN', 'For', 'Total', 'GST', 'Status', 'Paid on', 'Paid with'], escape: '');
+            // A name that starts like a formula must stay a name in Excel.
+            $safe = fn (?string $text): string => preg_match('/^[=+\-@\t]/', (string) $text) === 1 ? "'{$text}" : (string) $text;
+
+            foreach (Bill::query()->with(['lines', 'payer'])->whereNotNull('number')->whereBetween('issued_on', [$input['from'], $input['to']])->lazyById(200) as $bill) {
+                fputcsv($out, [$bill->issued_on?->toDateString(), $bill->number, 'Invoice', $safe($bill->buyer['name'] ?? $bill->payer->name), $bill->buyer['abn'] ?? '', $safe($bill->words()), $bill->total / 100, $bill->gst / 100, $bill->status, $bill->paid_at?->setTimezone('Australia/Melbourne')->toDateString(), $safe($bill->paid_with)], escape: '');
+            }
+
+            foreach (Refund::query()->with('bill.payer')->where('status', '<>', 'failed')->whereBetween('created_at', [CarbonImmutable::parse($input['from'], 'Australia/Melbourne')->utc(), CarbonImmutable::parse($input['to'], 'Australia/Melbourne')->endOfDay()->utc()])->lazyById(200) as $refund) {
+                fputcsv($out, [$refund->created_at->setTimezone('Australia/Melbourne')->toDateString(), $refund->number, 'Refund', $safe($refund->bill->payer->name), $refund->bill->buyer['abn'] ?? '', $safe("{$refund->bill->number}: {$refund->reason}"), -$refund->amount / 100, -$refund->gst / 100, $refund->status, '', ''], escape: '');
+            }
+
+            fclose($out);
+        }, "sre-invoices-{$input['from']}-to-{$input['to']}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /** @return Builder<Bill> */
+    private function bills(string $show, string $search): Builder
+    {
+        return Bill::query()->with(['lines', 'payer', 'refunds'])->whereNotNull('number')->when($search !== '', function (Builder $query) use ($search): void {
+            $like = '%'.addcslashes($search, '%_\\').'%';
+            $query->where(fn ($any) => $any->whereLike('number', $like)->orWhereHas('payer', fn ($payer) => $payer->whereLike('name', $like)->orWhereLike('email', $like))->orWhereHas('lines', fn ($line) => $line->whereLike('words', $like)));
+        })->where(fn (Builder $query) => match ($show) {
+            'paid' => $query->where('status', 'paid'), 'owed' => $query->whereIn('status', ['open', 'moving']), 'late' => $query->where('status', 'late'), 'refunded' => $query->where('refunded', '>', 0),
+            'refund-failed' => $query->whereHas('refunds', fn ($refund) => $refund->where('status', 'failed')), 'disputed' => $query->where('problem', 'disputed'), default => $query,
+        })->latest('id');
+    }
+}

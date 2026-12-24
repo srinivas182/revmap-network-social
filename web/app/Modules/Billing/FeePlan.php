@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Billing;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * @property int $id
+ * @property int $payer_id
+ * @property int $product_id
+ * @property int $listing_id
+ * @property int $bill_line_id
+ * @property string $words
+ * @property int $total
+ * @property array<string, mixed> $rule
+ * @property CarbonImmutable $started_on
+ * @property string $status
+ * @property CarbonImmutable|null $stopped_on
+ * @property-read Collection<int, FeePart> $parts
+ * @property-read Payer $payer
+ */
+final class FeePlan extends Model
+{
+    protected $guarded = [];
+
+    protected $attributes = ['status' => 'running', 'stopped_on' => null];
+
+    protected function casts(): array
+    {
+        return ['rule' => 'array', 'started_on' => 'immutable_date', 'stopped_on' => 'immutable_date'];
+    }
+
+    /** @return HasMany<FeePart, $this> */
+    public function parts(): HasMany
+    {
+        return $this->hasMany(FeePart::class)->orderBy('due_on')->orderBy('id');
+    }
+
+    /** @return BelongsTo<Payer, $this> */
+    public function payer(): BelongsTo
+    {
+        return $this->belongsTo(Payer::class);
+    }
+}

@@ -2,6 +2,11 @@ const number = new Intl.NumberFormat('en-AU');
 
 export const formatNumber = (value: number) => number.format(value);
 
+/** From cents. Whole dollars stay short. */
+export const formatMoney = (cents: number) => `${cents < 0 ? '-' : ''}$${new Intl.NumberFormat('en-AU', cents % 100 === 0 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2 }).format(Math.abs(cents) / 100)}`;
+/** "2026-12" becomes "Dec". */
+export const formatMonth = (month: string) => new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', month: 'short' }).format(new Date(`${month}-01T00:00:00Z`));
+
 /** 1,284 stays whole; 12,900 becomes 12.9K, so axis labels stay short. */
 export function shortNumber(value: number): string {
     if (value >= 1_000_000) return `${+(value / 1_000_000).toFixed(1)}M`;

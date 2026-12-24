@@ -6,24 +6,29 @@ namespace App\Modules\Assistant;
 
 use App\Models\User;
 use App\Modules\Assistant\Contracts\Task;
+use App\Modules\Billing\Contracts\Order;
+use App\Modules\Billing\Contracts\Till;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Roles\CurrentRole;
+use App\Platform\Roles\Permission;
 use App\Platform\Roles\Role;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use stdClass;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /** AI credits: what is left, who used them, and a limit for each person. */
 final class CreditsController
 {
     public function __construct(private readonly Credits $credits, private readonly CurrentRole $current) {}
 
-    public function index(#[CurrentUser] User $user, AgencyDirectory $directory): Response
+    public function index(#[CurrentUser] User $user, AgencyDirectory $directory, Till $till): Response
     {
         $agency = $this->current->get()?->agencyId;
         $purse = $this->credits->purse($user, $agency);
@@ -36,6 +41,7 @@ final class CreditsController
         $names = $agency === null ? [$user->id => $user->name] : $directory->everyone($agency);
 
         return Inertia::render('assistant/credits', [
+            'packs' => $till->isOpen($user) && ($this->current->get()?->can(Permission::Billing) ?? false) ? array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name'], 'credits' => (int) $one['rule']['credits'], 'price' => $one['from']], $till->shelf('credits')) : [],
             'free' => $purse->free, 'extra' => $purse->extra, 'freeEachMonth' => $this->credits->freeEachMonth($agency !== null), 'used' => (int) $byPerson->sum(), 'renews' => now('Australia/Melbourne')->addMonthNoOverflow()->startOfMonth()->toDateString(),
             'on' => $this->credits->isOn($user), 'shared' => $agency !== null, 'mayManage' => $this->isOwner(), 'asked' => $purse->asked_at !== null, 'myLimit' => $limits[$user->id] ?? null,
             'tasks' => array_map(fn (Task $task): array => ['label' => $task->label(), 'cost' => $this->credits->costs()[$task->value], 'used' => (int) $spent()->where('task', $task->value)->count()], Task::paid()),
@@ -57,7 +63,15 @@ final class CreditsController
         return back()->with('message', 'Saved.');
     }
 
-    /** Buying opens with payments in sprint 7. Until then SRE adds credits. */
+    public function buy(#[CurrentUser] User $user, Request $request, Till $till): HttpResponse
+    {
+        abort_unless($this->current->get()?->can(Permission::Billing) ?? false, 403);
+        $pack = (int) $request->validate(['pack' => ['required', 'integer', Rule::in(array_column($till->shelf('credits'), 'id'))]])['pack'];
+
+        return Inertia::location($till->buy($user, $this->current->get(), [new Order($pack, null, 'extra AI credits')], '/ai-credits'));
+    }
+
+    /** While buying online is closed, SRE adds credits. */
     public function more(#[CurrentUser] User $user): RedirectResponse
     {
         $agency = $this->current->get()?->agencyId;
