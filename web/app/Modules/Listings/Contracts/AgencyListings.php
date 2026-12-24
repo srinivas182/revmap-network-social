@@ -1,0 +1,19 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Listings\Contracts;
+
+/** What another module may read about one agency's homes from its CRM. */
+interface AgencyListings
+{
+    /** @return array<string, string> the CRM's own number => address, for homes that are on the market now */
+    public function active(int $agencyId): array;
+
+    /**
+     * Homes people can see that lack something a buyer looks for.
+     *
+     * @return list<array{id: int, address: string, missing: list<string>}>
+     */
+    public function needing(int $agencyId, int $most = 50): array;
+}

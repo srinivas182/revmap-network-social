@@ -88,12 +88,12 @@ final class ReaXml
         return $node !== false ? $node : throw new RuntimeException('This file is not valid XML'.($problem === false ? '.' : ': '.trim($problem->message)." (line {$problem->line})"));
     }
 
-    /** @return array{fields: array<string, mixed>, media: list<array{kind: string, url: string, version: string}>|null, visits: list<array{0: string, 1: string}>|null, notes: list<string>} */
+    /** @return array{fields: array<string, mixed>, media: list<array{kind: string, url: string, version: string}>|null, visits: list<array{0: string, 1: string}>|null, questions: list<array{kind: string, key: string, asked: string}>} */
     private function listing(string $name, SimpleXMLElement $node): array
     {
         [$kind, $rental] = self::KINDS[$name];
-        $notes = [];
-        $fields = ['status' => $this->status($node, $notes)];
+        $questions = [];
+        $fields = ['status' => $this->status($node, $questions)];
 
         // A short update carries only the status, so nothing else may be touched.
         $isFull = isset($node->address) || isset($node->headline) || isset($node->description);
@@ -101,21 +101,21 @@ final class ReaXml
         if ($isFull) {
             $type = Str::lower((string) $node->commercialListingType['value']);
             $fields += ['kind' => $kind->value, 'is_rental' => $rental || $type === 'lease'];
-            $fields += $this->category($name, $kind, $node, $notes) + $this->address($node) + $this->money($node) + $this->rooms($node) + $this->sizes($node) + $this->words($node) + $this->agent($node);
+            $fields += $this->category($name, $kind, $node, $questions) + $this->address($node) + $this->money($node) + $this->rooms($node) + $this->sizes($node) + $this->words($node) + $this->agent($node);
         }
 
         $fields += $this->sold($node);
 
-        return ['fields' => array_filter($fields, fn (mixed $value, string $key): bool => $value !== null || $isFull && in_array($key, ['price', 'price_text', 'rent_week', 'auction_at', 'unit', 'video_url'], true), ARRAY_FILTER_USE_BOTH), 'media' => $this->media($node), 'visits' => $this->visits($node), 'notes' => $notes];
+        return ['fields' => array_filter($fields, fn (mixed $value, string $key): bool => $value !== null || $isFull && in_array($key, ['price', 'price_text', 'rent_week', 'auction_at', 'unit', 'video_url'], true), ARRAY_FILTER_USE_BOTH), 'media' => $this->media($node), 'visits' => $this->visits($node), 'questions' => $questions];
     }
 
-    /** @param list<string> $notes */
-    private function status(SimpleXMLElement $node, array &$notes): ?string
+    /** @param list<array{kind: string, key: string, asked: string}> $questions */
+    private function status(SimpleXMLElement $node, array &$questions): ?string
     {
         $word = Str::lower(trim((string) $node['status']));
 
         if ($word !== '' && ! isset(self::STATUSES[$word])) {
-            $notes[] = "Your CRM sent the status \"{$word}\", which we do not know.";
+            $questions[] = ['kind' => 'status', 'key' => $word, 'asked' => $word];
 
             return null;
         }
@@ -125,10 +125,10 @@ final class ReaXml
         return $status === 'active' && $this->yes($node->underOffer['value'] ?? null) ? 'under_offer' : $status;
     }
 
-    /** @param list<string> $notes
+    /** @param list<array{kind: string, key: string, asked: string}> $questions
      * @return array<string, mixed>
      */
-    private function category(string $name, Kind $kind, SimpleXMLElement $node, array &$notes): array
+    private function category(string $name, Kind $kind, SimpleXMLElement $node, array &$questions): array
     {
         $sent = trim((string) match (true) {
             $kind === Kind::Land => $node->landCategory['name'] ?? '', $kind === Kind::Rural => $node->ruralCategory['name'] ?? '', $kind === Kind::Commercial => $node->commercialCategory['name'] ?? ($name === 'commercialLand' ? 'Land/Development' : ''),
@@ -148,7 +148,7 @@ final class ReaXml
         }
 
         if ($kind !== Kind::Business) {
-            $notes[] = "What type of property is \"{$sent}\"? We show it as Other.";
+            $questions[] = ['kind' => 'type', 'key' => "{$kind->value}:{$key}", 'asked' => $sent];
         }
 
         return ['category' => 'Other'];

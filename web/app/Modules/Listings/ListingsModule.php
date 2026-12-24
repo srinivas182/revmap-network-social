@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Listings;
 
+use App\Modules\Listings\Contracts\AgencyListings;
 use App\Modules\Listings\Contracts\ListingIntake;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
@@ -45,7 +46,7 @@ final class ListingsModule extends Module
 
     public function bindings(): array
     {
-        return [ListingIntake::class => Listings::class];
+        return [ListingIntake::class => Listings::class, AgencyListings::class => AgencyHomes::class];
     }
 
     public function overview(): string

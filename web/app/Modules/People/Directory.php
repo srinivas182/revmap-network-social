@@ -16,6 +16,12 @@ final class Directory implements AgencyDirectory
             ->whereHas('user', fn ($user) => $user->where('email', Str::lower(trim($email))))->orderBy('id')->value('user_id');
     }
 
+    public function team(int $agencyId): array
+    {
+        return Membership::query()->with('user:id,name')->where(['agency_id' => $agencyId, 'status' => 'active'])->whereIn('role', [Role::Agent->value, Role::Agency->value, Role::PropertyManager->value])
+            ->get()->mapWithKeys(fn (Membership $one): array => [$one->user_id => $one->user->name])->sort()->all();
+    }
+
     public function names(array $ids): array
     {
         return Agency::query()->whereKey($ids)->pluck('name', 'id')->all();

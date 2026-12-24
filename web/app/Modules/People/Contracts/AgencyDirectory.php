@@ -9,6 +9,9 @@ interface AgencyDirectory
     /** Finds the agent a CRM names, by email, inside one agency only. */
     public function agentByEmail(int $agencyId, string $email): ?int;
 
+    /** @return array<int, string> active people who can hold a listing, by name */
+    public function team(int $agencyId): array;
+
     /** @param list<int> $ids
      * @return array<int, string>
      */

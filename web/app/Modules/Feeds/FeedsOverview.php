@@ -30,6 +30,17 @@ final class FeedsOverview implements ProvidesOverview
             $tasks[] = new Task("{$nobody} ".Str::plural('agency code', $nobody).' without an agency', 'Listings are waiting. Add the agency to its code.', 'Add', '/admin/feeds', 'warn', 3);
         }
 
+        $stopped = Connection::query()->whereNotNull('alert')->count();
+        $asked = Connection::query()->whereNotNull('asked_at')->whereNull('ready_at')->count();
+
+        if ($stopped > 0) {
+            $tasks[] = new Task("{$stopped} ".Str::plural('CRM link', $stopped).' '.($stopped === 1 ? 'needs' : 'need').' a look', 'Fix it before the agency notices.', 'Look', '/admin/feeds', 'bad', 2);
+        }
+
+        if ($asked > 0) {
+            $tasks[] = new Task("Ask Rex to add {$asked} ".Str::plural('agency', $asked), 'Rex takes this request only from us.', 'Open', '/admin/feeds', 'warn', 4);
+        }
+
         return $tasks;
     }
 }

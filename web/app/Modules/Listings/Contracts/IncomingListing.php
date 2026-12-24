@@ -17,6 +17,7 @@ final readonly class IncomingListing
      * @param  list<array{kind: string, url: string, version: string}>|null  $media  null when the CRM did not mention photos
      * @param  list<array{0: string, 1: string}>|null  $visits  start and end, null when not mentioned
      * @param  list<string>  $notes  things a person should look at
+     * @param  bool  $hold  keep a new listing as a draft, because we do not know its status
      */
     public function __construct(
         public int $agencyId,
@@ -27,5 +28,6 @@ final readonly class IncomingListing
         public ?array $media = null,
         public ?array $visits = null,
         public array $notes = [],
+        public bool $hold = false,
     ) {}
 }

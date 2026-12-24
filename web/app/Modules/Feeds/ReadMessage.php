@@ -43,19 +43,24 @@ final class ReadMessage implements ShouldQueue
 
         $connections = Connection::query()->whereIn('code', array_unique(array_column($listings, 'code')))->get()->keyBy('code');
 
-        DB::transaction(function () use ($message, $listings, $connections): void {
+        $sender = $message->connection_id === null ? null : Connection::query()->find($message->connection_id);
+        $reached = collect($sender === null ? $connections->values() : [$sender]);
+
+        DB::transaction(function () use ($message, $listings, $connections, $sender, $reached): void {
             foreach ($listings as $one) {
-                $connection = $connections->get($one['code']);
-                // A private link may only bring its own agency's listings.
-                $allowed = $connection !== null && $connection->is_on && ($message->connection_id === null || $message->connection_id === $connection->id);
+                $owner = $connections->get($one['code']);
+                // A private link proves who sent it, so any code is fine unless it belongs to another agency.
+                $connection = $sender === null ? $owner : ($owner === null || $owner->id === $sender->id ? $sender : null);
+                $allowed = $connection !== null && $connection->is_on;
                 Item::query()->create([...$one, 'message_id' => $message->id, 'connection_id' => $allowed ? $connection->id : null, 'status' => $allowed ? 'waiting' : 'nobody']);
             }
 
-            Connection::query()->whereKey($connections->pluck('id'))->update(['last_received_at' => now()]);
+            Connection::query()->whereKey($reached->pluck('id'))->update(['last_received_at' => now()]);
+            Connection::query()->whereKey($reached->pluck('id'))->whereNull('first_received_at')->update(['first_received_at' => now()]);
             $message->update(['status' => 'done', 'listings' => count($listings), 'read_at' => now()]);
         });
 
-        foreach ($connections as $connection) {
+        foreach ($reached as $connection) {
             RunLane::dispatch($connection->id);
         }
     }
