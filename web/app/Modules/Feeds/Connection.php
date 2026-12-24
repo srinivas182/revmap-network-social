@@ -13,6 +13,7 @@ use Illuminate\Support\Str;
  * @property int $agency_id
  * @property int|null $user_id
  * @property string|null $collect_from
+ * @property array{way: string, host: string, port: int, user: string, password: string, folder: string, print: string|null}|null $ftp
  * @property CarbonImmutable|null $collected_at
  * @property string|null $collected_hash
  * @property string|null $collect_problem
@@ -41,16 +42,27 @@ final class Connection extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['is_on' => true, 'token_hash' => null, 'last_received_at' => null, 'last_applied_at' => null, 'token' => null, 'first_received_at' => null, 'asked_at' => null, 'ready_at' => null, 'account' => null, 'compared' => null, 'usual_hours' => null, 'alert' => null, 'alert_at' => null, 'user_id' => null, 'collect_from' => null, 'collected_at' => null, 'collected_hash' => null, 'collect_problem' => null, 'collect_fails' => 0, 'paused_by' => null];
+    protected $attributes = ['is_on' => true, 'token_hash' => null, 'last_received_at' => null, 'last_applied_at' => null, 'token' => null, 'first_received_at' => null, 'asked_at' => null, 'ready_at' => null, 'account' => null, 'compared' => null, 'usual_hours' => null, 'alert' => null, 'alert_at' => null, 'user_id' => null, 'collect_from' => null, 'ftp' => null, 'collected_at' => null, 'collected_hash' => null, 'collect_problem' => null, 'collect_fails' => 0, 'paused_by' => null];
 
-    protected $hidden = ['token', 'collect_from'];
+    protected $hidden = ['token', 'collect_from', 'ftp'];
 
     protected function casts(): array
     {
         return [
-            'crm' => Crm::class, 'token' => 'encrypted', 'collect_from' => 'encrypted', 'collected_at' => 'immutable_datetime', 'compared' => 'array', 'first_received_at' => 'immutable_datetime', 'asked_at' => 'immutable_datetime', 'ready_at' => 'immutable_datetime', 'alert_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime',
+            'crm' => Crm::class, 'token' => 'encrypted', 'collect_from' => 'encrypted', 'ftp' => 'encrypted:array', 'collected_at' => 'immutable_datetime', 'compared' => 'array', 'first_received_at' => 'immutable_datetime', 'asked_at' => 'immutable_datetime', 'ready_at' => 'immutable_datetime', 'alert_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime',
             'is_on' => 'boolean', 'last_received_at' => 'immutable_datetime', 'last_applied_at' => 'immutable_datetime',
         ];
+    }
+
+    /** We go and look, instead of waiting for the CRM to send. */
+    public function isCollected(): bool
+    {
+        return $this->collect_from !== null || $this->ftp !== null;
+    }
+
+    public function collectsFrom(): ?string
+    {
+        return $this->ftp['host'] ?? ($this->collect_from === null ? null : (string) parse_url($this->collect_from, PHP_URL_HOST));
     }
 
     /** The name that homes from this link carry. */
@@ -72,7 +84,7 @@ final class Connection extends Model
     {
         $this->update(['is_on' => true, 'paused_by' => null, 'collect_fails' => 0, 'collected_hash' => null]);
         RunLane::dispatch($this->id);
-        $this->collect_from === null || Collect::dispatch($this->id);
+        $this->isCollected() && Collect::dispatch($this->id);
     }
 
     /** Makes a new private link. The old one stops at once. */

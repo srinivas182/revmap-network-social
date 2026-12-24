@@ -1,19 +1,19 @@
 import { Head, Link, router, useForm, usePoll } from '@inertiajs/react';
-import { Check, Copy, Link2, Mail, Plus, RefreshCw, Upload } from 'lucide-react';
+import { Check, Copy, FolderSync, Link2, Mail, Plus, RefreshCw, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatDateTime, formatDay, formatNumber } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Badge, Card, Notice, PageTitle } from '@/ui/card';
 import { ColumnChart } from '@/ui/charts';
 import { Dialog } from '@/ui/dialog';
-import { SelectField, TextField } from '@/ui/field';
+import { SecretField, SelectField, TextField } from '@/ui/field';
 import { FileField } from '@/ui/file-field';
 import { KpiGrid } from '@/ui/kpi';
 
 type Home = { id: string; address: string };
 type Connection = {
     id: number; crm: string; code: string; on: boolean; steps: string[]; link: string | null; message: string | null; startedAt: string; firstAt: string | null; lastAt: string | null;
-    mine: boolean; person: string | null; open: boolean; pausedByUs: boolean; homes: number; givesAddress: boolean; collectsFrom: string | null; problem: string | null;
+    mine: boolean; person: string | null; open: boolean; pausedByUs: boolean; homes: number; givesAddress: boolean; collectsFrom: string | null; ftp: { way: string; host: string; port: number; user: string; folder: string } | null; takesFtp: boolean; problem: string | null;
     asked: boolean; ready: boolean; quiet: boolean; fixing: number; waiting: number; compared: { at: string; missing: Home[]; extra: Home[] } | null;
 };
 type Question = { id: number; words: string; answer: string | null; homes: number; choices: { value: string; label: string }[] };
@@ -93,7 +93,8 @@ function Waiting({ one, canEmail, files }: { one: Connection } & Props) {
                 </ol>
                 {one.message && <div className="mt-5"><pre className="rounded-control bg-canvas p-3.5 font-sans whitespace-pre-wrap wrap-anywhere">{one.message}</pre><div className="mt-2.5"><CopyButton text={one.message} label="Copy the message" /></div></div>}
                 {one.givesAddress && one.mine && <div className="mt-5 border-t border-line pt-5"><Address one={one} /></div>}
-            </Card> : <Notice>{one.crm} has not added Social Real Estate yet. Until then, save your homes in {one.crm} as a ReaXML file and add it here. We email you when the direct link opens.</Notice>}
+            </Card> : <Notice>{one.crm} has not added Social Real Estate yet. Until then, use its FTP server, or save your homes in {one.crm} as a ReaXML file and add it here. We email you when the direct link opens.</Notice>}
+            {one.mine && one.takesFtp && <Card title="By FTP"><p className="mb-4 text-ink-soft">Does {one.crm === 'Another CRM' ? 'your CRM' : one.crm} leave its files on an FTP server? Enter the server here, and nothing has to change in your CRM.</p><Ftp one={one} /></Card>}
             {one.mine && <Card title={one.open ? 'Have an XML file?' : 'Add your file'}><p className="mb-4 text-ink-soft">Bring in all your homes now, with their photos.</p><AddFile id={one.id} /><Files files={files} /></Card>}
             </div>
             <div className="grid gap-4 lg:gap-5">
@@ -157,7 +158,7 @@ function Joined(props: Props & { joined: Connection[] }) {
 }
 
 function Connected({ one }: { one: Connection }) {
-    const [open, setOpen] = useState<'file' | 'address' | 'pause' | null>(null);
+    const [open, setOpen] = useState<'file' | 'address' | 'ftp' | 'pause' | null>(null);
     const close = () => setOpen(null);
     const turn = (on: boolean) => router.put(`/crm/${one.id}`, { on }, { preserveScroll: true, onSuccess: close });
     return (
@@ -176,11 +177,13 @@ function Connected({ one }: { one: Connection }) {
             <div className="flex flex-wrap gap-2">
                 {one.on && <Button look="line" className="px-3.5" aria-label={`Check ${one.crm} now`} onClick={() => router.post(`/crm/${one.id}/check`, {}, { preserveScroll: true })}><RefreshCw size={18} aria-hidden />Check now</Button>}
                 {one.mine && one.on && <Button look="line" className="px-3.5" aria-label={`Add a file from ${one.crm}`} onClick={() => setOpen('file')}><Upload size={18} aria-hidden />Add a file</Button>}
+                {one.mine && one.on && one.takesFtp && <Button look="line" className="px-3.5" aria-label={`FTP for ${one.crm}`} onClick={() => setOpen('ftp')}><FolderSync size={18} aria-hidden />FTP</Button>}
                 {one.mine && one.on && one.givesAddress && <Button look="line" className="px-3.5" aria-label={`Address for ${one.crm}`} onClick={() => setOpen('address')}><Link2 size={18} aria-hidden />Address</Button>}
                 {one.mine && !one.pausedByUs && <Button look="line" className="px-3.5" aria-label={one.on ? `Pause ${one.crm}` : `Start ${one.crm}`} onClick={() => one.on ? setOpen('pause') : turn(true)}>{one.on ? 'Pause' : 'Start again'}</Button>}
             </div>
             <Dialog title={`Add a file from ${one.crm}`} open={open === 'file'} onClose={close}><AddFile id={one.id} done={close} /></Dialog>
             <Dialog title={`Address for ${one.crm}`} open={open === 'address'} onClose={close}><Address one={one} done={close} /></Dialog>
+            <Dialog title={`FTP for ${one.crm}`} open={open === 'ftp'} onClose={close}><Ftp one={one} done={close} /></Dialog>
             <Dialog title={`Pause ${one.crm}?`} open={open === 'pause'} onClose={close}><p className="mb-4">Its {homes(one.homes)} stay on Social Real Estate. Homes that are also in another CRM you have here follow that one from now on.</p><Button className="w-full" onClick={() => turn(false)}>Yes, pause it</Button></Dialog>
         </Card>
     );
@@ -194,6 +197,28 @@ function AddFile({ id, done }: { id: number; done?: () => void }) {
 function Address({ one, done }: { one: Connection; done?: () => void }) {
     const form = useForm({ address: '' });
     return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.put(`/crm/${one.id}/address`, { preserveScroll: true, onSuccess: () => { form.reset(); done?.(); } }); }}><TextField label={`Address from ${one.crm === 'Another CRM' ? 'your CRM' : one.crm}`} type="url" inputMode="url" autoComplete="off" required help={one.collectsFrom ? `We collect from ${one.collectsFrom} now. A new address takes its place.` : 'It starts with https:// and is kept secret'} value={form.data.address} onChange={(event) => form.setData('address', event.target.value)} error={form.errors.address} /><Button type="submit" busy={form.processing} busyText="Trying it" className="w-full">Try it and save</Button></form>;
+}
+
+const ways = [{ value: 'ftp', label: 'FTP' }, { value: 'ftps', label: 'FTPS, encrypted' }, { value: 'sftp', label: 'SFTP, encrypted' }];
+const usual: Record<string, string> = { ftp: '21', ftps: '21', sftp: '22' };
+
+function Ftp({ one, done }: { one: Connection; done?: () => void }) {
+    const [works, setWorks] = useState<string | null>(null);
+    const form = useForm({ way: one.ftp?.way ?? 'ftp', host: one.ftp?.host ?? '', port: String(one.ftp?.port ?? 21), user: one.ftp?.user ?? '', password: '', folder: one.ftp?.folder ?? '' });
+    const send = (save: boolean) => { setWorks(null); form.transform((now) => ({ ...now, save })); form.put(`/crm/${one.id}/ftp`, { preserveScroll: true, onSuccess: (page) => { const words = (page.props.flash as { message: string | null }).message; if (save) { form.setData('password', ''); done?.(); } else setWorks(words); } }); };
+    const text = (key: 'host' | 'port' | 'user' | 'folder') => ({ value: form.data[key], error: form.errors[key], autoComplete: 'off', autoCapitalize: 'none', spellCheck: false, onChange: (event: { target: { value: string } }) => { setWorks(null); form.setData(key, event.target.value); } });
+    return (
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); send(true); }}>
+            <SelectField label="Kind of connection" options={ways} value={form.data.way} error={form.errors.way} help={form.data.way === 'ftp' ? 'Plain FTP is not encrypted. Choose one of the others if your CRM offers it.' : undefined} onChange={(event) => { setWorks(null); form.setData((now) => ({ ...now, way: event.target.value, port: now.port === usual[now.way] ? usual[event.target.value] ?? now.port : now.port })); }} />
+            <div className="grid grid-cols-[1fr_6rem] gap-3"><TextField label="Server" required placeholder="ftp.yourcrm.com.au" {...text('host')} /><TextField label="Port" required inputMode="numeric" maxLength={5} {...text('port')} /></div>
+            <TextField label="User name" required {...text('user')} />
+            <SecretField label="Password" required={!one.ftp} help={one.ftp ? 'Leave empty to keep the one we have' : 'Kept encrypted, and never shown again'} autoComplete="new-password" value={form.data.password} error={form.errors.password} onChange={(event) => { setWorks(null); form.setData('password', event.target.value); }} />
+            <TextField label="Folder" help="Leave empty for the first folder" placeholder="/listings" {...text('folder')} />
+            {works && <Notice tone="good">{works}</Notice>}
+            <div className="grid gap-2.5 sm:grid-cols-2"><Button look="line" busy={form.processing} busyText="Trying it" onClick={() => send(false)}>Test connection</Button><Button type="submit" busy={form.processing} busyText="Trying it">Save</Button></div>
+            <p className="text-sm text-ink-soft">We only read. We never change or remove a file on this server.</p>
+        </form>
+    );
 }
 
 function Files({ files }: { files: Props['files'] }) {

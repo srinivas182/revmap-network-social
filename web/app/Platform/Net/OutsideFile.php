@@ -7,7 +7,6 @@ namespace App\Platform\Net;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
 use Illuminate\Support\Facades\Http;
-use RuntimeException;
 
 /** Downloads a file from an address someone gave us, and refuses addresses inside our own network. */
 final class OutsideFile
@@ -51,16 +50,6 @@ final class OutsideFile
             throw new RefusedFile('This address is not allowed.');
         }
 
-        $ip = filter_var($host, FILTER_VALIDATE_IP) !== false ? $host : gethostbyname($host);
-
-        if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
-            throw new RuntimeException('The address could not be found.');
-        }
-
-        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
-            throw new RefusedFile('This address is not allowed.');
-        }
-
-        return [$host, $ip, $port];
+        return [$host, PublicAddress::of($host), $port];
     }
 }

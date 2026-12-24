@@ -60,6 +60,11 @@ final class FeedsModule extends Module
         ];
     }
 
+    public function bindings(): array
+    {
+        return [RemoteFolder::class => FtpFolder::class];
+    }
+
     public function settings(): array
     {
         return [new SettingDefinition('feeds.alert-email', 'Send feed warnings to', 'We email this address when an agency\'s feed stops, and when it works again.', 'email', null)];

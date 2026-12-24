@@ -24,7 +24,7 @@ final class Inbox
         $message->path = 'feeds/'.now()->format('Y/m/d')."/{$message->id}.xml.gz";
         Storage::disk('local')->put($message->path, (string) gzencode($body, 6));
         $message->save();
-        ReadMessage::dispatch($message->id);
+        ReadMessage::dispatch($message->id)->afterCommit();
 
         return $message;
     }
