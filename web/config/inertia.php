@@ -33,7 +33,8 @@ return [
 
         'timeout' => env('INERTIA_SSR_TIMEOUT'),
 
-        'ensure_bundle_exists' => (bool) env('INERTIA_SSR_ENSURE_BUNDLE_EXISTS', true),
+        // The page server runs in its own container, so its files are not here.
+        'ensure_bundle_exists' => false,
 
         // 'bundle' => base_path('bootstrap/ssr/ssr.mjs'),
 
