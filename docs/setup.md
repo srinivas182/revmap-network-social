@@ -21,6 +21,8 @@ Email: set `MAIL_MAILER` to a mail catcher such as Mailpit, or switch Brevo on i
 
 Silka is a paid font. While this repository is public, copy these files into `web/public/fonts/silka/` yourself: `silka-regular-webfont.woff2`, `silka-medium-webfont.woff2`, `silka-semibold-webfont.woff2`, `silka-bold-webfont.woff2`. Without them the site uses the computer's own font. The people photo `web/public/brand/hero.webp` is kept out in the same way; without it the background is plain.
 
+The phone app takes the same fonts as `.ttf` files: see `mobile/README.md`.
+
 ## Test server
 
 1. An Ubuntu server in Sydney with Docker, and a user called `deploy` who may use Docker.

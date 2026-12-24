@@ -41,7 +41,12 @@ final class MessagesModule extends Module
 
     public function features(): array
     {
-        return [new Feature('messages.texts', 'Alerts by text', 'People may choose texts for messages, leads and visits. Each text costs SRE money. Needs Twilio.')];
+        return [new Feature('messages.push', 'Alerts on the phone', 'The app may show alerts. Costs nothing for each alert.'), new Feature('messages.texts', 'Alerts by text', 'People may choose texts for messages, leads and visits. Each text costs SRE money. Needs Twilio.')];
+    }
+
+    public function listeners(): array
+    {
+        return ['account.erased' => [OnAccountErased::class]];
     }
 
     public function commands(): array

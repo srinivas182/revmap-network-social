@@ -66,7 +66,7 @@ final class LeadsModule extends Module
 
     public function listeners(): array
     {
-        return ['people.role-changed' => [OnRoleChanged::class], 'inbox.answered' => [OnAnswered::class]];
+        return ['account.erased' => [OnAccountErased::class], 'people.role-changed' => [OnRoleChanged::class], 'inbox.answered' => [OnAnswered::class]];
     }
 
     public function commands(): array

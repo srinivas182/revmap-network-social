@@ -1,0 +1,32 @@
+// Made from shared/brand/tokens.json. Do not edit: run "npm run brand".
+export const color = {
+    "residential": "#2e9a66",
+    "commercial": "#f4a723",
+    "rural": "#0d6dff",
+    "search": "#eb0000",
+    "action": "#0b6cf0",
+    "actionDark": "#0a58ca",
+    "actionSoft": "#e8f0fe",
+    "footer": "#1c7d5c",
+    "strip": "#231f20",
+    "side": "#111826",
+    "sideActive": "#1e3a66",
+    "canvas": "#f4f7fb",
+    "surface": "#ffffff",
+    "line": "#dbe4f0",
+    "lineStrong": "#7b8aa0",
+    "ink": "#1f2937",
+    "inkSoft": "#4b5563",
+    "good": "#0f5c39",
+    "goodSoft": "#dff3e8",
+    "warn": "#6b4100",
+    "warnSoft": "#fdeccb",
+    "bad": "#a30d0d",
+    "badSoft": "#fde3e3",
+    "chart1": "#0b6cf0",
+    "chart2": "#e08a00",
+    "chart3": "#1c8f62",
+    "chart4": "#e5342b",
+    "chartQuiet": "#8db8f8"
+} as const;
+export const radius = { control: 8, card: 12, pill: 999 } as const;

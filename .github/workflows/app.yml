@@ -1,0 +1,119 @@
+name: Phone app
+
+# Types, style and tests on each change. Then a real Android build that is opened
+# on a phone made of software, against our own server with invented homes.
+on:
+  pull_request:
+    paths: ["mobile/**", "shared/**", ".github/workflows/app.yml", "!**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - name: Colours and sizes come from the one brand file
+        run: npm run brand && git diff --exit-code
+      - name: Known security problems in packages
+        run: npm audit --omit=dev --audit-level=critical
+
+  android:
+    needs: code
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { SRE_SITE: "http://10.0.2.2:8000", DB_HOST: 127.0.0.1, REDIS_HOST: 127.0.0.1, APP_URL: "http://10.0.2.2:8000", MAIL_MAILER: log, QUEUE_CONNECTION: sync, BROADCAST_CONNECTION: log, CI: "1" }
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: sre, POSTGRES_PASSWORD: sre, POSTGRES_DB: sre }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U sre" --health-interval 5s --health-retries 10
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: "8.4", extensions: "redis, pdo_pgsql, intl, sodium", coverage: none, tools: composer }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Our server, with invented homes
+        working-directory: web
+        run: |
+          composer install --prefer-dist --no-progress --no-interaction
+          cp .env.example .env && php artisan key:generate
+          php artisan migrate --force
+          php artisan tinker --execute="require '../mobile/try/homes.php';"
+          (PHP_CLI_SERVER_WORKERS=4 nohup php artisan serve --host=0.0.0.0 --port=8000 > /tmp/server.log 2>&1 &)
+          sleep 4 && curl -fsS "http://127.0.0.1:8000/api/v1/homes" | head -c 400
+      - name: Build the app
+        working-directory: mobile
+        run: |
+          npm ci --no-audit --no-fund
+          npx expo prebuild --no-install -p android
+          cd android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon -q
+          ls -lh app/build/outputs/apk/release/
+      - name: Let the phone use the speed of this computer
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          curl -fsSL "https://get.maestro.mobile.dev" | bash && echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Walk through it on a phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, emulator-options: "-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim", working-directory: mobile, script: try/walk.sh }
+      - if: always()
+        run: cp /tmp/server.log mobile/try/shots/ || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: android-walk, path: mobile/try/shots, retention-days: 14 }
+
+  ios:
+    # A Mac costs ten times as much once the repository is private. Then it runs only by hand.
+    needs: code
+    if: ${{ github.event_name == 'workflow_dispatch' || (!github.event.repository.private && !github.event.pull_request.draft) }}
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - name: Build the app
+        working-directory: mobile
+        run: |
+          npm ci --no-audit --no-fund
+          npx expo prebuild --no-install -p ios
+          cd ios && pod install
+          scheme=$(basename *.xcworkspace .xcworkspace)
+          set -o pipefail
+          xcodebuild -workspace "$scheme.xcworkspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 -quiet
+      - name: Open it on an iPhone made of software
+        working-directory: mobile
+        run: |
+          mkdir -p try/shots
+          phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if 'iPhone' in d['name']))")
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl install "$phone" ios/build/Build/Products/Release-iphonesimulator/*.app
+          xcrun simctl launch "$phone" ai.socialrealestate.app
+          sleep 45
+          xcrun simctl io "$phone" screenshot try/shots/iphone.png
+          xcrun simctl spawn "$phone" launchctl list | grep ai.socialrealestate.app
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: iphone, path: mobile/try/shots, retention-days: 14 }

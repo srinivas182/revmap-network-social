@@ -1,0 +1,70 @@
+# A buyer finds a home, books a visit and sees it in the app. Runs on a phone made of software: see docs/sprint-15.md.
+appId: ai.socialrealestate.app
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: ".*Bay Rd, Lara.*"
+    timeout: 90000
+- takeScreenshot: 1-search
+- tapOn: "Filters"
+- tapOn:
+    text: "4\\+"
+    index: 0
+- takeScreenshot: 2-filters
+- scrollUntilVisible:
+    element: "Show homes"
+    timeout: 60000
+- tapOn: "Show homes"
+- extendedWaitUntil:
+    visible: "Homes, 4.*"
+    timeout: 30000
+- takeScreenshot: 3-found
+- tapOn: "More"
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "What is your email\\?"
+    timeout: 20000
+- inputText: "daniel@example.test"
+- pressKey: Enter
+- extendedWaitUntil:
+    # Without a mail server in the checks, the password comes first.
+    visible: "Your password"
+    timeout: 30000
+- inputText: "a long enough password"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Daniel Price"
+    timeout: 40000
+- takeScreenshot: 4-signed-in
+- openLink: "sre://property/1"
+- extendedWaitUntil:
+    visible: "Book a visit"
+    timeout: 40000
+- takeScreenshot: 5-home
+- tapOn: "Book a visit"
+- extendedWaitUntil:
+    visible: "Open homes"
+    timeout: 30000
+- tapOn:
+    text: "\\w+, \\d+ \\w+, .*"
+    index: 0
+- scrollUntilVisible:
+    element: "Give my details.*"
+    timeout: 40000
+- tapOn: "Give my details.*"
+- scrollUntilVisible:
+    element: "Book"
+    timeout: 40000
+- tapOn:
+    text: "Book"
+    index: 0
+- extendedWaitUntil:
+    visible: "You are booked"
+    timeout: 40000
+- takeScreenshot: 6-booked
+- tapOn: "See my visits"
+- extendedWaitUntil:
+    visible: ".*Bay Rd, Lara.*"
+    timeout: 30000
+- takeScreenshot: 7-visits

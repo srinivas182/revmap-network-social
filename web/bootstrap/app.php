@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Modules\Access\AppDevice;
 use App\Modules\Access\CheckDevice;
 use App\Modules\Health\RecordRequest;
+use App\Platform\Api\AppDoor;
+use App\Platform\Api\AppShape;
 use App\Platform\Http\Middleware\EnsureApproved;
 use App\Platform\Http\Middleware\EnsureCan;
 use App\Platform\Http\Middleware\EnsureModuleIsOn;
@@ -16,6 +19,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -30,7 +34,9 @@ return Application::configure(basePath: dirname(__DIR__))
             append: [CheckDevice::class, HandleInertiaRequests::class, SecurityHeaders::class],
             prepend: [RecordRequest::class],
         );
-        $middleware->alias(['module' => EnsureModuleIsOn::class, 'staff' => EnsureStaff::class, 'role' => EnsureRole::class, 'can-do' => EnsureCan::class, 'approved' => EnsureApproved::class, 'recent' => EnsureRecentSignIn::class]);
+        // The phone app: no cookies, a token for each device.
+        $middleware->group('app', [RecordRequest::class, AppDoor::class, AppDevice::class, 'throttle:app', SubstituteBindings::class]);
+        $middleware->alias(['shape' => AppShape::class, 'module' => EnsureModuleIsOn::class, 'staff' => EnsureStaff::class, 'role' => EnsureRole::class, 'can-do' => EnsureCan::class, 'approved' => EnsureApproved::class, 'recent' => EnsureRecentSignIn::class]);
         $middleware->redirectGuestsTo(fn (): string => route('login'));
         $middleware->redirectUsersTo('/dashboard');
     })

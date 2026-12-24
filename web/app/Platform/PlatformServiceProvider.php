@@ -45,6 +45,9 @@ final class PlatformServiceProvider extends ServiceProvider
             ? Limit::perMinute(90)->by($request->route()?->uri().'|'.$request->ip())
             : Limit::perMinute(30)->by($request->route()?->uri().'|'.$request->user()->getAuthIdentifier()));
 
+        // One phone, or one address for people who have not signed in.
+        RateLimiter::for('app', fn (Request $request): Limit => Limit::perMinute(400)->by('app|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
         $this->commands([MakeModule::class]);
 
         foreach ($modules->all() as $module) {
@@ -59,6 +62,11 @@ final class PlatformServiceProvider extends ServiceProvider
             if (! $this->app->routesAreCached() && is_file($module->path('routes.php'))) {
                 Route::middleware(['web', ...$module->isCore() ? [] : ['module:'.$module->switchKey()]])
                     ->group($module->path('routes.php'));
+            }
+
+            if (! $this->app->routesAreCached() && is_file($module->path('api.php'))) {
+                Route::middleware(['app', ...$module->isCore() ? [] : ['module:'.$module->switchKey()]])->prefix('api/v1')
+                    ->group($module->path('api.php'));
             }
         }
     }

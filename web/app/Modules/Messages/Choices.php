@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $user_id
  * @property array<string, bool> $email
  * @property array<string, bool> $text
+ * @property array<string, bool> $push
  * @property string $quiet_from
  * @property string $quiet_to
  * @property bool $quiet_emails
@@ -31,11 +32,11 @@ final class Choices extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['email' => '{}', 'text' => '{}', 'quiet_from' => '21:00', 'quiet_to' => '07:00', 'quiet_emails' => false, 'zone' => 'Australia/Melbourne'];
+    protected $attributes = ['email' => '{}', 'text' => '{}', 'push' => '{}', 'quiet_from' => '21:00', 'quiet_to' => '07:00', 'quiet_emails' => false, 'zone' => 'Australia/Melbourne'];
 
     protected function casts(): array
     {
-        return ['email' => 'array', 'text' => 'array', 'quiet_emails' => 'boolean'];
+        return ['email' => 'array', 'text' => 'array', 'push' => 'array', 'quiet_emails' => 'boolean'];
     }
 
     public static function of(int $user): self
@@ -51,6 +52,11 @@ final class Choices extends Model
     public function wantsText(AlertKind $kind): bool
     {
         return $this->text[$kind->value] ?? $kind->textByDefault();
+    }
+
+    public function wantsPush(AlertKind $kind): bool
+    {
+        return $this->push[$kind->value] ?? true;
     }
 
     /** The end of the quiet hours, when this moment is inside them. */
