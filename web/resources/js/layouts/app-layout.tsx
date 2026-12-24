@@ -80,7 +80,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     );
 }
 
-const shortName: Record<string, string> = { home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health', team: 'Team', people: 'People', approvals: 'Approvals', checks: 'Checks', listings: 'Listings', feeds: 'Feeds', security: 'Security' };
+const shortName: Record<string, string> = { home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health', team: 'Team', people: 'People', approvals: 'Approvals', checks: 'Checks', listings: 'Listings', feeds: 'CRM', security: 'Security' };
 
 function Toast({ message, visit }: { message: string | null; visit: string }) {
     const [text, setText] = useState<string | null>(null);

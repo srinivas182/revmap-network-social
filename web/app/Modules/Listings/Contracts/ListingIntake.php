@@ -4,8 +4,19 @@ declare(strict_types=1);
 
 namespace App\Modules\Listings\Contracts;
 
+use App\Models\User;
+
 interface ListingIntake
 {
     /** @return array{result: string, id: int|null} result is new, changed, same, older or unknown */
     public function receive(IncomingListing $incoming): array;
+
+    /**
+     * Puts a person's answer on homes that already came from a CRM.
+     *
+     * @param  list<string>  $externalIds
+     * @param  array<string, mixed>  $fields
+     * @param  string|null  $note  the note this answer ends
+     */
+    public function correct(int $agencyId, array $externalIds, array $fields, ?string $note, User $by): int;
 }

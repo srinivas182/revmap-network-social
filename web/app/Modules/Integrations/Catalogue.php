@@ -127,7 +127,20 @@ final class Catalogue
                     'Anthropic accepted the key.',
                 ),
             ),
-            new Service('eagle', 'Eagle CRM (MRI)', 'Listings', 'Keeps agency listings up to date.', planned: 'Sprint 3. MRI must approve access first.'),
+            new Service(
+                'eagle', 'Eagle CRM (MRI)', 'Listings', 'Compares each agency\'s homes with Eagle every night. Listings come by file without it.',
+                [new Field('client_id', 'Client ID', secret: false), new Field('client_secret', 'Client secret')],
+                [
+                    'Sign MRI\'s data access agreement and ask for Partner API access.',
+                    'Copy the client ID and client secret that MRI gives you.',
+                    'Paste both here, save, then press Test.',
+                    'In CRM feeds, add each agency\'s Eagle account number.',
+                ],
+                fn (array $keys): TestResult => $this->read(
+                    $this->http()->withBasicAuth($keys['client_id'], $keys['client_secret'])->post('https://www.eagleagent.com.au/api/v3/partner_graphql/token'),
+                    'Eagle accepted these details.',
+                ),
+            ),
             new Service('opensearch', 'OpenSearch', 'Search', 'Fast search and map.', planned: 'Sprint 5'),
             new Service('maps', 'Maps and addresses', 'Search', 'Address lookup, map and directions.', planned: 'Sprint 5'),
             new Service('xero', 'Xero', 'Payments', 'Sends invoices to your accounts.', planned: 'Sprint 7'),

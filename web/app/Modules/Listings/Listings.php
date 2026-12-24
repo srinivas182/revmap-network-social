@@ -84,7 +84,7 @@ final class Listings implements ListingIntake
             $isNew = $listing === null;
             $listing ??= new Listing(['agency_id' => $incoming->agencyId, 'external_id' => $incoming->externalId]);
             $fields = array_diff_key($incoming->fields, array_flip(self::OURS));
-            $status = isset($fields['status']) ? Status::from($fields['status']) : ($isNew ? Status::Active : null);
+            $status = isset($fields['status']) ? Status::from($fields['status']) : ($isNew ? ($incoming->hold ? Status::Draft : Status::Active) : null);
 
             // "Current" in the CRM does not end an Early Access or Coming soon started here.
             if ($status === Status::Active && in_array($listing->status, [Status::EarlyAccess, Status::ComingSoon], true) && ! $isNew) {
@@ -95,11 +95,11 @@ final class Listings implements ListingIntake
 
             if ($status !== null) {
                 $fields['status'] = $status;
-                $fields['published_at'] = $listing->published_at ?? now();
+                $fields['published_at'] = $listing->published_at ?? ($status === Status::Draft ? null : now());
             }
 
             if (isset($fields['crm_agent']['email'])) {
-                $fields['agent_id'] = $this->directory->agentByEmail($incoming->agencyId, $fields['crm_agent']['email']) ?? $listing->agent_id;
+                $fields['agent_id'] = $this->directory->agentByEmail($incoming->agencyId, $fields['crm_agent']['email']) ?? $fields['agent_id'] ?? $listing->agent_id;
             }
 
             $this->save($listing, [...$fields, 'notes' => $incoming->notes, 'source_hash' => $incoming->hash, 'source_modified_at' => $incoming->modifiedAt], null, 'crm');
@@ -113,6 +113,26 @@ final class Listings implements ListingIntake
             }
 
             return ['result' => $isNew ? 'new' : 'changed', 'id' => $listing->id];
+        });
+    }
+
+    public function correct(int $agencyId, array $externalIds, array $fields, ?string $note, User $by): int
+    {
+        return DB::transaction(function () use ($agencyId, $externalIds, $fields, $note, $by): int {
+            $homes = Listing::query()->where('agency_id', $agencyId)->whereIn('external_id', $externalIds)->lockForUpdate()->get();
+
+            foreach ($homes as $home) {
+                $change = [...$fields, 'notes' => array_values(array_diff($home->notes, [$note]))];
+
+                if (isset($change['status'])) {
+                    $change['status'] = Status::from($change['status']);
+                    $change['published_at'] = $home->published_at ?? now();
+                }
+
+                $this->save($home, $change, $by);
+            }
+
+            return $homes->count();
         });
     }
 

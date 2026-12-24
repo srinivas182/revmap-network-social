@@ -52,7 +52,7 @@ final class RunLane implements ShouldBeUniqueUntilProcessing, ShouldQueue
         return now()->addHours(6);
     }
 
-    public function handle(ListingIntake $intake): void
+    public function handle(ListingIntake $intake, Answers $answers): void
     {
         $connection = Connection::query()->find($this->connectionId);
 
@@ -63,7 +63,7 @@ final class RunLane implements ShouldBeUniqueUntilProcessing, ShouldQueue
         $items = Item::query()->where(['connection_id' => $connection->id, 'status' => 'waiting'])->orderBy('modified_at')->orderBy('id')->limit(self::BATCH)->get();
 
         foreach ($items as $item) {
-            $this->apply($item, $connection, $intake);
+            $this->apply($item, $connection, $intake, $answers);
         }
 
         if ($items->isNotEmpty()) {
@@ -75,13 +75,15 @@ final class RunLane implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
     }
 
-    private function apply(Item $item, Connection $connection, ListingIntake $intake): void
+    private function apply(Item $item, Connection $connection, ListingIntake $intake, Answers $answers): void
     {
         try {
+            $ready = $answers->use($connection, $item);
             $done = $intake->receive(new IncomingListing(
-                $connection->agency_id, $item->external_id, $item->modified_at, $item->payload['hash'],
-                $item->payload['fields'], $item->payload['media'], $item->payload['visits'], $item->payload['notes'],
+                $connection->agency_id, $item->external_id, $item->modified_at, $ready['hash'],
+                $ready['fields'], $item->payload['media'], $item->payload['visits'], $ready['notes'], $ready['hold'],
             ));
+            in_array($done['result'], ['older', 'unknown'], true) || $answers->link($connection, $item, $ready['questions']);
             $item->update(['status' => $done['result'], 'listing_id' => $done['id'], 'done_at' => now(), 'error' => null]);
         } catch (Throwable $error) {
             report($error);
