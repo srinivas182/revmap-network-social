@@ -471,3 +471,12 @@ it('reads a price table as people paste it, and says which line is wrong', funct
     ['credits', '49', [['amount' => 4900]]],
     ['advert', "90\n3220\t120", [['amount' => 9000], ['postcode' => '3220', 'amount' => 12000]]],
 ]);
+
+it('shows every price to anyone, once the site is open', function (): void {
+    ($this->sell)('extended_sale');
+    ($this->sell)('extended_rent', "1000\t195", ['first' => 100]);
+    $this->get('/prices')->assertNotFound();
+    app(Features::class)->change('site.public', Audience::Everyone, 'test');
+    $this->get('/prices?price=480,000')->assertInertia(fn ($page) => $page->component('site/prices')->where('packages.0.full', 80000)->where('packages.0.now', 40000)->where('packages.1.full', 19500)->where('packages.1.rental', true));
+    $this->get('/prices?price=abc&postcode=<x>')->assertOk()->assertInertia(fn ($page) => $page->where('price', 750000)->where('postcode', '3220'));
+});

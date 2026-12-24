@@ -78,12 +78,13 @@ final class BillingModule extends Module
 
     public function commands(): array
     {
-        return [RunBilling::class];
+        return [RunBilling::class, SendToXero::class];
     }
 
     public function schedule(Schedule $schedule): void
     {
         $schedule->command('billing:run')->everyThirtyMinutes()->withoutOverlapping(25)->onOneServer();
+        $schedule->command('billing:xero')->everyFifteenMinutes()->withoutOverlapping(14)->onOneServer();
     }
 
     public function bindings(): array

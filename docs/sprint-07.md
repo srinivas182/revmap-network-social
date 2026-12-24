@@ -53,6 +53,19 @@ Each package can bring credits. Extra packs are sold on the AI credits page. Bot
 - An accountant has not seen the invoice and the refund note.
 - Wes: prices above $3 million, the final price tables, and the option above.
 
+## Part two: local adverts, Xero and the price page
+
+- **My adverts** (for Local advertisers): choose a postcode, see each spot with its price and who shares it, choose days, write it or let the AI write it, pay once. Nothing renews by itself.
+- Three businesses share a spot. A place is kept for 35 minutes while someone pays. If a payment comes after the place is gone, all of it goes back.
+- SRE approves every advert. A refusal needs a reason and gives all the money back. If we approve late, the last day moves, so nobody loses a paid day.
+- A full spot has a list. The next in line hears first and has two days.
+- One email a week before the end, with a link to keep the advert.
+- **Admin, Packages:** a price for each spot, and a price of its own for any postcode.
+- **Prices** at `/prices`: anyone can type a home price and see the whole fee. It shows once the public site and paying online are both on.
+- **Xero** (Admin, Integrations): every 15 minutes, paid invoices, their payments, refunds and later payments go to Xero, each once. A problem shows under Money in Xero's own words. It uses a Xero custom connection, which Xero charges for.
+
+Not tried: Xero's real service. The words we send follow its public format and were tested against a stand-in.
+
 ## Next in this sprint
 
-Buying a local advert, AI words for adverts, Xero, a public price page, then Connect Soldly.
+Connect Soldly, as in the plan of 24 December 2026.

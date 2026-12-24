@@ -6,6 +6,7 @@ namespace App\Modules\Adverts;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\Rule;
 
 /**
  * @property int $id
@@ -24,6 +25,10 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable $starts_on
  * @property CarbonImmutable $ends_on
  * @property CarbonImmutable|null $paused_at
+ * @property CarbonImmutable|null $held_until
+ * @property string|null $reason
+ * @property int $months
+ * @property CarbonImmutable|null $reminded_at
  */
 final class Advert extends Model
 {
@@ -35,12 +40,23 @@ final class Advert extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['user_id' => null, 'words' => null, 'website' => null, 'phone' => null, 'licence' => null, 'picture' => null, 'status' => 'waiting', 'paused_at' => null];
+    protected $attributes = ['user_id' => null, 'words' => null, 'website' => null, 'phone' => null, 'licence' => null, 'picture' => null, 'status' => 'waiting', 'paused_at' => null, 'held_until' => null, 'reason' => null, 'months' => 1, 'reminded_at' => null];
 
     protected function casts(): array
     {
-        return ['spot' => Spot::class, 'picture' => 'array', 'starts_on' => 'immutable_date', 'ends_on' => 'immutable_date', 'paused_at' => 'immutable_datetime'];
+        return ['spot' => Spot::class, 'months' => 'integer', 'picture' => 'array', 'starts_on' => 'immutable_date', 'ends_on' => 'immutable_date', 'paused_at' => 'immutable_datetime', 'held_until' => 'immutable_datetime', 'reminded_at' => 'immutable_datetime'];
     }
+
+    /** @return array<string, list<mixed>> what every advert must have, whoever adds it */
+    public static function rules(?string $category): array
+    {
+        return [
+            'spot' => ['required', Rule::enum(Spot::class)], 'postcode' => ['required', 'digits:4'], 'category' => ['required', Rule::in(self::CATEGORIES)], 'business' => ['required', 'string', 'max:80'], 'title' => ['required', 'string', 'max:80'], 'words' => ['nullable', 'string', 'max:160'],
+            'website' => ['nullable', 'url:https', 'max:300', 'required_without:phone'], 'phone' => ['nullable', 'string', 'max:20', 'regex:/^[0-9+() ]{6,20}$/'], 'licence' => ['nullable', 'string', 'max:40', Rule::requiredIf(in_array($category, self::LICENSED, true))], 'picture' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+        ];
+    }
+
+    public const SAY = ['website.required_without' => 'Give a website or a phone number.', 'website.url' => 'The website must start with https://', 'licence.required' => 'This trade must show its licence number.'];
 
     public function state(): string
     {

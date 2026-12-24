@@ -32,7 +32,7 @@ final class AdminMoneyController
         return Inertia::render('billing/admin-money', [
             'show' => $show, 'search' => $search, 'shows' => self::SHOW, 'months' => $months, 'owed' => (int) ($sum->owed ?? 0), 'owedCount' => (int) ($sum->owed_count ?? 0), 'late' => (int) ($sum->late ?? 0), 'lateCount' => (int) ($sum->late_count ?? 0), 'coming' => (int) $next->sum('amount'),
             'packages' => BillLine::query()->join('bills', 'bills.id', '=', 'bill_id')->join('products', 'products.id', '=', 'product_id')->where('bills.status', 'paid')->where('paid_at', '>=', now()->subDays(90))->whereNotNull('full_amount')->selectRaw('products.name as label, count(*) as value')->groupBy('products.name')->orderByDesc('value')->limit(8)->toBase()->get(),
-            'bills' => array_map(fn (Bill $one): array => [...BillingController::card($one), 'payer' => $one->payer->name, 'problem' => $one->problem, 'mayRefund' => $one->status === 'paid' && $one->intent !== null && $one->total > $one->refunded, 'refundProblem' => $one->refunds->firstWhere('status', 'failed')?->problem], $page->items()),
+            'bills' => array_map(fn (Bill $one): array => [...BillingController::card($one), 'payer' => $one->payer->name, 'problem' => $one->problem, 'xero' => $one->xero_problem, 'mayRefund' => $one->status === 'paid' && $one->intent !== null && $one->total > $one->refunded, 'refundProblem' => $one->refunds->firstWhere('status', 'failed')?->problem], $page->items()),
             'older' => $page->nextPageUrl(), 'newer' => $page->previousPageUrl(),
         ]);
     }

@@ -13,6 +13,18 @@ Route::middleware(['auth', 'staff:adverts'])->prefix('admin/adverts')->controlle
     Route::get('/', 'index');
     Route::post('/', 'store');
     Route::put('/{id}/pause', 'pause')->whereNumber('id');
+    Route::post('/{id}/approve', 'approve')->whereNumber('id');
+    Route::post('/{id}/refuse', 'refuse')->whereNumber('id')->middleware('recent');
     Route::post('/pauses', 'pauseMany');
     Route::delete('/pauses/{id}', 'resumeMany')->whereNumber('id');
+});
+
+Route::middleware(['auth', 'module:billing.on', 'role:advertiser'])->prefix('my-adverts')->controller(MyAdvertsController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::get('/new', 'create');
+    Route::post('/', 'store')->middleware(['approved', 'throttle:form']);
+    Route::post('/words', 'words')->middleware('throttle:form');
+    Route::post('/waits', 'wait')->middleware('throttle:form');
+    Route::delete('/waits/{id}', 'leave')->whereNumber('id');
+    Route::post('/{id}/pay', 'payAgain')->whereNumber('id')->middleware(['approved', 'throttle:form']);
 });

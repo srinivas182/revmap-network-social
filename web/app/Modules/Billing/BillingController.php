@@ -79,7 +79,7 @@ final class BillingController
         };
 
         return redirect(match (true) {
-            ! $isPaid => "/billing/{$id}", $bill->kind === Kind::Listing => '/listings', $bill->kind === Kind::Credits => '/ai-credits', default => "/billing/{$id}",
+            ! $isPaid => "/billing/{$id}", $bill->kind === Kind::Listing => '/listings', $bill->kind === Kind::Credits => '/ai-credits', default => '/my-adverts',
         })->with('message', $words);
     }
 

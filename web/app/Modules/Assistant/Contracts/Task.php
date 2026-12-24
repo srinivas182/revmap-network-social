@@ -11,19 +11,21 @@ enum Task: string
     case ListingImprove = 'listing-improve';
     case ProfileDraft = 'profile-draft';
     case ProfileImprove = 'profile-improve';
+    case AdvertDraft = 'advert-draft';
+    case AdvertImprove = 'advert-improve';
     case Search = 'search';
 
     public function label(): string
     {
         return match ($this) {
-            self::ListingDraft => 'Draft a listing', self::ListingImprove => 'Improve a listing', self::ProfileDraft => 'Draft a public page', self::ProfileImprove => 'Improve a public page', self::Search => 'Plain-word search',
+            self::ListingDraft => 'Draft a listing', self::ListingImprove => 'Improve a listing', self::ProfileDraft => 'Draft a public page', self::ProfileImprove => 'Improve a public page', self::AdvertDraft => 'Draft an advert', self::AdvertImprove => 'Improve an advert', self::Search => 'Plain-word search',
         };
     }
 
     public function usualCost(): int
     {
         return match ($this) {
-            self::ListingDraft => 2, self::ListingImprove => 1, self::ProfileDraft, self::ProfileImprove => 1, self::Search => 0,
+            self::ListingDraft => 2, self::ListingImprove => 1, self::ProfileDraft, self::ProfileImprove, self::AdvertDraft, self::AdvertImprove => 1, self::Search => 0,
         };
     }
 

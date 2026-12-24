@@ -26,6 +26,7 @@ export default function Packages(props: Props) {
     const [open, setOpen] = useState<Open>(null);
     const close = () => setOpen(null);
     const packages = products.filter((one) => one.kind === 'listing');
+    const spots = products.filter((one) => one.kind === 'advert');
     const packs = products.filter((one) => one.kind === 'credits');
     return (
         <>
@@ -42,6 +43,13 @@ export default function Packages(props: Props) {
                         { key: 'do', label: 'Change', cell: (one) => <span className="flex items-center gap-2"><Button look="line" className="px-3.5" aria-label={`Price of ${one.name}`} onClick={() => setOpen({ what: 'price', product: one })}>Price</Button><Toggle on={one.on} label={`${one.name} on sale`} onChange={(on) => turn(one.id, on)} /></span> },
                     ]} />
                     <Button look="line" className="mt-3" onClick={() => setOpen({ what: 'add', kind: 'credits' })}><Plus size={18} aria-hidden />Add a pack</Button>
+                </Card>
+                <Card title="Advert spots">
+                    <DataTable caption="Advert spots" rows={spots} rowKey={(one) => one.id} empty={<Empty title="No spots on sale">Four places on each property page, priced by postcode.</Empty>} columns={[
+                        { key: 'name', label: 'Spot', cell: (one) => <span className="font-semibold">{one.name}</span> }, { key: 'price', label: 'For 30 days', cell: (one) => { const rows = one.prices.find((price) => price.id === one.now)?.rows; const all = rows?.find((row) => !row.postcode)?.amount; return !rows ? 'Not set' : <>{all === undefined ? 'Only some postcodes' : formatMoney(all)}{rows.some((row) => row.postcode) && all !== undefined && <span className="block text-ink-soft">Own price in {rows.filter((row) => row.postcode).length} {rows.filter((row) => row.postcode).length === 1 ? 'postcode' : 'postcodes'}</span>}</>; } }, { key: 'sold', label: 'Sold, 30 days', right: true, cell: (one) => formatNumber(one.sold) },
+                        { key: 'do', label: 'Change', cell: (one) => <span className="flex items-center gap-2"><Button look="line" className="px-3.5" aria-label={`Price of ${one.name}`} onClick={() => setOpen({ what: 'price', product: one })}>Price</Button><Toggle on={one.on} label={`${one.name} on sale`} onChange={(on) => turn(one.id, on)} /></span> },
+                    ]} />
+                    {spots.length === 0 && <Button look="line" className="mt-3" onClick={() => router.post('/admin/packages/spots', {}, { preserveScroll: true })}><Plus size={18} aria-hidden />Add the four spots</Button>}
                 </Card>
                 <Card title="Discount codes">
                     {!codesOn && <div className="mb-3"><Notice>The box for a code is Off. Turn it on in Switches and settings.</Notice></div>}
@@ -104,8 +112,8 @@ function SetPrice({ product, campaign, done }: { product: Product; campaign?: Ca
     const form = useForm({ starts_on: today, table: table(product.prices.find((one) => one.id === product.now)?.rows ?? []) });
     return (
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/admin/packages/${product.id}/prices`, { preserveScroll: true, onSuccess: done }); }}>
-            {product.kind === 'listing' ? <div className="space-y-2 rounded-control bg-canvas p-3.5"><p><strong>Copy it from Excel and paste it here.</strong> Each line: {campaign?.rental ? 'weekly rent' : 'property price'} up to, then the fee in dollars.</p><pre className="font-sans">300000   600{'\n'}350000   650</pre><p>Or two percentages: the listing fee and the marketing bonus{campaign?.byDay ? ', of the home’s own price' : ', of the amount on that line'}.</p><pre className="font-sans">500000   0.08   0.06</pre><p>Above the last line, the last line counts.</p></div> : <p>One amount in dollars, with GST.</p>}
-            {product.kind === 'listing' ? <TextArea label="Prices, with GST" required rows={8} value={form.data.table} onChange={(event) => form.setData('table', event.target.value)} error={form.errors.table} className="font-mono" /> : <TextField label="Price ($)" required inputMode="decimal" value={form.data.table} onChange={(event) => form.setData('table', event.target.value)} error={form.errors.table} />}
+            {product.kind === 'listing' ? <div className="space-y-2 rounded-control bg-canvas p-3.5"><p><strong>Copy it from Excel and paste it here.</strong> Each line: {campaign?.rental ? 'weekly rent' : 'property price'} up to, then the fee in dollars.</p><pre className="font-sans">300000   600{'\n'}350000   650</pre><p>Or two percentages: the listing fee and the marketing bonus{campaign?.byDay ? ', of the home’s own price' : ', of the amount on that line'}.</p><pre className="font-sans">500000   0.08   0.06</pre><p>Above the last line, the last line counts.</p></div> : product.kind === 'advert' ? <div className="space-y-2 rounded-control bg-canvas p-3.5"><p>One amount for every postcode, then a line for each postcode with its own price. With GST, for 30 days.</p><pre className="font-sans">90{'\n'}3220   120</pre></div> : <p>One amount in dollars, with GST.</p>}
+            {product.kind !== 'credits' ? <TextArea label="Prices, with GST" required rows={8} value={form.data.table} onChange={(event) => form.setData('table', event.target.value)} error={form.errors.table} className="font-mono" /> : <TextField label="Price ($)" required inputMode="decimal" value={form.data.table} onChange={(event) => form.setData('table', event.target.value)} error={form.errors.table} />}
             <TextField label="Starts on" type="date" required min={today} value={form.data.starts_on} onChange={(event) => form.setData('starts_on', event.target.value)} error={form.errors.starts_on} />
             <Button type="submit" busy={form.processing} className="w-full">Set the price</Button>
         </form>

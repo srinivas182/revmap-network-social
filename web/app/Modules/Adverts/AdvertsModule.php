@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\Adverts;
 
 use App\Modules\Adverts\Contracts\AdvertSpots;
+use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
+use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\StaffArea;
+use Illuminate\Console\Scheduling\Schedule;
 
 final class AdvertsModule extends Module
 {
@@ -23,7 +27,7 @@ final class AdvertsModule extends Module
 
     public function description(): string
     {
-        return 'Four marked advert spots on each property page, by postcode. Buying a spot opens in sprint 7.';
+        return 'Four marked advert spots on each property page, by postcode. Local businesses buy them, and SRE approves each one.';
     }
 
     public function isCore(): bool
@@ -31,9 +35,33 @@ final class AdvertsModule extends Module
         return true;
     }
 
-    public function menu(): array
+    public function menuFor(RoleContext $role): array
     {
-        return [new MenuItem('Adverts', '/admin/adverts', 'adverts', 19, StaffArea::Adverts)];
+        return match (true) {
+            $role->role === Role::Admin => [new MenuItem('Adverts', '/admin/adverts', 'adverts', 19, StaffArea::Adverts)],
+            $role->role === Role::Advertiser && app(Features::class)->enabled('billing.on', auth()->user()) => [new MenuItem('My adverts', '/my-adverts', 'adverts', 15)],
+            default => [],
+        };
+    }
+
+    public function listeners(): array
+    {
+        return ['billing.paid' => [OnPaid::class], 'billing.dropped' => [OnDropped::class]];
+    }
+
+    public function commands(): array
+    {
+        return [Daily::class];
+    }
+
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->command('adverts:daily')->dailyAt('09:10')->timezone('Australia/Melbourne')->onOneServer();
+    }
+
+    public function overview(): string
+    {
+        return AdvertsOverview::class;
     }
 
     public function bindings(): array

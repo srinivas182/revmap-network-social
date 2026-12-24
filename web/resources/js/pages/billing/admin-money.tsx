@@ -11,7 +11,7 @@ import { TextField, Toggle } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 import { BillStatus, type Bill } from './bill-status';
 
-type Row = Bill & { payer: string; problem: string | null; mayRefund: boolean; refundProblem: string | null };
+type Row = Bill & { payer: string; problem: string | null; mayRefund: boolean; xero: string | null; refundProblem: string | null };
 type Month = { at: string; total: number; listing: number; credits: number; advert: number };
 type Props = { show: string; search: string; shows: Record<string, string>; months: Month[]; owed: number; owedCount: number; late: number; lateCount: number; coming: number; packages: { label: string; value: number }[]; bills: Row[]; older: string | null; newer: string | null };
 
@@ -43,7 +43,7 @@ export default function Money({ show, search, shows, months, owed, owedCount, la
                 <DataTable caption="Invoices" rows={bills} rowKey={(one) => one.id} empty={<Empty title="Nothing here">Try another word or list.</Empty>} columns={[
                     { key: 'number', label: 'Invoice', cell: (one) => <a href={`/admin/money/${one.id}/pdf`} className="inline-flex min-h-11 items-center font-semibold text-action-dark hover:underline">{one.number}</a> }, { key: 'who', label: 'Customer', cell: (one) => one.payer }, { key: 'for', label: 'For', cell: (one) => <span className="wrap-anywhere">{one.words}</span> },
                     { key: 'on', label: 'Date', cell: (one) => formatDay(one.on) }, { key: 'total', label: 'Total', right: true, cell: (one) => formatMoney(one.total) },
-                    { key: 'state', label: 'State', cell: (one) => <span className="flex flex-wrap gap-1.5"><BillStatus bill={one} />{one.problem === 'disputed' && <Badge tone="bad">Disputed</Badge>}{one.refundProblem && <Badge tone="bad">Refund failed</Badge>}</span> },
+                    { key: 'state', label: 'State', cell: (one) => <span className="flex flex-wrap gap-1.5"><BillStatus bill={one} />{one.problem === 'disputed' && <Badge tone="bad">Disputed</Badge>}{one.xero && <span title={one.xero} className="text-sm text-warn">Not in Xero: {one.xero}</span>}{one.refundProblem && <Badge tone="bad">Refund failed</Badge>}</span> },
                     { key: 'do', label: 'Change', cell: (one) => (one.mayRefund ? <Button look="line" className="px-3.5" aria-label={`Refund ${one.number}`} onClick={() => setGiving(one)}>Refund</Button> : null) },
                 ]} />
                 {(older || newer) && <div className="mt-4 flex justify-between gap-3">{newer ? <ButtonLink look="line" href={newer}>Newer</ButtonLink> : <span />}{older && <ButtonLink look="line" href={older}>Older</ButtonLink>}</div>}

@@ -202,7 +202,22 @@ final class Catalogue
                 fn (array $keys): TestResult => $this->file($keys['address']),
             ),
             new Service('whatsapp', 'WhatsApp', 'Messages', 'Alerts and chat on WhatsApp.', planned: 'Sprint 11'),
-            new Service('xero', 'Xero', 'Payments', 'Sends invoices to your accounts.', planned: 'Sprint 7'),
+            new Service(
+                'xero', 'Xero', 'Payments', 'Sends invoices, payments and refunds to your books, every 15 minutes.',
+                [
+                    new Field('client_id', 'Client ID', secret: false), new Field('client_secret', 'Client secret'),
+                    new Field('sales_code', 'Sales account code', 'Such as 200, from your chart of accounts', secret: false, pattern: '/^[A-Za-z0-9.-]{1,10}$/'),
+                    new Field('bank_code', 'Account code for Stripe money', 'An account that can take payments', secret: false, pattern: '/^[A-Za-z0-9.-]{1,10}$/'),
+                ],
+                [
+                    'Sign in to the Xero developer site, press New app and choose Custom connection. Xero charges a monthly fee for it.',
+                    'Tick these scopes: accounting.invoices, accounting.payments and accounting.contacts.',
+                    'Your Xero owner gets an email and approves the connection.',
+                    'In Xero, make a bank account for Stripe money, and turn on payments for it. Copy its code.',
+                    'Paste everything here, save, then press Test.',
+                ],
+                $this->testXero(...),
+            ),
             new Service('calendars', 'Google, Outlook and Apple calendars', 'Visits', 'Adds visits to calendars.', planned: 'Sprint 10'),
             new Service('zoom', 'Zoom', 'Visits', 'Video visits and meetings.', planned: 'Sprint 11'),
         ];
@@ -231,6 +246,15 @@ final class Catalogue
             $response->status() === 429 => new TestResult(false, 'The service is busy. Try again in a minute.'),
             default => new TestResult(false, "The service answered with an error ({$response->status()}). Try again soon."),
         };
+    }
+
+    /** @param array<string, string> $keys */
+    private function testXero(array $keys): TestResult
+    {
+        $token = $this->http()->withBasicAuth($keys['client_id'], $keys['client_secret'])->asForm()->post('https://identity.xero.com/connect/token', ['grant_type' => 'client_credentials', 'scope' => 'accounting.invoices accounting.payments accounting.contacts']);
+
+        return ! $token->successful() ? new TestResult(false, 'Xero refused these details. Check them, the three scopes, and that the Xero owner has approved the connection.')
+            : $this->read($this->http()->withToken((string) $token->json('access_token'))->get('https://api.xero.com/api.xro/2.0/Contacts', ['page' => 1, 'pageSize' => 1]), 'Xero accepted the connection.');
     }
 
     /** @param array<string, string> $keys */

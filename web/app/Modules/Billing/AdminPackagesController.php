@@ -75,6 +75,20 @@ final class AdminPackagesController
         return back()->with('message', 'The packages are here. Set the price of each, then switch it on.');
     }
 
+    /** One product for each place on the property page. Each has its own price by postcode. */
+    public function spots(Audit $audit): RedirectResponse
+    {
+        abort_if(Product::query()->where('kind', Kind::Advert->value)->exists(), 409, 'The advert spots are there already.');
+
+        foreach ([1 => 'Under the photos', 2 => 'Middle of the page', 3 => 'Right side, top', 4 => 'Right side, below'] as $spot => $name) {
+            Product::query()->create(['kind' => Kind::Advert, 'name' => $name, 'position' => 100 + $spot, 'rule' => (new PackageRule(days: 30, spot: $spot))->toArray()]);
+        }
+
+        $audit->record('adverts.started', 'packages');
+
+        return back()->with('message', 'The four spots are here. Set the price of each, then switch it on.');
+    }
+
     public function update(Request $request, Audit $audit, int $id): RedirectResponse
     {
         $product = Product::query()->findOrFail($id);
