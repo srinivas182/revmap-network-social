@@ -17,12 +17,14 @@ use App\Platform\Roles\Role;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
 use Throwable;
 
 /** The agency's own page: connect a CRM, answer its questions, and see that all is well. */
@@ -52,7 +54,9 @@ final class AgencyCrmController
                 'id' => $one->id, 'crm' => $one->crm->label(), 'code' => $one->code, 'on' => $one->is_on, 'steps' => $one->crm->steps($one->code),
                 'link' => $this->isMine($one, $user) && $one->crm === Crm::Other ? $one->link() : null,
                 'mine' => $this->isMine($one, $user), 'person' => $one->user_id === null ? null : ($people[$one->user_id] ?? null), 'open' => $this->features->enabled($one->crm->switch(), $user), 'pausedByUs' => ! $one->is_on && $one->paused_by !== 'agency', 'homes' => $homesBy[$one->source()] ?? 0,
-                'givesAddress' => $one->crm->givesAddress(), 'collectsFrom' => $one->collect_from === null ? null : (string) parse_url($one->collect_from, PHP_URL_HOST), 'problem' => $one->collect_problem, 'message' => $one->crm->message($one->code, (string) $this->current->get()?->agencyName),
+                'givesAddress' => $one->crm->givesAddress(), 'collectsFrom' => $one->collectsFrom(),
+                // Never the password. The person who changes the server types it again.
+                'ftp' => $one->ftp === null || ! $this->isMine($one, $user) ? null : Arr::only($one->ftp, ['way', 'host', 'port', 'user', 'folder']), 'takesFtp' => $one->crm !== Crm::Soldly, 'problem' => $one->collect_problem, 'message' => $one->crm->message($one->code, (string) $this->current->get()?->agencyName),
                 'startedAt' => $one->created_at->toIso8601String(), 'firstAt' => $one->first_received_at?->toIso8601String(), 'lastAt' => $one->last_received_at?->toIso8601String(),
                 'asked' => $one->asked_at !== null, 'ready' => $one->ready_at !== null, 'quiet' => $one->alert === 'quiet',
                 // An agency is never shown a technical error. We already know, and we fix it.
@@ -115,11 +119,55 @@ final class AgencyCrmController
             }]);
         }
 
-        $connection->update(['collect_from' => $address, 'collected_hash' => null]);
+        $connection->update(['collect_from' => $address, 'ftp' => null, 'collected_hash' => null]);
         Collect::keep($connection, $body, $inbox);
         $audit->record('feed.address', 'agency:'.$this->agency(), after: ['crm' => $connection->crm->value, 'from' => parse_url($address, PHP_URL_HOST)]);
 
         return back()->with('message', $total === 0 ? 'It works. There are no homes in it yet. We look again every 15 minutes.' : "It works. {$total} ".Str::plural('home', $total).' found. We look again every 15 minutes.');
+    }
+
+    /** The FTP folder where the CRM leaves its files. "Test" tries it all and saves nothing. */
+    public function ftp(#[CurrentUser] User $user, Request $request, RemoteFolder $folder, ReaXml $reader, Audit $audit, int $id): RedirectResponse
+    {
+        $connection = $this->mine($id, $user);
+        abort_if($connection->crm === Crm::Soldly, 422);
+        $input = $request->validate([
+            'way' => ['required', Rule::in(array_keys(FtpLogin::WAYS))], 'host' => ['required', 'string', 'max:200', 'regex:/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i'], 'port' => ['required', 'integer', 'min:21', 'max:65535', Rule::notIn([25, 80, 443, 587])],
+            'user' => ['required', 'string', 'max:120', 'not_regex:/[\x00-\x1f]/'], 'password' => [Rule::requiredIf($connection->ftp === null), 'nullable', 'string', 'max:200', 'not_regex:/[\x00-\x1f]/'], 'folder' => ['nullable', 'string', 'max:200', 'not_regex:/[\x00-\x1f\\\\]|\.\./'], 'save' => ['required', 'boolean'],
+        ], ['host.regex' => 'Only the server name, such as ftp.yourcrm.com.au', 'password.required' => 'Type the FTP password.']);
+        $old = $connection->ftp;
+
+        // A saved password goes only to the server it was given for.
+        if (! filled($input['password'] ?? null) && ($old === null || $old['host'] !== $input['host'] || $old['port'] !== (int) $input['port'] || $old['way'] !== $input['way'] || $old['user'] !== $input['user'])) {
+            throw ValidationException::withMessages(['password' => 'The server is new, so please type the password again.']);
+        }
+
+        $login = new FtpLogin($input['way'], Str::lower($input['host']), (int) $input['port'], $input['user'], (string) (filled($input['password'] ?? null) ? $input['password'] : $old['password'] ?? ''), (string) ($input['folder'] ?? ''));
+
+        try {
+            $files = $folder->files($login);
+            $homes = $files === [] ? 0 : count($reader->read($folder->read($login, $files[array_key_last($files)]['name'])));
+        } catch (FtpProblem $problem) {
+            throw ValidationException::withMessages([$problem->field => $problem->getMessage()]);
+        } catch (RuntimeException) {
+            throw ValidationException::withMessages(['folder' => 'The newest file in this folder is not a ReaXML file. Check the folder.']);
+        }
+
+        $found = count($files) === 0 ? 'There are no files in this folder yet.' : number_format(count($files)).' '.Str::plural('file', count($files))." found, with {$homes} ".Str::plural('home', $homes).' in the newest one.';
+
+        if (! $request->boolean('save')) {
+            return back()->with('message', "The connection works. {$found}");
+        }
+
+        DB::transaction(function () use ($connection, $login, $folder, $audit, $old): void {
+            // Another folder can have files with the same names.
+            $old !== null && ($old['host'] !== $login->host || $old['folder'] !== $login->folder) && DB::table('feed_ftp_files')->where('connection_id', $connection->id)->delete();
+            $connection->update(['ftp' => $login->toArray($folder->print($login)), 'collect_from' => null, 'collect_problem' => null, 'collect_fails' => 0]);
+            $audit->record('feed.ftp', 'agency:'.$this->agency(), $old === null ? null : ['server' => $old['host'], 'folder' => $old['folder']], ['crm' => $connection->crm->value, 'server' => $login->host, 'folder' => $login->folder]);
+        });
+        $connection->is_on && Collect::dispatch($connection->id);
+
+        return back()->with('message', "Saved. {$found} We look again every 15 minutes.");
     }
 
     public function upload(#[CurrentUser] User $user, Request $request, Inbox $inbox, Audit $audit, int $id): RedirectResponse
@@ -194,13 +242,13 @@ final class AgencyCrmController
         $again = Item::query()->where(['connection_id' => $connection->id, 'status' => 'failed'])->where('created_at', '>', now()->subDays(7))->update(['status' => 'waiting', 'tries' => 0]);
         $waiting = Item::query()->where(['connection_id' => $connection->id, 'status' => 'waiting'])->count();
         RunLane::dispatch($connection->id);
-        $connection->collect_from === null || Collect::dispatch($connection->id);
+        $connection->isCollected() && Collect::dispatch($connection->id);
         CompareHomes::possible($connection, $eagle) && CompareHomes::dispatch($connection->id);
 
         return back()->with('message', match (true) {
             $again > 0 => "We are trying {$again} ".Str::plural('update', $again).' again now.',
             $waiting > 0 => "{$waiting} ".Str::plural('update', $waiting).' on the way. This takes a moment.',
-            $connection->collect_from !== null => 'We are looking in your CRM now.',
+            $connection->isCollected() => 'We are looking for changes now.',
             default => 'Everything your CRM sent is here.',
         });
     }

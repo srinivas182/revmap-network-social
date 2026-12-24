@@ -7,10 +7,11 @@ Menu: **Integrations**, for agency owners, office staff, agents and property man
 | CRM | Way |
 |---|---|
 | Soldly | The agency adds the private address from Soldly's Feeds page. We look every 15 minutes |
-| Eagle, Reapit | The CRM sends each change |
+| Eagle, Reapit | The CRM sends each change, or by FTP |
 | VaultRE | The agency asks VaultRE; we give the words |
 | Rex | SRE asks Rex |
 | Another CRM | A ReaXML address, or our private link |
+| Any CRM except Soldly | **FTP, FTPS or SFTP.** The agency enters the server, port, user name, password and folder, and presses Test connection. We look every 15 minutes. This works before the CRM company has added SRE |
 | Any of them | A ReaXML file, added by hand. This works before the CRM company has added SRE |
 
 ## Switches (Off at the start)
@@ -30,6 +31,18 @@ Menu: **Integrations**, for agency owners, office staff, agents and property man
 - An address may not point inside our network, is kept encrypted and is never shown again in full.
 - A home that has gone from a collected file is reported to the agency, never removed.
 - A pause by SRE can be ended only by SRE.
+
+## FTP
+
+- Eagle leaves files on an FTP server today. The agency enters that same server here, so nothing changes in Eagle. If the server changes, the agency enters the new details and tests them.
+- Test connection signs in, opens the folder and reads the newest file. It saves nothing.
+- We only read. We never change or remove a file on that server.
+- Files are read oldest first, each once. A file sent again under the same name is read again. A file younger than 20 seconds waits for the next visit.
+- The details are encrypted and the password is never shown. A saved password is sent only to the server it was given for.
+- SFTP: we remember the server's key. If it changes, we stop and ask before sending the password.
+- A server inside our own network is refused.
+- Tried against real FTP servers (new and old kinds) and an SFTP server on our own machine. FTPS was tried only as far as refusing a wrong certificate. Not tried with Eagle's own server.
+- An FTP account on SRE's own server, for a CRM that must push to us, is made with hosting; its files land in `FEEDS_FOLDER`.
 
 ## Known limits
 
