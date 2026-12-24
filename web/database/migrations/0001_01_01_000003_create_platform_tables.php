@@ -63,6 +63,8 @@ return new class extends Migration
             END $$;
             CREATE TRIGGER audit_log_is_permanent BEFORE UPDATE OR DELETE ON audit_log
                 FOR EACH ROW EXECUTE FUNCTION refuse_audit_change();
+            CREATE TRIGGER audit_log_is_never_emptied BEFORE TRUNCATE ON audit_log
+                FOR EACH STATEMENT EXECUTE FUNCTION refuse_audit_change();
             SQL);
     }
 

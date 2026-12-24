@@ -45,9 +45,10 @@ it('never lets history be changed or deleted', function (string $sql): void {
     $entry = app(Audit::class)->record('test.done', 'test');
 
     // A savepoint keeps the test's own transaction usable after the refusal.
-    expect(fn () => DB::transaction(fn () => DB::statement($sql, [$entry->id])))->toThrow(QueryException::class);
+    expect(fn () => DB::transaction(fn () => DB::statement($sql, str_contains($sql, '?') ? [$entry->id] : [])))->toThrow(QueryException::class);
     expect(AuditEntry::query()->find($entry->id)?->action)->toBe('test.done');
 })->with([
     "update audit_log set action = 'changed' where id = ?",
     'delete from audit_log where id = ?',
+    'truncate audit_log',
 ]);
