@@ -10,6 +10,7 @@ use App\Modules\Assistant\Contracts\Task;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
+use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
@@ -54,9 +55,10 @@ final class LeadsController
         ]);
     }
 
-    public function show(#[CurrentUser] User $user, AiDesk $desk, AgencyDirectory $directory, int $id): Response
+    public function show(#[CurrentUser] User $user, AiDesk $desk, AgencyDirectory $directory, Notifier $notifier, int $id): Response
     {
         $lead = $this->board->find($user, $id);
+        $notifier->seen($user->id, "lead.{$lead->id}.");
         $late = now()->subHours((int) $this->settings->get('leads.late-hours'));
         $team = $this->board->agency() !== null && $this->board->seesAll() ? $directory->team((int) $this->board->agency()) : [];
 

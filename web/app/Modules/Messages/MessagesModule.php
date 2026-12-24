@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace App\Modules\Messages;
 
+use App\Models\User;
+use App\Modules\Messages\Contracts\Live;
 use App\Modules\Messages\Contracts\Messenger;
+use App\Modules\Messages\Contracts\Notifier;
+use App\Platform\Features\Feature;
 use App\Platform\Modules\Module;
 use App\Platform\Settings\SettingDefinition;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Mail;
+use Inertia\Inertia;
 
 final class MessagesModule extends Module
 {
@@ -31,6 +37,21 @@ final class MessagesModule extends Module
         return true;
     }
 
+    public function features(): array
+    {
+        return [new Feature('messages.texts', 'Alerts by text', 'People may choose texts for messages, leads and visits. Each text costs SRE money. Needs Twilio.')];
+    }
+
+    public function commands(): array
+    {
+        return [ReleaseAlerts::class];
+    }
+
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->command('alerts:release')->everyMinute()->withoutOverlapping(5)->onOneServer();
+    }
+
     public function settings(): array
     {
         return [
@@ -43,7 +64,7 @@ final class MessagesModule extends Module
 
     public function bindings(): array
     {
-        return [Messenger::class => Messages::class];
+        return [Messenger::class => Messages::class, Notifier::class => Alerts::class, Live::class => LiveLine::class];
     }
 
     public function overview(): string
@@ -53,6 +74,11 @@ final class MessagesModule extends Module
 
     public function boot(): void
     {
+        Inertia::share('news', function (): ?array {
+            $user = auth()->user();
+
+            return $user instanceof User ? ['me' => $user->id, 'line' => LiveLine::door(), ...app(Bell::class)->numbers($user)] : null;
+        });
         Mail::extend('platform', fn (): PlatformTransport => app(PlatformTransport::class));
     }
 }

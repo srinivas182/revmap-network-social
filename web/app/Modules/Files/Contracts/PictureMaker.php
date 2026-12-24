@@ -16,4 +16,11 @@ interface PictureMaker
      * @throws BadPicture
      */
     public function make(string $folder, string $bytes, array $sizes): array;
+
+    /**
+     * The same, as bytes for a private place. Nothing is saved.
+     *
+     * @throws BadPicture
+     */
+    public function clean(string $bytes, int $widest): string;
 }

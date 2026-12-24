@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace App\Modules\Leads;
 
 use App\Models\User;
+use App\Modules\Messages\Contracts\Alert;
+use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
-use App\Platform\Features\Features;
+use App\Modules\Messages\Contracts\Notifier;
+use Illuminate\Support\Facades\DB;
 
 /** Emails and texts about leads. The details of a person go only to the one who gets the lead. */
 final class Alerts
 {
-    public function __construct(private readonly Messenger $messenger, private readonly Features $features) {}
+    public function __construct(private readonly Messenger $messenger, private readonly Notifier $notifier) {}
 
     public function came(Lead $lead, Target $target, bool $isNew): void
     {
@@ -21,11 +24,9 @@ final class Alerts
         if ($user !== null) {
             $wants = array_map(fn (string $one): string => AskController::WANTS[$one] ?? $one, $lead->wants);
             $lines = array_values(array_filter([$lead->about, implode(', ', array_filter([$lead->phone, $lead->email])), $wants === [] ? null : 'Wants: '.implode(', ', $wants), $lead->message]));
-            $this->write($user, new Letter(($isNew ? 'New lead: ' : 'Asked again: ').$lead->name, $isNew ? "{$lead->name} is waiting for you" : "{$lead->name} asked again", $user->firstName(), $lines, button: 'Open the lead', link: url("/leads/{$lead->id}"), note: 'Whoever answers first is often the one who gets the job.', replyTo: $lead->email));
-
-            if ($user->phone_verified_at !== null && $user->phone !== null && $this->messenger->canText() && $this->features->enabled('leads.texts', $user)) {
-                $this->messenger->text($user->phone, "New lead on Social Real Estate: {$lead->name}, {$lead->phone}. ".url("/leads/{$lead->id}"));
-            }
+            $title = ($isNew ? 'New lead: ' : 'Asked again: ').$lead->name;
+            $letter = new Letter($title, $isNew ? "{$lead->name} is waiting for you" : "{$lead->name} asked again", $user->firstName(), $lines, button: 'Open the lead', link: url("/leads/{$lead->id}"), note: 'Whoever answers first is often the one who gets the job.', replyTo: $lead->email);
+            $this->notifier->tell($user, new Alert(AlertKind::Lead, "lead.{$lead->id}.".DB::table('lead_events')->where('lead_id', $lead->id)->max('id'), $title, $lead->about, "/leads/{$lead->id}", $letter, $lead->phone === null ? "{$title}. ".url("/leads/{$lead->id}") : "{$title}, {$lead->phone}. ".url("/leads/{$lead->id}")));
         }
 
         // The words they wrote are not repeated, so this form cannot be used to send someone else a message.
@@ -36,21 +37,21 @@ final class Alerts
     public function late(User $user, int $total, array $names): void
     {
         $words = $total === 1 ? '1 person is' : "{$total} people are";
-        $this->write($user, new Letter("{$words} still waiting for your answer", "{$words} waiting", $user->firstName(), [implode(', ', array_slice($names, 0, 5)).($total > 5 ? ' and '.($total - 5).' more' : '').'.', 'A call today can still make the difference.'], button: 'See who is waiting', link: url('/leads?show=late')));
+        $this->write($user, 'late.'.now()->format('YmdHi'), '/leads?show=late', new Letter("{$words} still waiting for your answer", "{$words} waiting", $user->firstName(), [implode(', ', array_slice($names, 0, 5)).($total > 5 ? ' and '.($total - 5).' more' : '').'.', 'A call today can still make the difference.'], button: 'See who is waiting', link: url('/leads?show=late')));
     }
 
     public function given(User $to, Lead $lead, User $by): void
     {
-        $this->write($to, new Letter("{$by->firstName()} gave you a lead: {$lead->name}", "{$lead->name} is yours now", $to->firstName(), [$lead->about], button: 'Open the lead', link: url("/leads/{$lead->id}")));
+        $this->write($to, "lead.{$lead->id}.given.".now()->timestamp, "/leads/{$lead->id}", new Letter("{$by->firstName()} gave you a lead: {$lead->name}", "{$lead->name} is yours now", $to->firstName(), [$lead->about], button: 'Open the lead', link: url("/leads/{$lead->id}")));
     }
 
     public function reminder(User $user, Lead $lead): void
     {
-        $this->write($user, new Letter("Reminder: {$lead->name}", $lead->remind_of ?? "Talk to {$lead->name}", $user->firstName(), [$lead->about], button: 'Open the lead', link: url("/leads/{$lead->id}")));
+        $this->write($user, "lead.{$lead->id}.reminder.{$lead->remind_at?->timestamp}", "/leads/{$lead->id}", new Letter("Reminder: {$lead->name}", $lead->remind_of ?? "Talk to {$lead->name}", $user->firstName(), [$lead->about], button: 'Open the lead', link: url("/leads/{$lead->id}")));
     }
 
-    private function write(User $user, Letter $letter): void
+    private function write(User $user, string $key, string $link, Letter $letter): void
     {
-        $this->messenger->canEmail() && $this->messenger->email($user->email, $letter);
+        $this->notifier->tell($user, new Alert(AlertKind::Lead, $key, $letter->subject, $letter->lines[0] ?? null, $link, $letter));
     }
 }

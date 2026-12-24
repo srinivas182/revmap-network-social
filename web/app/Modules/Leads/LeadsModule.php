@@ -42,7 +42,6 @@ final class LeadsModule extends Module
     {
         return [
             new Feature('leads.on', 'Enquiries and leads', 'Shows the forms on homes, agents and adverts, and the lead board.'),
-            new Feature('leads.texts', 'New leads by text', 'Also sends a text for each new lead. Each text costs SRE money. Needs Twilio.'),
         ];
     }
 
