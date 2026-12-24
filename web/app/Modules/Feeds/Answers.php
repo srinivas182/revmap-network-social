@@ -26,7 +26,15 @@ final class Answers
         $asked = $item->payload['questions'] ?? [];
         $agent = $fields['crm_agent'] ?? null;
 
-        if (is_array($agent) && ! (isset($agent['email']) && $this->directory->agentByEmail($connection->agency_id, $agent['email']) !== null)) {
+        // Soldly writes one address for each home, so the name is what tells us who it is.
+        if (is_array($agent) && Str::startsWith(Str::lower($agent['email'] ?? ''), 'listing-')) {
+            unset($agent['email']);
+        }
+
+        if ($connection->user_id !== null) {
+            // An agent's own CRM: homes without a name we know are that agent's.
+            $fields['agent_id'] = $connection->user_id;
+        } elseif (is_array($agent) && ! (isset($agent['email']) && $this->directory->agentByEmail($connection->agency_id, $agent['email']) !== null)) {
             $asked[] = ['kind' => 'agent', 'key' => Str::lower($agent['email'] ?? $agent['name'] ?? ''), 'asked' => trim(($agent['name'] ?? '').(isset($agent['email']) ? " ({$agent['email']})" : ''))];
         }
 
@@ -74,7 +82,7 @@ final class Answers
             $this->audit->record('feed.answered', "agency:{$connection->agency_id}", ['answer' => $before], ['question' => $question->words(), 'answer' => $answer]);
             $homes = array_values(DB::table('feed_question_listings')->where('question_id', $question->id)->pluck('external_id')->all());
 
-            return $this->intake->correct($connection->agency_id, $homes, $this->fields($question, $connection->agency_id), Question::note($question->kind, $question->asked), $by);
+            return $this->intake->correct($connection->agency_id, $homes, $this->fields($question, $connection->agency_id), Question::note($question->kind, $question->asked), $by, $connection->source());
         });
     }
 

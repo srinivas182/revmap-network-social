@@ -7,11 +7,12 @@ namespace App\Modules\Feeds;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * @property string $id
  * @property int|null $connection_id
- * @property string $way https, folder or by-hand
+ * @property string $way https, folder, by-hand or collected
  * @property string|null $name
  * @property string $path
  * @property int $size
@@ -32,6 +33,12 @@ final class Message extends Model
     protected $guarded = [];
 
     protected $attributes = ['status' => 'waiting', 'error' => null, 'listings' => 0, 'read_at' => null];
+
+    /** @return HasMany<Item, $this> */
+    public function items(): HasMany
+    {
+        return $this->hasMany(Item::class);
+    }
 
     protected function casts(): array
     {

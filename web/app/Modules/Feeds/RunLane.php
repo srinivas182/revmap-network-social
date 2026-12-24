@@ -6,6 +6,7 @@ namespace App\Modules\Feeds;
 
 use App\Modules\Listings\Contracts\IncomingListing;
 use App\Modules\Listings\Contracts\ListingIntake;
+use App\Modules\People\Contracts\AgencyDirectory;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -52,7 +53,7 @@ final class RunLane implements ShouldBeUniqueUntilProcessing, ShouldQueue
         return now()->addHours(6);
     }
 
-    public function handle(ListingIntake $intake, Answers $answers): void
+    public function handle(ListingIntake $intake, Answers $answers, AgencyDirectory $directory): void
     {
         $connection = Connection::query()->find($this->connectionId);
 
@@ -60,10 +61,18 @@ final class RunLane implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
+        // An agent who has left the agency no longer brings homes to it.
+        if ($connection->user_id !== null && ! isset($directory->team($connection->agency_id)[$connection->user_id])) {
+            $connection->pause('sre');
+
+            return;
+        }
+
+        $running = array_values(Connection::query()->where(['agency_id' => $connection->agency_id, 'is_on' => true])->whereKeyNot($connection->id)->get()->map(fn (Connection $one): string => $one->source())->all());
         $items = Item::query()->where(['connection_id' => $connection->id, 'status' => 'waiting'])->orderBy('modified_at')->orderBy('id')->limit(self::BATCH)->get();
 
         foreach ($items as $item) {
-            $this->apply($item, $connection, $intake, $answers);
+            $this->apply($item, $connection, $running, $intake, $answers);
         }
 
         if ($items->isNotEmpty()) {
@@ -75,15 +84,16 @@ final class RunLane implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
     }
 
-    private function apply(Item $item, Connection $connection, ListingIntake $intake, Answers $answers): void
+    /** @param list<string> $running */
+    private function apply(Item $item, Connection $connection, array $running, ListingIntake $intake, Answers $answers): void
     {
         try {
             $ready = $answers->use($connection, $item);
             $done = $intake->receive(new IncomingListing(
                 $connection->agency_id, $item->external_id, $item->modified_at, $ready['hash'],
-                $ready['fields'], $item->payload['media'], $item->payload['visits'], $ready['notes'], $ready['hold'],
+                $ready['fields'], $item->payload['media'], $item->payload['visits'], $ready['notes'], $ready['hold'], $connection->source(), $running, $connection->user_id,
             ));
-            in_array($done['result'], ['older', 'unknown'], true) || $answers->link($connection, $item, $ready['questions']);
+            in_array($done['result'], ['older', 'unknown', 'twin'], true) || $answers->link($connection, $item, $ready['questions']);
             $item->update(['status' => $done['result'], 'listing_id' => $done['id'], 'done_at' => now(), 'error' => null]);
         } catch (Throwable $error) {
             report($error);

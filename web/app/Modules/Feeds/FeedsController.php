@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Feeds;
 
+use App\Models\User;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Audit\Audit;
 use Carbon\CarbonImmutable;
@@ -23,13 +24,14 @@ final class FeedsController
     {
         $connections = Connection::query()->orderBy('id')->get();
         $names = $directory->names(array_values($connections->map(fn (Connection $one): int => $one->agency_id)->all()));
+        $people = User::query()->whereKey($connections->pluck('user_id')->filter())->pluck('name', 'id');
         $day = Item::query()->toBase()->where('created_at', '>=', now()->subDay())->selectRaw("connection_id, count(*) as total, count(*) filter (where status = 'failed') as failed")->groupBy('connection_id')->get()->keyBy('connection_id');
         $speed = Item::query()->toBase()->where('created_at', '>=', now()->subDay())->whereNotNull('done_at')->selectRaw('percentile_cont(0.95) within group (order by extract(epoch from done_at - created_at)) as seconds')->value('seconds');
         $hours = Item::query()->toBase()->where('created_at', '>=', now()->subHours(23)->startOfHour())->selectRaw("date_trunc('hour', created_at) as hour, count(*) as total")->groupBy('hour')->get()->mapWithKeys(fn ($row): array => [CarbonImmutable::parse($row->hour)->utc()->format('Y-m-d H') => (int) $row->total]);
 
         return Inertia::render('feeds/index', [
             'connections' => $connections->map(fn (Connection $one): array => [
-                'id' => $one->id, 'agency' => $names[$one->agency_id] ?? '', 'crm' => $one->crm->label(), 'account' => $one->account, 'canCompare' => $one->crm === Crm::Eagle, 'compared' => $one->compared, 'alert' => $one->alert === null ? null : Watch::WORDS[$one->alert], 'toAsk' => $one->asked_at !== null && $one->ready_at === null, 'code' => $one->code, 'on' => $one->is_on, 'receivedAt' => $one->last_received_at?->toIso8601String(),
+                'id' => $one->id, 'agency' => $names[$one->agency_id] ?? '', 'crm' => $one->crm->label().($one->user_id === null ? '' : ', '.($people[$one->user_id] ?? 'an agent')), 'account' => $one->account, 'canCompare' => $one->crm === Crm::Eagle, 'compared' => $one->compared, 'alert' => $one->alert === null ? null : Watch::WORDS[$one->alert], 'toAsk' => $one->asked_at !== null && $one->ready_at === null, 'code' => $one->code, 'on' => $one->is_on, 'receivedAt' => $one->last_received_at?->toIso8601String(),
                 'day' => (int) ($day->get($one->id)->total ?? 0), 'failed' => (int) ($day->get($one->id)->failed ?? 0),
             ]),
             'messages' => Message::query()->latest('id')->limit(20)->get()->map(fn (Message $one): array => ['id' => $one->id, 'name' => $one->name ?? 'Sent by link', 'way' => $one->way, 'at' => $one->created_at->toIso8601String(), 'size' => $one->size, 'status' => $one->status, 'error' => $one->error, 'listings' => $one->listings]),
@@ -83,9 +85,8 @@ final class FeedsController
         }
 
         if (isset($input['on'])) {
-            $connection->update(['is_on' => $input['on']]);
+            $input['on'] ? $connection->resume() : $connection->pause('sre');
             $audit->record('feed.switched', 'agency:'.$connection->agency_id, after: ['on' => (bool) $input['on']]);
-            $input['on'] && RunLane::dispatch($connection->id);
 
             return back()->with('message', $input['on'] ? 'The feed is on.' : 'The feed is off.');
         }

@@ -22,6 +22,7 @@ use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Roles\Role;
 use App\Platform\Settings\Settings;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -246,4 +247,107 @@ describe('the nightly compare', function (): void {
         $this->mock(Credentials::class)->shouldReceive('for')->andReturnNull();
         expect(CompareHomes::possible($this->connection, app(EagleAccount::class)))->toBeFalse();
     });
+});
+
+it('collects from Soldly by its address, reads an unchanged file once, and says what has gone', function (): void {
+    app(Features::class)->change('feeds.soldly', Audience::Everyone, 'test');
+    $feed = fn (string $date, string $homes): string => '<?xml version="1.0"?><!DOCTYPE propertyList SYSTEM "x.dtd"><propertyList date="'.$date.'">'.$homes.'</propertyList>';
+    $one = fn (string $id, string $number, string $email = 'listing-a@mail.example.test'): string => "<residential modTime=\"2026-12-20-10:00:00\" status=\"current\"><agentID>bay-realty</agentID><uniqueID>{$id}</uniqueID><listingAgent id=\"1\"><name>Olivia Owner</name><email>{$email}</email></listingAgent><category name=\"House\"/><address><streetNumber>{$number}</streetNumber><street>Bay Road</street><suburb>Geelong</suburb><state>VIC</state><postcode>3220</postcode></address><headline>Home</headline></residential>";
+    $address = 'https://1.1.1.1/feeds/'.str_repeat('a', 48).'.xml';
+    Http::fakeSequence()->push('<html>no</html>')->push('', 404)->push($feed('1', $one('S1', '1').$one('S2', '3', 'listing-b@mail.example.test')))->push($feed('2', $one('S1', '1').$one('S2', '3', 'listing-b@mail.example.test')))->push($feed('3', $one('S1', '1')))->push('', 500)->push('', 500)->push('', 500);
+
+    $this->actingAs($this->owner)->post('/crm', ['crm' => 'soldly']);
+    $link = Connection::query()->sole();
+    $this->put("/crm/{$link->id}/address", ['address' => 'http://1.1.1.1/a.xml'])->assertSessionHasErrors('address');
+    $this->put("/crm/{$link->id}/address", ['address' => 'https://127.0.0.1/a.xml'])->assertSessionHasErrors('address');
+    $this->put("/crm/{$link->id}/address", ['address' => $address])->assertSessionHasErrors(['address' => 'This address does not give a ReaXML file. Please choose REAXML in your CRM.']);
+    $this->put("/crm/{$link->id}/address", ['address' => $address])->assertSessionHasErrors(['address' => 'We could not open this address. Please copy it again.']);
+    $this->put("/crm/{$link->id}/address", ['address' => $address])->assertSessionHasNoErrors();
+
+    expect(Listing::query()->count())->toBe(2)->and(DB::table('feed_connections')->value('collect_from'))->not->toContain('1.1.1.1')
+        // One person, one question, although Soldly writes another address for each home.
+        ->and(Question::query()->where('kind', 'agent')->count())->toBe(1);
+    $this->get('/crm')->assertInertia(fn ($page) => $page->where('connections.0.collectsFrom', '1.1.1.1')->where('connections.0.homes', 2)->missing('connections.0.collect_from'));
+
+    $this->artisan('feeds:collect-addresses');
+    expect(Item::query()->count())->toBe(2);
+    $this->artisan('feeds:collect-addresses');
+    // Never removed by itself: the agency is told.
+    expect(Item::query()->count())->toBe(2)->and(Listing::query()->count())->toBe(2)->and($link->refresh()->compared['extra'][0]['id'])->toBe('S2');
+
+    foreach (range(1, 3) as $ignored) {
+        $this->artisan('feeds:collect-addresses');
+    }
+
+    $this->artisan('feeds:watch');
+    expect($link->refresh()->alert)->toBe('failing')->and($link->collect_problem)->toBe('Your CRM did not answer. We keep trying.');
+});
+
+it('shows a home in two CRMs once, and moves it when the old CRM is paused', function (): void {
+    app(Features::class)->change('feeds.soldly', Audience::Everyone, 'test');
+    $eagle = ($this->link)();
+    ($this->take)(($this->home)('100', '<price>500000</price>'));
+    $soldly = ($this->link)('soldly', 'SOLD1');
+    $abbreviated = str_replace('Bay Road', 'Bay Rd', ($this->home)('S9', '<price>650000</price>', code: 'SOLD1'));
+    ($this->take)($abbreviated);
+    // The same number for another home must not overwrite the first.
+    ($this->take)(str_replace('Bay Road', 'Hill Street', ($this->home)('100', code: 'SOLD1')));
+
+    expect(Listing::query()->count())->toBe(2)->and(Listing::query()->where('street', 'Bay Road')->value('price'))->toBe(500000)->and(Item::query()->where('status', 'twin')->count())->toBe(1);
+
+    $this->actingAs($this->owner)->put("/crm/{$eagle->id}", ['on' => false])->assertRedirect();
+    $moved = Listing::query()->where('street', 'Bay Rd')->sole();
+    expect(Listing::query()->count())->toBe(2)->and($moved->price)->toBe(650000)->and($moved->external_id)->toBe('S9')->and($moved->source)->toBe($soldly->source());
+    ($this->take)(($this->home)('100', '<price>1</price>', time: '2026-12-23-10:00:00'));
+    expect($moved->refresh()->price)->toBe(650000);
+
+    // SRE's own pause cannot be undone by the agency.
+    $eagle->refresh()->update(['paused_by' => 'sre']);
+    $this->put("/crm/{$eagle->id}", ['on' => true])->assertStatus(422);
+});
+
+it('takes over a home typed in by hand, so it is not shown twice', function (): void {
+    $typed = Listing::query()->create(['agency_id' => $this->agency->id, 'kind' => 'residential', 'is_rental' => false, 'status' => 'active', 'street_number' => '1', 'street' => 'Bay Rd', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220']);
+    ($this->link)();
+    ($this->take)(($this->home)('100'));
+    ($this->take)(str_replace('<streetNumber>', '<subNumber>2</subNumber><streetNumber>', ($this->home)('101')));
+    expect(Listing::query()->count())->toBe(2)->and($typed->refresh()->external_id)->toBe('100');
+});
+
+it('lets an agent connect a CRM of their own, and only their own', function (): void {
+    $person = function (string $name): User {
+        $user = User::factory()->create(['name' => $name]);
+        $role = app(People::class)->add($user, Role::Agent, $this->agency, 'active');
+        $user->forceFill(['last_role' => (string) $role->id, 'two_step' => false])->save();
+
+        return $user;
+    };
+    [$mia, $sam] = [$person('Mia'), $person('Sam')];
+    $agency = ($this->link)();
+    $this->actingAs($mia)->post('/crm', ['crm' => 'eagle'])->assertForbidden();
+    app(Features::class)->change('feeds.agents', Audience::Everyone, 'test');
+
+    $this->post('/crm', ['crm' => 'eagle'])->assertRedirect('/crm');
+    $own = Connection::query()->where('user_id', $mia->id)->sole();
+    $this->post("/crm/{$own->id}/upload", ['file' => UploadedFile::fake()->createWithContent('eagle.xml', ($this->home)('7', code: 'WHATEVER'))])->assertSessionHasNoErrors();
+    expect(Listing::query()->sole()->agent_id)->toBe($mia->id);
+    $this->get('/crm')->assertInertia(fn ($page) => $page->has('connections', 2)->where('files.0.homes', 1)->where('files.0.name', 'eagle.xml'));
+    $this->put("/crm/{$agency->id}", ['on' => false])->assertForbidden();
+
+    $this->actingAs($sam)->put("/crm/{$own->id}", ['on' => false])->assertNotFound();
+    $this->get('/crm')->assertInertia(fn ($page) => $page->has('connections', 1)->has('files', 0));
+    $this->actingAs($this->owner)->get('/crm')->assertInertia(fn ($page) => $page->has('connections', 2)->where('connections.0.person', 'Mia'));
+
+    // After Mia leaves, her CRM brings nothing more.
+    Membership::query()->where('user_id', $mia->id)->update(['status' => 'removed']);
+    app(Inbox::class)->take(str_replace('Bay Road', 'New Road', ($this->home)('8')), 'by-hand', null, $own->refresh());
+    expect(Listing::query()->count())->toBe(1)->and($own->refresh()->is_on)->toBeFalse();
+});
+
+it('takes a file from a CRM that is not open yet, and tells the agency when it opens', function (): void {
+    $this->actingAs($this->owner)->post('/crm', ['crm' => 'rex', 'by_file' => true])->assertRedirect('/crm');
+    $link = Connection::query()->sole();
+    $this->post("/crm/{$link->id}/upload", ['file' => UploadedFile::fake()->createWithContent('rex.xml', ($this->home)('7'))]);
+    $this->post("/crm/{$link->id}/upload", ['file' => UploadedFile::fake()->createWithContent('rex.txt', 'x')])->assertSessionHasErrors('file');
+    expect(Listing::query()->count())->toBe(1)->and($link->asked_at)->toBeNull()->and(Wish::query()->count())->toBe(1);
 });

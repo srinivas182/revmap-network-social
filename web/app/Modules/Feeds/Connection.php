@@ -11,6 +11,13 @@ use Illuminate\Support\Str;
 /**
  * @property int $id
  * @property int $agency_id
+ * @property int|null $user_id
+ * @property string|null $collect_from
+ * @property CarbonImmutable|null $collected_at
+ * @property string|null $collected_hash
+ * @property string|null $collect_problem
+ * @property int $collect_fails
+ * @property string|null $paused_by
  * @property Crm $crm
  * @property string $code
  * @property string|null $token_hash
@@ -34,14 +41,38 @@ final class Connection extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['is_on' => true, 'token_hash' => null, 'last_received_at' => null, 'last_applied_at' => null, 'token' => null, 'first_received_at' => null, 'asked_at' => null, 'ready_at' => null, 'account' => null, 'compared' => null, 'usual_hours' => null, 'alert' => null, 'alert_at' => null];
+    protected $attributes = ['is_on' => true, 'token_hash' => null, 'last_received_at' => null, 'last_applied_at' => null, 'token' => null, 'first_received_at' => null, 'asked_at' => null, 'ready_at' => null, 'account' => null, 'compared' => null, 'usual_hours' => null, 'alert' => null, 'alert_at' => null, 'user_id' => null, 'collect_from' => null, 'collected_at' => null, 'collected_hash' => null, 'collect_problem' => null, 'collect_fails' => 0, 'paused_by' => null];
+
+    protected $hidden = ['token', 'collect_from'];
 
     protected function casts(): array
     {
         return [
-            'crm' => Crm::class, 'token' => 'encrypted', 'compared' => 'array', 'first_received_at' => 'immutable_datetime', 'asked_at' => 'immutable_datetime', 'ready_at' => 'immutable_datetime', 'alert_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime',
+            'crm' => Crm::class, 'token' => 'encrypted', 'collect_from' => 'encrypted', 'collected_at' => 'immutable_datetime', 'compared' => 'array', 'first_received_at' => 'immutable_datetime', 'asked_at' => 'immutable_datetime', 'ready_at' => 'immutable_datetime', 'alert_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime',
             'is_on' => 'boolean', 'last_received_at' => 'immutable_datetime', 'last_applied_at' => 'immutable_datetime',
         ];
+    }
+
+    /** The name that homes from this link carry. */
+    public function source(): string
+    {
+        return "feed:{$this->id}";
+    }
+
+    /** Homes that waited behind this link now follow another one. */
+    public function pause(string $by): void
+    {
+        $this->update(['is_on' => false, 'paused_by' => $by, 'alert' => null, 'alert_at' => null]);
+        $others = self::query()->where('agency_id', $this->agency_id)->whereKeyNot($this->id)->where('is_on', true)->pluck('id');
+        Item::query()->whereIn('id', Item::query()->toBase()->selectRaw('max(id)')->whereIn('connection_id', $others)->where('status', '!=', 'nobody')->groupBy('connection_id', 'external_id'))->where('status', 'twin')->update(['status' => 'waiting', 'tries' => 0]);
+        $others->each(fn (int $id) => RunLane::dispatch($id));
+    }
+
+    public function resume(): void
+    {
+        $this->update(['is_on' => true, 'paused_by' => null, 'collect_fails' => 0, 'collected_hash' => null]);
+        RunLane::dispatch($this->id);
+        $this->collect_from === null || Collect::dispatch($this->id);
     }
 
     /** Makes a new private link. The old one stops at once. */

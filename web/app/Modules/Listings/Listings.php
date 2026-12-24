@@ -10,6 +10,7 @@ use App\Modules\Listings\Contracts\ListingIntake;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Events\EventRecorder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /** Every change to a listing goes through here, so rules, history and events are never missed. */
@@ -19,7 +20,10 @@ final class Listings implements ListingIntake
     private const OURS = ['package', 'bonus', 'agency_id', 'created_by', 'published_at'];
 
     /** Not worth a line in the history. */
-    private const QUIET = ['updated_at', 'created_at', 'source_modified_at', 'source_hash', 'id'];
+    private const QUIET = ['updated_at', 'created_at', 'source_modified_at', 'source_hash', 'source', 'id'];
+
+    /** Written both ways by different CRMs. */
+    private const STREETS = ['rd' => 'road', 'st' => 'street', 'ave' => 'avenue', 'av' => 'avenue', 'dr' => 'drive', 'drv' => 'drive', 'ct' => 'court', 'crt' => 'court', 'pl' => 'place', 'cres' => 'crescent', 'cr' => 'crescent', 'cl' => 'close', 'tce' => 'terrace', 'ter' => 'terrace', 'pde' => 'parade', 'hwy' => 'highway', 'bvd' => 'boulevard', 'blvd' => 'boulevard', 'cct' => 'circuit', 'gr' => 'grove', 'gve' => 'grove', 'ln' => 'lane', 'wy' => 'way', 'esp' => 'esplanade', 'sq' => 'square'];
 
     public function __construct(private readonly EventRecorder $events, private readonly AgencyDirectory $directory) {}
 
@@ -74,7 +78,22 @@ final class Listings implements ListingIntake
     public function receive(IncomingListing $incoming): array
     {
         return DB::transaction(function () use ($incoming): array {
-            $listing = Listing::query()->where(['agency_id' => $incoming->agencyId, 'external_id' => $incoming->externalId])->lockForUpdate()->first();
+            // Two CRMs of one agency can send the same new home in the same second.
+            DB::select('select pg_advisory_xact_lock(?, ?)', [4_004, $incoming->agencyId]);
+            $listing = $this->known($incoming) ?? $this->sameHome($incoming);
+
+            if ($listing !== null && ! $this->mayTake($listing, $incoming)) {
+                return ['result' => 'twin', 'id' => $listing->id];
+            }
+
+            $media = $incoming->media;
+
+            if ($listing !== null && ($listing->external_id === null || $listing->source !== $incoming->source)) {
+                // This link looks after the home from now on. What another CRM said about time no longer counts.
+                $listing->fill(['external_id' => $this->freeNumber($incoming, $listing), 'source' => $incoming->source, 'source_modified_at' => null, 'source_hash' => null]);
+                // Photos that are here stay, unless the new CRM has its own.
+                $media = $media === [] ? null : $media;
+            }
 
             if ($listing === null && ! isset($incoming->fields['kind'])) {
                 return ['result' => 'unknown', 'id' => null];
@@ -92,7 +111,7 @@ final class Listings implements ListingIntake
             }
 
             $isNew = $listing === null;
-            $listing ??= new Listing(['agency_id' => $incoming->agencyId, 'external_id' => $incoming->externalId]);
+            $listing ??= new Listing(['agency_id' => $incoming->agencyId, 'external_id' => $this->freeNumber($incoming), 'source' => $incoming->source]);
             $fields = array_diff_key($incoming->fields, array_flip(self::OURS));
             $status = isset($fields['status']) ? Status::from($fields['status']) : ($isNew ? ($incoming->hold ? Status::Draft : Status::Active) : null);
 
@@ -114,15 +133,15 @@ final class Listings implements ListingIntake
 
             $this->save($listing, [...$fields, 'notes' => $incoming->notes, 'source_hash' => $incoming->hash, 'source_modified_at' => $incoming->modifiedAt], null, 'crm');
 
-            if ($incoming->media !== null) {
-                $this->syncMedia($listing, $incoming->media);
+            if ($media !== null) {
+                $this->syncMedia($listing, $media);
             }
 
             if ($incoming->visits !== null) {
                 $this->syncVisits($listing, $incoming->visits);
             }
 
-            if ($incoming->media !== null || $incoming->visits !== null) {
+            if ($media !== null || $incoming->visits !== null) {
                 $this->touched($listing, ['photos', 'visits']);
             }
 
@@ -130,10 +149,68 @@ final class Listings implements ListingIntake
         });
     }
 
-    public function correct(int $agencyId, array $externalIds, array $fields, ?string $note, User $by): int
+    /** The CRM's own number, without the mark we add when two CRMs use the same one. */
+    public static function theirNumber(Listing $listing): string
     {
-        return DB::transaction(function () use ($agencyId, $externalIds, $fields, $note, $by): int {
-            $homes = Listing::query()->where('agency_id', $agencyId)->whereIn('external_id', $externalIds)->lockForUpdate()->get();
+        return Str::before((string) $listing->external_id, "~{$listing->source}");
+    }
+
+    private static function marked(string $number, ?string $source): string
+    {
+        return mb_substr($number, 0, 99 - mb_strlen((string) $source)).'~'.$source;
+    }
+
+    private function known(IncomingListing $incoming): ?Listing
+    {
+        $found = Listing::query()->where('agency_id', $incoming->agencyId)->whereIn('external_id', [$incoming->externalId, self::marked($incoming->externalId, $incoming->source)])->lockForUpdate()->get();
+
+        return $found->first(fn (Listing $one): bool => $one->source === $incoming->source) ?? $found->first(fn (Listing $one): bool => $one->source === null || $incoming->source === null);
+    }
+
+    /** A home typed in by hand, or sent by another CRM, at the same address. */
+    private function sameHome(IncomingListing $incoming): ?Listing
+    {
+        $want = $incoming->fields;
+
+        if ($incoming->source === null || ! isset($want['street'], $want['suburb'], $want['street_number'])) {
+            return null;
+        }
+
+        return Listing::query()->where('agency_id', $incoming->agencyId)->where('is_rental', $want['is_rental'] ?? false)->whereRaw('lower(suburb) = ?', [Str::lower($want['suburb'])])
+            ->whereIn('status', [Status::Draft->value, ...Status::live()])->where(fn ($query) => $query->whereNull('external_id')->orWhere('source', '!=', $incoming->source))->orderBy('id')->lockForUpdate()->get()
+            ->first(fn (Listing $one): bool => self::place($one->only(['unit', 'street_number', 'street'])) === self::place($want));
+    }
+
+    /** @param array<string, mixed> $address */
+    private static function place(array $address): string
+    {
+        $words = preg_split('/[^a-z0-9]+/', Str::lower((string) ($address['street'] ?? '')), flags: PREG_SPLIT_NO_EMPTY) ?: [];
+        $last = array_pop($words);
+
+        return implode(' ', [preg_replace('/^(unit|apartment|apt|u)\s*|[^a-z0-9]/', '', Str::lower((string) ($address['unit'] ?? ''))), preg_replace('/[^a-z0-9]/', '', Str::lower((string) ($address['street_number'] ?? ''))), ...$words, self::STREETS[$last] ?? $last]);
+    }
+
+    private function mayTake(Listing $listing, IncomingListing $incoming): bool
+    {
+        if ($listing->external_id !== null && $listing->source === $incoming->source) {
+            return true;
+        }
+
+        return ! in_array($listing->source, $incoming->running, true) && ($incoming->onlyAgent === null || in_array($listing->agent_id, [null, $incoming->onlyAgent], true));
+    }
+
+    private function freeNumber(IncomingListing $incoming, ?Listing $except = null): string
+    {
+        $taken = Listing::query()->where(['agency_id' => $incoming->agencyId, 'external_id' => $incoming->externalId])->when($except?->id, fn ($query, int $id) => $query->whereKeyNot($id))->exists();
+
+        return $taken ? self::marked($incoming->externalId, $incoming->source) : $incoming->externalId;
+    }
+
+    public function correct(int $agencyId, array $externalIds, array $fields, ?string $note, User $by, ?string $source = null): int
+    {
+        return DB::transaction(function () use ($agencyId, $externalIds, $fields, $note, $by, $source): int {
+            $numbers = [...$externalIds, ...array_map(fn (string $id): string => self::marked($id, $source), $externalIds)];
+            $homes = Listing::query()->where('agency_id', $agencyId)->whereIn('external_id', $numbers)->when($source !== null, fn ($query) => $query->where('source', $source))->lockForUpdate()->get();
 
             foreach ($homes as $home) {
                 $change = [...$fields, 'notes' => array_values(array_diff($home->notes, [$note]))];

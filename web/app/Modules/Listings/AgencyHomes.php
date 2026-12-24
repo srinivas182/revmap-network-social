@@ -9,9 +9,15 @@ use Illuminate\Database\Eloquent\Builder;
 
 final class AgencyHomes implements AgencyListings
 {
-    public function active(int $agencyId): array
+    public function active(int $agencyId, ?string $source = null): array
     {
-        return $this->fromCrm($agencyId)->where('status', Status::Active->value)->get()->mapWithKeys(fn (Listing $one): array => [(string) $one->external_id => $one->address()])->all();
+        return $this->fromCrm($agencyId)->when($source !== null, fn (Builder $query) => $query->where('source', $source))->where('status', Status::Active->value)->get()
+            ->mapWithKeys(fn (Listing $one): array => [Listings::theirNumber($one) => $one->address()])->all();
+    }
+
+    public function bySource(int $agencyId): array
+    {
+        return $this->fromCrm($agencyId)->toBase()->whereNotNull('source')->where('status', Status::Active->value)->selectRaw('source, count(*) as total')->groupBy('source')->pluck('total', 'source')->map(fn (mixed $total): int => (int) $total)->all();
     }
 
     public function needing(int $agencyId, int $most = 50): array
