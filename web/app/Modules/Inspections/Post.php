@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Inspections;
+
+use App\Models\User;
+use App\Modules\Listings\Contracts\VisitHome;
+use App\Modules\Messages\Contracts\Letter;
+use App\Modules\Messages\Contracts\Messenger;
+use App\Platform\Features\Features;
+use Illuminate\Support\Str;
+
+/** The emails and texts about visits. Each one that changes a time carries the calendar entry. */
+final class Post
+{
+    public function __construct(private readonly Messenger $messenger, private readonly Features $features) {}
+
+    public function booked(Booking $booking, VisitHome $home): void
+    {
+        $this->visitor($booking, "Your visit: {$home->address}", 'Your visit is booked', [$this->when($booking, $home), $home->address, "With {$home->host}."], $home, note: 'It is in this email for your calendar too.');
+    }
+
+    public function asked(Booking $booking, VisitHome $home): void
+    {
+        $this->visitor($booking, "We asked for your visit: {$home->address}", 'We asked for your visit', [$this->when($booking, $home), $home->address, "{$home->host} still has to say yes. We email you then."], $home, false);
+        $this->agent($booking, $home, "{$booking->name} asks to see {$home->fullAddress}", "{$booking->name} wants to visit", [$this->when($booking, $home), $home->fullAddress, implode(', ', array_filter([$booking->phone, $booking->email]))], 'Say yes or no');
+    }
+
+    public function moved(Booking $booking, VisitHome $home): void
+    {
+        $this->visitor($booking, "New time for your visit: {$home->address}", 'Your visit has a new time', ["Now: {$this->when($booking, $home)}", $home->address, 'If this does not suit you, choose another time or cancel.'], $home, note: 'Your calendar changes with this email.');
+    }
+
+    public function cancelled(Booking $booking, VisitHome $home, bool $byVisitor): void
+    {
+        $byVisitor ? $this->agent($booking, $home, "{$booking->name} cancelled a visit", "{$booking->name} is not coming", [$this->when($booking, $home), $home->fullAddress], 'See your visits')
+            : $this->visitor($booking, "Cancelled: your visit to {$home->address}", 'Your visit is cancelled', array_values(array_filter([$this->when($booking, $home), $home->address, $booking->reason])), $home, note: 'Your calendar changes with this email.');
+    }
+
+    public function movedByVisitor(Booking $booking, VisitHome $home): void
+    {
+        $booking->is_private && $this->agent($booking, $home, "{$booking->name} asks for another time", "{$booking->name} asks for another time", [$this->when($booking, $home), $home->fullAddress], 'Say yes or no');
+    }
+
+    public function reminder(Booking $booking, VisitHome $home): void
+    {
+        $this->visitor($booking, 'Tomorrow or today: your visit to '.$home->address, 'Your visit is soon', [$this->when($booking, $home), $home->address, "With {$home->host}.", 'Cannot come? Please say so with one press.'], $home, false);
+    }
+
+    public function text(Booking $booking, VisitHome $home): bool
+    {
+        if ($booking->phone === null || ! $this->messenger->canText() || ! $this->features->enabled('inspections.texts')) {
+            return false;
+        }
+
+        $this->messenger->text($booking->phone, "Your visit today at {$booking->starts_at->setTimezone($home->zone)->format('g:i a')}: {$home->address}. Change or cancel: {$booking->link()}");
+
+        return true;
+    }
+
+    /** The agent wrote or approved these words. */
+    public function thanks(Booking $booking, VisitHome $home, string $subject, string $words, User $agent): void
+    {
+        $lines = array_values(array_filter(array_map(trim(...), preg_split('/\R\s*\R/', $words) ?: [])));
+        $this->messenger->email((string) $booking->email, new Letter($subject, $subject, Str::before($booking->name, ' '), [...$lines, $agent->name], button: 'Tell us what you think', link: $booking->link().'#after', note: "You visited {$home->address} and said {$home->host} may write to you.", replyTo: $agent->email));
+    }
+
+    public function followUp(User $agent, int $people): void
+    {
+        $words = $people === 1 ? '1 visitor' : "{$people} visitors";
+        $this->messenger->canEmail() && $this->messenger->email($agent->email, new Letter("Thank {$words} today", "{$words} to thank", $agent->firstName(), ['The words are ready. Read them, change what you like, and send.'], button: 'Send the thank-you', link: url('/inspections/follow-up')));
+    }
+
+    public function heard(Booking $booking, VisitHome $home, string $words): void
+    {
+        $this->agent($booking, $home, "{$booking->name} answered after the visit", "What {$booking->name} thinks", [$home->fullAddress, $words], 'Open the lead', $booking->lead_id === null ? '/inspections' : "/leads/{$booking->lead_id}");
+    }
+
+    private function when(Booking $booking, VisitHome $home): string
+    {
+        return Booking::when($booking->starts_at, $booking->ends_at, $home->zone);
+    }
+
+    /** @param list<string> $lines */
+    private function visitor(Booking $booking, string $subject, string $title, array $lines, VisitHome $home, bool $entry = true, ?string $note = null): void
+    {
+        if ($booking->email !== null && $booking->agreed !== null && $this->messenger->canEmail()) {
+            $this->messenger->email($booking->email, new Letter($subject, $title, Str::before($booking->name, ' '), $lines, button: $booking->status === 'cancelled' ? 'See the home' : 'Change or cancel', link: $booking->status === 'cancelled' ? url($home->link) : $booking->link(), note: $note, calendar: $entry ? Ics::invite($booking, $home) : null));
+        }
+    }
+
+    /** @param list<string> $lines */
+    private function agent(Booking $booking, VisitHome $home, string $subject, string $title, array $lines, string $button, string $link = '/inspections'): void
+    {
+        $user = $home->agentId === null ? null : User::query()->whereKey($home->agentId)->first();
+
+        if ($user !== null && $this->messenger->canEmail()) {
+            $this->messenger->email($user->email, new Letter($subject, $title, $user->firstName(), $lines, button: $button, link: url($link), replyTo: $booking->email));
+        }
+    }
+}

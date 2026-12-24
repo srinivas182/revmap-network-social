@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Leads;
 
 use App\Modules\Leads\Contracts\LeadFacts;
+use App\Modules\Leads\Contracts\VisitLeads;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
@@ -60,7 +61,7 @@ final class LeadsModule extends Module
 
     public function bindings(): array
     {
-        return [LeadFacts::class => Facts::class];
+        return [LeadFacts::class => Facts::class, VisitLeads::class => Visits::class];
     }
 
     public function listeners(): array

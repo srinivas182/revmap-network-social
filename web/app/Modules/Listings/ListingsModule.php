@@ -7,6 +7,7 @@ namespace App\Modules\Listings;
 use App\Modules\Listings\Contracts\AgencyListings;
 use App\Modules\Listings\Contracts\HomesToPublish;
 use App\Modules\Listings\Contracts\ListingIntake;
+use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
@@ -48,7 +49,7 @@ final class ListingsModule extends Module
 
     public function bindings(): array
     {
-        return [ListingIntake::class => Listings::class, AgencyListings::class => AgencyHomes::class, PublicHomes::class => OpenHomes::class, HomesToPublish::class => Waiting::class];
+        return [OpenTimes::class => Times::class, ListingIntake::class => Listings::class, AgencyListings::class => AgencyHomes::class, PublicHomes::class => OpenHomes::class, HomesToPublish::class => Waiting::class];
     }
 
     public function listeners(): array

@@ -1,0 +1,19 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Listings\Contracts;
+
+/** A home as someone who visits it, or runs the visit, needs it. */
+final readonly class VisitHome
+{
+    /**
+     * @param  string  $address  what the public may see: only the suburb when the address is hidden
+     * @param  string  $host  who runs the visit, in the words a visitor reads
+     * @param  bool  $isOpen  still for sale or rent, and public
+     */
+    public function __construct(
+        public int $id, public string $address, public string $fullAddress, public string $zone, public string $host, public ?int $agentId, public ?int $agencyId,
+        public ?string $phone, public string $price, public bool $isRental, public bool $isOpen, public bool $fromCrm, public string $link,
+    ) {}
+}

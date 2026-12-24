@@ -6,18 +6,20 @@ namespace App\Modules\Listings;
 
 use App\Models\User;
 use App\Modules\Billing\Contracts\Packages;
+use App\Platform\Features\Features;
 use App\Platform\Overview\Kpi;
 use App\Platform\Overview\ProvidesToday;
 use App\Platform\Overview\Task;
 use App\Platform\Roles\Permission;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
+use App\Platform\Support\HomeTime;
 use Illuminate\Support\Str;
 
 /** Open homes today, and homes that need something before people can see them. */
 final class ListingsToday implements ProvidesToday
 {
-    public function __construct(private readonly Packages $packages) {}
+    public function __construct(private readonly Packages $packages, private readonly Features $features) {}
 
     public function kpis(User $user, RoleContext $role): array
     {
@@ -43,7 +45,7 @@ final class ListingsToday implements ProvidesToday
 
         foreach ($visits as $one) {
             $home = $homes->get($one->listing_id);
-            $home === null || $tasks[] = new Task("Open home at {$one->starts_at->setTimezone('Australia/Melbourne')->format('g:i a')}", $home->address(), 'See', "/listings/{$home->id}", 'info', 3);
+            $home === null || $tasks[] = new Task("Open home at {$one->starts_at->setTimezone(HomeTime::zone($home->state))->format('g:i a')}", $home->address(), $this->features->enabled('inspections.on', $user) ? 'Run' : 'See', $this->features->enabled('inspections.on', $user) ? "/inspections/open/{$one->id}" : "/listings/{$home->id}", 'info', 3);
         }
 
         $drafts = Listing::query()->ownedBy($user, $role)->where('status', Status::Draft->value)->with('media')->latest('id')->limit(100)->get();

@@ -224,7 +224,7 @@ final class ListingsController
             'available_on' => $listing->available_on?->toDateString(), 'kind' => $listing->kind->value, 'status' => $listing->status->value, 'statusLabel' => $listing->status->label(), 'address' => $listing->address(), 'priceLabel' => $listing->priceLabel(),
             'fromCrm' => $listing->fromCrm(), 'missing' => $listing->missing(), 'agent' => $listing->agent->name ?? $listing->crm_agent['name'] ?? null,
             'media' => $listing->media->map(fn (Media $one): array => $one->toView($this->files))->values(),
-            'visits' => $listing->visits->map(fn (Visit $one): array => ['start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String()]),
+            'visits' => $listing->visits->map(fn (Visit $one): array => ['id' => $one->id, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String()]),
             'publishedAt' => $listing->published_at?->toIso8601String(), 'changedAt' => $listing->updated_at->toIso8601String(),
         ];
     }
