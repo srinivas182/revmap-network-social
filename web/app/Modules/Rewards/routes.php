@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/rewards', MyRewardsController::class)->middleware(['auth', 'module:rewards.on']);
 
+Route::post('/rewards/{id}/again', [MyRewardsController::class, 'again'])->whereNumber('id')->middleware(['auth', 'module:rewards.on', 'throttle:form']);
+
 Route::middleware(['auth', 'staff:money'])->prefix('admin/rewards')->group(function (): void {
     Route::controller(RulesController::class)->prefix('rules')->group(function (): void {
         Route::get('/', 'index');
@@ -25,6 +27,7 @@ Route::middleware(['auth', 'staff:money'])->prefix('admin/rewards')->group(funct
         Route::get('/', 'index');
         Route::get('/{id}', 'show')->whereNumber('id');
         Route::post('/{id}', 'decide')->whereNumber('id')->middleware('recent');
+        Route::post('/{id}/again', 'again')->whereNumber('id')->middleware('recent');
         Route::post('/{id}/buyer', 'buyer')->whereNumber('id')->middleware('recent');
     });
 });

@@ -1,15 +1,16 @@
-import { Head } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { formatDateTime, formatMoney, formatMonth, formatNumber } from '@/lib/format';
-import { ButtonLink } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, PageTitle } from '@/ui/card';
 import { ColumnChart } from '@/ui/charts';
 import { Dialog } from '@/ui/dialog';
 import { KpiGrid } from '@/ui/kpi';
+import { TextArea } from '@/ui/text-area';
 import { tones } from './admin';
 
-type Mine = { id: number; title: string; about: string; left: number; back: number; status: string; label: string; why: string[]; reason: string | null; paidAt: string; readyOn: string | null };
+type Mine = { id: number; title: string; about: string; left: number; back: number; status: string; label: string; why: string[]; reason: string | null; paidAt: string; readyOn: string | null; mayAsk: boolean; asked: boolean };
 type Props = { sums: { key: string; label: string; money: number; total: number }[]; months: { at: string; money: number }[]; rewards: Mine[]; how: { name: string; words: string[] }[] };
 
 const notes: Record<string, string> = { ready: 'Earned and checked', waiting: 'Waits for the sale, or for the days after it', check: 'A person at SRE looks at it' };
@@ -40,8 +41,21 @@ export default function MyRewards({ sums, months, rewards, how }: Props) {
                 {open.back > 0 && <p>The customer got money back, so {formatMoney(open.back)} went back too.</p>}
                 {open.reason && <p>{open.reason}</p>}
                 <p className="text-ink-soft">The customer paid on {formatDateTime(open.paidAt)}.{open.status === 'waiting' && (open.readyOn ? ` Ready on ${formatDateTime(open.readyOn)}.` : ' It waits for the sale.')}{open.status === 'check' && ' This can take two days. You hear from us.'}</p>
+                {open.asked && <p className="rounded-control bg-canvas px-4 py-3">You asked us to look again. You hear from us.</p>}
+                {open.mayAsk && <Again id={open.id} done={() => setOpen(null)} />}
             </div>}</Dialog>
             {rewards.length === 100 && <p className="mt-3 text-ink-soft">The newest {formatNumber(100)}.</p>}
         </>
+    );
+}
+
+/** Someone who does not agree can say so once, and another person looks. */
+function Again({ id, done }: { id: number; done: () => void }) {
+    const form = useForm({ words: '' });
+    return (
+        <form className="space-y-3 border-t border-line pt-4" onSubmit={(event) => { event.preventDefault(); form.post(`/rewards/${id}/again`, { preserveScroll: true, onSuccess: done }); }}>
+            <TextArea label="Do you think this is not right?" help="Tell us why. You can ask once, and another person looks at it." rows={3} maxLength={500} value={form.data.words} onChange={(event) => form.setData('words', event.target.value)} error={form.errors.words} />
+            <Button type="submit" busy={form.processing} className="w-full">Ask us to look again</Button>
+        </form>
     );
 }

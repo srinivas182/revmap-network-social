@@ -110,7 +110,7 @@ it('needs two people for a larger refund, and does it once', function (): void {
     $this->post("/admin/changes/{$change->id}", ['ok' => true])->assertRedirect('/admin/work');
     $this->post("/admin/changes/{$change->id}", ['ok' => true])->assertStatus(409);
     expect($bill->refresh()->refunded)->toBe(51000)->and($bill->refunds()->latest('id')->first()?->user_id)->toBe($this->boss->id);
-    expect(DB::table('audit_log')->whereIn('action', ['change.asked', 'change.agreed'])->pluck('user_id')->all())->toBe([$this->boss->id, $other->id]);
+    expect(DB::table('audit_log')->whereIn('action', ['change.asked', 'change.agreed'])->orderBy('id')->pluck('user_id')->all())->toBe([$this->boss->id, $other->id]);
 });
 
 it('needs two people to give access, and never waits to take it away', function (): void {

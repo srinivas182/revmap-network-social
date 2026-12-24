@@ -17,7 +17,7 @@ export type Saved = { folders: { id: number; name: string; mine: boolean; owner:
 export type Role = { id: string; key: string; label: string; agency: string | null; approved: boolean };
 export type Me = { id: number; name: string; email: string; phone: string | null; role: Role | null; roles: Role[]; mustProtect: boolean; mayLeads: boolean; shareLink: string | null };
 export type Start = {
-    open: boolean; mine: boolean; oldest: string; on: { words: boolean; map: boolean; searchAlerts: boolean; ask: boolean; visits: boolean; messages: boolean; assistant: boolean; reports: boolean; push: boolean; rewards: boolean };
+    open: boolean; mine: boolean; oldest: string; on: { words: boolean; map: boolean; searchAlerts: boolean; ask: boolean; visits: boolean; messages: boolean; assistant: boolean; reports: boolean; push: boolean; rewards: boolean; wallet: boolean };
     map: { style: string | object } | null; links: { join: string; protect: string; terms: string; privacy: string; help: string; site: string };
 };
 export type Message = { id: number; key: string; side: string; isOurs: boolean; isMine: boolean; who: string | null; words: string | null; isGone: boolean; at: string; warn: boolean; home: Card | null; files: { id: number; name: string; size: number; isPicture: boolean; link: string }[] };
@@ -42,4 +42,7 @@ export type OneLead = { lead: Lead & { email: string | null; message: string | n
 export type Answer = { id: number; state: 'found' | 'answered' | 'unknown' | 'refused'; text: string; ai: boolean; sources: { title: string; href: string }[]; points: string[]; items: { title: string; detail: string; action: string; href: string }[]; homes: { id: number; address: string; price: string; beds: number | null; baths: number | null; cars: number | null; photo: string | null }[]; steps: { kind: 'link' | 'book' | 'ask'; label: string; href?: string }[]; search: Record<string, unknown> };
 export type Pin = { lng: number; lat: number; count: number; id: number; price: string };
 export type SignInNow = { step: 'start' | 'email' | 'text' | 'password'; email?: string; sentTo?: string; second?: boolean; others?: ('email' | 'text' | 'password')[] };
-export type Rewards = { sums: { key: string; label: string; money: number; total: number }[]; rewards: { id: number; title: string; about: string; left: number; back: number; status: string; label: string; why: string[]; reason: string | null; paidAt: string; readyOn: string | null }[]; how: { name: string; words: string[] }[] };
+export type Rewards = { sums: { key: string; label: string; money: number; total: number }[]; rewards: { id: number; title: string; about: string; left: number; back: number; status: string; label: string; why: string[]; reason: string | null; paidAt: string; readyOn: string | null; mayAsk: boolean; asked: boolean }[]; how: { name: string; words: string[] }[] };
+export type Movement = { number: string; at: string; title: string; words: string; cents: number; left: number };
+export type Wallet = { available: number; pending: number; check: number; paid: number; coming: { title: string; about: string; cents: number; on: string | null; isHeld: boolean }[]; rows: Movement[]; month: string; statements: { key: string; label: string; isOver: boolean }[] };
+export type Statement = { label: string; isOver: boolean; open: number; close: number; sums: Record<string, number>; rows: Movement[] };

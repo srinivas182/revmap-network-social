@@ -2,7 +2,7 @@ const number = new Intl.NumberFormat('en-AU');
 export const formatNumber = (value: number) => number.format(value);
 export const dollars = (sum: number) => (sum >= 1_000_000 ? `$${+(sum / 1_000_000).toFixed(2)}m` : sum >= 10_000 ? `$${Math.round(sum / 1000)}k` : `$${formatNumber(sum)}`);
 /** From cents, always with the cents, because people count them. */
-export const cents = (sum: number) => `$${new Intl.NumberFormat('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(sum / 100)}`;
+export const cents = (sum: number) => `${sum < 0 ? '-' : ''}$${new Intl.NumberFormat('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(sum) / 100)}`;
 export const landSize = (m2: number) => (m2 >= 10_000 ? `${formatNumber(+(m2 / 10_000).toFixed(1))} ha` : `${formatNumber(m2)} m²`);
 
 const inZone = (options: Intl.DateTimeFormatOptions) => (iso: string, zone?: string) => new Intl.DateTimeFormat('en-AU', { ...options, ...(zone ? { timeZone: zone } : {}) }).format(new Date(iso));

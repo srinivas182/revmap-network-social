@@ -18,6 +18,8 @@ final class RewardsWork implements ProvidesWork
     {
         $hours = (int) $this->settings->get('rewards.check-hours');
 
-        return array_values(Reward::query()->with(['source', 'user:id,name'])->where('status', 'check')->orderBy('id')->limit(200)->get()->map(fn (Reward $one): WorkItem => new WorkItem("reward.{$one->id}", StaffArea::Money, 'Reward', ($one->user->name ?? 'People who shared').', '.Reward::money($one->left()), $one->flags === [] ? $one->source->about : implode(', ', array_map(fn (string $flag): string => Checks::SIGNS[$flag][0] ?? $flag, $one->flags)), "/admin/rewards/{$one->id}", CarbonImmutable::parse($one->ready_on ?? $one->created_at), $hours, $one->user_id))->all());
+        $asked = Reward::query()->with(['source', 'user:id,name'])->whereNotNull('asked_at')->whereNull('asked_done_at')->orderBy('asked_at')->limit(100)->get()->map(fn (Reward $one): WorkItem => new WorkItem("reward-again.{$one->id}", StaffArea::Money, 'Look again', ($one->user->name ?? 'A closed account').', '.Reward::money($one->left()), (string) $one->asked_words, "/admin/rewards/{$one->id}", $one->asked_at ?? $one->created_at, $hours, $one->user_id));
+
+        return [...array_values($asked->all()), ...array_values(Reward::query()->with(['source', 'user:id,name'])->where('status', 'check')->orderBy('id')->limit(200)->get()->map(fn (Reward $one): WorkItem => new WorkItem("reward.{$one->id}", StaffArea::Money, 'Reward', ($one->user->name ?? 'People who shared').', '.Reward::money($one->left()), $one->flags === [] ? $one->source->about : implode(', ', array_map(fn (string $flag): string => Checks::SIGNS[$flag][0] ?? $flag, $one->flags)), "/admin/rewards/{$one->id}", CarbonImmutable::parse($one->ready_on ?? $one->created_at), $hours, $one->user_id))->all())];
     }
 }
