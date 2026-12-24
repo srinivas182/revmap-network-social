@@ -11,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
+use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
@@ -29,6 +30,14 @@ final class LetterMail extends Mailable implements ShouldBeEncrypted, ShouldQueu
     public function envelope(): Envelope
     {
         return new Envelope(subject: $this->letter->subject, replyTo: $this->letter->replyTo === null ? [] : [new Address($this->letter->replyTo)]);
+    }
+
+    /** @return list<Attachment> */
+    public function attachments(): array
+    {
+        $calendar = $this->letter->calendar;
+
+        return $calendar === null ? [] : [Attachment::fromData(fn (): string => $calendar['text'], 'visit.ics')->withMime("text/calendar; charset=utf-8; method={$calendar['method']}")];
     }
 
     public function content(): Content

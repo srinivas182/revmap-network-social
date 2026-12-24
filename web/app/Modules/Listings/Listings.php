@@ -10,6 +10,8 @@ use App\Modules\Listings\Contracts\IncomingListing;
 use App\Modules\Listings\Contracts\ListingIntake;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Events\EventRecorder;
+use App\Platform\Support\HomeTime;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -298,11 +300,39 @@ final class Listings implements ListingIntake
         }
     }
 
-    /** @param list<array{0: string, 1: string}> $visits */
+    /**
+     * A time keeps its number when the CRM moves it, so the people who booked it can be told.
+     *
+     * @param  list<array{0: string, 1: string}>  $visits
+     */
     private function syncVisits(Listing $listing, array $visits): void
     {
-        Visit::query()->where('listing_id', $listing->id)->where('starts_at', '>', now())->delete();
-        $rows = array_map(fn (array $one): array => ['listing_id' => $listing->id, 'starts_at' => $one[0], 'ends_at' => $one[1]], $visits);
-        Visit::query()->upsert($rows, ['listing_id', 'starts_at'], ['ends_at']);
+        $zone = HomeTime::zone($listing->state);
+        $day = fn (CarbonImmutable $at): string => $at->setTimezone($zone)->toDateString();
+        $wanted = collect($visits)->map(fn (array $one): array => [CarbonImmutable::parse($one[0]), CarbonImmutable::parse($one[1])])->keyBy(fn (array $one): int => $one[0]->getTimestamp())->sortKeys();
+        $held = Visit::query()->where('listing_id', $listing->id)->orderBy('starts_at')->get();
+        $left = $held->filter(function (Visit $one) use ($wanted): bool {
+            $same = $wanted->pull($one->starts_at->getTimestamp());
+            $same === null || $one->ends_at->equalTo($same[1]) || $one->update(['ends_at' => $same[1]]);
+
+            return $same === null && $one->starts_at->isFuture();
+        });
+        $moves = [];
+
+        foreach ($left as $one) {
+            // Another hour on the same day is the same open home. Another day is a new one, unless it is the only change.
+            $key = $wanted->keys()->first(fn (int $key): bool => $day($wanted[$key][0]) === $day($one->starts_at)) ?? ($left->count() === 1 && $wanted->count() === 1 ? $wanted->keys()->first() : null);
+            $new = $key === null ? null : $wanted->pull($key);
+            $new === null ? $one->delete() : $moves[] = [$one, $new];
+        }
+
+        // Two times may swap places, so none is saved while another still holds its place.
+        foreach ($moves as [$one, $new]) {
+            Visit::query()->where(['listing_id' => $listing->id, 'starts_at' => $new[0]])->whereKeyNot($one->id)->exists() ? $one->delete() : $one->update(['starts_at' => $new[0], 'ends_at' => $new[1]]);
+        }
+
+        foreach ($wanted as $new) {
+            Visit::query()->updateOrCreate(['listing_id' => $listing->id, 'starts_at' => $new[0]], ['ends_at' => $new[1]]);
+        }
     }
 }

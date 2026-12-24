@@ -7,6 +7,7 @@ import { HomeGrid } from '@/pages/search/home-card';
 import { landSize, type Card } from '@/pages/search/types';
 import { Button } from '@/ui/button';
 import { AdvertBox, AdvertStrip, type Advert } from '@/ui/public/advert';
+import { BookDialog } from '@/ui/public/book';
 import { AskDialog } from '@/ui/public/ask';
 import { ShareDialog } from '@/ui/public/share-dialog';
 import { Section, SiteShell } from '@/ui/public/site-shell';
@@ -18,19 +19,21 @@ import PlaceMap from './place-map';
 type Player = { frame: string | null; link: string } | null;
 type Props = {
     home: Card; market: 'buy' | 'rent' | 'sold' | 'let';
-    page: { slug: string; ended: boolean; description: string | null; features: string[]; building: number | null; media: (Photo & { kind: string })[]; video: Player; tour: Player; visits: { start: string; end: string }[]; auction: string | null; bond: number | null; available: string | null; soldOn: string | null; phone: string | null };
+    page: { slug: string; ended: boolean; description: string | null; features: string[]; building: number | null; media: (Photo & { kind: string })[]; video: Player; tour: Player; visits: { id: number; start: string; end: string }[]; auction: string | null; bond: number | null; available: string | null; soldOn: string | null; phone: string | null };
     agent: { name: string; slug: string; photo: string | null } | null; agency: { name: string; slug: string; logo: string | null; colour: string | null } | null; place: { lat: number; lng: number } | null; map: MapSpec | null;
-    schools: SchoolsNear; suburb: { slug: string; name: string; state: string }; adverts: Record<string, Advert | undefined>; more: Card[]; similar: Card[]; alerts: boolean; saved: number[];
+    viewing: { open: boolean; private: boolean }; schools: SchoolsNear; suburb: { slug: string; name: string; state: string }; adverts: Record<string, Advert | undefined>; more: Card[]; similar: Card[]; alerts: boolean; saved: number[];
 };
 const zones: Record<string, string> = { QLD: 'Australia/Brisbane', WA: 'Australia/Perth', SA: 'Australia/Adelaide', NT: 'Australia/Darwin', TAS: 'Australia/Hobart' };
 const words = { buy: 'Buy', rent: 'Rent', sold: 'Sold', let: 'Let' };
 
 export default function Property(props: Props) {
-    const { home, market, page, agent, agency, place, map, schools, suburb, adverts, more, similar, alerts } = props;
+    const { home, market, page, agent, agency, place, map, viewing, schools, suburb, adverts, more, similar, alerts } = props;
     const signedIn = (usePage().props as unknown as { auth: { user: unknown } }).auth.user !== null;
     const [saved, setSaved] = useState(props.saved.includes(home.id));
     const [sharing, setSharing] = useState(false);
     const [asking, setAsking] = useState(false);
+    const [booking, setBooking] = useState<{ first: number | null } | null>(null);
+    const mayBook = viewing.private || (viewing.open && page.visits.length > 0);
     const mayAsk = (usePage().props as unknown as { leads: boolean }).leads && (agent !== null || agency !== null);
     const zone = zones[suburb.state] ?? 'Australia/Melbourne';
     const day = (iso: string) => new Intl.DateTimeFormat('en-AU', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso));
@@ -41,7 +44,7 @@ export default function Property(props: Props) {
     const plans = page.media.filter((one) => one.kind === 'floorplan' && one.urls !== null);
     const facts = ([[BedDouble, home.beds, home.beds === 1 ? 'bed' : 'beds'], [Bath, home.baths, home.baths === 1 ? 'bath' : 'baths'], [CarFront, home.cars, home.cars === 1 ? 'car' : 'cars'], [SquareDashed, home.land ? landSize(home.land) : null, 'land'], [PanelsTopLeft, page.building ? `${page.building.toLocaleString('en-AU')} m²` : null, 'building']] as [LucideIcon, string | number | null, string][]).filter(([, value]) => value);
     const extra: [string, string][] = [...(page.bond ? [['Bond', `$${page.bond.toLocaleString('en-AU')}`] as [string, string]] : []), ...(page.available ? [['Available from', date(page.available)] as [string, string]] : []), ...(page.auction ? [['Auction', `${day(page.auction)}, ${hour(page.auction)}`] as [string, string]] : []), ...(page.soldOn && page.ended ? [[market === 'let' ? 'Let on' : 'Sold on', date(page.soldOn)] as [string, string]] : [])];
-    const tabs = ([['details', 'Details', List, true], ['features', 'Features', LayoutGrid, page.features.length > 0], ['inspection', 'Inspection', CalendarDays, page.visits.length > 0], ['video', 'Video', CirclePlay, page.video !== null || page.tour !== null], ['map', 'Map', MapPin, place !== null], ['plan', 'Floor plan', PanelsTopLeft, plans.length > 0], ['schools', 'Schools', GraduationCap, schools.zoned.length + schools.near.length > 0], ['agent', 'Agent', UserRound, true]] as [string, string, LucideIcon, boolean][]).filter(([, , , shown]) => shown);
+    const tabs = ([['details', 'Details', List, true], ['features', 'Features', LayoutGrid, page.features.length > 0], ['inspection', 'Inspection', CalendarDays, page.visits.length > 0 || viewing.private], ['video', 'Video', CirclePlay, page.video !== null || page.tour !== null], ['map', 'Map', MapPin, place !== null], ['plan', 'Floor plan', PanelsTopLeft, plans.length > 0], ['schools', 'Schools', GraduationCap, schools.zoned.length + schools.near.length > 0], ['agent', 'Agent', UserRound, true]] as [string, string, LucideIcon, boolean][]).filter(([, , , shown]) => shown);
     const strip = agency?.colour ? { backgroundColor: agency.colour } : undefined;
     const phone = page.phone?.replace(/[^\d+]/g, '');
     const act = 'flex min-h-11 items-center gap-2 rounded-control px-2.5 font-medium hover:bg-canvas';
@@ -67,7 +70,7 @@ export default function Property(props: Props) {
                             {extra.length > 0 && <dl className="mt-4 flex flex-wrap gap-2.5">{extra.map(([label, value]) => <div key={label} className="rounded-control bg-canvas px-4 py-2"><dt className="text-sm text-ink-soft">{label}</dt><dd className="font-semibold">{value}</dd></div>)}</dl>}
                             {!page.ended && <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-card border border-[#a9dcc2] bg-good-soft p-4"><p><strong className="block">Know someone who would love this home?</strong>{home.bonus ? <>Bonus on this home: <strong>${home.bonus.toLocaleString('en-AU')}</strong> (<abbr title="Socialiser Network Bonus" className="no-underline">SNB</abbr>).</> : 'Share it with them.'}</p><Button look="line" onClick={() => setSharing(true)}>Share this home</Button></div>}
                         </section>
-                        {page.visits.length > 0 && <Part id="inspection" title="Inspection"><ul className="flex flex-wrap gap-3">{page.visits.map((one) => <li key={one.start} className="flex items-center gap-3 rounded-control border border-line-strong py-2 pr-2 pl-4"><span><strong className="block">{day(one.start)}</strong>{hour(one.start)} to {hour(one.end)}</span><button type="button" onClick={() => calendar(home.address, one)} aria-label={`Put ${day(one.start)} in my calendar`} className="grid size-11 place-items-center rounded-control text-action-dark hover:bg-canvas"><CalendarPlus size={21} aria-hidden /></button></li>)}</ul></Part>}
+                        {(page.visits.length > 0 || viewing.private) && <Part id="inspection" title="Inspection"><ul className="flex flex-wrap gap-3">{page.visits.map((one) => <li key={one.start} className="flex items-center gap-3 rounded-control border border-line-strong py-2 pr-2 pl-4"><span><strong className="block">{day(one.start)}</strong>{hour(one.start)} to {hour(one.end)}</span><button type="button" onClick={() => calendar(home.address, one)} aria-label={`Put ${day(one.start)} in my calendar`} className="grid size-11 place-items-center rounded-control text-action-dark hover:bg-canvas"><CalendarPlus size={21} aria-hidden /></button>{viewing.open && <Button className="px-4" aria-label={`Book ${day(one.start)}, ${hour(one.start)}`} onClick={() => setBooking({ first: one.id })}>Book</Button>}</li>)}</ul>{viewing.private && <Button look="line" className="mt-3 max-sm:w-full" onClick={() => setBooking({ first: null })}>{page.visits.length > 0 ? 'Ask for another time' : 'Ask for a private visit'}</Button>}</Part>}
                         {page.features.length > 0 && <Part id="features" title="All Available Features"><ul className="flex flex-wrap gap-2">{page.features.map((one) => <li key={one} className="rounded-control border border-line-strong px-3.5 py-2">{one}</li>)}</ul></Part>}
                         {page.description && <Part title="Property Description"><Description title={home.headline} text={page.description} /></Part>}
                         {adverts[2] && <div><AdvertStrip advert={adverts[2]} green /></div>}
@@ -85,6 +88,7 @@ export default function Property(props: Props) {
             {more.length > 0 && <Section grey title="More Properties by Agency"><HomeGrid homes={more} saved={props.saved} /></Section>}
             {similar.length > 0 && <Section title="Homes like this one"><HomeGrid homes={similar} saved={props.saved} /></Section>}
             {mayAsk && <><div className="h-20 lg:hidden" /><div className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-[1fr_auto] gap-2.5 border-t border-line bg-surface p-3 lg:hidden"><Button className="min-h-12" onClick={() => setAsking(true)}>Send Enquiry</Button>{phone && <a href={`tel:${phone}`} aria-label={`Call ${page.phone}`} className="grid min-h-12 w-14 place-items-center rounded-control border border-line-strong"><Phone size={21} aria-hidden /></a>}</div><AskDialog open={asking} onClose={() => setAsking(false)} title={home.address} kind="home" id={home.id} rental={market === 'rent' || market === 'let'} /></>}
+            {mayBook && <BookDialog home={home.id} address={home.address} first={booking?.first ?? null} open={booking !== null} onClose={() => setBooking(null)} />}
             <ShareDialog open={sharing} onClose={() => setSharing(false)} path={`/property/${page.slug}`} title={home.address} />
         </SiteShell>
     );

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Leads;
 
 use App\Modules\Search\Contracts\HomeLists;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** Who to call first. It counts only what a person did here, never who they are, and always says why. */
@@ -30,6 +31,9 @@ final class Score
         $lead->person_id !== null && $lead->kind === 'home' && $lead->subject_id !== null && $this->homes->savedBy($lead->person_id, [$lead->subject_id]) !== [] && $add(20, 'Saved this home');
         in_array('visit', $lead->wants, true) && $add(20, 'Wants to see it');
         in_array('contract', $lead->wants, true) && $add(15, 'Asked for the contract');
+        $did = DB::table('lead_events')->where('lead_id', $lead->id)->whereIn('kind', ['visited', 'feedback'])->pluck('words', 'kind');
+        $did->has('visited') && $add(20, 'Came to see it');
+        Str::startsWith((string) $did->get('feedback'), 'Likes it') && $add(20, 'Likes it');
         $asked > 1 && $add(10, 'Asked '.$asked.' times');
         mb_strlen((string) $lead->message) > 80 && $add(5, 'Wrote a full message');
 

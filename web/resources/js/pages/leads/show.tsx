@@ -14,7 +14,7 @@ import { ago, dollars, EndDialog, Heat, type LeadCard, type Stage } from './part
 type Event = { id: number; kind: string; words: string | null; at: string; who: string | null };
 type Full = LeadCard & { email: string | null; message: string | null; wants: string[]; reasons: string[]; agreed: string; remindOf: string | null; agentId: number | null; lostWhy: string | null; link: string | null; cleared: boolean };
 type Props = { lead: Full; stages: Stage[]; team: Record<string, string>; ai: AiOffer; canEmail: boolean; events: Event[] };
-const said: Record<string, string> = { came: 'Asked', again: 'Asked again', note: 'Note', call: 'Call', email: 'Email sent', moved: 'Moved to', given: 'Given to', reminder: 'Reminder set' };
+const said: Record<string, string> = { came: 'Asked', again: 'Asked again', note: 'Note', call: 'Call', email: 'Email sent', moved: 'Moved to', given: 'Given to', reminder: 'Reminder set', booked: 'Booked a visit', visited: 'Came to see it', feedback: 'Told us after the visit', cancelled: 'Cancelled the visit' };
 
 export default function LeadPage({ lead, stages, team, ai, canEmail, events }: Props) {
     const [open, setOpen] = useState<'email' | 'call' | 'note' | 'remind' | null>(null);
