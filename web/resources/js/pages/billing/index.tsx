@@ -1,0 +1,58 @@
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { CreditCard } from 'lucide-react';
+import { useState } from 'react';
+import { formatDay, formatMoney, formatMonth } from '@/lib/format';
+import { Button, ButtonLink } from '@/ui/button';
+import { Card, Empty, Notice, PageTitle } from '@/ui/card';
+import { ColumnChart } from '@/ui/charts';
+import { DataTable } from '@/ui/data-table';
+import { Dialog } from '@/ui/dialog';
+import { TextField } from '@/ui/field';
+import { KpiGrid } from '@/ui/kpi';
+import { BillStatus, type Bill } from './bill-status';
+
+type Payer = { name: string; email: string; abn: string | null };
+type Props = { payer: Payer; method: string | null; owed: number; owedCount: number; late: number; months: { at: string; total: number }[]; next: { id: number; on: string; amount: number; words: string; home: string | null; mayChange: boolean }[]; bills: Bill[]; older: string | null; newer: string | null };
+
+export default function Billing({ payer, method, owed, owedCount, late, months, next, bills, older, newer }: Props) {
+    const [open, setOpen] = useState<'details' | 'forget' | null>(null);
+    const year = months.reduce((sum, one) => sum + one.total, 0);
+    const first = next[0];
+    return (
+        <>
+            <Head title="Billing" />
+            <PageTitle title="Billing" actions={<ButtonLink href="/publish">Choose a package</ButtonLink>}>What you paid, what comes next, and every invoice.</PageTitle>
+            {late > 0 && <div className="mb-4"><Notice tone="bad"><strong className="block">{late === 1 ? 'One invoice is' : `${late} invoices are`} overdue.</strong>Your homes stay on the site. New ones wait until it is paid.</Notice></div>}
+            <KpiGrid items={[
+                { label: 'To pay now', value: formatMoney(owed), note: owedCount === 0 ? 'Nothing open' : `${owedCount} ${owedCount === 1 ? 'invoice' : 'invoices'}`, tone: late > 0 ? 'bad' : owedCount > 0 ? 'warn' : 'good' },
+                { label: 'Next payment', value: first ? formatMoney(first.amount) : 'None', note: first ? `On ${formatDay(first.on)}` : 'Nothing is planned', tone: 'plain' },
+                { label: 'Paid this month', value: formatMoney(months.at(-1)?.total ?? 0), note: 'After refunds', tone: 'plain' },
+                { label: 'Paid in 12 months', value: formatMoney(year), note: 'After refunds', tone: 'plain', trend: months.map((one) => one.total) },
+            ]} />
+            <div className="grid gap-4 xl:grid-cols-[1.7fr_1fr] xl:items-start xl:gap-5">
+                <div className="grid min-w-0 gap-4 xl:gap-5">
+                    <Card title="Invoices">
+                        <DataTable caption="Invoices" rows={bills} rowKey={(one) => one.id} empty={<Empty title="No invoices yet">They appear here when you buy something.</Empty>} columns={[
+                            { key: 'number', label: 'Invoice', cell: (one) => <Link href={`/billing/${one.id}`} className="inline-flex min-h-11 items-center font-semibold text-action-dark hover:underline">{one.number}</Link> },
+                            { key: 'for', label: 'For', cell: (one) => <span className="wrap-anywhere">{one.words}</span> }, { key: 'on', label: 'Date', cell: (one) => formatDay(one.on) }, { key: 'total', label: 'Total', right: true, cell: (one) => formatMoney(one.total) }, { key: 'state', label: 'State', cell: (one) => <BillStatus bill={one} /> },
+                        ]} />
+                        {(older || newer) && <div className="mt-4 flex justify-between gap-3">{newer ? <ButtonLink look="line" href={newer}>Newer</ButtonLink> : <span />}{older && <ButtonLink look="line" href={older}>Older</ButtonLink>}</div>}
+                    </Card>
+                    <Card title="Paid by month"><ColumnChart title="Paid by month, in dollars" name="Dollars" height={200} labels={months.map((one) => formatMonth(one.at))} values={months.map((one) => Math.round(one.total / 100))} /></Card>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-1 xl:gap-5">
+                    <Card title="Coming up">{next.length === 0 ? <p className="text-ink-soft">Nothing is planned.</p> : <ul>{next.slice(0, 8).map((one) => <li key={one.id} className="flex justify-between gap-4 border-t border-line py-3 first:border-0 first:pt-0"><span><strong className="block font-semibold">{one.home ?? one.words}</strong><span className="text-ink-soft">{formatDay(one.on)}{one.mayChange ? ', less if it sells first' : ''}</span></span><strong>{formatMoney(one.amount)}</strong></li>)}</ul>}{next.length > 8 && <p className="mt-2 text-ink-soft">And {next.length - 8} more.</p>}</Card>
+                    <Card title="How you pay">{method ? <><p className="flex items-center gap-3 text-lg font-semibold"><CreditCard size={24} aria-hidden />{method}</p><p className="mt-1 text-ink-soft">Later payments use this.</p><Button look="line" className="mt-3" onClick={() => setOpen('forget')}>Remove</Button></> : <p className="text-ink-soft">Nothing is saved. When a package has a later payment, we save the card or account you use then.</p>}</Card>
+                    <Card title="On your invoices"><p className="font-semibold">{payer.name}</p><p className="text-ink-soft wrap-anywhere">{payer.email}{payer.abn && <><br />ABN {payer.abn}</>}</p><Button look="line" className="mt-3" onClick={() => setOpen('details')}>Change</Button></Card>
+                </div>
+            </div>
+            <Dialog title="On your invoices" open={open === 'details'} onClose={() => setOpen(null)}><Details payer={payer} done={() => setOpen(null)} /></Dialog>
+            <Dialog title="Remove it?" open={open === 'forget'} onClose={() => setOpen(null)}><p className="mb-4">We then email you an invoice for each later payment, and you pay it yourself.</p><Button className="w-full" onClick={() => router.delete('/billing/method', { preserveScroll: true, onSuccess: () => setOpen(null) })}>Yes, remove it</Button></Dialog>
+        </>
+    );
+}
+
+function Details({ payer, done }: { payer: Payer; done: () => void }) {
+    const form = useForm({ name: payer.name, email: payer.email, abn: payer.abn ?? '' });
+    return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.put('/billing/details', { preserveScroll: true, onSuccess: done }); }}><TextField label="Name" required maxLength={120} value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} error={form.errors.name} /><TextField label="Email for invoices" type="email" required value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} error={form.errors.email} /><TextField label="ABN" inputMode="numeric" help="11 numbers. Leave empty if you have none" value={form.data.abn} onChange={(event) => form.setData('abn', event.target.value)} error={form.errors.abn} /><Button type="submit" busy={form.processing} className="w-full">Save</Button></form>;
+}

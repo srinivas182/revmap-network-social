@@ -11,9 +11,9 @@ import { ListingStatus } from '@/ui/listing-status';
 import type { StatusCount } from './types';
 
 type Row = { id: number; address: string; price: string; status: string; statusLabel: string; kind: string; rental: boolean; agent: string | null; fromCrm: boolean; photos: number; photo: string | null; changedAt: string; beds: number | null; baths: number | null; cars: number | null; land: number | null };
-type Props = { search: string; show: string | null; listings: Row[]; older: string | null; newer: string | null; statuses: StatusCount[]; photosFailed: number; byWeek: { at: string; total: number }[]; mayAdd: boolean };
+type Props = { search: string; show: string | null; listings: Row[]; older: string | null; newer: string | null; statuses: StatusCount[]; photosFailed: number; byWeek: { at: string; total: number }[]; mayAdd: boolean; forPackage: number };
 
-export default function Listings({ search, show, listings, older, newer, statuses, photosFailed, byWeek, mayAdd }: Props) {
+export default function Listings({ search, show, listings, older, newer, statuses, photosFailed, byWeek, mayAdd, forPackage }: Props) {
     const [text, setText] = useState(search);
     const count = (...keys: string[]) => statuses.filter((one) => keys.includes(one.key)).reduce((sum, one) => sum + one.value, 0);
     const total = statuses.reduce((sum, one) => sum + one.value, 0);
@@ -28,6 +28,7 @@ export default function Listings({ search, show, listings, older, newer, statuse
                 { label: 'Drafts', value: formatNumber(count('draft')), note: count('draft') ? 'Finish and publish' : 'None waiting', tone: count('draft') ? 'warn' : 'good' },
                 { label: 'Photos missing', value: formatNumber(photosFailed), note: photosFailed ? 'Did not arrive' : 'All arrived', tone: photosFailed ? 'bad' : 'good' },
             ]} />
+            {forPackage > 0 && <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-card border border-action bg-action-soft p-4 sm:p-5"><p><strong className="block text-lg">{formatNumber(forPackage)} {forPackage === 1 ? 'home is' : 'homes are'} ready to publish</strong>Choose a package for one home or many.</p><ButtonLink href="/publish" className="max-sm:w-full">Choose a package</ButtonLink></div>}
             <div className="grid gap-4 xl:grid-cols-[2fr_1fr] xl:items-start xl:gap-5">
                 <Card>
                     <form onSubmit={(event: FormEvent) => { event.preventDefault(); go(text, show); }} className="mb-3 flex items-end gap-2.5"><div className="flex-1"><TextField label="Street, suburb or postcode" type="search" value={text} onChange={(event) => setText(event.target.value)} /></div><Button type="submit" className="min-h-12">Search</Button></form>

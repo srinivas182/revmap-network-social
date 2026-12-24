@@ -49,6 +49,32 @@ final class AdminPackagesController
         return back()->with('message', "{$product->name} is added. Set its price, then switch it on.");
     }
 
+    /** The four packages with their usual rules. No price is guessed, so none can be sold before Admin sets it. */
+    public function starter(Audit $audit): RedirectResponse
+    {
+        abort_if(Product::query()->where('kind', Kind::Listing->value)->exists(), 409, 'The packages are there already.');
+        $words = [
+            [Campaign::ExtendedSale, 'Half now, the rest only when it counts.', ['Stays on the site until it is sold', 'Withdrawn in the first 30 days: nothing more to pay'], 0, true],
+            [Campaign::Accelerated, 'For a fast sale. Sell sooner, pay less.', ['Charged by the day, a little less each day', 'Stops the day the home is sold'], 20, false],
+            [Campaign::PhasedRelease, 'Early Access first, then everyone.', ['Early Access, then Coming soon, then live', 'Charged by the day, a little less each day'], 25, false],
+            [Campaign::ExtendedRent, 'One fee for a home to rent.', ['Paid once', 'Stays until it is let'], 0, false],
+        ];
+
+        DB::transaction(function () use ($words, $audit): void {
+            foreach ($words as $at => [$campaign, $summary, $points, $days, $endsFree]) {
+                Product::query()->create(['kind' => Kind::Listing, 'name' => $campaign->label(), 'summary' => $summary, 'points' => $points, 'position' => ($at + 1) * 10, 'rule' => (new PackageRule($campaign, $campaign->isRental() ? 100 : 50, $days, endsFree: $endsFree))->toArray()]);
+            }
+
+            foreach ([50, 200, 500] as $at => $credits) {
+                Product::query()->create(['kind' => Kind::Credits, 'name' => "{$credits} AI credits", 'position' => 50 + $at * 10, 'rule' => (new PackageRule(credits: $credits))->toArray()]);
+            }
+
+            $audit->record('packages.started', 'packages');
+        });
+
+        return back()->with('message', 'The packages are here. Set the price of each, then switch it on.');
+    }
+
     public function update(Request $request, Audit $audit, int $id): RedirectResponse
     {
         $product = Product::query()->findOrFail($id);

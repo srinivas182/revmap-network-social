@@ -35,6 +35,7 @@ Route::middleware(['auth', 'staff:money'])->prefix('admin')->group(function (): 
     Route::controller(AdminPackagesController::class)->prefix('packages')->group(function (): void {
         Route::get('/', 'index');
         Route::post('/', 'store')->middleware('recent');
+        Route::post('/starter', 'starter')->middleware('recent');
         Route::post('/codes', 'addCode')->middleware('recent');
         Route::delete('/codes/{id}', 'endCode')->whereNumber('id')->middleware('recent');
         Route::put('/{id}', 'update')->whereNumber('id')->middleware('recent');

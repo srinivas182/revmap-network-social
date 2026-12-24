@@ -69,7 +69,7 @@ final class Listings implements ListingIntake
             throw ValidationException::withMessages(['status' => "A listing cannot go from {$listing->status->label()} to {$to->label()}."]);
         }
 
-        if (in_array($to->value, Status::live(), true) && ($missing = $listing->missing()) !== []) {
+        if (in_array($to->value, Status::live(), true) && ! in_array($listing->status->value, Status::live(), true) && ($missing = $listing->missing()) !== []) {
             throw ValidationException::withMessages(['status' => 'Still needed: '.implode('; ', $missing).'.']);
         }
 
