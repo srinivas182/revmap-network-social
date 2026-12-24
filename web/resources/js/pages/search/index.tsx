@@ -15,14 +15,14 @@ import { HomeCard } from './home-card';
 import { dollars, landSize, toQuery, type Card, type Filters } from './types';
 
 const HomeMap = lazy(() => import('./home-map'));
-type Place = { slug: string; label: string };
+type Place = { slug: string; label: string; school?: boolean };
 type Props = {
     filters: Filters; homes: Card[]; total: number; countTo: number; page: number; perPage: number; unpriced: number; places: Place[]; name: string; types: Record<string, string[]>; features: string[];
-    saved: number[]; map: MapSpec | null; plain: boolean; alerts: boolean; often: Record<string, string>; heard: { typed: string; left: string[]; ai: boolean } | null; auth: { user: unknown };
+    saved: number[]; map: MapSpec | null; plain: boolean; alerts: boolean; often: Record<string, string>; school: { name: string; slug: string; zoned: boolean } | null; heard: { typed: string; left: string[]; ai: boolean } | null; auth: { user: unknown };
 };
 
 export default function SearchPage(props: Props) {
-    const { filters, homes, total, countTo, page, perPage, unpriced, places, name, map, plain, alerts, heard, auth } = props;
+    const { filters, homes, total, countTo, page, perPage, unpriced, places, name, map, plain, alerts, heard, school, auth } = props;
     const [typed, setTyped] = useState('');
     const [open, setOpen] = useState<'filters' | 'save' | 'compare' | null>(null);
     const [view, setView] = useState<'list' | 'map'>('list');
@@ -38,7 +38,7 @@ export default function SearchPage(props: Props) {
         ...(money ? [[money, () => go({ min: undefined, max: undefined, unpriced: undefined })] as [string, () => void]] : []), ...(filters.unpriced ? [['No price given', () => go({ unpriced: undefined })] as [string, () => void]] : []),
         ...(['beds', 'baths', 'cars'] as const).flatMap((key): [string, () => void][] => (filters[key] ? [[`${filters[key]}+ ${key}`, () => go({ [key]: undefined })]] : [])), ...(filters.land ? [[`${landSize(filters.land)} or more`, () => go({ land: undefined })] as [string, () => void]] : []),
         ...(filters.features ?? []).map((one): [string, () => void] => [one, () => without('features', one)]), ...(filters.words ?? []).map((one): [string, () => void] => [`Mentions “${one}”`, () => without('words', one)]),
-        ...(filters.visits ? [['Open in 7 days', () => go({ visits: undefined })] as [string, () => void]] : []), ...(filters.area ? [['My drawn area', () => go({ area: undefined })] as [string, () => void]] : []),
+        ...(filters.visits ? [['Open in 7 days', () => go({ visits: undefined })] as [string, () => void]] : []), ...(filters.school ? [[school ? `${school.zoned ? 'Zone of' : 'Near'} ${school.name}` : 'School', () => go({ school: undefined })] as [string, () => void]] : []), ...(filters.area ? [['My drawn area', () => go({ area: undefined })] as [string, () => void]] : []),
     ];
     const compare = (home: Card) => setCompared((now) => (now.some((one) => one.id === home.id) ? now.filter((one) => one.id !== home.id) : [...now, home].slice(-3)));
     return (
@@ -47,12 +47,13 @@ export default function SearchPage(props: Props) {
             <SiteHeader />
             <main className="mx-auto max-w-[1500px] px-4 py-5 md:px-[4%]">
                 <div className="flex items-center rounded-pill border border-line-strong bg-surface p-1.5 shadow-sm focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-action">
-                    <PlaceBox<Place> label="Suburb, postcode or what you want" hideLabel className="flex-1" value={typed} onChange={setTyped} placeholder={plain ? 'Suburb, or “3 bed with a shed under $900k”' : 'Suburb or postcode'} address="/places/suburbs" words={(one) => one.label} onEnter={ask}
-                        onPick={(one) => { setTyped(''); go({ places: [...(filters.places ?? []).filter((slug) => slug !== one.slug), one.slug], area: undefined }); }} />
+                    <PlaceBox<Place> label="Suburb, postcode, school or what you want" hideLabel className="flex-1" value={typed} onChange={setTyped} placeholder={plain ? 'Suburb, or “3 bed with a shed under $900k”' : 'Suburb, postcode or school'} address="/places/suburbs?schools=1" words={(one) => one.label} onEnter={ask}
+                        onPick={(one) => { setTyped(''); if (one.school) { go({ school: one.slug, area: undefined, places: undefined }); return; } go({ places: [...(filters.places ?? []).filter((slug) => slug !== one.slug), one.slug], area: undefined }); }} />
                     <Button look="search" onClick={ask} aria-label="Search" className="shrink-0 max-sm:px-3.5"><Search size={20} aria-hidden /><span className="max-sm:sr-only">Search</span></Button>
                 </div>
 
                 {heard && <div className="mt-4"><Notice tone={heard.left.length > 0 && !heard.ai ? 'warn' : 'info'}>{heard.ai && <Sparkles size={18} aria-hidden className="mr-1.5 inline" />}{chips.length > 0 ? 'This is what we understood. Press any of them to take it off.' : 'We did not find a filter in your words.'}{heard.left.length > 0 && !heard.ai && <> We could not use: <strong>{heard.left.join(', ')}</strong>.</>}</Notice></div>}
+                {school && !school.zoned && <p className="mt-4 text-ink-soft">Within 2 km of {school.name}. We do not have its zone, or it has none.</p>}
                 {chips.length > 0 && <ul aria-label="Chosen filters" className="mt-4 flex flex-wrap gap-2">{chips.map(([label, off]) => <li key={label}><button type="button" onClick={off} aria-label={`Take off ${label}`} className="flex min-h-11 items-center gap-2 rounded-pill bg-action-soft px-4 font-medium text-action-dark hover:bg-[#d6e5fd]">{label}<X size={16} aria-hidden /></button></li>)}</ul>}
 
                 <div className="mt-5 flex flex-wrap items-end justify-between gap-3">

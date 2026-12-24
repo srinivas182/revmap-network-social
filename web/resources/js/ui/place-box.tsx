@@ -13,7 +13,7 @@ export function PlaceBox<Item>({ label, hideLabel = false, value, onChange, addr
         if (!typed.current || value.trim().length < 2) return;
         const stop = new AbortController();
         const timer = setTimeout(() => {
-            fetch(`${address}?q=${encodeURIComponent(value.trim())}`, { headers: { Accept: 'application/json' }, signal: stop.signal })
+            fetch(`${address}${address.includes('?') ? '&' : '?'}q=${encodeURIComponent(value.trim())}`, { headers: { Accept: 'application/json' }, signal: stop.signal })
                 .then((answer) => (answer.ok ? (answer.json() as Promise<Item[]>) : []))
                 .then((found) => { setItems(found); setAt(-1); setOpen(found.length > 0); })
                 .catch(() => undefined);
@@ -39,7 +39,7 @@ export function PlaceBox<Item>({ label, hideLabel = false, value, onChange, addr
             {children}
             {/* The keyboard works from the box above, as the combobox pattern asks. */}
             <div id={`${id}-list`} role="listbox" aria-label={label} hidden={!open} className="absolute top-full right-0 left-0 z-30 mt-1.5 overflow-hidden rounded-card border border-line bg-surface py-1.5 shadow-lg">
-                {items.map((item, index) => <div key={words(item)} id={`${id}-${index}`} role="option" tabIndex={-1} onKeyDown={key} aria-selected={index === at} onPointerDown={(event) => event.preventDefault()} onClick={() => pick(item)} className={`flex min-h-11 cursor-pointer items-center px-4 text-left ${index === at ? 'bg-action-soft' : 'hover:bg-canvas'}`}>{words(item)}</div>)}
+                {items.map((item, index) => <div key={words(item)} id={`${id}-${index}`} role="option" tabIndex={-1} onKeyDown={key} aria-selected={index === at} onPointerDown={(event) => event.preventDefault()} onClick={() => pick(item)} className={`flex min-h-11 cursor-pointer items-center px-4 py-2 text-left ${index === at ? 'bg-action-soft' : 'hover:bg-canvas'}`}>{words(item)}</div>)}
             </div>
         </div>
     );

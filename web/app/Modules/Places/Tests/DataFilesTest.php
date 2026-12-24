@@ -37,7 +37,7 @@ it('loads school zones when Admin switches them on, and respects a hole in a zon
 
     expect(($this->load)('school-zones', ['address' => 'https://www.education.vic.gov.au/zones.zip', 'year' => '2027']))->toStartWith('2 school zones for 2027');
     $schools = app(Schools::class);
-    expect($schools->zonedFor(-38.3, 144.2))->toBe([['school' => 'Bay Primary School', 'stage' => 'Primary', 'year' => 2027]])
+    expect($schools->zonedFor(-38.3, 144.2))->toBe([['school' => 'Bay Primary School', 'stage' => 'Primary', 'year' => 2027, 'slug' => null]])
         ->and(array_column($schools->zonedFor(-38.05, 144.45), 'school'))->toBe(['Hill Primary School'])->and($schools->zonedFor(-20, 120))->toBe([]);
 });
 

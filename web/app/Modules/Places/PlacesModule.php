@@ -6,7 +6,9 @@ namespace App\Modules\Places;
 
 use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Places\Contracts\Schools;
+use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
+use App\Platform\Roles\StaffArea;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -25,7 +27,7 @@ final class PlacesModule extends Module
 
     public function description(): string
     {
-        return 'Suburbs and addresses of Australia, from the official G-NAF Core file, and school zones.';
+        return 'Suburbs and addresses of Australia, from the official G-NAF Core file, all schools, and school zones.';
     }
 
     public function isCore(): bool
@@ -33,9 +35,14 @@ final class PlacesModule extends Module
         return true;
     }
 
+    public function menu(): array
+    {
+        return [new MenuItem('Schools', '/admin/schools', 'schools', 25, StaffArea::Pages)];
+    }
+
     public function commands(): array
     {
-        return [LoadPlaces::class];
+        return [LoadPlaces::class, LoadSchools::class];
     }
 
     public function bindings(): array

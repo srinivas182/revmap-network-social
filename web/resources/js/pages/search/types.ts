@@ -4,7 +4,7 @@ export type Card = {
 };
 export type Filters = {
     market: string; places?: string[]; kinds?: string[]; types?: string[]; not?: string[]; min?: number; max?: number; beds?: number; baths?: number; cars?: number; land?: number;
-    features?: string[]; words?: string[]; area?: string; visits?: boolean; unpriced?: boolean; sort?: string;
+    features?: string[]; words?: string[]; area?: string; school?: string; visits?: boolean; unpriced?: boolean; sort?: string;
 };
 
 /** The same filters always make the same address, so a search can be shared or kept. */

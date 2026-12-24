@@ -8,7 +8,7 @@ import { PlaceBox } from '@/ui/place-box';
 import { Section, SiteShell } from '@/ui/public/site-shell';
 import { audiences } from './audiences';
 
-type Place = { slug: string; label: string };
+type Place = { slug: string; label: string; school?: boolean };
 type Props = { homes: Card[]; saved: number[]; art: boolean; search: boolean; plain: boolean; suburbs: { slug: string; name: string; homes: number }[] };
 const kinds: [string, string, LucideIcon, string][] = [['residential', 'Residential', House, 'bg-[#1f8f62]'], ['commercial', 'Commercial', Building2, 'bg-commercial'], ['rural', 'Rural', Tractor, 'bg-action']];
 const markets = [['buy', 'Buy'], ['sold', 'Sold'], ['rent', 'Rent'], ['let', 'Let'], ['agents', 'Agents']] as const;
@@ -65,8 +65,8 @@ function SearchCard({ plain }: { plain: boolean }) {
             <div role="group" aria-label="Kind of property" className={`flex justify-center gap-5 ${agents ? 'invisible' : ''}`}>{kinds.map(([key, label, Icon, colour]) => <button key={key} type="button" aria-pressed={kind === key} onClick={() => setKind(key)} className="grid justify-items-center gap-1.5"><span aria-hidden className={`grid size-12 place-items-center rounded-pill ${key === 'commercial' ? 'text-ink' : 'text-white'} ${colour}`}><Icon size={23} /></span><span className={`border-b-2 pb-1 ${kind === key ? 'border-ink font-bold' : 'border-transparent'}`}>{label}</span></button>)}</div>
             <div role="group" aria-label="What you want to do" className="mx-auto mt-4 flex w-fit max-w-full rounded-pill border border-line bg-[#ececec] p-0.5">{markets.map(([key, label]) => <button key={key} type="button" aria-pressed={market === key} onClick={() => setMarket(key)} className={`min-h-11 rounded-pill px-3 sm:px-6 ${market === key ? 'bg-white font-bold shadow' : ''}`}>{label}</button>)}</div>
             <div className="mt-4 flex items-center rounded-pill border border-line-strong bg-white p-1.5 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-action">
-                <PlaceBox<Place> label={agents ? 'Agent, agency or suburb' : 'Suburb or postcode'} hideLabel className="flex-1" value={typed} onChange={setTyped} placeholder={agents ? 'Agent, agency or suburb' : 'Search Suburb or Postcode'} address="/places/suburbs" words={(one) => one.label} onEnter={() => go()}
-                    onPick={(one) => router.visit(agents ? `/agents?suburb=${one.slug}` : `/search?market=${market}&kinds=${kind}&places=${one.slug}`)} />
+                <PlaceBox<Place> label={agents ? 'Agent, agency or suburb' : 'Suburb, postcode or school'} hideLabel className="flex-1" value={typed} onChange={setTyped} placeholder={agents ? 'Agent, agency or suburb' : 'Suburb, Postcode or School'} address={agents ? '/places/suburbs' : '/places/suburbs?schools=1'} words={(one) => one.label} onEnter={() => go()}
+                    onPick={(one) => router.visit(agents ? `/agents?suburb=${one.slug}` : `/search?market=${market}&kinds=${kind}&${one.school ? 'school' : 'places'}=${one.slug}`)} />
                 <Button look="search" onClick={() => go()} aria-label="Search" className="shrink-0 max-sm:px-3.5"><Search size={20} aria-hidden /><span className="max-sm:sr-only">Search</span></Button>
             </div>
             {plain && !agents && <p className="mt-3 flex flex-wrap items-center justify-center gap-2 text-ink-soft">Or just say it:<button type="button" onClick={() => go('3 bed with a shed under $900k')} className="min-h-11 rounded-pill border border-line-strong bg-white px-4 text-ink hover:bg-canvas">3 bed with a shed under $900k</button></p>}

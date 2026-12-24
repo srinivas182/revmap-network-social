@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Places;
 
 use App\Modules\Places\Contracts\PlaceFinder;
+use App\Modules\Places\Contracts\Schools;
 use App\Modules\Places\Contracts\Suburb;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,11 +15,17 @@ use stdClass;
 /** Suggestions while someone types a suburb or an address. */
 final class PlacesController
 {
-    public function suburbs(Request $request, PlaceFinder $places): JsonResponse
+    public function suburbs(Request $request, PlaceFinder $places, Schools $schools): JsonResponse
     {
-        $found = $places->suburbs((string) $request->string('q')->limit(60, ''));
+        $typed = (string) $request->string('q')->limit(60, '');
+        $found = array_map(fn (Suburb $one): array => ['slug' => $one->slug, 'label' => $one->label()], $places->suburbs($typed));
 
-        return response()->json(array_map(fn (Suburb $one): array => ['slug' => $one->slug, 'label' => $one->label()], $found))->setPublic()->setMaxAge(3600);
+        // Only a page that can use a school asks for them.
+        if ($request->boolean('schools')) {
+            $found = [...array_slice($found, 0, 5), ...array_map(fn (array $one): array => ['slug' => $one['slug'], 'label' => "{$one['name']}, {$one['suburb']} {$one['state']}", 'school' => true], $schools->typed($typed, 5))];
+        }
+
+        return response()->json($found)->setPublic()->setMaxAge(3600);
     }
 
     public function addresses(Request $request): JsonResponse
