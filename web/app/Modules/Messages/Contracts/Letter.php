@@ -7,7 +7,11 @@ namespace App\Modules\Messages\Contracts;
 /** The words of one email. The design is added when it is sent. */
 final readonly class Letter
 {
-    /** @param list<string> $lines */
+    /**
+     * @param  list<string>  $lines
+     * @param  list<array{title: string, text: string, link: string, photo?: string|null}>  $items  such as homes
+     * @param  string|null  $stop  one press stops this kind of email; needed on every email that is not about the account
+     */
     public function __construct(
         public string $subject,
         public string $title,
@@ -17,5 +21,7 @@ final readonly class Letter
         public ?string $button = null,
         public ?string $link = null,
         public ?string $note = null,
+        public array $items = [],
+        public ?string $stop = null,
     ) {}
 }

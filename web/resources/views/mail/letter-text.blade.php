@@ -6,6 +6,12 @@ Hi {{ $letter->firstName }},
 {{ $line }}
 
 @endforeach
+@foreach ($letter->items as $item)
+{{ $item['title'] }}
+{{ $item['text'] }}
+{{ $item['link'] }}
+
+@endforeach
 @if ($letter->code)
 Your code: {{ $letter->code }}
 
@@ -16,6 +22,10 @@ Your code: {{ $letter->code }}
 @endif
 @if ($letter->note)
 {{ $letter->note }}
+
+@endif
+@if ($letter->stop)
+Stop these emails: {{ $letter->stop }}
 
 @endif
 {{ $address }}

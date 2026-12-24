@@ -12,6 +12,7 @@ use App\Modules\Assistant\Contracts\Writer;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /** Counts AI credits. Free ones are used first, and start again each month. */
@@ -45,6 +46,18 @@ final class Credits implements AiDesk
         return new Reply('done', $answer['text'], $this->purse($user, $agencyId)->left());
     }
 
+    public function free(Task $task, string $rules, string $facts, int $words): ?string
+    {
+        $day = 'assistant.free.'.now('Australia/Melbourne')->toDateString();
+        Cache::add($day, 0, now()->addDays(2));
+
+        if (! $this->writer->isReady() || Cache::increment($day) > (int) $this->settings->get('assistant.free-daily')) {
+            return null;
+        }
+
+        return $this->writer->write($rules, $facts, $words)['text'] ?? null;
+    }
+
     public function offer(User $user, ?int $agencyId): array
     {
         $on = $this->isOn($user);
@@ -62,7 +75,7 @@ final class Credits implements AiDesk
     {
         $costs = [];
 
-        foreach (Task::cases() as $task) {
+        foreach (Task::paid() as $task) {
             $costs[$task->value] = (int) $this->settings->get($task->setting());
         }
 

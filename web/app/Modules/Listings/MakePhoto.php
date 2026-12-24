@@ -27,7 +27,7 @@ final class MakePhoto implements ShouldQueue
         $this->onQueue('photos');
     }
 
-    public function handle(PhotoFetcher $fetcher, PhotoMaker $maker, FileStore $files): void
+    public function handle(PhotoFetcher $fetcher, PhotoMaker $maker, FileStore $files, Listings $listings): void
     {
         $media = Media::query()->find($this->mediaId);
 
@@ -49,6 +49,13 @@ final class MakePhoto implements ShouldQueue
         }
 
         $media->update([...$made, 'status' => 'ready', 'error' => null]);
+
+        // Told for the first photo and the last, not for all forty.
+        $states = Media::query()->toBase()->where('listing_id', $media->listing_id)->where('kind', 'photo')->selectRaw("count(*) filter (where status = 'ready') as ready, count(*) filter (where status = 'waiting') as waiting")->first();
+
+        if ($states !== null && ($states->ready === 1 || $states->waiting === 0)) {
+            $listings->touched(Listing::query()->findOrFail($media->listing_id), ['photos']);
+        }
 
         if ($upload !== null) {
             Storage::disk('local')->delete($upload);

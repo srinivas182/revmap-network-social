@@ -15,6 +15,9 @@
     h1, h2, h3 { text-wrap: balance; }
 }
 
+/* Map buttons are drawn by MapLibre at 29px. Fingers need 44. */
+.maplibregl-ctrl-group button { width: 44px !important; height: 44px !important; }
+
 @media (prefers-reduced-motion: reduce) {
     *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

@@ -1,0 +1,121 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Search;
+
+use App\Modules\Listings\Contracts\PublicHome;
+use App\Modules\Search\Contracts\SearchEngine;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use stdClass;
+
+final class PostgresEngine implements SearchEngine
+{
+    private const COLUMNS = 14;
+
+    private const ROWS = 10;
+
+    public function put(PublicHome $home, ?float $lat, ?float $lng, bool $exact): void
+    {
+        $slug = Str::slug("{$home->suburb} {$home->state} {$home->postcode}");
+
+        DB::statement('
+            insert into search_homes (listing_id, market, status, kind, category, price, beds, baths, cars, land, suburb, state, postcode, exact, next_visit, since, card, place, features, words)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, case when ?::float8 is null then null else point(?::float8, ?::float8) end, array(select jsonb_array_elements_text(?::jsonb)), to_tsvector(\'english\', ?))
+            on conflict (listing_id) do update set market = excluded.market, status = excluded.status, kind = excluded.kind, category = excluded.category, price = excluded.price, beds = excluded.beds, baths = excluded.baths, cars = excluded.cars,
+                land = excluded.land, suburb = excluded.suburb, state = excluded.state, postcode = excluded.postcode, exact = excluded.exact, next_visit = excluded.next_visit, since = excluded.since, card = excluded.card, place = excluded.place, features = excluded.features, words = excluded.words',
+            [
+                $home->id, $home->market, $home->status, $home->kind, $home->category, $home->price, $home->beds, $home->baths, $home->cars, $home->land, $slug, $home->state, $home->postcode, $exact ? 'true' : 'false', $home->nextVisit, $home->since,
+                json_encode($home->card, JSON_THROW_ON_ERROR), $lng, $lng, $lat, json_encode($home->features, JSON_THROW_ON_ERROR), mb_substr($home->words.' '.implode(' ', $home->features), 0, 20000),
+            ]);
+    }
+
+    public function remove(int $listingId): void
+    {
+        DB::table('search_homes')->where('listing_id', $listingId)->delete();
+    }
+
+    public function find(Filters $filters): array
+    {
+        // A small result is sorted from its own rows. A big one follows an index. Either way the page comes fast.
+        $few = $this->query($filters)->limit(self::COUNT_TO + 1)->pluck('listing_id')->all();
+        $query = count($few) <= self::COUNT_TO ? DB::table('search_homes')->whereIn('listing_id', $few) : $this->query($filters);
+        match ($filters->sort) {
+            'low' => $query->orderByRaw('price asc nulls last')->orderBy('listing_id'),
+            'high' => $query->orderByRaw('price desc nulls last')->orderByDesc('listing_id'),
+            'visit' => $query->orderByRaw('next_visit asc nulls last')->orderByDesc('listing_id'),
+            default => $query->orderByDesc('since')->orderByDesc('listing_id'),
+        };
+
+        return array_values($query->forPage($filters->page, Filters::PAGE)->get(['card', 'next_visit'])->map(fn (stdClass $one): array => [...json_decode($one->card, true, flags: JSON_THROW_ON_ERROR), 'visit' => $one->next_visit === null ? null : CarbonImmutable::parse($one->next_visit)->toIso8601String()])->all());
+    }
+
+    public function count(Filters $filters): int
+    {
+        return DB::query()->fromSub($this->query($filters)->select('listing_id')->limit(self::COUNT_TO + 1), 'found')->count();
+    }
+
+    public function pins(Filters $filters, array $box): array
+    {
+        [$west, $south, $east, $north] = $box;
+        // The grid stands still while the map moves, so circles do not jump. Its step is a power of two.
+        $across = 2 ** ceil(log(max(0.0005, ($east - $west) / self::COLUMNS), 2));
+        $down = 2 ** ceil(log(max(0.0005, ($north - $south) / self::ROWS), 2));
+
+        return array_values($this->query($filters)->whereRaw('place <@ box(point(?, ?), point(?, ?))', [$west, $south, $east, $north])
+            ->selectRaw("avg(place[0]) as lng, avg(place[1]) as lat, count(*) as total, min(listing_id) as id, min(card->>'price') as price")
+            ->groupByRaw('floor(place[0] / ?), floor(place[1] / ?)', [$across, $down])->limit(400)->get()
+            ->map(fn (stdClass $one): array => ['lng' => round((float) $one->lng, 6), 'lat' => round((float) $one->lat, 6), 'count' => (int) $one->total, 'id' => (int) $one->id, 'price' => (string) $one->price])->all());
+    }
+
+    public function edges(Filters $filters): ?array
+    {
+        $found = DB::query()->fromSub($this->query($filters)->select('place')->whereNotNull('place')->limit(20000), 'found')
+            ->selectRaw('min(place[0]) as west, min(place[1]) as south, max(place[0]) as east, max(place[1]) as north')->first();
+
+        return $found?->west === null ? null : [(float) $found->west, (float) $found->south, (float) $found->east, (float) $found->north];
+    }
+
+    public function fits(Filters $filters, int $listingId): bool
+    {
+        return $this->query($filters)->where('listing_id', $listingId)->exists();
+    }
+
+    /** Every filter is an "and". Nothing here ever widens a search by itself. */
+    public function query(Filters $filters): Builder
+    {
+        $states = array_values(array_filter($filters->places, fn (string $one): bool => in_array($one, ['vic', 'nsw', 'qld', 'wa', 'sa', 'tas', 'act', 'nt'], true)));
+        $postcodes = array_values(array_filter($filters->places, fn (string $one): bool => preg_match('/^\d{4}$/', $one) === 1));
+        $suburbs = array_values(array_diff($filters->places, $states, $postcodes));
+
+        return DB::table('search_homes')->where('market', $filters->market)
+            ->when($filters->places !== [], fn (Builder $query) => $query->where(function (Builder $any) use ($states, $postcodes, $suburbs): void {
+                $suburbs === [] || $any->orWhereIn('suburb', $suburbs);
+                $postcodes === [] || $any->orWhereIn('postcode', $postcodes);
+                $states === [] || $any->orWhereIn('state', array_map(Str::upper(...), $states));
+            }))
+            ->when($filters->kinds !== [], fn (Builder $query) => $query->whereIn('kind', $filters->kinds))
+            ->when($filters->types !== [], fn (Builder $query) => $query->whereIn('category', $filters->types))
+            ->when($filters->not !== [], fn (Builder $query) => $query->whereNotIn('category', $filters->not))
+            // A home without a price can never prove that it fits, so it goes to its own group.
+            ->when($filters->unpriced, fn (Builder $query) => $query->whereNull('price'), fn (Builder $query) => $query
+                ->when($filters->min !== null, fn (Builder $query) => $query->where('price', '>=', $filters->min))
+                ->when($filters->max !== null, fn (Builder $query) => $query->where('price', '<=', $filters->max)))
+            ->when($filters->beds !== null, fn (Builder $query) => $query->where('beds', '>=', $filters->beds))
+            ->when($filters->baths !== null, fn (Builder $query) => $query->where('baths', '>=', $filters->baths))
+            ->when($filters->cars !== null, fn (Builder $query) => $query->where('cars', '>=', $filters->cars))
+            ->when($filters->land !== null, fn (Builder $query) => $query->where('land', '>=', $filters->land))
+            ->when($filters->features !== [], fn (Builder $query) => $query->whereRaw('features @> array(select jsonb_array_elements_text(?::jsonb))', [json_encode($filters->features, JSON_THROW_ON_ERROR)]))
+            ->when($filters->words !== [], function (Builder $query) use ($filters): void {
+                foreach ($filters->words as $word) {
+                    $query->whereRaw("words @@ phraseto_tsquery('english', ?)", [$word]);
+                }
+            })
+            // Only homes with an exact place, because a suburb's middle says nothing about a drawn line.
+            ->when($filters->area !== [], fn (Builder $query) => $query->where('exact', true)->whereRaw('place <@ ?::polygon', ['('.implode(',', array_map(fn (array $one): string => "({$one[0]},{$one[1]})", $filters->area)).')']))
+            ->when($filters->visits, fn (Builder $query) => $query->whereBetween('next_visit', [now(), now()->addDays(7)]));
+    }
+}

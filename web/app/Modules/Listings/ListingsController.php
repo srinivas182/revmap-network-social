@@ -154,6 +154,8 @@ final class ListingsController
             $listing->media()->whereKey($media)->update(['position' => $position]);
         }
 
+        $this->listings->touched($listing, ['photos']);
+
         return back();
     }
 
@@ -173,7 +175,9 @@ final class ListingsController
 
     public function removePhoto(#[CurrentUser] User $user, int $id, int $media): RedirectResponse
     {
-        RemovePhoto::dispatchSync($this->find($user, $id)->media()->findOrFail($media)->id);
+        $listing = $this->find($user, $id);
+        RemovePhoto::dispatchSync($listing->media()->findOrFail($media)->id);
+        $this->listings->touched($listing, ['photos']);
 
         return back();
     }

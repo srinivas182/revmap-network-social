@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Activity, ArchiveRestore, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldCheck, Sparkles, RefreshCw, ToggleRight, Users, UsersRound, type LucideIcon } from 'lucide-react';
+import { Activity, ArchiveRestore, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Dialog } from '@/ui/dialog';
 
@@ -7,7 +7,7 @@ type Item = { label: string; href: string; icon: string };
 type Role = { id: string; key: string; label: string; agency: string | null; status: string; approved: boolean };
 type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null } };
 
-const icons: Record<string, LucideIcon> = { home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, ai: Sparkles, people: Users, team: UsersRound, security: ShieldCheck };
+const icons: Record<string, LucideIcon> = { home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, ai: Sparkles, people: Users, team: UsersRound, security: ShieldCheck };
 
 const isHere = (url: string, href: string) => {
     const path = url.split('?')[0] ?? '';
@@ -80,7 +80,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     );
 }
 
-const shortName: Record<string, string> = { home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health', team: 'Team', people: 'People', approvals: 'Approvals', checks: 'Checks', listings: 'Listings', feeds: 'CRM', ai: 'AI', security: 'Security' };
+const shortName: Record<string, string> = { home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health', team: 'Team', people: 'People', approvals: 'Approvals', checks: 'Checks', listings: 'Listings', feeds: 'CRM', ai: 'AI', search: 'Search', saved: 'Saved', security: 'Security' };
 
 function Toast({ message, visit }: { message: string | null; visit: string }) {
     const [text, setText] = useState<string | null>(null);

@@ -6,6 +6,7 @@ import { AiTools, type AiOffer } from '@/ui/ai-tools';
 import { Button } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';
 import { SelectField, TextField, Toggle } from '@/ui/field';
+import { PlaceBox } from '@/ui/place-box';
 import { Photos } from './photos';
 import type { Listing, Options } from './types';
 
@@ -43,7 +44,7 @@ function NewHome({ options }: { options: Options }) {
         <form onSubmit={(event) => { event.preventDefault(); form.post('/listings'); }} className="space-y-5">
             <Choice label="What is it?" value={form.data.kind} onChange={(kind) => form.setData('kind', kind)} options={options.kinds.map((kind) => [kind.key, kind.label])} />
             <Choice label="For sale or rent?" value={form.data.is_rental ? 'rent' : 'sale'} onChange={(value) => form.setData('is_rental', value === 'rent')} options={[['sale', 'Sale'], ['rent', 'Rent']]} />
-            <AddressFields data={form.data} set={(key, value) => form.setData(key, value)} errors={form.errors} states={options.states} />
+            <AddressFields data={form.data} set={(key, value) => form.setData(key, value)} fill={(address) => form.setData({ ...form.data, ...address })} errors={form.errors} states={options.states} />
             <Save busy={form.processing} />
         </form>
     );
@@ -57,10 +58,13 @@ function Choice({ label, value, onChange, options }: { label: string; value: str
 
 type AddressData = { unit: string; street_number: string; street: string; suburb: string; state: string; postcode: string };
 
-function AddressFields({ data, set, errors, states }: { data: AddressData; set: (key: keyof AddressData, value: string) => void; errors: Partial<Record<keyof AddressData, string>>; states: string[] }) {
+function AddressFields({ data, set, fill, errors, states }: { fill: (address: AddressData) => void; data: AddressData; set: (key: keyof AddressData, value: string) => void; errors: Partial<Record<keyof AddressData, string>>; states: string[] }) {
     const field = (key: keyof AddressData, label: string, extra = {}) => <TextField label={label} value={data[key]} onChange={(event) => set(key, event.target.value)} error={errors[key]} {...extra} />;
+    const [find, setFind] = useState('');
     return (
         <>
+            <PlaceBox<AddressData & { id: string }> label="Find the address" placeholder="Start with the number, such as 12 Sample" value={find} onChange={setFind} address="/places/addresses" words={(one) => `${one.unit ? `${one.unit}/` : ''}${one.street_number} ${one.street}, ${one.suburb} ${one.state} ${one.postcode}`}
+                onPick={(one) => { setFind(''); fill({ unit: one.unit, street_number: one.street_number, street: one.street, suburb: one.suburb, state: one.state, postcode: one.postcode }); }} />
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-[110px_110px_1fr]">{field('unit', 'Unit')}{field('street_number', 'Number')}<div className="col-span-2 sm:col-span-1">{field('street', 'Street', { required: true, autoComplete: 'off' })}</div></div>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-[1fr_110px_130px]"><div className="col-span-2 sm:col-span-1">{field('suburb', 'Suburb', { required: true })}</div><SelectField label="State" options={states.map((state) => ({ value: state, label: state }))} value={data.state} onChange={(event) => set('state', event.target.value)} />{field('postcode', 'Postcode', { required: true, inputMode: 'numeric', maxLength: 4 })}</div>
         </>
@@ -69,7 +73,7 @@ function AddressFields({ data, set, errors, states }: { data: AddressData; set: 
 
 function Address({ listing, options }: { listing: Listing; options: Options }) {
     const form = useForm({ unit: text(listing.unit), street_number: text(listing.street_number), street: text(listing.street), suburb: text(listing.suburb), state: listing.state ?? 'VIC', postcode: text(listing.postcode), show_address: listing.show_address, go: 'details' });
-    return <form onSubmit={(event) => { event.preventDefault(); form.put(`/listings/${listing.id}`); }} className="space-y-5"><AddressFields data={form.data} set={(key, value) => form.setData(key, value)} errors={form.errors} states={options.states} /><SwitchLine label="Show the full address" note="Off shows only the suburb." on={form.data.show_address} onChange={(on) => form.setData('show_address', on)} /><Save busy={form.processing} /></form>;
+    return <form onSubmit={(event) => { event.preventDefault(); form.put(`/listings/${listing.id}`); }} className="space-y-5"><AddressFields data={form.data} set={(key, value) => form.setData(key, value)} fill={(address) => form.setData({ ...form.data, ...address })} errors={form.errors} states={options.states} /><SwitchLine label="Show the full address" note="Off shows only the suburb." on={form.data.show_address} onChange={(on) => form.setData('show_address', on)} /><Save busy={form.processing} /></form>;
 }
 
 const SwitchLine = ({ label, note, on, onChange }: { label: string; note: string; on: boolean; onChange: (on: boolean) => void }) => <div className="flex items-center justify-between gap-4"><div><p className="font-medium">{label}</p><p className="text-ink-soft">{note}</p></div><Toggle on={on} label={label} onChange={onChange} /></div>;

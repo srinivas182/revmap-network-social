@@ -50,7 +50,8 @@ final class AssistantModule extends Module
             new SettingDefinition('assistant.model', 'AI model', 'The exact model name from the Claude Console.', 'text', 'claude-sonnet-5-6'),
             new SettingDefinition('assistant.free-agency', 'Free credits each month for an agency', 'Shared by everyone in the agency.', 'integer', 100, ['min:0', 'max:100000']),
             new SettingDefinition('assistant.free-person', 'Free credits each month for an agent alone', 'For agents who are not in an agency.', 'integer', 30, ['min:0', 'max:100000']),
-            ...array_map(fn (Task $task): SettingDefinition => new SettingDefinition($task->setting(), "{$task->label()}: credits", 'How many credits one use takes.', 'integer', $task->usualCost(), ['min:0', 'max:1000']), Task::cases()),
+            new SettingDefinition('assistant.free-daily', 'AI searches a day that SRE pays for', 'After this many, search still works, without AI.', 'integer', 2000, ['min:0', 'max:10000000']),
+            ...array_map(fn (Task $task): SettingDefinition => new SettingDefinition($task->setting(), "{$task->label()}: credits", 'How many credits one use takes.', 'integer', $task->usualCost(), ['min:0', 'max:1000']), Task::paid()),
         ];
     }
 
