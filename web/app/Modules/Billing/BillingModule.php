@@ -95,6 +95,11 @@ final class BillingModule extends Module
         return [SpotPrices::class => AdvertPrices::class, Till::class => Checkout::class, Packages::class => Checkout::class];
     }
 
+    public function answers(): string
+    {
+        return PriceAnswers::class;
+    }
+
     public function overview(): string
     {
         return BillingOverview::class;

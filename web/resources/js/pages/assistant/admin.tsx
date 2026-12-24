@@ -1,7 +1,7 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import { formatDay, formatNumber } from '@/lib/format';
-import { Button } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { ColumnChart, RankBars } from '@/ui/charts';
 import { DataTable } from '@/ui/data-table';
@@ -18,7 +18,7 @@ export default function AiAdmin({ ready, audience, credits, done, returned, toke
     return (
         <>
             <Head title="AI and credits" />
-            <PageTitle title="AI and credits">Free each month: {free.agency} for an agency, {free.person} for an agent alone. <Link href="/admin/modules" className="inline-flex min-h-11 items-center font-medium text-action-dark underline">Change this</Link></PageTitle>
+            <PageTitle title="AI and credits" actions={<ButtonLink look="line" href="/admin/ai/answers">What people ask</ButtonLink>}>Free each month: {free.agency} for an agency, {free.person} for an agent alone. <Link href="/admin/modules" className="inline-flex min-h-11 items-center font-medium text-action-dark underline">Change this</Link></PageTitle>
             {!ready && <div className="mb-4"><Notice tone="warn">Add the Anthropic key in Integrations. Until then, people get a simple draft without AI.</Notice></div>}
             <KpiGrid items={[
                 { label: 'AI tools', value: ready ? audience : 'Not ready', note: 'Who can use them', tone: ready ? 'plain' : 'warn' },

@@ -79,6 +79,16 @@ final class Facts implements LeadFacts
         };
     }
 
+    public function ofHome(int $listingId): array
+    {
+        $leads = fn () => Lead::query()->toBase()->where(['leads.kind' => 'home', 'subject_id' => $listingId]);
+        $sum = $leads()->selectRaw('count(*) as total, count(*) filter (where created_at >= ?) as week, count(*) filter (where answered_at is null and ended_at is null) as waiting', [now()->subWeek()])->first();
+        $did = $leads()->join('lead_events', 'lead_events.lead_id', '=', 'leads.id')->selectRaw("count(distinct leads.id) filter (where lead_events.kind = 'booked') as booked, count(distinct leads.id) filter (where lead_events.kind = 'visited') as came, count(distinct leads.id) filter (where lead_events.kind = 'feedback' and lead_events.words like 'Likes it%') as liked")->first();
+        $weeks = $leads()->where('created_at', '>=', now()->subWeeks(7)->startOfWeek())->selectRaw("date_trunc('week', created_at)::date as week, count(*) as total")->groupBy('week')->pluck('total', 'week')->map(fn (mixed $total): int => (int) $total)->all();
+
+        return ['all' => (int) ($sum->total ?? 0), 'week' => (int) ($sum->week ?? 0), 'waiting' => (int) ($sum->waiting ?? 0), 'booked' => (int) ($did->booked ?? 0), 'came' => (int) ($did->came ?? 0), 'liked' => (int) ($did->liked ?? 0), 'weeks' => $weeks];
+    }
+
     public function forCrm(int $leadId): ?array
     {
         $lead = Lead::query()->whereNull('cleared_at')->whereKey($leadId)->first();

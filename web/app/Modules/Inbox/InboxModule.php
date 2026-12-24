@@ -98,6 +98,11 @@ final class InboxModule extends Module
         return InboxWork::class;
     }
 
+    public function answers(): string
+    {
+        return HelpAnswers::class;
+    }
+
     public function overview(): string
     {
         return InboxOverview::class;

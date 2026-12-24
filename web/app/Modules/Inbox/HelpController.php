@@ -38,7 +38,7 @@ final class HelpController
     /** While someone types a question, so the answer may come before they send it. */
     public function find(Request $request): JsonResponse
     {
-        return response()->json(['articles' => HelpArticle::matching((string) $request->string('q')->limit(300, ''), 3)->map(self::line(...))]);
+        return response()->json(['articles' => HelpArticle::matching((string) $request->string('q')->limit(300, ''), 3)->map(self::line(...)), 'topics' => self::topics()]);
     }
 
     public function vote(Request $request, string $slug): JsonResponse
@@ -81,7 +81,7 @@ final class HelpController
     /** @return array{slug: string, title: string, topic: string, start: string} */
     private static function line(HelpArticle $one): array
     {
-        return ['slug' => $one->slug, 'title' => $one->title, 'topic' => $one->topic, 'start' => Str::limit(trim((string) preg_replace('/\s+/', ' ', strip_tags(HelpArticle::html($one->body)))), 110)];
+        return ['slug' => $one->slug, 'title' => $one->title, 'topic' => $one->topic, 'start' => Str::limit(HelpArticle::plain($one->body), 110)];
     }
 
     /** @return list<array{key: string, label: string}> */

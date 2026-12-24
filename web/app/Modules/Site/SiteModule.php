@@ -40,4 +40,9 @@ final class SiteModule extends Module
     {
         return [new MenuItem('Website pages', '/admin/pages', 'pages', 24, StaffArea::Pages)];
     }
+
+    public function answers(): string
+    {
+        return SiteAnswers::class;
+    }
 }

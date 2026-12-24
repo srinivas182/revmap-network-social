@@ -89,6 +89,11 @@ final class Lists implements HomeLists
             ->map(fn (stdClass $one): array => ['id' => (int) $one->listing_id, 'slug' => (string) $one->slug, 'at' => CarbonImmutable::parse($one->since)->toDateString()])->all());
     }
 
+    public function saves(int $listingId): int
+    {
+        return DB::table('saved_homes')->join('saved_folders', 'saved_folders.id', '=', 'folder_id')->where('listing_id', $listingId)->distinct()->count('saved_folders.user_id');
+    }
+
     public function savedBy(int $userId, array $ids): array
     {
         return array_values(DB::table('saved_homes')->join('saved_folders', 'saved_folders.id', '=', 'folder_id')->where('saved_folders.user_id', $userId)->whereIn('listing_id', $ids)->distinct()->pluck('listing_id')->all());

@@ -37,6 +37,12 @@ final class HelpArticle extends Model
         return Str::markdown($body, ['html_input' => 'strip', 'allow_unsafe_links' => false]);
     }
 
+    /** The words alone, on one line. */
+    public static function plain(string $body): string
+    {
+        return trim((string) preg_replace(['/\s+/', '/ (?=[.,;:!?])/'], [' ', ''], html_entity_decode(strip_tags(str_replace('<', ' <', self::html($body))), ENT_QUOTES)));
+    }
+
     /** @return Collection<int, self> the best first; any of the words may fit, so a whole sentence finds something */
     public static function matching(string $words, int $most): Collection
     {

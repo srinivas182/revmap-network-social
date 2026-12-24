@@ -14,6 +14,7 @@ use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\AgencyDirectory;
+use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -35,7 +36,7 @@ final class LeadsController
 
     public function __construct(private readonly Board $board, private readonly Settings $settings) {}
 
-    public function index(#[CurrentUser] User $user, Request $request, AgencyDirectory $directory): Response
+    public function index(#[CurrentUser] User $user, Request $request, AgencyDirectory $directory, Features $features): Response
     {
         $key = $this->board->key($user);
         $stages = Board::stages($key);
@@ -51,7 +52,7 @@ final class LeadsController
 
         return Inertia::render('leads/index', [
             'stages' => $stages->map(fn (Stage $one): array => ['id' => $one->id, 'name' => $one->name, 'kind' => $one->kind]), 'leads' => $leads->map(fn (Lead $one): array => $this->card($one, $late, $team)), 'team' => $team, 'mayChange' => $this->board->seesAll(), 'most' => Board::MOST_STAGES,
-            'isAdvert' => str_ends_with($key, ':advert'), 'show' => $request->query('show') === 'late' ? 'late' : 'all', 'lateHours' => (int) $this->settings->get('leads.late-hours'),
+            'isAdvert' => str_ends_with($key, ':advert'), 'calls' => $features->enabled('leads.calls', $user), 'show' => $request->query('show') === 'late' ? 'late' : 'all', 'lateHours' => (int) $this->settings->get('leads.late-hours'),
             'numbers' => ['late' => $mine()->unanswered()->where('created_at', '<', $late)->count(), 'waiting' => $mine()->unanswered()->count(), 'came' => (int) $month->came, 'wait' => $month->wait === null ? null : (int) round((float) $month->wait / 60), 'won' => (int) $won->total, 'value' => (int) $won->value],
             'weeks' => array_map(fn (int $ago): array => ['at' => $week = now()->subWeeks($ago)->startOfWeek()->toDateString(), 'total' => (int) ($weeks[$week] ?? 0)], range(7, 0)),
         ]);
@@ -162,7 +163,7 @@ final class LeadsController
     public function ai(#[CurrentUser] User $user, Request $request, AiDesk $desk, PublicHomes $homes, int $id): JsonResponse
     {
         $lead = $this->board->find($user, $id);
-        $how = $request->validate(['how' => ['required', Rule::in(['reply', 'summary'])]])['how'];
+        $how = $request->validate(['how' => ['required', Rule::in(['reply', 'summary', 'call'])]])['how'];
         $home = $lead->kind === 'home' && $lead->subject_id !== null ? $homes->find($lead->subject_id) : null;
         $page = $home === null ? null : $homes->page($home->id);
         // Names, numbers and addresses of people are not needed for this, so they are not sent.
@@ -173,8 +174,8 @@ final class LeadsController
             ($page['visits'] ?? []) === [] ? null : 'Open times: '.implode('; ', array_map(fn (array $one): string => CarbonImmutable::parse($one['start'])->setTimezone('Australia/Melbourne')->format('l j F, g:i a'), array_slice($page['visits'], 0, 3))),
             $how === 'reply' ? 'The person who answers: '.$user->firstName() : 'What happened: '.$safe(DB::table('lead_events')->where('lead_id', $lead->id)->orderBy('id')->limit(40)->get(['kind', 'words', 'created_at'])->map(fn (stdClass $one): string => substr((string) $one->created_at, 0, 10)." {$one->kind}: {$one->words}")->implode("\n")),
         ]);
-        $rules = $how === 'reply' ? 'Write the email answer in at most 90 words. Answer what they asked first, then offer one next step. Start with the text itself, without a greeting, and end without a name.' : 'Say in at most 3 short lines what this person wants, what has been done and what to do next. No list marks.';
-        $reply = $desk->ask($user, $this->board->agency(), $how === 'reply' ? Task::LeadReply : Task::LeadSummary, self::AI.$rules, implode("\n", $facts), $how === 'reply' ? 90 : 60);
+        $rules = $how === 'reply' ? 'Write the email answer in at most 90 words. Answer what they asked first, then offer one next step. Start with the text itself, without a greeting, and end without a name.' : ($how === 'call' ? 'An agent calls this person in a minute. Write 3 short lines, each on its own line: first what this person really wants, then one good question to ask, then one thing to offer. Start the lines with Wants:, Ask: and Offer:. No list marks.' : 'Say in at most 3 short lines what this person wants, what has been done and what to do next. No list marks.');
+        $reply = $desk->ask($user, $this->board->agency(), ['reply' => Task::LeadReply, 'summary' => Task::LeadSummary, 'call' => Task::CallPrep][$how], self::AI.$rules, implode("\n", $facts), $how === 'reply' ? 90 : 60);
 
         return response()->json(['text' => $reply->text === null ? null : trim($reply->text), 'left' => $reply->left, 'problem' => $reply->problem()]);
     }

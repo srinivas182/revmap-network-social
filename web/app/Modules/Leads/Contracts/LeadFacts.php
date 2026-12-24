@@ -50,6 +50,13 @@ interface LeadFacts
      */
     public function asked(array $homes, CarbonImmutable $since): array;
 
+    /**
+     * How one home does. Numbers only, so they are safe for anyone who may see the home's page in the office.
+     *
+     * @return array{all: int, week: int, waiting: int, booked: int, came: int, liked: int, weeks: array<string, int>} weeks: Monday => questions
+     */
+    public function ofHome(int $listingId): array;
+
     /** @return array{name: string, email: string|null, phone: string|null, message: string|null}|null for the CRM that looks after the home, and nobody else */
     public function forCrm(int $leadId): ?array;
 }

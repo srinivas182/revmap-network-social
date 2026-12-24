@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Leads\AskController;
+use App\Modules\Leads\CallsController;
 use App\Modules\Leads\LeadsController;
 use Illuminate\Support\Facades\Route;
 
@@ -13,6 +14,10 @@ Route::middleware('module:leads.on')->group(function (): void {
     Route::middleware(['auth', 'role:agent,agency,staff,property-manager,advertiser', 'can-do:leads'])->prefix('leads')->controller(LeadsController::class)->group(function (): void {
         Route::get('/', 'index');
         Route::put('/stages', 'stages');
+        Route::middleware('module:leads.calls')->controller(CallsController::class)->group(function (): void {
+            Route::get('/calls', 'index');
+            Route::post('/{id}/called', 'called')->whereNumber('id');
+        });
         Route::get('/{id}', 'show')->whereNumber('id');
         Route::put('/{id}/stage', 'move')->whereNumber('id');
         Route::post('/{id}/note', 'note')->whereNumber('id');

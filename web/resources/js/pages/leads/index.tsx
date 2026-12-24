@@ -4,7 +4,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, BellRing, Phone, Plus, Settings2, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatDateTime, formatDay, formatNumber } from '@/lib/format';
-import { Button } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';
 import { ColumnChart } from '@/ui/charts';
 import { Dialog } from '@/ui/dialog';
@@ -13,12 +13,12 @@ import { KpiGrid, type KpiData } from '@/ui/kpi';
 import { ago, dollars, EndDialog, Heat, type LeadCard, type Stage } from './parts';
 
 type Props = {
-    stages: Stage[]; leads: LeadCard[]; team: Record<string, string>; mayChange: boolean; most: number; isAdvert: boolean; show: 'all' | 'late'; lateHours: number;
+    stages: Stage[]; leads: LeadCard[]; team: Record<string, string>; mayChange: boolean; most: number; isAdvert: boolean; calls: boolean; show: 'all' | 'late'; lateHours: number;
     numbers: { late: number; waiting: number; came: number; wait: number | null; won: number; value: number }; weeks: { at: string; total: number }[];
 };
 const wait = (minutes: number) => (minutes < 60 ? `${minutes} min` : minutes < 2880 ? `${+(minutes / 60).toFixed(1)} h` : `${Math.round(minutes / 1440)} days`);
 
-export default function Leads({ stages, leads, team, mayChange, most, isAdvert, show, lateHours, numbers, weeks }: Props) {
+export default function Leads({ stages, leads, team, mayChange, most, isAdvert, calls, show, lateHours, numbers, weeks }: Props) {
     const [filter, setFilter] = useState<'all' | 'late' | 'hot'>(show);
     const [who, setWho] = useState('');
     const [words, setWords] = useState('');
@@ -46,7 +46,7 @@ export default function Leads({ stages, leads, team, mayChange, most, isAdvert, 
     return (
         <>
             <Head title="Leads" />
-            <PageTitle title={numbers.waiting > 0 ? `${numbers.waiting} ${numbers.waiting === 1 ? 'person waits' : 'people wait'} for you` : 'Leads'} actions={mayChange ? <Button look="line" className="max-lg:hidden" onClick={() => setEditing(true)}><Settings2 size={18} aria-hidden />Stages</Button> : undefined}>{isAdvert ? 'From your adverts. Only you get them.' : 'From your homes and your page. Nobody else gets them.'}</PageTitle>
+            <PageTitle title={numbers.waiting > 0 ? `${numbers.waiting} ${numbers.waiting === 1 ? 'person waits' : 'people wait'} for you` : 'Leads'} actions={mayChange || (calls && numbers.waiting > 0) ? <>{mayChange && <Button look="line" className="max-lg:hidden" onClick={() => setEditing(true)}><Settings2 size={18} aria-hidden />Stages</Button>}{calls && <ButtonLink href="/leads/calls"><Phone size={18} aria-hidden />Start calling</ButtonLink>}</> : undefined}>{isAdvert ? 'From your adverts. Only you get them.' : 'From your homes and your page. Nobody else gets them.'}</PageTitle>
             <div className="max-lg:hidden"><KpiGrid items={kpis} /></div>
             {leads.length === 0 ? <Card><div className="py-10 text-center"><p className="text-xl font-bold">No leads yet</p><p className="mx-auto mt-1 max-w-md text-ink-soft">{isAdvert ? 'When someone asks for a quote, they show here at once, and you get an email.' : 'When someone asks about a home, they show here at once, and you get an email.'}</p></div></Card> : <>
                 <div className="mb-4 flex flex-wrap items-center gap-2.5">

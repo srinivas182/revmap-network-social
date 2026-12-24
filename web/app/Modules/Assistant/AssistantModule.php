@@ -15,7 +15,11 @@ use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Inertia\Inertia;
 
 final class AssistantModule extends Module
 {
@@ -31,7 +35,7 @@ final class AssistantModule extends Module
 
     public function description(): string
     {
-        return 'Drafts and improves words for people to check, and counts credits. Ask SRE arrives in sprint 13.';
+        return 'Answers questions, drafts words for people to check, and counts credits.';
     }
 
     public function isCore(): bool
@@ -41,7 +45,10 @@ final class AssistantModule extends Module
 
     public function features(): array
     {
-        return [new Feature('assistant.tools', 'AI tools for agents and agencies', 'Draft with AI, Improve with AI and the credits page. Needs the Anthropic key in Integrations.')];
+        return [
+            new Feature('assistant.tools', 'AI tools for agents and agencies', 'Draft with AI, Improve with AI and the credits page. Needs the Anthropic key in Integrations.'),
+            new Feature('assistant.ask', 'Ask SRE', 'A button on every page that finds homes and answers questions. It also works without the Anthropic key, with ready answers only.'),
+        ];
     }
 
     public function settings(): array
@@ -50,7 +57,12 @@ final class AssistantModule extends Module
             new SettingDefinition('assistant.model', 'AI model', 'The exact model name from the Claude Console.', 'text', 'claude-sonnet-5-6'),
             new SettingDefinition('assistant.free-agency', 'Free credits each month for an agency', 'Shared by everyone in the agency.', 'integer', 100, ['min:0', 'max:100000']),
             new SettingDefinition('assistant.free-person', 'Free credits each month for an agent alone', 'For agents who are not in an agency.', 'integer', 30, ['min:0', 'max:100000']),
-            new SettingDefinition('assistant.free-daily', 'AI searches a day that SRE pays for', 'After this many, search still works, without AI.', 'integer', 2000, ['min:0', 'max:10000000']),
+            new SettingDefinition('assistant.free-daily', 'Free AI answers a day that SRE pays for', 'After this many, search and Ask SRE still work, without AI.', 'integer', 2000, ['min:0', 'max:10000000']),
+            new SettingDefinition('assistant.month-limit', 'Most that free AI help may cost each month (US dollars)', 'At this amount AI stops until next month. Search and Ask SRE still work, without AI.', 'integer', 100, ['min:0', 'max:100000']),
+            new SettingDefinition('assistant.price-in', 'Price of a million words in (US cents)', 'From the price page of the Claude Console, for the model above. The console calls them input tokens.', 'integer', 200, ['min:0', 'max:100000']),
+            new SettingDefinition('assistant.price-out', 'Price of a million words out (US cents)', 'The console calls them output tokens.', 'integer', 1000, ['min:0', 'max:100000']),
+            new SettingDefinition('assistant.keep-days', 'Keep questions to Ask SRE for this many days', 'Then they are removed.', 'integer', 90, ['min:7', 'max:730']),
+            ...array_map(fn (string $group): SettingDefinition => new SettingDefinition("assistant.may-{$group}", 'Ask SRE: '.AdminAnswersController::GROUPS[$group], 'Easier to change on the page What people ask.', 'text', $group === 'workers' ? 'homes,home,prices,help,work' : 'homes,home,prices,help', ['regex:/^((homes|home|prices|help|work)(,|$))*$/']), array_keys(AdminAnswersController::GROUPS)),
             ...array_map(fn (Task $task): SettingDefinition => new SettingDefinition($task->setting(), "{$task->label()}: credits", 'How many credits one use takes.', 'integer', $task->usualCost(), ['min:0', 'max:1000']), Task::paid()),
         ];
     }
@@ -71,17 +83,33 @@ final class AssistantModule extends Module
 
     public function commands(): array
     {
-        return [ReturnLost::class];
+        return [ReturnLost::class, ForgetAnswers::class];
     }
 
     public function schedule(Schedule $schedule): void
     {
         $schedule->command('assistant:return-lost')->everyTenMinutes()->onOneServer();
+        $schedule->command('assistant:forget')->dailyAt('03:40')->timezone('Australia/Melbourne')->onOneServer();
     }
 
     public function bindings(): array
     {
         return [Writer::class => ClaudeWriter::class, AiDesk::class => Credits::class];
+    }
+
+    public function answers(): string
+    {
+        return WorkAnswers::class;
+    }
+
+    public function boot(): void
+    {
+        RateLimiter::for('ask', function (Request $request): array {
+            $who = 'ask|'.($request->user()?->getAuthIdentifier() ?? $request->ip());
+
+            return [Limit::perMinute(12)->by($who), Limit::perDay(200)->by("{$who}|day")];
+        });
+        Inertia::share('assistant', fn (): bool => app(Features::class)->enabled('assistant.ask', auth()->user()));
     }
 
     public function overview(): string

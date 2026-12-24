@@ -9,6 +9,7 @@ use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Billing\Contracts\Packages;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Listings\Contracts\Kind;
+use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -85,6 +86,7 @@ final class ListingsController
         $listing = $this->find($user, $id)->load(['media', 'visits', 'agent:id,name']);
 
         return Inertia::render('listings/show', [
+            'helper' => app(Features::class)->enabled('listings.helper', $user),
             'listing' => $this->full($listing), 'needsPackage' => $this->listings->needsPackage($listing), 'package' => $listing->package === null ? null : ($packages->names([$listing->package])[$listing->package] ?? null),
             'moves' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label()], $this->moves($listing)),
             'history' => $listing->events()->with('user:id,name')->limit(40)->get()->map(fn (ListingEvent $event): array => [
