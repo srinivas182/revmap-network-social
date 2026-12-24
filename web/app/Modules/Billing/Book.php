@@ -79,7 +79,10 @@ final class Book
                 $this->sell($bill);
             }
 
-            $bill->total > 0 && $this->post->paid($bill);
+            if ($bill->total > 0) {
+                $this->post->paid($bill);
+                $this->events->record(new Received($bill->id));
+            }
 
             return 'paid';
         });

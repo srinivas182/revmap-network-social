@@ -158,7 +158,7 @@ final class Checkout implements Packages, Till
             $fee = $coupon?->percent !== null && in_array($coupon->product_id, [null, $product->id], true) ? intdiv($fee * (100 - $coupon->percent) + 50, 100) : $fee;
             $full = $rule->full($fee);
             $first = $rule->first($fee);
-            $lines[] = ['product_id' => $product->id, 'subject_id' => $order->subjectId, 'words' => mb_substr("{$product->name}: {$order->words}".($first < $full ? ' (first payment)' : ''), 0, 250), 'amount' => $first, 'full_amount' => $full, 'rule' => [...$rule->toArray(), 'most' => $rule->full((int) ($product->kind === Kind::Listing ? $product->price()?->forHome((int) $order->value, $rule->campaign) : $fee))]];
+            $lines[] = ['product_id' => $product->id, 'subject_id' => $order->subjectId, 'words' => mb_substr("{$product->name}: {$order->words}".($first < $full ? ' (first payment)' : ''), 0, 250), 'amount' => $first, 'full_amount' => $full, 'rule' => [...$rule->toArray(), 'most' => $rule->full((int) ($product->kind === Kind::Listing ? $product->price()?->forHome((int) $order->value, $rule->campaign) : $fee)), ...($product->kind === Kind::Listing ? ['social' => $product->price()?->social((int) $order->value)] : [])]];
         }
 
         // A fixed amount comes off what is paid now.

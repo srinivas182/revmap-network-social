@@ -7,6 +7,7 @@ namespace App\Modules\Leads;
 use App\Models\User;
 use App\Modules\Inbox\Contracts\Conversations;
 use App\Modules\Inbox\Contracts\Question;
+use App\Modules\Sharing\Contracts\ShareTrail;
 use App\Platform\Events\EventRecorder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -14,7 +15,7 @@ use Illuminate\Support\Str;
 /** Keeps a question, scores it, and tells the one person it is for, at once. */
 final class Intake
 {
-    public function __construct(private readonly Score $score, private readonly EventRecorder $events, private readonly Alerts $alerts, private readonly Conversations $talks) {}
+    public function __construct(private readonly Score $score, private readonly EventRecorder $events, private readonly Alerts $alerts, private readonly Conversations $talks, private readonly ShareTrail $trail) {}
 
     /** @param array<string, mixed> $input checked already */
     public function take(Target $target, array $input, ?User $user): Lead
@@ -42,6 +43,7 @@ final class Intake
                 $lead->note('again', $input['message'] ?? null, null);
             }
 
+            $lead->kind === 'home' && $this->trail->step((int) $lead->subject_id, 'asked', "lead:{$lead->id}", $user);
             $asked = DB::table('lead_events')->where('lead_id', $lead->id)->whereIn('kind', ['came', 'again'])->count();
             $lead->update($this->score->of($lead, $asked));
 

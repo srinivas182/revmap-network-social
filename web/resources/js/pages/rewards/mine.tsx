@@ -1,0 +1,47 @@
+import { Head } from '@inertiajs/react';
+import { ChevronRight } from 'lucide-react';
+import { useState } from 'react';
+import { formatDateTime, formatMoney, formatMonth, formatNumber } from '@/lib/format';
+import { ButtonLink } from '@/ui/button';
+import { Badge, Card, Empty, PageTitle } from '@/ui/card';
+import { ColumnChart } from '@/ui/charts';
+import { Dialog } from '@/ui/dialog';
+import { KpiGrid } from '@/ui/kpi';
+import { tones } from './admin';
+
+type Mine = { id: number; title: string; about: string; left: number; back: number; status: string; label: string; why: string[]; reason: string | null; paidAt: string; readyOn: string | null };
+type Props = { sums: { key: string; label: string; money: number; total: number }[]; months: { at: string; money: number }[]; rewards: Mine[]; how: { name: string; words: string[] }[] };
+
+const notes: Record<string, string> = { ready: 'Earned and checked', waiting: 'Waits for the sale, or for the days after it', check: 'A person at SRE looks at it' };
+
+export default function MyRewards({ sums, months, rewards, how }: Props) {
+    const [open, setOpen] = useState<Mine | null>(null);
+    return (
+        <>
+            <Head title="My rewards" />
+            <PageTitle title="My rewards" actions={<><ButtonLink href="/shares" look="line">My shares</ButtonLink><ButtonLink href="/search">Share a home</ButtonLink></>}>What you earned, what waits, and why.</PageTitle>
+            <KpiGrid items={sums.map((one) => ({ label: one.label, value: formatMoney(one.money), note: one.total === 0 ? 'Nothing now' : (notes[one.key] ?? ''), tone: one.total === 0 ? 'plain' : (tones[one.key] ?? 'plain') }))} />
+            <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-5">
+                <div className="grid gap-4 lg:gap-5">
+                    <Card title="Each reward">{rewards.length === 0 ? <Empty title="No rewards yet">Share a home with someone who may like it, or bring an agent or a local business to SRE.</Empty> : <ul>{rewards.map((one) => (
+                        <li key={one.id} className="border-t border-line first:border-0"><button type="button" onClick={() => setOpen(one)} className="flex min-h-18 w-full items-center gap-3 py-3 text-left hover:text-action-dark"><span className="min-w-0 flex-1"><strong className="block font-semibold">{one.title}</strong><span className="block text-ink-soft">{one.about}</span></span><span className="shrink-0 text-right"><strong className="block text-lg">{formatMoney(one.left)}</strong><Badge tone={tones[one.status]}>{one.label}</Badge></span><ChevronRight size={20} aria-hidden className="shrink-0 text-ink-soft" /></button></li>
+                    ))}</ul>}</Card>
+                    {months.some((one) => one.money > 0) && <Card title="Earned each month" note="in dollars"><ColumnChart title="Earned each month" name="Dollars" labels={months.map((one) => formatMonth(one.at))} values={months.map((one) => Math.round(one.money / 100))} /></Card>}
+                </div>
+                <Card title="How it works">
+                    {how.length === 0 ? <p>There is no reward now. We tell you here when that changes.</p> : <div className="grid gap-5">{how.map((one) => <section key={one.name}><h3 className="font-semibold">{one.name}</h3><ul className="mt-1.5 list-disc space-y-1 pl-5">{one.words.map((words) => <li key={words}>{words}</li>)}</ul></section>)}</div>}
+                    <ul className="mt-5 space-y-1.5 border-t border-line pt-4 text-ink-soft"><li>A link counts for 90 days after someone opens it.</li><li>Your own visits do not count.</li><li>Most shared homes bring no reward. Do not count on it.</li></ul>
+                </Card>
+            </div>
+            <Dialog title={open?.title ?? ''} open={open !== null} onClose={() => setOpen(null)}>{open && <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3"><strong className="text-3xl">{formatMoney(open.left)}</strong><Badge tone={tones[open.status]}>{open.label}</Badge></div>
+                <p>{open.about}</p>
+                <div><h3 className="font-semibold">Why</h3><ul className="mt-1.5 grid gap-2">{open.why.map((words) => <li key={words} className="rounded-control bg-canvas px-4 py-3">{words}</li>)}</ul></div>
+                {open.back > 0 && <p>The customer got money back, so {formatMoney(open.back)} went back too.</p>}
+                {open.reason && <p>{open.reason}</p>}
+                <p className="text-ink-soft">The customer paid on {formatDateTime(open.paidAt)}.{open.status === 'waiting' && (open.readyOn ? ` Ready on ${formatDateTime(open.readyOn)}.` : ' It waits for the sale.')}{open.status === 'check' && ' This can take two days. You hear from us.'}</p>
+            </div>}</Dialog>
+            {rewards.length === 100 && <p className="mt-3 text-ink-soft">The newest {formatNumber(100)}.</p>}
+        </>
+    );
+}

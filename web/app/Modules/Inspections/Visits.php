@@ -9,6 +9,7 @@ use App\Modules\Leads\Contracts\VisitLeads;
 use App\Modules\Listings\Contracts\OpenTime;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\VisitHome;
+use App\Modules\Sharing\Contracts\ShareTrail;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 /** Books, moves and ends visits, and keeps them the same as the open times of the home. */
 final class Visits
 {
-    public function __construct(private readonly OpenTimes $times, private readonly VisitLeads $leads, private readonly Post $post) {}
+    public function __construct(private readonly OpenTimes $times, private readonly VisitLeads $leads, private readonly Post $post, private readonly ShareTrail $trail) {}
 
     /** The exact words beside the box. They are kept with each booking. */
     public static function agreement(VisitHome $home): string
@@ -41,6 +42,7 @@ final class Visits
 
         if ($booking->wasRecentlyCreated) {
             $this->tell($booking, $time->home, 'booked', Booking::when($time->start, $time->end, $time->home->zone));
+            $this->trail->step($booking->listing_id, 'booked', $booking->mark(), $user);
             $this->post->booked($booking, $time->home);
         }
 
@@ -57,6 +59,7 @@ final class Visits
             return $this->make($home, $start, $start->addMinutes($minutes), $person, $user, ['is_private' => true, 'status' => 'asked', 'agreed' => self::agreement($home), 'people' => $person['people'] ?? 1]);
         });
         $this->tell($booking, $home, 'booked', 'Asks for '.Booking::when($booking->starts_at, $booking->ends_at, $home->zone), true);
+        $this->trail->step($booking->listing_id, 'booked', $booking->mark(), $user);
         $this->post->asked($booking, $home);
 
         return $booking;
@@ -132,6 +135,8 @@ final class Visits
             return [$booking, $isNew];
         });
         $isNew && $this->tell($booking, $time->home, 'visited', null);
+        // Added by the agent: the browser on this page is the agent's, so only what is known already counts.
+        $by === 'qr' ? $this->trail->step($booking->listing_id, 'came', $booking->mark(), $user) : $this->trail->follow($booking->listing_id, 'came', $booking->mark());
 
         return $booking;
     }

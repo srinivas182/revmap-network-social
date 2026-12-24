@@ -59,7 +59,7 @@ final class ListingsModule extends Module
 
     public function listeners(): array
     {
-        return ['billing.paid' => [OnPaid::class], 'people.role-changed' => [OnRoleChanged::class]];
+        return ['billing.paid' => [OnPaid::class], 'people.role-changed' => [OnRoleChanged::class], 'reward.bonus' => [OnBonus::class]];
     }
 
     public function today(): string

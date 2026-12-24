@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Billing;
+
+use App\Modules\Billing\Contracts\Receipt;
+use App\Modules\Billing\Contracts\Receipts;
+use App\Platform\Support\Cents;
+use Carbon\CarbonImmutable;
+
+final class Journal implements Receipts
+{
+    public function find(int $billId): ?Receipt
+    {
+        $bill = Bill::query()->with(['lines.product', 'payer'])->whereKey($billId)->whereNotNull('paid_at')->first();
+
+        return $bill === null ? null : $this->read($bill);
+    }
+
+    public function between(CarbonImmutable $from, CarbonImmutable $to, string $kind, int $most = 500): array
+    {
+        return array_values(Bill::query()->with(['lines.product', 'payer'])->where(['status' => 'paid', 'kind' => $kind])->where('total', '>', 0)->whereBetween('paid_at', [$from, $to])->orderByDesc('paid_at')->limit($most)->get()->reverse()->map($this->read(...))->all());
+    }
+
+    public function firstPaid(int $payerId, string $kind): ?CarbonImmutable
+    {
+        return Bill::query()->where(['payer_id' => $payerId, 'kind' => $kind, 'status' => 'paid'])->where('total', '>', 0)->orderBy('paid_at')->first()?->paid_at;
+    }
+
+    private function read(Bill $bill): Receipt
+    {
+        $net = Cents::divide($bill->total - $bill->gst, $bill->lines->pluck('amount', 'id')->all());
+        $plans = $bill->kind === Kind::Listing ? FeePlan::query()->whereIn('listing_id', $bill->lines->pluck('subject_id'))->get() : collect();
+        $first = $bill->user_id ?? Bill::query()->whereHas('lines', fn ($line) => $line->whereIn('id', $plans->pluck('bill_line_id')))->value('user_id');
+        $gst = (int) Refund::query()->where('bill_id', $bill->id)->where('status', '<>', 'failed')->sum('gst');
+
+        return new Receipt($bill->id, (string) $bill->number, $bill->kind->value, $bill->payer->name, $bill->payer_id, $first ?? $bill->payer->user_id, $bill->payer->agency_id, $bill->total - $bill->gst, min($bill->total - $bill->gst, $bill->refunded - $gst), $bill->problem === 'disputed',
+            array_values($bill->lines->map(function (BillLine $line) use ($net, $plans): array {
+                // A later payment has the same parts as the package it belongs to.
+                $rule = $line->rule === [] ? $plans->where('listing_id', $line->subject_id)->where('product_id', $line->product_id)->last()->rule ?? [] : $line->rule;
+
+                return ['id' => $line->id, 'product' => (string) $line->product?->name, 'subject' => $line->subject_id, 'net' => $net[$line->id], 'social' => isset($rule['social']) ? (int) $rule['social'] : null];
+            })->all()), $bill->paid_at ?? $bill->created_at);
+    }
+}

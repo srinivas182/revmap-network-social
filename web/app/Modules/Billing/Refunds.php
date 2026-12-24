@@ -6,12 +6,13 @@ namespace App\Modules\Billing;
 
 use App\Models\User;
 use App\Platform\Audit\Audit;
+use App\Platform\Events\EventRecorder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class Refunds
 {
-    public function __construct(private readonly Book $book, private readonly Audit $audit) {}
+    public function __construct(private readonly Book $book, private readonly Audit $audit, private readonly EventRecorder $events) {}
 
     /** @param bool $stop also ends the later payments of the homes on it */
     public function give(Bill $bill, int $amount, string $reason, ?User $by, bool $stop = false): Refund
@@ -34,6 +35,7 @@ final class Refunds
             }
 
             $this->audit->record('bill.refunded', "bill:{$bill->id}", after: ['number' => $bill->number, 'amount' => Bill::money($amount), 'later' => $stop ? 'stopped' : 'kept'], reason: $reason);
+            $this->events->record(new ReceiptChanged($bill->id));
             SendRefund::dispatch($refund->id)->afterCommit();
 
             return $refund;
@@ -54,7 +56,10 @@ final class Refunds
 
             $refund->update(['status' => $now, 'problem' => $problem]);
             // It did not leave, so it can be given again.
-            $now === 'failed' && $refund->bill()->lockForUpdate()->firstOrFail()->decrement('refunded', $refund->amount);
+            if ($now === 'failed') {
+                $refund->bill()->lockForUpdate()->firstOrFail()->decrement('refunded', $refund->amount);
+                $this->events->record(new ReceiptChanged($refund->bill_id));
+            }
         });
     }
 }

@@ -1,0 +1,151 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Rewards;
+
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/** What a rule says. Checked once when it is saved, and then only read. */
+final readonly class Terms
+{
+    public const RELEASES = ['paid' => 'When it is paid', 'sold' => 'When the home is sold or let', 'ended' => 'When the home is sold, let or taken off'];
+
+    public const POINTS = ['opened' => 1, 'asked' => 5, 'booked' => 10, 'came' => 20, 'bought' => 100];
+
+    public const STATES = ['VIC', 'NSW', 'QLD', 'SA', 'WA', 'TAS', 'ACT', 'NT'];
+
+    /**
+     * @param  array<string, int>  $shares  who => hundredths of a percent, together 10,000
+     * @param  int|null  $months  introducers earn this long after the first payment; null for always
+     * @param  string  $release  what must happen first: paid, sold or ended
+     * @param  int  $days  how long it waits after that
+     * @param  string  $credit  buyer: who brought the buyer; work: everyone who brought people, by points
+     * @param  array<string, int>  $points
+     * @param  string  $both  when two people shared with the same person: first, last or even
+     * @param  bool  $agency  people of the agency that sells the home may earn as sharers
+     * @param  string  $check  a person at SRE says yes: all, over or none
+     * @param  int  $over  in cents, for check = over
+     * @param  int  $wait  days after payment; a home that is not sold by then earns nobody anything
+     * @param  list<string>  $states  only homes in these states; empty for all
+     */
+    public function __construct(public array $shares, public ?int $months, public string $release, public int $days, public string $credit, public array $points, public string $both, public bool $agency, public string $check, public int $over, public int $wait, public array $states = []) {}
+
+    /** @param array<string, mixed> $saved */
+    public static function from(array $saved): self
+    {
+        $points = array_map(intval(...), array_intersect_key((array) ($saved['points'] ?? []), self::POINTS)) + self::POINTS;
+
+        return new self(array_map(intval(...), $saved['shares'] ?? ['sre' => 10000]), isset($saved['months']) ? (int) $saved['months'] : null, (string) ($saved['release'] ?? 'paid'), (int) ($saved['days'] ?? 14), (string) ($saved['credit'] ?? 'buyer'), $points, (string) ($saved['both'] ?? 'first'), (bool) ($saved['agency'] ?? false), (string) ($saved['check'] ?? 'all'), (int) ($saved['over'] ?? 0), (int) ($saved['wait'] ?? 365), array_values($saved['states'] ?? []));
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{name: string, kind: string, part: string, terms: self}
+     */
+    public static function read(array $input): array
+    {
+        $good = Validator::make($input, [
+            'name' => ['required', 'string', 'max:60'], 'kind' => ['required', Rule::in(['listing', 'advert', 'credits'])], 'part' => ['required', Rule::in(['whole', 'fee', 'social'])],
+            'shares' => ['required', 'array:'.implode(',', array_column(Who::cases(), 'value'))], 'shares.*' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
+            'months' => ['nullable', 'integer', 'min:1', 'max:120'], 'release' => ['required', Rule::in(array_keys(self::RELEASES))], 'days' => ['required', 'integer', 'min:0', 'max:180'],
+            'credit' => ['required', Rule::in(['buyer', 'work'])], 'points' => ['array:'.implode(',', array_keys(self::POINTS))], 'points.*' => ['nullable', 'integer', 'min:0', 'max:1000'], 'both' => ['required', Rule::in(['first', 'last', 'even'])], 'agency' => ['required', 'boolean'],
+            'check' => ['required', Rule::in(['all', 'over', 'none'])], 'over' => ['nullable', 'integer', 'min:0', 'max:100000'], 'wait' => ['required', 'integer', 'min:30', 'max:1095'], 'states' => ['array'], 'states.*' => [Rule::in(self::STATES)],
+        ], ['name.required' => 'Give the rule a name.', 'shares.*.decimal' => 'Use at most 2 numbers after the point.'])->validate();
+        $shares = array_map(fn (mixed $share): int => (int) round((float) $share * 100), $good['shares']);
+        $shares = array_filter(array_map(fn (string $who): int => $shares[$who] ?? 0, array_combine($all = array_column(Who::cases(), 'value'), $all)));
+        $sum = array_sum($shares);
+        $problems = [];
+
+        if ($sum !== 10000) {
+            $problems['shares'] = 'The parts add up to '.self::percent($sum).'. They must be 100%.';
+        } elseif (array_keys($shares) === ['sre']) {
+            $problems['shares'] = 'Nobody but SRE earns with this. Give someone a part.';
+        } elseif (isset($shares['sharer']) && $good['kind'] !== 'listing') {
+            $problems['shares'] = 'Only a listing package can pay people who shared a home.';
+        } elseif (isset($shares['sharer']) && $good['release'] === 'paid') {
+            $problems['release'] = 'Who shared well is known when the home is sold. Choose one of the other two.';
+        } elseif ((isset($shares['second']) && ! isset($shares['introducer'])) || (isset($shares['third']) && ! isset($shares['second']))) {
+            $problems['shares'] = 'Give the nearest introducer a part first.';
+        }
+
+        if ($good['kind'] !== 'listing' && $good['release'] !== 'paid') {
+            $problems['release'] = 'Only a home can be sold. Choose: when it is paid.';
+        }
+
+        if ($good['kind'] !== 'listing' && $good['part'] !== 'whole') {
+            $problems['part'] = 'Only a listing package has two parts.';
+        }
+
+        if ($good['credit'] === 'work' && array_sum(array_intersect_key($good['points'] ?? self::POINTS, self::POINTS)) === 0) {
+            $problems['points'] = 'Give at least one step some points.';
+        }
+
+        $problems === [] || throw ValidationException::withMessages($problems);
+
+        return ['name' => trim($good['name']), 'kind' => $good['kind'], 'part' => $good['part'], 'terms' => self::from([...$good, 'shares' => $shares, 'over' => (int) ($good['over'] ?? 0) * 100, 'states' => $good['kind'] === 'listing' ? array_values($good['states'] ?? []) : []])];
+    }
+
+    /** @return array<string, mixed> */
+    public function toArray(): array
+    {
+        return get_object_vars($this);
+    }
+
+    /** The law on paying people for introductions is not the same in each state. */
+    public function fits(?string $address): bool
+    {
+        return $this->states === [] || (preg_match('/\b([A-Z]{2,3}) \d{4}$/', (string) $address, $found) === 1 && in_array($found[1], $this->states, true));
+    }
+
+    public function has(Who $who): bool
+    {
+        return ($this->shares[$who->value] ?? 0) > 0;
+    }
+
+    public function needsCheck(int $cents): bool
+    {
+        return $this->check === 'all' || ($this->check === 'over' && $cents > $this->over);
+    }
+
+    public static function percent(int $share): string
+    {
+        return rtrim(rtrim(number_format($share / 100, 2), '0'), '.').'%';
+    }
+
+    /** @return list<string> the rule in plain words, made from the rule itself so the two never differ */
+    public function words(string $kind, string $part): array
+    {
+        $of = match ($part) {
+            'fee' => 'the listing fee', 'social' => 'the social fee', default => match ($kind) {
+                'advert' => 'the price of a local advert', 'credits' => 'the price of AI credits', default => 'the package price'
+            }
+        };
+        $lines = [];
+
+        foreach ($this->shares as $who => $share) {
+            $percent = self::percent($share);
+            $lines[] = match (Who::from($who)) {
+                Who::Sre => null,
+                Who::Introducer => "{$percent} of {$of} goes to the person who introduced the customer".($this->months === null ? '.' : ", for {$this->months} months after the first payment."),
+                Who::Second => "{$percent} goes to the person who introduced that person.", Who::Third => "{$percent} goes one step higher.",
+                Who::Sharer => "{$percent} of {$of} is for people who shared the home. ".($this->credit === 'buyer' ? 'It goes to who brought the buyer.' : 'It is divided by points, for each person they brought: '.implode(', ', array_filter(array_map(fn (string $step, int $points): string => $points === 0 ? '' : "{$step} {$points}", array_keys($this->points), $this->points))).'.'),
+            };
+        }
+
+        $this->has(Who::Sharer) && $lines[] = match ($this->both) {
+            'first' => 'If two people shared with the same person, the first one gets it.', 'last' => 'If two people shared with the same person, the last one gets it.', default => 'If two people shared with the same person, they get the same.'
+        };
+        $lines[] = match ($this->release) {
+            'sold' => 'It is earned when the home is sold or let', 'ended' => 'It is earned when the home is sold, let or taken off', default => 'It is earned when the customer has paid'
+        }.($this->days === 0 ? '.' : ", and is ready {$this->days} ".Str::plural('day', $this->days).' later.');
+        $this->states === [] || $lines[] = 'Only for homes in '.Arr::join($this->states, ', ', ' and ').'.';
+        $lines[] = 'A refund takes back the same part of the reward.';
+
+        return array_values(array_filter($lines));
+    }
+}

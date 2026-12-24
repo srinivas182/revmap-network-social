@@ -15,6 +15,7 @@
         "on.messages",
         "on.push",
         "on.reports",
+        "on.rewards",
         "on.searchAlerts",
         "on.visits",
         "on.words",
@@ -274,5 +275,13 @@
         "older",
         "quiet.from",
         "quiet.to"
+    ],
+    "rewards": [
+        "how",
+        "rewards",
+        "sums[].key",
+        "sums[].label",
+        "sums[].money",
+        "sums[].total"
     ]
 }

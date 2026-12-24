@@ -27,7 +27,12 @@ final class ShareController
         $key = ['user_id' => $user->id, 'path' => $input['path']];
         DB::table('share_links')->insertOrIgnore([...$key, 'token' => Str::random(10), 'title' => $input['title'], 'created_at' => now()]);
 
-        return response()->json(['link' => url('/s/'.DB::table('share_links')->where($key)->value('token'))]);
+        // The sharer's own browser, so opening their own link never counts as someone else.
+        $visitor = $request->cookie(Trail::VISITOR);
+        $visitor = is_string($visitor) && strlen($visitor) === 40 ? $visitor : Str::random(40);
+        Trail::remember($user->id, Trail::mark($visitor));
+
+        return response()->json(['link' => url('/s/'.DB::table('share_links')->where($key)->value('token'))])->withCookie(cookie(Trail::VISITOR, $visitor, 365 * 1440, sameSite: 'lax'));
     }
 
     public function follow(Request $request, string $token): RedirectResponse
@@ -47,7 +52,16 @@ final class ShareController
 
         $visitor = $request->cookie(Trail::VISITOR);
         $visitor = is_string($visitor) && strlen($visitor) === 40 ? $visitor : Str::random(40);
-        DB::table('share_visits')->insertOrIgnore(['link_id' => $link->id, 'visitor' => hash_hmac('sha256', $visitor, (string) config('app.key')), 'day' => today()->toDateString(), 'created_at' => now()]);
+        $mark = (string) Trail::mark($visitor);
+        $member = $request->user();
+        $member instanceof User && Trail::remember($member->id, $mark);
+
+        // The sharer's own browser, also when they are signed out.
+        if (DB::table('share_devices')->where(['user_id' => $link->user_id, 'visitor' => $mark])->exists()) {
+            return $response;
+        }
+
+        DB::table('share_visits')->insertOrIgnore(['link_id' => $link->id, 'visitor' => $mark, 'day' => today()->toDateString(), 'created_at' => now()]);
         $keep = Trail::DAYS * 1440;
         $response->withCookie(cookie(Trail::VISITOR, $visitor, 365 * 1440, sameSite: 'lax'));
 

@@ -1,0 +1,23 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Rewards;
+
+use App\Platform\Roles\StaffArea;
+use App\Platform\Settings\Settings;
+use App\Platform\Work\ProvidesWork;
+use App\Platform\Work\WorkItem;
+use Carbon\CarbonImmutable;
+
+final class RewardsWork implements ProvidesWork
+{
+    public function __construct(private readonly Settings $settings) {}
+
+    public function waiting(): array
+    {
+        $hours = (int) $this->settings->get('rewards.check-hours');
+
+        return array_values(Reward::query()->with(['source', 'user:id,name'])->where('status', 'check')->orderBy('id')->limit(200)->get()->map(fn (Reward $one): WorkItem => new WorkItem("reward.{$one->id}", StaffArea::Money, 'Reward', ($one->user->name ?? 'People who shared').', '.Reward::money($one->left()), $one->flags === [] ? $one->source->about : implode(', ', array_map(fn (string $flag): string => Checks::SIGNS[$flag][0] ?? $flag, $one->flags)), "/admin/rewards/{$one->id}", CarbonImmutable::parse($one->ready_on ?? $one->created_at), $hours, $one->user_id))->all());
+    }
+}
