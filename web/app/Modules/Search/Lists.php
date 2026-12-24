@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Search;
 
 use App\Modules\Search\Contracts\HomeLists;
+use App\Modules\Search\Contracts\SearchEngine;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,8 @@ final class Lists implements HomeLists
 {
     /** Fewer prices than this would point at single homes, and say nothing about the suburb. */
     private const ENOUGH = 5;
+
+    public function __construct(private readonly SearchEngine $engine) {}
 
     public function newest(int $most): array
     {
@@ -45,6 +48,13 @@ final class Lists implements HomeLists
 
         return $this->cards(DB::table('search_homes')->where(['market' => $market, 'postcode' => $home->postcode, 'kind' => $home->kind])->where('listing_id', '<>', $listingId)
             ->orderByRaw('suburb = ? desc, abs(coalesce(beds, 0) - ?), abs(coalesce(price, 0) - ?)', [$home->suburb, $home->beds ?? 0, $home->price ?? 0]), $most);
+    }
+
+    public function nearSchool(string $school, string $market, int $most): array
+    {
+        $filters = Filters::from(['market' => $market, 'school' => $school]);
+
+        return ['total' => $this->engine->count($filters), 'homes' => array_slice($this->engine->find($filters), 0, $most)];
     }
 
     public function inSuburb(string $slug, array $markets, int $most): array

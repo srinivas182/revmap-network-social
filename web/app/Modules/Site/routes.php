@@ -19,6 +19,7 @@ Route::middleware('module:site.public')->group(function (): void {
     Route::get('/agent/{slug}', [PeopleController::class, 'agent'])->where('slug', '[a-z0-9-]{1,250}');
     Route::get('/agency/{slug}', [PeopleController::class, 'agency'])->where('slug', '[a-z0-9-]{1,250}');
     Route::get('/suburb/{slug}', [PeopleController::class, 'suburb'])->where('slug', '[a-z0-9-]{1,160}');
+    Route::get('/school/{slug}', SchoolController::class)->where('slug', '[a-z0-9-]{1,230}');
     Route::get('/agents', [PeopleController::class, 'agents']);
     Route::controller(RobotsController::class)->group(function (): void {
         Route::get('/llms.txt', 'llms');

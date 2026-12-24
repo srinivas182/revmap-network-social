@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Search;
 
 use App\Modules\Listings\Contracts\PublicHome;
+use App\Modules\Places\Contracts\Schools;
 use App\Modules\Search\Contracts\SearchEngine;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -14,6 +15,8 @@ use stdClass;
 
 final class PostgresEngine implements SearchEngine
 {
+    public function __construct(private readonly Schools $schools) {}
+
     private const COLUMNS = 14;
 
     private const ROWS = 10;
@@ -116,6 +119,36 @@ final class PostgresEngine implements SearchEngine
             })
             // Only homes with an exact place, because a suburb's middle says nothing about a drawn line.
             ->when($filters->area !== [], fn (Builder $query) => $query->where('exact', true)->whereRaw('place <@ ?::polygon', ['('.implode(',', array_map(fn (array $one): string => "({$one[0]},{$one[1]})", $filters->area)).')']))
+            ->when($filters->school !== null, fn (Builder $query) => $this->school($query, (string) $filters->school))
             ->when($filters->visits, fn (Builder $query) => $query->whereBetween('next_visit', [now(), now()->addDays(7)]));
+    }
+
+    /** Only homes with an exact place, because a street can be the edge of a zone. */
+    private function school(Builder $query, string $slug): void
+    {
+        $reach = $this->schools->reach($slug);
+
+        if ($reach === null) {
+            $query->whereRaw('false');
+
+            return;
+        }
+
+        $query->where('exact', true);
+
+        if ($reach['zones'] !== []) {
+            $query->whereRaw('('.implode(' or ', array_fill(0, count($reach['zones']), 'place <@ ?::polygon')).')', $reach['zones']);
+
+            foreach ($reach['holes'] as $hole) {
+                $query->whereRaw('not place <@ ?::polygon', [$hole]);
+            }
+
+            return;
+        }
+
+        [$lat, $lng, $km] = [$reach['lat'], $reach['lng'], Schools::NEAR_KM];
+        [$down, $across] = [$km / 110.57, $km / (111.32 * cos(deg2rad($lat)))];
+        $query->whereRaw('place <@ box(point(?, ?), point(?, ?))', [$lng - $across, $lat - $down, $lng + $across, $lat + $down])
+            ->whereRaw('((place[0] - ?) * cos(radians(?)) * 111.32) ^ 2 + ((place[1] - ?) * 110.57) ^ 2 <= ? ^ 2', [$lng, $lat, $lat, $km]);
     }
 }

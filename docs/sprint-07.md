@@ -69,3 +69,11 @@ Not tried: Xero's real service. The words we send follow its public format and w
 ## Part three: Connect Soldly
 
 See [soldly.md](soldly.md).
+
+## Part four: schools
+
+- Every home shows the zones it is in, and the closest schools for young and for older children, with the distance in a straight line.
+- Each school has a page: homes in its zone, or within 2 km when we have no zone. Someone can type a school in the search box, add filters and set an alert.
+- Admin, **Schools:** the list from ACARA as CSV, once a year. Wes's list of 24 December 2026 has 10,014 schools; 9,869 are open and have a place. It is not in the repository. Load it with `php artisan places:load-schools schools.csv` or on the Admin page.
+- Zones are Victoria's only, so far. A school's name must be the same in both files; the Admin page counts how many are.
+- ACARA must be credited, and is, on each page. We show no results or rankings: My School does not allow lists that compare schools for business.

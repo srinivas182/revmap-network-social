@@ -32,6 +32,9 @@ interface HomeLists
     /** @return array{buy: int, rent: int, sold: int, asking: int|null, rentWeek: int|null, soldPrice: int|null} the middle price, only when 5 or more homes give one */
     public function suburb(string $slug): array;
 
+    /** @return array{total: int, homes: list<array<string, mixed>>} homes in the zone of a school, or close to it */
+    public function nearSchool(string $school, string $market, int $most): array;
+
     /** @return list<int> agents with the most homes in a suburb */
     public function agentsIn(string $slug, int $most): array;
 

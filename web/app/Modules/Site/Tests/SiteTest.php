@@ -52,7 +52,7 @@ it('never tells more than the agent chose to show', function (): void {
     $home = ($this->home)(['show_address' => false, 'show_price' => false]);
     $answer = $this->get("/property/{$home->id}");
     $page = $this->get((string) $answer->headers->get('Location'))->assertOk();
-    $page->assertDontSee('Bay Road')->assertDontSee('700000')->assertInertia(fn ($page) => $page->where('place', null)->where('schools', []));
+    $page->assertDontSee('Bay Road')->assertDontSee('700000')->assertInertia(fn ($page) => $page->where('place', null)->where('schools', ['zoned' => [], 'near' => []]));
     expect($this->get('/')->headers->get('Content-Security-Policy'))->toContain("frame-src 'none'");
 });
 

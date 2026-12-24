@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Search;
 
 use App\Modules\Listings\Contracts\Kind;
+use Illuminate\Support\Str;
 
 /**
  * What someone looks for. It is read from a web address, a saved search or plain
@@ -26,12 +27,13 @@ final readonly class Filters
      * @param  list<string>  $features  the home must have every one
      * @param  list<string>  $words  the listing must mention every one
      * @param  list<array{0: float, 1: float}>  $area  corners of a drawn area, longitude first
+     * @param  string|null  $school  inside the zone of this school, or close to it
      * @param  bool  $unpriced  only homes that show no price
      */
     private function __construct(
         public string $market, public array $places, public array $kinds, public array $types, public array $not,
         public ?int $min, public ?int $max, public ?int $beds, public ?int $baths, public ?int $cars, public ?int $land,
-        public array $features, public array $words, public array $area, public bool $visits, public bool $unpriced, public string $sort, public int $page,
+        public array $features, public array $words, public array $area, public ?string $school, public bool $visits, public bool $unpriced, public string $sort, public int $page,
     ) {}
 
     /** @param array<string, mixed> $input anything that makes no sense is left out */
@@ -52,7 +54,7 @@ final readonly class Filters
             $number('beds', 20), $number('baths', 20), $number('cars', 20), $number('land', 100_000_000_000),
             array_slice(array_map(fn (string $feature): string => mb_substr($feature, 0, 60), self::strings($input['features'] ?? [])), 0, 15),
             array_slice(array_values(array_filter(array_map(fn (string $word): string => trim((string) preg_replace('/[^\p{L}\p{N} -]+/u', ' ', mb_substr($word, 0, 40))), self::strings($input['words'] ?? [])))), 0, 6),
-            self::corners($input['area'] ?? null), filter_var($input['visits'] ?? false, FILTER_VALIDATE_BOOL), filter_var($input['unpriced'] ?? false, FILTER_VALIDATE_BOOL),
+            self::corners($input['area'] ?? null), is_string($input['school'] ?? null) && preg_match('/^[a-z0-9-]{1,210}-\d{1,9}$/', $input['school']) === 1 ? $input['school'] : null, filter_var($input['visits'] ?? false, FILTER_VALIDATE_BOOL), filter_var($input['unpriced'] ?? false, FILTER_VALIDATE_BOOL),
             $one('sort', self::SORTS, 'new'), min(100, $number('page', 100) ?? 1),
         );
     }
@@ -63,7 +65,7 @@ final readonly class Filters
         return array_filter([
             'market' => $this->market, 'places' => $this->places, 'kinds' => $this->kinds, 'types' => $this->types, 'not' => $this->not, 'min' => $this->min, 'max' => $this->max,
             'beds' => $this->beds, 'baths' => $this->baths, 'cars' => $this->cars, 'land' => $this->land, 'features' => $this->features, 'words' => $this->words,
-            'area' => implode('~', array_map(fn (array $one): string => "{$one[0]},{$one[1]}", $this->area)), 'visits' => $this->visits, 'unpriced' => $this->unpriced, 'sort' => $this->sort === 'new' ? null : $this->sort,
+            'area' => implode('~', array_map(fn (array $one): string => "{$one[0]},{$one[1]}", $this->area)), 'school' => $this->school, 'visits' => $this->visits, 'unpriced' => $this->unpriced, 'sort' => $this->sort === 'new' ? null : $this->sort,
         ], fn (mixed $value): bool => ! in_array($value, [null, [], '', false], true));
     }
 
@@ -78,8 +80,11 @@ final readonly class Filters
         return $this->min !== null || $this->max !== null;
     }
 
-    /** @param list<string> $places suburb names by address */
-    public function name(array $places): string
+    /**
+     * @param  list<string>  $places  suburb names by address
+     * @param  string|null  $school  its name, when we have it
+     */
+    public function name(array $places, ?string $school = null): string
     {
         $what = $this->types !== [] ? implode(', ', array_slice($this->types, 0, 2)) : ($this->kinds === [] ? 'Homes' : implode(', ', array_map(fn (string $kind): string => Kind::from($kind)->label(), $this->kinds)));
         $money = fn (int $sum): string => $sum >= 1_000_000 ? '$'.rtrim(rtrim(number_format($sum / 1_000_000, 2), '0'), '.').'m' : ($sum >= 10_000 ? '$'.round($sum / 1000).'k' : '$'.number_format($sum));
@@ -88,7 +93,7 @@ final readonly class Filters
             $what.($places === [] ? '' : ' in '.implode(', ', array_slice($places, 0, 2)).(count($places) > 2 ? ' and '.(count($places) - 2).' more' : '')),
             ['buy' => null, 'rent' => 'to rent', 'sold' => 'sold', 'let' => 'let'][$this->market], $this->beds === null ? null : "{$this->beds}+ beds",
             $this->min !== null && $this->max !== null ? "{$money($this->min)} to {$money($this->max)}" : ($this->max !== null ? "up to {$money($this->max)}" : ($this->min !== null ? "from {$money($this->min)}" : null)),
-            $this->area === [] ? null : 'in my area',
+            $this->area === [] ? null : 'in my area', $this->school === null ? null : 'near '.($school ?? Str::headline((string) preg_replace('/-(vic|nsw|qld|wa|sa|tas|act|nt)-\d+$/', '', $this->school))),
         ]));
     }
 

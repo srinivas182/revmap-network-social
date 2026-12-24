@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Integrations\Contracts\MapSource;
 use App\Modules\Listings\Contracts\Kind;
 use App\Modules\Places\Contracts\PlaceFinder;
+use App\Modules\Places\Contracts\Schools;
 use App\Modules\Places\Contracts\Suburb;
 use App\Modules\Search\Contracts\SearchEngine;
 use App\Platform\Features\Features;
@@ -22,7 +23,7 @@ use Inertia\Response;
 /** The public search page, its map and plain-word search. */
 final class SearchController
 {
-    public function __construct(private readonly SearchEngine $engine, private readonly PlaceFinder $places, private readonly Features $features, private readonly MapSource $maps) {}
+    public function __construct(private readonly SearchEngine $engine, private readonly PlaceFinder $places, private readonly Features $features, private readonly MapSource $maps, private readonly Schools $schools) {}
 
     public function index(Request $request): Response
     {
@@ -33,6 +34,8 @@ final class SearchController
         $map = $this->features->enabled('search.map', $user) ? $this->maps->current() : null;
         $request->attributes->set('map-host', $map['host'] ?? null);
 
+        $school = $filters->school === null ? null : $this->schools->find($filters->school);
+
         // Homes with no price are counted apart, only when someone set a price.
         $unpriced = $filters->hasPrice() && ! $filters->unpriced ? $this->engine->count($filters->with(['unpriced' => true])) : 0;
         $homes = $this->engine->find($filters);
@@ -40,12 +43,12 @@ final class SearchController
         return Inertia::render('search/index', [
             'filters' => (object) $filters->toArray(), 'homes' => $homes, 'total' => $this->engine->count($filters), 'countTo' => SearchEngine::COUNT_TO, 'page' => $filters->page, 'perPage' => Filters::PAGE, 'unpriced' => $unpriced,
             'places' => array_map(fn (string $slug): array => ['slug' => $slug, 'label' => $names[$slug] ?? Str::upper($slug)], $filters->places),
-            'name' => $filters->name(array_map(fn (string $slug): string => Str::before($names[$slug] ?? Str::upper($slug), ','), $filters->places)),
+            'name' => $filters->name(array_map(fn (string $slug): string => Str::before($names[$slug] ?? Str::upper($slug), ','), $filters->places), $school['name'] ?? null),
             'types' => ['residential' => Kind::Residential->categories(), 'land' => Kind::Land->categories(), 'rural' => Kind::Rural->categories(), 'commercial' => Kind::Commercial->categories(), 'business' => Kind::Business->categories(), 'holiday' => Kind::Holiday->categories()],
             'features' => ['Air conditioning', 'Heating', 'Solar panels', 'Built-in robes', 'Dishwasher', 'Study', 'Second living area', 'Outdoor entertaining', 'Fenced yard', 'Pool', 'Shed', 'Garage', 'Balcony', 'Ensuite', 'Fireplace', 'Pets allowed'],
             'saved' => $user === null ? [] : DB::table('saved_homes')->join('saved_folders', 'saved_folders.id', '=', 'folder_id')->where('saved_folders.user_id', $user->id)->whereIn('listing_id', array_column($homes, 'id'))->distinct()->pluck('listing_id'),
             'map' => $map, 'plain' => $this->features->enabled('search.plain-words', $user), 'alerts' => $this->features->enabled('search.alerts', $user), 'often' => SavedSearch::OFTEN,
-            'heard' => session('heard'),
+            'heard' => session('heard'), 'school' => $school === null ? null : ['name' => $school['name'], 'slug' => $school['slug'], 'zoned' => ($this->schools->reach($school['slug'])['zones'] ?? []) !== []],
         ]);
     }
 
