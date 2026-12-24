@@ -91,6 +91,7 @@ final class FakeSoldly
         }
 
         return match (true) {
+            $path === 'enquiries' => Http::response(['data' => []], 201),
             $path === 'agents' => Http::response(['data' => [['id' => 'mia', 'email' => 'mia@example.test']]]),
             // Two on a page, so the pages are tried too.
             $path === 'listings' => Http::response(['data' => array_slice(array_values($this->homes), $at = (int) ($query['cursor'] ?? 0), 2), 'next_cursor' => $at + 2 < count($this->homes) ? (string) ($at + 2) : null]),
@@ -286,6 +287,15 @@ it('tells Soldly once how each home stands here', function (): void {
     $this->soldly->calls = [];
     app(Listings::class)->move($home, Status::Withdrawn, $this->owner);
     expect($this->soldly->to('listings/1/portal-status'))->toBe([['status' => 'removed']])->and($this->soldly->to('listings/2/portal-status'))->toBe([]);
+});
+
+it('sends a question about a home into Soldly', function (): void {
+    app(Features::class)->change('leads.on', Audience::Everyone, 'test');
+    $this->soldly->homes = ['1' => FakeSoldly::home('1')];
+    ($this->go)();
+    $id = Listing::query()->value('id');
+    $this->postJson("/ask/home/{$id}", ['name' => 'Ben Buyer', 'email' => 'ben@example.test', 'message' => 'Is it quiet?', 'agree' => true, 'agreement' => $this->getJson("/ask/home/{$id}")->json('agreement')])->assertOk();
+    expect($this->soldly->to('enquiries'))->toBe([['listing_id' => '1', 'source' => 'socialrealestate.ai', 'name' => 'Ben Buyer', 'email' => 'ben@example.test', 'message' => 'Is it quiet?']]);
 });
 
 it('takes over from the private address without showing a home twice', function (): void {

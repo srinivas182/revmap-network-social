@@ -33,6 +33,7 @@ final class HandleInertiaRequests extends Middleware
             'auth' => ['user' => $user === null ? null : ['name' => $user->name, 'email' => $user->email]],
             'site' => fn (): bool => $this->features->enabled('site.public', $user),
             'prices' => fn (): bool => $this->features->enabled('billing.on', $user),
+            'leads' => fn (): bool => $this->features->enabled('leads.on', $user),
             'flash' => ['message' => fn () => $request->session()->get('message')],
             'menu' => fn (): array => $user === null ? [] : $this->menu($user),
             'role' => fn (): ?array => $user === null ? null : $this->describe($this->current->get()),

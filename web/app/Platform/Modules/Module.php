@@ -7,6 +7,7 @@ namespace App\Platform\Modules;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Feature;
 use App\Platform\Overview\ProvidesOverview;
+use App\Platform\Overview\ProvidesToday;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Settings\SettingDefinition;
@@ -95,6 +96,12 @@ abstract class Module
 
     /** @return class-string<ProvidesOverview>|null numbers and jobs for the Admin dashboard */
     public function overview(): ?string
+    {
+        return null;
+    }
+
+    /** @return class-string<ProvidesToday>|null numbers and jobs for the first page of each role */
+    public function today(): ?string
     {
         return null;
     }

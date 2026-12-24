@@ -59,6 +59,11 @@ final class AdvertsModule extends Module
         $schedule->command('adverts:daily')->dailyAt('09:10')->timezone('Australia/Melbourne')->onOneServer();
     }
 
+    public function today(): string
+    {
+        return AdvertsToday::class;
+    }
+
     public function overview(): string
     {
         return AdvertsOverview::class;

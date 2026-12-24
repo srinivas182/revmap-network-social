@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
  * An open-for-inspection time.
  *
  * @property int $id
+ * @property int $listing_id
  * @property CarbonImmutable $starts_at
  * @property CarbonImmutable $ends_at
  */

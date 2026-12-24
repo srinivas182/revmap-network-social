@@ -6,13 +6,14 @@ namespace App\Modules\Adverts;
 
 use App\Modules\Adverts\Contracts\AdvertSpots;
 use App\Modules\Files\Contracts\FileStore;
+use App\Platform\Features\Features;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 
 final class Adverts implements AdvertSpots
 {
-    public function __construct(private readonly FileStore $files) {}
+    public function __construct(private readonly FileStore $files, private readonly Features $features) {}
 
     public function forPage(string $postcode): array
     {
@@ -24,6 +25,13 @@ final class Adverts implements AdvertSpots
     public function local(string $postcode): array
     {
         return array_values($this->live($postcode)->shuffle()->unique('business')->take(12)->map($this->show(...))->all());
+    }
+
+    public function forQuote(int $id): ?array
+    {
+        $one = Advert::query()->whereKey($id)->whereNotNull('user_id')->first();
+
+        return $one === null || $one->user_id === null || $one->state() !== 'live' ? null : ['title' => $one->title, 'business' => $one->business, 'postcode' => $one->postcode, 'userId' => $one->user_id];
     }
 
     /** @return Collection<int, Advert> */
@@ -75,7 +83,7 @@ final class Adverts implements AdvertSpots
     private function show(Advert $one): array
     {
         return [
-            'id' => $one->id, 'business' => $one->business, 'title' => $one->title, 'words' => $one->words, 'category' => $one->category, 'phone' => $one->phone, 'licence' => $one->licence, 'website' => $one->website !== null,
+            'id' => $one->id, 'business' => $one->business, 'title' => $one->title, 'words' => $one->words, 'category' => $one->category, 'phone' => $one->phone, 'licence' => $one->licence, 'website' => $one->website !== null && ! $one->quote_only, 'quote' => $one->user_id !== null && $this->features->enabled('leads.on', auth()->user()),
             'picture' => $one->picture === null ? null : $this->files->url($one->picture['place'], "{$one->picture['path']}-m.webp"),
         ];
     }

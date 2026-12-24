@@ -36,7 +36,7 @@ final class OnPaid
                 continue;
             }
 
-            $advert->update(['status' => 'waiting', 'held_until' => null]);
+            $advert->update(['status' => 'waiting', 'held_until' => null, 'paid' => $line['amount'] ?? null]);
         }
     }
 }

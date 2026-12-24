@@ -1,17 +1,20 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { Megaphone, Plus } from 'lucide-react';
-import { formatDay, formatNumber } from '@/lib/format';
+import { formatDay, formatMoney, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
-import { LineChart } from '@/ui/charts';
+import { ColumnChart, LineChart } from '@/ui/charts';
+import { DataTable } from '@/ui/data-table';
+import { Toggle } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 import type { Tone } from '@/ui/tone';
 
-type Row = { id: number; business: string; title: string; words: string | null; spot: string; postcode: string; state: string; starts: string; ends: string; reason: string | null; daysLeft: number | null; picture: string | null; views: number; clicks: number; visits: number };
-type Props = { open: boolean; approved: boolean; adverts: Row[]; days: { at: string; views: number; clicks: number; visits: number }[]; waits: { id: number; postcode: string; spot: string; told: boolean }[] };
+type Row = { id: number; business: string; title: string; words: string | null; spot: string; postcode: string; state: string; starts: string; ends: string; reason: string | null; daysLeft: number | null; picture: string | null; views: number; clicks: number; visits: number; paid: number | null; quoteOnly: boolean; hasSite: boolean; back: { leads: number; won: number; value: number; used: number } | null };
+type Results = { total: { paid: number; used: number; leads: number; won: number; value: number; answered: number }; weeks: { at: string; total: number }[] };
+type Props = { results: Results | null; open: boolean; approved: boolean; adverts: Row[]; days: { at: string; views: number; clicks: number; visits: number }[]; waits: { id: number; postcode: string; spot: string; told: boolean }[] };
 const states: Record<string, [Tone, string]> = { live: ['good', 'Showing'], paused: ['warn', 'Paused by SRE'], planned: ['info', 'Starts soon'], ended: ['plain', 'Ended'], waiting: ['info', 'We are checking it'], refused: ['bad', 'Not approved'], unpaid: ['warn', 'Not paid'] };
 
-export default function Mine({ open, approved, adverts, days, waits }: Props) {
+export default function Mine({ results, open, approved, adverts, days, waits }: Props) {
     const errors = usePage().props.errors as Record<string, string>;
     const sum = (key: 'views' | 'clicks' | 'visits') => days.reduce((all, one) => all + one[key], 0);
     const live = adverts.filter((one) => one.state === 'live');
@@ -23,6 +26,7 @@ export default function Mine({ open, approved, adverts, days, waits }: Props) {
             {approved && !open && <div className="mb-4"><Notice>Buying opens soon. You can look at the spots now.</Notice></div>}
             {errors.order && <div className="mb-4"><Notice tone="bad">{errors.order}</Notice></div>}
             {adverts.length === 0 ? <Card><div className="flex flex-col items-center py-6 text-center"><span aria-hidden className="grid size-16 place-items-center rounded-pill bg-action-soft text-action-dark"><Megaphone size={30} /></span><h2 className="mt-4 text-xl font-bold">Reach people who are moving nearby</h2><p className="mt-1 max-w-md text-ink-soft">Choose a postcode, pick a spot and write two lines. We check it, then it shows on homes there.</p><ButtonLink href="/my-adverts/new" className="mt-5">Make my first advert</ButtonLink></div></Card> : <>
+                {results && <Back results={results} adverts={adverts} />}
                 <KpiGrid items={[
                     { label: 'Showing now', value: formatNumber(live.length), note: live.length ? `In ${new Set(live.map((one) => one.postcode)).size} ${new Set(live.map((one) => one.postcode)).size === 1 ? 'postcode' : 'postcodes'}` : 'None', tone: live.length ? 'good' : 'plain' },
                     { label: 'Seen', value: formatNumber(sum('views')), note: 'Last 30 days', tone: 'plain', trend: days.map((one) => one.views) },
@@ -38,6 +42,34 @@ export default function Mine({ open, approved, adverts, days, waits }: Props) {
                 </div>
             </>}
             {adverts.length === 0 && waits.length > 0 && <div className="mt-4"><Waits waits={waits} /></div>}
+        </>
+    );
+}
+
+/** Money first: what it cost, who came, and what came back. */
+function Back({ results, adverts }: { results: Results; adverts: Row[] }) {
+    const { paid, used, leads, won, value, answered } = results.total;
+    const each = leads > 0 ? Math.round(used / leads) : null;
+    const times = used > 0 && value > 0 ? (value * 100) / used : null;
+    const rows = adverts.filter((one) => one.back && (one.back.leads > 0 || one.back.used > 0)).sort((a, b) => (b.back?.leads ?? 0) - (a.back?.leads ?? 0));
+    return (
+        <>
+            <KpiGrid items={[
+                { label: 'Spent so far', value: formatMoney(used), note: `Of ${formatMoney(paid)} paid`, tone: 'plain' },
+                { label: 'Leads', value: formatNumber(leads), note: leads > answered ? `${leads - answered} not answered` : leads ? 'All answered' : 'None yet', tone: leads > answered ? 'bad' : leads ? 'good' : 'plain', href: '/leads', trend: results.weeks.map((one) => one.total) },
+                { label: 'Cost of one lead', value: each === null ? 'None yet' : formatMoney(each), note: 'Spent, for each lead', tone: 'plain' },
+                { label: 'Jobs won', value: formatNumber(won), note: leads ? `${Math.round((won * 100) / leads)} of 100 leads` : 'Mark them in Leads', tone: won ? 'good' : 'plain', href: '/leads' },
+                { label: 'Came back', value: `$${formatNumber(value)}`, note: times === null ? 'Add the value when you win' : `$${times >= 10 ? Math.round(times) : times.toFixed(1)} for each $1`, tone: value * 100 > used && value > 0 ? 'good' : 'plain' },
+            ]} />
+            {rows.length > 0 && <div className="mb-5 grid gap-4 xl:grid-cols-[1.5fr_1fr] xl:items-start xl:gap-5">
+                <Card title="What each advert brings"><DataTable caption="Each advert, what it cost and what came back" rows={rows} rowKey={(one) => one.id} empty={null} columns={[
+                    { key: 'advert', label: 'Advert', cell: (one) => <><strong className="block">{one.postcode}, {one.spot}</strong><span className="text-ink-soft">{one.title}</span></> },
+                    { key: 'spent', label: 'Spent', right: true, cell: (one) => formatMoney(one.back?.used ?? 0) }, { key: 'leads', label: 'Leads', right: true, cell: (one) => formatNumber(one.back?.leads ?? 0) },
+                    { key: 'each', label: 'For one lead', right: true, cell: (one) => (one.back?.leads ? formatMoney(Math.round(one.back.used / one.back.leads)) : '–') }, { key: 'won', label: 'Won', right: true, cell: (one) => formatNumber(one.back?.won ?? 0) },
+                    { key: 'value', label: 'Came back', right: true, cell: (one) => (one.back?.value ? `$${formatNumber(one.back.value)}` : '–') },
+                ]} /></Card>
+                <Card title="Leads by week" note="last 8 weeks"><ColumnChart title="Leads by week" name="Leads" height={190} labels={results.weeks.map((one) => formatDay(one.at))} values={results.weeks.map((one) => one.total)} /></Card>
+            </div>}
         </>
     );
 }
@@ -58,6 +90,7 @@ function One({ one, open }: { one: Row; open: boolean }) {
             </div>
             {one.reason && <div className="mt-3"><Notice tone="warn">{one.reason}</Notice></div>}
             {one.views > 0 && <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3">{([['Seen', one.views], ['Opened', one.clicks], ['Website', one.visits]] as const).map(([label, value]) => <div key={label}><dt className="text-ink-soft">{label}</dt><dd className="text-xl font-bold">{formatNumber(value)}</dd></div>)}</dl>}
+            {one.back && one.hasSite && ['live', 'planned', 'waiting'].includes(one.state) && <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-2"><span><span className="block font-medium">Ask for a quote only</span><span className="text-sm text-ink-soft">{one.quoteOnly ? 'Your website is not offered' : 'People can choose your website too'}</span></span><Toggle on={one.quoteOnly} label={`Quote only for ${one.postcode}, ${one.spot}`} onChange={(only) => router.put(`/my-adverts/${one.id}/quote`, { only }, { preserveScroll: true })} /></div>}
             <div className="mt-4 flex flex-wrap gap-2">
                 {one.state === 'unpaid' && <Button disabled={!open} onClick={() => router.post(`/my-adverts/${one.id}/pay`, {}, { preserveScroll: true })}>Pay and send</Button>}
                 {['live', 'planned'].includes(one.state) && <ButtonLink look={soon ? 'action' : 'line'} href={`/my-adverts/new?again=${one.id}`}>Keep it longer</ButtonLink>}

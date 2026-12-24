@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Leads;
+
+use App\Modules\Leads\Contracts\LeadFacts;
+use App\Platform\Features\Feature;
+use App\Platform\Features\Features;
+use App\Platform\Modules\MenuItem;
+use App\Platform\Modules\Module;
+use App\Platform\Roles\Permission;
+use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
+use App\Platform\Settings\SettingDefinition;
+use Illuminate\Console\Scheduling\Schedule;
+
+final class LeadsModule extends Module
+{
+    public function key(): string
+    {
+        return 'leads';
+    }
+
+    public function name(): string
+    {
+        return 'Leads';
+    }
+
+    public function description(): string
+    {
+        return 'Questions from homes, agents and adverts, on one board for each agency or business.';
+    }
+
+    public function isCore(): bool
+    {
+        return true;
+    }
+
+    public function features(): array
+    {
+        return [
+            new Feature('leads.on', 'Enquiries and leads', 'Shows the forms on homes, agents and adverts, and the lead board.'),
+            new Feature('leads.texts', 'New leads by text', 'Also sends a text for each new lead. Each text costs SRE money. Needs Twilio.'),
+        ];
+    }
+
+    public function settings(): array
+    {
+        return [
+            new SettingDefinition('leads.late-hours', 'A lead is late after this many hours', 'We then remind the agent or the business once.', 'integer', 4, ['min:1', 'max:168']),
+            new SettingDefinition('leads.keep-months', 'Keep personal details of leads for this many months', 'After that, only the numbers stay.', 'integer', 24, ['min:3', 'max:84']),
+        ];
+    }
+
+    public function menuFor(RoleContext $role): array
+    {
+        return in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::Advertiser], true) && app(Features::class)->enabled('leads.on', auth()->user()) ? [new MenuItem('Leads', '/leads', 'leads', 12, permission: Permission::Leads)] : [];
+    }
+
+    public function bindings(): array
+    {
+        return [LeadFacts::class => Facts::class];
+    }
+
+    public function commands(): array
+    {
+        return [Rounds::class, Forget::class];
+    }
+
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->command('leads:rounds')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
+        $schedule->command('leads:forget')->dailyAt('03:10')->timezone('Australia/Melbourne')->onOneServer();
+    }
+
+    public function overview(): string
+    {
+        return LeadsOverview::class;
+    }
+
+    public function today(): string
+    {
+        return LeadsToday::class;
+    }
+}

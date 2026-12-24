@@ -11,6 +11,7 @@ final readonly class Letter
      * @param  list<string>  $lines
      * @param  list<array{title: string, text: string, link: string, photo?: string|null}>  $items  such as homes
      * @param  string|null  $stop  one press stops this kind of email; needed on every email that is not about the account
+     * @param  string|null  $replyTo  where an answer goes, instead of to SRE
      */
     public function __construct(
         public string $subject,
@@ -23,5 +24,6 @@ final readonly class Letter
         public ?string $note = null,
         public array $items = [],
         public ?string $stop = null,
+        public ?string $replyTo = null,
     ) {}
 }

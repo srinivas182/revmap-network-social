@@ -31,6 +31,13 @@ final class AgencyHomes implements AgencyListings
         return $found;
     }
 
+    public function origin(int $listingId): ?array
+    {
+        $home = Listing::query()->whereNotNull('source')->whereNotNull('external_id')->whereKey($listingId)->first();
+
+        return $home === null ? null : ['source' => (string) $home->source, 'externalId' => Listings::theirNumber($home)];
+    }
+
     public function bySource(int $agencyId): array
     {
         return $this->fromCrm($agencyId)->toBase()->whereNotNull('source')->where('status', Status::Active->value)->selectRaw('source, count(*) as total')->groupBy('source')->pluck('total', 'source')->map(fn (mixed $total): int => (int) $total)->all();

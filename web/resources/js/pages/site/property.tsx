@@ -7,6 +7,7 @@ import { HomeGrid } from '@/pages/search/home-card';
 import { landSize, type Card } from '@/pages/search/types';
 import { Button } from '@/ui/button';
 import { AdvertBox, AdvertStrip, type Advert } from '@/ui/public/advert';
+import { AskDialog } from '@/ui/public/ask';
 import { ShareDialog } from '@/ui/public/share-dialog';
 import { Section, SiteShell } from '@/ui/public/site-shell';
 import { Face } from './agent-card';
@@ -29,6 +30,8 @@ export default function Property(props: Props) {
     const signedIn = (usePage().props as unknown as { auth: { user: unknown } }).auth.user !== null;
     const [saved, setSaved] = useState(props.saved.includes(home.id));
     const [sharing, setSharing] = useState(false);
+    const [asking, setAsking] = useState(false);
+    const mayAsk = (usePage().props as unknown as { leads: boolean }).leads && (agent !== null || agency !== null);
     const zone = zones[suburb.state] ?? 'Australia/Melbourne';
     const day = (iso: string) => new Intl.DateTimeFormat('en-AU', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso));
     const hour = (iso: string) => new Intl.DateTimeFormat('en-AU', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
@@ -74,13 +77,14 @@ export default function Property(props: Props) {
                         {schools.zoned.length + schools.near.length > 0 && <Part id="schools" title="Schools"><SchoolsPart {...schools} /></Part>}
                     </div>
                     <aside id="agent" className="h-fit scroll-mt-20 space-y-5 lg:sticky lg:top-20">
-                        <div className="overflow-hidden rounded-2xl border border-line shadow-md"><div style={strip} className="grid h-16 place-items-center bg-strip px-3 font-semibold text-white">{agency?.logo ? <img src={agency.logo} alt="" className="h-10 w-auto" /> : home.agency}</div><div className="p-5 text-center"><Face name={agent?.name ?? home.agent ?? home.agency} photo={agent?.photo ?? null} /><p className="mt-2.5 text-xl font-bold">{agent ? <Link href={`/agent/${agent.slug}`} className="inline-flex min-h-11 items-center hover:underline">{agent.name}</Link> : (home.agent ?? home.agency)}</p><p className="text-ink-soft">{home.agency}</p><div className="mt-4 grid gap-2.5">{phone && <a href={`tel:${phone}`} className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-action px-5 font-semibold text-white hover:bg-action-dark"><Phone size={18} aria-hidden />Call {page.phone}</a>}{agent && <Link href={`/agent/${agent.slug}`} className="flex min-h-12 items-center justify-center rounded-control border border-line-strong px-5 font-semibold hover:bg-canvas">See all their homes</Link>}</div></div></div>
+                        <div className="overflow-hidden rounded-2xl border border-line shadow-md"><div style={strip} className="grid h-16 place-items-center bg-strip px-3 font-semibold text-white">{agency?.logo ? <img src={agency.logo} alt="" className="h-10 w-auto" /> : home.agency}</div><div className="p-5 text-center"><Face name={agent?.name ?? home.agent ?? home.agency} photo={agent?.photo ?? null} /><p className="mt-2.5 text-xl font-bold">{agent ? <Link href={`/agent/${agent.slug}`} className="inline-flex min-h-11 items-center hover:underline">{agent.name}</Link> : (home.agent ?? home.agency)}</p><p className="text-ink-soft">{home.agency}</p><div className="mt-4 grid gap-2.5">{mayAsk && <Button className="min-h-12" onClick={() => setAsking(true)}>Send Enquiry</Button>}{phone && <a href={`tel:${phone}`} className={`flex min-h-12 items-center justify-center gap-2 rounded-control px-5 font-semibold ${mayAsk ? 'border border-line-strong hover:bg-canvas' : 'bg-action text-white hover:bg-action-dark'}`}><Phone size={18} aria-hidden />Call {page.phone}</a>}{agent && <Link href={`/agent/${agent.slug}`} className="flex min-h-12 items-center justify-center rounded-control border border-line-strong px-5 font-semibold hover:bg-canvas">See all their homes</Link>}</div></div></div>
                         <AdvertBox advert={adverts[3]} /><AdvertBox advert={adverts[4]} />
                     </aside>
                 </div>
             </div>
             {more.length > 0 && <Section grey title="More Properties by Agency"><HomeGrid homes={more} saved={props.saved} /></Section>}
             {similar.length > 0 && <Section title="Homes like this one"><HomeGrid homes={similar} saved={props.saved} /></Section>}
+            {mayAsk && <><div className="h-20 lg:hidden" /><div className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-[1fr_auto] gap-2.5 border-t border-line bg-surface p-3 lg:hidden"><Button className="min-h-12" onClick={() => setAsking(true)}>Send Enquiry</Button>{phone && <a href={`tel:${phone}`} aria-label={`Call ${page.phone}`} className="grid min-h-12 w-14 place-items-center rounded-control border border-line-strong"><Phone size={21} aria-hidden /></a>}</div><AskDialog open={asking} onClose={() => setAsking(false)} title={home.address} kind="home" id={home.id} rental={market === 'rent' || market === 'let'} /></>}
             <ShareDialog open={sharing} onClose={() => setSharing(false)} path={`/property/${page.slug}`} title={home.address} />
         </SiteShell>
     );

@@ -27,6 +27,8 @@ use Illuminate\Validation\Rule;
  * @property CarbonImmutable|null $paused_at
  * @property CarbonImmutable|null $held_until
  * @property string|null $reason
+ * @property int|null $paid
+ * @property bool $quote_only
  * @property int $months
  * @property CarbonImmutable|null $reminded_at
  */
@@ -40,11 +42,11 @@ final class Advert extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['user_id' => null, 'words' => null, 'website' => null, 'phone' => null, 'licence' => null, 'picture' => null, 'status' => 'waiting', 'paused_at' => null, 'held_until' => null, 'reason' => null, 'months' => 1, 'reminded_at' => null];
+    protected $attributes = ['user_id' => null, 'words' => null, 'website' => null, 'phone' => null, 'licence' => null, 'picture' => null, 'status' => 'waiting', 'paused_at' => null, 'held_until' => null, 'reason' => null, 'months' => 1, 'paid' => null, 'quote_only' => false, 'reminded_at' => null];
 
     protected function casts(): array
     {
-        return ['spot' => Spot::class, 'months' => 'integer', 'picture' => 'array', 'starts_on' => 'immutable_date', 'ends_on' => 'immutable_date', 'paused_at' => 'immutable_datetime', 'held_until' => 'immutable_datetime', 'reminded_at' => 'immutable_datetime'];
+        return ['spot' => Spot::class, 'months' => 'integer', 'paid' => 'integer', 'quote_only' => 'boolean', 'picture' => 'array', 'starts_on' => 'immutable_date', 'ends_on' => 'immutable_date', 'paused_at' => 'immutable_datetime', 'held_until' => 'immutable_datetime', 'reminded_at' => 'immutable_datetime'];
     }
 
     /** @return array<string, list<mixed>> what every advert must have, whoever adds it */
