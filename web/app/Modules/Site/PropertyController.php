@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Site;
+
+use App\Modules\Adverts\Contracts\AdvertSpots;
+use App\Modules\Integrations\Contracts\MapSource;
+use App\Modules\Listings\Contracts\PublicHome;
+use App\Modules\Listings\Contracts\PublicHomes;
+use App\Modules\People\Contracts\PublicPeople;
+use App\Modules\Places\Contracts\PlaceFinder;
+use App\Modules\Places\Contracts\Schools;
+use App\Modules\Search\Contracts\HomeLists;
+use App\Platform\Features\Features;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
+
+final class PropertyController
+{
+    public function __construct(private readonly PublicHomes $homes, private readonly HomeLists $lists, private readonly PublicPeople $people, private readonly Features $features) {}
+
+    public function show(Request $request, MapSource $maps, AdvertSpots $adverts, Schools $schools, PlaceFinder $places, string $slug): Response|RedirectResponse
+    {
+        $id = (int) Str::afterLast($slug, '-');
+        $home = $this->homes->find($id);
+        $page = $home === null ? null : $this->homes->page($id);
+
+        if ($home === null || $page === null) {
+            return $this->gone($slug);
+        }
+
+        // One home has one address, also after its street or suburb was corrected.
+        if ($slug !== $page['slug']) {
+            return redirect()->to("/property/{$page['slug']}", 301);
+        }
+
+        $agent = $home->agentId === null ? null : ($this->people->agents([$home->agentId])[$home->agentId] ?? null);
+        $agency = $home->agencyId === null ? null : ($this->people->agencies([$home->agencyId])[$home->agencyId] ?? null);
+        $place = $this->lists->place($id);
+        $map = $place !== null && $this->features->enabled('search.map', $request->user()) ? $maps->current() : null;
+        $video = Player::from($page['video']);
+        $tour = Player::from($page['tour']);
+        $more = $home->agencyId === null ? [] : $this->lists->of('agency', $home->agencyId, ['buy', 'rent'], 4, $id);
+        $similar = array_values(array_filter($this->lists->like($id, 8), fn (array $one): bool => ! in_array($one['id'], array_column($more, 'id'), true)));
+        $similar = array_slice($similar, 0, 4);
+        $user = $request->user();
+
+        $request->attributes->set('map-host', $map['host'] ?? null);
+        $request->attributes->set('frame-hosts', array_values(array_unique(array_filter(array_map(fn (?array $one): ?string => isset($one['frame']) ? 'https://'.parse_url($one['frame'], PHP_URL_HOST) : null, [$video, $tour])))));
+
+        return Inertia::render('site/property', [
+            'home' => $home->card, 'market' => $home->market, 'page' => [...$page, 'video' => $video, 'tour' => $tour, 'phone' => $agent['phone'] ?? $page['phone'] ?? $agency['phone'] ?? null],
+            'agent' => $agent, 'agency' => $agency, 'place' => $place, 'map' => $map, 'schools' => $place === null ? [] : $schools->zonedFor($place['lat'], $place['lng']),
+            'suburb' => ['slug' => $places->slug($home->suburb, $home->state, $home->postcode), 'name' => $home->suburb, 'state' => $home->state],
+            'adverts' => (object) $adverts->forPage($home->postcode), 'more' => $more, 'similar' => $similar, 'alerts' => $this->features->enabled('search.alerts', $user),
+            'saved' => $user === null ? [] : $this->lists->savedBy((int) $user->getAuthIdentifier(), [$id, ...array_column($more, 'id'), ...array_column($similar, 'id')]),
+        ])->withViewData($this->seo($home, $page, $agent, $agency, $place));
+    }
+
+    /** A home that was here and has gone. Search engines are told, and people get homes nearby. */
+    private function gone(string $slug): Response
+    {
+        $words = Str::headline(Str::beforeLast($slug, '-'));
+
+        return Inertia::render('site/gone', ['name' => $words, 'homes' => $this->lists->newest(4)])->withViewData(Seo::view('This home is no longer here', 'See other homes.', '/', list: false));
+    }
+
+    /**
+     * @param  array<string, mixed>  $page
+     * @param  array<string, mixed>|null  $agent
+     * @param  array<string, mixed>|null  $agency
+     * @param  array{lat: float, lng: float}|null  $place
+     * @return array{seo: array<string, mixed>}
+     */
+    private function seo(PublicHome $home, array $page, ?array $agent, ?array $agency, ?array $place): array
+    {
+        $card = $home->card;
+        $rooms = implode(', ', array_filter([$home->beds ? "{$home->beds} bed" : null, $home->baths ? "{$home->baths} bath" : null, $home->cars ? "{$home->cars} car" : null]));
+        $title = "{$card['address']}, ".['buy' => 'for sale', 'rent' => 'for rent', 'sold' => 'sold', 'let' => 'let'][$home->market];
+        // The agent may hide the price and still let search use it. It is written here only when the page shows it.
+        $price = $home->price !== null && in_array($home->market, ['buy', 'sold'], true) && str_contains((string) $card['price'], number_format($home->price)) ? $home->price : null;
+        $pictures = array_values(array_map(url(...), array_slice($card['photos'], 0, 6)));
+
+        return Seo::view($title, implode('. ', array_filter(["{$home->category} in {$home->suburb}", $rooms, $card['price'], $home->words])), "/property/{$page['slug']}", $card['photos'][0] ?? null, [
+            [
+                '@type' => 'RealEstateListing', 'name' => $title, 'url' => url("/property/{$page['slug']}"), 'datePosted' => $page['published'], 'dateModified' => $page['changed'], 'image' => $pictures, 'description' => Str::limit($home->words, 500),
+                'offers' => $price === null ? null : ['@type' => 'Offer', 'price' => $price, 'priceCurrency' => 'AUD', 'availability' => 'https://schema.org/'.($home->market === 'sold' ? 'SoldOut' : 'InStock')],
+                'about' => [
+                    '@type' => $home->kind === 'residential' ? 'House' : 'Place', 'address' => ['@type' => 'PostalAddress', 'streetAddress' => $home->street === null ? null : trim("{$home->unit}".($home->unit ? '/' : '')."{$home->number} {$home->street}"), 'addressLocality' => $home->suburb, 'addressRegion' => $home->state, 'postalCode' => $home->postcode, 'addressCountry' => 'AU'],
+                    ...($home->kind === 'residential' ? ['numberOfBedrooms' => $home->beds, 'numberOfBathroomsTotal' => $home->baths] : []), 'geo' => $place === null ? null : ['@type' => 'GeoCoordinates', 'latitude' => $place['lat'], 'longitude' => $place['lng']],
+                ],
+                'provider' => $agency === null ? null : ['@type' => 'RealEstateAgent', 'name' => $agency['name'], 'url' => url("/agency/{$agency['slug']}"), 'employee' => $agent === null ? null : ['@type' => 'Person', 'name' => $agent['name'], 'url' => url("/agent/{$agent['slug']}")]],
+            ],
+            Seo::crumbs([['Home', '/'], [$home->suburb, '/suburb/'.app(PlaceFinder::class)->slug($home->suburb, $home->state, $home->postcode)], [(string) $card['address'], "/property/{$page['slug']}"]]),
+        ]);
+    }
+}

@@ -2,6 +2,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Bell, LayoutGrid, Map as MapIcon, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { formatNumber } from '@/lib/format';
+import type { MapSpec } from '@/lib/map';
 import { Button, ButtonLink } from '@/ui/button';
 import { Notice } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
@@ -17,11 +18,11 @@ const HomeMap = lazy(() => import('./home-map'));
 type Place = { slug: string; label: string };
 type Props = {
     filters: Filters; homes: Card[]; total: number; countTo: number; page: number; perPage: number; unpriced: number; places: Place[]; name: string; types: Record<string, string[]>; features: string[];
-    saved: number[]; mapStyle: string | null; plain: boolean; alerts: boolean; often: Record<string, string>; heard: { typed: string; left: string[]; ai: boolean } | null; auth: { user: unknown };
+    saved: number[]; map: MapSpec | null; plain: boolean; alerts: boolean; often: Record<string, string>; heard: { typed: string; left: string[]; ai: boolean } | null; auth: { user: unknown };
 };
 
 export default function SearchPage(props: Props) {
-    const { filters, homes, total, countTo, page, perPage, unpriced, places, name, mapStyle, plain, alerts, heard, auth } = props;
+    const { filters, homes, total, countTo, page, perPage, unpriced, places, name, map, plain, alerts, heard, auth } = props;
     const [typed, setTyped] = useState('');
     const [open, setOpen] = useState<'filters' | 'save' | 'compare' | null>(null);
     const [view, setView] = useState<'list' | 'map'>('list');
@@ -59,12 +60,12 @@ export default function SearchPage(props: Props) {
                     <div className="flex flex-wrap gap-2.5 max-sm:w-full max-sm:flex-nowrap max-sm:gap-2 max-sm:*:flex-1 max-sm:*:px-3">
                         {view === 'list' && homes.length > 0 && <select aria-label="Order" value={filters.sort ?? 'new'} onChange={(event) => go({ sort: event.target.value === 'new' ? undefined : event.target.value })} className="min-h-11 rounded-control border border-line-strong bg-surface px-3 font-semibold max-sm:hidden"><option value="new">Newest first</option><option value="low">Lowest price</option><option value="high">Highest price</option><option value="visit">Next open time</option></select>}
                         <Button look="line" onClick={() => setOpen('filters')}><SlidersHorizontal size={18} aria-hidden />Filters</Button>
-                        {mapStyle && <Button look="line" aria-pressed={view === 'map'} onClick={() => setView(view === 'map' ? 'list' : 'map')}>{view === 'map' ? <><LayoutGrid size={18} aria-hidden />List</> : <><MapIcon size={18} aria-hidden />Map</>}</Button>}
+                        {map && <Button look="line" aria-pressed={view === 'map'} onClick={() => setView(view === 'map' ? 'list' : 'map')}>{view === 'map' ? <><LayoutGrid size={18} aria-hidden />List</> : <><MapIcon size={18} aria-hidden />Map</>}</Button>}
                         {alerts && <Button onClick={() => (auth.user ? setOpen('save') : router.visit('/login'))}><Bell size={18} aria-hidden />Alert me</Button>}
                     </div>
                 </div>
 
-                {view === 'map' && mapStyle ? <div className="mt-5"><Suspense fallback={<div className="grid h-[70dvh] place-items-center rounded-2xl border border-line bg-surface text-lg text-ink-soft">Opening the map</div>}><HomeMap style={mapStyle} filters={filters} onArea={(area) => go({ area, places: area ? undefined : filters.places })} /></Suspense></div> : (
+                {view === 'map' && map ? <div className="mt-5"><Suspense fallback={<div className="grid h-[70dvh] place-items-center rounded-2xl border border-line bg-surface text-lg text-ink-soft">Opening the map</div>}><HomeMap map={map} filters={filters} onArea={(area) => go({ area, places: area ? undefined : filters.places })} /></Suspense></div> : (
                     <>
                         {homes.length === 0 && <Nothing chips={chips} alerts={alerts} />}
                         <ul className="mt-5 grid gap-5 *:min-w-0 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">{homes.map((home) => <li key={home.id}><HomeCard home={home} saved={props.saved.includes(home.id)} compared={compared.some((one) => one.id === home.id)} onCompare={() => compare(home)} /></li>)}</ul>
@@ -99,5 +100,5 @@ function SaveSearch({ name, filters, often, done }: { name: string; filters: Fil
 
 function Compare({ homes }: { homes: Card[] }) {
     const rows: [string, (home: Card) => ReactNode][] = [['Price', (home) => <strong>{home.price}</strong>], ['Beds', (home) => home.beds ?? '–'], ['Baths', (home) => home.baths ?? '–'], ['Cars', (home) => home.cars ?? '–'], ['Land', (home) => (home.land ? landSize(home.land) : '–')], ['Type', (home) => home.kind ?? '–'], ['Agency', (home) => home.agency]];
-    return <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><td />{homes.map((home) => <th key={home.id} scope="col" className="min-w-32 p-2 align-top"><Link href={`/property/${home.id}`} className="inline-flex min-h-11 items-center text-action-dark hover:underline">{home.address}</Link></th>)}</tr></thead><tbody>{rows.map(([label, cell]) => <tr key={label} className="border-t border-line"><th scope="row" className="p-2 font-normal text-ink-soft">{label}</th>{homes.map((home) => <td key={home.id} className="p-2">{cell(home)}</td>)}</tr>)}</tbody></table></div>;
+    return <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><td />{homes.map((home) => <th key={home.id} scope="col" className="min-w-32 p-2 align-top"><Link href={`/property/${home.slug}`} className="inline-flex min-h-11 items-center text-action-dark hover:underline">{home.address}</Link></th>)}</tr></thead><tbody>{rows.map(([label, cell]) => <tr key={label} className="border-t border-line"><th scope="row" className="p-2 font-normal text-ink-soft">{label}</th>{homes.map((home) => <td key={home.id} className="p-2">{cell(home)}</td>)}</tr>)}</tbody></table></div>;
 }

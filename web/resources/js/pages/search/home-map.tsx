@@ -1,4 +1,5 @@
 import type { Map as MapView, Marker } from 'maplibre-gl';
+import { openMap, type MapSpec } from '@/lib/map';
 import { Check, LocateFixed, PencilLine, X } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Button } from '@/ui/button';
@@ -11,7 +12,7 @@ const json = <Answer,>(address: string) => fetch(address, { headers: { Accept: '
 const australia: [number, number, number, number] = [113, -44, 154, -10];
 
 /** The server joins close homes into one circle, so an older phone never draws more than about a hundred. */
-export default function HomeMap({ style, filters, onArea }: { style: string; filters: Filters; onArea: (area: string | undefined) => void }) {
+export default function HomeMap({ map: spec, filters, onArea }: { map: MapSpec; filters: Filters; onArea: (area: string | undefined) => void }) {
     const box = useRef<HTMLDivElement>(null);
     const map = useRef<MapView | null>(null);
     const markers = useRef<Marker[]>([]);
@@ -24,13 +25,11 @@ export default function HomeMap({ style, filters, onArea }: { style: string; fil
         let gone = false;
         let asked = 0;
         const start = async () => {
-            const [{ Map: MapLibre, Marker: Pinned, NavigationControl, setWorkerUrl }, edges, worker] = await Promise.all([import('maplibre-gl'), json<[number, number, number, number]>(`/search/edges?${query}`), import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'), import('maplibre-gl/dist/maplibre-gl.css')]);
+            const edges = await json<[number, number, number, number]>(`/search/edges?${query}`);
             if (gone || !box.current) return;
-            setWorkerUrl(worker.default);
-            const view = new MapLibre({ container: box.current, style, bounds: edges ?? australia, fitBoundsOptions: { padding: { top: 110, bottom: 50, left: 45, right: 60 }, maxZoom: 15 }, dragRotate: false, attributionControl: { compact: true }, fadeDuration: 0 });
+            const { view, Pin: Pinned } = await openMap(box.current, spec, { bounds: edges ?? australia, fitBoundsOptions: { padding: { top: 110, bottom: 50, left: 45, right: 60 }, maxZoom: 15 } });
+            if (gone) { view.remove(); return; }
             map.current = view;
-            view.addControl(new NavigationControl({ showCompass: false }), 'top-right');
-            view.touchZoomRotate.disableRotation();
             view.on('error', () => { if (!view.isStyleLoaded()) setProblem('The map background did not load. The homes are still in the right places.'); });
             const draw = async () => {
                 const edge = view.getBounds();
@@ -67,7 +66,7 @@ export default function HomeMap({ style, filters, onArea }: { style: string; fil
         };
         void start().catch(() => setProblem('This phone or browser cannot show the map. The list has the same homes.'));
         return () => { gone = true; markers.current = []; map.current?.remove(); map.current = null; setNear([]); };
-    }, [style, query, filters.area]);
+    }, [spec, query, filters.area]);
 
     const point = (event: PointerEvent<HTMLElement>): Point => { const edge = event.currentTarget.getBoundingClientRect(); return { x: event.clientX - edge.left, y: event.clientY - edge.top }; };
     const finish = () => {

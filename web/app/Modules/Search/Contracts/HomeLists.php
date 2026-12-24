@@ -41,6 +41,12 @@ interface HomeLists
     /** @return list<array{id: int, slug: string, at: string}> the next homes, for a site map */
     public function map(int $after, int $most): array;
 
+    /**
+     * @param  list<int>  $ids
+     * @return list<int> which of these homes this person saved
+     */
+    public function savedBy(int $userId, array $ids): array;
+
     /** @return array{lat: float, lng: float}|null only for a home that shows its address */
     public function place(int $listingId): ?array;
 }

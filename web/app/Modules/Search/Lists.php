@@ -22,7 +22,7 @@ final class Lists implements HomeLists
 
     public function of(string $who, int $id, array $markets, int $most, ?int $except = null): array
     {
-        return $this->cards(DB::table('search_homes')->where($this->column($who), $id)->whereIn('market', $markets)->when($except !== null, fn (Builder $query) => $query->where('listing_id', '<>', $except))->orderByRaw("market in ('sold', 'let')")->orderByDesc('since'), $most);
+        return $this->cards(DB::table('search_homes')->where($this->column($who), $id)->whereIn('market', $markets)->when($except !== null, fn (Builder $query) => $query->where('listing_id', '<>', $except))->orderByRaw("market in ('sold', 'let'), jsonb_array_length(card->'photos') = 0")->orderByDesc('since'), $most);
     }
 
     public function counts(string $who, int $id): array
@@ -77,6 +77,11 @@ final class Lists implements HomeLists
     {
         return array_values(DB::table('search_homes')->where('listing_id', '>', $after)->orderBy('listing_id')->limit($most)->get(['listing_id', 'since', DB::raw("card->>'slug' as slug")])
             ->map(fn (stdClass $one): array => ['id' => (int) $one->listing_id, 'slug' => (string) $one->slug, 'at' => CarbonImmutable::parse($one->since)->toDateString()])->all());
+    }
+
+    public function savedBy(int $userId, array $ids): array
+    {
+        return array_values(DB::table('saved_homes')->join('saved_folders', 'saved_folders.id', '=', 'folder_id')->where('saved_folders.user_id', $userId)->whereIn('listing_id', $ids)->distinct()->pluck('listing_id')->all());
     }
 
     public function place(int $listingId): ?array

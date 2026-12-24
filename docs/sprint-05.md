@@ -33,7 +33,7 @@ This was one person at a time. Many people at once is tested in sprint 14. All p
 ## Before going live
 
 1. **Addresses.** Download G-NAF Core from Geoscape, then run `php artisan places:load GNAF_CORE.psv --state=VIC`, and `php artisan search:rebuild`. Geoscape brings out new files during the year. Its licence needs the credit line on the search page, and forbids using the addresses to send mail.
-2. **Map.** Choose a map provider, and put its style address in Switches and settings. Check that the key works only on our own website, because visitors can see it.
+2. **Map.** Choose a map in Integrations (moved there in sprint 6). Check that the key works only on our own website, because visitors can see it.
 3. Turn on the five search switches. They are Off.
 
 ## Not in this sprint

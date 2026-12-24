@@ -25,7 +25,7 @@ final class SchoolZones implements Schools
             and not exists (select 1 from place_school_shapes h where h.zone_id = z.id and h.is_hole and h.shape @> {$point})
             order by z.stage, z.school limit 12", [$lng, $lat, $lng, $lat]);
 
-        return array_map(fn (stdClass $one): array => ['school' => $one->school, 'stage' => $one->stage, 'year' => (int) $one->year], $found);
+        return array_values(array_map(fn (stdClass $one): array => ['school' => (string) $one->school, 'stage' => (string) $one->stage, 'year' => (int) $one->year], $found));
     }
 
     /**

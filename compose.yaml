@@ -33,6 +33,13 @@ services:
     stop_grace_period: 2m
     healthcheck: { test: ["CMD-SHELL", "kill -0 1"], interval: 5s }
 
+  # Loads address and school files when Admin asks for them, which can take an hour.
+  worker-data:
+    <<: *app
+    command: ["php", "-d", "memory_limit=1536M", "artisan", "queue:work", "long", "--queue=data", "--memory=1400", "--max-time=3600", "--timeout=7200"]
+    stop_grace_period: 2m
+    healthcheck: { test: ["CMD-SHELL", "kill -0 1"], interval: 5s }
+
   scheduler:
     <<: *app
     command: ["php", "artisan", "schedule:work"]

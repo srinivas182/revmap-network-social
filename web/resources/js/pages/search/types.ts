@@ -1,6 +1,6 @@
 export type Card = {
     id: number; address: string; suburb: string; price: string; status: string; statusLabel: string; headline: string | null; beds: number | null; baths: number | null; cars: number | null; land: number | null;
-    kind: string | null; agency: string; agent: string | null; bonus: number | null; photos: string[]; photoCount: number; visit?: string | null;
+    kind: string | null; agency: string; agent: string | null; bonus: number | null; photos: string[]; photoCount: number; slug: string; agencyLogo: string | null; colour: string | null; agentPhoto: string | null; visit?: string | null;
 };
 export type Filters = {
     market: string; places?: string[]; kinds?: string[]; types?: string[]; not?: string[]; min?: number; max?: number; beds?: number; baths?: number; cars?: number; land?: number;

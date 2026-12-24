@@ -1,0 +1,57 @@
+import { ExternalLink, Phone } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { postJson } from '@/lib/post-json';
+import { Button } from '@/ui/button';
+import { Dialog } from '@/ui/dialog';
+
+export type Advert = { id: number; business: string; title: string; words: string | null; category: string; phone: string | null; licence: string | null; website: boolean; picture: string | null };
+
+/** Counted only when half of it was on the screen for a second. */
+function useSeen(id: number) {
+    const ref = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const box = ref.current;
+        if (!box) return;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const watch = new IntersectionObserver(([entry]) => {
+            clearTimeout(timer);
+            if (entry?.isIntersecting) timer = setTimeout(() => { watch.disconnect(); void postJson('/adverts/seen', { ids: [id] }); }, 1000);
+        }, { threshold: 0.5 });
+        watch.observe(box);
+        return () => { clearTimeout(timer); watch.disconnect(); };
+    }, [id]);
+    return ref;
+}
+
+function Opener({ advert, children, className }: { advert: Advert; children: ReactNode; className: string }) {
+    const [open, setOpen] = useState(false);
+    const ref = useSeen(advert.id);
+    const press = () => { setOpen(true); void postJson('/adverts/seen', { ids: [advert.id], clicked: true }); };
+    return (
+        <div ref={ref}>
+            <button type="button" onClick={press} className={className}>{children}</button>
+            <Dialog title={advert.business} open={open} onClose={() => setOpen(false)}>
+                <p className="text-sm text-ink-soft">Advertisement, {advert.category.toLowerCase()}</p>
+                {advert.picture && <img src={advert.picture} alt="" className="mt-3 w-full rounded-control" />}
+                <p className="mt-3 text-lg font-semibold">{advert.title}</p>
+                {advert.words && <p className="mt-1">{advert.words}</p>}
+                {advert.licence && <p className="mt-2 text-ink-soft">Licence {advert.licence}</p>}
+                <div className="mt-5 grid gap-2.5">
+                    {advert.phone && <a href={`tel:${advert.phone.replace(/[^\d+]/g, '')}`} className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-action px-5 font-semibold text-white hover:bg-action-dark"><Phone size={18} aria-hidden />Call {advert.phone}</a>}
+                    {advert.website && <a href={`/adverts/${advert.id}/go`} target="_blank" rel="sponsored noopener" className="flex min-h-12 items-center justify-center gap-2 rounded-control border border-line-strong px-5 font-semibold hover:bg-canvas"><ExternalLink size={18} aria-hidden />Visit website</a>}
+                    <Button look="line" onClick={() => setOpen(false)}>Close</Button>
+                </div>
+            </Dialog>
+        </div>
+    );
+}
+
+export function AdvertStrip({ advert, green = false }: { advert: Advert | undefined; green?: boolean }) {
+    if (!advert) return null;
+    return <Opener advert={advert} className={`flex min-h-16 w-full items-center justify-between gap-4 rounded-card px-4 py-2.5 text-left text-white ${green ? 'bg-[#1b7a50]' : 'bg-[#0b3567]'}`}><span className="min-w-0"><span className="block text-sm">Advertisement</span><strong className="block font-semibold sm:text-lg">{advert.business}: {advert.title}</strong></span><span className={`shrink-0 rounded-pill px-4 py-2 font-semibold text-ink ${green ? 'bg-white' : 'bg-commercial'}`}>See more</span></Opener>;
+}
+
+export function AdvertBox({ advert }: { advert: Advert | undefined }) {
+    if (!advert) return null;
+    return <div><p className="mb-1.5 text-center text-sm text-ink-soft">Advertisement</p><Opener advert={advert} className="block w-full overflow-hidden rounded-card border border-line bg-surface text-left hover:border-action">{advert.picture && <img src={advert.picture} alt="" loading="lazy" className="w-full" />}<span className="block p-4"><strong className="block text-lg">{advert.title}</strong><span className="block text-ink-soft">{advert.business}</span>{!advert.picture && advert.words && <span className="mt-1 block">{advert.words}</span>}<span className="mt-2 block font-semibold text-action-dark">See more</span></span></Opener></div>;
+}
