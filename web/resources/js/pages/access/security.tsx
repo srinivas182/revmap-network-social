@@ -1,4 +1,4 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Fingerprint, Laptop, Smartphone, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
@@ -65,6 +65,7 @@ export default function Security(props: Props) {
                     {devices.length > 1 && <Button look="line" className="mt-4 w-full" onClick={() => router.delete('/account/devices', { preserveScroll: true })}>Sign out everywhere else</Button>}
                 </Card>
             </div>
+            <p className="mt-6"><Link href="/close-account" className="inline-flex min-h-11 items-center font-medium text-bad underline">Close my account</Link></p>
             <Dialog title={hasPassword ? 'Change password' : 'Add a password'} open={open === 'password'} onClose={() => setOpen(null)}>
                 <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); password.put('/account/password', { preserveScroll: true, onSuccess: () => { password.reset(); setOpen(null); } }); }}>
                     <SecretField label="New password" autoComplete="new-password" minLength={12} required help="12 characters or more. Three or four words work well." value={password.data.password} onChange={(event) => password.setData('password', event.target.value)} error={password.errors.password} />

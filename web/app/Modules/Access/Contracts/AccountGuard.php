@@ -16,4 +16,10 @@ interface AccountGuard
     public function resetSignIn(User $user): void;
 
     public function hasStrongSignIn(User $user): bool;
+
+    /**
+     * @param  list<string>  $ids
+     * @return list<string> those that are still signed in
+     */
+    public function live(array $ids): array;
 }

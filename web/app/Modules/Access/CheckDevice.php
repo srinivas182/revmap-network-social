@@ -65,8 +65,7 @@ final class CheckDevice
 
     private function mustProtect(User $user): bool
     {
-        return ! $this->devices->hasStrongSignIn($user)
-            && ($user->is_staff || $this->memberships->needsTwoSteps($user));
+        return AppDevice::mustProtect($user, $this->devices, $this->memberships);
     }
 
     private function signOut(Request $request, string $message): Response

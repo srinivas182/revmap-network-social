@@ -20,7 +20,7 @@ use stdClass;
 
 final class Alerts implements Notifier
 {
-    public function __construct(private readonly Messenger $messenger, private readonly Live $live, private readonly Features $features) {}
+    public function __construct(private readonly Messenger $messenger, private readonly Live $live, private readonly Features $features, private readonly Push $push) {}
 
     public function tell(User $user, Alert $alert): void
     {
@@ -33,6 +33,9 @@ final class Alerts implements Notifier
         // Email makes no noise at night, unless they asked for quiet there too.
         $emailAt = $choices->quiet_emails ? ($quiet ?? $soon) : $soon;
         $textAt = $quiet ?? $soon;
+        // A phone in the hand rings at once, also for a chat. At night it waits for the morning.
+        $push = $choices->wantsPush($alert->kind) && $this->push->reaches($user);
+        $pushAt = $choices->quietUntil($now);
 
         if ($alert->kind === AlertKind::Chat || $alert->kind === AlertKind::Support) {
             // One conversation is one line in the list. What they have read makes room for what is new.
@@ -41,7 +44,7 @@ final class Alerts implements Notifier
 
         $isNew = DB::table('alerts')->insertOrIgnore([
             'user_id' => $user->id, 'kind' => $alert->kind->value, 'key' => $alert->key, 'title' => Str::limit($alert->title, 155), 'words' => $alert->words === null ? null : Str::limit($alert->words, 290), 'link' => $alert->link,
-            'email_at' => $email ? $emailAt : null, 'text_at' => $text ? $textAt : null, 'created_at' => $now,
+            'email_at' => $email ? $emailAt : null, 'text_at' => $text ? $textAt : null, 'push_at' => $push ? $pushAt : null, 'created_at' => $now,
         ]) === 1;
 
         if (! $isNew) {
@@ -50,18 +53,21 @@ final class Alerts implements Notifier
 
         $email && $emailAt === null && $this->messenger->email($user->email, $alert->letter ?? self::letter($user, $alert->title, $alert->words, $alert->link));
         $text && $textAt === null && $this->messenger->text((string) $user->phone, (string) $alert->text);
+        $push && $pushAt === null && $this->push->send($user->id, $alert->title, $alert->link, $alert->kind->value);
         $this->live->nudge([$user->id], 'alerts');
     }
 
     public function seen(int $userId, string $key): void
     {
-        $changed = DB::table('alerts')->where('user_id', $userId)->whereNull('read_at')->when(str_ends_with($key, '.'), fn ($query) => $query->whereLike('key', addcslashes($key, '%_\\').'%', true), fn ($query) => $query->where('key', $key))->update(['read_at' => now(), 'email_at' => null, 'text_at' => null]);
+        $changed = DB::table('alerts')->where('user_id', $userId)->whereNull('read_at')->when(str_ends_with($key, '.'), fn ($query) => $query->whereLike('key', addcslashes($key, '%_\\').'%', true), fn ($query) => $query->where('key', $key))->update(['read_at' => now(), 'email_at' => null, 'text_at' => null, 'push_at' => null]);
         $changed > 0 && $this->live->nudge([$userId], 'alerts');
     }
 
     /** What waited, in one email or text, however much it is. What they read in the meantime is left out. */
     public function release(): void
     {
+        $this->releasePush();
+
         foreach ($this->due('email_at') as [$user, $rows]) {
             $first = $rows->firstOrFail();
             $this->messenger->email($user->email, $rows->count() === 1 ? self::letter($user, $first->title, $first->words, $first->link) : new Letter(
@@ -73,6 +79,14 @@ final class Alerts implements Notifier
         foreach ($this->due('text_at') as [$user, $rows]) {
             $first = $rows->firstOrFail();
             $user->phone !== null && $this->messenger->canText() && $this->messenger->text($user->phone, $rows->count() === 1 ? "{$first->title}. ".url((string) $first->link) : "{$rows->count()} things wait for you on Social Real Estate. ".url('/alerts'));
+        }
+    }
+
+    private function releasePush(): void
+    {
+        foreach ($this->due('push_at') as [$user, $rows]) {
+            $first = $rows->firstOrFail();
+            $rows->count() === 1 ? $this->push->send($user->id, (string) $first->title, (string) $first->link, (string) $first->kind) : $this->push->send($user->id, "{$rows->count()} things came while you were away", '/alerts');
         }
     }
 

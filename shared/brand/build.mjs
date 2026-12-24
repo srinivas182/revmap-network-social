@@ -1,4 +1,4 @@
-// Turns tokens.json into the website's CSS. Run: node shared/brand/build.mjs [--check]
+// Turns tokens.json into the website's CSS and the app's colours. Run: node shared/brand/build.mjs [--check]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -16,11 +16,16 @@ const css = [
     '',
 ].join('\n');
 
-if (process.argv.includes('--check')) {
-    if (readFileSync(target, 'utf8') !== css) {
-        console.error('tokens.css is out of date. Run "npm run brand".');
+const app = `// Made from shared/brand/tokens.json. Do not edit: run "npm run brand".
+export const color = ${JSON.stringify(Object.fromEntries(Object.entries(color).map(([name, value]) => [name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase()), value])), null, 4)} as const;
+export const radius = { control: ${parseInt(radius.control)}, card: ${parseInt(radius.card)}, pill: ${parseInt(radius.pill)} } as const;
+`;
+const files = [[target, css], [at('../../mobile/src/brand.ts'), app]];
+
+for (const [file, words] of files) {
+    if (!process.argv.includes('--check')) { writeFileSync(file, words); continue; }
+    if (readFileSync(file, 'utf8') !== words) {
+        console.error(`${file} is out of date. Run "npm run brand".`);
         process.exit(1);
     }
-} else {
-    writeFileSync(target, css);
 }

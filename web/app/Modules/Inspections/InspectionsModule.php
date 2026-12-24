@@ -70,7 +70,7 @@ final class InspectionsModule extends Module
 
     public function listeners(): array
     {
-        return ['listing.changed' => [OnListingChanged::class]];
+        return ['account.erased' => [OnAccountErased::class], 'listing.changed' => [OnListingChanged::class]];
     }
 
     public function commands(): array

@@ -11,6 +11,7 @@ use App\Platform\Events\EventRecorder;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\RoleSource;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /** Adds, reads and ends roles. */
@@ -62,6 +63,18 @@ final class People implements Memberships, RoleSource
             $this->audit->record('role.changed', 'user:'.$membership->user_id, ['status' => $before], ['role' => $membership->role->value, 'status' => $status], $reason);
             $this->events->record(new RoleChanged($membership->user_id, $membership->id, $membership->role->value, $membership->agency_id, $status, $status === 'ended' ? $membership->heir_id : null));
         });
+    }
+
+    public function owns(User $user): ?string
+    {
+        return Agency::query()->where('owner_id', $user->id)->whereHas('memberships', fn (Builder $query) => $query->where('status', '<>', 'ended'))->value('name');
+    }
+
+    public function endAll(User $user): void
+    {
+        foreach (Membership::query()->with(['user', 'agency'])->where('user_id', $user->id)->where('status', '<>', 'ended')->get() as $one) {
+            $one->agency_id === null ? $this->setStatus($one, 'ended', 'They closed their account') : app(Team::class)->resign($one, null);
+        }
     }
 
     public function needsTwoSteps(User $user): bool

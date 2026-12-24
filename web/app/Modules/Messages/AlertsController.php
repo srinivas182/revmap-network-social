@@ -36,7 +36,7 @@ final class AlertsController
         return Inertia::render('messages/alerts', [
             'alerts' => array_map(fn (stdClass $one): array => ['id' => $one->id, 'kind' => $one->kind, 'title' => $one->title, 'words' => $one->words, 'at' => CarbonImmutable::parse($one->created_at)->toIso8601String(), 'isNew' => $one->read_at === null], $page->items()),
             'older' => $page->nextPageUrl(), 'newer' => $page->previousPageUrl(),
-            'kinds' => array_map(fn (AlertKind $one): array => ['key' => $one->value, 'label' => $one->label(), 'about' => $one->about(), 'email' => $choices->wantsEmail($one), 'text' => $choices->wantsText($one)], $kinds),
+            'kinds' => array_map(fn (AlertKind $one): array => ['key' => $one->value, 'label' => $one->label(), 'about' => $one->about(), 'email' => $choices->wantsEmail($one), 'text' => $choices->wantsText($one), 'push' => $choices->wantsPush($one)], $kinds),
             'quiet' => ['from' => $choices->quiet_from, 'to' => $choices->quiet_to, 'emails' => $choices->quiet_emails, 'zone' => $choices->zone], 'zones' => Choices::ZONES,
             'texts' => $messenger->canText() && $features->enabled('messages.texts', $user), 'hasPhone' => $user->phone_verified_at !== null,
         ]);
@@ -59,7 +59,7 @@ final class AlertsController
 
     public function read(#[CurrentUser] User $user, Live $live): RedirectResponse
     {
-        DB::table('alerts')->where('user_id', $user->id)->whereNull('read_at')->update(['read_at' => now(), 'email_at' => null, 'text_at' => null]);
+        DB::table('alerts')->where('user_id', $user->id)->whereNull('read_at')->update(['read_at' => now(), 'email_at' => null, 'text_at' => null, 'push_at' => null]);
         $live->nudge([$user->id], 'alerts');
 
         return back();

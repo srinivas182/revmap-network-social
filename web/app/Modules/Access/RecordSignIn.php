@@ -27,7 +27,7 @@ final class RecordSignIn
 
         $this->devices->remember($event->user, $this->request);
         $this->request->session()->put(EnsureRecentSignIn::SESSION, now()->getTimestamp());
-        $event->user->forceFill(['last_seen_at' => now()])->saveQuietly();
+        $event->user->forceFill(['last_seen_at' => now(), 'closes_at' => null])->saveQuietly();
         $this->audit->record('person.signed-in', 'user:'.$event->user->id);
     }
 }

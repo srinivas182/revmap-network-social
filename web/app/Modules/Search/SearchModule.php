@@ -57,7 +57,7 @@ final class SearchModule extends Module
 
     public function listeners(): array
     {
-        return ['listing.changed' => [OnListingChanged::class], 'people.profile-changed' => [OnProfileChanged::class], 'people.role-changed' => [OnProfileChanged::class]];
+        return ['account.erased' => [OnAccountErased::class], 'listing.changed' => [OnListingChanged::class], 'people.profile-changed' => [OnProfileChanged::class], 'people.role-changed' => [OnProfileChanged::class]];
     }
 
     public function commands(): array

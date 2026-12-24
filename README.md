@@ -1,12 +1,12 @@
 # Social Real Estate
 
-New code for socialrealestate.ai. Website and Admin (Laravel + React), and later the phone app (Expo).
+New code for socialrealestate.ai. Website and Admin (Laravel + React), and the phone app (Expo).
 
 | Folder | What it holds |
 |---|---|
 | `web/` | Website, Admin and API |
-| `mobile/` | iPhone and Android app, from sprint 15 |
-| `shared/` | Brand values used by both |
+| `mobile/` | iPhone and Android app |
+| `shared/` | Brand values used by both, and the fixed fields of the app API |
 | `deploy/` | Put a version live, undo it, and prove both work |
 | `docs/` | Setup, architecture and a note for each sprint |
 
@@ -32,4 +32,5 @@ Without Docker, see [docs/setup.md](docs/setup.md).
 
 ```sh
 cd web && composer check && npm run check
+cd mobile && npm run check   # when the app or shared/ changed
 ```

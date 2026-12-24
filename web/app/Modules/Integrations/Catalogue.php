@@ -93,6 +93,19 @@ final class Catalogue
                 ),
             ),
             new Service(
+                'expo', 'Phone alerts (Expo)', 'Messages', 'Carries alerts from here to iPhones and Android phones.',
+                [new Field('access_token', 'Access token', 'From the Expo account of the company')],
+                [
+                    'Sign in to Expo with the company account and open Access tokens.',
+                    'Make a token named Social Real Estate alerts, and turn on Enhanced push security for the project.',
+                    'Paste it here, save, then press Test.',
+                ],
+                fn (array $keys): TestResult => $this->read(
+                    $this->http()->withToken($keys['access_token'])->post('https://exp.host/--/api/v2/push/getReceipts', ['ids' => ['00000000-0000-0000-0000-000000000000']]),
+                    'Expo accepted the token.',
+                ),
+            ),
+            new Service(
                 'cloudflare-r2', 'Cloudflare R2', 'Files', 'Stores listing photos and videos, apart from hosting.',
                 [
                     new Field('account_id', 'Account ID', secret: false, pattern: '/^[0-9a-f]{32}$/i'),

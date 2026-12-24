@@ -1,0 +1,40 @@
+import { useQuery } from '@tanstack/react-query';
+import { usePathname, useRouter } from 'expo-router';
+import { Tabs } from 'expo-router/js-tabs';
+import { CalendarDays, Heart, House, Inbox, Menu, MessageCircle, Search, type LucideIcon } from 'lucide-react-native';
+import { useEffect, useRef } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { color } from '@/brand';
+import { call } from '@/lib/api';
+import { useSession } from '@/lib/session';
+import { face } from '@/ui/text';
+
+const icon = (Icon: LucideIcon) => {
+    const Drawn = ({ focused }: { focused: boolean }) => <Icon size={23} color={focused ? color.actionDark : color.inkSoft} />;
+    return Drawn;
+};
+
+/** Agents work with leads all day, and buyers with visits. Everyone has five tabs at most. */
+export default function TabsLayout() {
+    const { signedIn, me, start } = useSession();
+    const count = useQuery({ queryKey: ['count'], queryFn: () => call<{ alerts: number; chats: number }>('/alerts/count'), enabled: signedIn && me !== null && !me.mustProtect, refetchInterval: 45_000 });
+    const space = useSafeAreaInsets();
+    const works = me?.mayLeads ?? false;
+    /* Agents start their day at Today. A link that opened another screen stays. */
+    const router = useRouter();
+    const path = usePathname();
+    const first = useRef(true);
+    useEffect(() => { if (!me || !first.current) return; first.current = false; if (works && path === '/') router.replace('/today'); }, [me, works, path, router]);
+    const hidden = { href: null };
+    return (
+        <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: color.actionDark, tabBarInactiveTintColor: color.inkSoft, tabBarLabelStyle: { ...face(500), fontSize: 13 }, tabBarStyle: { height: 62 + space.bottom, paddingTop: 5, backgroundColor: color.surface, borderTopColor: color.line }, tabBarBadgeStyle: { backgroundColor: color.search, color: '#ffffff' } }}>
+            <Tabs.Screen name="today" options={{ title: 'Today', tabBarIcon: icon(House), ...(works ? {} : hidden) }} />
+            <Tabs.Screen name="index" options={{ title: 'Search', tabBarIcon: icon(Search) }} />
+            <Tabs.Screen name="saved" options={{ title: 'Saved', tabBarIcon: icon(Heart), ...(works ? hidden : {}) }} />
+            <Tabs.Screen name="visits" options={{ title: 'Visits', tabBarIcon: icon(CalendarDays), ...(works || start?.on.visits === false ? hidden : {}) }} />
+            <Tabs.Screen name="leads" options={{ title: 'Leads', tabBarIcon: icon(Inbox), ...(works ? {} : hidden) }} />
+            <Tabs.Screen name="messages" options={{ title: 'Messages', tabBarIcon: icon(MessageCircle), tabBarBadge: count.data?.chats ? count.data.chats : undefined, ...(start?.on.messages === false ? hidden : {}) }} />
+            <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: icon(Menu), tabBarBadge: count.data && count.data.alerts > count.data.chats ? count.data.alerts - count.data.chats : undefined }} />
+        </Tabs>
+    );
+}

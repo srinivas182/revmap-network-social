@@ -42,14 +42,37 @@ final class Devices implements AccountGuard
         Cookie::queue(Cookie::make(self::COOKIE, $device->id, self::DAYS * 1440, httpOnly: true, sameSite: 'lax'));
 
         if ($isNew && ! $isFirst) {
-            $this->messenger->email($user->email, new Letter(
-                subject: 'New sign-in to your account',
-                title: 'New sign-in',
-                firstName: $user->firstName(),
-                lines: ["Someone signed in with {$device->name}. If this was you, there is nothing to do."],
-                button: 'This was not me', link: url('/account/security'),
-            ));
+            $this->warn($user, $device);
         }
+    }
+
+    /** A phone gets its own token, shown once. We keep only a hash, so nobody can take it from the database. */
+    public function openApp(User $user, string $name, ?string $address): string
+    {
+        $isFirst = ! Device::query()->where('user_id', $user->id)->exists();
+        $token = Str::random(64);
+        $device = Device::query()->create(['user_id' => $user->id, 'name' => "SRE app on {$name}", 'ip_address' => $address, 'last_seen_at' => now(), 'token_hash' => hash('sha256', $token)]);
+        $isFirst || $this->warn($user, $device);
+        $user->forceFill(['last_seen_at' => now(), 'closes_at' => null])->saveQuietly();
+        $this->audit->record('person.signed-in', 'user:'.$user->id, after: ['with' => $device->name]);
+
+        return $token;
+    }
+
+    public function live(array $ids): array
+    {
+        return array_values(Device::query()->whereKey($ids)->whereNull('ended_at')->pluck('id')->all());
+    }
+
+    private function warn(User $user, Device $device): void
+    {
+        $this->messenger->email($user->email, new Letter(
+            subject: 'New sign-in to your account',
+            title: 'New sign-in',
+            firstName: $user->firstName(),
+            lines: ["Someone signed in with {$device->name}. If this was you, there is nothing to do."],
+            button: 'This was not me', link: url('/account/security'),
+        ));
     }
 
     public function end(User $user, string $id): void

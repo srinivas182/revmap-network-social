@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Modules\Access\AppLinks;
+use App\Modules\Access\CloseController;
 use App\Modules\Access\IntroducerLink;
 use App\Modules\Access\JoinController;
 use App\Modules\Access\SecurityController;
@@ -31,6 +33,8 @@ Route::redirect('/admin/sign-in', '/login');
 Route::get('/r/{code}', IntroducerLink::class)->where('code', '[A-Za-z0-9]{8}')->name('introducer');
 Route::post('/sign-out', [SignInController::class, 'destroy'])->middleware('auth')->name('sign-out');
 
+Route::get('/close-account', [CloseController::class, 'show']);
+
 Route::middleware('auth')->prefix('account')->controller(SecurityController::class)->group(function (): void {
     Route::get('/protect', 'protect')->name('protect');
     Route::get('/security', 'show')->name('security');
@@ -40,9 +44,14 @@ Route::middleware('auth')->prefix('account')->controller(SecurityController::cla
     Route::middleware('recent')->group(function (): void {
         Route::put('/password', 'password');
         Route::put('/two-step', 'twoStep');
+        Route::post('/close', [CloseController::class, 'close'])->middleware('throttle:form');
         Route::post('/phone', 'phone')->middleware('throttle:form');
         Route::delete('/devices', 'endOthers');
         Route::delete('/devices/{id}', 'endDevice');
     });
     Route::post('/phone/code', 'phoneCode')->middleware('throttle:form');
 });
+
+// Tells iPhone and Android that our app may open these addresses.
+Route::get('/.well-known/apple-app-site-association', [AppLinks::class, 'apple']);
+Route::get('/.well-known/assetlinks.json', [AppLinks::class, 'android']);

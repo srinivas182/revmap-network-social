@@ -1,0 +1,17 @@
+node_modules/
+.expo/
+dist/
+android/
+ios/
+expo-env.d.ts
+# Licensed fonts. The same rule as for the website.
+assets/fonts/
+# Signing keys and store files never belong here.
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+try/shots/

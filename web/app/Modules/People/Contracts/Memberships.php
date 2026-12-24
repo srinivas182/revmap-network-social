@@ -13,4 +13,10 @@ interface Memberships
     public function join(User $user, Role $role): void;
 
     public function needsTwoSteps(User $user): bool;
+
+    /** The agency this person runs, by name. */
+    public function owns(User $user): ?string;
+
+    /** Ends every role. Homes and open leads go to the owner of the agency, as when someone leaves. */
+    public function endAll(User $user): void;
 }

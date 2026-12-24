@@ -1,0 +1,22 @@
+/** Where a page of the website is in the app. Null when only the website has it. */
+export function toApp(address: string): string | null {
+    const path = address.replace(/^[a-z]+:\/\/[^/]*/i, '').replace(/^\/*/, '/');
+    const [plain = '/', query] = path.split('?');
+    const rules: [RegExp, (part: string) => string][] = [
+        [/^\/property\/(?:[a-z0-9-]*-)?(\d+)$/, (id) => `/home/${id}`],
+        [/^\/home\/(\d+)$/, (id) => `/home/${id}`],
+        [/^\/messages\/(\d+)$/, (id) => `/talk/${id}`],
+        [/^\/leads\/(\d+)$/, (id) => `/lead/${id}`],
+        [/^\/visit\/([A-Za-z0-9]{40})$/, (token) => `/visit/${token}`],
+        [/^\/in\/([A-Za-z0-9]{10})$/, (code) => `/in/${code}`],
+        [/^\/(messages|leads|saved|alerts)$/, (name) => `/${name}`],
+        [/^\/my-visits$/, () => '/visits'],
+        [/^\/dashboard$/, () => '/today'],
+    ];
+    if (plain === '/search') return query ? `/?${query}` : '/';
+    for (const [rule, go] of rules) { const found = rule.exec(plain); if (found) return go(found[1] ?? ''); }
+    return null;
+}
+
+/** The code at the door of an open home, out of whatever the camera read. */
+export const doorCode = (read: string): string | null => /\/in\/([A-Za-z0-9]{10})(?:[/?#]|$)/.exec(read)?.[1]?.toLowerCase() ?? null;

@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $user_id
  * @property string $name
  * @property string|null $ip_address
+ * @property string|null $token_hash
  * @property CarbonImmutable $last_seen_at
  * @property CarbonImmutable|null $ended_at
  */
@@ -23,6 +24,10 @@ final class Device extends Model
     protected $table = 'signed_in_devices';
 
     protected $guarded = [];
+
+    protected $hidden = ['token_hash'];
+
+    protected $attributes = ['token_hash' => null, 'ended_at' => null];
 
     protected function casts(): array
     {
