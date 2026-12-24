@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Billing;
 
 use App\Modules\Billing\Contracts\Packages;
+use App\Modules\Billing\Contracts\SpotPrices;
 use App\Modules\Billing\Contracts\Till;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
@@ -51,13 +52,15 @@ final class BillingModule extends Module
     public function settings(): array
     {
         return [
-            new SettingDefinition('billing.seller-name', 'Business name on invoices', 'The legal name that sells.', 'text', null, ['max:120']),
-            new SettingDefinition('billing.seller-abn', 'ABN on invoices', '11 numbers.', 'text', null, ['regex:/^[0-9 ]{11,14}$/']),
+            new SettingDefinition('billing.seller-name', 'Business name on invoices', 'The legal name that sells.', 'text', null, ['max:120'], isSensitive: true),
+            new SettingDefinition('billing.seller-abn', 'ABN on invoices', '11 numbers.', 'text', null, ['regex:/^[0-9 ]{11,14}$/'], isSensitive: true),
             new SettingDefinition('billing.seller-address', 'Address on invoices', 'One line.', 'text', null),
             new SettingDefinition('billing.seller-email', 'Email on invoices', 'Where people ask about an invoice.', 'email', null),
-            new SettingDefinition('billing.gst', 'Prices include GST', 'On when the business is registered for GST.', 'boolean', true),
+            new SettingDefinition('billing.gst', 'Prices include GST', 'On when the business is registered for GST.', 'boolean', true, isSensitive: true),
             new SettingDefinition('billing.payto', 'Pay with PayTo', 'Pay straight from a bank app. Turn it on in Stripe first.', 'boolean', false),
             new SettingDefinition('billing.debit', 'Pay with direct debit', 'For listing packages. Turn it on in Stripe first. Money takes some days.', 'boolean', false),
+            new SettingDefinition('billing.refund-hours', 'Answer a refund question within this many hours', 'Also for a refund that did not go through.', 'integer', 48, ['min:1', 'max:168']),
+            new SettingDefinition('billing.second-person-from', 'Refunds from this many dollars need a second person', 'Counts all refunds of one invoice together.', 'integer', 500, ['min:0', 'max:100000'], isSensitive: true),
             new SettingDefinition('billing.pay-days', 'Days to pay an invoice', 'For someone with no saved card.', 'integer', 7, ['min:1', 'max:60']),
         ];
     }
@@ -89,11 +92,21 @@ final class BillingModule extends Module
 
     public function bindings(): array
     {
-        return [Till::class => Checkout::class, Packages::class => Checkout::class];
+        return [SpotPrices::class => AdvertPrices::class, Till::class => Checkout::class, Packages::class => Checkout::class];
     }
 
     public function overview(): string
     {
         return BillingOverview::class;
+    }
+
+    public function work(): string
+    {
+        return BillingWork::class;
+    }
+
+    public function sensitive(): array
+    {
+        return ['billing.refund' => GiveRefund::class, 'billing.monthly' => SetMonthly::class];
     }
 }

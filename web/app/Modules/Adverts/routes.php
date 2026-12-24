@@ -9,6 +9,12 @@ use Illuminate\Support\Facades\Route;
 Route::post('/adverts/seen', [AdvertController::class, 'seen'])->middleware('throttle:form');
 Route::get('/adverts/{id}/go', [AdvertController::class, 'go'])->whereNumber('id')->middleware('throttle:form');
 
+Route::middleware(['auth', 'staff:adverts'])->prefix('admin/adverts/places')->controller(PlacesController::class)->group(function (): void {
+    Route::get('/', 'index');
+    // A price is money, so it needs that part of Admin as well.
+    Route::put('/', 'price')->middleware(['staff:money', 'recent']);
+});
+
 Route::middleware(['auth', 'staff:adverts'])->prefix('admin/adverts')->controller(AdminAdvertsController::class)->group(function (): void {
     Route::get('/', 'index');
     Route::post('/', 'store');

@@ -13,6 +13,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -56,7 +57,7 @@ final class PeopleController
             'introducedBy' => $user->introduced_by === null ? null : User::query()->whereKey($user->introduced_by)->value('name'),
             'introduced' => User::query()->where('introduced_by', $user->id)->count(),
             'roles' => Membership::query()->with('agency')->where('user_id', $user->id)->orderBy('id')->get()->map(fn (Membership $one): array => [
-                'id' => $one->id, 'label' => $one->role->label(), 'agency' => $one->agency?->name, 'status' => $one->status, 'licenceEnds' => $one->licence_expires_on?->toDateString(),
+                'id' => $one->id, 'label' => $one->role->label(), 'agency' => $one->agency?->name, 'status' => $one->status, 'isOwner' => $one->role === Role::Agency, 'licenceEnds' => $one->licence_expires_on?->toDateString(),
             ]),
             'history' => AuditEntry::query()->with('user:id,name')->where(fn ($query) => $query->where('user_id', $user->id)->orWhere('subject', 'user:'.$user->id))->latest('id')->limit(20)->get()->map(fn (AuditEntry $entry): array => [
                 'id' => $entry->id, 'at' => $entry->created_at->toIso8601String(), 'who' => $entry->user->name ?? 'System', 'action' => $entry->action, 'subject' => $entry->subject, 'reason' => $entry->reason,
@@ -80,5 +81,30 @@ final class PeopleController
         $audit->record("person.admin-{$input['do']}", 'user:'.$user->id, reason: $input['reason']);
 
         return back()->with('message', 'Done.');
+    }
+
+    /** Pauses one role, or a whole agency when it is the owner's. Their listings stay as they are. */
+    public function role(Request $request, People $people, int $id): RedirectResponse
+    {
+        $input = $request->validate(['do' => ['required', Rule::in(['pause', 'open'])], 'reason' => ['required', 'string', 'min:5', 'max:300']]);
+        $role = Membership::query()->whereKey($id)->firstOrFail();
+        [$from, $to] = $input['do'] === 'pause' ? ['active', 'paused'] : ['paused', 'active'];
+        abort_if($role->status !== $from, 409, 'This role is not '.$from.' any more.');
+        $all = $role->role === Role::Agency && $role->agency_id !== null ? Membership::query()->where(['agency_id' => $role->agency_id, 'status' => $from])->get() : collect([$role]);
+        $changed = 0;
+
+        DB::transaction(function () use ($all, $role, $to, $input, $people, &$changed): void {
+            foreach ($all as $one) {
+                // Someone whose licence has ended stays paused until they send the new one.
+                if ($to === 'active' && $one->id !== $role->id && $one->licence_expires_on?->isPast()) {
+                    continue;
+                }
+
+                $people->setStatus($one, $to, $input['reason']);
+                $changed++;
+            }
+        });
+
+        return back()->with('message', ($to === 'paused' ? 'Paused' : 'Open again').($changed > 1 ? " for {$changed} people." : '.'));
     }
 }

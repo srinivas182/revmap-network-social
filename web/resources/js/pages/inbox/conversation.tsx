@@ -43,7 +43,7 @@ export function Conversation({ address, about, first, seenTo: seenFirst = 0, clo
     };
     useEffect(() => { if (focus > 0) input.current?.focus(); }, [focus]);
     useBrowserLayout(() => { const view = box.current; if (view && atEnd.current) view.scrollTop = view.scrollHeight; }, [list, waiting]);
-    useBrowserLayout(() => { const field = input.current; if (!field) return; field.style.height = 'auto'; field.style.height = `${Math.min(field.scrollHeight + 2, 180)}px`; }, [draft.words]);
+    useBrowserLayout(() => { const field = input.current; if (!field) return; field.style.height = 'auto'; field.style.height = `${Math.min(field.scrollHeight + 2, 180)}px`; const view = box.current; if (view && atEnd.current) view.scrollTop = view.scrollHeight; }, [draft.words]);
 
     const take = useCallback((batch: Batch, isOlder = false) => {
         setList((now) => joined(now, batch.messages));

@@ -5,16 +5,21 @@ declare(strict_types=1);
 namespace App\Modules\Listings;
 
 use App\Modules\Listings\Contracts\AgencyListings;
+use App\Modules\Listings\Contracts\HomeCounts;
 use App\Modules\Listings\Contracts\HomesToPublish;
 use App\Modules\Listings\Contracts\ListingIntake;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\PublicHomes;
+use App\Platform\Features\Feature;
+use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
 use App\Platform\Roles\Permission;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\StaffArea;
+use App\Platform\Settings\SettingDefinition;
+use Inertia\Inertia;
 
 final class ListingsModule extends Module
 {
@@ -49,7 +54,7 @@ final class ListingsModule extends Module
 
     public function bindings(): array
     {
-        return [OpenTimes::class => Times::class, ListingIntake::class => Listings::class, AgencyListings::class => AgencyHomes::class, PublicHomes::class => OpenHomes::class, HomesToPublish::class => Waiting::class];
+        return [HomeCounts::class => PostcodeCounts::class, OpenTimes::class => Times::class, ListingIntake::class => Listings::class, AgencyListings::class => AgencyHomes::class, PublicHomes::class => OpenHomes::class, HomesToPublish::class => Waiting::class];
     }
 
     public function listeners(): array
@@ -65,5 +70,25 @@ final class ListingsModule extends Module
     public function overview(): string
     {
         return ListingsOverview::class;
+    }
+
+    public function features(): array
+    {
+        return [new Feature('listings.reports', 'Report a home', 'Shows a link on each home, so anyone can say that something is wrong.')];
+    }
+
+    public function settings(): array
+    {
+        return [new SettingDefinition('listings.report-hours', 'Look at a reported home within this many hours', 'People may pay for a home that is not real.', 'integer', 12, ['min:1', 'max:72'])];
+    }
+
+    public function work(): string
+    {
+        return ListingsWork::class;
+    }
+
+    public function boot(): void
+    {
+        Inertia::share('reports', fn (): bool => app(Features::class)->enabled('listings.reports', auth()->user()));
     }
 }

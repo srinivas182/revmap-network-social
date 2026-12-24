@@ -12,13 +12,15 @@ import { Status } from '@/ui/status';
 
 type Person = {
     id: number; name: string; email: string; phone: string | null; paused: boolean; staff: boolean; joinedAt: string; seenAt: string | null; introducedBy: string | null; introduced: number;
-    roles: { id: number; label: string; agency: string | null; status: string; licenceEnds: string | null }[];
+    roles: { id: number; label: string; agency: string | null; status: string; isOwner: boolean; licenceEnds: string | null }[];
     history: { id: number; at: string; who: string; action: string; subject: string; reason: string | null }[];
 };
 const jobs = { pause: ['Pause this account', 'They are signed out now and cannot sign in. Nothing is deleted.'], open: ['Open this account', 'They can sign in again.'], reset: ['Reset sign-in', 'Removes the password and every fingerprint. They sign in with an email code and set up again. First make sure it is really them.'], 'sign-out': ['Sign out everywhere', 'Every device is signed out now.'] } as const;
 
 export default function PersonPage({ person }: { person: Person }) {
     const [job, setJob] = useState<keyof typeof jobs | null>(null);
+    const [role, setRole] = useState<Person['roles'][number] | null>(null);
+    const pausing = role?.status === 'active';
     return (
         <>
             <Head title={person.name} />
@@ -33,7 +35,7 @@ export default function PersonPage({ person }: { person: Person }) {
             ]} />
             <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid gap-4 lg:gap-5">
-                    <Card title="Roles"><DataTable caption="Roles" rows={person.roles} rowKey={(role) => role.id} empty="No roles yet." columns={[{ key: 'role', label: 'Role', cell: (role) => role.label }, { key: 'agency', label: 'Agency', cell: (role) => role.agency }, { key: 'status', label: 'Status', cell: (role) => <Status value={role.status} /> }, { key: 'licence', label: 'Licence ends', cell: (role) => role.licenceEnds }]} /></Card>
+                    <Card title="Roles"><DataTable caption="Roles" rows={person.roles} rowKey={(role) => role.id} empty="No roles yet." columns={[{ key: 'role', label: 'Role', cell: (role) => role.label }, { key: 'agency', label: 'Agency', cell: (role) => role.agency }, { key: 'status', label: 'Status', cell: (role) => <Status value={role.status} /> }, { key: 'licence', label: 'Licence ends', cell: (role) => role.licenceEnds }, { key: 'do', label: 'Change', cell: (role) => role.status === 'active' || role.status === 'paused' ? <Button look="line" className="w-24 px-3" onClick={() => setRole(role)}>{role.status === 'active' ? 'Pause' : 'Open'}</Button> : null }]} /></Card>
                     <Card title="History"><ul>{person.history.map((entry) => <li key={entry.id} className="border-t border-line py-2.5 first:border-0 first:pt-0"><p className="font-medium">{describeAction(entry.action, entry.subject)}</p><p className="text-sm text-ink-soft">{entry.who}, {formatDateTime(entry.at)}{entry.reason ? `. ${entry.reason}` : ''}</p></li>)}</ul></Card>
                 </div>
                 <Card title="Help this person"><div className="grid gap-2.5">
@@ -42,6 +44,7 @@ export default function PersonPage({ person }: { person: Person }) {
                     {person.staff && <Badge tone="info">SRE staff</Badge>}
                 </div></Card>
             </div>
+            <ReasonDialog title={role ? `${pausing ? 'Pause' : 'Open'} ${role.isOwner && role.agency ? role.agency : role.label}` : null} text={role?.isOwner ? (pausing ? 'Nobody in this agency can work until you open it again. Their homes stay on the site.' : 'Everyone in this agency can work again. Someone whose licence has ended stays paused.') : pausing ? 'Only this role stops. Their other roles go on.' : 'This role works again.'} action={`/admin/people/roles/${role?.id}`} data={{ do: pausing ? 'pause' : 'open' }} danger={pausing} onClose={() => setRole(null)} />
             <ReasonDialog title={job ? jobs[job][0] : null} text={job ? jobs[job][1] : ''} action={`/admin/people/${person.id}`} data={{ do: job ?? '' }} danger={job === 'pause'} onClose={() => setJob(null)} />
         </>
     );

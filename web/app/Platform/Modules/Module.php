@@ -11,6 +11,8 @@ use App\Platform\Overview\ProvidesToday;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Settings\SettingDefinition;
+use App\Platform\Work\ProvidesWork;
+use App\Platform\Work\SensitiveChange;
 use Illuminate\Console\Command;
 use Illuminate\Console\Scheduling\Schedule;
 use ReflectionClass;
@@ -110,6 +112,22 @@ abstract class Module
     public function defaultAudience(): Audience
     {
         return Audience::Off;
+    }
+
+    /** @return class-string<ProvidesWork>|null what waits for a decision by SRE */
+    public function work(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * Changes that a second person must agree to.
+     *
+     * @return array<string, class-string<SensitiveChange>>
+     */
+    public function sensitive(): array
+    {
+        return [];
     }
 
     /** Switch that turns the whole module on or off. */

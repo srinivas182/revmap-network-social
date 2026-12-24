@@ -60,6 +60,7 @@ Route::middleware(['auth', 'staff:people'])->prefix('admin/people')->controller(
     Route::get('/', 'index');
     Route::get('/{user}', 'show')->whereNumber('user');
     Route::post('/{user}', 'update')->whereNumber('user')->middleware('recent');
+    Route::post('/roles/{id}', 'role')->whereNumber('id')->middleware('recent');
 });
 
 Route::middleware(['auth', 'staff:team'])->prefix('admin/team')->controller(StaffController::class)->group(function (): void {

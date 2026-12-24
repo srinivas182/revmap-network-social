@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Modules\Listings\AdminListingsController;
 use App\Modules\Listings\ListingsController;
+use App\Modules\Listings\ReportsController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:agent,agency,staff,property-manager', 'can-do:listings'])->prefix('listings')->controller(ListingsController::class)->group(function (): void {
@@ -25,4 +26,10 @@ Route::middleware(['auth', 'role:agent,agency,staff,property-manager', 'can-do:l
     });
 });
 
-Route::get('/admin/listings', AdminListingsController::class)->middleware(['auth', 'staff:listings']);
+Route::post('/report/home/{id}', [ReportsController::class, 'store'])->whereNumber('id')->middleware(['module:listings.reports', 'throttle:form']);
+
+Route::middleware(['auth', 'staff:listings'])->prefix('admin/listings')->group(function (): void {
+    Route::get('/', AdminListingsController::class);
+    Route::get('/reports', [ReportsController::class, 'index']);
+    Route::post('/{id}/decide', [ReportsController::class, 'decide'])->whereNumber('id');
+});

@@ -11,6 +11,7 @@ use App\Platform\Modules\Module;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\StaffArea;
+use App\Platform\Settings\SettingDefinition;
 use Illuminate\Console\Scheduling\Schedule;
 
 final class AdvertsModule extends Module
@@ -72,5 +73,15 @@ final class AdvertsModule extends Module
     public function bindings(): array
     {
         return [AdvertSpots::class => Adverts::class];
+    }
+
+    public function settings(): array
+    {
+        return [new SettingDefinition('adverts.check-hours', 'Check adverts within this many hours', 'An advert starts later when we are late, and keeps all its days.', 'integer', 24, ['min:1', 'max:120'])];
+    }
+
+    public function work(): string
+    {
+        return AdvertsWork::class;
     }
 }

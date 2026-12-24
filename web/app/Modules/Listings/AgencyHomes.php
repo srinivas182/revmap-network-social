@@ -23,6 +23,7 @@ final class AgencyHomes implements AgencyListings
         foreach ($this->fromCrm($agencyId)->where('source', $source)->with('media')->lazyById(200) as $home) {
             $missing = $home->status === Status::Draft ? $home->missing() : [];
             $found[Listings::theirNumber($home)] = match (true) {
+                $home->held_at !== null => ['status' => 'removed', 'reason' => "SRE took it off the site: {$home->held_why}", 'link' => null],
                 $home->status->isPublic() => ['status' => 'live', 'reason' => null, 'link' => url("/property/{$home->id}")],
                 in_array($home->status, [Status::Draft, Status::EarlyAccess], true) => ['status' => 'draft', 'reason' => $home->status === Status::EarlyAccess ? 'In Early Access.' : ($missing === [] ? 'Choose a package on Social Real Estate to publish it.' : 'Still needed: '.implode('; ', $missing).'.'), 'link' => null],
                 default => ['status' => 'removed', 'reason' => null, 'link' => null],

@@ -11,6 +11,7 @@ use App\Platform\Roles\CurrentRole;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -49,8 +50,25 @@ final class BillingController
             'bill' => [...self::card($bill), 'gst' => $bill->gst, 'seller' => $bill->seller, 'buyer' => $bill->buyer, 'problem' => $bill->status === 'open' && $bill->tries > 0 ? Post::why($bill->problem) : null, 'tryAt' => $bill->try_at?->toDateString(),
                 'lines' => $bill->lines->map(fn (BillLine $one): array => ['id' => $one->id, 'words' => $one->words, 'amount' => $one->amount, 'later' => max(0, (int) $one->full_amount - $one->amount)]),
                 'refunds' => $bill->refunds->where('status', '<>', 'failed')->map(fn (Refund $one): array => ['number' => $one->number, 'amount' => $one->amount, 'on' => $one->created_at->toDateString(), 'reason' => $one->reason, 'done' => $one->status === 'done'])->values()],
+            'ask' => ($ask = RefundAsk::query()->where('bill_id', $id)->latest('id')->first()) === null ? null : ['status' => $ask->status, 'words' => $ask->words, 'answer' => $ask->answer, 'at' => $ask->created_at->toIso8601String()],
+            'mayAsk' => $this->mayAsk($bill, $ask),
             'mayPay' => in_array($bill->status, ['open', 'late'], true) && $till->isOpen($user),
         ]);
+    }
+
+    /** Someone asks for their money back. A person at SRE answers. */
+    public function askBack(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $bill = $this->mine($user, $id);
+        $words = $request->validate(['words' => ['required', 'string', 'min:10', 'max:1000']], ['words.required' => 'Tell us what went wrong.', 'words.min' => 'Tell us a little more, so we can decide quickly.'])['words'];
+
+        DB::transaction(function () use ($bill, $user, $words): void {
+            Bill::query()->whereKey($bill->id)->lockForUpdate()->first();
+            abort_unless($this->mayAsk($bill, RefundAsk::query()->where('bill_id', $bill->id)->latest('id')->first()), 409, 'You have asked already.');
+            RefundAsk::query()->create(['bill_id' => $bill->id, 'user_id' => $user->id, 'words' => $words]);
+        });
+
+        return back()->with('message', 'Sent. A person at SRE answers you.');
     }
 
     public function pay(#[CurrentUser] User $user, Checkout $checkout, int $id): HttpResponse
@@ -128,5 +146,10 @@ final class BillingController
     private function mine(User $user, int $id): Bill
     {
         return Bill::query()->with(['lines', 'refunds', 'payer'])->whereIn('payer_id', Payer::seenBy($user, $this->current->get()))->findOrFail($id);
+    }
+
+    private function mayAsk(Bill $bill, ?RefundAsk $last): bool
+    {
+        return $bill->status === 'paid' && $bill->intent !== null && $bill->total > $bill->refunded && $last?->status !== 'waiting' && ($last === null || $last->created_at->lt(now()->subDays(30)));
     }
 }

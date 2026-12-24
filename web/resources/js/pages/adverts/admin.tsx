@@ -1,8 +1,8 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Pause, Play, Plus } from 'lucide-react';
+import { MapPin, Pause, Play, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { formatDateTime, formatDay, formatNumber } from '@/lib/format';
-import { Button } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { ColumnChart } from '@/ui/charts';
 import { DataTable } from '@/ui/data-table';
@@ -31,7 +31,7 @@ export default function Adverts(props: Props) {
     return (
         <>
             <Head title="Adverts" />
-            <PageTitle title="Adverts" actions={<><Button look="line" onClick={() => setOpen('pause')}><Pause size={18} aria-hidden />Pause many</Button><Button onClick={() => setOpen('add')}><Plus size={19} aria-hidden />Add advert</Button></>}>Local businesses on property pages, by postcode. Up to three share a spot in turn.</PageTitle>
+            <PageTitle title="Adverts" actions={<><ButtonLink href="/admin/adverts/places" look="line"><MapPin size={18} aria-hidden />Places and income</ButtonLink><Button look="line" onClick={() => setOpen('pause')}><Pause size={18} aria-hidden />Pause many</Button><Button onClick={() => setOpen('add')}><Plus size={19} aria-hidden />Add advert</Button></>}>Local businesses on property pages, by postcode. Up to three share a spot in turn.</PageTitle>
             <KpiGrid items={[
                 { label: 'Showing now', value: formatNumber(live), note: `In ${postcodes} ${postcodes === 1 ? 'postcode' : 'postcodes'}`, tone: live > 0 ? 'good' : 'plain' }, { label: 'Seen', value: formatNumber(views), note: 'Last 30 days', tone: 'plain', trend: days.map((one) => one.views) },
                 { label: 'Opened', value: formatNumber(clicks), note: 'Last 30 days', tone: 'plain', trend: days.map((one) => one.clicks) }, { label: 'Opened of 100 seen', value: views === 0 ? 'No data yet' : (clicks * 100 / views).toFixed(1), note: 'All adverts', tone: 'plain' },

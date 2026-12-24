@@ -20,7 +20,7 @@ final class OpenHomes implements PublicHomes
     {
         $home = Listing::query()->with(['media' => fn ($media) => $media->where('kind', 'photo')->where('status', 'ready'), 'agent:id,name'])->find($id);
 
-        if ($home === null || ! $home->status->isPublic() || ! $home->suburb || ! $home->state || ! $home->postcode) {
+        if ($home === null || ! $home->isShown() || ! $home->suburb || ! $home->state || ! $home->postcode) {
             return null;
         }
 
@@ -53,7 +53,7 @@ final class OpenHomes implements PublicHomes
     {
         $home = Listing::query()->with(['media' => fn ($media) => $media->where('status', 'ready'), 'visits'])->find($id);
 
-        if ($home === null || ! $home->status->isPublic() || ! $home->suburb || ! $home->state || ! $home->postcode) {
+        if ($home === null || ! $home->isShown() || ! $home->suburb || ! $home->state || ! $home->postcode) {
             return null;
         }
 
@@ -77,6 +77,6 @@ final class OpenHomes implements PublicHomes
 
     public function after(int $id, int $most): array
     {
-        return array_values(Listing::query()->toBase()->where('id', '>', $id)->whereIn('status', array_map(fn (Status $one): string => $one->value, array_filter(Status::cases(), fn (Status $one): bool => $one->isPublic())))->orderBy('id')->limit($most)->pluck('id')->all());
+        return array_values(Listing::query()->toBase()->where('id', '>', $id)->whereNull('held_at')->whereIn('status', array_map(fn (Status $one): string => $one->value, array_filter(Status::cases(), fn (Status $one): bool => $one->isPublic())))->orderBy('id')->limit($most)->pluck('id')->all());
     }
 }

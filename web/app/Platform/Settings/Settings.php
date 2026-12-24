@@ -12,6 +12,8 @@ use InvalidArgumentException;
 
 final class Settings
 {
+    public const TRIAL = 'settings.trial';
+
     private const CACHE_KEY = 'platform.settings';
 
     public function __construct(
@@ -36,6 +38,19 @@ final class Settings
     public function get(string $key): string|int|bool|null
     {
         $definition = $this->definition($key);
+        $trial = $this->trial();
+
+        if (array_key_exists($key, $trial)) {
+            return $definition->cast($trial[$key]);
+        }
+
+        return $this->real($key);
+    }
+
+    /** What everyone has, also while someone tries another value. */
+    public function real(string $key): string|int|bool|null
+    {
+        $definition = $this->definition($key);
         $saved = $this->saved();
 
         return array_key_exists($key, $saved)
@@ -45,7 +60,7 @@ final class Settings
 
     public function set(string $key, mixed $value, string $reason): void
     {
-        $before = $this->get($key);
+        $before = $this->real($key);
         $after = $this->definition($key)->cast($value);
 
         if ($before === $after) {
@@ -63,6 +78,19 @@ final class Settings
         });
 
         $this->cache->forget(self::CACHE_KEY);
+    }
+
+    /**
+     * Values that one person at SRE is trying out. Only they see them, and only when they look at a page:
+     * nothing that is saved, sent or charged ever uses one.
+     *
+     * @return array<string, mixed>
+     */
+    public function trial(): array
+    {
+        $request = request();
+
+        return $request->isMethod('GET') && $request->hasSession() && $request->user()?->is_staff === true ? (array) $request->session()->get(self::TRIAL, []) : [];
     }
 
     /** @return array<string, string> */

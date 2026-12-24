@@ -2,11 +2,13 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { Bell, CalendarDays, LifeBuoy, Mail, MessageCircle, ChartColumn, Inbox, GraduationCap, Package, Wallet, Activity, ArchiveRestore, FileText, IdCard, Megaphone, Share2, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNews, type News } from '@/lib/live';
+import { Button } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
+import { ReasonDialog } from '@/ui/reason-dialog';
 
 type Item = { label: string; href: string; icon: string };
 type Role = { id: string; key: string; label: string; agency: string | null; status: string; approved: boolean };
-type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null }; news: News | null };
+type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null }; news: News | null; trial: string[] };
 
 const icons: Record<string, LucideIcon> = { messages: MessageCircle, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, money: Wallet, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, shares: Share2, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, ai: Sparkles, people: Users, team: UsersRound, security: ShieldCheck };
 
@@ -55,6 +57,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     <button type="button" onClick={() => setSwitching(true)} className="flex min-h-11 max-w-33 items-center gap-2 sm:max-w-none rounded-control border border-line-strong px-3 font-medium hover:bg-canvas"><Users size={18} aria-hidden className="shrink-0 max-sm:hidden" /><span className="sr-only">Login As, now </span><span className="truncate">{props.role?.label}</span><ChevronDown size={18} aria-hidden className="shrink-0" /></button>
                     <span aria-hidden className="hidden size-11 place-items-center rounded-pill bg-action sm:grid font-semibold text-white">{user?.name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
                 </header>
+                {props.trial.length > 0 && <Trial labels={props.trial} />}
                 <main id="main" tabIndex={-1} className="mx-auto max-w-[1500px] px-4 pt-5 pb-28 outline-none lg:px-7 lg:pb-10">{children}</main>
             </div>
 
@@ -90,7 +93,18 @@ export function AppLayout({ children }: { children: ReactNode }) {
     );
 }
 
-const shortName: Record<string, string> = { messages: 'Messages', support: 'Help desk', help: 'Help', mail: 'Emails', visits: 'Visits', leads: 'Leads', schools: 'Schools', money: 'Billing', packages: 'Packages', adverts: 'Adverts', pages: 'Pages', profile: 'My page', shares: 'Shares', home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health', team: 'Team', people: 'People', approvals: 'Approvals', checks: 'Checks', listings: 'Listings', feeds: 'CRM', ai: 'AI', search: 'Search', saved: 'Saved', security: 'Security' };
+function Trial({ labels }: { labels: string[] }) {
+    const [open, setOpen] = useState(false);
+    return (
+        <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-commercial bg-warn-soft px-4 py-2.5 text-warn lg:px-7">
+            <p className="min-w-0 flex-1 basis-56"><strong>Only you see this:</strong> {labels.join(', ')}</p>
+            <div className="grid grid-cols-2 gap-2.5 max-sm:w-full"><Button look="line" className="px-4" onClick={() => router.delete('/admin/trial')}>Stop</Button><Button className="px-4" onClick={() => setOpen(true)}>Give everyone</Button></div>
+            <ReasonDialog title={open ? 'Give everyone the new values' : null} text={labels.join(', ')} action="/admin/trial" method="put" onClose={() => setOpen(false)} />
+        </div>
+    );
+}
+
+const shortName: Record<string, string> = { messages: 'Messages', support: 'Help desk', help: 'Help', mail: 'Emails', visits: 'Visits', leads: 'Leads', schools: 'Schools', money: 'Billing', packages: 'Packages', adverts: 'Adverts', pages: 'Pages', profile: 'My page', shares: 'Shares', home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health', team: 'Team', people: 'People', approvals: 'To decide', checks: 'Checks', listings: 'Listings', feeds: 'CRM', ai: 'AI', search: 'Search', saved: 'Saved', security: 'Security' };
 
 function Toast({ message, visit }: { message: string | null; visit: string }) {
     const [text, setText] = useState<string | null>(null);
