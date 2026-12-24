@@ -10,7 +10,8 @@ export function toApp(address: string): string | null {
         [/^\/leads\/(\d+)$/, (id) => `/lead/${id}`],
         [/^\/visit\/([A-Za-z0-9]{40})$/, (token) => `/visit/${token}`],
         [/^\/in\/([A-Za-z0-9]{10})$/, (code) => `/in/${code}`],
-        [/^\/(messages|leads|saved|alerts|rewards)$/, (name) => `/${name}`],
+        [/^\/(messages|leads|saved|alerts|rewards|wallet)$/, (name) => `/${name}`],
+        [/^\/wallet\/(20\d\d(?:-\d\d)?)$/, (key) => `/statement/${key}`],
         [/^\/my-visits$/, () => '/visits'],
         [/^\/dashboard$/, () => '/today'],
     ];

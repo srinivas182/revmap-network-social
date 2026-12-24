@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Rewards;
 
+use App\Modules\Ledger\Contracts\ComingMoney;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
@@ -54,12 +55,17 @@ final class RewardsModule extends Module
 
     public function menuFor(RoleContext $role): array
     {
-        return $role->role === Role::Admin ? [new MenuItem('Rewards', '/admin/rewards', 'rewards', 19, StaffArea::Money)] : (app(Features::class)->enabled('rewards.on', auth()->user()) ? [new MenuItem('My rewards', '/rewards', 'rewards', 14)] : []);
+        return $role->role === Role::Admin ? [new MenuItem('Rewards', '/admin/rewards', 'rewards', 19, StaffArea::Money)] : (app(Features::class)->enabled('rewards.on', auth()->user()) && ! app(Features::class)->enabled('wallet.on', auth()->user()) ? [new MenuItem('My rewards', '/rewards', 'rewards', 14)] : []);
     }
 
     public function listeners(): array
     {
         return ['billing.received' => [OnReceived::class], 'billing.changed' => [OnReceiptChanged::class], 'listing.changed' => [OnListingChanged::class]];
+    }
+
+    public function bindings(): array
+    {
+        return [ComingMoney::class => Coming::class];
     }
 
     public function commands(): array
@@ -70,6 +76,7 @@ final class RewardsModule extends Module
     public function schedule(Schedule $schedule): void
     {
         $schedule->command('rewards:run')->hourlyAt(20)->withoutOverlapping(50)->onOneServer();
+        $schedule->command('rewards:run --all')->dailyAt('02:50')->withoutOverlapping(50)->onOneServer();
     }
 
     public function today(): string

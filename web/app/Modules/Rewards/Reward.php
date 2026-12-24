@@ -27,6 +27,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $decided_by
  * @property CarbonImmutable|null $decided_at
  * @property string|null $reason
+ * @property string|null $asked_words why the member does not agree with a no
+ * @property CarbonImmutable|null $asked_at
+ * @property CarbonImmutable|null $asked_done_at
  * @property CarbonImmutable $created_at
  * @property-read Source $source
  * @property-read User|null $user
@@ -38,11 +41,11 @@ final class Reward extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['parent_id' => null, 'user_id' => null, 'back' => 0, 'before' => null, 'why' => '[]', 'flags' => '[]', 'ready_on' => null, 'ready_at' => null, 'decided_by' => null, 'decided_at' => null, 'reason' => null];
+    protected $attributes = ['parent_id' => null, 'user_id' => null, 'back' => 0, 'before' => null, 'why' => '[]', 'flags' => '[]', 'ready_on' => null, 'ready_at' => null, 'decided_by' => null, 'decided_at' => null, 'reason' => null, 'asked_words' => null, 'asked_at' => null, 'asked_done_at' => null];
 
     protected function casts(): array
     {
-        return ['who' => Who::class, 'why' => 'array', 'flags' => 'array', ...array_fill_keys(['ready_on', 'ready_at', 'decided_at', 'created_at'], 'immutable_datetime')];
+        return ['who' => Who::class, 'why' => 'array', 'flags' => 'array', ...array_fill_keys(['ready_on', 'ready_at', 'decided_at', 'asked_at', 'asked_done_at', 'created_at'], 'immutable_datetime')];
     }
 
     /** @return BelongsTo<Source, $this> */
@@ -61,6 +64,12 @@ final class Reward extends Model
     public function decider(): BelongsTo
     {
         return $this->belongsTo(User::class, 'decided_by');
+    }
+
+    /** A no by a person can be asked about once, for 30 days. A refund cannot. */
+    public function mayAsk(): bool
+    {
+        return $this->status === 'cancelled' && $this->before === null && $this->asked_at === null && $this->decided_at !== null && $this->decided_at->gt(now()->subDays(30));
     }
 
     /** What is left after refunds. */

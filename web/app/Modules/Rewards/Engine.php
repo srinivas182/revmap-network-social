@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\DB;
 /** Turns money that came in into rewards. Every cent goes somewhere, and every reward says why. */
 final class Engine
 {
-    public function __construct(private readonly Receipts $receipts, private readonly ShareTrail $trail, private readonly AgencyDirectory $directory, private readonly OpenTimes $homes, private readonly Checks $checks, private readonly Settings $settings, private readonly Notifier $notifier, private readonly EventRecorder $events) {}
+    public function __construct(private readonly Receipts $receipts, private readonly ShareTrail $trail, private readonly AgencyDirectory $directory, private readonly OpenTimes $homes, private readonly Checks $checks, private readonly Settings $settings, private readonly Notifier $notifier, private readonly EventRecorder $events, private readonly Books $books) {}
 
     /** The part of one line that a rule divides, in cents. */
     public function base(RewardRule $rule, int $net, ?int $social): int
@@ -121,8 +121,13 @@ final class Engine
     public function changed(Receipt $receipt): void
     {
         foreach (Source::query()->where('bill_id', $receipt->billId)->lockForUpdate()->get() as $source) {
+            $was = $source->back;
             $source->update(['back' => $receipt->total === 0 ? 0 : intdiv($source->amount * $receipt->back + intdiv($receipt->total, 2), $receipt->total), 'is_disputed' => $receipt->isDisputed]);
             $this->settle($source);
+            [$code, $words] = match (true) {
+                $source->back !== $was => ['back', 'The customer got money back'], $source->is_disputed => ['check', 'A bank asks for the payment back'], default => ['in', 'Paid'],
+            };
+            $this->books->post($source, $code, $words);
         }
     }
 
@@ -199,7 +204,12 @@ final class Engine
 
         // A home that never sold. The part for people who shared stays with SRE.
         foreach (Reward::query()->with('source.rule')->where('status', 'waiting')->whereNull('ready_on')->where('created_at', '<', now()->subDays(30))->lazyById(200) as $reward) {
-            $reward->source->paid_at->addDays($reward->source->rule->read()->wait)->isPast() && $reward->update(['status' => 'kept', 'why' => ['The home was not sold in time.']]);
+            if ($reward->source->paid_at->addDays($reward->source->rule->read()->wait)->isPast()) {
+                DB::transaction(function () use ($reward): void {
+                    $reward->update(['status' => 'kept', 'why' => ['The home was not sold in time.']]);
+                    $this->books->post($reward->source, 'kept', 'The home was not sold in time');
+                });
+            }
         }
 
         return $done;
@@ -218,9 +228,9 @@ final class Engine
         if ($found === []) {
             $asked = array_filter($brought, fn (Brought $one): bool => $one->step !== 'opened' && Credit::divide(Terms::from([...$terms->toArray(), 'credit' => 'work', 'points' => Terms::POINTS]), [$one], $team) !== []) !== [];
             // Nobody loses a reward because an agent forgot to say who bought it.
-            $asked && $terms->credit === 'buyer' && $pot->decided_by === null
-                ? $pot->update(['status' => 'check', 'flags' => ['buyer'], 'why' => ['People came through shared links, but nobody is marked as the buyer.']])
-                : $pot->update(['status' => 'kept', 'flags' => [], 'why' => [$brought === [] ? 'Nobody came through a shared link.' : 'Nobody who shared brought '.($terms->credit === 'buyer' ? 'the buyer.' : 'anyone who counts.')]]);
+            $holds = $asked && $terms->credit === 'buyer' && $pot->decided_by === null;
+            $holds ? $pot->update(['status' => 'check', 'flags' => ['buyer'], 'why' => ['People came through shared links, but nobody is marked as the buyer.']]) : $pot->update(['status' => 'kept', 'flags' => [], 'why' => [$brought === [] ? 'Nobody came through a shared link.' : 'Nobody who shared brought '.($terms->credit === 'buyer' ? 'the buyer.' : 'anyone who counts.')]]);
+            $this->books->post($source, $holds ? 'check' : 'kept', $holds ? 'Nobody is marked as the buyer' : 'Nobody earned the part for sharing');
 
             return;
         }
@@ -233,6 +243,7 @@ final class Engine
         }
 
         $this->settle($source);
+        $this->books->post($source, 'ready', 'Divided among people who shared');
         $this->bonus($home);
     }
 
@@ -243,6 +254,8 @@ final class Engine
         $flags = $reward->decided_by === null ? $this->checks->look($reward, $source, $own, $people) : [];
         $check = $flags !== [] || ($reward->decided_by === null && $source->rule->read()->needsCheck($reward->left()));
         $reward->update(['flags' => $flags, 'status' => $check ? 'check' : 'ready', 'ready_at' => $check ? null : now()]);
+        // The parts of one home are written together, when all of them are known.
+        $reward->parent_id === null && $this->books->post($source, $check ? 'check' : 'ready', $check ? 'A person at SRE looks at it' : 'Ready');
         $check || $this->tell($reward, 'ready');
     }
 
@@ -255,14 +268,32 @@ final class Engine
 
             if ($reward->who === Who::Sharer && $reward->user_id === null) {
                 // Look again who bought it. With no answer it stays with SRE.
-                $ok ? $this->divide(tap($reward)->save()) : $reward->fill(['status' => 'kept', 'flags' => []])->save();
+                $ok ? $this->divide(tap($reward)->save()) : $this->keep($reward, $by);
 
                 return;
             }
 
             $reward->fill($ok ? ['status' => 'ready', 'ready_at' => now()] : ['status' => 'cancelled'])->save();
+            $this->books->post($reward->source, $ok ? 'ready' : 'cancelled', $ok ? 'Agreed' : 'Not agreed', $by->id);
             $this->tell($reward, $ok ? 'ready' : 'cancelled');
         });
+    }
+
+    /** The member did not agree with a no, and someone looked again. */
+    public function again(Reward $reward, bool $ok, string $reason, User $by): void
+    {
+        DB::transaction(function () use ($reward, $ok, $reason, $by): void {
+            $reward = Reward::query()->with(['source', 'user'])->where('status', 'cancelled')->whereNotNull('asked_at')->whereNull('asked_done_at')->lockForUpdate()->findOrFail($reward->id);
+            $reward->fill(['asked_done_at' => now(), 'decided_by' => $by->id, 'decided_at' => now(), 'reason' => $reason, ...($ok ? ['status' => 'ready', 'ready_at' => now()] : [])])->save();
+            $ok && $this->books->post($reward->source, 'ready', 'Agreed after a second look', $by->id);
+            $this->tell($reward, $ok ? 'ready' : 'stays');
+        });
+    }
+
+    private function keep(Reward $pot, User $by): void
+    {
+        $pot->fill(['status' => 'kept', 'flags' => []])->save();
+        $this->books->post($pot->source, 'kept', 'Nobody earned the part for sharing', $by->id);
     }
 
     /** What is set aside now for people who share this home, shown on its card. */
@@ -281,7 +312,7 @@ final class Engine
         }
 
         $money = Reward::money($what === 'ready' ? $reward->left() : $reward->amount);
-        [$title, $words] = $what === 'ready' ? ["You earned {$money}", "From {$reward->source->about}. You can see why on your rewards page."] : ["A reward of {$money} is cancelled", (string) $reward->reason];
+        [$title, $words] = $what === 'stays' ? ["We looked again at your reward of {$money}", (string) $reward->reason] : ($what === 'ready' ? ["You earned {$money}", "From {$reward->source->about}. You can see why on your rewards page."] : ["A reward of {$money} is cancelled", (string) $reward->reason]);
         $this->notifier->tell($user, new Alert(AlertKind::Reward, "reward.{$reward->id}.{$what}", $title, $words, '/rewards', new Letter($title, $title, $user->firstName(), [$words], button: 'See my rewards', link: url('/rewards'), note: $what === 'ready' ? null : 'Do you think this is not right? Answer this email.')));
     }
 }

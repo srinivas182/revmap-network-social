@@ -18,6 +18,7 @@
         "on.rewards",
         "on.searchAlerts",
         "on.visits",
+        "on.wallet",
         "on.words",
         "open"
     ],
@@ -283,5 +284,36 @@
         "sums[].label",
         "sums[].money",
         "sums[].total"
+    ],
+    "wallet": [
+        "available",
+        "check",
+        "coming",
+        "month",
+        "paid",
+        "pending",
+        "rows[].at",
+        "rows[].cents",
+        "rows[].left",
+        "rows[].number",
+        "rows[].title",
+        "rows[].words",
+        "statements[].isOver",
+        "statements[].key",
+        "statements[].label"
+    ],
+    "statement": [
+        "close",
+        "isOver",
+        "label",
+        "open",
+        "rows[].at",
+        "rows[].cents",
+        "rows[].left",
+        "rows[].number",
+        "rows[].title",
+        "rows[].words",
+        "statementKey",
+        "sums.Corrections"
     ]
 }

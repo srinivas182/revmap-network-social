@@ -9,6 +9,8 @@ use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Sharing\Contracts\Brought;
 use App\Modules\Sharing\Contracts\ShareTrail;
 use App\Platform\Audit\Audit;
+use App\Platform\Roles\StaffArea;
+use App\Platform\Work\SecondPerson;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -58,7 +60,7 @@ final class RewardsController
         usort($brought, fn (Brought $a, Brought $b): int => array_search($b->step, Brought::STEPS, true) <=> array_search($a->step, Brought::STEPS, true));
 
         return Inertia::render('rewards/show', [
-            'reward' => [...self::card($reward), 'reason' => $reward->reason, 'decider' => $reward->decider?->name, 'decidedAt' => $reward->decided_at?->toIso8601String(), 'why' => $reward->why, 'email' => $reward->user?->email, 'since' => $reward->user?->created_at->toIso8601String(), 'pot' => $reward->who === Who::Sharer && $reward->user_id === null],
+            'reward' => [...self::card($reward), 'reason' => $reward->reason, 'decider' => $reward->decider?->name, 'decidedAt' => $reward->decided_at?->toIso8601String(), 'why' => $reward->why, 'email' => $reward->user?->email, 'since' => $reward->user?->created_at->toIso8601String(), 'asked' => $reward->asked_at !== null && $reward->asked_done_at === null ? $reward->asked_words : null, 'pot' => $reward->who === Who::Sharer && $reward->user_id === null],
             'signs' => array_map(fn (string $flag): array => ['title' => Checks::SIGNS[$flag][0] ?? $flag, 'words' => Checks::SIGNS[$flag][1] ?? ''], $reward->flags),
             'source' => ['about' => $source->about, 'bill' => $source->bill_id, 'paidAt' => $source->paid_at->toIso8601String(), 'amount' => $source->amount, 'back' => $source->back, 'home' => $source->kind === 'listing' ? $homes->home((int) $source->subject_id)?->link : null],
             'rule' => ['id' => $source->rule_id, 'name' => $source->rule->name, 'version' => $source->rule->version, 'words' => $source->rule->read()->words($source->rule->kind, $source->rule->part)],
@@ -76,6 +78,19 @@ final class RewardsController
         $audit->record($input['ok'] ? 'reward.agreed' : 'reward.refused', "reward:{$id}", after: ['money' => Reward::money($reward->left()), 'signs' => $reward->flags], reason: $input['reason']);
 
         return redirect('/admin/rewards')->with('message', $input['ok'] ? 'Done.' : 'This reward is cancelled.');
+    }
+
+    /** The member asked to look again at a no. Another person than the first one decides, when there is one. */
+    public function again(#[CurrentUser] User $user, Request $request, Engine $engine, SecondPerson $second, Audit $audit, int $id): RedirectResponse
+    {
+        $input = $request->validate(['ok' => ['required', 'boolean'], 'reason' => ['required', 'string', 'min:3', 'max:300']], ['reason.required' => 'Write why. The person reads this.']);
+        $reward = Reward::query()->with('source')->where('status', 'cancelled')->whereNotNull('asked_at')->whereNull('asked_done_at')->findOrFail($id);
+        abort_if($reward->user_id === $user->id || $reward->source->user_id === $user->id, 403, 'This is about you, so another person must decide.');
+        abort_if($reward->decided_by === $user->id && $second->isNeeded($user, StaffArea::Money), 403, 'You said no the first time, so another person must look.');
+        $engine->again($reward, (bool) $input['ok'], $input['reason'], $user);
+        $audit->record($input['ok'] ? 'reward.agreed-again' : 'reward.refused-again', "reward:{$id}", after: ['money' => Reward::money($reward->left())], reason: $input['reason']);
+
+        return redirect('/admin/rewards')->with('message', 'Done. We told them.');
     }
 
     /** The agent forgot to say who bought it, and told SRE. */

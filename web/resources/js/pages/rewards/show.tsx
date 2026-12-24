@@ -9,14 +9,14 @@ import { ReasonDialog } from '@/ui/reason-dialog';
 import { tones, type Row } from './admin';
 
 type Brought = { person: string; step: string; at: string; shares: { name: string; at: string; own: boolean }[] };
-type Props = { reward: Row & { reason: string | null; decider: string | null; decidedAt: string | null; why: string[]; email: string | null; since: string | null; pot: boolean }; signs: { title: string; words: string }[]; source: { about: string; bill: number; paidAt: string; amount: number; back: number; home: string | null }; rule: { id: number; name: string; version: number; words: string[] }; parts: Row[]; brought: Brought[]; more: number };
+type Props = { reward: Row & { reason: string | null; decider: string | null; decidedAt: string | null; why: string[]; email: string | null; since: string | null; pot: boolean; asked: string | null }; signs: { title: string; words: string }[]; source: { about: string; bill: number; paidAt: string; amount: number; back: number; home: string | null }; rule: { id: number; name: string; version: number; words: string[] }; parts: Row[]; brought: Brought[]; more: number };
 
 const did: Record<string, string> = { opened: 'Opened the link', asked: 'Asked the agent', booked: 'Booked a visit', came: 'Came to see it', bought: 'Bought the home' };
 
 export default function RewardPage({ reward, signs, source, rule, parts, brought, more }: Props) {
     const form = useForm({ ok: false, reason: '' });
     const [buyer, setBuyer] = useState<Brought | null>(null);
-    const send = (ok: boolean) => { form.transform((now) => ({ ...now, ok })); form.post(`/admin/rewards/${reward.id}`); };
+    const send = (ok: boolean) => { form.transform((now) => ({ ...now, ok })); form.post(`/admin/rewards/${reward.id}${reward.asked ? '/again' : ''}`); };
     const noBuyer = reward.pot && !brought.some((one) => one.step === 'bought');
     return (
         <>
@@ -25,10 +25,11 @@ export default function RewardPage({ reward, signs, source, rule, parts, brought
             <PageTitle title={`${formatMoney(reward.left)} for ${reward.name ?? 'people who shared'}`}>{source.about}</PageTitle>
             <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid gap-4 lg:gap-5">
-                    {reward.status === 'check' && <Card title="Decide">
-                        {signs.length > 0 ? <ul className="mb-4 grid gap-2.5">{signs.map((one) => <li key={one.title} className="flex gap-3 rounded-control bg-warn-soft p-3.5"><TriangleAlert size={22} aria-hidden className="mt-0.5 shrink-0 text-warn" /><span><strong>{one.title}</strong><span className="block">{one.words}</span></span></li>)}</ul> : <p className="mb-4">Nothing looks wrong. The rule asks for your yes.</p>}
-                        <TextField label="Why?" help={reward.pot ? 'Kept in the history.' : 'Kept in the history. When you say no, the person reads this.'} maxLength={300} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} />
-                        <div className="mt-4 grid grid-cols-2 gap-2.5"><Button look="line" busy={form.processing} onClick={() => send(false)}>{reward.pot ? 'Keep with SRE' : 'Say no'}</Button><Button busy={form.processing} onClick={() => send(true)}>{reward.pot ? 'Divide it' : 'Agree'}</Button></div>
+                    {(reward.status === 'check' || reward.asked) && <Card title={reward.asked ? 'Look again' : 'Decide'}>
+                        {reward.asked && <blockquote className="mb-4 border-l-4 border-line-strong pl-4 text-lg wrap-anywhere">{reward.asked}</blockquote>}
+                        {signs.length > 0 ? <ul className="mb-4 grid gap-2.5">{signs.map((one) => <li key={one.title} className="flex gap-3 rounded-control bg-warn-soft p-3.5"><TriangleAlert size={22} aria-hidden className="mt-0.5 shrink-0 text-warn" /><span><strong>{one.title}</strong><span className="block">{one.words}</span></span></li>)}</ul> : !reward.asked && <p className="mb-4">Nothing looks wrong. The rule asks for your yes.</p>}
+                        <TextField label="Why?" help={reward.pot ? 'Kept in the history.' : reward.asked ? 'The person reads this.' : 'Kept in the history. When you say no, the person reads this.'} maxLength={300} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} />
+                        <div className="mt-4 grid grid-cols-2 gap-2.5"><Button look="line" busy={form.processing} onClick={() => send(false)}>{reward.pot ? 'Keep with SRE' : reward.asked ? 'It stays no' : 'Say no'}</Button><Button busy={form.processing} onClick={() => send(true)}>{reward.pot ? 'Divide it' : 'Agree'}</Button></div>
                     </Card>}
                     <Card title="Why they earn it"><ul className="grid gap-2">{reward.why.map((words) => <li key={words} className="rounded-control bg-canvas px-4 py-3">{words}</li>)}</ul>{reward.decider && <p className="mt-3 text-ink-soft">{reward.decider} decided on {reward.decidedAt && formatDateTime(reward.decidedAt)}: {reward.reason}</p>}{!reward.decider && reward.reason && <p className="mt-3">{reward.reason}</p>}</Card>
                     {brought.length > 0 && <Card title="People who came through a shared link" note={more > 0 ? `the first 50, and ${formatNumber(more)} more` : undefined}>
