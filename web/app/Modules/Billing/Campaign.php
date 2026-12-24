@@ -42,7 +42,7 @@ enum Campaign: string
 
         $words = $this === self::ExtendedSale ? "{$first}% now. The rest after ".self::REST_AFTER.' days, or when the home is sold, if sooner.' : "{$first}% now. The rest day by day for up to {$days} days, a little less each day. Sell sooner, and you pay only for the days used.";
 
-        return $words.($endsFree ? ' If you take the home off the market, nothing more is charged.' : ' If you take the home off the market, the rest is due then.');
+        return $words.($endsFree ? ' If you take the home off the market, nothing more is charged'.($this === self::ExtendedSale ? ', unless it is sold later.' : '.') : ' If you take the home off the market, the rest is due then.');
     }
 
     /**

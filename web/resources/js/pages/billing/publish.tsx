@@ -1,6 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Check, House, Lock } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
@@ -32,7 +32,10 @@ export default function Publish({ open, codes, mayPay, chosen, campaigns, homes 
     const unpriced = cart.filter((one) => fee(one) === null);
     const all = shown.filter(fits);
     const turn = (id: number) => setIds(ids.includes(id) ? ids.filter((one) => one !== id) : [...ids, id]);
-    const price = (more = values) => router.reload({ only: ['homes'], data: { homes: ids.join(','), values: more } });
+    const price = (more: Record<number, string>) => router.reload({ only: ['homes'], data: { homes: ids.join(','), values: more } });
+    const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
+    // The fee appears while they type, with no button to press.
+    const type = (id: number, text: string) => { const more = { ...values, [id]: text.replace(/\D/g, '').slice(0, 10) }; setValues(more); clearTimeout(soon.current); soon.current = setTimeout(() => price(more), 500); };
     const pay = () => router.post('/publish', { homes: cart.map((one) => one.id), campaign: campaign?.key ?? '', values, code }, { preserveScroll: true, onStart: () => setBusy(true), onError: () => setBusy(false) });
     if (homes.length === 0) return <><Head title="Choose a package" /><PageTitle title="Choose a package" /><Card><Empty title="No homes are waiting">New homes from your CRM, and drafts you write here, appear on this page.</Empty><div className="flex justify-center pb-4"><ButtonLink href="/listings">My listings</ButtonLink></div></Card></>;
     return (
@@ -66,7 +69,7 @@ export default function Publish({ open, codes, mayPay, chosen, campaigns, homes 
                                     {may && mine && <span className="mt-1 block shrink-0 sm:mt-0 sm:text-right"><strong className="text-lg">{formatMoney(mine.now)}</strong><span className="block text-sm text-ink-soft max-sm:ml-2 max-sm:inline">{mine.full > mine.now ? `of ${formatMoney(mine.full)}` : 'in all'}</span></span>}
                                 </span>
                             </label>
-                            {may && one.needsValue && ids.includes(one.id) && <div className="mb-4 flex items-end gap-2.5 pl-8.5"><div className="flex-1"><TextField label={rental ? 'Weekly rent ($)' : 'Expected price ($)'} help="Only for the fee. Nobody else sees it" inputMode="numeric" value={values[one.id] ? formatNumber(Number(values[one.id])) : ''} onChange={(event) => setValues({ ...values, [one.id]: event.target.value.replace(/\D/g, '').slice(0, 10) })} /></div><Button look="line" className="mb-6.5 min-h-12" disabled={!values[one.id]} onClick={() => price()}>Set</Button></div>}
+                            {may && one.needsValue && ids.includes(one.id) && <div className="mb-4 pl-8.5"><TextField label={rental ? 'Weekly rent ($)' : 'Expected price ($)'} help="Only for the fee. Nobody else sees it" inputMode="numeric" value={values[one.id] ? formatNumber(Number(values[one.id])) : ''} onChange={(event) => type(one.id, event.target.value)} /></div>}
                             {!one.ready && !one.fromCrm && <Link href={`/listings/${one.id}/edit?step=details`} className="mb-2 ml-8.5 inline-flex min-h-11 items-center font-medium text-action-dark hover:underline">Finish it</Link>}
                         </li>
                     ); })}</ul>

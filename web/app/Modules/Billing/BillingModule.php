@@ -65,7 +65,7 @@ final class BillingModule extends Module
     public function menuFor(RoleContext $role): array
     {
         return match (true) {
-            $role->role === Role::Admin => [new MenuItem('Money', '/admin/money', 'money', 20, StaffArea::Money), new MenuItem('Packages', '/admin/packages', 'packages', 21, StaffArea::Money)],
+            $role->role === Role::Admin => [new MenuItem('Money', '/admin/money', 'money', 19, StaffArea::Money), new MenuItem('Packages', '/admin/packages', 'packages', 19, StaffArea::Money)],
             in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) && app(Features::class)->enabled('billing.on', auth()->user()) => [new MenuItem('Billing', '/billing', 'money', 58, permission: Permission::Billing)],
             default => [],
         };

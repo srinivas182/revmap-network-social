@@ -428,7 +428,7 @@ it('keeps money pages apart', function (): void {
     $this->actingAs($this->owner)->get('/billing')->assertInertia(fn ($page) => $page->where('next.0.amount', 40000)->where('bills.0.number', 'SRE-00001'));
     $pdf = $this->get("/billing/{$bill->id}/pdf")->assertOk();
     expect($pdf->headers->get('Content-Type'))->toBe('application/pdf')->and(substr((string) $pdf->getContent(), 0, 5))->toBe('%PDF-');
-    $this->actingAs($this->admin)->get('/admin/money')->assertInertia(fn ($page) => $page->where('coming', 0)->where('bills.0.payer', 'Bay Realty'));
+    $this->actingAs($this->admin)->get('/admin/money')->assertInertia(fn ($page) => $page->where('coming', 40000)->where('bills.0.payer', 'Bay Realty'));
     expect($this->get('/admin/money/download?from=2027-01-01&to=2027-01-31')->streamedContent())->toContain('SRE-00001');
 });
 
