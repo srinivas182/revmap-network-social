@@ -27,7 +27,7 @@ final class ReadMessage implements ShouldQueue
         $this->onQueue('feeds');
     }
 
-    public function handle(ReaXml $reader, AgencyListings $homes): void
+    public function handle(ReaXml $reader, SoldlyHomes $soldly, AgencyListings $homes): void
     {
         $message = Message::query()->findOrFail($this->messageId);
 
@@ -36,14 +36,19 @@ final class ReadMessage implements ShouldQueue
         }
 
         try {
-            $listings = $reader->read((string) gzdecode((string) Storage::disk('local')->get($message->path)));
+            $body = (string) gzdecode((string) Storage::disk('local')->get($message->path));
+            $listings = str_starts_with($message->way, 'soldly') ? $soldly->read($body, (string) Connection::query()->whereKey($message->connection_id)->value('code')) : $reader->read($body);
         } catch (RuntimeException $problem) {
             $message->update(['status' => 'failed', 'error' => mb_substr($problem->getMessage(), 0, 300), 'read_at' => now()]);
 
             return;
         }
 
-        if ($message->way === 'collected' && $message->connection_id !== null) {
+        if ($message->way === 'soldly' && $message->connection_id !== null) {
+            $listings = $this->changed($message->connection_id, $listings);
+        }
+
+        if (in_array($message->way, ['collected', 'soldly-all'], true) && $message->connection_id !== null) {
             $sender = Connection::query()->find($message->connection_id);
             // The file holds every home, so one that is not in it has gone from the CRM. We say so, and never remove it.
             $sender === null || $sender->update(['compared' => ['at' => now()->toIso8601String(), 'state' => 'done', 'missing' => [], 'extra' => $this->gone($sender, $listings, $homes)]]);

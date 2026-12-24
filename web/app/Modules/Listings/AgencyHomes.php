@@ -15,6 +15,22 @@ final class AgencyHomes implements AgencyListings
             ->mapWithKeys(fn (Listing $one): array => [Listings::theirNumber($one) => $one->address()])->all();
     }
 
+    public function standing(int $agencyId, string $source): array
+    {
+        $found = [];
+
+        foreach ($this->fromCrm($agencyId)->where('source', $source)->with('media')->lazyById(200) as $home) {
+            $missing = $home->status === Status::Draft ? $home->missing() : [];
+            $found[Listings::theirNumber($home)] = match (true) {
+                $home->status->isPublic() => ['status' => 'live', 'reason' => null, 'link' => url("/property/{$home->id}")],
+                in_array($home->status, [Status::Draft, Status::EarlyAccess], true) => ['status' => 'draft', 'reason' => $home->status === Status::EarlyAccess ? 'In Early Access.' : ($missing === [] ? 'Choose a package on Social Real Estate to publish it.' : 'Still needed: '.implode('; ', $missing).'.'), 'link' => null],
+                default => ['status' => 'removed', 'reason' => null, 'link' => null],
+            };
+        }
+
+        return $found;
+    }
+
     public function bySource(int $agencyId): array
     {
         return $this->fromCrm($agencyId)->toBase()->whereNotNull('source')->where('status', Status::Active->value)->selectRaw('source, count(*) as total')->groupBy('source')->pluck('total', 'source')->map(fn (mixed $total): int => (int) $total)->all();

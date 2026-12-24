@@ -1,5 +1,5 @@
-import { Head, Link, router, useForm, usePoll } from '@inertiajs/react';
-import { Check, Copy, FolderSync, Link2, Mail, Plus, RefreshCw, Upload } from 'lucide-react';
+import { Head, Link, router, useForm, usePage, usePoll } from '@inertiajs/react';
+import { Check, Copy, FolderSync, Link2, LogIn, Mail, Plus, RefreshCw, Unplug, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatDateTime, formatDay, formatNumber } from '@/lib/format';
 import { Button } from '@/ui/button';
@@ -11,22 +11,25 @@ import { FileField } from '@/ui/file-field';
 import { KpiGrid } from '@/ui/kpi';
 
 type Home = { id: string; address: string };
+type Soldly = { state: 'ok' | 'trouble' | 'paused' | 'ended'; name: string | null; goodAt: string | null; nextAt: string | null; canReconnect: boolean };
 type Connection = {
     id: number; crm: string; code: string; on: boolean; steps: string[]; link: string | null; message: string | null; startedAt: string; firstAt: string | null; lastAt: string | null;
     mine: boolean; person: string | null; open: boolean; pausedByUs: boolean; homes: number; givesAddress: boolean; collectsFrom: string | null; ftp: { way: string; host: string; port: number; user: string; folder: string } | null; takesFtp: boolean; problem: string | null;
-    asked: boolean; ready: boolean; quiet: boolean; fixing: number; waiting: number; compared: { at: string; missing: Home[]; extra: Home[] } | null;
+    asked: boolean; ready: boolean; quiet: boolean; soldly: Soldly | null; fixing: number; waiting: number; compared: { at: string; missing: Home[]; extra: Home[] } | null;
 };
 type Question = { id: number; words: string; answer: string | null; homes: number; choices: { value: string; label: string }[] };
 type Props = {
-    crms: { key: string; label: string; open: boolean; had: boolean }[]; files: { id: string; name: string; at: string; status: string; homes: number; error: string | null }[]; runsAgency: boolean; wishes: string[]; connections: Connection[]; questions: Question[]; live: number;
+    crms: { key: string; label: string; open: boolean; had: boolean; button: boolean }[]; files: { id: string; name: string; at: string; status: string; homes: number; error: string | null }[]; runsAgency: boolean; wishes: string[]; connections: Connection[]; questions: Question[]; live: number;
     needing: { id: number; address: string; missing: string[] }[]; days: { at: string; total: number }[]; mayManage: boolean; mayConnect: boolean; canEmail: boolean;
 };
+const connectSoldly = () => router.post('/crm/soldly');
 const homes = (count: number) => `${formatNumber(count)} ${count === 1 ? 'home' : 'homes'}`;
 
 export default function Crm(props: Props) {
     const { connections } = props;
     const waiting = connections.find((one) => one.firstAt === null && one.mine) ?? (connections.some((one) => one.firstAt !== null) ? undefined : connections[0]);
     const joined = connections.filter((one) => one.firstAt !== null);
+    const refused = (usePage().props.errors as Record<string, string>).soldly;
     // While waiting for the first listing, the page looks often and moves on by itself.
     const wasWaiting = useRef(joined.length === 0);
     useEffect(() => {
@@ -37,9 +40,10 @@ export default function Crm(props: Props) {
         <>
             <Head title="Integrations" />
             <LookAgain key={waiting ? 'often' : 'calm'} every={waiting ? 2500 : 20000} />
+            {refused && <div className="mb-4"><Notice tone="bad">{refused}</Notice></div>}
             {joined.length > 0 ? <Joined {...props} joined={joined} /> : <PageTitle title={waiting ? `Connect ${waiting.crm}` : 'Connect your CRM'}>Your listings then come by themselves, and every change follows.</PageTitle>}
             {joined.length === 0 && <Progress at={waiting ? 2 : 1} />}
-            {waiting && <Waiting one={waiting} {...props} />}
+            {waiting?.soldly ? <Coming one={waiting} /> : waiting && <Waiting one={waiting} {...props} />}
             {connections.length === 0 && <Card title="Which CRM do you use?"><Choose {...props} /></Card>}
         </>
     );
@@ -69,15 +73,29 @@ function Choose({ crms, wishes, mayManage, mayConnect }: Props) {
             <ul>
                 {crms.filter((one) => !one.had).map((one) => (
                     <li key={one.key} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-0 first:pt-0">
-                        <span><span className="block text-lg font-semibold">{one.label}</span><span className="text-ink-soft">{one.open ? 'Homes come by themselves' : 'By file for now'}</span></span>
+                        <span><span className="block text-lg font-semibold">{one.label}</span><span className="text-ink-soft">{one.button ? 'Sign in to Soldly and say yes. That is all' : one.open ? 'Homes come by themselves' : 'By file for now'}</span></span>
                         <span className="flex flex-wrap items-center gap-2">
                             {!one.open && (wishes.includes(one.key) ? <Badge tone="good"><Check size={16} aria-hidden />We will tell you</Badge> : <Button look="line" className="px-3.5" aria-label={`Tell me when ${one.label} is ready`} onClick={() => router.post('/crm/wish', { crm: one.key }, { preserveScroll: true })}>Tell me</Button>)}
-                            <Button className="px-3.5" look={one.open ? 'action' : 'line'} aria-label={one.open ? `Connect ${one.label}` : `Add a file from ${one.label}`} disabled={!mayConnect} onClick={() => router.post('/crm', { crm: one.key, by_file: !one.open })}>{one.open ? 'Connect' : 'Add a file'}</Button>
+                            {one.button ? <><Button className="px-3.5" disabled={!mayConnect} onClick={connectSoldly}><LogIn size={18} aria-hidden />Connect Soldly</Button><Button look="line" className="px-3.5" disabled={!mayConnect} onClick={() => router.post('/crm', { crm: one.key, by_file: !one.open })}>By address</Button></> : <Button className="px-3.5" look={one.open ? 'action' : 'line'} aria-label={one.open ? `Connect ${one.label}` : `Add a file from ${one.label}`} disabled={!mayConnect} onClick={() => router.post('/crm', { crm: one.key, by_file: !one.open })}>{one.open ? 'Connect' : 'Add a file'}</Button>}
                         </span>
                     </li>
                 ))}
             </ul>
         </>
+    );
+}
+
+function Coming({ one }: { one: Connection }) {
+    const ended = one.soldly?.state === 'ended';
+    return (
+        <Card>
+            <div role="status" className="flex flex-col items-center py-8 text-center">
+                <span aria-hidden className={`size-5 rounded-pill ${one.problem ? 'bg-warn' : 'animate-pulse bg-action'}`} />
+                <h2 className="mt-4 text-2xl font-bold">{one.problem ? 'Not yet' : 'Your homes are on the way'}</h2>
+                <p className="mt-1 max-w-md text-ink-soft">{one.problem ?? `Connected${one.soldly?.name ? ` to ${one.soldly.name}` : ''}. They arrive as drafts, and this page moves on by itself.`}</p>
+                <div className="mt-5 flex flex-wrap justify-center gap-2">{ended ? <Button onClick={connectSoldly}>Reconnect Soldly</Button> : one.problem && <Button onClick={() => router.post(`/crm/${one.id}/check`, {}, { preserveScroll: true })}>Retry now</Button>}</div>
+            </div>
+        </Card>
     );
 }
 
@@ -135,7 +153,7 @@ function Joined(props: Props & { joined: Connection[] }) {
                 { label: 'Missing details', value: needing.length === 50 ? '50+' : String(needing.length), note: needing.length ? 'Homes to finish' : 'Every home is complete', tone: needing.length ? 'warn' : 'good' },
             ]} />
             {on.length > 1 && <div className="mb-4"><Notice>A home that is in two CRMs shows once. It follows the CRM it came from first. Moving to a new CRM? Pause the old one, and its homes follow the new one.</Notice></div>}
-            <section aria-label="Your CRMs" className="mb-5 grid gap-4 md:grid-cols-2 lg:gap-5 xl:grid-cols-3">{connections.map((one) => <Connected key={one.id} one={one} />)}</section>
+            <section aria-label="Your CRMs" className="mb-5 grid gap-4 md:grid-cols-2 lg:gap-5 xl:grid-cols-3">{connections.map((one) => one.soldly ? <SoldlyCard key={one.id} one={one} soldly={one.soldly} /> : <Connected key={one.id} one={one} />)}</section>
             <div className="mb-5 grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     {open.length > 0 && <Card title="Please answer" note="we remember it">{open.map((one) => <Ask key={one.id} one={one} />)}</Card>}
@@ -154,6 +172,33 @@ function Joined(props: Props & { joined: Connection[] }) {
             </div>
             <Dialog title="Add a CRM" open={adding} onClose={() => setAdding(false)}><Choose {...props} /></Dialog>
         </>
+    );
+}
+
+const standing = { ok: ['good', 'Working'], trouble: ['warn', 'Retrying'], paused: ['warn', 'Paused by Soldly'], ended: ['bad', 'Ended'] } as const;
+
+/** Soldly by one button. Every problem says what it is, and has its own next step. */
+function SoldlyCard({ one, soldly }: { one: Connection; soldly: Soldly }) {
+    const [leaving, setLeaving] = useState(false);
+    const [tone, word] = one.on || soldly.state === 'ended' ? standing[soldly.state] : (['warn', 'Paused'] as const);
+    const ended = soldly.state === 'ended';
+    return (
+        <Card>
+            <div className="flex items-start justify-between gap-3"><h2 className="text-xl font-bold">Soldly<span className="block text-base font-normal text-ink-soft">{one.person ? `${one.person}’s own` : 'Whole agency'}</span></h2><Badge tone={tone}>{word}</Badge></div>
+            <dl className="my-4 grid grid-cols-[auto_1fr] gap-x-5 gap-y-2">
+                <dt className="text-ink-soft">Homes on the market</dt><dd className="text-right text-lg font-bold">{formatNumber(one.homes)}</dd>
+                {soldly.name && <><dt className="text-ink-soft">Soldly account</dt><dd className="text-right font-medium wrap-anywhere">{soldly.name}</dd></>}
+                <dt className="text-ink-soft">Last good look</dt><dd className="text-right font-medium">{soldly.goodAt ? formatDateTime(soldly.goodAt) : 'Not yet'}</dd>
+            </dl>
+            {one.problem && <div className="mb-4"><Notice tone={ended ? 'bad' : 'warn'}>{one.problem}{soldly.nextAt && ` Next try ${formatDateTime(soldly.nextAt)}.`}</Notice></div>}
+            {!one.on && one.pausedByUs && <div className="mb-4"><Notice tone="warn">We paused this one. Please contact us.</Notice></div>}
+            <div className="flex flex-wrap gap-2">
+                {one.on && !ended && <Button look={soldly.state === 'ok' ? 'line' : 'action'} className="px-3.5" onClick={() => router.post(`/crm/${one.id}/${soldly.state === 'ok' ? 'sync' : 'check'}`, {}, { preserveScroll: true })}><RefreshCw size={18} aria-hidden />{soldly.state === 'ok' ? 'Sync now' : 'Retry now'}</Button>}
+                {one.mine && soldly.canReconnect && (ended || soldly.state === 'trouble') && !(one.pausedByUs && !one.on) && <Button look={ended ? 'action' : 'line'} className="px-3.5" onClick={connectSoldly}><LogIn size={18} aria-hidden />Reconnect Soldly</Button>}
+                {one.mine && !ended && <Button look="line" className="px-3.5" onClick={() => setLeaving(true)}><Unplug size={18} aria-hidden />Disconnect</Button>}
+            </div>
+            <Dialog title="Disconnect Soldly?" open={leaving} onClose={() => setLeaving(false)}><p className="mb-4">Its {homes(one.homes)} stay on Social Real Estate, but changes in Soldly do not come here any more. Homes that are also in another CRM you have here follow that one.</p><Button className="w-full" onClick={() => router.delete(`/crm/${one.id}/soldly`, { preserveScroll: true, onSuccess: () => setLeaving(false) })}>Yes, disconnect</Button></Dialog>
+        </Card>
     );
 }
 

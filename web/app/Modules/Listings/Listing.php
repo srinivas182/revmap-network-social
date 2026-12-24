@@ -151,7 +151,7 @@ final class Listing extends Model
     public function missing(): array
     {
         return array_keys(array_filter([
-            'The street, suburb, state and postcode' => ! ($this->street && $this->suburb && $this->state && $this->postcode),
+            'The street, suburb, state and postcode' => ! (($this->street || ! $this->show_address) && $this->suburb && $this->state && $this->postcode),
             'The type of property' => ! $this->category,
             'Bedrooms and bathrooms' => $this->kind->hasRooms() && ($this->beds === null || $this->baths === null),
             'The land size' => $this->kind === Kind::Land && $this->land_m2 === null,

@@ -10,6 +10,13 @@ interface AgencyListings
     /** @return array<string, string> the CRM's own number => address, for homes that are on the market now */
     public function active(int $agencyId, ?string $source = null): array;
 
+    /**
+     * How each home of one CRM link stands here: draft, live or removed.
+     *
+     * @return array<string, array{status: string, reason: string|null, link: string|null}>
+     */
+    public function standing(int $agencyId, string $source): array;
+
     /** @return array<string, int> CRM link => homes on the market that it looks after */
     public function bySource(int $agencyId): array;
 

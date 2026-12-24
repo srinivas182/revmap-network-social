@@ -66,6 +66,6 @@ Each package can bring credits. Extra packs are sold on the AI credits page. Bot
 
 Not tried: Xero's real service. The words we send follow its public format and were tested against a stand-in.
 
-## Next in this sprint
+## Part three: Connect Soldly
 
-Connect Soldly, as in the plan of 24 December 2026.
+See [soldly.md](soldly.md).

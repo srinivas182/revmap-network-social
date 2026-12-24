@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * @property string $id
  * @property int|null $connection_id
- * @property string $way https, folder, by-hand or collected
+ * @property string $way https, folder, by-hand, collected, ftp, soldly or soldly-all
  * @property string|null $name
  * @property string $path
  * @property int $size

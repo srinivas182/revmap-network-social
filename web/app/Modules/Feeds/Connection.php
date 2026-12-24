@@ -80,11 +80,17 @@ final class Connection extends Model
         $others->each(fn (int $id) => RunLane::dispatch($id));
     }
 
+    /** Looks for news now, whichever way this link works. */
+    public function look(): void
+    {
+        SoldlyAccount::query()->whereKey($this->id)->exists() ? PullSoldly::dispatch($this->id) : ($this->isCollected() && Collect::dispatch($this->id));
+    }
+
     public function resume(): void
     {
         $this->update(['is_on' => true, 'paused_by' => null, 'collect_fails' => 0, 'collected_hash' => null]);
         RunLane::dispatch($this->id);
-        $this->isCollected() && Collect::dispatch($this->id);
+        $this->look();
     }
 
     /** Makes a new private link. The old one stops at once. */
