@@ -52,6 +52,15 @@ final class Price extends Model
         return $row['amount'] ?? (int) round($base * ((float) ($row['list'] ?? 0) + (float) ($row['social'] ?? 0)));
     }
 
+    /** The part of the fee that is for people who share, in hundredths of a percent. Null when the row is one amount. */
+    public function social(int $value): ?int
+    {
+        $row = collect($this->rows)->first(fn (array $row): bool => $value <= ($row['upto'] ?? PHP_INT_MAX)) ?? collect($this->rows)->last();
+        $sum = (float) ($row['list'] ?? 0) + (float) ($row['social'] ?? 0);
+
+        return $sum > 0 ? (int) round((float) ($row['social'] ?? 0) / $sum * 10000) : null;
+    }
+
     /** A row for this postcode wins over the row for all. */
     public function forPostcode(?string $postcode = null): ?int
     {

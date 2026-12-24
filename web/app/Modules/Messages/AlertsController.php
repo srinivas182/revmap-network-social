@@ -31,6 +31,8 @@ final class AlertsController
     {
         $choices = Choices::of($user->id);
         $kinds = AlertKind::for($this->current->get()->role ?? Role::Buyer);
+        // Nobody chooses about news that cannot come.
+        $kinds = array_values(array_filter($kinds, fn (AlertKind $one): bool => $one !== AlertKind::Reward || $features->enabled('rewards.on', $user)));
         $page = DB::table('alerts')->where('user_id', $user->id)->orderByDesc('id')->cursorPaginate(30);
 
         return Inertia::render('messages/alerts', [

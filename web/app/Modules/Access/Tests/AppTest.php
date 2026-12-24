@@ -35,7 +35,7 @@ beforeEach(function (): void {
     config(['mail.server_mailer' => 'smtp']);
     $this->travelTo('2027-03-02 01:00:00');
 
-    foreach (['access.app', 'messages.push', 'search.site', 'search.plain-words', 'search.alerts', 'site.public', 'leads.on', 'inbox.on', 'inspections.on', 'assistant.ask'] as $one) {
+    foreach (['access.app', 'messages.push', 'search.site', 'search.plain-words', 'search.alerts', 'site.public', 'leads.on', 'inbox.on', 'inspections.on', 'assistant.ask', 'rewards.on'] as $one) {
         app(Features::class)->change($one, Audience::Everyone, 'test');
     }
     DB::table('place_suburbs')->insert(['slug' => 'lara-vic-3212', 'name' => 'Lara', 'state' => 'VIC', 'postcode' => '3212', 'lat' => -38.02, 'lng' => 144.41, 'homes' => 900]);
@@ -251,7 +251,7 @@ it('never loses a field that an app in the shops may use', function (): void {
     };
     $found = [];
 
-    foreach (['start' => '/start', 'me' => '/me', 'homes' => '/homes?market=buy', 'home' => "/homes/{$this->home->id}", 'saved' => '/saved', 'talks' => "/talks/{$talk}", 'visits' => '/visits', 'visit' => "/visits/{$visit}", 'book' => "/homes/{$this->home->id}/book", 'alerts' => '/alerts'] as $name => $path) {
+    foreach (['start' => '/start', 'me' => '/me', 'homes' => '/homes?market=buy', 'home' => "/homes/{$this->home->id}", 'saved' => '/saved', 'talks' => "/talks/{$talk}", 'visits' => '/visits', 'visit' => "/visits/{$visit}", 'book' => "/homes/{$this->home->id}/book", 'alerts' => '/alerts', 'rewards' => '/rewards'] as $name => $path) {
         $found[$name] = $fields($me()->getJson("/api/v1{$path}")->assertOk()->json());
         sort($found[$name]);
     }

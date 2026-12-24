@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Sharing\Contracts;
 
+use App\Models\User;
 use Illuminate\Http\Request;
 
 /** Who brought this visitor. Leads, sales and rewards ask here, so everyone gives credit the same way. */
@@ -11,4 +12,26 @@ interface ShareTrail
 {
     /** @return array{link: int, user: int}|null */
     public function of(Request $request): ?array;
+
+    /** The person on this page did something about a home. Nothing is kept when no shared link brought them. */
+    public function step(int $listingId, string $step, string $person, ?User $user): void;
+
+    /** Someone else says that this person came, or bought it. */
+    public function follow(int $listingId, string $step, string $person): void;
+
+    /** @return list<Brought> */
+    public function forHome(int $listingId): array;
+
+    /**
+     * Links with more new visitors in one hour than people normally bring.
+     *
+     * @return int the most visitors one of this member's links got in an hour, in the last 90 days
+     */
+    public function busiestHour(int $userId): int;
+
+    /** @return list<int> other members who used the same browser */
+    public function sharesDeviceWith(int $userId): array;
+
+    /** How many different people did something from the same browser, at most, among those this member brought. */
+    public function peoplePerDevice(int $userId): int;
 }

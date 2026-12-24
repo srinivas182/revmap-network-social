@@ -14,6 +14,7 @@ use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\AgencyDirectory;
+use App\Platform\Events\EventRecorder;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
@@ -81,6 +82,7 @@ final class LeadsController
 
         DB::transaction(function () use ($lead, $stage, $isEnd, $input, $user): void {
             $moved = $lead->stage_id !== $stage->id;
+            $was = $lead->stage->kind === 'won';
             $lead->update([
                 'stage_id' => $stage->id, 'moved_at' => $moved ? now() : $lead->moved_at, 'ended_at' => $isEnd ? ($lead->ended_at ?? now()) : null,
                 'value' => $stage->kind === 'won' ? ($input['value'] ?? $lead->value) : null, 'lost_why' => $stage->kind === 'lost' ? ($input['why'] ?? $lead->lost_why) : null,
@@ -90,6 +92,7 @@ final class LeadsController
             $words = $stage->name.match (true) {
                 $stage->kind === 'won' && isset($input['value']) => ', $'.number_format((int) $input['value']), $stage->kind === 'lost' && isset($input['why']) => ": {$input['why']}", default => '',
             };
+            $was !== ($stage->kind === 'won') && app(EventRecorder::class)->record(new LeadWon($lead->id, $lead->kind, $lead->subject_id, ! $was));
             ($moved || $isEnd) && $lead->note('moved', $words, $user->id);
         });
 

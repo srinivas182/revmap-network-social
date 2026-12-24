@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Billing;
 
 use App\Platform\Audit\Audit;
+use App\Platform\Events\EventRecorder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,8 @@ final class NewsController
                 'checkout.session.async_payment_failed' => $bill === null ? null : self::cameBack($bill),
                 'payment_intent.payment_failed' => $bill !== null && is_numeric($about['metadata']['try'] ?? null) ? $book->fail($bill->id, (string) ($about['last_payment_error']['decline_code'] ?? $about['last_payment_error']['code'] ?? 'refused'), (int) $about['metadata']['try']) : null,
                 'refund.updated', 'refund.failed' => ($refund = Refund::query()->where('stripe_id', $about['id'] ?? '')->first()) === null ? null : $refunds->done($refund, (string) ($about['status'] ?? ''), $about['failure_reason'] ?? null),
-                'charge.dispute.created' => self::disputed((string) ($about['payment_intent'] ?? ''), $audit),
+                'charge.dispute.created' => self::disputed((string) ($about['payment_intent'] ?? ''), true, $audit),
+                'charge.dispute.closed' => ($about['status'] ?? '') === 'won' ? self::disputed((string) ($about['payment_intent'] ?? ''), false, $audit) : null,
                 // The person ended the agreement in their bank's app. We ask before we take money again.
                 'mandate.updated' => ($about['status'] ?? '') === 'inactive' ? Payer::query()->where('method->mandate', $about['id'] ?? '')->update(['method' => null]) : null,
                 default => null,
@@ -68,13 +70,14 @@ final class NewsController
         $bill->status === 'moving' && $bill->update(['status' => $bill->number === null ? 'cancelled' : 'open', 'problem' => 'Your bank did not allow it.']);
     }
 
-    private static function disputed(string $payment, Audit $audit): void
+    private static function disputed(string $payment, bool $isOpen, Audit $audit): void
     {
         $bill = Bill::query()->where('intent', $payment)->first();
 
         if ($bill !== null) {
-            $bill->update(['problem' => 'disputed']);
-            $audit->record('bill.disputed', "bill:{$bill->id}", after: ['number' => $bill->number]);
+            $bill->update(['problem' => $isOpen ? 'disputed' : null]);
+            $audit->record($isOpen ? 'bill.disputed' : 'bill.dispute-won', "bill:{$bill->id}", after: ['number' => $bill->number]);
+            app(EventRecorder::class)->record(new ReceiptChanged($bill->id));
         }
     }
 }

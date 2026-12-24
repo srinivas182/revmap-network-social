@@ -34,7 +34,7 @@ function Found({ page }: { page: Home }) {
     const { home } = page;
     const router = useRouter();
     const space = useSafeAreaInsets();
-    const { start } = useSession();
+    const { start, signedIn } = useSession();
     const heart = useHeart(home.id);
     const saved = page.saved.includes(home.id);
     const [all, setAll] = useState(false);
@@ -42,14 +42,19 @@ function Found({ page }: { page: Home }) {
     const mayAsk = (start?.on.ask ?? false) && (page.agent !== null || page.agency !== null) && !page.ended;
     const mayBook = !page.ended && (page.visits.private || (page.visits.open && page.times.length > 0));
     const long = (page.description?.length ?? 0) > 500;
-    const share = () => void Share.share(Platform.OS === 'ios' ? { url: page.link, message: home.address } : { message: `${home.address}\n${page.link}` });
+    // A member shares their own link, so SRE knows who brought the visitor.
+    const share = async () => {
+        const mine = signedIn ? await call<{ link: string }>('/shares', { method: 'POST', body: { path: page.link.replace(/^https?:\/\/[^/]*/i, ''), title: home.address } }).catch(() => null) : null;
+        const link = mine?.link ?? page.link;
+        await Share.share(Platform.OS === 'ios' ? { url: link, message: home.address } : { message: `${home.address}\n${link}` });
+    };
     const directions = () => { if (page.place) void Linking.openURL(Platform.OS === 'ios' ? `https://maps.apple.com/?daddr=${page.place.lat},${page.place.lng}` : `https://www.google.com/maps/dir/?api=1&destination=${page.place.lat},${page.place.lng}`); };
     /* Over the photo each button stands on its own white circle. Under it, the bar turns white and gives the price. */
     const round = past ? {} : { backgroundColor: 'rgba(255,255,255,0.94)' };
     const side = Platform.OS === 'web' ? 12 : 0;
     return (
         <View style={{ flex: 1, backgroundColor: color.surface }}>
-            <Stack.Screen options={{ title: past ? home.price : '', headerStyle: { backgroundColor: past ? color.surface : 'transparent' }, headerBackVisible: false, headerLeft: () => <IconButton icon={ArrowLeft} says="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={[round, { marginLeft: side }]} />, headerRight: () => <View style={{ flexDirection: 'row', gap: past ? 0 : 8, marginRight: side }}>{start?.on.assistant && <IconButton icon={Sparkles} says="Ask about this home" onPress={() => router.push(`/assistant?home=${home.id}`)} style={round} />}<IconButton icon={Share2} says="Share" onPress={share} style={round} /><IconButton icon={Heart} says={saved ? 'Take out of saved' : 'Save this home'} onPress={() => heart(!saved)} ink={saved ? color.search : color.ink} fill={saved ? color.search : 'none'} style={round} /></View> }} />
+            <Stack.Screen options={{ title: past ? home.price : '', headerStyle: { backgroundColor: past ? color.surface : 'transparent' }, headerBackVisible: false, headerLeft: () => <IconButton icon={ArrowLeft} says="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={[round, { marginLeft: side }]} />, headerRight: () => <View style={{ flexDirection: 'row', gap: past ? 0 : 8, marginRight: side }}>{start?.on.assistant && <IconButton icon={Sparkles} says="Ask about this home" onPress={() => router.push(`/assistant?home=${home.id}`)} style={round} />}<IconButton icon={Share2} says="Share" onPress={() => void share()} style={round} /><IconButton icon={Heart} says={saved ? 'Take out of saved' : 'Save this home'} onPress={() => heart(!saved)} ink={saved ? color.search : color.ink} fill={saved ? color.search : 'none'} style={round} /></View> }} />
             <ScrollView scrollEventThrottle={100} onScroll={(event) => setPast(event.nativeEvent.contentOffset.y > 220)} contentContainerStyle={{ paddingBottom: 120 + space.bottom }}>
                 <Gallery photos={page.photos} name={home.address} />
                 <View style={{ paddingHorizontal: 18, maxWidth: 760, width: '100%', alignSelf: 'center' }}>

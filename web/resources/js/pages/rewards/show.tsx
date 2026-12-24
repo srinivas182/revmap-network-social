@@ -1,0 +1,51 @@
+import { Head, Link, useForm } from '@inertiajs/react';
+import { ArrowLeft, TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
+import { formatDateTime, formatMoney, formatNumber } from '@/lib/format';
+import { Button } from '@/ui/button';
+import { Badge, Card, Notice, PageTitle } from '@/ui/card';
+import { TextField } from '@/ui/field';
+import { ReasonDialog } from '@/ui/reason-dialog';
+import { tones, type Row } from './admin';
+
+type Brought = { person: string; step: string; at: string; shares: { name: string; at: string; own: boolean }[] };
+type Props = { reward: Row & { reason: string | null; decider: string | null; decidedAt: string | null; why: string[]; email: string | null; since: string | null; pot: boolean }; signs: { title: string; words: string }[]; source: { about: string; bill: number; paidAt: string; amount: number; back: number; home: string | null }; rule: { id: number; name: string; version: number; words: string[] }; parts: Row[]; brought: Brought[]; more: number };
+
+const did: Record<string, string> = { opened: 'Opened the link', asked: 'Asked the agent', booked: 'Booked a visit', came: 'Came to see it', bought: 'Bought the home' };
+
+export default function RewardPage({ reward, signs, source, rule, parts, brought, more }: Props) {
+    const form = useForm({ ok: false, reason: '' });
+    const [buyer, setBuyer] = useState<Brought | null>(null);
+    const send = (ok: boolean) => { form.transform((now) => ({ ...now, ok })); form.post(`/admin/rewards/${reward.id}`); };
+    const noBuyer = reward.pot && !brought.some((one) => one.step === 'bought');
+    return (
+        <>
+            <Head title="Reward" />
+            <Link href="/admin/rewards" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Rewards</Link>
+            <PageTitle title={`${formatMoney(reward.left)} for ${reward.name ?? 'people who shared'}`}>{source.about}</PageTitle>
+            <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] lg:items-start lg:gap-5">
+                <div className="grid gap-4 lg:gap-5">
+                    {reward.status === 'check' && <Card title="Decide">
+                        {signs.length > 0 ? <ul className="mb-4 grid gap-2.5">{signs.map((one) => <li key={one.title} className="flex gap-3 rounded-control bg-warn-soft p-3.5"><TriangleAlert size={22} aria-hidden className="mt-0.5 shrink-0 text-warn" /><span><strong>{one.title}</strong><span className="block">{one.words}</span></span></li>)}</ul> : <p className="mb-4">Nothing looks wrong. The rule asks for your yes.</p>}
+                        <TextField label="Why?" help={reward.pot ? 'Kept in the history.' : 'Kept in the history. When you say no, the person reads this.'} maxLength={300} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} />
+                        <div className="mt-4 grid grid-cols-2 gap-2.5"><Button look="line" busy={form.processing} onClick={() => send(false)}>{reward.pot ? 'Keep with SRE' : 'Say no'}</Button><Button busy={form.processing} onClick={() => send(true)}>{reward.pot ? 'Divide it' : 'Agree'}</Button></div>
+                    </Card>}
+                    <Card title="Why they earn it"><ul className="grid gap-2">{reward.why.map((words) => <li key={words} className="rounded-control bg-canvas px-4 py-3">{words}</li>)}</ul>{reward.decider && <p className="mt-3 text-ink-soft">{reward.decider} decided on {reward.decidedAt && formatDateTime(reward.decidedAt)}: {reward.reason}</p>}{!reward.decider && reward.reason && <p className="mt-3">{reward.reason}</p>}</Card>
+                    {brought.length > 0 && <Card title="People who came through a shared link" note={more > 0 ? `the first 50, and ${formatNumber(more)} more` : undefined}>
+                        <ul>{brought.map((one) => <li key={one.person} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3.5 first:border-0 first:pt-0"><div className="min-w-0"><p className="flex flex-wrap items-center gap-2 font-semibold">{did[one.step]}{one.step === 'bought' && <Badge tone="good">Buyer</Badge>}</p><p className="text-ink-soft">{formatDateTime(one.at)}. Shared by {one.shares.map((share) => `${share.name}${share.own ? ' (own browser)' : ''}`).join(', then ')}</p></div>{noBuyer && reward.status === 'check' && one.step !== 'opened' && <Button look="line" onClick={() => setBuyer(one)}>This one bought it</Button>}</li>)}</ul>
+                        <p className="mt-2 text-sm text-ink-soft">Names of buyers stay with the agent.</p>
+                    </Card>}
+                </div>
+                <div className="grid gap-4 lg:gap-5">
+                    <Card title="The payment"><dl className="grid gap-2.5"><Pair name="Paid" value={formatDateTime(source.paidAt)} /><Pair name="To divide" value={formatMoney(source.amount)} />{source.back > 0 && <Pair name="Given back" value={formatMoney(source.back)} />}</dl><h3 className="mt-5 font-semibold">All of it</h3><ul>{parts.map((one) => <li key={one.id} className="border-t border-line first:border-0"><Link href={`/admin/rewards/${one.id}`} aria-current={one.id === reward.id ? 'page' : undefined} className="flex min-h-13 items-center justify-between gap-3 py-2 hover:text-action-dark"><span className={one.id === reward.id ? 'font-semibold' : ''}>{one.name ?? one.who}<span className="block text-sm font-normal text-ink-soft">{one.share}</span></span><span className="text-right"><strong className="block">{formatMoney(one.left)}</strong><Badge tone={tones[one.status]}>{one.label}</Badge></span></Link></li>)}</ul></Card>
+                    <Card title="The rule" action={{ label: 'Open', href: `/admin/rewards/rules/${rule.id}` }}><p className="font-semibold">{rule.name}, version {rule.version}</p><ul className="mt-2 list-disc space-y-1 pl-5">{rule.words.map((words) => <li key={words}>{words}</li>)}</ul></Card>
+                    {reward.name && <Card title="The person"><p className="font-semibold">{reward.name}</p><p className="text-ink-soft wrap-anywhere">{reward.email}</p>{reward.since && <p className="text-ink-soft">Member since {formatDateTime(reward.since)}</p>}</Card>}
+                    {signs.some((one) => one.title === 'Payment is disputed') && <Notice tone="warn">Wait until the bank decides. We look at this again by ourselves.</Notice>}
+                </div>
+            </div>
+            <ReasonDialog title={buyer ? 'This person bought the home' : null} text="Ask the agent first. Say here who told you." action={`/admin/rewards/${reward.id}/buyer`} data={{ person: buyer?.person ?? '' }} onClose={() => setBuyer(null)} />
+        </>
+    );
+}
+
+const Pair = ({ name, value }: { name: string; value: string }) => <div className="flex justify-between gap-3"><dt className="text-ink-soft">{name}</dt><dd className="font-semibold">{value}</dd></div>;

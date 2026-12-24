@@ -6,6 +6,7 @@ namespace App\Modules\Billing;
 
 use App\Modules\Billing\Contracts\Debts;
 use App\Modules\Billing\Contracts\Packages;
+use App\Modules\Billing\Contracts\Receipts;
 use App\Modules\Billing\Contracts\SpotPrices;
 use App\Modules\Billing\Contracts\Till;
 use App\Platform\Features\Feature;
@@ -93,7 +94,7 @@ final class BillingModule extends Module
 
     public function bindings(): array
     {
-        return [Debts::class => Owed::class, SpotPrices::class => AdvertPrices::class, Till::class => Checkout::class, Packages::class => Checkout::class];
+        return [Receipts::class => Journal::class, Debts::class => Owed::class, SpotPrices::class => AdvertPrices::class, Till::class => Checkout::class, Packages::class => Checkout::class];
     }
 
     public function answers(): string

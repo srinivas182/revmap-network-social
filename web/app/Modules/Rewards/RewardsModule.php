@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Rewards;
+
+use App\Platform\Features\Feature;
+use App\Platform\Features\Features;
+use App\Platform\Modules\MenuItem;
+use App\Platform\Modules\Module;
+use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
+use App\Platform\Roles\StaffArea;
+use App\Platform\Settings\SettingDefinition;
+use Illuminate\Console\Scheduling\Schedule;
+
+final class RewardsModule extends Module
+{
+    public function key(): string
+    {
+        return 'rewards';
+    }
+
+    public function name(): string
+    {
+        return 'Rewards';
+    }
+
+    public function description(): string
+    {
+        return 'Divides a part of what customers pay among people who introduced them or shared a home.';
+    }
+
+    public function isCore(): bool
+    {
+        return true;
+    }
+
+    public function features(): array
+    {
+        return [new Feature('rewards.on', 'Rewards', 'Counts rewards from each payment, and gives members their rewards page. Needs a live rule. Payments made while this is off earn nothing.')];
+    }
+
+    public function settings(): array
+    {
+        return [
+            new SettingDefinition('rewards.advice', 'Who approved paying rewards', 'The lawyer and the date, such as: Sample Lawyers, 3 March 2027. No rule can start without it.', 'text', null, ['max:160'], isSensitive: true),
+            new SettingDefinition('rewards.social', 'Social fee, percent of a package', 'Used when a package has one price and not two parts.', 'integer', 50, ['min:0', 'max:100'], isSensitive: true),
+            new SettingDefinition('rewards.device-people', 'Hold a reward when this many people asked from one browser', 'A family may share one computer, so 2 is normal.', 'integer', 3, ['min:2', 'max:50']),
+            new SettingDefinition('rewards.hour-people', 'Hold a reward when a link gets more visitors than this in an hour', 'A popular post can bring many. A person looks, and nothing is lost.', 'integer', 60, ['min:5', 'max:10000']),
+            new SettingDefinition('rewards.check-hours', 'Check a reward within this many hours', 'Later than this, it counts as late in To decide.', 'integer', 48, ['min:1', 'max:336']),
+        ];
+    }
+
+    public function menuFor(RoleContext $role): array
+    {
+        return $role->role === Role::Admin ? [new MenuItem('Rewards', '/admin/rewards', 'rewards', 19, StaffArea::Money)] : (app(Features::class)->enabled('rewards.on', auth()->user()) ? [new MenuItem('My rewards', '/rewards', 'rewards', 14)] : []);
+    }
+
+    public function listeners(): array
+    {
+        return ['billing.received' => [OnReceived::class], 'billing.changed' => [OnReceiptChanged::class], 'listing.changed' => [OnListingChanged::class]];
+    }
+
+    public function commands(): array
+    {
+        return [RunRewards::class];
+    }
+
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->command('rewards:run')->hourlyAt(20)->withoutOverlapping(50)->onOneServer();
+    }
+
+    public function today(): string
+    {
+        return RewardsToday::class;
+    }
+
+    public function work(): string
+    {
+        return RewardsWork::class;
+    }
+
+    public function sensitive(): array
+    {
+        return ['reward.live' => GoLive::class];
+    }
+}

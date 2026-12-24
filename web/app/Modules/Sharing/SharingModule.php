@@ -32,6 +32,11 @@ final class SharingModule extends Module
         return $role->role === Role::Admin ? [] : [new MenuItem('My shares', '/shares', 'shares', 13)];
     }
 
+    public function listeners(): array
+    {
+        return ['lead.won' => [OnLeadWon::class], 'account.erased' => [OnAccountErased::class]];
+    }
+
     public function bindings(): array
     {
         return [ShareTrail::class => Trail::class];
