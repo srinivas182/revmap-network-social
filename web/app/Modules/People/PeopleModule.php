@@ -6,6 +6,7 @@ namespace App\Modules\People;
 
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Modules\People\Contracts\Memberships;
+use App\Modules\People\Contracts\PublicPeople;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
 use App\Platform\Roles\Permission;
@@ -58,6 +59,10 @@ final class PeopleModule extends Module
             $items[] = new MenuItem('Team', '/team', 'team', 20, permission: Permission::Team);
         }
 
+        if (in_array($role->role, [Role::Agent, Role::Agency, Role::PropertyManager, Role::BuyersAgent], true)) {
+            $items[] = new MenuItem('Public page', '/profile', 'profile', 25);
+        }
+
         if ($role->role->needsAbn()) {
             $items[] = new MenuItem('My checks', "/checks/{$role->id}", 'checks', 800);
         }
@@ -77,7 +82,7 @@ final class PeopleModule extends Module
 
     public function bindings(): array
     {
-        return [Memberships::class => People::class, RoleSource::class => People::class, AgencyDirectory::class => Directory::class];
+        return [Memberships::class => People::class, RoleSource::class => People::class, AgencyDirectory::class => Directory::class, PublicPeople::class => Showcase::class];
     }
 
     public function overview(): string

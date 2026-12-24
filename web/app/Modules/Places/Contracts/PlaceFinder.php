@@ -22,6 +22,9 @@ interface PlaceFinder
      */
     public function called(array $names): array;
 
+    /** @return list<Suburb> the suburbs closest to this one */
+    public function near(Suburb $suburb, int $most): array;
+
     /** @return array{lat: float, lng: float, exact: bool}|null exact is false when only the suburb is known */
     public function locate(?string $unit, ?string $number, ?string $street, string $suburb, string $state, string $postcode): ?array;
 

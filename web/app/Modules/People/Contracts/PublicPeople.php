@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\People\Contracts;
+
+/** Agents and agencies as the public may see them. Only approved, active people are ever here. */
+interface PublicPeople
+{
+    /**
+     * @param  list<int>  $ids
+     * @return array<int, array{id: int, name: string, slug: string, photo: string|null, headline: string|null, about: string|null, phone: string|null, agencyId: int|null, since: string}>
+     */
+    public function agents(array $ids): array;
+
+    /**
+     * @param  list<int>  $ids
+     * @return array<int, array{id: int, name: string, slug: string, logo: string|null, colour: string|null, about: string|null, phone: string|null, website: string|null, address: string|null, people: list<int>}>
+     */
+    public function agencies(array $ids): array;
+
+    /** @return list<int> agents whose name, or whose agency's name, has these words */
+    public function findAgents(string $words, int $most): array;
+
+    /** @return list<int> the next agents, for a site map */
+    public function agentsAfter(int $id, int $most): array;
+
+    /** @return list<int> */
+    public function agenciesAfter(int $id, int $most): array;
+}

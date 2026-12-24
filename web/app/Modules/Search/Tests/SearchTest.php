@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Assistant\Contracts\AiDesk;
+use App\Modules\Integrations\Integration;
 use App\Modules\Listings\Listing;
 use App\Modules\Listings\Listings;
 use App\Modules\Messages\LetterMail;
@@ -14,7 +15,6 @@ use App\Modules\Search\Folder;
 use App\Modules\Search\PlainWords;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
-use App\Platform\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
@@ -211,7 +211,7 @@ it('rebuilds itself, and drops homes that are no longer public', function (): vo
 
 it('allows the map address in the page rules only when a map is on', function (): void {
     expect($this->get('/search')->headers->get('Content-Security-Policy'))->not->toContain('tiles.example.test');
-    app(Settings::class)->set('search.map-style', 'https://tiles.example.test/style.json?key=1', 'test');
+    Integration::query()->create(['service' => 'other-map', 'credentials' => ['style' => 'https://tiles.example.test/style.json?key=1'], 'is_on' => true]);
     expect($this->get('/search')->headers->get('Content-Security-Policy'))->toContain("connect-src 'self' https://tiles.example.test;");
 });
 

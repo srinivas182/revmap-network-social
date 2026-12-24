@@ -20,6 +20,10 @@ final class SecurityHeaders
         $map = $request->attributes->get('map-host');
         $map = is_string($map) ? " {$map}" : '';
 
+        // Only a page that shows a video or a walk-through may hold another site's player.
+        $frames = $request->attributes->get('frame-hosts');
+        $frames = is_array($frames) && $frames !== [] ? implode(' ', $frames) : "'none'";
+
         $response->headers->add([
             'X-Content-Type-Options' => 'nosniff',
             'X-Frame-Options' => 'DENY',
@@ -37,6 +41,7 @@ final class SecurityHeaders
                 "font-src 'self'",
                 "connect-src 'self'{$map}",
                 "worker-src 'self' blob:",
+                "frame-src {$frames}",
                 "frame-ancestors 'none'",
                 "base-uri 'self'",
                 "form-action 'self'",

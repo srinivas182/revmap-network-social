@@ -1,0 +1,85 @@
+import { Head, router, useForm } from '@inertiajs/react';
+import { Pause, Play, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { formatDateTime, formatDay, formatNumber } from '@/lib/format';
+import { Button } from '@/ui/button';
+import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
+import { ColumnChart } from '@/ui/charts';
+import { DataTable } from '@/ui/data-table';
+import { Dialog } from '@/ui/dialog';
+import { SelectField, TextField } from '@/ui/field';
+import { FileField } from '@/ui/file-field';
+import { KpiGrid } from '@/ui/kpi';
+import type { Tone } from '@/ui/tone';
+
+type Option = { value: string; label: string };
+type Row = { id: number; business: string; title: string; category: string; spot: string; postcode: string; state: string; starts: string; ends: string; picture: string | null; views: number; clicks: number; visits: number };
+type Props = { postcode: string; categories: string[]; licensed: string[]; spots: Option[]; adverts: Row[]; pauses: { id: number; spot: string | null; postcode: string | null; reason: string; at: string }[]; live: number; postcodes: number; days: { at: string; views: number; clicks: number }[] };
+const states: Record<string, [Tone, string]> = { live: ['good', 'Showing'], paused: ['warn', 'Paused'], planned: ['info', 'Starts later'], ended: ['plain', 'Ended'], waiting: ['info', 'Waiting'], refused: ['bad', 'Refused'] };
+
+export default function Adverts(props: Props) {
+    const { postcode, adverts, pauses, live, postcodes, days } = props;
+    const [open, setOpen] = useState<'add' | 'pause' | null>(null);
+    const [typed, setTyped] = useState(postcode);
+    const views = adverts.reduce((sum, one) => sum + one.views, 0);
+    const clicks = adverts.reduce((sum, one) => sum + one.clicks, 0);
+    return (
+        <>
+            <Head title="Adverts" />
+            <PageTitle title="Adverts" actions={<><Button look="line" onClick={() => setOpen('pause')}><Pause size={18} aria-hidden />Pause many</Button><Button onClick={() => setOpen('add')}><Plus size={19} aria-hidden />Add advert</Button></>}>Local businesses on property pages, by postcode. Up to three share a spot in turn.</PageTitle>
+            <KpiGrid items={[
+                { label: 'Showing now', value: formatNumber(live), note: `In ${postcodes} ${postcodes === 1 ? 'postcode' : 'postcodes'}`, tone: live > 0 ? 'good' : 'plain' }, { label: 'Seen', value: formatNumber(views), note: 'Last 30 days', tone: 'plain', trend: days.map((one) => one.views) },
+                { label: 'Opened', value: formatNumber(clicks), note: 'Last 30 days', tone: 'plain', trend: days.map((one) => one.clicks) }, { label: 'Opened of 100 seen', value: views === 0 ? 'No data yet' : (clicks * 100 / views).toFixed(1), note: 'All adverts', tone: 'plain' },
+            ]} />
+            <div className="grid gap-4 lg:gap-5">
+                {pauses.length > 0 && <Card title="Paused now" note="days are given back">{pauses.map((one) => <div key={one.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-2.5 first:border-0 first:pt-0"><p><strong>{one.spot ?? 'Every spot'}, {one.postcode ?? 'every postcode'}</strong><span className="block text-ink-soft">{one.reason}. Since {formatDateTime(one.at)}</span></p><Button look="line" onClick={() => router.delete(`/admin/adverts/pauses/${one.id}`, { preserveScroll: true })}><Play size={18} aria-hidden />Start again</Button></div>)}</Card>}
+                <Card title="Opened each day" note="last 14 days"><ColumnChart title="Opened each day" name="Opened" labels={days.map((one) => formatDay(one.at))} values={days.map((one) => one.clicks)} /></Card>
+                <Card title="All adverts">
+                    <form className="mb-3 flex max-w-sm items-end gap-2.5" onSubmit={(event) => { event.preventDefault(); router.get('/admin/adverts', typed ? { postcode: typed } : {}, { preserveState: true }); }}><div className="flex-1"><TextField label="Postcode" inputMode="numeric" maxLength={4} value={typed} onChange={(event) => setTyped(event.target.value)} /></div><Button type="submit" look="line" className="min-h-12">Show</Button></form>
+                    <DataTable caption="Adverts" rows={adverts} rowKey={(one) => one.id} empty={<Empty title="No adverts yet">Press Add advert. Buying online opens in sprint 7.</Empty>} columns={[
+                        { key: 'business', label: 'Business', cell: (one) => <span className="flex items-center gap-3">{one.picture && <img src={one.picture} alt="" className="size-12 rounded-control object-cover" />}<span>{one.business}<span className="block font-normal text-ink-soft">{one.category}</span></span></span> }, { key: 'spot', label: 'Spot', cell: (one) => <>{one.postcode}<span className="block text-ink-soft">{one.spot}</span></> },
+                        { key: 'days', label: 'Days', cell: (one) => `${formatDay(one.starts)} to ${formatDay(one.ends)}` }, { key: 'seen', label: 'Seen', right: true, cell: (one) => formatNumber(one.views) }, { key: 'opened', label: 'Opened', right: true, cell: (one) => formatNumber(one.clicks) }, { key: 'visits', label: 'To website', right: true, cell: (one) => formatNumber(one.visits) },
+                        { key: 'state', label: 'State', cell: (one) => { const [tone, word] = states[one.state] ?? ['plain', one.state]; return <Badge tone={tone}>{word}</Badge>; } },
+                        { key: 'do', label: 'Change', cell: (one) => (one.state === 'live' || one.state === 'paused' || one.state === 'planned' ? <Button look="line" className="px-3.5" aria-label={`${one.state === 'paused' ? 'Start' : 'Pause'} ${one.business}`} onClick={() => router.put(`/admin/adverts/${one.id}/pause`, { on: one.state !== 'paused' }, { preserveScroll: true })}>{one.state === 'paused' ? 'Start' : 'Pause'}</Button> : null) },
+                    ]} />
+                </Card>
+            </div>
+            <Dialog title="Add an advert" open={open === 'add'} onClose={() => setOpen(null)}><Add {...props} done={() => setOpen(null)} /></Dialog>
+            <Dialog title="Pause many" open={open === 'pause'} onClose={() => setOpen(null)}><PauseMany spots={props.spots} done={() => setOpen(null)} /></Dialog>
+        </>
+    );
+}
+
+function Add({ categories, licensed, spots, done }: Props & { done: () => void }) {
+    const [[first, last]] = useState(() => [1, 31].map((days) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)));
+    const form = useForm<{ business: string; category: string; spot: string; postcode: string; title: string; words: string; website: string; phone: string; licence: string; starts_on: string; ends_on: string; picture: File | null }>({ business: '', category: categories[0] ?? '', spot: '1', postcode: '', title: '', words: '', website: '', phone: '', licence: '', starts_on: first ?? '', ends_on: last ?? '', picture: null });
+    const text = (key: 'business' | 'postcode' | 'title' | 'words' | 'website' | 'phone' | 'licence' | 'starts_on' | 'ends_on') => ({ value: form.data[key], error: form.errors[key], onChange: (event: { target: { value: string } }) => form.setData(key, event.target.value) });
+    return (
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post('/admin/adverts', { forceFormData: true, preserveScroll: true, onSuccess: done }); }}>
+            <TextField label="Business name" required maxLength={80} {...text('business')} />
+            <SelectField label="Kind of business" options={categories.map((one) => ({ value: one, label: one }))} value={form.data.category} onChange={(event) => form.setData('category', event.target.value)} error={form.errors.category} />
+            {licensed.includes(form.data.category) && <TextField label="Licence number" required maxLength={40} {...text('licence')} />}
+            <div className="grid grid-cols-2 gap-3"><TextField label="Postcode" required inputMode="numeric" maxLength={4} {...text('postcode')} /><SelectField label="Spot" options={spots} value={form.data.spot} onChange={(event) => form.setData('spot', event.target.value)} error={form.errors.spot} /></div>
+            <TextField label="Headline" required maxLength={80} placeholder="Such as: Know the house before you buy" {...text('title')} />
+            <TextField label="One more line" maxLength={160} {...text('words')} />
+            <TextField label="Website" type="url" placeholder="https://" {...text('website')} />
+            <TextField label="Phone" type="tel" {...text('phone')} />
+            <div className="grid grid-cols-2 gap-3"><TextField label="First day" type="date" required {...text('starts_on')} /><TextField label="Last day" type="date" required {...text('ends_on')} /></div>
+            <FileField label="Picture" help="For the right side. JPG, PNG or WebP, up to 10 MB" accept="image/jpeg,image/png,image/webp" file={form.data.picture} onChange={(file) => form.setData('picture', file)} error={form.errors.picture} />
+            <Button type="submit" busy={form.processing} className="w-full">Add advert</Button>
+        </form>
+    );
+}
+
+function PauseMany({ spots, done }: { spots: Option[]; done: () => void }) {
+    const form = useForm({ spot: '', postcode: '', reason: '' });
+    return (
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.transform((now) => ({ ...now, spot: now.spot || null, postcode: now.postcode || null })); form.post('/admin/adverts/pauses', { preserveScroll: true, onSuccess: done }); }}>
+            {!form.data.spot && !form.data.postcode && <Notice tone="warn">This pauses every advert on the site.</Notice>}
+            <SelectField label="Spot" options={[{ value: '', label: 'Every spot' }, ...spots]} value={form.data.spot} onChange={(event) => form.setData('spot', event.target.value)} error={form.errors.spot} />
+            <TextField label="Postcode" help="Leave empty for every postcode" inputMode="numeric" maxLength={4} value={form.data.postcode} onChange={(event) => form.setData('postcode', event.target.value)} error={form.errors.postcode} />
+            <TextField label="Why?" help="Kept in the history" required value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} />
+            <Button type="submit" busy={form.processing} className="w-full">Pause</Button>
+        </form>
+    );
+}

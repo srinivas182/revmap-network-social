@@ -73,6 +73,16 @@ return [
             'after_commit' => false,
         ],
 
+        // Loading every address of Australia takes about an hour. It has its own worker.
+        'long' => env('QUEUE_CONNECTION') === 'sync' ? ['driver' => 'sync'] : [
+            'driver' => 'redis',
+            'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
+            'queue' => 'data',
+            'retry_after' => 7500,
+            'block_for' => 5,
+            'after_commit' => false,
+        ],
+
         'deferred' => [
             'driver' => 'deferred',
         ],

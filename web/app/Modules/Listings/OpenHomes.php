@@ -7,13 +7,14 @@ namespace App\Modules\Listings;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Listings\Contracts\PublicHome;
 use App\Modules\Listings\Contracts\PublicHomes;
-use App\Modules\People\Contracts\AgencyDirectory;
+use App\Modules\People\Contracts\PublicPeople;
+use Illuminate\Support\Str;
 
 final class OpenHomes implements PublicHomes
 {
     private const PHOTOS = 6;
 
-    public function __construct(private readonly AgencyDirectory $directory, private readonly FileStore $files) {}
+    public function __construct(private readonly PublicPeople $people, private readonly FileStore $files) {}
 
     public function find(int $id): ?PublicHome
     {
@@ -28,8 +29,9 @@ final class OpenHomes implements PublicHomes
             $sold => 'sold', $home->status === Status::Let => 'let', $home->is_rental => 'rent', default => 'buy',
         };
         $price = $sold ? ($home->show_sold_price ? $home->sold_price : null) : ($home->is_rental ? $home->rent_week : $home->price);
-        $agency = $home->agency_id === null ? null : ($this->directory->names([$home->agency_id])[$home->agency_id] ?? null);
-        $agent = $home->agent->name ?? $home->crm_agent['name'] ?? null;
+        $agency = $home->agency_id === null ? null : ($this->people->agencies([$home->agency_id])[$home->agency_id] ?? null);
+        $person = $home->agent_id === null ? null : ($this->people->agents([$home->agent_id])[$home->agent_id] ?? null);
+        $agent = $person['name'] ?? $home->crm_agent['name'] ?? null;
         $visit = $home->visits()->where('ends_at', '>', now())->first();
 
         return new PublicHome(
@@ -40,10 +42,37 @@ final class OpenHomes implements PublicHomes
                 'id' => $home->id, 'address' => $home->show_address ? $home->address() : trim("{$home->suburb} {$home->state} {$home->postcode}"), 'suburb' => $home->suburb,
                 'price' => $sold ? ($price ? 'Sold $'.number_format($price) : 'Sold') : $home->priceLabel(), 'status' => $home->status->value, 'statusLabel' => $home->status->label(), 'headline' => $home->headline,
                 'beds' => $home->beds, 'baths' => $home->baths, 'cars' => $home->cars, 'land' => $home->land_m2, 'kind' => $home->category,
-                'agency' => $agency ?? $agent ?? 'Private seller', 'agent' => $agent, 'bonus' => $home->bonus,
+                'agency' => $agency['name'] ?? $agent ?? 'Private seller', 'agencyLogo' => $agency['logo'] ?? null, 'colour' => $agency['colour'] ?? null, 'agent' => $agent, 'agentPhoto' => $person['photo'] ?? null, 'bonus' => $home->bonus, 'slug' => self::slug($home),
                 'photos' => array_values(array_filter($home->media->take(self::PHOTOS)->map(fn (Media $one): ?string => $one->toView($this->files)['urls']['m'] ?? null)->all())), 'photoCount' => $home->media->count(),
             ],
+            $person['id'] ?? null, $agency['id'] ?? null, $home->sold_on?->toDateString(),
         );
+    }
+
+    public function page(int $id): ?array
+    {
+        $home = Listing::query()->with(['media' => fn ($media) => $media->where('status', 'ready'), 'visits'])->find($id);
+
+        if ($home === null || ! $home->status->isPublic() || ! $home->suburb || ! $home->state || ! $home->postcode) {
+            return null;
+        }
+
+        $rental = $home->is_rental;
+        $sold = in_array($home->status, [Status::Sold, Status::Let], true);
+
+        return [
+            'slug' => self::slug($home), 'kind' => $home->kind->value, 'rental' => $rental, 'ended' => $sold, 'description' => $home->description, 'features' => $home->features, 'building' => $home->building_m2,
+            'media' => $home->media->map(fn (Media $one): array => $one->toView($this->files))->values()->all(), 'video' => $home->video_url, 'tour' => $home->tour_url,
+            'visits' => $sold ? [] : $home->visits->filter(fn (Visit $one): bool => $one->ends_at->isFuture())->map(fn (Visit $one): array => ['start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String()])->values()->all(),
+            'auction' => ! $sold && $home->auction_at?->isFuture() ? $home->auction_at->toIso8601String() : null, 'bond' => $rental ? $home->bond : null, 'available' => $rental && ! $sold ? $home->available_on?->toDateString() : null, 'soldOn' => $home->sold_on?->toDateString(),
+            'phone' => $home->crm_agent['phone'] ?? null, 'changed' => $home->updated_at->toIso8601String(), 'published' => $home->published_at?->toIso8601String(),
+        ];
+    }
+
+    /** Such as 12-sample-street-lara-vic-3212-481. The number at the end finds the home, so old links keep working. */
+    private static function slug(Listing $home): string
+    {
+        return Str::slug($home->show_address ? str_replace('/', ' ', $home->address()) : "{$home->category} {$home->suburb} {$home->state} {$home->postcode}")."-{$home->id}";
     }
 
     public function after(int $id, int $most): array

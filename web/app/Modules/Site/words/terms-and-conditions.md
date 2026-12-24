@@ -1,0 +1,67 @@
+These terms are an agreement between you and {company} ("we"). By using {website} you agree to them. If you do not agree, please do not use the site.
+
+## What this site is
+
+We show homes that agents and owners publish, and help people share them. We are not the agent, seller or landlord of any home, and we are not part of any sale or lease. Nothing here is legal, financial or building advice.
+
+## Homes and prices
+
+Agents write their own listings and must keep them true and up to date. We check some things, but not every fact. Please make your own inquiries before you decide. A suburb number comes only from homes on this site.
+
+## Your account
+
+- You are at least 18, and what you tell us is true.
+- Keep your sign-in safe. Tell us at once if someone else may have used it.
+- One person has one account. It can hold several roles.
+- Some roles start only after we have checked your ABN, licence or other proof.
+
+## What you may not do
+
+- Publish something false, unlawful or offensive, or something you have no right to use.
+- Send people messages they did not ask for, or make visits or clicks that are not real.
+- Copy large parts of the site, or collect data from it with a program, without our written permission.
+- Try to get around our security, or disturb the site for others.
+
+## If you publish here
+
+You keep your rights in your words and photos. You let us show, resize, translate and promote them on Social Real Estate and in links people share, for as long as they are published here. You promise that you have the right to do this, and that your listing follows the laws of its state, including those on price and advertising.
+
+## Agents and agencies
+
+You hold the licences your work needs, and have the owner's written authority for each home. When you connect a CRM, you ask us to publish what it sends.
+
+## Sharing and rewards
+
+A share link shows who shared a home. A bonus or reward is paid only under the reward rules that are shown to you before you take part. In some states you may need a licence to be paid for introducing a buyer, seller or tenant. You are responsible for following the law where you are.
+
+## Paid services
+
+Prices, what is included and how to cancel are shown before you pay. Prices are in Australian dollars, and show if GST is included.
+
+## Adverts
+
+Adverts are marked "Advertisement". The advertiser is responsible for its advert and its service.
+
+## AI help
+
+Text written with AI can be wrong. Read it and correct it before you publish it. What you publish is your responsibility.
+
+## Links to other sites
+
+We do not control other sites, and are not responsible for them.
+
+## Ending an account
+
+You can close your account at any time. We may pause or close an account that breaks these terms. If it is fair to do so, we tell you first and give you time to put it right.
+
+## Our responsibility to you
+
+You have rights under the Australian Consumer Law that nothing here takes away. Other than those rights, and as far as the law allows, we do not promise that the site is always available or free of mistakes, and we are not responsible for loss that we could not reasonably foresee.
+
+## Changes to these terms
+
+When we change these terms, the date on this page changes. We tell members about important changes at least 14 days before they start.
+
+## The law that applies
+
+The law of Victoria, Australia applies. Please write to us first at {email}, so we can try to solve the problem together.

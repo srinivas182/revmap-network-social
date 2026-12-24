@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 
 export type Property = {
     href: string;
-    agency: { name: string; logo?: string };
+    agency: { name: string; logo?: string; colour?: string };
     agent: { name: string; photo?: string };
     photo?: string;
     photos?: string[];
@@ -33,10 +33,10 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
     ] as [LucideIcon, string | number | undefined, string][]).filter(([, value]) => value !== undefined && value !== 0);
 
     return (
-        <article className="relative overflow-hidden rounded-2xl bg-surface shadow-[0_2px_12px_#0000002a]">
-            <div className="relative flex h-13 items-center justify-between gap-3 bg-strip pr-20 pl-4 text-white">
-                {property.agency.logo ? <img src={property.agency.logo} alt={property.agency.name} className="h-8 w-auto" /> : <strong className="truncate">{property.agency.name}</strong>}
-                <span className="truncate">{property.agent.name}</span>
+        <article className="relative h-full overflow-hidden rounded-2xl bg-surface shadow-[0_2px_12px_#0000002a]">
+            <div style={property.agency.colour ? { backgroundColor: property.agency.colour } : undefined} className="relative flex h-13 items-center justify-between gap-3 bg-strip pr-20 pl-4 text-white">
+                {property.agency.logo ? <img src={property.agency.logo} alt={property.agency.name} className="h-8 w-auto" /> : <span className="min-w-0 leading-tight"><strong className="block truncate">{property.agency.name}</strong>{property.agent.name !== property.agency.name && <span className="block truncate text-sm">{property.agent.name}</span>}</span>}
+                {property.agency.logo && <span className="truncate">{property.agent.name}</span>}
                 <span aria-hidden className="absolute top-1 right-2 z-10 grid size-15 place-items-center overflow-hidden rounded-pill border-2 border-white bg-action font-semibold">
                     {property.agent.photo ? <img src={property.agent.photo} alt="" className="size-full object-cover" /> : initials(property.agent.name)}
                 </span>
@@ -55,7 +55,7 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
             <div className="px-4 pt-2 pb-4">
                 <div className="relative z-10 flex items-center justify-end">
                     {property.bonus && <span className="mr-auto rounded-pill border border-[#a9dcc2] bg-good-soft px-3 py-0.5 text-sm font-semibold text-good"><abbr title="Socialiser Network Bonus" className="no-underline">SNB</abbr>: {property.bonus}</span>}
-                    <IconButton label="Compare" pressed={compared} onClick={onCompare}><ArrowLeftRight size={20} aria-hidden /></IconButton>
+                    {onCompare && <IconButton label="Compare" pressed={compared} onClick={onCompare}><ArrowLeftRight size={20} aria-hidden /></IconButton>}
                     <IconButton label="Share" onClick={onShare}><Share2 size={20} aria-hidden /></IconButton>
                     <IconButton label="Save" pressed={saved} onClick={() => { setSaved(!saved); onSave?.(!saved); }}><Heart size={21} aria-hidden className={saved ? 'fill-search text-search' : ''} /></IconButton>
                 </div>

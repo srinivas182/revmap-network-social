@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage, usePoll } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { formatDateTime } from '@/lib/format';
@@ -19,6 +19,7 @@ export default function Integration({ service }: { service: Service & { steps: s
         event.preventDefault();
         form.put(base, { preserveScroll: true, onSuccess: () => form.setData(Object.fromEntries(service.fields.map((field) => [field.key, field.secret ? '' : (form.data[field.key] ?? '')]))) });
     };
+    usePoll(service.note?.startsWith('Loading') ? 5000 : 60000);
     const test = () => router.post(`${base}/test`, {}, { preserveScroll: true, onStart: () => setTesting(true), onFinish: () => setTesting(false) });
 
     return (
@@ -36,11 +37,13 @@ export default function Integration({ service }: { service: Service & { steps: s
                             <div><Badge tone={tone}>{word}</Badge>{service.testedAt && <p className="mt-2 text-ink-soft">Tested {formatDateTime(service.testedAt)}</p>}</div>
                             <Toggle on={service.on} label={`Use ${service.name}`} disabled={!service.saved} onChange={(on) => router.put(`${base}/switch`, { on }, { preserveScroll: true })} />
                         </div>
+                        {service.onlyOne && <p className="mt-2 text-ink-soft">One at a time: switching this on switches the others in {service.group} off.</p>}
+                        {service.note && <div className="mt-3"><Notice tone={service.note.startsWith('It did not load') ? 'bad' : service.note.startsWith('Loading') ? 'info' : 'good'}>{service.note}</Notice></div>}
                         {errors.on && <p role="alert" className="mt-2 font-medium text-bad">{errors.on}</p>}
                         {service.testMessage && <div className="mt-3"><Notice tone={service.testOk ? 'good' : 'bad'}>{service.testMessage}</Notice></div>}
                         <Button look="line" onClick={test} busy={testing} busyText="Testing" disabled={!service.saved} className="mt-4 w-full">Test</Button>
                     </Card>
-                    <Card title="Details">
+                    {service.keyless ? !service.saved && <Card title="Nothing to enter"><Button onClick={() => router.put(base, {}, { preserveScroll: true })} className="w-full">Add {service.name}</Button></Card> : <Card title="Details">
                         <form onSubmit={save} className="space-y-4" autoComplete="off">
                             {service.fields.map((field) => {
                                 const shared = { label: field.label, help: field.hint ?? field.help, error: form.errors[field.key], value: form.data[field.key] ?? '', onChange: (event: { target: { value: string } }) => form.setData(field.key, event.target.value) };
@@ -50,7 +53,7 @@ export default function Integration({ service }: { service: Service & { steps: s
                             })}
                             <Button type="submit" busy={form.processing} className="w-full">Save</Button>
                         </form>
-                    </Card>
+                    </Card>}
                 </div>
             </div>
         </>

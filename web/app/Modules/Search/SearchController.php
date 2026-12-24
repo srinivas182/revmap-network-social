@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\Search;
 
 use App\Models\User;
+use App\Modules\Integrations\Contracts\MapSource;
 use App\Modules\Listings\Contracts\Kind;
 use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Places\Contracts\Suburb;
 use App\Modules\Search\Contracts\SearchEngine;
 use App\Platform\Features\Features;
-use App\Platform\Settings\Settings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,7 +22,7 @@ use Inertia\Response;
 /** The public search page, its map and plain-word search. */
 final class SearchController
 {
-    public function __construct(private readonly SearchEngine $engine, private readonly PlaceFinder $places, private readonly Features $features, private readonly Settings $settings) {}
+    public function __construct(private readonly SearchEngine $engine, private readonly PlaceFinder $places, private readonly Features $features, private readonly MapSource $maps) {}
 
     public function index(Request $request): Response
     {
@@ -30,12 +30,8 @@ final class SearchController
         $names = array_map(fn (Suburb $one): string => $one->label(), $this->places->named($filters->places));
         $user = $request->user();
         $user = $user instanceof User ? $user : null;
-        $style = $this->settings->get('search.map-style');
-        $map = is_string($style) && $this->features->enabled('search.map', $user);
-
-        if ($map) {
-            $request->attributes->set('map-host', $this->host($style));
-        }
+        $map = $this->features->enabled('search.map', $user) ? $this->maps->current() : null;
+        $request->attributes->set('map-host', $map['host'] ?? null);
 
         // Homes with no price are counted apart, only when someone set a price.
         $unpriced = $filters->hasPrice() && ! $filters->unpriced ? $this->engine->count($filters->with(['unpriced' => true])) : 0;
@@ -48,7 +44,7 @@ final class SearchController
             'types' => ['residential' => Kind::Residential->categories(), 'land' => Kind::Land->categories(), 'rural' => Kind::Rural->categories(), 'commercial' => Kind::Commercial->categories(), 'business' => Kind::Business->categories(), 'holiday' => Kind::Holiday->categories()],
             'features' => ['Air conditioning', 'Heating', 'Solar panels', 'Built-in robes', 'Dishwasher', 'Study', 'Second living area', 'Outdoor entertaining', 'Fenced yard', 'Pool', 'Shed', 'Garage', 'Balcony', 'Ensuite', 'Fireplace', 'Pets allowed'],
             'saved' => $user === null ? [] : DB::table('saved_homes')->join('saved_folders', 'saved_folders.id', '=', 'folder_id')->where('saved_folders.user_id', $user->id)->whereIn('listing_id', array_column($homes, 'id'))->distinct()->pluck('listing_id'),
-            'mapStyle' => $map ? $style : null, 'plain' => $this->features->enabled('search.plain-words', $user), 'alerts' => $this->features->enabled('search.alerts', $user), 'often' => SavedSearch::OFTEN,
+            'map' => $map, 'plain' => $this->features->enabled('search.plain-words', $user), 'alerts' => $this->features->enabled('search.alerts', $user), 'often' => SavedSearch::OFTEN,
             'heard' => session('heard'),
         ]);
     }
@@ -85,12 +81,5 @@ final class SearchController
             ->whereIn('listing_id', app(PostgresEngine::class)->query(Filters::from($request->query()))->select('listing_id')))->limit(20)->pluck('card');
 
         return response()->json($found->map(fn (string $card): array => json_decode($card, true, flags: JSON_THROW_ON_ERROR)));
-    }
-
-    private function host(string $address): string
-    {
-        $part = parse_url($address);
-
-        return ($part['scheme'] ?? 'https').'://'.($part['host'] ?? '').(isset($part['port']) ? ":{$part['port']}" : '');
     }
 }
