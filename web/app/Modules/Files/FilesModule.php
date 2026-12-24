@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Files;
 
 use App\Modules\Files\Contracts\FileStore;
+use App\Modules\Files\Contracts\PictureMaker;
 use App\Platform\Modules\Module;
 
 final class FilesModule extends Module
@@ -31,6 +32,6 @@ final class FilesModule extends Module
 
     public function bindings(): array
     {
-        return [FileStore::class => Files::class];
+        return [FileStore::class => Files::class, PictureMaker::class => Pictures::class];
     }
 }

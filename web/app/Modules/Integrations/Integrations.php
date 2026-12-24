@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace App\Modules\Integrations;
 
 use App\Modules\Integrations\Contracts\Credentials;
+use App\Modules\Integrations\Contracts\ServiceNotes;
 use App\Platform\Audit\Audit;
+use App\Platform\Events\EventRecorder;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
-final class Integrations implements Credentials
+final class Integrations implements Credentials, ServiceNotes
 {
     public function __construct(
         private readonly Catalogue $catalogue,
         private readonly Audit $audit,
+        private readonly EventRecorder $events,
     ) {}
 
     public function for(string $service): ?array
@@ -48,7 +51,8 @@ final class Integrations implements Credentials
 
             $changed = array_keys(array_diff_assoc($after, $before));
 
-            if ($changed === []) {
+            // A service without keys, such as OpenStreetMap, still needs its row.
+            if ($changed === [] && $saved->exists) {
                 return;
             }
 
@@ -94,11 +98,25 @@ final class Integrations implements Credentials
         }
 
         if ($saved->is_on !== $on) {
-            $saved->update(['is_on' => $on]);
-            $this->audit->record('integration.switched', $service->key, ['on' => ! $on], ['on' => $on]);
+            DB::transaction(function () use ($saved, $service, $on): void {
+                foreach ($on && $service->onlyOne ? $this->services() : [] as $other) {
+                    if ($other->group === $service->group && $other->key !== $service->key && Integration::query()->whereKey($other->key)->where('is_on', true)->update(['is_on' => false]) > 0) {
+                        $this->audit->record('integration.switched', $other->key, ['on' => true], ['on' => false], "{$service->name} took its place");
+                    }
+                }
+
+                $saved->update(['is_on' => $on]);
+                $this->audit->record('integration.switched', $service->key, ['on' => ! $on], ['on' => $on]);
+                $this->events->record(new IntegrationSwitched($service->key, $on));
+            });
         }
 
         return true;
+    }
+
+    public function write(string $service, string $note): void
+    {
+        Integration::query()->whereKey($service)->update(['note' => mb_substr($note, 0, 300)]);
     }
 
     /** @return array<string, Service> */

@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\People;
+
+use App\Models\User;
+use App\Modules\Assistant\Contracts\AiDesk;
+use App\Modules\Assistant\Contracts\Task;
+use App\Modules\Files\Contracts\BadPicture;
+use App\Modules\Files\Contracts\PictureMaker;
+use App\Platform\Events\EventRecorder;
+use App\Platform\Roles\CurrentRole;
+use App\Platform\Roles\Role;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** An agent and an agency owner write what the public sees of them. */
+final class ProfileController
+{
+    private const PHOTO = ['s' => 160, 'm' => 480];
+
+    private const LOGO = ['s' => 240, 'm' => 480];
+
+    private const RULES = 'You write short public profiles for Australian real estate people in plain, warm English. Use only the facts given. Never add an award, a number, a result, years of work or a promise. No emojis. 60 to 110 words, in two short paragraphs. Output only the text.';
+
+    public function __construct(private readonly CurrentRole $current, private readonly Showcase $showcase, private readonly EventRecorder $events) {}
+
+    public function edit(#[CurrentUser] User $user, AiDesk $desk): Response
+    {
+        $role = $this->current->get();
+        $profile = AgentProfile::query()->findOrNew($user->id);
+        $agency = $this->ownsAgency() ? AgencyProfile::query()->findOrNew($role?->agencyId) : null;
+
+        return Inertia::render('people/profile', [
+            'me' => [...$profile->only(['headline', 'about', 'phone', 'is_shown']), 'name' => $user->name, 'photo' => $this->showcase->address($profile->photo, 'm'), 'page' => '/agent/'.($this->showcase->agents([$user->id])[$user->id]['slug'] ?? '')],
+            'agency' => $agency === null ? null : [...$agency->only(['about', 'phone', 'website', 'address', 'colour']), 'name' => $role?->agencyName, 'logo' => $this->showcase->address($agency->logo, 'm'), 'page' => '/agency/'.($this->showcase->agencies([(int) $role?->agencyId])[(int) $role?->agencyId]['slug'] ?? '')],
+            'ai' => $desk->offer($user, $role?->agencyId), 'approved' => $role->approved ?? false,
+        ]);
+    }
+
+    public function update(#[CurrentUser] User $user, Request $request, PictureMaker $pictures): RedirectResponse
+    {
+        $input = $request->validate(['headline' => ['nullable', 'string', 'max:120'], 'about' => ['nullable', 'string', 'max:3000'], 'phone' => $this->phone(), 'is_shown' => ['required', 'boolean'], 'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:15360']]);
+        $picture = $this->picture($request, 'photo', $pictures, "people/{$user->id}", self::PHOTO);
+        AgentProfile::query()->updateOrCreate(['user_id' => $user->id], [...Arr::except($input, 'photo'), ...($picture === null ? [] : ['photo' => $picture])]);
+        DB::transaction(fn () => $this->events->record(new ProfileChanged($user->id, null)));
+
+        return back()->with('message', 'Saved. Your public page changes in a moment.');
+    }
+
+    public function updateAgency(Request $request, PictureMaker $pictures): RedirectResponse
+    {
+        abort_unless($this->ownsAgency(), 403);
+        $agency = (int) $this->current->get()?->agencyId;
+        $input = $request->validate(['about' => ['nullable', 'string', 'max:3000'], 'phone' => $this->phone(), 'website' => ['nullable', 'url:https,http', 'max:200'], 'address' => ['nullable', 'string', 'max:160'], 'colour' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'], 'logo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120']]);
+
+        if (isset($input['colour']) && ! self::isReadable($input['colour'])) {
+            throw ValidationException::withMessages(['colour' => 'White words are hard to read on this colour. Choose a darker one.']);
+        }
+
+        $picture = $this->picture($request, 'logo', $pictures, "people/agency-{$agency}", self::LOGO);
+        AgencyProfile::query()->updateOrCreate(['agency_id' => $agency], [...Arr::except($input, 'logo'), ...($picture === null ? [] : ['logo' => $picture])]);
+        DB::transaction(fn () => $this->events->record(new ProfileChanged(null, $agency)));
+
+        return back()->with('message', 'Saved. Your agency page changes in a moment.');
+    }
+
+    /** Drafts or improves "About". Nothing is saved until the person presses Save. */
+    public function words(#[CurrentUser] User $user, Request $request, AiDesk $desk): JsonResponse
+    {
+        $input = $request->validate(['about' => ['nullable', 'string', 'max:3000'], 'for' => ['required', Rule::in(['me', 'agency'])], 'how' => ['nullable', Rule::in(['tidy', 'shorter', 'warmer', 'clearer'])]]);
+        $role = $this->current->get();
+        $how = ['tidy' => 'Correct spelling and grammar only.', 'shorter' => 'Make it about a third shorter.', 'warmer' => 'Make it warmer.', 'clearer' => 'Use plain words and short sentences.'][$input['how'] ?? ''] ?? '';
+        $facts = implode("\n", array_filter([
+            $input['for'] === 'me' ? "Name: {$user->name}" : "Agency: {$role?->agencyName}", $input['for'] === 'me' ? "Role: {$role?->label()}".($role?->agencyName ? " at {$role->agencyName}" : '') : null,
+            $how === '' ? null : "The text to improve:\n".($input['about'] ?? ''),
+        ]));
+        $reply = $desk->ask($user, $role?->agencyId, $how === '' ? Task::ProfileDraft : Task::ProfileImprove, trim(self::RULES.' '.$how), $facts, 160);
+
+        return response()->json(['about' => $reply->text, 'left' => $reply->left, 'problem' => $reply->problem()]);
+    }
+
+    /** White on this colour must pass the 4.5 to 1 rule for easy reading. */
+    public static function isReadable(string $colour): bool
+    {
+        [$red, $green, $blue] = array_map(function (string $part): float {
+            $value = hexdec($part) / 255;
+
+            return $value <= 0.03928 ? $value / 12.92 : (($value + 0.055) / 1.055) ** 2.4;
+        }, str_split(ltrim($colour, '#'), 2));
+
+        return 1.05 / (0.2126 * $red + 0.7152 * $green + 0.0722 * $blue + 0.05) >= 4.5;
+    }
+
+    /** @return list<mixed> */
+    private function phone(): array
+    {
+        return ['nullable', 'string', 'max:20', 'regex:/^[0-9+() ]{6,20}$/'];
+    }
+
+    /**
+     * @param  array<string, int>  $sizes
+     * @return array{place: string, path: string, width: int, height: int}|null
+     */
+    private function picture(Request $request, string $field, PictureMaker $pictures, string $folder, array $sizes): ?array
+    {
+        $file = $request->file($field);
+
+        if (! $file instanceof UploadedFile) {
+            return null;
+        }
+
+        try {
+            return $pictures->make($folder, (string) $file->get(), $sizes);
+        } catch (BadPicture $problem) {
+            throw ValidationException::withMessages([$field => $problem->getMessage()]);
+        }
+    }
+
+    private function ownsAgency(): bool
+    {
+        return $this->current->get()?->role === Role::Agency;
+    }
+}

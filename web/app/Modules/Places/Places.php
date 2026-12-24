@@ -49,6 +49,13 @@ final class Places implements PlaceFinder
         return $names === [] ? [] : $this->make(DB::table('place_suburbs')->whereIn(DB::raw('lower(name)'), array_map(Str::lower(...), $names))->orderByDesc('homes')->limit(100));
     }
 
+    public function near(Suburb $suburb, int $most): array
+    {
+        // Close enough for a list of neighbours. One degree east is shorter than one degree north.
+        return $this->make(DB::table('place_suburbs')->where('slug', '<>', $suburb->slug)->whereBetween('lat', [$suburb->lat - 0.6, $suburb->lat + 0.6])->whereBetween('lng', [$suburb->lng - 0.8, $suburb->lng + 0.8])
+            ->orderByRaw('(lat - ?) ^ 2 + ((lng - ?) * 0.8) ^ 2', [$suburb->lat, $suburb->lng])->limit($most));
+    }
+
     public function locate(?string $unit, ?string $number, ?string $street, string $suburb, string $state, string $postcode): ?array
     {
         if ($number !== null && $street !== null) {

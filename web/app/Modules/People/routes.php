@@ -7,6 +7,7 @@ use App\Modules\People\ChecksController;
 use App\Modules\People\HomeController;
 use App\Modules\People\InvitationController;
 use App\Modules\People\PeopleController;
+use App\Modules\People\ProfileController;
 use App\Modules\People\RolesController;
 use App\Modules\People\StaffController;
 use App\Modules\People\TeamController;
@@ -27,6 +28,13 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/checks/{id}', 'show')->whereNumber('id');
         Route::post('/checks/{id}', 'store')->whereNumber('id')->middleware('throttle:form');
         Route::get('/documents/{id}', 'document');
+    });
+
+    Route::middleware('role:agency,agent,property-manager,buyers-agent')->prefix('profile')->controller(ProfileController::class)->group(function (): void {
+        Route::get('/', 'edit');
+        Route::post('/', 'update');
+        Route::post('/agency', 'updateAgency');
+        Route::post('/words', 'words')->middleware('throttle:form');
     });
 
     Route::middleware(['role:agency,agent,staff', 'can-do:team', 'approved'])->prefix('team')->controller(TeamController::class)->group(function (): void {

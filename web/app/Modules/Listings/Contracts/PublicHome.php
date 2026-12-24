@@ -17,6 +17,6 @@ final readonly class PublicHome
         public int $id, public string $market, public string $status, public string $kind, public string $category, public ?int $price,
         public ?int $beds, public ?int $baths, public ?int $cars, public ?int $land,
         public ?string $unit, public ?string $number, public ?string $street, public string $suburb, public string $state, public string $postcode,
-        public array $features, public string $words, public ?string $nextVisit, public string $since, public array $card,
+        public array $features, public string $words, public ?string $nextVisit, public string $since, public array $card, public ?int $agentId = null, public ?int $agencyId = null, public ?string $endedOn = null,
     ) {}
 }

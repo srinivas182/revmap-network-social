@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Places;
 
 use App\Modules\Places\Contracts\PlaceFinder;
+use App\Modules\Places\Contracts\Schools;
 use App\Platform\Modules\Module;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -24,7 +25,7 @@ final class PlacesModule extends Module
 
     public function description(): string
     {
-        return 'Suburbs and addresses of Australia, from the official G-NAF Core file.';
+        return 'Suburbs and addresses of Australia, from the official G-NAF Core file, and school zones.';
     }
 
     public function isCore(): bool
@@ -39,7 +40,12 @@ final class PlacesModule extends Module
 
     public function bindings(): array
     {
-        return [PlaceFinder::class => Places::class];
+        return [PlaceFinder::class => Places::class, Schools::class => SchoolZones::class];
+    }
+
+    public function listeners(): array
+    {
+        return ['integration.switched' => [OnDataSwitched::class]];
     }
 
     public function boot(): void

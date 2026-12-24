@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
  * @property bool|null $test_ok
  * @property string|null $test_message
  * @property Carbon|null $tested_at
+ * @property string|null $note
  */
 final class Integration extends Model
 {
@@ -27,7 +28,7 @@ final class Integration extends Model
 
     protected $hidden = ['credentials'];
 
-    protected $attributes = ['is_on' => false, 'test_ok' => null, 'test_message' => null, 'tested_at' => null];
+    protected $attributes = ['is_on' => false, 'test_ok' => null, 'test_message' => null, 'tested_at' => null, 'note' => null];
 
     protected function casts(): array
     {

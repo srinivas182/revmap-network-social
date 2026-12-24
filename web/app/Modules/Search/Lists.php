@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Search;
+
+use App\Modules\Search\Contracts\HomeLists;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use stdClass;
+
+final class Lists implements HomeLists
+{
+    /** Fewer prices than this would point at single homes, and say nothing about the suburb. */
+    private const ENOUGH = 5;
+
+    public function newest(int $most): array
+    {
+        return $this->cards(DB::table('search_homes')->where('market', 'buy')->whereRaw("jsonb_array_length(card->'photos') > 0")->orderByDesc('since')->orderByDesc('listing_id'), $most);
+    }
+
+    public function of(string $who, int $id, array $markets, int $most, ?int $except = null): array
+    {
+        return $this->cards(DB::table('search_homes')->where($this->column($who), $id)->whereIn('market', $markets)->when($except !== null, fn (Builder $query) => $query->where('listing_id', '<>', $except))->orderByRaw("market in ('sold', 'let')")->orderByDesc('since'), $most);
+    }
+
+    public function counts(string $who, int $id): array
+    {
+        $found = DB::table('search_homes')->where($this->column($who), $id)->where(fn (Builder $any) => $any->whereIn('market', ['buy', 'rent'])->orWhereRaw('coalesce(ended_on, since::date) >= ?', [now()->subYear()->toDateString()]))
+            ->selectRaw('market, count(*) as total')->groupBy('market')->pluck('total', 'market');
+
+        return ['buy' => (int) ($found['buy'] ?? 0), 'rent' => (int) ($found['rent'] ?? 0), 'sold' => (int) ($found['sold'] ?? 0), 'let' => (int) ($found['let'] ?? 0)];
+    }
+
+    public function like(int $listingId, int $most): array
+    {
+        $home = DB::table('search_homes')->where('listing_id', $listingId)->first(['suburb', 'postcode', 'kind', 'market', 'price', 'beds']);
+
+        if ($home === null) {
+            return [];
+        }
+
+        $market = ['sold' => 'buy', 'let' => 'rent'][$home->market] ?? $home->market;
+
+        return $this->cards(DB::table('search_homes')->where(['market' => $market, 'postcode' => $home->postcode, 'kind' => $home->kind])->where('listing_id', '<>', $listingId)
+            ->orderByRaw('suburb = ? desc, abs(coalesce(beds, 0) - ?), abs(coalesce(price, 0) - ?)', [$home->suburb, $home->beds ?? 0, $home->price ?? 0]), $most);
+    }
+
+    public function inSuburb(string $slug, array $markets, int $most): array
+    {
+        return $this->cards(DB::table('search_homes')->where('suburb', $slug)->whereIn('market', $markets)->orderByDesc('since')->orderByDesc('listing_id'), $most);
+    }
+
+    public function suburb(string $slug): array
+    {
+        $year = now()->subYear()->toDateString();
+        $middle = fn (string $market, string $more = ''): string => "case when count(price) filter (where market = '{$market}' and kind = 'residential'{$more}) >= ".self::ENOUGH." then percentile_cont(0.5) within group (order by price) filter (where market = '{$market}' and kind = 'residential'{$more}) end";
+        $found = DB::selectOne("select count(*) filter (where market = 'buy') as buy, count(*) filter (where market = 'rent') as rent, count(*) filter (where market = 'sold' and coalesce(ended_on, since::date) >= ?) as sold,
+            {$middle('buy')} as asking, {$middle('rent')} as rent_week, {$middle('sold', " and coalesce(ended_on, since::date) >= '{$year}'")} as sold_price from search_homes where suburb = ?", [$year, $slug]);
+        $whole = fn (mixed $value): ?int => $value === null ? null : (int) round((float) $value);
+
+        return ['buy' => (int) $found->buy, 'rent' => (int) $found->rent, 'sold' => (int) $found->sold, 'asking' => $whole($found->asking), 'rentWeek' => $whole($found->rent_week), 'soldPrice' => $whole($found->sold_price)];
+    }
+
+    public function agentsIn(string $slug, int $most): array
+    {
+        return array_values(DB::table('search_homes')->where('suburb', $slug)->whereNotNull('agent_id')->selectRaw('agent_id, count(*) as total')->groupBy('agent_id')->orderByDesc('total')->orderBy('agent_id')->limit($most)->pluck('agent_id')->all());
+    }
+
+    public function suburbs(int $most): array
+    {
+        return array_values(DB::table('search_homes')->selectRaw('suburb, count(*) as total')->groupBy('suburb')->orderByDesc('total')->orderBy('suburb')->limit($most)->get()->map(fn (stdClass $one): array => ['slug' => (string) $one->suburb, 'homes' => (int) $one->total])->all());
+    }
+
+    public function map(int $after, int $most): array
+    {
+        return array_values(DB::table('search_homes')->where('listing_id', '>', $after)->orderBy('listing_id')->limit($most)->get(['listing_id', 'since', DB::raw("card->>'slug' as slug")])
+            ->map(fn (stdClass $one): array => ['id' => (int) $one->listing_id, 'slug' => (string) $one->slug, 'at' => CarbonImmutable::parse($one->since)->toDateString()])->all());
+    }
+
+    public function place(int $listingId): ?array
+    {
+        $found = DB::table('search_homes')->where('listing_id', $listingId)->where('exact', true)->selectRaw('place[0] as lng, place[1] as lat')->first();
+
+        return $found === null ? null : ['lat' => (float) $found->lat, 'lng' => (float) $found->lng];
+    }
+
+    private function column(string $who): string
+    {
+        return $who === 'agent' ? 'agent_id' : 'agency_id';
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function cards(Builder $query, int $most): array
+    {
+        return array_values($query->limit($most)->pluck('card')->map(fn (string $card): array => json_decode($card, true, flags: JSON_THROW_ON_ERROR))->all());
+    }
+}

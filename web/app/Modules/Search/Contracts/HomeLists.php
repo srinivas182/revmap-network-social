@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Search\Contracts;
+
+/** Ready lists of homes for pages outside search. Every card is what the public may see. */
+interface HomeLists
+{
+    /** @return list<array<string, mixed>> the newest homes with photos, for the front page */
+    public function newest(int $most): array;
+
+    /**
+     * @param  string  $who  agent or agency
+     * @param  list<string>  $markets
+     * @return list<array<string, mixed>>
+     */
+    public function of(string $who, int $id, array $markets, int $most, ?int $except = null): array;
+
+    /** @return array<string, int> buy, rent, sold and let, for an agent or agency; sold and let are the last 12 months */
+    public function counts(string $who, int $id): array;
+
+    /** @return list<array<string, mixed>> homes like this one, close to it */
+    public function like(int $listingId, int $most): array;
+
+    /**
+     * @param  list<string>  $markets
+     * @return list<array<string, mixed>>
+     */
+    public function inSuburb(string $slug, array $markets, int $most): array;
+
+    /** @return array{buy: int, rent: int, sold: int, asking: int|null, rentWeek: int|null, soldPrice: int|null} the middle price, only when 5 or more homes give one */
+    public function suburb(string $slug): array;
+
+    /** @return list<int> agents with the most homes in a suburb */
+    public function agentsIn(string $slug, int $most): array;
+
+    /** @return list<array{slug: string, homes: int}> suburbs that have homes, the most first */
+    public function suburbs(int $most): array;
+
+    /** @return list<array{id: int, slug: string, at: string}> the next homes, for a site map */
+    public function map(int $after, int $most): array;
+
+    /** @return array{lat: float, lng: float}|null only for a home that shows its address */
+    public function place(int $listingId): ?array;
+}
