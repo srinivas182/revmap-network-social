@@ -50,6 +50,9 @@ interface HomeLists
      */
     public function savedBy(int $userId, array $ids): array;
 
+    /** How many people saved this home. */
+    public function saves(int $listingId): int;
+
     /** @return array{lat: float, lng: float}|null only for a home that shows its address */
     public function place(int $listingId): ?array;
 }

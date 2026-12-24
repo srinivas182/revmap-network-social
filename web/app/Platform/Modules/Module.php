@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Platform\Modules;
 
+use App\Platform\Answers\ProvidesAnswers;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Feature;
 use App\Platform\Overview\ProvidesOverview;
@@ -116,6 +117,12 @@ abstract class Module
 
     /** @return class-string<ProvidesWork>|null what waits for a decision by SRE */
     public function work(): ?string
+    {
+        return null;
+    }
+
+    /** @return class-string<ProvidesAnswers>|null what this module can tell the assistant */
+    public function answers(): ?string
     {
         return null;
     }

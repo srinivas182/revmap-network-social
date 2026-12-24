@@ -78,6 +78,11 @@ final class SearchModule extends Module
         return [SearchEngine::class => PostgresEngine::class, HomeLists::class => Lists::class];
     }
 
+    public function answers(): string
+    {
+        return SearchAnswers::class;
+    }
+
     public function boot(): void
     {
         // A map asks again each time it moves.

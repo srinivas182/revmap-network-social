@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Listings\AdminListingsController;
+use App\Modules\Listings\HelperController;
 use App\Modules\Listings\ListingsController;
 use App\Modules\Listings\ReportsController;
 use Illuminate\Support\Facades\Route;
@@ -23,6 +24,11 @@ Route::middleware(['auth', 'role:agent,agency,staff,property-manager', 'can-do:l
         Route::put('/photos', 'arrangePhotos');
         Route::put('/photos/{media}', 'photo');
         Route::delete('/photos/{media}', 'removePhoto');
+        Route::middleware('module:listings.helper')->prefix('helper')->controller(HelperController::class)->group(function (): void {
+            Route::get('/', 'show');
+            Route::post('/sum', 'sum')->middleware('throttle:form');
+            Route::post('/post', 'post')->middleware('throttle:form');
+        });
     });
 });
 

@@ -10,9 +10,9 @@ type To = { to: string; agreement: string; name: string | null; email: string | 
 const wants = [['visit', 'See it'], ['price', 'Price guide'], ['contract', 'Contract'], ['question', 'Ask something']] as const;
 
 /** One short form for a home, an agent and an advert. The box starts empty, and the words beside it are the ones we keep. */
-export function AskForm({ kind, id, rental = false, done }: { kind: 'home' | 'agent' | 'advert'; id: number; rental?: boolean; done: () => void }) {
+export function AskForm({ kind, id, rental = false, words = '', done }: { kind: 'home' | 'agent' | 'advert'; id: number; rental?: boolean; words?: string; done: () => void }) {
     const [to, setTo] = useState<To | null | false>(null);
-    const [form, setForm] = useState({ name: '', email: '', phone: '', message: '', wants: [] as string[], agree: false, company_url: '' });
+    const [form, setForm] = useState({ name: '', email: '', phone: '', message: words, wants: [] as string[], agree: false, company_url: '' });
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
     const [sent, setSent] = useState<{ talk?: number | null } | null>(null);
@@ -52,6 +52,6 @@ export function AskForm({ kind, id, rental = false, done }: { kind: 'home' | 'ag
     );
 }
 
-export function AskDialog({ open, onClose, title, kind, id, rental }: { open: boolean; onClose: () => void; title: string; kind: 'home' | 'agent' | 'advert'; id: number; rental?: boolean }) {
-    return <Dialog title={title} open={open} onClose={onClose}><AskForm kind={kind} id={id} rental={rental} done={onClose} /></Dialog>;
+export function AskDialog({ open, onClose, title, kind, id, rental, words }: { open: boolean; onClose: () => void; title: string; kind: 'home' | 'agent' | 'advert'; id: number; rental?: boolean; words?: string }) {
+    return <Dialog title={title} open={open} onClose={onClose}><AskForm kind={kind} id={id} rental={rental} words={words} done={onClose} /></Dialog>;
 }

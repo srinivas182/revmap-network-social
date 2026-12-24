@@ -48,14 +48,43 @@ final class Credits implements AiDesk
 
     public function free(Task $task, string $rules, string $facts, int $words): ?string
     {
-        $day = 'assistant.free.'.now('Australia/Melbourne')->toDateString();
-        Cache::add($day, 0, now()->addDays(2));
+        $today = now('Australia/Melbourne')->toDateString();
+        Cache::add("assistant.free.{$today}", 0, now()->addDays(2));
 
-        if (! $this->writer->isReady() || Cache::increment($day) > (int) $this->settings->get('assistant.free-daily')) {
+        if (! $this->writer->isReady() || $this->spentCents() >= (int) $this->settings->get('assistant.month-limit') * 100 || Cache::increment("assistant.free.{$today}") > (int) $this->settings->get('assistant.free-daily')) {
             return null;
         }
 
-        return $this->writer->write($rules, $facts, $words)['text'] ?? null;
+        $answer = $this->writer->write($rules, $facts, $words);
+
+        if ($answer === null || ($task === Task::Ask && $this->madeUp($answer['text'], $facts))) {
+            $answer !== null && $this->spend($task, $answer);
+
+            return null;
+        }
+
+        $this->spend($task, $answer);
+
+        return $answer['text'];
+    }
+
+    /** What free help cost this month, in US cents. */
+    public function spentCents(): float
+    {
+        $used = DB::table('ai_free_days')->where('day', '>=', now('Australia/Melbourne')->startOfMonth()->toDateString())->selectRaw('coalesce(sum(tokens_in), 0) as tokens_in, coalesce(sum(tokens_out), 0) as tokens_out')->first();
+
+        return $this->cents((int) ($used->tokens_in ?? 0), (int) ($used->tokens_out ?? 0));
+    }
+
+    public function cents(int $in, int $out): float
+    {
+        return ($in * (int) $this->settings->get('assistant.price-in') + $out * (int) $this->settings->get('assistant.price-out')) / 1_000_000;
+    }
+
+    /** @param array{text: string, in: int, out: int} $answer */
+    private function spend(Task $task, array $answer): void
+    {
+        DB::table('ai_free_days')->upsert([['day' => now('Australia/Melbourne')->toDateString(), 'task' => $task->value, 'uses' => 1, 'tokens_in' => $answer['in'], 'tokens_out' => $answer['out']]], ['day', 'task'], ['uses' => DB::raw('ai_free_days.uses + 1'), 'tokens_in' => DB::raw('ai_free_days.tokens_in + excluded.tokens_in'), 'tokens_out' => DB::raw('ai_free_days.tokens_out + excluded.tokens_out')]);
     }
 
     public function offer(User $user, ?int $agencyId): array

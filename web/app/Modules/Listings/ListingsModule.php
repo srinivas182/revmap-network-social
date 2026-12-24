@@ -74,12 +74,17 @@ final class ListingsModule extends Module
 
     public function features(): array
     {
-        return [new Feature('listings.reports', 'Report a home', 'Shows a link on each home, so anyone can say that something is wrong.')];
+        return [new Feature('listings.helper', 'Numbers and posts for a home', 'Shows an agent how each home does, what to do next, and drafts a post to copy.'), new Feature('listings.reports', 'Report a home', 'Shows a link on each home, so anyone can say that something is wrong.')];
     }
 
     public function settings(): array
     {
         return [new SettingDefinition('listings.report-hours', 'Look at a reported home within this many hours', 'People may pay for a home that is not real.', 'integer', 12, ['min:1', 'max:72'])];
+    }
+
+    public function answers(): string
+    {
+        return HomeAnswers::class;
     }
 
     public function work(): string

@@ -42,6 +42,7 @@ final class LeadsModule extends Module
     {
         return [
             new Feature('leads.on', 'Enquiries and leads', 'Shows the forms on homes, agents and adverts, and the lead board.'),
+            new Feature('leads.calls', 'Call list', 'Shows agents one person at a time: why they come first, what to ask, and the next one. Needs enquiries and leads.'),
         ];
     }
 

@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useNews, type News } from '@/lib/live';
 import { Button } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
+import { AskSre } from '@/ui/public/ask-sre';
 import { ReasonDialog } from '@/ui/reason-dialog';
 
 type Item = { label: string; href: string; icon: string };
@@ -50,11 +51,12 @@ export function AppLayout({ children }: { children: ReactNode }) {
             </nav>
 
             <div className="min-w-0">
-                <header className="flex h-16 items-center gap-3 border-b border-line bg-surface px-4 lg:h-18 lg:px-7">
+                <header className="flex h-16 items-center gap-2 border-b border-line bg-surface px-4 sm:gap-3 lg:h-18 lg:px-7">
                     <Link href={home} className="grid min-h-11 min-w-11 place-items-center lg:hidden"><img src="/brand/mark.webp" alt="Home" width="36" height="32" className="h-8 w-auto" /></Link>
-                    <p className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">Hey {user?.name.split(' ')[0]}!</strong><span className="block truncate text-ink-soft">{props.role?.agency ?? here?.label ?? props.role?.label}</span></p>
+                    <p className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">Hey {user?.name.split(' ')[0]}!</strong><span className="block truncate text-ink-soft"><span className="sm:hidden">{props.role?.label}{props.role?.agency && ', '}</span>{props.role?.agency ?? <span className="max-sm:hidden">{here?.label ?? props.role?.label}</span>}</span></p>
+                    <AskSre dark />
                     <Link href="/alerts" aria-label={count.alerts > 0 ? `Alerts, ${count.alerts} new` : 'Alerts'} className="relative grid size-11 shrink-0 place-items-center rounded-control hover:bg-canvas"><Bell size={22} aria-hidden />{count.alerts > 0 && <span aria-hidden className="absolute top-0.5 right-0 grid h-5.5 min-w-5.5 place-items-center rounded-pill bg-search px-1 text-sm font-semibold text-white">{count.alerts > 99 ? '99+' : count.alerts}</span>}</Link>
-                    <button type="button" onClick={() => setSwitching(true)} className="flex min-h-11 max-w-33 items-center gap-2 sm:max-w-none rounded-control border border-line-strong px-3 font-medium hover:bg-canvas"><Users size={18} aria-hidden className="shrink-0 max-sm:hidden" /><span className="sr-only">Login As, now </span><span className="truncate">{props.role?.label}</span><ChevronDown size={18} aria-hidden className="shrink-0" /></button>
+                    <button type="button" onClick={() => setSwitching(true)} className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-control border border-line-strong font-medium hover:bg-canvas sm:px-3"><Users size={20} aria-hidden className="shrink-0" /><span className="sr-only">Login As, now </span><span className="truncate max-sm:sr-only">{props.role?.label}</span><ChevronDown size={18} aria-hidden className="shrink-0 max-sm:hidden" /></button>
                     <span aria-hidden className="hidden size-11 place-items-center rounded-pill bg-action sm:grid font-semibold text-white">{user?.name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
                 </header>
                 {props.trial.length > 0 && <Trial labels={props.trial} />}

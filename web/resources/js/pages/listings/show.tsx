@@ -8,6 +8,7 @@ import { Dialog } from '@/ui/dialog';
 import { TextField, Toggle } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 import { ListingStatus } from '@/ui/listing-status';
+import { Helper } from './helper';
 import { Photos } from './photos';
 import type { Listing } from './types';
 
@@ -15,7 +16,7 @@ type Event = { id: number; kind: string; at: string; who: string; changes: Recor
 const names: Record<string, string> = { price_text: 'Price words', rent_week: 'Rent a week', land_m2: 'Land size', building_m2: 'Building size', is_rental: 'For rent', street_number: 'Number', show_price: 'Show price', show_address: 'Show address', sold_price: 'Sold price', sold_on: 'Sold on', available_on: 'Free from' };
 const name = (key: string) => names[key] ?? key.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
 
-export default function Show({ listing, moves, history, needsPackage, package: chosen }: { needsPackage: boolean; package: string | null; listing: Listing; moves: { key: string; label: string }[]; history: Event[] }) {
+export default function Show({ listing, moves, history, needsPackage, package: chosen, helper }: { helper: boolean; needsPackage: boolean; package: string | null; listing: Listing; moves: { key: string; label: string }[]; history: Event[] }) {
     const [selling, setSelling] = useState(false);
     const errors = usePage().props.errors as Record<string, string>;
     const photos = listing.media.filter((one) => one.status === 'ready').length;
@@ -37,6 +38,7 @@ export default function Show({ listing, moves, history, needsPackage, package: c
             ]} />
             <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">
+                    {helper && <Helper key={listing.id} id={listing.id} />}
                     <Card title="Photos">{listing.media.length === 0 && listing.fromCrm ? <Empty title="No photos yet">They arrive with the next update.</Empty> : <Photos listing={listing.id} media={listing.media} locked={listing.fromCrm} />}</Card>
                     <Card title="Description"><p className="whitespace-pre-line">{listing.description ?? 'Nothing written yet.'}</p>{listing.features.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">{listing.features.map((one) => <li key={one} className="rounded-pill bg-canvas px-3.5 py-1.5">{one}</li>)}</ul>}</Card>
                 </div>
