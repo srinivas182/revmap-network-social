@@ -2,7 +2,7 @@ import { createInertiaApp } from '@inertiajs/react';
 import { AppLayout } from '@/layouts/app-layout';
 
 // These pages bring their own full-page look.
-const ownLook = ['welcome', 'error', 'access/login', 'access/join', 'access/protect', 'access/confirm', 'people/invitation'];
+const ownLook = ['welcome', 'error', 'access/login', 'access/join', 'access/protect', 'access/confirm', 'people/invitation', 'search/index', 'search/stopped'];
 
 createInertiaApp({
     pages: './pages',

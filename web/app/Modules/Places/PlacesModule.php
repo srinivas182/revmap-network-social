@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Places;
+
+use App\Modules\Places\Contracts\PlaceFinder;
+use App\Platform\Modules\Module;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+
+final class PlacesModule extends Module
+{
+    public function key(): string
+    {
+        return 'places';
+    }
+
+    public function name(): string
+    {
+        return 'Places';
+    }
+
+    public function description(): string
+    {
+        return 'Suburbs and addresses of Australia, from the official G-NAF Core file.';
+    }
+
+    public function isCore(): bool
+    {
+        return true;
+    }
+
+    public function commands(): array
+    {
+        return [LoadPlaces::class];
+    }
+
+    public function bindings(): array
+    {
+        return [PlaceFinder::class => Places::class];
+    }
+
+    public function boot(): void
+    {
+        // One request for each few letters typed, so this allows more than a form does.
+        RateLimiter::for('places', fn (Request $request): Limit => Limit::perMinute(240)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+    }
+}

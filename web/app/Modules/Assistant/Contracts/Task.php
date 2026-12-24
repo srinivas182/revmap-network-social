@@ -9,19 +9,32 @@ enum Task: string
 {
     case ListingDraft = 'listing-draft';
     case ListingImprove = 'listing-improve';
+    case Search = 'search';
 
     public function label(): string
     {
         return match ($this) {
-            self::ListingDraft => 'Draft a listing', self::ListingImprove => 'Improve a listing',
+            self::ListingDraft => 'Draft a listing', self::ListingImprove => 'Improve a listing', self::Search => 'Plain-word search',
         };
     }
 
     public function usualCost(): int
     {
         return match ($this) {
-            self::ListingDraft => 2, self::ListingImprove => 1,
+            self::ListingDraft => 2, self::ListingImprove => 1, self::Search => 0,
         };
+    }
+
+    /** SRE pays for these, so they never appear on a credits page. */
+    public function isFree(): bool
+    {
+        return $this === self::Search;
+    }
+
+    /** @return list<self> */
+    public static function paid(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $one): bool => ! $one->isFree()));
     }
 
     public function setting(): string

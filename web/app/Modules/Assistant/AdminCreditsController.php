@@ -35,7 +35,7 @@ final class AdminCreditsController
             'ready' => $writer->isReady(), 'audience' => $features->audience('assistant.tools')->label(),
             'credits' => (int) ($sum->credits ?? 0), 'done' => (int) ($sum->done ?? 0), 'returned' => (int) ($sum->returned ?? 0), 'tokens' => (int) (($sum->tokens_in ?? 0) + ($sum->tokens_out ?? 0)),
             'purses' => $purses->map(fn (stdClass $one): array => ['id' => $one->id, 'name' => $one->agency_id === null ? ($people[$one->user_id] ?? '') : ($agencies[$one->agency_id] ?? ''), 'agency' => $one->agency_id !== null, 'free' => $one->free, 'extra' => $one->extra, 'used' => (int) $one->total, 'asked' => $one->asked_at !== null]),
-            'tasks' => array_map(fn (Task $task): array => ['label' => $task->label(), 'value' => $month()->where(['status' => 'done', 'task' => $task->value])->count(), 'cost' => $credits->costs()[$task->value]], Task::cases()),
+            'tasks' => array_map(fn (Task $task): array => ['label' => $task->label(), 'value' => $month()->where(['status' => 'done', 'task' => $task->value])->count(), 'cost' => $credits->costs()[$task->value]], Task::paid()),
             'days' => array_map(fn (int $ago): array => ['at' => $day = now()->subDays($ago)->toDateString(), 'total' => (int) ($days[$day] ?? 0)], range(13, 0)),
             'free' => ['agency' => $credits->freeEachMonth(true), 'person' => $credits->freeEachMonth(false)],
         ]);

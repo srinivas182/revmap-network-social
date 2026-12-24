@@ -16,6 +16,10 @@ final class SecurityHeaders
         $nonce = Vite::useCspNonce();
         $response = $next($request);
 
+        // A page with a map may read its background from one more place, and draws it in a worker.
+        $map = $request->attributes->get('map-host');
+        $map = is_string($map) ? " {$map}" : '';
+
         $response->headers->add([
             'X-Content-Type-Options' => 'nosniff',
             'X-Frame-Options' => 'DENY',
@@ -29,9 +33,10 @@ final class SecurityHeaders
                 "default-src 'self'",
                 "script-src 'self' 'nonce-{$nonce}'",
                 "style-src 'self' 'unsafe-inline'",
-                "img-src 'self' data: blob:",
+                "img-src 'self' data: blob:{$map}",
                 "font-src 'self'",
-                "connect-src 'self'",
+                "connect-src 'self'{$map}",
+                "worker-src 'self' blob:",
                 "frame-ancestors 'none'",
                 "base-uri 'self'",
                 "form-action 'self'",

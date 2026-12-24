@@ -47,6 +47,16 @@ final class Listings implements ListingIntake
         });
     }
 
+    /**
+     * Photos and open times live beside the listing, so the listing itself does not change with them.
+     *
+     * @param  list<string>  $what
+     */
+    public function touched(Listing $listing, array $what): void
+    {
+        $this->events->record(new ListingChanged($listing->id, $listing->agency_id, $listing->status->value, $what));
+    }
+
     /** @param array<string, mixed> $with such as the sold price */
     public function move(Listing $listing, Status $to, ?User $by, array $with = []): void
     {
@@ -110,6 +120,10 @@ final class Listings implements ListingIntake
 
             if ($incoming->visits !== null) {
                 $this->syncVisits($listing, $incoming->visits);
+            }
+
+            if ($incoming->media !== null || $incoming->visits !== null) {
+                $this->touched($listing, ['photos', 'visits']);
             }
 
             return ['result' => $isNew ? 'new' : 'changed', 'id' => $listing->id];

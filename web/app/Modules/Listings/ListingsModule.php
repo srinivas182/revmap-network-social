@@ -6,6 +6,7 @@ namespace App\Modules\Listings;
 
 use App\Modules\Listings\Contracts\AgencyListings;
 use App\Modules\Listings\Contracts\ListingIntake;
+use App\Modules\Listings\Contracts\PublicHomes;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
 use App\Platform\Roles\Permission;
@@ -46,7 +47,7 @@ final class ListingsModule extends Module
 
     public function bindings(): array
     {
-        return [ListingIntake::class => Listings::class, AgencyListings::class => AgencyHomes::class];
+        return [ListingIntake::class => Listings::class, AgencyListings::class => AgencyHomes::class, PublicHomes::class => OpenHomes::class];
     }
 
     public function overview(): string
