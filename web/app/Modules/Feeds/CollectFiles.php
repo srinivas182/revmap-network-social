@@ -22,7 +22,9 @@ final class CollectFiles extends Command
             // Taken first, then removed: a crash between the two only means a harmless second copy.
             rescue(function () use ($inbox, $file): void {
                 if ($file->getSize() > 0 && $file->getSize() <= Inbox::MOST_BYTES) {
-                    $inbox->take($file->getContents(), 'folder', $file->getRelativePathname());
+                    // A file in an agency's own folder is theirs, whatever code is written in it.
+                    $box = preg_match('#^box/(\\d+)/#', $file->getRelativePathname(), $part) === 1 ? Connection::query()->find((int) $part[1]) : null;
+                    $inbox->take($file->getContents(), 'folder', $box === null ? $file->getRelativePathname() : $file->getFilename(), $box);
                 }
 
                 unlink($file->getPathname());

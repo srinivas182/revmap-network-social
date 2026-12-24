@@ -18,6 +18,9 @@ use Illuminate\Support\Str;
  * @property string|null $collected_hash
  * @property string|null $collect_problem
  * @property int $collect_fails
+ * @property string|null $box_user
+ * @property string|null $box_password
+ * @property CarbonImmutable|null $box_login_at
  * @property string|null $paused_by
  * @property Crm $crm
  * @property string $code
@@ -42,14 +45,14 @@ final class Connection extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['is_on' => true, 'token_hash' => null, 'last_received_at' => null, 'last_applied_at' => null, 'token' => null, 'first_received_at' => null, 'asked_at' => null, 'ready_at' => null, 'account' => null, 'compared' => null, 'usual_hours' => null, 'alert' => null, 'alert_at' => null, 'user_id' => null, 'collect_from' => null, 'ftp' => null, 'collected_at' => null, 'collected_hash' => null, 'collect_problem' => null, 'collect_fails' => 0, 'paused_by' => null];
+    protected $attributes = ['is_on' => true, 'token_hash' => null, 'last_received_at' => null, 'last_applied_at' => null, 'token' => null, 'first_received_at' => null, 'asked_at' => null, 'ready_at' => null, 'account' => null, 'compared' => null, 'usual_hours' => null, 'alert' => null, 'alert_at' => null, 'user_id' => null, 'collect_from' => null, 'ftp' => null, 'collected_at' => null, 'collected_hash' => null, 'collect_problem' => null, 'collect_fails' => 0, 'paused_by' => null, 'box_user' => null, 'box_password' => null, 'box_login_at' => null];
 
-    protected $hidden = ['token', 'collect_from', 'ftp'];
+    protected $hidden = ['token', 'collect_from', 'ftp', 'box_password'];
 
     protected function casts(): array
     {
         return [
-            'crm' => Crm::class, 'token' => 'encrypted', 'collect_from' => 'encrypted', 'ftp' => 'encrypted:array', 'collected_at' => 'immutable_datetime', 'compared' => 'array', 'first_received_at' => 'immutable_datetime', 'asked_at' => 'immutable_datetime', 'ready_at' => 'immutable_datetime', 'alert_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime',
+            'crm' => Crm::class, 'token' => 'encrypted', 'collect_from' => 'encrypted', 'ftp' => 'encrypted:array', 'collected_at' => 'immutable_datetime', 'box_login_at' => 'immutable_datetime', 'compared' => 'array', 'first_received_at' => 'immutable_datetime', 'asked_at' => 'immutable_datetime', 'ready_at' => 'immutable_datetime', 'alert_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime',
             'is_on' => 'boolean', 'last_received_at' => 'immutable_datetime', 'last_applied_at' => 'immutable_datetime',
         ];
     }

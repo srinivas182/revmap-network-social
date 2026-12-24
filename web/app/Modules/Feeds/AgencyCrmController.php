@@ -31,7 +31,7 @@ final class AgencyCrmController
 {
     public function __construct(private readonly CurrentRole $current, private readonly Features $features, private readonly Desk $desk) {}
 
-    public function index(#[CurrentUser] User $user, AgencyListings $listings, Answers $answers, Soldly $soldly): Response
+    public function index(#[CurrentUser] User $user, AgencyListings $listings, Answers $answers, Soldly $soldly, Box $box): Response
     {
         $agency = $this->desk->agency();
         // An agent sees the agency's link and their own, not those of colleagues.
@@ -58,13 +58,14 @@ final class AgencyCrmController
                 'mine' => $this->desk->isMine($one, $user), 'person' => $one->user_id === null ? null : ($people[$one->user_id] ?? null), 'open' => $this->features->enabled($one->crm->switch(), $user), 'pausedByUs' => ! $one->is_on && $one->paused_by !== 'agency', 'homes' => $homesBy[$one->source()] ?? 0,
                 'givesAddress' => $one->crm->givesAddress(), 'collectsFrom' => $one->collectsFrom(),
                 // Never the password. The person who changes the server types it again.
-                'ftp' => $one->ftp === null || ! $this->desk->isMine($one, $user) ? null : Arr::only($one->ftp, ['way', 'host', 'port', 'user', 'folder']), 'takesFtp' => $one->crm !== Crm::Soldly, 'problem' => $one->collect_problem, 'soldly' => ($account = $accounts->get($one->id)) === null ? null : ['state' => $account->state, 'name' => $account->name, 'goodAt' => $account->good_at?->toIso8601String(), 'nextAt' => $account->state === 'trouble' ? $account->next_at->toIso8601String() : null, 'canReconnect' => $button], 'message' => $one->crm->message($one->code, (string) $this->current->get()?->agencyName),
+                'ftp' => $one->ftp === null || ! $this->desk->isMine($one, $user) ? null : Arr::only($one->ftp, ['way', 'host', 'port', 'user', 'folder']), 'box' => $one->box_user === null || ! $this->desk->isMine($one, $user) ? null : ['user' => $one->box_user, 'password' => session('box.id') === $one->id ? session('box.password') : null, 'loginAt' => $one->box_login_at?->toIso8601String()], 'takesFtp' => $one->crm !== Crm::Soldly, 'problem' => $one->collect_problem, 'soldly' => ($account = $accounts->get($one->id)) === null ? null : ['state' => $account->state, 'name' => $account->name, 'goodAt' => $account->good_at?->toIso8601String(), 'nextAt' => $account->state === 'trouble' ? $account->next_at->toIso8601String() : null, 'canReconnect' => $button], 'message' => $one->crm->message($one->code, (string) $this->current->get()?->agencyName),
                 'startedAt' => $one->created_at->toIso8601String(), 'firstAt' => $one->first_received_at?->toIso8601String(), 'lastAt' => $one->last_received_at?->toIso8601String(),
                 'asked' => $one->asked_at !== null, 'ready' => $one->ready_at !== null, 'quiet' => $one->alert === 'quiet',
                 // An agency is never shown a technical error. We already know, and we fix it.
                 'fixing' => (int) ($busy->get($one->id)->failed ?? 0), 'waiting' => (int) ($busy->get($one->id)->waiting ?? 0),
                 'compared' => ($one->compared['state'] ?? null) === 'done' ? $one->compared : null,
             ]),
+            'server' => $box->host(),
             'questions' => $questions->map(fn (Question $one): array => ['id' => $one->id, 'words' => $one->words(), 'answer' => $one->answer, 'homes' => (int) $homes[$one->id], 'choices' => collect($answers->choices($one, $agency))->map(fn (string $label, string|int $value): array => ['value' => (string) $value, 'label' => $label])->values()]),
             'live' => $connections->isEmpty() ? 0 : count($listings->active($agency)),
             'needing' => $connections->isEmpty() ? [] : $listings->needing($agency),
@@ -164,12 +165,24 @@ final class AgencyCrmController
         DB::transaction(function () use ($connection, $login, $folder, $audit, $old): void {
             // Another folder can have files with the same names.
             $old !== null && ($old['host'] !== $login->host || $old['folder'] !== $login->folder) && DB::table('feed_ftp_files')->where('connection_id', $connection->id)->delete();
-            $connection->update(['ftp' => $login->toArray($folder->print($login)), 'collect_from' => null, 'collect_problem' => null, 'collect_fails' => 0]);
+            $connection->update(['ftp' => $login->toArray($folder->print($login)), 'box_user' => null, 'box_password' => null, 'collect_from' => null, 'collect_problem' => null, 'collect_fails' => 0]);
             $audit->record('feed.ftp', 'agency:'.$this->desk->agency(), $old === null ? null : ['server' => $old['host'], 'folder' => $old['folder']], ['crm' => $connection->crm->value, 'server' => $login->host, 'folder' => $login->folder]);
         });
         $connection->is_on && Collect::dispatch($connection->id);
 
         return back()->with('message', "Saved. {$found} We look again every 15 minutes.");
+    }
+
+    /** An account on our own FTP server, for a CRM that sends its files. Pressed again, it gives a new password. */
+    public function box(#[CurrentUser] User $user, Box $box, Audit $audit, int $id): RedirectResponse
+    {
+        $connection = $this->desk->mine($id, $user);
+        abort_if($connection->crm === Crm::Soldly || $box->host() === null || ! $connection->is_on, 422);
+        $isNew = $connection->box_user === null;
+        $password = $box->open($connection);
+        $audit->record($isNew ? 'feed.box' : 'feed.box-password', 'agency:'.$this->desk->agency(), after: ['crm' => $connection->crm->value, 'user' => $connection->box_user]);
+
+        return back()->with('box', ['id' => $connection->id, 'password' => $password]);
     }
 
     public function upload(#[CurrentUser] User $user, Request $request, Inbox $inbox, Audit $audit, int $id): RedirectResponse

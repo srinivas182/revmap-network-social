@@ -32,7 +32,9 @@ Menu: **Integrations**, for agency owners, office staff, agents and property man
 - A home that has gone from a collected file is reported to the agency, never removed.
 - A pause by SRE can be ended only by SRE.
 
-## FTP
+## FTP, two ways
+
+**The CRM has a server, and we collect:**
 
 - Eagle leaves files on an FTP server today. The agency enters that same server here, so nothing changes in Eagle. If the server changes, the agency enters the new details and tests them.
 - Test connection signs in, opens the folder and reads the newest file. It saves nothing.
@@ -42,7 +44,19 @@ Menu: **Integrations**, for agency owners, office staff, agents and property man
 - SFTP: we remember the server's key. If it changes, we stop and ask before sending the password.
 - A server inside our own network is refused.
 - Tried against real FTP servers (new and old kinds) and an SFTP server on our own machine. FTPS was tried only as far as refusing a wrong certificate. Not tried with Eagle's own server.
-- An FTP account on SRE's own server, for a CRM that must push to us, is made with hosting; its files land in `FEEDS_FOLDER`.
+
+**The CRM sends, and we have the server:**
+
+- The agency presses Get my FTP details and gets a server name, a user name, a password and its own folder. The password shows once; a new one ends the old one.
+- FTP (port 21) and SFTP (port 22). The CRM may leave, replace and remove files, and can never read one back or see another agency.
+- We read a file about a minute after it is complete. A file in an agency's folder is that agency's, whatever code is in it, unless the code belongs to another agency.
+- Too many wrong passwords block that address for a while.
+- The server is the `ftp` service in `compose.yaml` (SFTPGo). It asks the app at each sign-in, and keeps no accounts.
+- Tried with the same program on our own machine: FTP and SFTP, files to drafts, wrong passwords, reading back and leaving the folder.
+
+To switch it on: point a name such as `ftp.socialrealestate.ai` at the server; open ports 21, 22 and 50000 to 50100 (move the server's own SSH to another port first); set `FEEDS_DOOR_KEY` (32 letters or more) and `FTP_PUBLIC_IP`; run `docker compose --profile ftp up -d`; then type the name in Admin, Settings, Name of our FTP server.
+
+Not covered yet: photos sent as files beside the XML. We take photos from the addresses in the XML. Real files from Eagle will show if this is needed.
 
 ## Known limits
 
