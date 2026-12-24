@@ -218,6 +218,21 @@ final class Catalogue
                 ],
                 $this->testXero(...),
             ),
+            new Service(
+                'soldly', 'Soldly', 'CRM', 'Agencies and agents connect Soldly with one button.',
+                [
+                    new Field('address', 'Address of Soldly', 'Such as https://soldsolo.com.au', secret: false, pattern: '#^https://([a-z0-9-]+\.)*(soldly|soldsolo)\.com\.au/?$#'),
+                    new Field('client_id', 'Client ID', secret: false), new Field('client_secret', 'Client secret'), new Field('webhook_secret', 'Webhook secret'),
+                ],
+                [
+                    'Ask the Soldly team to add Social Real Estate as an app.',
+                    'Give them this return address: '.url('/crm/soldly/back'),
+                    'And this address for news: '.url('/soldly/news'),
+                    'Paste what they give you here, save, then press Test.',
+                    'Switch it on, then turn on "Connect Soldly with one button" under Modules and switches.',
+                ],
+                $this->testSoldly(...),
+            ),
             new Service('calendars', 'Google, Outlook and Apple calendars', 'Visits', 'Adds visits to calendars.', planned: 'Sprint 10'),
             new Service('zoom', 'Zoom', 'Visits', 'Video visits and meetings.', planned: 'Sprint 11'),
         ];
@@ -246,6 +261,16 @@ final class Catalogue
             $response->status() === 429 => new TestResult(false, 'The service is busy. Try again in a minute.'),
             default => new TestResult(false, "The service answered with an error ({$response->status()}). Try again soon."),
         };
+    }
+
+    /** @param array<string, string> $keys */
+    private function testSoldly(array $keys): TestResult
+    {
+        $answer = $this->http()->post(rtrim($keys['address'], '/').'/api/v2/oauth/token', ['grant_type' => 'client_credentials', 'client_id' => $keys['client_id'], 'client_secret' => $keys['client_secret']]);
+
+        // A live app may not sign in by itself, and says so. That still proves the keys.
+        return $answer->successful() || $answer->json('error') === 'unauthorized_client' ? new TestResult(true, 'Soldly knows these keys.')
+            : new TestResult(false, $answer->json('error') === 'invalid_client' ? 'Soldly does not know these keys. Please copy them again.' : "Soldly answered {$answer->status()}. Please try again later.");
     }
 
     /** @param array<string, string> $keys */

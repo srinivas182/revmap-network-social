@@ -21,7 +21,7 @@ final class Inbox
 
         $message = new Message(['way' => $way, 'name' => $name === null ? null : mb_substr($name, 0, 200), 'connection_id' => $connection?->id, 'size' => strlen($body)]);
         $message->id = strtolower((string) Str::ulid());
-        $message->path = 'feeds/'.now()->format('Y/m/d')."/{$message->id}.xml.gz";
+        $message->path = 'feeds/'.now()->format('Y/m/d')."/{$message->id}.".(str_starts_with($way, 'soldly') ? 'json' : 'xml').'.gz';
         Storage::disk('local')->put($message->path, (string) gzencode($body, 6));
         $message->save();
         ReadMessage::dispatch($message->id)->afterCommit();

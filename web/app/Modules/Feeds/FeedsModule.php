@@ -56,6 +56,7 @@ final class FeedsModule extends Module
         return [
             new Feature('feeds.self-service', 'Agencies connect their CRM', 'The page where an agency connects its CRM and answers questions.'),
             new Feature('feeds.agents', 'Agents connect their own CRM', 'An agent can add a CRM of their own beside the one of their agency.'),
+            new Feature('feeds.soldly-connect', 'Connect Soldly with one button', 'The agency signs in to Soldly and says yes. Needs the Soldly keys under Integrations.'),
             ...array_map(fn (Crm $crm): Feature => new Feature($crm->switch(), "{$crm->label()} is open", $crm->givesAddress() ? ($crm === Crm::Soldly ? 'We collect from Soldly every 15 minutes. Nothing has to be arranged first.' : 'Any CRM that sends ReaXML, by an address or a private link.') : 'Turn on when this company has added Social Real Estate.'), Crm::cases()),
         ];
     }
@@ -70,15 +71,21 @@ final class FeedsModule extends Module
         return [new SettingDefinition('feeds.alert-email', 'Send feed warnings to', 'We email this address when an agency\'s feed stops, and when it works again.', 'email', null)];
     }
 
+    public function listeners(): array
+    {
+        return ['listing.changed' => [OnHomeChanged::class]];
+    }
+
     public function commands(): array
     {
-        return [CollectFiles::class, CollectAll::class, CleanUp::class, Watch::class, Nightly::class];
+        return [CollectFiles::class, CollectAll::class, LookAtSoldly::class, CleanUp::class, Watch::class, Nightly::class];
     }
 
     public function schedule(Schedule $schedule): void
     {
         $schedule->command('feeds:collect')->everyMinute()->withoutOverlapping(10)->onOneServer();
         $schedule->command('feeds:collect-addresses')->everyFifteenMinutes()->withoutOverlapping(10)->onOneServer();
+        $schedule->command('feeds:soldly')->everyMinute()->withoutOverlapping(10)->onOneServer();
         $schedule->command('feeds:watch')->everyFifteenMinutes()->withoutOverlapping(10)->onOneServer();
         $schedule->command('feeds:nightly')->dailyAt('02:20')->timezone('Australia/Melbourne')->onOneServer();
         $schedule->command('feeds:clean-up')->daily()->onOneServer();
