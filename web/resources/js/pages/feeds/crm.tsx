@@ -26,7 +26,7 @@ export default function Crm(props: Props) {
     const waiting = connections.find((one) => one.firstAt === null);
     const joined = connections.filter((one) => one.firstAt !== null);
     // While waiting for the first listing, the page looks often and moves on by itself.
-    usePoll(waiting ? 4000 : 20000, waiting ? {} : { only: ['connections', 'live', 'questions'] });
+    usePoll(waiting ? 4000 : 20000);
     const wasWaiting = useRef(joined.length === 0);
     useEffect(() => {
         if (wasWaiting.current && joined.length > 0) window.scrollTo({ top: 0 });

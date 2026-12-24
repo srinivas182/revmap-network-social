@@ -15,6 +15,8 @@ use App\Modules\Listings\Status;
 use App\Modules\People\Agency;
 use App\Modules\People\Membership;
 use App\Modules\People\People;
+use App\Platform\Features\Audience;
+use App\Platform\Features\Features;
 use App\Platform\Roles\Role;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -147,6 +149,7 @@ it('refuses photo addresses inside our own network', function (string $url): voi
 })->with(['http://127.0.0.1/a.jpg', 'http://10.0.0.5/a.jpg', 'http://169.254.169.254/latest', 'http://localhost/a.jpg', 'file:///etc/passwd', 'http://93.184.216.34:6379/', 'https://93.184.216.34/moves-inside.jpg']);
 
 it('drafts with AI from facts only, and falls back when the AI is down', function (): void {
+    app(Features::class)->change('assistant.tools', Audience::Everyone, 'test');
     Integration::query()->create(['service' => 'anthropic', 'credentials' => ['api_key' => 'sk-ant-test'], 'is_on' => true]);
     Http::fakeSequence('api.anthropic.com/*')->push(['content' => [['type' => 'text', 'text' => "Room to grow in Geelong\n\nA calm home with four bedrooms."]]])->pushStatus(500);
     $home = home($agent = agent(), ['features' => ['Pool']]);

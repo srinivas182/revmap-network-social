@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Listings;
 
 use App\Models\User;
+use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Listings\Contracts\Kind;
 use App\Platform\Roles\CurrentRole;
@@ -66,16 +67,16 @@ final class ListingsController
 
     public function create(): Response
     {
-        return Inertia::render('listings/edit', ['listing' => null, 'options' => $this->options(), 'same' => null]);
+        return Inertia::render('listings/edit', ['listing' => null, 'options' => $this->options(), 'same' => null, 'ai' => null]);
     }
 
-    public function edit(#[CurrentUser] User $user, int $id): Response
+    public function edit(#[CurrentUser] User $user, AiDesk $desk, int $id): Response
     {
         $listing = $this->find($user, $id)->load(['media', 'visits']);
         $same = $listing->street === null || ! $listing->status->isPublic() && $listing->status !== Status::Draft ? null : Listing::query()->ownedBy($user, $this->current->get())->whereKeyNot($listing->id)
             ->where(['street' => $listing->street, 'street_number' => $listing->street_number, 'unit' => $listing->unit, 'postcode' => $listing->postcode, 'is_rental' => $listing->is_rental])->whereIn('status', Status::live())->value('id');
 
-        return Inertia::render('listings/edit', ['listing' => $this->full($listing), 'options' => $this->options(), 'same' => $same]);
+        return Inertia::render('listings/edit', ['listing' => $this->full($listing), 'options' => $this->options(), 'same' => $same, 'ai' => $desk->offer($user, $this->current->get()?->agencyId)]);
     }
 
     public function show(#[CurrentUser] User $user, int $id): Response
@@ -114,7 +115,14 @@ final class ListingsController
 
     public function draft(#[CurrentUser] User $user, Drafter $drafter, int $id): JsonResponse
     {
-        return response()->json($drafter->draft($this->find($user, $id)));
+        return response()->json($drafter->draft($this->find($user, $id), $user, $this->current->get()?->agencyId));
+    }
+
+    public function improve(#[CurrentUser] User $user, Request $request, Drafter $drafter, int $id): JsonResponse
+    {
+        $input = $request->validate(['how' => ['required', Rule::in(array_keys(Drafter::WAYS))], 'headline' => ['nullable', 'string', 'max:150'], 'description' => ['required', 'string', 'min:20', 'max:10000']]);
+
+        return response()->json($drafter->improve($this->find($user, $id), $user, $this->current->get()?->agencyId, $input['how'], (string) ($input['headline'] ?? ''), $input['description']));
     }
 
     public function addPhotos(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse

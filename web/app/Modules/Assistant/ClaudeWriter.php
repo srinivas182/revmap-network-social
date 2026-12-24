@@ -13,7 +13,12 @@ final class ClaudeWriter implements Writer
 {
     public function __construct(private readonly Credentials $credentials, private readonly Settings $settings) {}
 
-    public function write(string $rules, string $facts, int $words): ?string
+    public function isReady(): bool
+    {
+        return $this->credentials->for('anthropic') !== null;
+    }
+
+    public function write(string $rules, string $facts, int $words): ?array
     {
         $keys = $this->credentials->for('anthropic');
 
@@ -21,7 +26,7 @@ final class ClaudeWriter implements Writer
             return null;
         }
 
-        return rescue(function () use ($keys, $rules, $facts, $words): ?string {
+        return rescue(function () use ($keys, $rules, $facts, $words): ?array {
             $answer = Http::timeout(40)->withHeaders(['x-api-key' => $keys['api_key'], 'anthropic-version' => '2023-06-01'])
                 ->post('https://api.anthropic.com/v1/messages', [
                     'model' => $this->settings->get('assistant.model'),
@@ -32,7 +37,8 @@ final class ClaudeWriter implements Writer
 
             $text = trim((string) ($answer['content'][0]['text'] ?? ''));
 
-            return $text === '' ? null : $text;
+            // A text that was cut off is not worth a credit.
+            return $text === '' || ($answer['stop_reason'] ?? null) === 'max_tokens' ? null : ['text' => $text, 'in' => (int) ($answer['usage']['input_tokens'] ?? 0), 'out' => (int) ($answer['usage']['output_tokens'] ?? 0)];
         });
     }
 }
