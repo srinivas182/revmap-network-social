@@ -59,7 +59,7 @@ final class AlertsController
 
     public function read(#[CurrentUser] User $user, Live $live): RedirectResponse
     {
-        DB::table('alerts')->where('user_id', $user->id)->whereNull('read_at')->update(['read_at' => now(), 'send_at' => null]);
+        DB::table('alerts')->where('user_id', $user->id)->whereNull('read_at')->update(['read_at' => now(), 'email_at' => null, 'text_at' => null]);
         $live->nudge([$user->id], 'alerts');
 
         return back();

@@ -24,7 +24,7 @@ Silka is a paid font. While this repository is public, copy these files into `we
 ## Test server
 
 1. An Ubuntu server in Sydney with Docker, and a user called `deploy` who may use Docker.
-2. Put the settings in `/srv/sre/.env`, readable only by `deploy`. Set `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`, `TRUSTED_PROXIES`, the database and Valkey addresses, `BACKUP_KEY` and the backup storage details.
+2. Put the settings in `/srv/sre/.env`, readable only by `deploy`. Set `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`, `TRUSTED_PROXIES`, the database and Valkey addresses, `BACKUP_KEY`, `REVERB_APP_KEY` and `REVERB_APP_SECRET` (make both with `openssl rand -hex 20`) and the backup storage details.
 3. Let the server read images: `docker login ghcr.io`.
 4. In GitHub, add the variables `TEST_SERVER` and `TEST_SERVER_FINGERPRINT` (from `ssh-keyscan`), and the secret `TEST_SERVER_KEY`.
 

@@ -9,7 +9,9 @@ use App\Modules\Messages\Contracts\Live;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Platform\Features\Feature;
+use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
+use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Mail;
@@ -50,6 +52,11 @@ final class MessagesModule extends Module
     public function schedule(Schedule $schedule): void
     {
         $schedule->command('alerts:release')->everyMinute()->withoutOverlapping(5)->onOneServer();
+    }
+
+    public function menu(): array
+    {
+        return [new MenuItem('Emails', '/admin/emails', 'mail', 27, StaffArea::Pages)];
     }
 
     public function settings(): array

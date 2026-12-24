@@ -19,14 +19,15 @@ return new class extends Migration
             $table->string('title', 160);
             $table->string('words', 300)->nullable();
             $table->string('link', 200);
-            $table->boolean('by_email')->default(false);
-            $table->boolean('by_text')->default(false);
-            $table->timestampTz('send_at')->nullable();
+            // When an email or a text still has to go. Quiet hours can hold one and not the other.
+            $table->timestampTz('email_at')->nullable();
+            $table->timestampTz('text_at')->nullable();
             $table->timestampTz('read_at')->nullable();
             $table->timestampTz('created_at');
             $table->unique(['user_id', 'key']);
             $table->index(['user_id', 'read_at', 'id']);
-            $table->index('send_at');
+            $table->index('email_at');
+            $table->index('text_at');
         });
 
         Schema::create('alert_choices', function (Blueprint $table): void {

@@ -9,6 +9,7 @@ enum StaffArea: string
 {
     case People = 'people';
     case Approvals = 'approvals';
+    case Support = 'support';
     case Listings = 'listings';
     case Feeds = 'feeds';
     case Adverts = 'adverts';
@@ -27,6 +28,7 @@ enum StaffArea: string
         return match ($this) {
             self::People => 'People and agencies',
             self::Approvals => 'Approvals',
+            self::Support => 'Help desk and reports',
             self::Listings => 'Listings',
             self::Feeds => 'CRM feeds',
             self::Adverts => 'Adverts',

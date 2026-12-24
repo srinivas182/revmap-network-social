@@ -22,6 +22,11 @@ final readonly class Target
         };
     }
 
+    public function agency(): ?int
+    {
+        return str_starts_with($this->board, 'a:') ? (int) substr($this->board, 2) : null;
+    }
+
     /** The exact words beside the box. They are kept with each lead. */
     public function agreement(): string
     {
