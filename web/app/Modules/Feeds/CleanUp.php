@@ -6,6 +6,7 @@ namespace App\Modules\Feeds;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Finder\Finder;
 
 final class CleanUp extends Command
 {
@@ -21,6 +22,13 @@ final class CleanUp extends Command
                 $message->delete();
             }
         });
+
+        // Lists, pictures and other things a CRM leaves beside its files.
+        $folder = (string) config('feeds.folder');
+
+        foreach (is_dir($folder) ? Finder::create()->files()->notName('/\\.xml$/i')->in($folder)->date('until 7 days ago') : [] as $file) {
+            @unlink($file->getPathname());
+        }
 
         return self::SUCCESS;
     }

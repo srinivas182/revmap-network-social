@@ -68,7 +68,10 @@ final class FeedsModule extends Module
 
     public function settings(): array
     {
-        return [new SettingDefinition('feeds.alert-email', 'Send feed warnings to', 'We email this address when an agency\'s feed stops, and when it works again.', 'email', null)];
+        return [
+            new SettingDefinition('feeds.alert-email', 'Send feed warnings to', 'We email this address when an agency\'s feed stops, and when it works again.', 'email', null),
+            new SettingDefinition('feeds.server', 'Name of our FTP server', 'Such as ftp.socialrealestate.ai. Agencies whose CRM sends files get an account on it. Leave empty until the server is ready.', 'string', null, ['regex:/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i']),
+        ];
     }
 
     public function listeners(): array

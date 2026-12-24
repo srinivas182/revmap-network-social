@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Feeds\AgencyCrmController;
+use App\Modules\Feeds\DoorController;
 use App\Modules\Feeds\FeedsController;
 use App\Modules\Feeds\ReceiveController;
 use App\Modules\Feeds\SoldlyController;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Route;
 // A CRM has no session. Its private address is what proves who it is.
 Route::post('/feeds/{token}', ReceiveController::class)->where('token', '[A-Za-z0-9]{48}')->withoutMiddleware(PreventRequestForgery::class);
 
+Route::post('/feeds-door', DoorController::class)->withoutMiddleware(PreventRequestForgery::class);
 Route::post('/soldly/news', SoldlyNewsController::class)->withoutMiddleware(PreventRequestForgery::class);
 
 Route::middleware(['auth', 'module:feeds.self-service', 'module:feeds.soldly-connect', 'role:agent,agency,staff,property-manager', 'can-do:crm'])->prefix('crm')->controller(SoldlyController::class)->group(function (): void {
@@ -30,6 +32,7 @@ Route::middleware(['auth', 'module:feeds.self-service', 'role:agent,agency,staff
     Route::put('/{id}', 'switch')->whereNumber('id')->middleware('approved');
     Route::put('/{id}/address', 'address')->whereNumber('id')->middleware(['approved', 'throttle:form']);
     Route::put('/{id}/ftp', 'ftp')->whereNumber('id')->middleware(['approved', 'throttle:form']);
+    Route::post('/{id}/box', 'box')->whereNumber('id')->middleware(['approved', 'throttle:form']);
     Route::post('/{id}/upload', 'upload')->whereNumber('id')->middleware(['approved', 'throttle:form']);
     Route::delete('/{id}', 'destroy')->whereNumber('id');
     Route::post('/{id}/email', 'email')->whereNumber('id')->middleware('throttle:form');
