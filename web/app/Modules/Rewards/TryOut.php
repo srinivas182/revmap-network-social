@@ -6,6 +6,7 @@ namespace App\Modules\Rewards;
 
 use App\Models\User;
 use App\Modules\Billing\Contracts\Receipts;
+use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Modules\Sharing\Contracts\Brought;
 use App\Modules\Sharing\Contracts\ShareTrail;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 /** What a rule would have paid. It changes nothing. */
 final class TryOut
 {
-    public function __construct(private readonly Engine $engine, private readonly Receipts $receipts, private readonly ShareTrail $trail, private readonly AgencyDirectory $directory) {}
+    public function __construct(private readonly Engine $engine, private readonly Receipts $receipts, private readonly ShareTrail $trail, private readonly AgencyDirectory $directory, private readonly OpenTimes $homes) {}
 
     /** @return array{payments: int, money: int, people: int, sre: int, unsold: int, rows: list<array{at: string, about: string, number: string, money: int, parts: list<array{who: string, name: string|null, cents: int}>}>} */
     public function run(RewardRule $rule, int $days): array
@@ -36,7 +37,7 @@ final class TryOut
                 // Refunds are taken off, as they would be.
                 $base -= $receipt->total === 0 ? 0 : intdiv($base * $receipt->back + intdiv($receipt->total, 2), $receipt->total);
 
-                if ($base < 1) {
+                if ($base < 1 || ! $terms->fits($line['subject'] === null || $receipt->kind !== 'listing' ? null : $this->homes->home($line['subject'])?->fullAddress)) {
                     continue;
                 }
 

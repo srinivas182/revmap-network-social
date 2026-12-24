@@ -13,6 +13,8 @@ Off until Admin turns it on: **Rewards** (`rewards.on`). No rule is live, and no
 
 Which money (a listing package, an advert, credits; the whole price, the listing fee or the social fee), who earns which percent, when it is earned, how many days it waits, for how many months, and who must say yes. The parts must be 100%.
 
+A rule for homes can be for some states only. The law on paying people without a real estate licence differs: ask the lawyer about each state, about sharing an agent's commission, and about referral selling.
+
 The page shows an example while you type. The same code makes the example, the try-out and the real reward, so they cannot differ. Members read the rule in words that are made from the rule itself.
 
 A live rule never changes. A change is a new version. What was earned keeps its own rule.

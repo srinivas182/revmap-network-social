@@ -156,7 +156,7 @@ final class RulesController
         return Inertia::render('rewards/rule', [
             'rule' => $rule->exists ? self::card($rule) : null, 'result' => $result, 'problem' => $rule->exists && $rule->status === 'draft' ? app(GoLive::class)->problem($rule) : null, 'social' => (int) $settings->get('rewards.social'), 'gst' => (bool) $settings->get('billing.gst'),
             'form' => ['name' => $rule->name, 'kind' => $rule->kind, 'part' => $rule->part, ...$terms->toArray(), 'over' => intdiv($terms->over, 100), 'shares' => (object) array_map(fn (int $share): float => $share / 100, $terms->shares)],
-            'who' => array_map(fn (Who $one): array => ['key' => $one->value, 'label' => $one->label()], Who::cases()), 'releases' => Terms::RELEASES,
+            'who' => array_map(fn (Who $one): array => ['key' => $one->value, 'label' => $one->label()], Who::cases()), 'releases' => Terms::RELEASES, 'states' => Terms::STATES,
             'versions' => $rule->series === null ? [] : RewardRule::query()->where('series', $rule->series)->orderByDesc('version')->get()->map(self::card(...)),
         ]);
     }

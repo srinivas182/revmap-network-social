@@ -12,17 +12,17 @@ import { ReasonDialog } from '@/ui/reason-dialog';
 import { RuleBadge } from './rules';
 
 type Version = { id: number; name: string; version: number; status: 'draft' | 'live' | 'ended'; note: string | null; triedAt: string | null; liveAt: string | null };
-type Shape = { name: string; kind: string; part: string; shares: Record<string, number | string>; months: number | string | null; release: string; days: number | string; credit: string; points: Record<string, number | string>; both: string; agency: boolean; check: string; over: number | string; wait: number | string };
+type Shape = { name: string; kind: string; part: string; shares: Record<string, number | string>; months: number | string | null; release: string; days: number | string; credit: string; points: Record<string, number | string>; both: string; agency: boolean; check: string; over: number | string; wait: number | string; states: string[] };
 type Part = { who: string; name: string | null; cents: number };
 type Result = { days: number; payments: number; money: number; people: number; sre: number; unsold: number; rows: { at: string; about: string; number: string; money: number; parts: Part[] }[] };
 type Example = { net: number; base: number; lines: { who: string; label: string; percent: string; cents: number }[]; sharers: { name: string; cents: number; why: string[] }[]; words: string[] };
-type Props = { rule: Version | null; form: Shape; who: { key: string; label: string }[]; releases: Record<string, string>; result: Result | null; problem: string | null; social: number; gst: boolean; versions: Version[] };
+type Props = { rule: Version | null; form: Shape; who: { key: string; label: string }[]; releases: Record<string, string>; states: string[]; result: Result | null; problem: string | null; social: number; gst: boolean; versions: Version[] };
 
 const steps: Record<string, string> = { opened: 'Opened the link', asked: 'Asked the agent', booked: 'Booked a visit', came: 'Came to see it', bought: 'Bought the home' };
 const colours: Record<string, string> = { sre: 'bg-chart-quiet', introducer: 'bg-chart-1', second: 'bg-chart-2', third: 'bg-chart-4', sharer: 'bg-chart-3' };
 const short: Record<string, string> = { sre: 'SRE', introducer: 'Introducer', second: 'One step up', third: 'Two steps up', sharer: 'Shared' };
 
-export default function RulePage({ rule, form: start, who, releases, result, problem, social, gst, versions }: Props) {
+export default function RulePage({ rule, form: start, who, releases, states, result, problem, social, gst, versions }: Props) {
     const form = useForm<Shape>(start);
     const [paid, setPaid] = useState('800');
     const [starting, setStarting] = useState(false);
@@ -52,6 +52,7 @@ export default function RulePage({ rule, form: start, who, releases, result, pro
                             {isHome && <SelectField label="Divide" value={now.part} onChange={(event) => set({ part: event.target.value })} error={errors.part} options={[{ value: 'social', label: 'The social fee' }, { value: 'fee', label: 'The listing fee' }, { value: 'whole', label: 'The whole price' }]} />}
                         </div>
                         <p className="mt-3 text-sm text-ink-soft">Always without GST, and only money that really came in.{isHome && now.part !== 'whole' && ` A package with one price counts ${social}% as the social fee. You can change that in the settings.`}</p>
+                        {isHome && <fieldset className="mt-4 border-t border-line pt-3"><legend className="sr-only">States</legend><p className="font-medium" aria-hidden>Only in these states</p><p className="text-sm text-ink-soft">None chosen means all. The law on paying people is not the same everywhere.</p><div className="mt-2 grid grid-cols-4 gap-2">{states.map((one) => { const on = now.states.includes(one); return <button key={one} type="button" aria-pressed={on} onClick={() => set({ states: on ? now.states.filter((state) => state !== one) : [...now.states, one] })} className={`min-h-11 rounded-control font-medium ${on ? 'bg-action text-white' : 'border border-line-strong bg-surface'}`}>{one}</button>; })}</div></fieldset>}
                     </Card>
                     <Card title="2. Who earns">
                         <div className="grid gap-3">{earners.map((one) => <PercentRow key={one.key} label={one.label} colour={colours[one.key] ?? ''} value={now.shares[one.key] ?? ''} onChange={(value) => set({ shares: { ...now.shares, [one.key]: value } })} />)}</div>

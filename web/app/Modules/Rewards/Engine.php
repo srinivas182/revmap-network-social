@@ -79,6 +79,11 @@ final class Engine
                 }
 
                 $home = $receipt->kind === 'listing' && $line['subject'] !== null ? $this->homes->home($line['subject']) : null;
+
+                if (! $rule->read()->fits($home?->fullAddress)) {
+                    continue;
+                }
+
                 $source = Source::query()->createOrFirst(['line_id' => $line['id'], 'rule_id' => $rule->id], ['bill_id' => $receipt->billId, 'kind' => $receipt->kind, 'subject_id' => $line['subject'], 'about' => mb_substr($home === null ? $line['product'] : "{$line['product']}, {$home->fullAddress}", 0, 200), 'payer_id' => $receipt->payerId, 'user_id' => $receipt->userId, 'agency_id' => $receipt->agencyId, 'amount' => $base, 'paid_at' => $receipt->at]);
 
                 if ($source->wasRecentlyCreated) {

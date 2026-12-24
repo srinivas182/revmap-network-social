@@ -340,3 +340,12 @@ it('counts nothing while it is off, and loses nothing when the home does not sel
     ($this->later)(11);
     expect(Reward::query()->where('who', Who::Sharer)->sole()->status)->toBe('kept')->and(($this->adds)())->toBeTrue();
 });
+
+it('pays only in the states that the rule names', function (): void {
+    ($this->rule)('listing', 'social', ['shares' => ['sre' => 2000, 'sharer' => 8000], 'release' => 'sold', 'states' => ['VIC', 'QLD']]);
+    ($this->pay)(110000, $this->home, 5000);
+    expect(Source::query()->count())->toBe(1)->and(RewardRule::query()->sole()->read()->words('listing', 'social'))->toContain('Only for homes in VIC and QLD.');
+    $this->home->update(['state' => 'NSW', 'suburb' => 'Albury', 'postcode' => '2640']);
+    ($this->pay)(110000, $this->home, 5000);
+    expect(Source::query()->count())->toBe(1);
+});
