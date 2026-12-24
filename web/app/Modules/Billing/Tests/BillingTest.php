@@ -480,3 +480,77 @@ it('shows every price to anyone, once the site is open', function (): void {
     $this->get('/prices?price=480,000')->assertInertia(fn ($page) => $page->component('site/prices')->where('packages.0.full', 80000)->where('packages.0.now', 40000)->where('packages.1.full', 19500)->where('packages.1.rental', true));
     $this->get('/prices?price=abc&postcode=<x>')->assertOk()->assertInertia(fn ($page) => $page->where('price', 750000)->where('postcode', '3220'));
 });
+
+it('sends the bill to the agent who pays for themselves, and a change in the middle of the month is right', function (): void {
+    ($this->sell)('accelerated', rule: ['credits' => 5]);
+    $mia = User::factory()->create(['name' => 'Mia Chen', 'email' => 'mia@example.test']);
+    $member = app(People::class)->add($mia, Role::Agent, $this->agency, 'active', ['listings'], pays: 'own');
+    $mia->forceFill(['last_role' => (string) $member->id])->save();
+    $buy = function (Listing $home) use ($mia): Bill {
+        $this->actingAs($mia->refresh())->post('/publish', ['homes' => [$home->id], 'campaign' => 'accelerated'], ['X-Inertia' => 'true'])->assertStatus(409);
+
+        return Bill::query()->latest('id')->firstOrFail();
+    };
+    $first = ($this->paid)($buy(($this->home)(['agent_id' => $mia->id])));
+    expect($first->payer->user_id)->toBe($mia->id)->and($first->agency_id)->toBe($this->agency->id)->and($first->buyer['email'])->toBe('mia@example.test');
+    // The credits belong to the agency, where the home is.
+    expect(DB::table('ai_purses')->whereNotNull('agency_id')->value('extra'))->toBe(5);
+    $this->get("/billing/{$first->id}")->assertOk();
+    $this->actingAs($this->owner)->get("/billing/{$first->id}")->assertNotFound();
+
+    // The agency pays from now on. What Mia bought stays hers, also the days still to come.
+    $member->update(['pays' => 'agency', 'permissions' => ['listings', 'billing']]);
+    $second = ($this->paid)($buy(($this->home)(['agent_id' => $mia->id])));
+    expect($second->payer->agency_id)->toBe($this->agency->id);
+    ($this->on)('2027-02-01');
+    $bills = Bill::query()->whereNotIn('id', [$first->id, $second->id])->get();
+    expect($bills->pluck('payer_id')->sort()->values()->all())->toBe(collect([$first->payer_id, $second->payer_id])->sort()->values()->all())->and($bills->pluck('total')->unique()->count())->toBe(1);
+
+    // Without the right to spend, she still reaches the bills she owes, and only those.
+    $member->update(['permissions' => ['listings']]);
+    $this->actingAs($mia->refresh())->get('/billing')->assertForbidden();
+    $this->get("/billing/{$first->id}")->assertOk();
+    $this->get("/billing/{$second->id}")->assertNotFound();
+});
+
+it('puts homes on one monthly bill, up to the limit', function (): void {
+    ($this->sell)('accelerated');
+    ($this->sell)('extended_sale');
+    $publish = fn (Listing $home, string $campaign = 'accelerated') => $this->actingAs($this->owner)->from('/publish')->post('/publish', ['homes' => [$home->id], 'campaign' => $campaign, 'monthly' => true]);
+    $publish($home = ($this->home)())->assertSessionHasErrors('order');
+    $this->actingAs($this->owner)->put('/admin/money/monthly', ['agency' => $this->agency->id, 'limit' => 2000])->assertNotFound();
+    $this->withoutMiddleware(EnsureRecentSignIn::class)->actingAs($this->admin)->put('/admin/money/monthly', ['agency' => $this->agency->id, 'limit' => 2000])->assertSessionHasNoErrors();
+
+    $publish($home)->assertRedirect(url('/listings'));
+    expect($home->refresh()->status)->toBe(Status::Active)->and(Bill::query()->whereNotNull('number')->count())->toBe(0);
+    ($this->on)('2027-01-25');
+    $publish($gone = ($this->home)(), 'extended_sale')->assertSessionHasNoErrors();
+    $publish(($this->home)())->assertSessionHasErrors('order');
+    // Taken off again: the first payment is still owed.
+    ($this->move)($gone, Status::Withdrawn);
+    ($this->on)('2027-01-31');
+    expect(Bill::query()->whereNotNull('number')->count())->toBe(0);
+
+    ($this->on)('2027-02-01');
+    $bill = Bill::query()->whereNotNull('number')->sole();
+    $days = Campaign::days(40000, 20);
+    expect($bill->total)->toBe(40000 + array_sum(array_slice($days, 0, 12)) + 40000 + 40000)->and($bill->lines)->toHaveCount(4)->and($bill->lines->filter(fn ($line): bool => str_contains($line->words, '(first payment)')))->toHaveCount(2);
+    Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => str_contains($mail->letter->subject, 'to pay by'));
+    ($this->on)('2027-02-10');
+    expect(Bill::query()->whereNotNull('number')->count())->toBe(1);
+    $this->travelTo(CarbonImmutable::parse('2027-03-02 09:00', 'Australia/Melbourne'));
+    $this->artisan('billing:run');
+    expect(Bill::query()->whereNotNull('number')->count())->toBe(2)->and((int) Bill::query()->latest('id')->value('total'))->toBe(array_sum(array_slice($days, 12)));
+});
+
+it('says three days before that money will be taken', function (): void {
+    ($this->sell)('extended_sale');
+    ($this->paid)(($this->buy)(($this->home)(), 'extended_sale'));
+    Mail::fake();
+    ($this->on)('2027-02-15');
+    Mail::assertNothingQueued();
+    ($this->on)('2027-02-16');
+    $this->artisan('billing:run');
+    Mail::assertQueued(LetterMail::class, 1);
+    Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => $mail->letter->subject === 'We take $400 on 19 February' && in_array('From: Visa ending 4242.', $mail->letter->lines, true));
+});

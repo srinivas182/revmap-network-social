@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Modules\Billing;
 
 use App\Models\User;
+use App\Modules\People\Contracts\AgencyDirectory;
+use App\Platform\Audit\Audit;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -20,7 +23,7 @@ final class AdminMoneyController
 {
     private const SHOW = ['all' => 'All', 'paid' => 'Paid', 'owed' => 'To pay', 'late' => 'Overdue', 'refunded' => 'Refunded', 'refund-failed' => 'Refund failed', 'disputed' => 'Disputed'];
 
-    public function index(Request $request): Response
+    public function index(Request $request, AgencyDirectory $directory): Response
     {
         $show = array_key_exists((string) $request->string('show'), self::SHOW) ? (string) $request->string('show') : 'all';
         $search = trim((string) $request->string('search')->limit(80, ''));
@@ -30,6 +33,7 @@ final class AdminMoneyController
         $next = FeePart::query()->where('status', 'waiting')->where('due_on', '<=', Product::today()->addDays(30));
 
         return Inertia::render('billing/admin-money', [
+            'agencies' => $directory->approved(), 'monthly' => Payer::query()->whereNotNull('monthly_limit')->whereNotNull('agency_id')->orderBy('name')->get()->map(fn (Payer $one): array => ['id' => $one->agency_id, 'name' => $one->name, 'limit' => $one->monthly_limit, 'used' => $one->open()]),
             'show' => $show, 'search' => $search, 'shows' => self::SHOW, 'months' => $months, 'owed' => (int) ($sum->owed ?? 0), 'owedCount' => (int) ($sum->owed_count ?? 0), 'late' => (int) ($sum->late ?? 0), 'lateCount' => (int) ($sum->late_count ?? 0), 'coming' => (int) $next->sum('amount'),
             'packages' => BillLine::query()->join('bills', 'bills.id', '=', 'bill_id')->join('products', 'products.id', '=', 'product_id')->where('bills.status', 'paid')->where('paid_at', '>=', now()->subDays(90))->whereNotNull('full_amount')->selectRaw('products.name as label, count(*) as value')->groupBy('products.name')->orderByDesc('value')->limit(8)->toBase()->get(),
             'bills' => array_map(fn (Bill $one): array => [...BillingController::card($one), 'payer' => $one->payer->name, 'problem' => $one->problem, 'xero' => $one->xero_problem, 'mayRefund' => $one->status === 'paid' && $one->intent !== null && $one->total > $one->refunded, 'refundProblem' => $one->refunds->firstWhere('status', 'failed')?->problem], $page->items()),
@@ -43,6 +47,21 @@ final class AdminMoneyController
         $refund = $refunds->give(Bill::query()->findOrFail($id), (int) round((float) $input['amount'] * 100), $input['reason'], $user, (bool) $input['stop']);
 
         return back()->with('message', Bill::money($refund->amount).' is on its way back.');
+    }
+
+    /** SRE decides who may publish now and pay once a month, and up to how much. */
+    public function monthly(Request $request, AgencyDirectory $directory, Audit $audit): RedirectResponse
+    {
+        $input = $request->validate(['agency' => ['required', 'integer', Rule::in(array_keys($directory->approved()))], 'limit' => ['nullable', 'integer', 'min:100', 'max:1000000']]);
+        $owner = User::query()->whereKey($directory->owner((int) $input['agency']))->firstOrFail();
+        $limit = isset($input['limit']) ? (int) $input['limit'] * 100 : null;
+        $payer = Payer::query()->createOrFirst(['agency_id' => $input['agency']], ['name' => $directory->approved()[(int) $input['agency']], 'email' => $owner->email]);
+        $before = $payer->monthly_limit;
+        // The first monthly bill is made next month.
+        $payer->update(['monthly_limit' => $limit, 'monthly_on' => $limit === null ? null : ($payer->monthly_on ?? Product::today())]);
+        $audit->record('billing.monthly', "agency:{$input['agency']}", ['limit' => $before], ['limit' => $limit]);
+
+        return back()->with('message', $limit === null ? "{$payer->name} pays for each home at once again." : "{$payer->name} gets one bill a month, up to ".Bill::money($limit).'.');
     }
 
     public function paper(Paper $paper, int $id): HttpResponse

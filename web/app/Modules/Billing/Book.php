@@ -8,6 +8,7 @@ use App\Platform\Audit\Audit;
 use App\Platform\Events\EventRecorder;
 use App\Platform\Settings\Settings;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 /** Writes bills, and marks them paid or not. A bill is never paid twice: a second payment goes straight back. */
@@ -75,17 +76,46 @@ final class Book
             }
 
             if ($isSale) {
-                $sales = $bill->lines()->with('product')->get();
-                $sales->each(fn (BillLine $line) => $bill->kind === Kind::Listing ? $this->fees->start($line, $bill) : null);
-                $this->events->record(new Paid($bill->id, $bill->kind, $bill->payer->agency_id, $bill->payer->user_id, $bill->user_id, array_values($sales->map(fn (BillLine $line): array => [
-                    'product' => $line->product_id, 'name' => (string) $line->product?->name, 'subject' => $line->subject_id, 'amount' => $line->amount, 'credits' => Rule::from($line->rule)->credits, 'early' => Rule::from($line->rule)->campaign === Campaign::PhasedRelease,
-                ])->all())));
+                $this->sell($bill);
             }
 
             $bill->total > 0 && $this->post->paid($bill);
 
             return 'paid';
         });
+    }
+
+    /** The home goes live now, and the first payment waits for the monthly bill. */
+    public function account(Bill $bill, Payer $payer): void
+    {
+        $most = $payer->monthly_limit;
+
+        if ($most === null || $bill->kind !== Kind::Listing) {
+            throw ValidationException::withMessages(['order' => 'A monthly bill is not set up for you. Please pay by card, or ask us.']);
+        }
+
+        $new = (int) $bill->lines->sum(fn (BillLine $line): int => (int) ($line->full_amount ?? $line->amount));
+
+        if ($payer->open() + $new > $most) {
+            throw ValidationException::withMessages(['order' => 'This goes over your limit of '.Bill::money($most).'. Pay for this one by card, or ask us for a higher limit.']);
+        }
+
+        $bill->update(['status' => 'account']);
+        $this->sell($bill);
+
+        foreach ($bill->lines as $line) {
+            // Due from tomorrow, so what is bought on the first day of a month is on the next bill.
+            $line->amount > 0 && FeePlan::query()->where('bill_line_id', $line->id)->firstOrFail()->parts()->create(['due_on' => Product::today()->addDay(), 'amount' => $line->amount, 'is_first' => true]);
+        }
+    }
+
+    private function sell(Bill $bill): void
+    {
+        $sales = $bill->lines()->with('product')->get();
+        $sales->each(fn (BillLine $line) => $bill->kind === Kind::Listing ? $this->fees->start($line, $bill) : null);
+        $this->events->record(new Paid($bill->id, $bill->kind, $bill->agency_id, $bill->payer->user_id, $bill->user_id, array_values($sales->map(fn (BillLine $line): array => [
+            'product' => $line->product_id, 'name' => (string) $line->product?->name, 'subject' => $line->subject_id, 'amount' => $line->amount, 'credits' => Rule::from($line->rule)->credits, 'early' => Rule::from($line->rule)->campaign === Campaign::PhasedRelease,
+        ])->all())));
     }
 
     /** @param int $try the number of the try this is about, so one failure is never counted twice */

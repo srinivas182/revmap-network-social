@@ -20,13 +20,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable $expires_at
  * @property CarbonImmutable|null $accepted_at
  * @property CarbonImmutable|null $ended_at
+ * @property int|null $office_id
+ * @property string $pays
  * @property-read Agency $agency
  */
 final class Invitation extends Model
 {
     protected $guarded = [];
 
-    protected $attributes = ['accepted_at' => null, 'ended_at' => null];
+    protected $attributes = ['accepted_at' => null, 'ended_at' => null, 'office_id' => null, 'pays' => 'agency'];
 
     protected function casts(): array
     {

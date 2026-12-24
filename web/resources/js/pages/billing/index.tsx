@@ -12,9 +12,9 @@ import { KpiGrid } from '@/ui/kpi';
 import { BillStatus, type Bill } from './bill-status';
 
 type Payer = { name: string; email: string; abn: string | null };
-type Props = { payer: Payer; method: string | null; owed: number; owedCount: number; late: number; months: { at: string; total: number }[]; next: { id: number; on: string; amount: number; words: string; home: string | null; mayChange: boolean }[]; bills: Bill[]; older: string | null; newer: string | null };
+type Props = { self: boolean; monthly: { limit: number; used: number; on: string; next: number } | null; payer: Payer; method: string | null; owed: number; owedCount: number; late: number; months: { at: string; total: number }[]; next: { id: number; on: string; amount: number; words: string; home: string | null; mayChange: boolean }[]; bills: Bill[]; older: string | null; newer: string | null };
 
-export default function Billing({ payer, method, owed, owedCount, late, months, next, bills, older, newer }: Props) {
+export default function Billing({ self, monthly, payer, method, owed, owedCount, late, months, next, bills, older, newer }: Props) {
     const [open, setOpen] = useState<'details' | 'forget' | null>(null);
     const year = months.reduce((sum, one) => sum + one.total, 0);
     const first = next[0];
@@ -22,10 +22,11 @@ export default function Billing({ payer, method, owed, owedCount, late, months, 
         <>
             <Head title="Billing" />
             <PageTitle title="Billing" actions={<ButtonLink href="/publish">Choose a package</ButtonLink>}>What you paid, what comes next, and every invoice.</PageTitle>
+            {self && <div className="mb-4"><Notice>You pay for your own homes, so only your own invoices are here.</Notice></div>}
             {late > 0 && <div className="mb-4"><Notice tone="bad"><strong className="block">{late === 1 ? 'One invoice is' : `${late} invoices are`} overdue.</strong>Your homes stay on the site. New ones wait until it is paid.</Notice></div>}
             <KpiGrid items={[
                 { label: 'To pay now', value: formatMoney(owed), note: owedCount === 0 ? 'Nothing open' : `${owedCount} ${owedCount === 1 ? 'invoice' : 'invoices'}`, tone: late > 0 ? 'bad' : owedCount > 0 ? 'warn' : 'good' },
-                { label: 'Next payment', value: first ? formatMoney(first.amount) : 'None', note: first ? `On ${formatDay(first.on)}` : 'Nothing is planned', tone: 'plain' },
+                monthly ? { label: 'Next monthly bill', value: formatMoney(monthly.next), note: `So far, for ${formatDay(monthly.on)}`, tone: 'plain' } : { label: 'Next payment', value: first ? formatMoney(first.amount) : 'None', note: first ? `On ${formatDay(first.on)}` : 'Nothing is planned', tone: 'plain' },
                 { label: 'Paid this month', value: formatMoney(months.at(-1)?.total ?? 0), note: 'After refunds', tone: 'plain' },
                 { label: 'Paid in 12 months', value: formatMoney(year), note: 'After refunds', tone: 'plain', trend: months.map((one) => one.total) },
             ]} />
@@ -41,6 +42,7 @@ export default function Billing({ payer, method, owed, owedCount, late, months, 
                     <Card title="Paid by month"><ColumnChart title="Paid by month, in dollars" name="Dollars" height={200} labels={months.map((one) => formatMonth(one.at))} values={months.map((one) => Math.round(one.total / 100))} /></Card>
                 </div>
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-1 xl:gap-5">
+                    {monthly && <Card title="Your monthly bill"><p>Homes go live at once. You pay on the first of the month.</p><div role="meter" aria-label="Used of your limit" aria-valuemin={0} aria-valuemax={monthly.limit} aria-valuenow={monthly.used} className="mt-3 h-2.5 overflow-hidden rounded-pill bg-canvas"><div className={`h-full rounded-pill ${monthly.used > monthly.limit * 0.8 ? 'bg-commercial' : 'bg-action'}`} style={{ width: `${Math.min(100, (monthly.used * 100) / monthly.limit)}%` }} /></div><p className="mt-1.5 text-ink-soft">{formatMoney(monthly.used)} open, of at most {formatMoney(monthly.limit)}</p></Card>}
                     <Card title="Coming up">{next.length === 0 ? <p className="text-ink-soft">Nothing is planned.</p> : <ul>{next.slice(0, 8).map((one) => <li key={one.id} className="flex justify-between gap-4 border-t border-line py-3 first:border-0 first:pt-0"><span><strong className="block font-semibold">{one.home ?? one.words}</strong><span className="text-ink-soft">{formatDay(one.on)}{one.mayChange ? ', less if it sells first' : ''}</span></span><strong>{formatMoney(one.amount)}</strong></li>)}</ul>}{next.length > 8 && <p className="mt-2 text-ink-soft">And {next.length - 8} more.</p>}</Card>
                     <Card title="How you pay">{method ? <><p className="flex items-center gap-3 text-lg font-semibold"><CreditCard size={24} aria-hidden />{method}</p><p className="mt-1 text-ink-soft">Later payments use this.</p><Button look="line" className="mt-3" onClick={() => setOpen('forget')}>Remove</Button></> : <p className="text-ink-soft">Nothing is saved. When a package has a later payment, we save the card or account you use then.</p>}</Card>
                     <Card title="On your invoices"><p className="font-semibold">{payer.name}</p><p className="text-ink-soft wrap-anywhere">{payer.email}{payer.abn && <><br />ABN {payer.abn}</>}</p><Button look="line" className="mt-3" onClick={() => setOpen('details')}>Change</Button></Card>

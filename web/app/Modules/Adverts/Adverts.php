@@ -43,7 +43,7 @@ final class Adverts implements AdvertSpots
             return new Collection;
         }
 
-        return Advert::query()->where(['postcode' => $postcode, 'status' => 'live'])->whereNull('paused_at')->where('starts_on', '<=', today())->where('ends_on', '>=', today())->whereNotIn('spot', $pauses->pluck('spot')->all())->orderBy('id')->get();
+        return Advert::query()->where(['postcode' => $postcode, 'status' => 'live'])->whereNull('paused_at')->where('is_resting', false)->where('starts_on', '<=', today())->where('ends_on', '>=', today())->whereNotIn('spot', $pauses->pluck('spot')->all())->orderBy('id')->get();
     }
 
     /**

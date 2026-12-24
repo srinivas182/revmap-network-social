@@ -30,6 +30,8 @@ use Illuminate\Validation\Rule;
  * @property int|null $paid
  * @property bool $quote_only
  * @property int $months
+ * @property array{title: string, words: string|null, website: string|null, phone: string|null, licence: string|null, picture: array{place: string, path: string, width: int, height: int}|null}|null $change waits for SRE
+ * @property bool $is_resting the owner stopped it for now; the days go on
  * @property CarbonImmutable|null $reminded_at
  */
 final class Advert extends Model
@@ -42,11 +44,11 @@ final class Advert extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['user_id' => null, 'words' => null, 'website' => null, 'phone' => null, 'licence' => null, 'picture' => null, 'status' => 'waiting', 'paused_at' => null, 'held_until' => null, 'reason' => null, 'months' => 1, 'paid' => null, 'quote_only' => false, 'reminded_at' => null];
+    protected $attributes = ['user_id' => null, 'words' => null, 'website' => null, 'phone' => null, 'licence' => null, 'picture' => null, 'status' => 'waiting', 'paused_at' => null, 'held_until' => null, 'reason' => null, 'months' => 1, 'paid' => null, 'quote_only' => false, 'reminded_at' => null, 'change' => null, 'is_resting' => false];
 
     protected function casts(): array
     {
-        return ['spot' => Spot::class, 'months' => 'integer', 'paid' => 'integer', 'quote_only' => 'boolean', 'picture' => 'array', 'starts_on' => 'immutable_date', 'ends_on' => 'immutable_date', 'paused_at' => 'immutable_datetime', 'held_until' => 'immutable_datetime', 'reminded_at' => 'immutable_datetime'];
+        return ['spot' => Spot::class, 'months' => 'integer', 'paid' => 'integer', 'quote_only' => 'boolean', 'change' => 'array', 'is_resting' => 'boolean', 'picture' => 'array', 'starts_on' => 'immutable_date', 'ends_on' => 'immutable_date', 'paused_at' => 'immutable_datetime', 'held_until' => 'immutable_datetime', 'reminded_at' => 'immutable_datetime'];
     }
 
     /** @return array<string, list<mixed>> what every advert must have, whoever adds it */
@@ -63,7 +65,7 @@ final class Advert extends Model
     public function state(): string
     {
         return match (true) {
-            $this->status !== 'live' => $this->status, $this->ends_on->lt(today()) => 'ended', $this->paused_at !== null => 'paused', $this->starts_on->gt(today()) => 'planned', default => 'live',
+            $this->status !== 'live' => $this->status, $this->ends_on->lt(today()) => 'ended', $this->paused_at !== null => 'paused', $this->is_resting => 'resting', $this->starts_on->gt(today()) => 'planned', default => 'live',
         };
     }
 }

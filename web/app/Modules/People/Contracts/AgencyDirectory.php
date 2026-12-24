@@ -18,6 +18,16 @@ interface AgencyDirectory
     /** The person who runs the agency. */
     public function owner(int $agencyId): ?int;
 
+    /**
+     * Everyone who can or could hold a home, also those who left, for numbers from the past.
+     *
+     * @return array<int, array{name: string, office: int|null, here: bool}>
+     */
+    public function roster(int $agencyId): array;
+
+    /** @return array<int, string> offices, by name */
+    public function offices(int $agencyId): array;
+
     /** @param list<int> $ids
      * @return array<int, string>
      */

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Listings\Contracts;
 
+use Carbon\CarbonImmutable;
+
 /** What another module may read about one agency's homes from its CRM. */
 interface AgencyListings
 {
@@ -22,6 +24,31 @@ interface AgencyListings
 
     /** @return array<string, int> CRM link => homes on the market that it looks after */
     public function bySource(int $agencyId): array;
+
+    /** @return array<int, int> agent => homes that need someone when they leave */
+    public function held(int $agencyId): array;
+
+    /**
+     * The numbers behind the results page, by agent. An open home counts when it has taken place.
+     *
+     * @param  list<int>|null  $agents  only these
+     * @return array<int, array{market: int, added: int, sold: int, value: int, opens: int}> agent, or 0 when a home has none; value in dollars
+     */
+    public function tally(int $agencyId, CarbonImmutable $from, CarbonImmutable $to, ?array $agents = null): array;
+
+    /**
+     * The homes behind one of those numbers.
+     *
+     * @param  list<int>|null  $agents
+     * @return list<array{id: int, title: string, note: string, at: string|null, agent: int|null}>
+     */
+    public function records(int $agencyId, string $what, CarbonImmutable $from, CarbonImmutable $to, ?array $agents = null): array;
+
+    /**
+     * @param  list<int>|null  $agents
+     * @return array<string, int> month such as 2027-01 => homes sold
+     */
+    public function soldByMonth(int $agencyId, CarbonImmutable $from, ?array $agents = null): array;
 
     /**
      * Homes people can see that lack something a buyer looks for.

@@ -32,6 +32,23 @@ final class Directory implements AgencyDirectory
         return Membership::query()->where(['agency_id' => $agencyId, 'status' => 'active', 'role' => Role::Agency->value])->orderBy('id')->value('user_id');
     }
 
+    public function roster(int $agencyId): array
+    {
+        $found = [];
+
+        // Someone who left and came back counts as here.
+        foreach (Membership::query()->with('user:id,name')->where('agency_id', $agencyId)->whereIn('role', [Role::Agent->value, Role::Agency->value, Role::PropertyManager->value])->orderByRaw("status = 'ended' desc")->orderBy('id')->get() as $one) {
+            $found[$one->user_id] = ['name' => $one->user->name, 'office' => $one->office_id, 'here' => $one->status !== 'ended'];
+        }
+
+        return $found;
+    }
+
+    public function offices(int $agencyId): array
+    {
+        return Office::query()->where('agency_id', $agencyId)->orderBy('name')->pluck('name', 'id')->all();
+    }
+
     public function names(array $ids): array
     {
         return Agency::query()->whereKey($ids)->pluck('name', 'id')->all();

@@ -1,18 +1,22 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import { Megaphone, Plus } from 'lucide-react';
 import { formatDay, formatMoney, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { ColumnChart, LineChart } from '@/ui/charts';
 import { DataTable } from '@/ui/data-table';
-import { Toggle } from '@/ui/field';
+import { Dialog } from '@/ui/dialog';
+import { FileField } from '@/ui/file-field';
+import { TextArea } from '@/ui/text-area';
+import { TextField, Toggle } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 import type { Tone } from '@/ui/tone';
 
-type Row = { id: number; business: string; title: string; words: string | null; spot: string; postcode: string; state: string; starts: string; ends: string; reason: string | null; daysLeft: number | null; picture: string | null; views: number; clicks: number; visits: number; paid: number | null; quoteOnly: boolean; hasSite: boolean; back: { leads: number; won: number; value: number; used: number } | null };
+type Row = { id: number; business: string; title: string; words: string | null; spot: string; postcode: string; state: string; starts: string; ends: string; reason: string | null; daysLeft: number | null; picture: string | null; views: number; clicks: number; visits: number; paid: number | null; mayEdit: boolean; isChecking: boolean; needsLicence: boolean; edit: { title: string; words: string | null; website: string | null; phone: string | null; licence: string | null }; quoteOnly: boolean; hasSite: boolean; back: { leads: number; won: number; value: number; used: number } | null };
 type Results = { total: { paid: number; used: number; leads: number; won: number; value: number; answered: number }; weeks: { at: string; total: number }[] };
 type Props = { results: Results | null; open: boolean; approved: boolean; adverts: Row[]; days: { at: string; views: number; clicks: number; visits: number }[]; waits: { id: number; postcode: string; spot: string; told: boolean }[] };
-const states: Record<string, [Tone, string]> = { live: ['good', 'Showing'], paused: ['warn', 'Paused by SRE'], planned: ['info', 'Starts soon'], ended: ['plain', 'Ended'], waiting: ['info', 'We are checking it'], refused: ['bad', 'Not approved'], unpaid: ['warn', 'Not paid'] };
+const states: Record<string, [Tone, string]> = { resting: ['warn', 'Stopped by you'], live: ['good', 'Showing'], paused: ['warn', 'Paused by SRE'], planned: ['info', 'Starts soon'], ended: ['plain', 'Ended'], waiting: ['info', 'We are checking it'], refused: ['bad', 'Not approved'], unpaid: ['warn', 'Not paid'] };
 
 export default function Mine({ results, open, approved, adverts, days, waits }: Props) {
     const errors = usePage().props.errors as Record<string, string>;
@@ -77,6 +81,7 @@ function Back({ results, adverts }: { results: Results; adverts: Row[] }) {
 function One({ one, open }: { one: Row; open: boolean }) {
     const [tone, word] = states[one.state] ?? ['plain', one.state];
     const soon = one.daysLeft !== null && one.daysLeft <= 14;
+    const [editing, setEditing] = useState(false);
     return (
         <Card>
             <div className="flex gap-4">
@@ -88,15 +93,37 @@ function One({ one, open }: { one: Row; open: boolean }) {
                     <p className="mt-1">{one.postcode}, {one.spot}. {formatDay(one.starts)} to {formatDay(one.ends)}</p>
                 </div>
             </div>
+            {one.isChecking && <div className="mt-3"><Notice>We are checking your change. This one shows until then.</Notice></div>}
+            {one.state === 'resting' && <div className="mt-3"><Notice tone="warn">Not showing. Your place stays yours, and the days go on.</Notice></div>}
             {one.reason && <div className="mt-3"><Notice tone="warn">{one.reason}</Notice></div>}
             {one.views > 0 && <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3">{([['Seen', one.views], ['Opened', one.clicks], ['Website', one.visits]] as const).map(([label, value]) => <div key={label}><dt className="text-ink-soft">{label}</dt><dd className="text-xl font-bold">{formatNumber(value)}</dd></div>)}</dl>}
-            {one.back && one.hasSite && ['live', 'planned', 'waiting'].includes(one.state) && <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-2"><span><span className="block font-medium">Ask for a quote only</span><span className="text-sm text-ink-soft">{one.quoteOnly ? 'Your website is not offered' : 'People can choose your website too'}</span></span><Toggle on={one.quoteOnly} label={`Quote only for ${one.postcode}, ${one.spot}`} onChange={(only) => router.put(`/my-adverts/${one.id}/quote`, { only }, { preserveScroll: true })} /></div>}
-            <div className="mt-4 flex flex-wrap gap-2">
+            {one.back && one.hasSite && ['live', 'planned', 'waiting', 'resting'].includes(one.state) && <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-2"><span><span className="block font-medium">Ask for a quote only</span><span className="text-sm text-ink-soft">{one.quoteOnly ? 'Your website is not offered' : 'People can choose your website too'}</span></span><Toggle on={one.quoteOnly} label={`Quote only for ${one.postcode}, ${one.spot}`} onChange={(only) => router.put(`/my-adverts/${one.id}/quote`, { only }, { preserveScroll: true })} /></div>}
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:*:min-w-36">
                 {one.state === 'unpaid' && <Button disabled={!open} onClick={() => router.post(`/my-adverts/${one.id}/pay`, {}, { preserveScroll: true })}>Pay and send</Button>}
-                {['live', 'planned'].includes(one.state) && <ButtonLink look={soon ? 'action' : 'line'} href={`/my-adverts/new?again=${one.id}`}>Keep it longer</ButtonLink>}
+                {one.state === 'resting' && <Button onClick={() => router.put(`/my-adverts/${one.id}/rest`, { on: false }, { preserveScroll: true })}>Show it again</Button>}
+                {['live', 'planned', 'resting'].includes(one.state) && <ButtonLink look={soon ? 'action' : 'line'} href={`/my-adverts/new?again=${one.id}`}>Keep it longer</ButtonLink>}
                 {['ended', 'refused', 'unpaid', 'paused'].includes(one.state) && <ButtonLink look="line" href={`/my-adverts/new?again=${one.id}`}>Use again</ButtonLink>}
+                {one.mayEdit && <Button look="line" onClick={() => setEditing(true)}>Change it</Button>}
+                {one.state === 'live' && <Button look="line" onClick={() => router.put(`/my-adverts/${one.id}/rest`, { on: true }, { preserveScroll: true })}>Stop for now</Button>}
             </div>
+            <Dialog title="Change your advert" open={editing} onClose={() => setEditing(false)}><Edit one={one} done={() => setEditing(false)} /></Dialog>
         </Card>
+    );
+}
+
+function Edit({ one, done }: { one: Row; done: () => void }) {
+    const form = useForm<{ title: string; words: string; website: string; phone: string; licence: string; picture: File | null }>({ title: one.edit.title, words: one.edit.words ?? '', website: one.edit.website ?? '', phone: one.edit.phone ?? '', licence: one.edit.licence ?? '', picture: null });
+    const text = (key: 'title' | 'words' | 'website' | 'phone' | 'licence') => ({ value: form.data[key], error: form.errors[key], onChange: (event: { target: { value: string } }) => form.setData(key, event.target.value) });
+    return (
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/my-adverts/${one.id}/change`, { preserveScroll: true, onSuccess: done }); }}>
+            <TextField label="Headline" required maxLength={80} {...text('title')} />
+            <TextArea label="One line about you" rows={3} maxLength={160} {...text('words')} />
+            <TextField label="Phone" type="tel" {...text('phone')} /><TextField label="Website" type="url" placeholder="https://" {...text('website')} />
+            {one.needsLicence && <TextField label="Licence number" required maxLength={40} {...text('licence')} />}
+            <FileField label="New picture" help="Leave it empty to keep the one you have." accept="image/jpeg,image/png,image/webp" file={form.data.picture} onChange={(file) => form.setData('picture', file)} error={form.errors.picture} />
+            {one.state !== 'waiting' && <p className="text-ink-soft">SRE reads it first. Until then, your advert shows as it is now.</p>}
+            <Button type="submit" busy={form.processing} className="w-full">Save</Button>
+        </form>
     );
 }
 

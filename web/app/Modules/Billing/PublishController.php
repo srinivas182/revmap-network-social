@@ -31,10 +31,11 @@ final class PublishController
         $homes = $this->homes->waiting($user, $role);
         $products = Product::query()->with('prices')->where(['kind' => Kind::Listing->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get()->filter(fn (Product $one): bool => $one->price() !== null);
         $values = $this->values($request);
+        $payer = Payer::for($user, $role);
 
         return Inertia::render('billing/publish', [
             'open' => $till->isOpen($user), 'codes' => $features->enabled('billing.codes', $user), 'mayPay' => $role?->can(Permission::Billing) ?? false, 'chosen' => array_values(array_filter(array_map(intval(...), explode(',', (string) $request->string('homes')->limit(2000, ''))))),
-            'saved' => Payer::for($user, $role)->method['label'] ?? null,
+            'saved' => $payer->method['label'] ?? null, 'self' => $role->paysOwn ?? false, 'monthly' => $payer->monthly_limit === null ? null : max(0, $payer->monthly_limit - $payer->open()),
             'campaigns' => array_values($products->groupBy(fn (Product $one): string => (string) $one->rules()->campaign?->value)->map(fn (Collection $some, string $key): array => [
                 'key' => $key, 'name' => $some->first()?->name, 'summary' => $some->first()?->summary, 'points' => $some->first()->points ?? [], 'words' => $some->first()?->rules()->words(), 'rental' => $some->first()?->rules()->campaign?->isRental(), 'credits' => $some->first()?->rules()->credits,
             ])->all()),
@@ -60,7 +61,7 @@ final class PublishController
     {
         $role = $this->current->get();
         abort_unless($role?->can(Permission::Billing) ?? false, 403);
-        $input = $request->validate(['homes' => ['required', 'array', 'min:1', 'max:100'], 'homes.*' => ['integer', 'distinct'], 'code' => ['nullable', 'string', 'max:30'], 'campaign' => ['required', Rule::enum(Campaign::class)]]);
+        $input = $request->validate(['homes' => ['required', 'array', 'min:1', 'max:100'], 'homes.*' => ['integer', 'distinct'], 'code' => ['nullable', 'string', 'max:30'], 'monthly' => ['nullable', 'boolean'], 'campaign' => ['required', Rule::enum(Campaign::class)]]);
         $campaign = Campaign::from($input['campaign']);
         $values = $this->values($request);
         $homes = $this->homes->waiting($user, $role, array_values(array_map(intval(...), $input['homes'])));
@@ -80,7 +81,7 @@ final class PublishController
             return $problem === null ? new Order($product->id, $home['id'], $home['address'], $value) : throw ValidationException::withMessages(['order' => $problem]);
         }, $homes);
 
-        return Inertia::location($till->buy($user, $role, $orders, '/publish?homes='.implode(',', array_column($homes, 'id')), $input['code'] ?? null));
+        return Inertia::location($till->buy($user, $role, $orders, '/publish?homes='.implode(',', array_column($homes, 'id')), $input['code'] ?? null, (bool) ($input['monthly'] ?? false)));
     }
 
     /**

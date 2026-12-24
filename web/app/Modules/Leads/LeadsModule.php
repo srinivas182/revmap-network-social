@@ -63,6 +63,11 @@ final class LeadsModule extends Module
         return [LeadFacts::class => Facts::class];
     }
 
+    public function listeners(): array
+    {
+        return ['people.role-changed' => [OnRoleChanged::class]];
+    }
+
     public function commands(): array
     {
         return [Rounds::class, Forget::class];

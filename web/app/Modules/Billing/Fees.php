@@ -81,7 +81,8 @@ final class Fees
             $byDay = (bool) $rule->campaign?->byDay();
             $stopsEarly = $isSold ? $byDay : $rule->endsFree;
 
-            foreach ($plan->parts()->where('status', 'waiting')->get() as $part) {
+            // The first payment is owed whatever happens next, also when it waits for the monthly bill.
+            foreach ($plan->parts()->where('status', 'waiting')->where('is_first', false)->get() as $part) {
                 if (! $stopsEarly || ($part->to_on !== null && $part->to_on->lte($today)) || ($byDay && $part->from_on === null)) {
                     $part->update(['due_on' => $part->due_on->min($today)]);
                 } elseif ($part->from_on === null || $part->to_on === null || $part->from_on->gt($today)) {

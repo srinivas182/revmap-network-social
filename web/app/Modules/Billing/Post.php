@@ -6,6 +6,7 @@ namespace App\Modules\Billing;
 
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 /** The emails about money. Each says what happened, what is next, and has one button. */
@@ -22,6 +23,23 @@ final class Post
     public function ask(Bill $bill): void
     {
         $this->send($bill, "{$this->money($bill)} to pay by {$bill->due_on?->format('j F')}", 'You have an invoice to pay', ["{$this->money($bill)} for {$bill->words()}.", "Please pay by {$bill->due_on?->format('j F')}."], 'Pay now', "Invoice {$bill->number}");
+    }
+
+    /** @param list<string> $for */
+    public function soon(Payer $payer, int $amount, CarbonImmutable $on, array $for): void
+    {
+        if (! $this->messenger->canEmail()) {
+            return;
+        }
+
+        $money = Bill::money($amount);
+        $day = $on->format('j F');
+        $more = count($for) - 5;
+        $this->messenger->email($payer->email, new Letter(
+            $payer->method === null ? "Your bill of {$money} comes on {$day}" : "We take {$money} on {$day}", $payer->method === null ? "{$money} on {$day}" : "We take {$money} on {$day}", Str::before($payer->name, ' '),
+            [$payer->method === null ? 'We send you the bill on that day.' : "From: {$payer->method['label']}.", ...array_slice($for, 0, 5), ...($more > 0 ? ["And {$more} more."] : [])],
+            button: 'See what is next', link: url('/billing'),
+        ));
     }
 
     public function failed(Bill $bill): void

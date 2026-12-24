@@ -72,12 +72,13 @@ final class PeopleModule extends Module
 
     public function commands(): array
     {
-        return [FollowLicences::class];
+        return [FollowLicences::class, Leavers::class];
     }
 
     public function schedule(Schedule $schedule): void
     {
         $schedule->command('people:follow-licences')->timezone('Australia/Melbourne')->dailyAt('08:00')->onOneServer();
+        $schedule->command('people:leavers')->hourly()->onOneServer();
     }
 
     public function bindings(): array

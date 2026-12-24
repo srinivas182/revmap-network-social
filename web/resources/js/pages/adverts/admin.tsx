@@ -14,9 +14,9 @@ import { ReasonDialog } from '@/ui/reason-dialog';
 import type { Tone } from '@/ui/tone';
 
 type Option = { value: string; label: string };
-type Row = { words: string | null; website: string | null; phone: string | null; licence: string | null; bought: boolean; reason: string | null; id: number; business: string; title: string; category: string; spot: string; postcode: string; state: string; starts: string; ends: string; picture: string | null; views: number; clicks: number; visits: number };
+type Row = { change: { title: string; words: string | null; website: string | null; phone: string | null; licence: string | null; picture: string | null } | null; words: string | null; website: string | null; phone: string | null; licence: string | null; bought: boolean; reason: string | null; id: number; business: string; title: string; category: string; spot: string; postcode: string; state: string; starts: string; ends: string; picture: string | null; views: number; clicks: number; visits: number };
 type Props = { postcode: string; categories: string[]; licensed: string[]; spots: Option[]; adverts: Row[]; pauses: { id: number; spot: string | null; postcode: string | null; reason: string; at: string }[]; live: number; postcodes: number; days: { at: string; views: number; clicks: number }[] };
-const states: Record<string, [Tone, string]> = { live: ['good', 'Showing'], paused: ['warn', 'Paused'], planned: ['info', 'Starts later'], ended: ['plain', 'Ended'], waiting: ['info', 'Waiting'], refused: ['bad', 'Refused'] };
+const states: Record<string, [Tone, string]> = { resting: ['warn', 'Stopped by owner'], live: ['good', 'Showing'], paused: ['warn', 'Paused'], planned: ['info', 'Starts later'], ended: ['plain', 'Ended'], waiting: ['info', 'Waiting'], refused: ['bad', 'Refused'] };
 
 export default function Adverts(props: Props) {
     const { postcode, adverts, pauses, live, postcodes, days } = props;
@@ -24,6 +24,8 @@ export default function Adverts(props: Props) {
     const [typed, setTyped] = useState(postcode);
     const waiting = adverts.filter((one) => one.state === 'waiting');
     const [no, setNo] = useState<Row | null>(null);
+    const changed = adverts.filter((one) => one.change);
+    const [keep, setKeep] = useState<Row | null>(null);
     const views = adverts.reduce((sum, one) => sum + one.views, 0);
     const clicks = adverts.reduce((sum, one) => sum + one.clicks, 0);
     return (
@@ -41,6 +43,13 @@ export default function Adverts(props: Props) {
                         <div className="mt-auto flex flex-wrap gap-2 pt-4"><Button aria-label={`Approve ${one.business}`} onClick={() => router.post(`/admin/adverts/${one.id}/approve`, {}, { preserveScroll: true })}>Approve</Button><Button look="line" aria-label={`Refuse ${one.business}`} onClick={() => setNo(one)}>Refuse</Button>{one.website && <a href={one.website} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex min-h-11 items-center px-2 font-medium text-action-dark hover:underline">Look at the website</a>}</div>
                     </li>
                 ))}</ul></Card>}
+                {changed.length > 0 && <Card title="Changes to approve" note="the old one shows until then"><ul className="grid gap-4 lg:grid-cols-2">{changed.map((one) => one.change && (
+                    <li key={one.id} className="flex flex-col rounded-card border border-line p-4">
+                        <p className="mb-2 font-medium">{one.business}, {one.postcode}, {one.spot}</p>
+                        <div className="grid grid-cols-2 gap-4">{([['Now', one], ['New', one.change]] as const).map(([label, side]) => <div key={label} className="min-w-0 wrap-anywhere"><Badge tone={label === 'New' ? 'info' : 'plain'}>{label}</Badge>{side.picture && <img src={side.picture} alt="" className="mt-2 h-24 w-full rounded-control object-cover" />}<strong className="mt-2 block">{side.title}</strong><p>{side.words}</p><p className="text-ink-soft">{[side.phone, side.website, side.licence].filter(Boolean).join(', ')}</p></div>)}</div>
+                        <div className="mt-auto flex gap-2 pt-4"><Button className="flex-1" aria-label={`Approve the change of ${one.business}`} onClick={() => router.post(`/admin/adverts/${one.id}/change`, { ok: true }, { preserveScroll: true })}>Approve</Button><Button look="line" className="flex-1" aria-label={`Keep the old one of ${one.business}`} onClick={() => setKeep(one)}>Keep the old one</Button></div>
+                    </li>
+                ))}</ul></Card>}
                 {pauses.length > 0 && <Card title="Paused now" note="days are given back">{pauses.map((one) => <div key={one.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-2.5 first:border-0 first:pt-0"><p><strong>{one.spot ?? 'Every spot'}, {one.postcode ?? 'every postcode'}</strong><span className="block text-ink-soft">{one.reason}. Since {formatDateTime(one.at)}</span></p><Button look="line" onClick={() => router.delete(`/admin/adverts/pauses/${one.id}`, { preserveScroll: true })}><Play size={18} aria-hidden />Start again</Button></div>)}</Card>}
                 <Card title="Opened each day" note="last 14 days"><ColumnChart title="Opened each day" name="Opened" labels={days.map((one) => formatDay(one.at))} values={days.map((one) => one.clicks)} /></Card>
                 <Card title="All adverts">
@@ -54,6 +63,7 @@ export default function Adverts(props: Props) {
                 </Card>
             </div>
             <ReasonDialog title={no ? `Refuse ${no.business}` : null} text="They read this reason, and all their money goes back." action={`/admin/adverts/${no?.id}/refuse`} danger onClose={() => setNo(null)} />
+            <ReasonDialog title={keep ? `Keep the old advert of ${keep.business}` : null} text="They read this reason, and can change it again." action={`/admin/adverts/${keep?.id}/change`} data={{ ok: '0' }} onClose={() => setKeep(null)} />
             <Dialog title="Add an advert" open={open === 'add'} onClose={() => setOpen(null)}><Add {...props} done={() => setOpen(null)} /></Dialog>
             <Dialog title="Pause many" open={open === 'pause'} onClose={() => setOpen(null)}><PauseMany spots={props.spots} done={() => setOpen(null)} /></Dialog>
         </>

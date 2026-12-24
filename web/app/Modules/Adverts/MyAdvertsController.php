@@ -54,7 +54,7 @@ final class MyAdvertsController
             'open' => $this->till->isOpen($user), 'approved' => $this->current->get()->approved ?? false,
             'adverts' => $mine->map(fn (Advert $one): array => [
                 'id' => $one->id, 'business' => $one->business, 'title' => $one->title, 'words' => $one->words, 'spot' => $one->spot->label(), 'postcode' => $one->postcode, 'state' => $one->state(), 'starts' => $one->starts_on->toDateString(), 'ends' => $one->ends_on->toDateString(), 'reason' => $one->reason,
-                'daysLeft' => $one->state() === 'live' ? (int) today()->diffInDays($one->ends_on) + 1 : null, 'picture' => $this->picture($one), 'quoteOnly' => $one->quote_only, 'hasSite' => $one->website !== null, 'back' => $back['byAdvert'][$one->id] ?? null, 'paid' => $one->paid, 'views' => (int) ($sums->get($one->id)->views ?? 0), 'clicks' => (int) ($sums->get($one->id)->clicks ?? 0), 'visits' => (int) ($sums->get($one->id)->visits ?? 0),
+                'daysLeft' => $one->state() === 'live' ? (int) today()->diffInDays($one->ends_on) + 1 : null, 'picture' => $this->picture($one), 'quoteOnly' => $one->quote_only, 'mayEdit' => $this->mayEdit($one), 'edit' => [...$one->only(['title', 'words', 'website', 'phone', 'licence']), ...Arr::except($one->change ?? [], 'picture')], 'needsLicence' => in_array($one->category, Advert::LICENSED, true), 'isChecking' => $one->change !== null, 'hasSite' => $one->website !== null, 'back' => $back['byAdvert'][$one->id] ?? null, 'paid' => $one->paid, 'views' => (int) ($sums->get($one->id)->views ?? 0), 'clicks' => (int) ($sums->get($one->id)->clicks ?? 0), 'visits' => (int) ($sums->get($one->id)->visits ?? 0),
             ]),
             'days' => array_map(fn (int $ago): array => ['at' => $day = today()->subDays($ago)->toDateString(), 'views' => (int) ($days->get($day)->views ?? 0), 'clicks' => (int) ($days->get($day)->clicks ?? 0), 'visits' => (int) ($days->get($day)->visits ?? 0)], range(29, 0)),
             'waits' => DB::table('advert_waits')->where('user_id', $user->id)->orderBy('id')->get()->map(fn (stdClass $one): array => ['id' => $one->id, 'postcode' => $one->postcode, 'spot' => Spot::from((int) $one->spot)->label(), 'told' => $one->told_at !== null]),
@@ -143,6 +143,44 @@ final class MyAdvertsController
         return back()->with('message', $only ? 'People ask you for a quote first.' : 'People can also open your website.');
     }
 
+    /** The old words go on showing until SRE has read the new ones. */
+    public function change(#[CurrentUser] User $user, Request $request, PictureMaker $pictures, int $id): RedirectResponse
+    {
+        $advert = Advert::query()->where('user_id', $user->id)->findOrFail($id);
+        abort_unless($this->mayEdit($advert), 409);
+        $input = $request->validate(Arr::only(Advert::rules($advert->category), ['title', 'words', 'website', 'phone', 'licence', 'picture']), Advert::SAY);
+        $file = $request->file('picture');
+
+        try {
+            $picture = $file instanceof UploadedFile ? $pictures->make("adverts/{$advert->id}-".Str::lower(Str::random(6)), (string) $file->get(), AdminAdvertsController::PICTURE) : ($advert->change['picture'] ?? $advert->picture);
+        } catch (BadPicture $problem) {
+            throw ValidationException::withMessages(['picture' => $problem->getMessage()]);
+        }
+
+        $new = ['title' => $input['title'], 'words' => $input['words'] ?? null, 'website' => $input['website'] ?? null, 'phone' => $input['phone'] ?? null, 'licence' => $input['licence'] ?? null, 'picture' => $picture];
+
+        // Nobody has read it yet, so there is nothing to compare.
+        if ($advert->status === 'waiting') {
+            $advert->update($new);
+
+            return back()->with('message', 'Changed.');
+        }
+
+        $advert->update(['change' => $new]);
+
+        return back()->with('message', 'We check it first. Your advert goes on showing as it was.');
+    }
+
+    /** Resting costs days: the place stays theirs, and nobody else can have it. */
+    public function rest(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $on = (bool) $request->validate(['on' => ['required', 'boolean']])['on'];
+        $advert = Advert::query()->where(['user_id' => $user->id, 'status' => 'live'])->findOrFail($id);
+        $advert->update(['is_resting' => $on]);
+
+        return back()->with('message', $on ? 'Your advert does not show now. Your place stays yours.' : 'Your advert shows again.');
+    }
+
     public function wait(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
         $input = $request->validate(['postcode' => ['required', 'digits:4'], 'spot' => ['required', Rule::enum(Spot::class)]]);
@@ -188,11 +226,16 @@ final class MyAdvertsController
     {
         return array_map(function (array $offer) use ($postcode, $again): array {
             $spot = Spot::from((int) $offer['rule']['spot']);
-            $isSame = $again !== null && $again->postcode === $postcode && $again->spot === $spot && in_array($again->state(), ['live', 'planned', 'paused'], true);
+            $isSame = $again !== null && $again->postcode === $postcode && $again->spot === $spot && in_array($again->state(), ['live', 'planned', 'paused', 'resting'], true);
             $room = Room::first($postcode, $spot, (int) $offer['rule']['days'], $isSame ? $again->ends_on->addDay() : null);
 
             return ['value' => $spot->value, 'label' => $spot->label(), 'needsPicture' => ! $spot->isStrip(), 'days' => (int) $offer['rule']['days'], 'price' => $this->till->price((int) $offer['id'], postcode: $postcode), 'from' => $room['from']->toDateString(), 'sharing' => $room['sharing'], 'soon' => $room['from']->lte(today()->addDays(7)) || $isSame];
         }, $this->till->shelf('advert'));
+    }
+
+    private function mayEdit(Advert $one): bool
+    {
+        return in_array($one->state(), ['waiting', 'live', 'planned', 'paused', 'resting'], true);
     }
 
     private function picture(Advert $one): ?string

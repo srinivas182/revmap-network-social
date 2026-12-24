@@ -7,18 +7,20 @@ import { Badge, Card, Empty, PageTitle } from '@/ui/card';
 import { LineChart, RankBars } from '@/ui/charts';
 import { DataTable } from '@/ui/data-table';
 import { Dialog } from '@/ui/dialog';
-import { TextField, Toggle } from '@/ui/field';
+import { SelectField, TextField, Toggle } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 import { BillStatus, type Bill } from './bill-status';
 
 type Row = Bill & { payer: string; problem: string | null; mayRefund: boolean; xero: string | null; refundProblem: string | null };
 type Month = { at: string; total: number; listing: number; credits: number; advert: number };
-type Props = { show: string; search: string; shows: Record<string, string>; months: Month[]; owed: number; owedCount: number; late: number; lateCount: number; coming: number; packages: { label: string; value: number }[]; bills: Row[]; older: string | null; newer: string | null };
+type Account = { id: number; name: string; limit: number; used: number };
+type Props = { agencies: Record<string, string>; monthly: Account[]; show: string; search: string; shows: Record<string, string>; months: Month[]; owed: number; owedCount: number; late: number; lateCount: number; coming: number; packages: { label: string; value: number }[]; bills: Row[]; older: string | null; newer: string | null };
 
-export default function Money({ show, search, shows, months, owed, owedCount, late, lateCount, coming, packages, bills, older, newer }: Props) {
+export default function Money({ agencies, monthly, show, search, shows, months, owed, owedCount, late, lateCount, coming, packages, bills, older, newer }: Props) {
     const [text, setText] = useState(search);
     const [giving, setGiving] = useState<Row | null>(null);
     const [taking, setTaking] = useState(false);
+    const [account, setAccount] = useState<Account | 'new' | null>(null);
     const [now, before] = [months.at(-1)?.total ?? 0, months.at(-2)?.total ?? 0];
     const go = (find: string, which: string) => router.get('/admin/money', { ...(find && { search: find }), ...(which !== 'all' && { show: which }) }, { preserveState: true, preserveScroll: true });
     const dollars = (key: 'listing' | 'credits' | 'advert') => months.map((one) => Math.round(one[key] / 100));
@@ -37,6 +39,10 @@ export default function Money({ show, search, shows, months, owed, owedCount, la
                 <Card title="Money in" note="dollars by month, after refunds"><LineChart title="Money in by month" labels={months.map((one) => formatMonth(one.at))} series={[{ name: 'Packages', values: dollars('listing') }, { name: 'AI credits', values: dollars('credits') }, { name: 'Adverts', values: dollars('advert') }]} /></Card>
                 <Card title="Sold most" note="last 90 days">{packages.length === 0 ? <p className="text-ink-soft">Nothing sold yet.</p> : <RankBars items={packages.map((one) => ({ label: one.label, value: Number(one.value) }))} />}</Card>
             </div>
+            <div className="mb-5"><Card title="One bill a month" note="publish now, pay on the first">
+                {monthly.length === 0 ? <p className="text-ink-soft">No agency has this yet. Everyone pays for each home at once.</p> : <ul>{monthly.map((one) => <li key={one.id} className="flex items-center gap-4 border-t border-line py-2.5 first:border-0 first:pt-0"><div className="min-w-0 flex-1"><p className="font-semibold">{one.name}</p><p className="text-ink-soft">{formatMoney(one.used)} open, of at most {formatMoney(one.limit)}</p><div aria-hidden className="mt-1.5 h-2 max-w-md overflow-hidden rounded-pill bg-canvas"><div className={`h-full ${one.used > one.limit * 0.8 ? 'bg-commercial' : 'bg-action'}`} style={{ width: `${Math.min(100, (one.used * 100) / one.limit)}%` }} /></div></div><Button look="line" className="w-24 px-3" aria-label={`Change ${one.name}`} onClick={() => setAccount(one)}>Change</Button></li>)}</ul>}
+                <Button look="line" className="mt-4" onClick={() => setAccount('new')}>Add an agency</Button>
+            </Card></div>
             <Card title="Invoices">
                 <form onSubmit={(event) => { event.preventDefault(); go(text, show); }} className="mb-3 flex items-end gap-2.5"><div className="flex-1"><TextField label="Name, email, number or address" type="search" value={text} onChange={(event) => setText(event.target.value)} /></div><Button type="submit" className="min-h-12">Search</Button></form>
                 <div role="group" aria-label="Show" className="-mx-4 mb-2 flex gap-2 overflow-x-auto px-4 pb-2 sm:-mx-5 sm:px-5">{Object.entries(shows).map(([key, label]) => <button key={key} type="button" aria-pressed={show === key} onClick={() => go(text, key)} className={`min-h-11 rounded-pill border px-4 font-medium whitespace-nowrap ${show === key ? 'border-action bg-action text-white' : 'border-line-strong hover:bg-canvas'}`}>{label}</button>)}</div>
@@ -49,6 +55,7 @@ export default function Money({ show, search, shows, months, owed, owedCount, la
                 {(older || newer) && <div className="mt-4 flex justify-between gap-3">{newer ? <ButtonLink look="line" href={newer}>Newer</ButtonLink> : <span />}{older && <ButtonLink look="line" href={older}>Older</ButtonLink>}</div>}
             </Card>
             <Dialog title={`Refund ${giving?.number ?? ''}`} open={giving !== null} onClose={() => setGiving(null)}>{giving && <Give key={giving.id} bill={giving} done={() => setGiving(null)} />}</Dialog>
+            <Dialog title={account === 'new' || account === null ? 'One bill a month' : account.name} open={account !== null} onClose={() => setAccount(null)}>{account && <Monthly account={account === 'new' ? null : account} agencies={agencies} done={() => setAccount(null)} />}</Dialog>
             <Dialog title="For the accountant" open={taking} onClose={() => setTaking(false)}><Take /></Dialog>
         </>
     );
@@ -65,6 +72,19 @@ function Give({ bill, done }: { bill: Row; done: () => void }) {
             <div className="flex items-center justify-between gap-4"><span className="font-medium">Also stop its later payments</span><Toggle on={form.data.stop} label="Also stop its later payments" onChange={(on) => form.setData('stop', on)} /></div>
             <p className="text-ink-soft">The home stays on the site. Take it off in Listings if you need to.</p>
             <Button type="submit" look="danger" busy={form.processing} className="w-full">Send {form.data.amount ? formatMoney(Math.round(Number(form.data.amount) * 100)) : ''} back</Button>
+        </form>
+    );
+}
+
+function Monthly({ account, agencies, done }: { account: Account | null; agencies: Record<string, string>; done: () => void }) {
+    const form = useForm<{ agency: string; limit: string | null }>({ agency: account ? String(account.id) : (Object.keys(agencies)[0] ?? ''), limit: account ? String(account.limit / 100) : '5000' });
+    const save = (limit: string | null) => { form.transform((now) => ({ ...now, limit })); form.put('/admin/money/monthly', { preserveScroll: true, onSuccess: done }); };
+    return (
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); save(form.data.limit); }}>
+            {!account && <SelectField label="Agency" options={Object.entries(agencies).map(([value, label]) => ({ value, label }))} value={form.data.agency} onChange={(event) => form.setData('agency', event.target.value)} error={form.errors.agency} />}
+            <TextField label="At most open at once ($)" required inputMode="numeric" help="Their homes go live before they pay, so this is what SRE can lose." value={form.data.limit ?? ''} onChange={(event) => form.setData('limit', event.target.value.replace(/\D/g, ''))} error={form.errors.limit} />
+            <Button type="submit" busy={form.processing} className="w-full">Save</Button>
+            {account && <Button look="line" className="w-full" onClick={() => save(null)}>Stop. They pay for each home at once</Button>}
         </form>
     );
 }
