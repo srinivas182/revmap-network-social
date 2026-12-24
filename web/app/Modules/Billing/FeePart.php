@@ -17,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $amount
  * @property string $status
  * @property int|null $bill_id
+ * @property bool $is_first the first payment of a home, when it goes on the monthly bill
+ * @property CarbonImmutable|null $told_at
  * @property-read FeePlan $plan
  */
 final class FeePart extends Model
@@ -25,11 +27,11 @@ final class FeePart extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['from_on' => null, 'to_on' => null, 'status' => 'waiting', 'bill_id' => null];
+    protected $attributes = ['from_on' => null, 'to_on' => null, 'status' => 'waiting', 'bill_id' => null, 'is_first' => false, 'told_at' => null];
 
     protected function casts(): array
     {
-        return ['from_on' => 'immutable_date', 'to_on' => 'immutable_date', 'due_on' => 'immutable_date'];
+        return ['from_on' => 'immutable_date', 'to_on' => 'immutable_date', 'due_on' => 'immutable_date', 'is_first' => 'boolean', 'told_at' => 'immutable_datetime'];
     }
 
     /** @return BelongsTo<FeePlan, $this> */

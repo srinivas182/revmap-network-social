@@ -76,7 +76,7 @@ final class FeedsModule extends Module
 
     public function listeners(): array
     {
-        return ['listing.changed' => [OnHomeChanged::class], 'lead.came' => [OnLead::class]];
+        return ['listing.changed' => [OnHomeChanged::class], 'lead.came' => [OnLead::class], 'people.role-changed' => [OnRoleChanged::class]];
     }
 
     public function commands(): array

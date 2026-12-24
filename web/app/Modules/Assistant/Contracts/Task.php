@@ -15,19 +15,20 @@ enum Task: string
     case AdvertImprove = 'advert-improve';
     case LeadReply = 'lead-reply';
     case LeadSummary = 'lead-summary';
+    case TeamNotes = 'team-notes';
     case Search = 'search';
 
     public function label(): string
     {
         return match ($this) {
-            self::ListingDraft => 'Draft a listing', self::ListingImprove => 'Improve a listing', self::ProfileDraft => 'Draft a public page', self::ProfileImprove => 'Improve a public page', self::AdvertDraft => 'Draft an advert', self::AdvertImprove => 'Improve an advert', self::LeadReply => 'Draft an answer', self::LeadSummary => 'Sum up a lead', self::Search => 'Plain-word search',
+            self::ListingDraft => 'Draft a listing', self::ListingImprove => 'Improve a listing', self::ProfileDraft => 'Draft a public page', self::ProfileImprove => 'Improve a public page', self::AdvertDraft => 'Draft an advert', self::AdvertImprove => 'Improve an advert', self::LeadReply => 'Draft an answer', self::LeadSummary => 'Sum up a lead', self::TeamNotes => 'Draft notes for a team meeting', self::Search => 'Plain-word search',
         };
     }
 
     public function usualCost(): int
     {
         return match ($this) {
-            self::ListingDraft => 2, self::ListingImprove => 1, self::ProfileDraft, self::ProfileImprove, self::AdvertDraft, self::AdvertImprove, self::LeadReply, self::LeadSummary => 1, self::Search => 0,
+            self::ListingDraft, self::TeamNotes => 2, self::ListingImprove => 1, self::ProfileDraft, self::ProfileImprove, self::AdvertDraft, self::AdvertImprove, self::LeadReply, self::LeadSummary => 1, self::Search => 0,
         };
     }
 

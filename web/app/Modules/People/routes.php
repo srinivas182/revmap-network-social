@@ -21,6 +21,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/roles', [RolesController::class, 'index']);
     Route::post('/roles', [RolesController::class, 'store']);
     Route::post('/roles/switch', [RolesController::class, 'switch']);
+    Route::post('/roles/leave', [RolesController::class, 'leave']);
 
     Route::controller(ChecksController::class)->group(function (): void {
         Route::get('/checks', 'current');
@@ -41,6 +42,9 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/', 'index');
         Route::post('/invitations', 'invite')->middleware('throttle:form');
         Route::delete('/invitations/{id}', 'endInvitation')->whereNumber('id');
+        Route::post('/offices/{id?}', 'office')->whereNumber('id');
+        Route::delete('/offices/{id}', 'closeOffice')->whereNumber('id');
+        Route::post('/{id}/stay', 'stay')->whereNumber('id');
         Route::put('/{id}', 'allow')->whereNumber('id');
         Route::delete('/{id}', 'remove')->whereNumber('id');
     });

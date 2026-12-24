@@ -7,8 +7,10 @@ namespace App\Modules\People;
 use App\Models\User;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
+use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Audit\Audit;
 use App\Platform\Roles\Role;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -19,18 +21,19 @@ final class Team
         private readonly People $people,
         private readonly Messenger $messenger,
         private readonly Audit $audit,
+        private readonly AgencyDirectory $directory,
     ) {}
 
     /** @param list<string> $permissions */
-    public function invite(int $agencyId, User $by, string $email, Role $role, array $permissions): void
+    public function invite(int $agencyId, User $by, string $email, Role $role, array $permissions, ?int $office = null, string $pays = 'agency'): void
     {
         $agency = Agency::query()->findOrFail($agencyId);
         $token = Str::random(48);
 
-        DB::transaction(function () use ($agencyId, $by, $email, $role, $permissions, $token): void {
+        DB::transaction(function () use ($agencyId, $by, $email, $role, $permissions, $token, $office, $pays): void {
             Invitation::query()->where(['agency_id' => $agencyId, 'email' => $email])->whereNull('accepted_at')->update(['ended_at' => now()]);
             Invitation::query()->create([
-                'agency_id' => $agencyId, 'email' => $email, 'role' => $role, 'permissions' => $permissions,
+                'agency_id' => $agencyId, 'email' => $email, 'role' => $role, 'permissions' => $permissions, 'office_id' => $office, 'pays' => $role === Role::Staff ? 'agency' : $pays,
                 'token_hash' => hash('sha256', $token), 'invited_by' => $by->id, 'expires_at' => now()->addDays(7),
             ]);
             $this->audit->record('team.invited', 'agency:'.$agencyId, after: ['role' => $role->value, 'permissions' => $permissions]);
@@ -51,7 +54,7 @@ final class Team
             $open->update(['accepted_at' => now()]);
 
             // The agency vouches for office staff. An agent still shows a licence.
-            $membership = $this->people->add($user, $open->role, $invitation->agency, $open->role === Role::Staff ? 'active' : 'todo', $open->permissions);
+            $membership = $this->people->add($user, $open->role, $invitation->agency, $open->role === Role::Staff ? 'active' : 'todo', $open->permissions, $open->office_id, $open->pays);
             $user->forceFill(['last_role' => (string) $membership->id])->save();
             $this->audit->record('team.joined', 'agency:'.$open->agency_id, after: ['role' => $open->role->value]);
 
@@ -60,17 +63,79 @@ final class Team
     }
 
     /** @param list<string> $permissions */
-    public function allow(int $agencyId, int $membershipId, array $permissions): void
+    public function allow(int $agencyId, int $membershipId, array $permissions, ?int $office, string $pays): void
     {
         $membership = $this->find($agencyId, $membershipId);
-        $before = $membership->permissions;
-        $membership->update(['permissions' => $permissions]);
-        $this->audit->record('team.permissions', 'user:'.$membership->user_id, ['permissions' => $before], ['permissions' => $permissions]);
+        $before = $membership->only(['permissions', 'office_id', 'pays']);
+        $membership->update(['permissions' => $permissions, 'office_id' => $office, 'pays' => $membership->role === Role::Staff ? 'agency' : $pays]);
+        $this->audit->record('team.permissions', 'user:'.$membership->user_id, $before, $membership->only(['permissions', 'office_id', 'pays']));
     }
 
-    public function remove(int $agencyId, int $membershipId, string $reason): void
+    /** Now, or after a last day. Until then they work as usual, and everyone can see who takes over. */
+    public function remove(int $agencyId, int $membershipId, string $reason, ?int $heir = null, ?CarbonImmutable $lastDay = null): void
     {
-        $this->people->setStatus($this->find($agencyId, $membershipId), 'ended', $reason);
+        $this->leave($this->find($agencyId, $membershipId), $reason, $heir, $lastDay);
+    }
+
+    /** Someone leaves by themselves. */
+    public function resign(Membership $membership, ?CarbonImmutable $lastDay): void
+    {
+        $agency = (int) $membership->agency_id;
+        $this->leave($membership, 'They left by themselves', null, $lastDay);
+        $owner = User::query()->whereKey($this->directory->owner($agency))->first();
+        $name = $membership->user->name;
+
+        if ($owner !== null && $this->messenger->canEmail()) {
+            $this->messenger->email($owner->email, $lastDay === null
+                ? new Letter("{$name} left your agency", "{$name} left", Str::before($owner->name, ' '), ["{$name} no longer has access.", 'Their homes and open leads are yours now. You can give them to someone else.'], button: 'See your team', link: url('/team'))
+                : new Letter("{$name} leaves on {$lastDay->format('j F')}", "{$name} leaves on {$lastDay->format('j F')}", Str::before($owner->name, ' '), ['Until then they work as usual.', 'Choose who takes over their homes and open leads. If you choose nobody, you get them.'], button: 'Choose who takes over', link: url('/team')));
+        }
+    }
+
+    public function stay(int $agencyId, int $membershipId): void
+    {
+        $membership = $this->find($agencyId, $membershipId);
+        $membership->update(['leaves_on' => null, 'heir_id' => null]);
+        $this->audit->record('team.stays', 'user:'.$membership->user_id);
+    }
+
+    public function leave(Membership $membership, string $reason, ?int $heir, ?CarbonImmutable $lastDay): void
+    {
+        DB::transaction(function () use ($membership, $reason, $heir, $lastDay): void {
+            $membership->update(['heir_id' => $heir, 'leaves_on' => $lastDay]);
+
+            if ($lastDay !== null) {
+                $this->audit->record('team.leaves-later', 'user:'.$membership->user_id, after: ['last_day' => $lastDay->toDateString(), 'heir' => $heir], reason: $reason);
+
+                return;
+            }
+
+            $this->people->setStatus($membership, 'ended', $reason);
+            // Invitations they sent stop too, so they cannot let themselves back in.
+            Invitation::query()->where(['agency_id' => $membership->agency_id, 'invited_by' => $membership->user_id])->whereNull('accepted_at')->whereNull('ended_at')->update(['ended_at' => now()]);
+        });
+
+        $new = $lastDay !== null || $heir === null ? null : User::query()->whereKey($heir)->first();
+
+        if ($new !== null && $this->messenger->canEmail()) {
+            $this->messenger->email($new->email, new Letter("You take over from {$membership->user->name}", "You take over from {$membership->user->name}", Str::before($new->name, ' '), ["The homes and open leads of {$membership->user->name} are yours now."], button: 'See your homes', link: url('/listings')));
+        }
+    }
+
+    /** @param array{name: string, address: string|null} $fields */
+    public function office(int $agencyId, ?int $id, array $fields): void
+    {
+        $office = $id === null ? new Office(['agency_id' => $agencyId]) : Office::query()->where('agency_id', $agencyId)->findOrFail($id);
+        $office->fill($fields)->save();
+        $this->audit->record('team.office', 'agency:'.$agencyId, after: $fields);
+    }
+
+    /** Its people stay in the agency, without an office. */
+    public function closeOffice(int $agencyId, int $id): void
+    {
+        $office = Office::query()->where('agency_id', $agencyId)->findOrFail($id);
+        $office->delete();
+        $this->audit->record('team.office-closed', 'agency:'.$agencyId, ['name' => $office->name]);
     }
 
     public function endInvitation(int $agencyId, int $id): void

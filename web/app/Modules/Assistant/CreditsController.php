@@ -41,7 +41,7 @@ final class CreditsController
         $names = $agency === null ? [$user->id => $user->name] : $directory->everyone($agency);
 
         return Inertia::render('assistant/credits', [
-            'packs' => $till->isOpen($user) && ($this->current->get()?->can(Permission::Billing) ?? false) ? array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name'], 'credits' => (int) $one['rule']['credits'], 'price' => $one['from']], $till->shelf('credits')) : [],
+            'packs' => $till->isOpen($user) && ($this->maySpend()) ? array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name'], 'credits' => (int) $one['rule']['credits'], 'price' => $one['from']], $till->shelf('credits')) : [],
             'free' => $purse->free, 'extra' => $purse->extra, 'freeEachMonth' => $this->credits->freeEachMonth($agency !== null), 'used' => (int) $byPerson->sum(), 'renews' => now('Australia/Melbourne')->addMonthNoOverflow()->startOfMonth()->toDateString(),
             'on' => $this->credits->isOn($user), 'shared' => $agency !== null, 'mayManage' => $this->isOwner(), 'asked' => $purse->asked_at !== null, 'myLimit' => $limits[$user->id] ?? null,
             'tasks' => array_map(fn (Task $task): array => ['label' => $task->label(), 'cost' => $this->credits->costs()[$task->value], 'used' => (int) $spent()->where('task', $task->value)->count()], Task::paid()),
@@ -65,7 +65,7 @@ final class CreditsController
 
     public function buy(#[CurrentUser] User $user, Request $request, Till $till): HttpResponse
     {
-        abort_unless($this->current->get()?->can(Permission::Billing) ?? false, 403);
+        abort_unless($this->maySpend(), 403);
         $pack = (int) $request->validate(['pack' => ['required', 'integer', Rule::in(array_column($till->shelf('credits'), 'id'))]])['pack'];
 
         return Inertia::location($till->buy($user, $this->current->get(), [new Order($pack, null, 'extra AI credits')], '/ai-credits'));
@@ -79,6 +79,14 @@ final class CreditsController
         $this->credits->purse($user, $agency)->update(['asked_at' => now()]);
 
         return back()->with('message', 'We have your request and will be in touch.');
+    }
+
+    /** The agency shares its credits, so the agency pays. */
+    private function maySpend(): bool
+    {
+        $role = $this->current->get();
+
+        return $role !== null && ($role->agencyId === null ? $role->can(Permission::Billing) : $role->maySpend());
     }
 
     private function isOwner(): bool

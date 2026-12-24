@@ -23,17 +23,20 @@ final class BillingController
 
     public function index(#[CurrentUser] User $user, HomesToPublish $homes): Response
     {
-        $payer = Payer::for($user, $this->current->get());
-        $bills = Bill::query()->with('lines')->where('payer_id', $payer->id)->whereNotNull('number')->latest('id')->cursorPaginate(25);
-        $parts = FeePart::query()->with('plan')->where('status', 'waiting')->whereHas('plan', fn ($plan) => $plan->where('payer_id', $payer->id))->orderBy('due_on')->limit(50)->get();
-        $owed = Bill::query()->toBase()->where('payer_id', $payer->id)->whereIn('status', Bill::OWED)->selectRaw("coalesce(sum(total), 0) as total, count(*) as count, count(*) filter (where status = 'late') as late")->first();
-        $year = Bill::query()->toBase()->where(['payer_id' => $payer->id, 'status' => 'paid'])->where('paid_at', '>=', now()->subYear())->selectRaw("to_char(paid_at at time zone 'Australia/Melbourne', 'YYYY-MM') as month, sum(total - refunded) as total")->groupBy('month')->pluck('total', 'month');
+        $role = $this->current->get();
+        $payer = Payer::for($user, $role);
+        // Someone who pays for themselves sees their own bills here, not the agency's.
+        $mine = $role?->paysOwn ? [$payer->id] : (Payer::seenBy($user, $role) ?: [$payer->id]);
+        $bills = Bill::query()->with('lines')->whereIn('payer_id', $mine)->whereNotNull('number')->latest('id')->cursorPaginate(25);
+        $parts = FeePart::query()->with('plan')->where('status', 'waiting')->whereHas('plan', fn ($plan) => $plan->whereIn('payer_id', $mine))->orderBy('due_on')->limit(50)->get();
+        $owed = Bill::query()->toBase()->whereIn('payer_id', $mine)->whereIn('status', Bill::OWED)->selectRaw("coalesce(sum(total), 0) as total, count(*) as count, count(*) filter (where status = 'late') as late")->first();
+        $year = Bill::query()->toBase()->whereIn('payer_id', $mine)->where('status', 'paid')->where('paid_at', '>=', now()->subYear())->selectRaw("to_char(paid_at at time zone 'Australia/Melbourne', 'YYYY-MM') as month, sum(total - refunded) as total")->groupBy('month')->pluck('total', 'month');
         $addresses = $homes->addresses(array_values($parts->pluck('plan.listing_id')->all()));
 
         return Inertia::render('billing/index', [
-            'payer' => $payer->only(['name', 'email', 'abn']), 'method' => $payer->method['label'] ?? null, 'owed' => (int) ($owed->total ?? 0), 'owedCount' => (int) ($owed->count ?? 0), 'late' => (int) ($owed->late ?? 0),
+            'payer' => $payer->only(['name', 'email', 'abn']), 'method' => $payer->method['label'] ?? null, 'self' => $role->paysOwn ?? false, 'monthly' => $payer->monthly_limit === null ? null : ['limit' => $payer->monthly_limit, 'used' => $payer->open(), 'on' => Product::today()->addMonthNoOverflow()->startOfMonth()->toDateString(), 'next' => (int) FeePart::query()->where('status', 'waiting')->where('due_on', '<=', Product::today()->addMonthNoOverflow()->startOfMonth())->whereHas('plan', fn ($plan) => $plan->where('payer_id', $payer->id))->sum('amount')], 'owed' => (int) ($owed->total ?? 0), 'owedCount' => (int) ($owed->count ?? 0), 'late' => (int) ($owed->late ?? 0),
             'months' => array_map(fn (int $ago): array => ['at' => $at = Product::today()->startOfMonth()->subMonths($ago)->format('Y-m'), 'total' => (int) ($year[$at] ?? 0)], range(11, 0)),
-            'next' => $parts->map(fn (FeePart $one): array => ['id' => $one->id, 'on' => $one->due_on->toDateString(), 'amount' => $one->amount, 'words' => $one->plan->words, 'home' => $addresses[$one->plan->listing_id] ?? null, 'mayChange' => $one->from_on !== null]),
+            'next' => $parts->map(fn (FeePart $one): array => ['id' => $one->id, 'on' => ($payer->monthly_limit === null || $one->due_on->day === 1 ? $one->due_on : $one->due_on->addMonthNoOverflow()->startOfMonth())->toDateString(), 'amount' => $one->amount, 'words' => $one->plan->words, 'home' => $addresses[$one->plan->listing_id] ?? null, 'mayChange' => $one->from_on !== null]),
             'bills' => array_map(self::card(...), $bills->items()), 'older' => $bills->nextPageUrl(), 'newer' => $bills->previousPageUrl(),
         ]);
     }
@@ -124,6 +127,6 @@ final class BillingController
 
     private function mine(User $user, int $id): Bill
     {
-        return Bill::query()->with(['lines', 'refunds', 'payer'])->where('payer_id', Payer::for($user, $this->current->get())->id)->findOrFail($id);
+        return Bill::query()->with(['lines', 'refunds', 'payer'])->whereIn('payer_id', Payer::seenBy($user, $this->current->get()))->findOrFail($id);
     }
 }

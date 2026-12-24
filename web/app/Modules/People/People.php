@@ -29,9 +29,9 @@ final class People implements Memberships, RoleSource
     }
 
     /** @param list<string>|null $permissions */
-    public function add(User $user, Role $role, ?Agency $agency = null, ?string $status = null, ?array $permissions = null): Membership
+    public function add(User $user, Role $role, ?Agency $agency = null, ?string $status = null, ?array $permissions = null, ?int $office = null, string $pays = 'agency'): Membership
     {
-        return DB::transaction(function () use ($user, $role, $agency, $status, $permissions): Membership {
+        return DB::transaction(function () use ($user, $role, $agency, $status, $permissions, $office, $pays): Membership {
             $existing = Membership::query()->where(['user_id' => $user->id, 'role' => $role->value, 'agency_id' => $agency?->id])->where('status', '<>', 'ended')->first();
 
             if ($existing !== null) {
@@ -39,7 +39,7 @@ final class People implements Memberships, RoleSource
             }
 
             $membership = Membership::query()->create([
-                'user_id' => $user->id, 'role' => $role, 'agency_id' => $agency?->id, 'permissions' => $permissions,
+                'user_id' => $user->id, 'role' => $role, 'agency_id' => $agency?->id, 'permissions' => $permissions, 'office_id' => $office, 'pays' => $pays,
                 'status' => $status ?? ($role->needsApproval() ? 'todo' : 'active'),
                 'approved_at' => $role->needsApproval() ? null : now(),
             ]);
@@ -60,7 +60,7 @@ final class People implements Memberships, RoleSource
         DB::transaction(function () use ($membership, $status, $before, $reason): void {
             $membership->update(['status' => $status, 'approved_at' => $status === 'active' ? ($membership->approved_at ?? now()) : $membership->approved_at]);
             $this->audit->record('role.changed', 'user:'.$membership->user_id, ['status' => $before], ['role' => $membership->role->value, 'status' => $status], $reason);
-            $this->events->record(new RoleChanged($membership->user_id, $membership->id, $membership->role->value, $membership->agency_id, $status));
+            $this->events->record(new RoleChanged($membership->user_id, $membership->id, $membership->role->value, $membership->agency_id, $status, $status === 'ended' ? $membership->heir_id : null));
         });
     }
 

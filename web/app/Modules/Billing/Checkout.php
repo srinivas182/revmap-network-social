@@ -56,19 +56,26 @@ final class Checkout implements Packages, Till
         };
     }
 
-    public function buy(User $user, ?RoleContext $role, array $orders, string $back, ?string $code = null): string
+    public function buy(User $user, ?RoleContext $role, array $orders, string $back, ?string $code = null, bool $monthly = false): string
     {
         if (! $this->isOpen($user)) {
             throw ValidationException::withMessages(['order' => 'Paying online is not open yet.']);
         }
 
-        $payer = Payer::for($user, $role);
+        $isShared = Product::query()->whereKey($orders[0]->productId ?? 0)->value('kind') === Kind::Credits;
+        $payer = Payer::for($user, $role, $isShared);
 
         if (Bill::query()->where(['payer_id' => $payer->id, 'status' => 'late'])->exists()) {
             throw ValidationException::withMessages(['order' => 'An earlier invoice is overdue. Please pay it first, in Billing.']);
         }
 
-        $bill = DB::transaction(fn (): Bill => $this->write($user, $payer, $orders, $code));
+        if ($monthly) {
+            DB::transaction(fn () => $this->book->account($this->write($user, $payer, $role, $orders, $code), Payer::query()->lockForUpdate()->findOrFail($payer->id)));
+
+            return url('/listings');
+        }
+
+        $bill = DB::transaction(fn (): Bill => $this->write($user, $payer, $role, $orders, $code));
 
         if ($bill->total === 0) {
             $this->book->settle($bill->id, null);
@@ -124,7 +131,7 @@ final class Checkout implements Packages, Till
     }
 
     /** @param list<Order> $orders */
-    private function write(User $user, Payer $payer, array $orders, ?string $code): Bill
+    private function write(User $user, Payer $payer, ?RoleContext $role, array $orders, ?string $code): Bill
     {
         $products = Product::query()->with('prices')->where('is_on', true)->whereKey(array_map(fn (Order $one): int => $one->productId, $orders))->get()->keyBy('id');
         $kind = $products->first()->kind ?? throw ValidationException::withMessages(['order' => 'This is not on sale any more.']);
@@ -165,7 +172,7 @@ final class Checkout implements Packages, Till
         }
 
         $total = array_sum(array_column($lines, 'amount'));
-        $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $user->id, 'kind' => $kind, 'total' => $total, 'gst' => $this->book->gst($total), 'coupon_id' => $coupon?->id, 'discount' => $was - $total]);
+        $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $user->id, 'agency_id' => $role?->agencyId, 'kind' => $kind, 'total' => $total, 'gst' => $this->book->gst($total), 'coupon_id' => $coupon?->id, 'discount' => $was - $total]);
         $bill->lines()->createMany($lines);
 
         return $bill->load('lines');

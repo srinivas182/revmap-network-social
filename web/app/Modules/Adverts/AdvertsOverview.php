@@ -17,8 +17,8 @@ final class AdvertsOverview implements ProvidesOverview
 
     public function tasks(): array
     {
-        $count = Advert::query()->where('status', 'waiting')->count();
+        $count = Advert::query()->where('status', 'waiting')->orWhereNotNull('change')->count();
 
-        return $count === 0 ? [] : [new Task("{$count} ".Str::plural('advert', $count).' to approve', 'They are paid and wait for your yes.', 'Look', '/admin/adverts', 'warn', 2)];
+        return $count === 0 ? [] : [new Task("{$count} ".Str::plural('advert', $count).' to approve', 'New ones and changes wait for your yes.', 'Look', '/admin/adverts', 'warn', 2)];
     }
 }

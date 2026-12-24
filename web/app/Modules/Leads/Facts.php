@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Leads;
 
 use App\Modules\Leads\Contracts\LeadFacts;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use stdClass;
 
 final class Facts implements LeadFacts
@@ -20,6 +22,61 @@ final class Facts implements LeadFacts
     {
         return Lead::query()->toBase()->where('kind', 'advert')->whereIn('subject_id', $adverts)->where('created_at', '>=', now()->subWeeks($weeks - 1)->startOfWeek())
             ->selectRaw("date_trunc('week', created_at)::date as week, count(*) as total")->groupBy('week')->pluck('total', 'week')->map(fn (mixed $total): int => (int) $total)->all();
+    }
+
+    public function held(int $agencyId): array
+    {
+        return Lead::query()->toBase()->where('board', Board::ofAgency($agencyId))->whereNotNull('agent_id')->whereNull('ended_at')->selectRaw('agent_id, count(*) as total')->groupBy('agent_id')->pluck('total', 'agent_id')->map(fn (mixed $total): int => (int) $total)->all();
+    }
+
+    public function tally(int $agencyId, CarbonImmutable $from, CarbonImmutable $to, ?array $agents = null): array
+    {
+        $middle = 'percentile_cont(0.5) within group (order by extract(epoch from answered_at - leads.created_at)) as wait';
+        $found = [];
+
+        foreach (['leads', 'waiting', 'won'] as $what) {
+            foreach ($this->behind($agencyId, $what, $from, $to, $agents)->toBase()->selectRaw('coalesce(agent_id, 0) as agent, count(*) as total, '.$middle)->groupBy('agent')->get() as $row) {
+                $found[(int) $row->agent] ??= ['leads' => 0, 'waiting' => 0, 'wait' => null, 'won' => 0];
+                $found[(int) $row->agent][$what] = (int) $row->total;
+                $what === 'leads' && $row->wait !== null && $found[(int) $row->agent]['wait'] = (int) round((float) $row->wait / 60);
+            }
+        }
+
+        $wait = $this->behind($agencyId, 'leads', $from, $to, $agents)->toBase()->selectRaw($middle)->value('wait');
+
+        return ['wait' => $wait === null ? null : (int) round((float) $wait / 60), 'agents' => $found];
+    }
+
+    public function records(int $agencyId, string $what, CarbonImmutable $from, CarbonImmutable $to, ?array $agents = null): array
+    {
+        return array_values($this->behind($agencyId, $what, $from, $to, $agents)->with('stage')->latest('id')->limit(500)->get()->map(fn (Lead $one): array => ['id' => $one->id, 'title' => $one->name, 'note' => "{$one->about}. {$one->stage->name}", 'at' => $one->created_at->toIso8601String(), 'agent' => $one->agent_id])->all());
+    }
+
+    public function byMonth(int $agencyId, CarbonImmutable $from, ?array $agents = null): array
+    {
+        return $this->behind($agencyId, 'leads', $from, CarbonImmutable::now(), $agents)->toBase()->selectRaw("to_char(leads.created_at at time zone 'Australia/Melbourne', 'YYYY-MM') as month, count(*) as total")->groupBy('month')->pluck('total', 'month')->map(fn (mixed $total): int => (int) $total)->all();
+    }
+
+    public function asked(array $homes, CarbonImmutable $since): array
+    {
+        return array_values(Lead::query()->toBase()->where('kind', 'home')->whereIn('subject_id', $homes)->where('created_at', '>=', $since)->distinct()->pluck('subject_id')->map(fn (mixed $id): int => (int) $id)->all());
+    }
+
+    /**
+     * One question for a number and for its list, so they can never differ.
+     *
+     * @param  list<int>|null  $agents
+     * @return Builder<Lead>
+     */
+    private function behind(int $agencyId, string $what, CarbonImmutable $from, CarbonImmutable $to, ?array $agents): Builder
+    {
+        $query = Lead::query()->where('board', Board::ofAgency($agencyId))->when($agents !== null, fn (Builder $some) => $some->whereIn('agent_id', $agents));
+
+        return match ($what) {
+            'waiting' => $query->whereNull('answered_at')->whereNull('ended_at'),
+            'won' => $query->whereBetween('ended_at', [$from, $to])->whereHas('stage', fn (Builder $stage) => $stage->where('kind', 'won')),
+            default => $query->whereBetween('leads.created_at', [$from, $to]),
+        };
     }
 
     public function forCrm(int $leadId): ?array

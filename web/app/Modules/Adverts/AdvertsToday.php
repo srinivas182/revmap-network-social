@@ -42,7 +42,7 @@ final class AdvertsToday implements ProvidesToday
     /** @return Builder<Advert> */
     private function live(User $user): Builder
     {
-        return Advert::query()->where(['user_id' => $user->id, 'status' => 'live'])->whereNull('paused_at')->where('starts_on', '<=', today())->where('ends_on', '>=', today());
+        return Advert::query()->where(['user_id' => $user->id, 'status' => 'live'])->whereNull('paused_at')->where('is_resting', false)->where('starts_on', '<=', today())->where('ends_on', '>=', today());
     }
 
     private function mayUse(User $user, RoleContext $role): bool

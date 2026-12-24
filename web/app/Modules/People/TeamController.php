@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\People;
 
 use App\Models\User;
+use App\Modules\Leads\Contracts\LeadFacts;
+use App\Modules\Listings\Contracts\AgencyListings;
+use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Permission;
 use App\Platform\Roles\Role;
+use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,18 +22,21 @@ use Inertia\Response;
 
 final class TeamController
 {
-    public function __construct(private readonly Team $team, private readonly CurrentRole $current) {}
+    public function __construct(private readonly Team $team, private readonly CurrentRole $current, private readonly AgencyDirectory $directory) {}
 
-    public function index(): Response
+    public function index(AgencyListings $homes, LeadFacts $leads): Response
     {
         $agency = $this->agency();
+        [$held, $asked] = [$homes->held($agency), $leads->held($agency)];
         $people = Membership::query()->with('user')->where('agency_id', $agency)->where('status', '<>', 'ended')->orderBy('id')->get();
 
         return Inertia::render('people/team', [
             'people' => $people->map(fn (Membership $one): array => [
                 'id' => $one->id, 'name' => $one->user->name, 'email' => $one->user->email, 'role' => $one->role->label(), 'owner' => $one->role === Role::Agency,
                 'status' => $one->status, 'permissions' => $one->permissions, 'seenAt' => $one->user->last_seen_at?->toIso8601String(), 'licenceEnds' => $one->licence_expires_on?->toDateString(),
+                'userId' => $one->user_id, 'office' => $one->office_id, 'pays' => $one->pays, 'mayPay' => $one->role !== Role::Staff, 'homes' => $held[$one->user_id] ?? 0, 'leads' => $asked[$one->user_id] ?? 0, 'leavesOn' => $one->leaves_on?->toDateString(), 'heir' => $one->heir_id,
             ]),
+            'offices' => Office::query()->where('agency_id', $agency)->orderBy('name')->get(['id', 'name', 'address']), 'heirs' => $this->directory->team($agency),
             'invitations' => Invitation::query()->where('agency_id', $agency)->whereNull('accepted_at')->whereNull('ended_at')->where('expires_at', '>', now())->latest('id')->get()->map(fn (Invitation $one): array => [
                 'id' => $one->id, 'email' => $one->email, 'role' => $one->role->label(), 'ends' => $one->expires_at->toIso8601String(),
             ]),
@@ -40,24 +47,55 @@ final class TeamController
 
     public function invite(Request $request, #[CurrentUser] User $user): RedirectResponse
     {
-        $input = $request->validate(['email' => ['required', 'email:rfc', 'max:255'], 'role' => ['required', Rule::in(['agent', 'staff'])], ...$this->permissionRules()]);
-        $this->team->invite($this->agency(), $user, Str::lower($input['email']), Role::from($input['role']), $input['permissions']);
+        $input = $request->validate(['email' => ['required', 'email:rfc', 'max:255'], 'role' => ['required', Rule::in(['agent', 'staff'])], ...$this->rules()]);
+        $this->team->invite($this->agency(), $user, Str::lower($input['email']), Role::from($input['role']), $input['permissions'], $input['office'] ?? null, $input['pays'] ?? 'agency');
 
         return back()->with('message', "We sent an invitation to {$input['email']}.");
     }
 
     public function allow(Request $request, int $id): RedirectResponse
     {
-        $this->team->allow($this->agency(), $id, $request->validate($this->permissionRules())['permissions']);
+        $input = $request->validate($this->rules());
+        $this->team->allow($this->agency(), $id, $input['permissions'], $input['office'] ?? null, $input['pays'] ?? 'agency');
 
         return back()->with('message', 'Saved.');
     }
 
     public function remove(Request $request, int $id): RedirectResponse
     {
-        $this->team->remove($this->agency(), $id, $request->validate(['reason' => ['required', 'string', 'min:3', 'max:300']])['reason']);
+        $agency = $this->agency();
+        $person = Membership::query()->where('agency_id', $agency)->findOrFail($id)->user_id;
+        $input = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:300'], 'heir' => ['nullable', 'integer', Rule::in(array_diff(array_keys($this->directory->team($agency)), [$person]))],
+            'last_day' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today', 'before:'.today()->addMonths(6)->toDateString()],
+        ], ['heir.in' => 'Choose someone else in your agency.']);
+        $day = isset($input['last_day']) ? CarbonImmutable::parse($input['last_day']) : null;
+        $this->team->remove($agency, $id, $input['reason'], $input['heir'] ?? null, $day);
 
-        return back()->with('message', 'They no longer have access.');
+        return back()->with('message', $day === null ? 'They no longer have access. Their homes and leads move in a moment.' : "They keep access until the end of {$day->format('j F')}.");
+    }
+
+    public function stay(int $id): RedirectResponse
+    {
+        $this->team->stay($this->agency(), $id);
+
+        return back()->with('message', 'They stay.');
+    }
+
+    public function office(Request $request, ?int $id = null): RedirectResponse
+    {
+        $agency = $this->agency();
+        $input = $request->validate(['name' => ['required', 'string', 'max:60', Rule::unique('offices')->where('agency_id', $agency)->ignore($id)], 'address' => ['nullable', 'string', 'max:160']], ['name.unique' => 'You already have an office with this name.']);
+        $this->team->office($agency, $id, ['name' => $input['name'], 'address' => $input['address'] ?? null]);
+
+        return back()->with('message', 'Saved.');
+    }
+
+    public function closeOffice(int $id): RedirectResponse
+    {
+        $this->team->closeOffice($this->agency(), $id);
+
+        return back()->with('message', 'The office is closed. Its people stay in your team.');
     }
 
     public function endInvitation(int $id): RedirectResponse
@@ -68,11 +106,11 @@ final class TeamController
     }
 
     /** @return array<string, list<mixed>> a person can only give what they hold themselves */
-    private function permissionRules(): array
+    private function rules(): array
     {
         $mine = $this->current->get()->permissions ?? array_column(Permission::cases(), 'value');
 
-        return ['permissions' => ['present', 'array'], 'permissions.*' => ['string', 'distinct', Rule::in($mine)]];
+        return ['office' => ['nullable', 'integer', Rule::exists('offices', 'id')->where('agency_id', $this->agency())], 'pays' => ['nullable', Rule::in(['agency', 'own'])], 'permissions' => ['present', 'array'], 'permissions.*' => ['string', 'distinct', Rule::in($mine)]];
     }
 
     private function agency(): int

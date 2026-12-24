@@ -31,12 +31,12 @@ final class AdminAdvertsController
         $postcode = (string) $request->string('postcode')->limit(4, '');
         $sums = DB::table('advert_days')->where('day', '>=', today()->subDays(29)->toDateString())->selectRaw('advert_id, sum(views) as views, sum(clicks) as clicks, sum(visits) as visits')->groupBy('advert_id')->get()->keyBy('advert_id');
         $days = DB::table('advert_days')->where('day', '>=', today()->subDays(13)->toDateString())->selectRaw('day, sum(clicks) as clicks, sum(views) as views')->groupBy('day')->get()->keyBy('day');
-        $adverts = Advert::query()->where('status', '<>', 'unpaid')->when($postcode !== '', fn ($query) => $query->where('postcode', $postcode))->orderByRaw("status = 'waiting' desc")->latest('id')->limit(200)->get();
+        $adverts = Advert::query()->where('status', '<>', 'unpaid')->when($postcode !== '', fn ($query) => $query->where('postcode', $postcode))->orderByRaw("(status = 'waiting' or change is not null) desc")->latest('id')->limit(200)->get();
 
         return Inertia::render('adverts/admin', [
             'postcode' => $postcode, 'categories' => Advert::CATEGORIES, 'licensed' => Advert::LICENSED, 'spots' => array_map(fn (Spot $one): array => ['value' => (string) $one->value, 'label' => $one->label()], Spot::cases()),
             'adverts' => $adverts->map(fn (Advert $one): array => [
-                'id' => $one->id, 'words' => $one->words, 'website' => $one->website, 'phone' => $one->phone, 'licence' => $one->licence, 'bought' => $one->user_id !== null, 'reason' => $one->reason, 'business' => $one->business, 'title' => $one->title, 'category' => $one->category, 'spot' => $one->spot->label(), 'postcode' => $one->postcode, 'state' => $one->state(), 'starts' => $one->starts_on->toDateString(), 'ends' => $one->ends_on->toDateString(),
+                'id' => $one->id, 'words' => $one->words, 'website' => $one->website, 'phone' => $one->phone, 'licence' => $one->licence, 'bought' => $one->user_id !== null, 'change' => $one->change === null ? null : [...Arr::except($one->change, 'picture'), 'picture' => $one->change['picture'] === null ? null : $files->url($one->change['picture']['place'], "{$one->change['picture']['path']}-s.webp")], 'reason' => $one->reason, 'business' => $one->business, 'title' => $one->title, 'category' => $one->category, 'spot' => $one->spot->label(), 'postcode' => $one->postcode, 'state' => $one->state(), 'starts' => $one->starts_on->toDateString(), 'ends' => $one->ends_on->toDateString(),
                 'picture' => $one->picture === null ? null : $files->url($one->picture['place'], "{$one->picture['path']}-s.webp"), 'views' => (int) ($sums->get($one->id)->views ?? 0), 'clicks' => (int) ($sums->get($one->id)->clicks ?? 0), 'visits' => (int) ($sums->get($one->id)->visits ?? 0),
             ]),
             'pauses' => DB::table('advert_pauses')->whereNull('ended_at')->orderByDesc('id')->get()->map(fn (stdClass $one): array => ['id' => $one->id, 'spot' => $one->spot === null ? null : Spot::from($one->spot)->label(), 'postcode' => $one->postcode, 'reason' => $one->reason, 'at' => CarbonImmutable::parse($one->started_at)->toIso8601String()]),
@@ -92,6 +92,24 @@ final class AdminAdvertsController
         $desk->tell($advert, 'Your advert is approved', "{$advert->business} shows in {$advert->postcode}, {$advert->spot->label()}, from {$advert->starts_on->format('j F')} to {$advert->ends_on->format('j F')}.", 'See how it does');
 
         return back()->with('message', 'Approved. We told them.');
+    }
+
+    /** New words or a new picture for an advert that shows already. */
+    public function change(Request $request, Audit $audit, Desk $desk, int $id): RedirectResponse
+    {
+        $input = $request->validate(['ok' => ['required', 'boolean'], 'reason' => ['nullable', Rule::requiredIf(! $request->boolean('ok')), 'string', 'min:3', 'max:300']], ['reason.required' => 'Say why, so they can fix it.']);
+        $isGood = (bool) $input['ok'];
+        $advert = DB::transaction(function () use ($id, $isGood, $input, $audit): Advert {
+            $advert = Advert::query()->whereNotNull('change')->lockForUpdate()->findOrFail($id);
+            $before = $advert->only(['title', 'words', 'website', 'phone', 'licence']);
+            $advert->update([...($isGood ? (array) $advert->change : []), 'change' => null]);
+            $audit->record($isGood ? 'advert.change-approved' : 'advert.change-refused', "advert:{$id}", $before, $advert->only(array_keys($before)), $input['reason'] ?? null);
+
+            return $advert;
+        });
+        $desk->tell($advert, $isGood ? 'Your new advert shows now' : 'We kept your old advert', $isGood ? "The change to {$advert->business} is approved." : "{$input['reason']} Your advert goes on showing as it was. Change it again when you like.", 'See your adverts');
+
+        return back()->with('message', $isGood ? 'Approved. We told them.' : 'Refused. The old one goes on showing, and we told them why.');
     }
 
     public function refuse(Request $request, Audit $audit, Desk $desk, Till $till, int $id): RedirectResponse

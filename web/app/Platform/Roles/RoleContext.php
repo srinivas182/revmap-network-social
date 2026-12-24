@@ -10,6 +10,7 @@ final readonly class RoleContext
     /**
      * @param  string  $id  "admin", or the membership's number
      * @param  list<string>|null  $permissions  null means everything the role allows
+     * @param  bool  $paysOwn  this person buys packages with their own money, not the agency's
      */
     public function __construct(
         public string $id,
@@ -19,13 +20,21 @@ final readonly class RoleContext
         public ?int $agencyId = null,
         public ?string $agencyName = null,
         public ?array $permissions = null,
+        public bool $paysOwn = false,
     ) {}
 
     public function can(Permission|StaffArea $what): bool
     {
         $fits = $what instanceof StaffArea ? $this->role === Role::Admin : $this->role !== Role::Admin;
 
-        return $fits && ($this->permissions === null || in_array($what->value, $this->permissions, true));
+        // Someone who pays with their own money may always see and pay their own bills.
+        return $fits && ($this->permissions === null || in_array($what->value, $this->permissions, true) || ($what === Permission::Billing && $this->paysOwn));
+    }
+
+    /** May spend the agency's money. */
+    public function maySpend(): bool
+    {
+        return $this->permissions === null || in_array(Permission::Billing->value, $this->permissions, true);
     }
 
     public function label(): string

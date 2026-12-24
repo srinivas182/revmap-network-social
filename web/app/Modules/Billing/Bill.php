@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $number
  * @property int $payer_id
  * @property int|null $user_id
+ * @property int|null $agency_id where it was bought
  * @property string $status
  * @property Kind $kind
  * @property int $total
@@ -49,7 +50,7 @@ final class Bill extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['number' => null, 'status' => 'cart', 'refunded' => 0, 'coupon_id' => null, 'discount' => 0, 'seller' => null, 'buyer' => null, 'issued_on' => null, 'due_on' => null, 'paid_at' => null, 'tries' => 0, 'try_at' => null, 'problem' => null, 'session' => null, 'intent' => null, 'paid_with' => null, 'xero_id' => null, 'xero_paid_at' => null, 'xero_problem' => null];
+    protected $attributes = ['agency_id' => null, 'number' => null, 'status' => 'cart', 'refunded' => 0, 'coupon_id' => null, 'discount' => 0, 'seller' => null, 'buyer' => null, 'issued_on' => null, 'due_on' => null, 'paid_at' => null, 'tries' => 0, 'try_at' => null, 'problem' => null, 'session' => null, 'intent' => null, 'paid_with' => null, 'xero_id' => null, 'xero_paid_at' => null, 'xero_problem' => null];
 
     protected function casts(): array
     {

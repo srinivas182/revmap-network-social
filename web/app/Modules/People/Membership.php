@@ -24,6 +24,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property list<string>|null $permissions
  * @property CarbonImmutable|null $licence_expires_on
  * @property CarbonImmutable|null $approved_at
+ * @property int|null $office_id
+ * @property string $pays agency or own
+ * @property CarbonImmutable|null $leaves_on the last day
+ * @property int|null $heir_id who takes over
  * @property CarbonImmutable $created_at
  * @property-read User $user
  * @property-read Agency|null $agency
@@ -33,11 +37,11 @@ final class Membership extends Model
 {
     protected $guarded = [];
 
-    protected $attributes = ['agency_id' => null, 'permissions' => null, 'licence_expires_on' => null, 'approved_at' => null];
+    protected $attributes = ['agency_id' => null, 'permissions' => null, 'licence_expires_on' => null, 'approved_at' => null, 'office_id' => null, 'pays' => 'agency', 'leaves_on' => null, 'heir_id' => null];
 
     protected function casts(): array
     {
-        return ['role' => Role::class, 'permissions' => 'array', 'licence_expires_on' => 'immutable_date', 'approved_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime'];
+        return ['role' => Role::class, 'permissions' => 'array', 'licence_expires_on' => 'immutable_date', 'approved_at' => 'immutable_datetime', 'leaves_on' => 'immutable_date', 'created_at' => 'immutable_datetime'];
     }
 
     /** @return BelongsTo<User, $this> */
@@ -62,7 +66,7 @@ final class Membership extends Model
     {
         return new RoleContext(
             (string) $this->id, $this->role, $this->status === 'active', $this->status,
-            $this->agency_id, $this->agency?->name, $this->permissions,
+            $this->agency_id, $this->agency?->name, $this->permissions, $this->pays === 'own',
         );
     }
 }

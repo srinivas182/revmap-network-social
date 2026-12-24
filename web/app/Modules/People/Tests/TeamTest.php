@@ -3,12 +3,18 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Modules\Feeds\Connection;
+use App\Modules\Leads\Board;
+use App\Modules\Leads\Lead;
+use App\Modules\Listings\Listing;
 use App\Modules\Messages\LetterMail;
 use App\Modules\People\Agency;
 use App\Modules\People\Invitation;
 use App\Modules\People\Membership;
+use App\Modules\People\Office;
 use App\Modules\People\People;
 use App\Platform\Roles\Role;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
 
 beforeEach(fn () => Mail::fake());
@@ -94,4 +100,64 @@ it('protects the owner from the team', function (): void {
     [$owner, $agency] = agency();
     $membership = Membership::query()->where('user_id', $owner->id)->sole();
     $this->actingAs(member($agency, Role::Staff, ['team']))->delete("/team/{$membership->id}", ['reason' => 'Trying'])->assertNotFound();
+});
+
+it('hands every home and open lead to someone when a person leaves', function (): void {
+    [$owner, $agency] = agency();
+    $mia = member($agency, Role::Agent, ['listings', 'leads']);
+    $tom = member($agency, Role::Agent, ['listings', 'leads']);
+    $home = fn (string $status): Listing => Listing::query()->create(['agency_id' => $agency->id, 'agent_id' => $mia->id, 'kind' => 'residential', 'status' => $status, 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220']);
+    [$live, $draft, $sold] = [$home('active'), $home('draft'), $home('sold')];
+    $board = Board::ofAgency($agency->id);
+    $lead = Lead::query()->create(['board' => $board, 'stage_id' => Board::stages($board)->first()->id, 'kind' => 'home', 'subject_id' => $live->id, 'about' => 'A home', 'agent_id' => $mia->id, 'name' => 'Ben', 'agreed' => 'Yes', 'moved_at' => now()]);
+    $link = Connection::query()->create(['agency_id' => $agency->id, 'user_id' => $mia->id, 'crm' => 'eagle', 'code' => 'SREABCDE']);
+    $sent = Invitation::query()->create(['agency_id' => $agency->id, 'email' => 'x@example.test', 'role' => 'staff', 'permissions' => [], 'token_hash' => str_repeat('b', 64), 'invited_by' => $mia->id, 'expires_at' => now()->addDay()]);
+    $id = Membership::query()->where('user_id', $mia->id)->value('id');
+
+    $this->actingAs($owner)->get('/team')->assertInertia(fn ($page) => $page->where('people.1.homes', 2)->where('people.1.leads', 1));
+    $this->delete("/team/{$id}", ['reason' => 'New job', 'heir' => $mia->id])->assertSessionHasErrors('heir');
+    $this->delete("/team/{$id}", ['reason' => 'New job', 'heir' => $tom->id])->assertSessionHasNoErrors();
+
+    expect([$live->refresh()->agent_id, $draft->refresh()->agent_id, $sold->refresh()->agent_id, $lead->refresh()->agent_id])->toBe([$tom->id, $tom->id, $mia->id, $tom->id])
+        ->and($link->refresh()->is_on)->toBeFalse()->and($sent->refresh()->ended_at)->not->toBeNull();
+    $this->actingAs($mia->refresh())->get('/listings')->assertNotFound();
+    Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => $mail->hasTo($tom->email));
+});
+
+it('lets a person work until their last day, and then no longer', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 10:00', 'Australia/Melbourne'));
+    [$owner, $agency] = agency();
+    $mia = member($agency, Role::Agent, ['listings']);
+    $home = Listing::query()->create(['agency_id' => $agency->id, 'agent_id' => $mia->id, 'kind' => 'residential', 'status' => 'active']);
+    $id = Membership::query()->where('user_id', $mia->id)->value('id');
+    $this->actingAs($mia)->post('/roles/leave', ['id' => $id, 'last_day' => '2027-02-12'])->assertRedirect('/roles');
+    Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => $mail->hasTo($owner->email) && str_contains($mail->letter->subject, 'leaves on 12 February'));
+
+    $this->travelTo(CarbonImmutable::parse('2027-02-12 23:30', 'Australia/Melbourne'));
+    $this->artisan('people:leavers');
+    $this->get('/listings')->assertOk();
+    $this->travelTo(CarbonImmutable::parse('2027-02-13 00:10', 'Australia/Melbourne'));
+    $this->artisan('people:leavers');
+    // Nobody was chosen, so the owner has them.
+    expect($home->refresh()->agent_id)->toBe($owner->id);
+    $this->actingAs($mia->refresh())->get('/listings')->assertNotFound();
+
+    $this->actingAs($owner)->post('/roles/leave', ['id' => Membership::query()->where('user_id', $owner->id)->value('id')])->assertNotFound();
+});
+
+it('keeps offices inside their agency', function (): void {
+    [$owner, $agency] = agency();
+    [$other, $theirs] = agency();
+    $this->actingAs($other)->post('/team/offices', ['name' => 'Hill'])->assertSessionHasNoErrors();
+    $foreign = Office::query()->sole()->id;
+    $mia = Membership::query()->where('user_id', member($agency, Role::Agent, [])->id)->sole();
+    $this->actingAs($owner)->post('/team/offices', ['name' => 'Geelong', 'address' => '1 Bay Road'])->assertSessionHasNoErrors();
+    $this->post('/team/offices', ['name' => 'Geelong'])->assertSessionHasErrors('name');
+    $this->post("/team/offices/{$foreign}", ['name' => 'Mine'])->assertNotFound();
+    $this->put("/team/{$mia->id}", ['permissions' => [], 'office' => $foreign])->assertSessionHasErrors('office');
+    $here = Office::query()->where('agency_id', $agency->id)->value('id');
+    $this->put("/team/{$mia->id}", ['permissions' => [], 'office' => $here, 'pays' => 'own'])->assertSessionHasNoErrors();
+    expect($mia->refresh()->only(['office_id', 'pays']))->toBe(['office_id' => $here, 'pays' => 'own']);
+    $this->delete("/team/offices/{$here}")->assertSessionHasNoErrors();
+    expect($mia->refresh()->office_id)->toBeNull()->and($mia->status)->toBe('active');
 });

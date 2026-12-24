@@ -164,3 +164,33 @@ it('is for local advertisers only', function (): void {
     ($this->order)();
     $this->actingAs(($this->shop)())->post('/my-adverts/'.Advert::query()->value('id').'/pay')->assertNotFound();
 });
+
+it('lets the owner change an advert, and shows the old one until SRE says yes', function (): void {
+    ($this->order)();
+    ($this->pay)();
+    $advert = Advert::query()->sole();
+    $admin = staff();
+    $this->actingAs($admin)->post("/admin/adverts/{$advert->id}/approve");
+    $this->travelTo(CarbonImmutable::parse('2027-02-12 10:00'));
+    $title = fn (): ?string => app(AdvertSpots::class)->forPage('3220')[1]['title'] ?? null;
+    $new = ['title' => 'Moving on Sundays too', 'phone' => '03 5200 0001'];
+
+    $this->actingAs(($this->shop)())->post("/my-adverts/{$advert->id}/change", $new)->assertNotFound();
+    $this->actingAs($this->me)->post("/my-adverts/{$advert->id}/change", ['title' => 'No way to reach me'])->assertSessionHasErrors('website');
+    $this->post("/my-adverts/{$advert->id}/change", $new)->assertSessionHasNoErrors();
+    expect($title())->toBe('Moving made easy');
+    $this->actingAs($admin)->post("/admin/adverts/{$advert->id}/change", ['ok' => '0'])->assertSessionHasErrors('reason');
+    $this->post("/admin/adverts/{$advert->id}/change", ['ok' => '0', 'reason' => 'Say which suburbs.'])->assertSessionHasNoErrors();
+    expect($title())->toBe('Moving made easy');
+
+    $this->actingAs($this->me)->post("/my-adverts/{$advert->id}/change", $new);
+    $this->actingAs($admin)->post("/admin/adverts/{$advert->id}/change", ['ok' => true])->assertSessionHasNoErrors();
+    expect($title())->toBe('Moving on Sundays too')->and($advert->refresh()->change)->toBeNull();
+
+    // Stopping keeps the place and the last day.
+    $end = $advert->ends_on->toDateString();
+    $this->actingAs($this->me)->put("/my-adverts/{$advert->id}/rest", ['on' => true])->assertSessionHasNoErrors();
+    expect($title())->toBeNull();
+    $this->put("/my-adverts/{$advert->id}/rest", ['on' => false]);
+    expect($title())->toBe('Moving on Sundays too')->and($advert->refresh()->ends_on->toDateString())->toBe($end);
+});

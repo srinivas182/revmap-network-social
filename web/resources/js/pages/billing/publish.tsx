@@ -9,9 +9,9 @@ import { TextField } from '@/ui/field';
 type Fee = { now: number; full: number } | null;
 type Home = { id: number; address: string; rental: boolean; kindLabel: string; price: string; photo: string | null; missing: string[]; fromCrm: boolean; value: number | null; needsValue: boolean; ready: boolean; fees: Record<string, Fee | undefined> };
 type Campaign = { key: string; name: string; summary: string | null; points: string[]; words: string; rental: boolean; credits: number };
-type Props = { open: boolean; codes: boolean; mayPay: boolean; chosen: number[]; saved: string | null; campaigns: Campaign[]; homes: Home[] };
+type Props = { open: boolean; codes: boolean; mayPay: boolean; chosen: number[]; saved: string | null; self: boolean; monthly: number | null; campaigns: Campaign[]; homes: Home[] };
 
-export default function Publish({ open, codes, mayPay, chosen, campaigns, homes }: Props) {
+export default function Publish({ open, codes, mayPay, chosen, self, monthly, campaigns, homes }: Props) {
     const errors = usePage().props.errors as Record<string, string>;
     const first = homes.find((one) => chosen.includes(one.id)) ?? homes[0];
     const sides = [false, true].filter((rental) => homes.some((one) => one.rental === rental) && campaigns.some((one) => one.rental === rental));
@@ -36,7 +36,7 @@ export default function Publish({ open, codes, mayPay, chosen, campaigns, homes 
     const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
     // The fee appears while they type, with no button to press.
     const type = (id: number, text: string) => { const more = { ...values, [id]: text.replace(/\D/g, '').slice(0, 10) }; setValues(more); clearTimeout(soon.current); soon.current = setTimeout(() => price(more), 500); };
-    const pay = () => router.post('/publish', { homes: cart.map((one) => one.id), campaign: campaign?.key ?? '', values, code }, { preserveScroll: true, onStart: () => setBusy(true), onError: () => setBusy(false) });
+    const pay = (onBill = false) => router.post('/publish', { monthly: onBill, homes: cart.map((one) => one.id), campaign: campaign?.key ?? '', values, code }, { preserveScroll: true, onStart: () => setBusy(true), onError: () => setBusy(false) });
     if (homes.length === 0) return <><Head title="Choose a package" /><PageTitle title="Choose a package" /><Card><Empty title="No homes are waiting">New homes from your CRM, and drafts you write here, appear on this page.</Empty><div className="flex justify-center pb-4"><ButtonLink href="/listings">My listings</ButtonLink></div></Card></>;
     return (
         <>
@@ -44,6 +44,7 @@ export default function Publish({ open, codes, mayPay, chosen, campaigns, homes 
             <PageTitle title="Choose a package">Pick the package, tick the homes, and see the whole cost before you pay.</PageTitle>
             {!open && <div className="mb-4"><Notice>Paying online opens soon. You can look at the packages now.</Notice></div>}
             {open && !mayPay && <div className="mb-4"><Notice tone="warn">Your agency owner decides who may pay. Please ask them.</Notice></div>}
+            {self && <div className="mb-4"><Notice>You pay for your own homes. The invoice comes to you, not to your agency.</Notice></div>}
             {errors.order && <div className="mb-4"><Notice tone="bad">{errors.order}</Notice></div>}
             {sides.length > 1 && <div role="group" aria-label="Homes" className="mb-4 flex gap-2">{sides.map((one) => <button key={String(one)} type="button" aria-pressed={rental === one} onClick={() => setRental(one)} className={`min-h-11 rounded-pill border px-5 font-medium ${rental === one ? 'border-action bg-action text-white' : 'border-line-strong bg-surface hover:bg-canvas'}`}>{one ? 'For rent' : 'For sale'} {homes.filter((home) => home.rental === one).length}</button>)}</div>}
             <fieldset className="mb-5"><legend className="sr-only">Package</legend><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -84,7 +85,8 @@ export default function Publish({ open, codes, mayPay, chosen, campaigns, homes 
                         </>
                     )}
                     {unpriced.length > 0 && <div className="mt-3"><Badge tone="warn">Type a price for {unpriced.length} {unpriced.length === 1 ? 'home' : 'homes'}</Badge></div>}
-                    <Button className="mt-4 w-full min-h-13" busy={busy} busyText="Opening the payment page" disabled={!open || !mayPay || cart.length === 0 || unpriced.length > 0} onClick={pay}><Lock size={18} aria-hidden />{now === 0 && cart.length > 0 ? 'Publish' : `Pay ${cart.length > 0 ? formatMoney(now) : ''} and publish`}</Button>
+                    {monthly !== null && <><Button className="mt-4 w-full min-h-13" busy={busy} disabled={!open || !mayPay || cart.length === 0 || unpriced.length > 0 || full > monthly} onClick={() => pay(true)}>Publish on the monthly bill</Button><p className="mt-1.5 text-sm text-ink-soft">{full > monthly ? `Over what is left of your limit: ${formatMoney(monthly)}.` : `One bill on the first of next month. ${formatMoney(monthly)} left of your limit.`}</p></>}
+                    <Button look={monthly === null ? 'action' : 'line'} className="mt-4 w-full min-h-13" busy={busy} busyText="Opening the payment page" disabled={!open || !mayPay || cart.length === 0 || unpriced.length > 0} onClick={() => pay()}><Lock size={18} aria-hidden />{now === 0 && cart.length > 0 ? 'Publish' : `Pay ${cart.length > 0 ? formatMoney(now) : ''} and publish`}</Button>
                     <p className="mt-2.5 text-sm text-ink-soft">You pay on Stripe’s secure page. We never see your card.{full > now ? ' The later part uses the same card or account.' : ''}</p>
                 </Card></div>
             </div>

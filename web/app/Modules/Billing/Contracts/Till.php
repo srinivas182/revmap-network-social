@@ -27,8 +27,9 @@ interface Till
      * @param  list<Order>  $orders  all of one kind
      * @param  string  $back  where the person returns, a path on this site
      * @param  string|null  $code  a discount code
+     * @param  bool  $monthly  put it on the monthly bill, for an agency that SRE allows it
      */
-    public function buy(User $user, ?RoleContext $role, array $orders, string $back, ?string $code = null): string;
+    public function buy(User $user, ?RoleContext $role, array $orders, string $back, ?string $code = null, bool $monthly = false): string;
 
     /** Gives all the money back for one thing, such as an advert that SRE refused. */
     public function giveBack(string $kind, int $subjectId, string $reason): void;
