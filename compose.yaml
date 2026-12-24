@@ -26,6 +26,13 @@ services:
     stop_grace_period: 2m
     healthcheck: { test: ["CMD-SHELL", "kill -0 1"], interval: 5s }
 
+  # Feeds and photos have their own worker, so a busy CRM never delays a sign-in code.
+  worker-feeds:
+    <<: *app
+    command: ["php", "-d", "memory_limit=768M", "artisan", "queue:work", "--queue=feeds,photos", "--memory=700", "--max-time=3600", "--timeout=300"]
+    stop_grace_period: 2m
+    healthcheck: { test: ["CMD-SHELL", "kill -0 1"], interval: 5s }
+
   scheduler:
     <<: *app
     command: ["php", "artisan", "schedule:work"]

@@ -38,6 +38,9 @@ return [
             'report' => false,
         ],
 
+        // Public listing photos, sent by the Files module.
+        'media' => ['driver' => 'local', 'root' => storage_path('app/media'), 'throw' => true],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

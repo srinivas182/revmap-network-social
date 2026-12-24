@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Listings;
+
+use App\Modules\Files\Contracts\FileStore;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
+
+/** One photo, alone. If it fails, the listing and the other photos carry on. */
+final class MakePhoto implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 5;
+
+    public int $timeout = 120;
+
+    /** @var list<int> */
+    public array $backoff = [20, 120, 900, 3600];
+
+    public function __construct(public readonly int $mediaId)
+    {
+        $this->onQueue('photos');
+    }
+
+    public function handle(PhotoFetcher $fetcher, PhotoMaker $maker, FileStore $files): void
+    {
+        $media = Media::query()->find($this->mediaId);
+
+        if ($media === null || $media->status === 'ready' || $media->source === null) {
+            return;
+        }
+
+        $source = $media->source;
+        $media->increment('tries');
+        $upload = str_starts_with($source, 'upload:') ? substr($source, 7) : null;
+
+        try {
+            $bytes = $upload === null ? $fetcher->fetch($source) : (Storage::disk('local')->get($upload) ?? throw new BadPhoto('The file was not received.'));
+            $made = $maker->make($media->listing_id, $bytes);
+        } catch (BadPhoto $problem) {
+            $media->update(['status' => 'failed', 'error' => $problem->getMessage()]);
+
+            return;
+        }
+
+        $media->update([...$made, 'status' => 'ready', 'error' => null]);
+
+        if ($upload !== null) {
+            Storage::disk('local')->delete($upload);
+        }
+    }
+
+    public function failed(?Throwable $error): void
+    {
+        Media::query()->whereKey($this->mediaId)->update(['status' => 'failed', 'error' => 'We could not get this photo. We tried 5 times.']);
+    }
+}
