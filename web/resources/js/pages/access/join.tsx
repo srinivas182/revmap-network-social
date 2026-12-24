@@ -1,0 +1,71 @@
+import { Link, router, useForm } from '@inertiajs/react';
+import { ArrowLeft } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { WelcomeFrame } from '@/layouts/welcome-frame';
+import { Button } from '@/ui/button';
+import { Notice } from '@/ui/card';
+import { CodeField } from '@/ui/code-field';
+import { TextField } from '@/ui/field';
+import { RoleTiles, type RoleChoice } from '@/ui/role-tiles';
+import { TextButton } from '@/ui/text-button';
+
+type Props = { open: boolean; waiting: { role: string; name: string; email: string } | null; chosen: string | null; roles: RoleChoice[] };
+
+const Steps = ({ now }: { now: 1 | 2 | 3 }) => (
+    <div className="mb-6"><p className="mb-2 font-medium text-ink-soft">Step {now} of 3</p><div aria-hidden className="grid grid-cols-3 gap-1.5">{[1, 2, 3].map((step) => <span key={step} className={`h-1.5 rounded-pill ${step <= now ? 'bg-action' : 'bg-line'}`} />)}</div></div>
+);
+
+export default function Join({ open, waiting, chosen, roles }: Props) {
+    const [role, setRole] = useState<string | null>(roles.some((one) => one.key === chosen) ? chosen : null);
+    const [step, setStep] = useState<1 | 2>(role ? 2 : 1);
+
+    if (!open) return <WelcomeFrame title="Join" heading="Joining opens soon" text="We are getting ready. Please come back in a few days."><Link href="/" className="font-semibold text-action-dark hover:underline">Go to the home page</Link></WelcomeFrame>;
+    if (waiting) return <Code email={waiting.email} />;
+    if (step === 1 || !role) {
+        return (
+            <WelcomeFrame wide title="Join" heading="What brings you here?" text="Choose one to start. You can add more later on the same account.">
+                <Steps now={1} />
+                <RoleTiles roles={roles} chosen={role} onChoose={setRole} />
+                <div className="sticky bottom-0 -mx-5 mt-5 flex items-center justify-between gap-4 border-t border-line bg-surface px-5 py-3.5 sm:static sm:mx-0 sm:border-0 sm:px-0">
+                    <p className="max-sm:hidden">Already a member? <Link href="/login" className="inline-flex min-h-11 items-center font-semibold text-action-dark hover:underline">Sign in</Link></p>
+                    <Button disabled={!role} onClick={() => setStep(2)} className="min-h-13 px-9 text-lg max-sm:w-full">Continue</Button>
+                </div>
+                <p className="sm:hidden">Already a member? <Link href="/login" className="inline-flex min-h-11 items-center font-semibold text-action-dark hover:underline">Sign in</Link></p>
+            </WelcomeFrame>
+        );
+    }
+    return <Details role={roles.find((one) => one.key === role) as RoleChoice} back={() => setStep(1)} />;
+}
+
+function Details({ role, back }: { role: RoleChoice; back: () => void }) {
+    const form = useForm({ role: role.key, name: '', email: '', agree: false });
+    const submit = (event: FormEvent) => { event.preventDefault(); form.post('/join'); };
+    return (
+        <WelcomeFrame title="Join" heading={`Join as ${/^[aeiou]/i.test(role.label) ? 'an' : 'a'} ${role.label.toLowerCase()}`} text="It is free and takes about a minute.">
+            <Steps now={2} />
+            <form onSubmit={submit} className="space-y-4">
+                <TextField label="Full name" name="name" autoComplete="name" required value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} error={form.errors.name} />
+                <TextField label="Email" type="email" name="email" autoComplete="email" required value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} error={form.errors.email ?? (form.errors as Record<string, string>).code} help="We send a code here. No password needed." />
+                {role.checked && <Notice>Next you add your ABN{['agent', 'agency', 'buyers-agent', 'property-manager'].includes(role.key) ? ' and licence' : ''}. You can look around while we check it.</Notice>}
+                <div><label className="flex min-h-11 items-start gap-3 pt-2"><input type="checkbox" checked={form.data.agree} onChange={(event) => form.setData('agree', event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-action" /><span>I agree to the Terms of Use and Privacy Policy.</span></label>{form.errors.agree && <p role="alert" className="font-medium text-bad">{form.errors.agree}</p>}</div>
+                <Button type="submit" busy={form.processing} busyText="Sending your code" className="min-h-13 w-full text-lg">Continue</Button>
+            </form>
+            <TextButton onClick={back} className="mt-3"><ArrowLeft size={18} aria-hidden />Choose something else</TextButton>
+        </WelcomeFrame>
+    );
+}
+
+function Code({ email }: { email: string }) {
+    const form = useForm({ code: '' });
+    const send = (code: string) => { form.transform(() => ({ code })); form.post('/join/code', { onError: () => form.setData('code', '') }); };
+    return (
+        <WelcomeFrame title="Join" heading="Check your email" text={<>We sent a code to <strong className="font-semibold text-ink">{email}</strong>.</>}>
+            <Steps now={3} />
+            <form onSubmit={(event) => { event.preventDefault(); send(form.data.code); }} className="space-y-5">
+                <CodeField value={form.data.code} onChange={(code) => form.setData('code', code)} onDone={send} error={form.errors.code} />
+                <Button type="submit" busy={form.processing} busyText="Checking" className="min-h-13 w-full text-lg">Finish</Button>
+            </form>
+            <div className="mt-4 flex flex-col items-start"><TextButton onClick={() => router.post('/join/again')}>Send a new code</TextButton><TextButton onClick={() => router.post('/join/change')}><ArrowLeft size={18} aria-hidden />Change my email</TextButton></div>
+        </WelcomeFrame>
+    );
+}

@@ -1,0 +1,44 @@
+import { Head, Link, router } from '@inertiajs/react';
+import { useState, type FormEvent } from 'react';
+import { formatDateTime, formatNumber } from '@/lib/format';
+import { Button, ButtonLink } from '@/ui/button';
+import { Badge, Card, Empty, PageTitle } from '@/ui/card';
+import { RankBars } from '@/ui/charts';
+import { DataTable } from '@/ui/data-table';
+import { SelectField, TextField } from '@/ui/field';
+import { KpiGrid } from '@/ui/kpi';
+
+type Person = { id: number; name: string; email: string; paused: boolean; joinedAt: string; seenAt: string | null; roles: string[] };
+type Props = { search: string; chosenRole: string | null; people: Person[]; older: string | null; newer: string | null; total: number; week: number; active: number; paused: number; byRole: { key: string; label: string; value: number }[] };
+
+export default function People({ search, chosenRole, people, older, newer, total, week, active, paused, byRole }: Props) {
+    const [text, setText] = useState(search);
+    const go = (find: string, which: string) => router.get('/admin/people', { ...(find && { search: find }), ...(which && { role: which }) }, { preserveState: true, preserveScroll: true });
+    return (
+        <>
+            <Head title="People" />
+            <PageTitle title="People">Everyone with an account, and every role they hold.</PageTitle>
+            <KpiGrid items={[
+                { label: 'Everyone', value: formatNumber(total), note: 'Accounts', tone: 'plain' }, { label: 'Joined', value: formatNumber(week), note: 'Last 7 days', tone: week ? 'good' : 'plain' },
+                { label: 'Active', value: formatNumber(active), note: 'Last 30 days', tone: 'plain' }, { label: 'Paused', value: formatNumber(paused), note: 'By the SRE team', tone: paused ? 'warn' : 'plain' },
+            ]} />
+            <div className="grid gap-4 xl:grid-cols-[1.9fr_1fr] xl:items-start xl:gap-5">
+                <Card>
+                    <form onSubmit={(event: FormEvent) => { event.preventDefault(); go(text, chosenRole ?? ''); }} className="mb-3 grid gap-2.5 sm:grid-cols-[1fr_200px_auto] sm:items-end">
+                        <TextField label="Name or email" type="search" value={text} onChange={(event) => setText(event.target.value)} />
+                        <SelectField label="Role" options={[{ value: '', label: 'Every role' }, ...byRole.map((one) => ({ value: one.key, label: one.label }))]} value={chosenRole ?? ''} onChange={(event) => go(text, event.target.value)} />
+                        <Button type="submit" className="min-h-12">Search</Button>
+                    </form>
+                    <DataTable caption="People" rows={people} rowKey={(person) => person.id} empty={<Empty title="Nobody found">Try part of the name or email.</Empty>} columns={[
+                        { key: 'name', label: 'Name', cell: (person) => <Link href={`/admin/people/${person.id}`} prefetch className="inline-flex min-h-11 flex-col justify-center text-action-dark hover:underline">{person.name}<span className="font-normal text-ink-soft">{person.email}</span></Link> },
+                        { key: 'roles', label: 'Roles', cell: (person) => <span className="flex flex-wrap justify-end gap-1.5 md:justify-start">{person.paused && <Badge tone="bad">Paused</Badge>}{person.roles.map((one) => <Badge key={one}>{one}</Badge>)}</span> },
+                        { key: 'joined', label: 'Joined', cell: (person) => formatDateTime(person.joinedAt).split(',')[0] },
+                        { key: 'seen', label: 'Last here', cell: (person) => person.seenAt ? formatDateTime(person.seenAt) : 'Not yet' },
+                    ]} />
+                    {(older || newer) && <div className="mt-4 flex justify-between gap-3">{newer ? <ButtonLink look="line" href={newer}>Newer</ButtonLink> : <span />}{older && <ButtonLink look="line" href={older}>Older</ButtonLink>}</div>}
+                </Card>
+                <Card title="People by role"><RankBars items={[...byRole].sort((a, b) => b.value - a.value)} /></Card>
+            </div>
+        </>
+    );
+}

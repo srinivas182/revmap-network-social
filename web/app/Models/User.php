@@ -5,38 +5,74 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Platform\Features\FeatureSubject;
+use Carbon\CarbonImmutable;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
+use Laravel\Passkeys\Contracts\PasskeyUser;
+use Laravel\Passkeys\PasskeyAuthenticatable;
 
 /**
  * @property int $id
  * @property string $name
  * @property string $email
+ * @property string|null $password
+ * @property string|null $phone
+ * @property CarbonImmutable|null $phone_verified_at
+ * @property bool $two_step
  * @property bool $is_staff
  * @property bool $is_pilot
+ * @property string|null $last_role
+ * @property list<string>|null $staff_areas
+ * @property string|null $share_code
+ * @property int|null $introduced_by
+ * @property CarbonImmutable|null $last_seen_at
+ * @property CarbonImmutable|null $suspended_at
+ * @property CarbonImmutable $created_at
  */
-final class User extends Authenticatable implements FeatureSubject
+final class User extends Authenticatable implements FeatureSubject, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, PasskeyAuthenticatable;
 
-    /** Staff and pilot flags are never filled from a form. */
+    /** Staff, pilot and suspended flags are never filled from a form. */
     protected $fillable = ['name', 'email', 'password'];
 
     protected $hidden = ['password', 'remember_token'];
 
-    protected $attributes = ['is_staff' => false, 'is_pilot' => false];
+    protected $attributes = [
+        'is_staff' => false, 'is_pilot' => false, 'two_step' => false, 'phone' => null, 'phone_verified_at' => null, 'password' => null,
+        'last_role' => null, 'staff_areas' => null, 'share_code' => null, 'introduced_by' => null, 'last_seen_at' => null, 'suspended_at' => null,
+    ];
+
+    protected static function booted(): void
+    {
+        self::creating(function (self $user): void {
+            $user->share_code ??= Str::upper(Str::random(8));
+        });
+    }
 
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
+            'phone_verified_at' => 'immutable_datetime',
+            'last_seen_at' => 'immutable_datetime',
+            'suspended_at' => 'immutable_datetime',
+            'created_at' => 'immutable_datetime',
             'password' => 'hashed',
             'is_staff' => 'boolean',
             'is_pilot' => 'boolean',
+            'two_step' => 'boolean',
+            'staff_areas' => 'array',
         ];
+    }
+
+    public function firstName(): string
+    {
+        return Str::before($this->name, ' ');
     }
 
     public function isTeam(): bool

@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\People;
+
+use App\Modules\People\Contracts\Memberships;
+use App\Platform\Modules\MenuItem;
+use App\Platform\Modules\Module;
+use App\Platform\Roles\Permission;
+use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
+use App\Platform\Roles\RoleSource;
+use App\Platform\Roles\StaffArea;
+use Illuminate\Console\Scheduling\Schedule;
+
+final class PeopleModule extends Module
+{
+    public function key(): string
+    {
+        return 'people';
+    }
+
+    public function name(): string
+    {
+        return 'People and roles';
+    }
+
+    public function description(): string
+    {
+        return 'Roles, agencies, teams, permissions, and ABN and licence checks.';
+    }
+
+    public function isCore(): bool
+    {
+        return true;
+    }
+
+    public function menu(): array
+    {
+        return [
+            new MenuItem('Approvals', '/admin/approvals', 'approvals', 12, StaffArea::Approvals),
+            new MenuItem('People', '/admin/people', 'people', 14, StaffArea::People),
+            new MenuItem('SRE team', '/admin/team', 'team', 65, StaffArea::Team),
+        ];
+    }
+
+    public function menuFor(RoleContext $role): array
+    {
+        if ($role->role === Role::Admin) {
+            return $this->menu();
+        }
+
+        $items = [new MenuItem('Dashboard', '/dashboard', 'home', 10)];
+
+        if ($role->agencyId !== null && $role->approved) {
+            $items[] = new MenuItem('Team', '/team', 'team', 20, permission: Permission::Team);
+        }
+
+        if ($role->role->needsAbn()) {
+            $items[] = new MenuItem('My checks', "/checks/{$role->id}", 'checks', 800);
+        }
+
+        return $items;
+    }
+
+    public function commands(): array
+    {
+        return [FollowLicences::class];
+    }
+
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->command('people:follow-licences')->timezone('Australia/Melbourne')->dailyAt('08:00')->onOneServer();
+    }
+
+    public function bindings(): array
+    {
+        return [Memberships::class => People::class, RoleSource::class => People::class];
+    }
+
+    public function overview(): string
+    {
+        return PeopleOverview::class;
+    }
+}

@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Access;
+
+use App\Modules\Messages\Contracts\Messenger;
+use App\Platform\Roles\Role;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+final class JoinController
+{
+    public function __construct(private readonly Join $join, private readonly Messenger $messenger) {}
+
+    public function show(Request $request): Response
+    {
+        return Inertia::render('access/join', [
+            'open' => $this->messenger->canEmail(),
+            'waiting' => $this->join->waiting(),
+            'chosen' => $request->string('role')->toString() ?: null,
+            'roles' => array_map(fn (Role $role): array => [
+                'key' => $role->value, 'label' => $role->label(), 'purpose' => $role->purpose(), 'checked' => $role->needsAbn(),
+            ], Role::open()),
+        ]);
+    }
+
+    public function start(Request $request): RedirectResponse
+    {
+        abort_unless($this->messenger->canEmail(), 503);
+
+        /** @var array{role: string, name: string, email: string} $input */
+        $input = $request->validate([
+            'role' => ['required', Rule::in(array_column(Role::open(), 'value'))],
+            'name' => ['required', 'string', 'min:2', 'max:80', 'regex:/^[^<>:\/]+$/u'],
+            'email' => ['required', 'string', 'email:rfc', 'max:255'],
+            'agree' => ['accepted'],
+        ], ['agree.accepted' => 'Please agree to join.', 'name.regex' => 'Please use letters only.']);
+        $this->join->start($input);
+
+        return redirect('/join');
+    }
+
+    public function again(): RedirectResponse
+    {
+        $this->join->send();
+
+        return back()->with('message', 'We sent a new code.');
+    }
+
+    public function change(Request $request): RedirectResponse
+    {
+        $request->session()->forget('join');
+
+        return redirect('/join');
+    }
+
+    public function finish(Request $request): RedirectResponse
+    {
+        $user = $this->join->finish($request->validate(['code' => ['required', 'string', 'max:20']])['code']);
+        Auth::login($user, true);
+        $request->session()->regenerate();
+
+        return redirect('/account/protect');
+    }
+}

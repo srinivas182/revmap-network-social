@@ -7,6 +7,7 @@ namespace App\Modules\Integrations;
 use App\Modules\Integrations\Contracts\Credentials;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
+use App\Platform\Roles\StaffArea;
 
 final class IntegrationsModule extends Module
 {
@@ -42,6 +43,6 @@ final class IntegrationsModule extends Module
 
     public function menu(): array
     {
-        return [new MenuItem('Integrations', '/admin/integrations', 'plug', 20)];
+        return [new MenuItem('Integrations', '/admin/integrations', 'plug', 20, StaffArea::Integrations)];
     }
 }

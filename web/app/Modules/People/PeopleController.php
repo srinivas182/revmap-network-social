@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\People;
+
+use App\Models\User;
+use App\Modules\Access\Contracts\AccountGuard;
+use App\Platform\Audit\Audit;
+use App\Platform\Audit\AuditEntry;
+use App\Platform\Roles\Role;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** Admin: find a person, see their roles and history, pause or help them. */
+final class PeopleController
+{
+    public function index(Request $request): Response
+    {
+        $search = trim((string) $request->string('search')->limit(80, ''));
+        $role = Role::tryFrom((string) $request->string('role'));
+
+        $people = User::query()
+            ->when($search !== '', function (Builder $query) use ($search): void {
+                $like = '%'.addcslashes($search, '%_\\').'%';
+                $query->where(fn (Builder $inner) => $inner->whereLike('name', $like)->orWhereLike('email', $like));
+            })
+            ->when($role !== null, fn (Builder $query) => $query->whereIn('id', Membership::query()->select('user_id')->where('role', $role?->value)->where('status', '<>', 'ended')))
+            ->latest('id')->cursorPaginate(25)->withQueryString();
+
+        $roles = Membership::query()->whereIn('user_id', array_column($people->items(), 'id'))->where('status', '<>', 'ended')->orderBy('id')->get()->groupBy('user_id');
+        $counts = Membership::query()->toBase()->where('status', '<>', 'ended')->selectRaw('role, count(*) as total')->groupBy('role')->pluck('total', 'role');
+
+        return Inertia::render('people/index', [
+            'search' => $search, 'chosenRole' => $role?->value,
+            'people' => array_map(fn (User $user): array => [
+                'id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'paused' => $user->suspended_at !== null, 'joinedAt' => $user->created_at->toIso8601String(), 'seenAt' => $user->last_seen_at?->toIso8601String(),
+                'roles' => array_values($roles->get($user->id, collect())->map(fn (Membership $one): string => $one->role->label())->all()),
+            ], $people->items()),
+            'older' => $people->nextPageUrl(), 'newer' => $people->previousPageUrl(),
+            'total' => User::query()->count(), 'week' => User::query()->where('created_at', '>=', now()->subDays(7))->count(), 'active' => User::query()->where('last_seen_at', '>=', now()->subDays(30))->count(), 'paused' => User::query()->whereNotNull('suspended_at')->count(),
+            'byRole' => array_map(fn (Role $one): array => ['key' => $one->value, 'label' => $one->label(), 'value' => (int) ($counts[$one->value] ?? 0)], [...Role::open(), Role::Staff]),
+        ]);
+    }
+
+    public function show(User $user): Response
+    {
+        return Inertia::render('people/show', ['person' => [
+            'id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'phone' => $user->phone, 'paused' => $user->suspended_at !== null, 'staff' => $user->is_staff,
+            'joinedAt' => $user->created_at->toIso8601String(), 'seenAt' => $user->last_seen_at?->toIso8601String(),
+            'introducedBy' => $user->introduced_by === null ? null : User::query()->whereKey($user->introduced_by)->value('name'),
+            'introduced' => User::query()->where('introduced_by', $user->id)->count(),
+            'roles' => Membership::query()->with('agency')->where('user_id', $user->id)->orderBy('id')->get()->map(fn (Membership $one): array => [
+                'id' => $one->id, 'label' => $one->role->label(), 'agency' => $one->agency?->name, 'status' => $one->status, 'licenceEnds' => $one->licence_expires_on?->toDateString(),
+            ]),
+            'history' => AuditEntry::query()->with('user:id,name')->where(fn ($query) => $query->where('user_id', $user->id)->orWhere('subject', 'user:'.$user->id))->latest('id')->limit(20)->get()->map(fn (AuditEntry $entry): array => [
+                'id' => $entry->id, 'at' => $entry->created_at->toIso8601String(), 'who' => $entry->user->name ?? 'System', 'action' => $entry->action, 'subject' => $entry->subject, 'reason' => $entry->reason,
+            ]),
+        ]]);
+    }
+
+    public function update(Request $request, #[CurrentUser] User $by, AccountGuard $guard, Audit $audit, User $user): RedirectResponse
+    {
+        $input = $request->validate(['do' => ['required', Rule::in(['pause', 'open', 'reset', 'sign-out'])], 'reason' => ['required', 'string', 'min:5', 'max:300']]);
+        abort_if($user->id === $by->id, 403, 'Ask another person at SRE to do this for you.');
+        abort_if($user->is_staff && $by->staff_areas !== null, 403, 'Only a full Admin can change another SRE person.');
+
+        match ($input['do']) {
+            'pause' => $user->forceFill(['suspended_at' => now()])->save(),
+            'open' => $user->forceFill(['suspended_at' => null])->save(),
+            'reset' => $guard->resetSignIn($user),
+            default => $guard->signOutEverywhere($user),
+        };
+
+        $audit->record("person.admin-{$input['do']}", 'user:'.$user->id, reason: $input['reason']);
+
+        return back()->with('message', 'Done.');
+    }
+}

@@ -7,8 +7,11 @@ namespace App\Platform\Modules;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Feature;
 use App\Platform\Overview\ProvidesOverview;
+use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
 use App\Platform\Settings\SettingDefinition;
 use Illuminate\Console\Command;
+use Illuminate\Console\Scheduling\Schedule;
 use ReflectionClass;
 
 /**
@@ -46,7 +49,13 @@ abstract class Module
         return [];
     }
 
-    /** @return list<MenuItem> */
+    /** @return list<MenuItem> lines for one role; Admin lines come from menu() */
+    public function menuFor(RoleContext $role): array
+    {
+        return $role->role === Role::Admin ? $this->menu() : [];
+    }
+
+    /** @return list<MenuItem> lines for SRE Admin */
     public function menu(): array
     {
         return [];
@@ -77,6 +86,12 @@ abstract class Module
     {
         return [];
     }
+
+    /** Work that runs by the clock. */
+    public function schedule(Schedule $schedule): void {}
+
+    /** Runs once when the application starts, for anything the lists above cannot say. */
+    public function boot(): void {}
 
     /** @return class-string<ProvidesOverview>|null numbers and jobs for the Admin dashboard */
     public function overview(): ?string
