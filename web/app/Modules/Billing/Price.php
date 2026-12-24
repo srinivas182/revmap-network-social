@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $id
  * @property int $product_id
  * @property CarbonImmutable $starts_on
- * @property list<array{upto?: int|null, postcode?: string|null, amount?: int, percent?: float}> $rows
+ * @property list<array{upto?: int|null, postcode?: string|null, amount?: int, list?: float, social?: float}> $rows
  */
 final class Price extends Model
 {
@@ -28,20 +28,28 @@ final class Price extends Model
 
     /**
      * The fee in cents for a home. The first row that reaches its price counts, and above the last row the last one does.
+     * A row is a fee in dollars, or two percentages: the listing fee and the social marketing bonus.
      *
      * @param  int  $value  the price or weekly rent, in dollars
      */
-    public function forHome(int $value): ?int
+    public function forHome(int $value, ?Campaign $campaign): ?int
     {
         $row = null;
 
         foreach ($this->rows as $row) {
-            if (($row['upto'] ?? null) === null || $value <= $row['upto']) {
+            if ($value <= ($row['upto'] ?? PHP_INT_MAX)) {
                 break;
             }
         }
 
-        return $row === null ? null : (int) ($row['amount'] ?? round($value * (float) ($row['percent'] ?? 0)));
+        if ($row === null) {
+            return null;
+        }
+
+        // By the day, the percentage is of the home's own price. Otherwise it is of the row's amount.
+        $base = $campaign?->byDay() ? $value : ($row['upto'] ?? $value);
+
+        return $row['amount'] ?? (int) round($base * ((float) ($row['list'] ?? 0) + (float) ($row['social'] ?? 0)));
     }
 
     /** A row for this postcode wins over the row for all. */

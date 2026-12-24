@@ -54,12 +54,11 @@ final class RunBilling extends Command
             $bill = Bill::query()->create(['payer_id' => $payerId, 'kind' => Kind::Listing, 'status' => 'open', 'total' => $total, 'gst' => $book->gst($total), 'due_on' => $payer->method === null ? Product::today()->addDays((int) $settings->get('billing.pay-days')) : Product::today(), 'try_at' => $payer->method === null ? null : now()]);
 
             foreach ($parts as $part) {
-                $when = $part->from_on === null ? 'the rest' : "{$part->from_on->format('j M')} to {$part->to_on?->format('j M')}";
+                $when = $part->from_on === null ? 'later payment' : "{$part->from_on->format('j M')} to {$part->to_on?->format('j M')}";
                 $bill->lines()->create(['product_id' => $part->plan->product_id, 'subject_id' => $part->plan->listing_id, 'words' => mb_substr("{$part->plan->words} ({$when})", 0, 250), 'amount' => $part->amount]);
                 $part->update(['status' => 'billed', 'bill_id' => $bill->id]);
             }
 
-            FeePlan::query()->whereKey($parts->pluck('fee_plan_id'))->where('status', 'running')->whereDoesntHave('parts', fn ($part) => $part->where('status', 'waiting'))->update(['status' => 'paid-up']);
             $book->issue($bill->load('lines'));
             $payer->method === null && $post->ask($bill);
         });

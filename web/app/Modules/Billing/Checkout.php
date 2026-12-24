@@ -42,7 +42,7 @@ final class Checkout implements Packages, Till
     {
         return array_values($this->onSale(Kind::from($kind))->map(fn (Product $one): array => [
             'id' => $one->id, 'name' => $one->name, 'summary' => $one->summary, 'points' => $one->points, 'words' => $one->rules()->words(), 'rule' => $one->rules()->toArray(),
-            'from' => $one->price()?->rows[0]['amount'] ?? null, 'various' => count($one->price()->rows ?? []) > 1,
+            'from' => $one->price()?->forPostcode(), 'various' => count($one->price()->rows ?? []) > 1,
         ])->all());
     }
 
@@ -52,11 +52,11 @@ final class Checkout implements Packages, Till
         $price = $product?->price();
 
         return match ($product?->kind) {
-            Kind::Listing => $value === null ? null : $price?->forHome($value), Kind::Advert, Kind::Credits => $price?->forPostcode($postcode), default => null,
+            Kind::Listing => $value === null ? null : $price?->forHome($value, $product->rules()->campaign), Kind::Advert, Kind::Credits => $price?->forPostcode($postcode), default => null,
         };
     }
 
-    public function buy(User $user, ?RoleContext $role, array $orders, ?string $coupon, string $back): string
+    public function buy(User $user, ?RoleContext $role, array $orders, string $back): string
     {
         if (! $this->isOpen($user)) {
             throw ValidationException::withMessages(['order' => 'Paying online is not open yet.']);
@@ -68,7 +68,7 @@ final class Checkout implements Packages, Till
             throw ValidationException::withMessages(['order' => 'An earlier invoice is overdue. Please pay it first, in Billing.']);
         }
 
-        $bill = DB::transaction(fn (): Bill => $this->write($user, $payer, $orders, $coupon));
+        $bill = DB::transaction(fn (): Bill => $this->write($user, $payer, $orders));
 
         if ($bill->total === 0) {
             $this->book->settle($bill->id, null);
@@ -124,7 +124,7 @@ final class Checkout implements Packages, Till
     }
 
     /** @param list<Order> $orders */
-    private function write(User $user, Payer $payer, array $orders, ?string $code): Bill
+    private function write(User $user, Payer $payer, array $orders): Bill
     {
         $products = Product::query()->with('prices')->where('is_on', true)->whereKey(array_map(fn (Order $one): int => $one->productId, $orders))->get()->keyBy('id');
         $kind = $products->first()->kind ?? throw ValidationException::withMessages(['order' => 'This is not on sale any more.']);
@@ -133,38 +133,25 @@ final class Checkout implements Packages, Till
         // Two people in one office may press at the same moment.
         array_map(fn (int $id) => DB::select('select pg_advisory_xact_lock(hashtext(?))', ["billing.{$kind->value}.{$id}"]), $subjects);
         $this->clear($kind, $subjects);
-        $coupon = $this->coupon($code, $products);
         $lines = [];
 
         foreach ($orders as $order) {
             $product = $products[$order->productId] ?? null;
-            $list = $product === null || $product->kind !== $kind ? null : ($kind === Kind::Listing ? ($order->value === null ? null : $product->price()?->forHome($order->value)) : $product->price()?->forPostcode($order->postcode));
+            $rule = $product?->rules();
+            $fee = $product === null || $product->kind !== $kind ? null : ($kind === Kind::Listing ? ($order->value === null ? null : $product->price()?->forHome($order->value, $rule?->campaign)) : $product->price()?->forPostcode($order->postcode));
 
-            if ($product === null || $list === null) {
+            if ($product === null || $rule === null || $fee === null) {
                 throw ValidationException::withMessages(['order' => "There is no price for {$order->words} yet."]);
             }
 
-            $full = $coupon?->percent !== null && in_array($coupon->product_id, [null, $product->id], true) ? intdiv($list * (100 - $coupon->percent) + 50, 100) : $list;
-            $first = $product->rules()->first($full);
-            $lines[] = ['product_id' => $product->id, 'subject_id' => $order->subjectId, 'words' => mb_substr("{$product->name}: {$order->words}".($first < $full ? ' (first payment)' : ''), 0, 250), 'amount' => $first, 'full_amount' => $full, 'rule' => [...$product->rules()->toArray(), 'list' => $list], 'was' => $product->rules()->first($list)];
+            $full = $rule->full($fee);
+            $first = $rule->first($fee);
+            $lines[] = ['product_id' => $product->id, 'subject_id' => $order->subjectId, 'words' => mb_substr("{$product->name}: {$order->words}".($first < $full ? ' (first payment)' : ''), 0, 250), 'amount' => $first, 'full_amount' => $full, 'rule' => $rule->toArray()];
         }
 
-        // A fixed amount comes off what is paid now.
-        $off = (int) $coupon?->amount;
-
-        foreach ($lines as &$line) {
-            if ($off > 0 && in_array($coupon?->product_id, [null, $line['product_id']], true)) {
-                $less = min($off, $line['amount']);
-                $line['amount'] -= $less;
-                $line['full_amount'] -= $less;
-                $off -= $less;
-            }
-        }
-
-        unset($line);
         $total = array_sum(array_column($lines, 'amount'));
-        $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $user->id, 'coupon_id' => $coupon?->id, 'kind' => $kind, 'total' => $total, 'gst' => $this->book->gst($total), 'discount' => array_sum(array_column($lines, 'was')) - $total]);
-        $bill->lines()->createMany(array_map(fn (array $line): array => array_diff_key($line, ['was' => 1]), $lines));
+        $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $user->id, 'kind' => $kind, 'total' => $total, 'gst' => $this->book->gst($total)]);
+        $bill->lines()->createMany($lines);
 
         return $bill->load('lines');
     }
@@ -185,18 +172,5 @@ final class Checkout implements Packages, Till
 
             $old->update(['status' => 'cancelled']);
         }
-    }
-
-    /** @param Collection<int, Product> $products */
-    private function coupon(?string $code, Collection $products): ?Coupon
-    {
-        if (blank($code)) {
-            return null;
-        }
-
-        $coupon = Coupon::query()->where('code', Str::upper(trim((string) $code)))->lockForUpdate()->first();
-        $problem = $coupon === null ? 'We do not know this code.' : ($coupon->problem() ?? ($coupon->product_id !== null && ! $products->has($coupon->product_id) ? 'This code is for something else.' : null));
-
-        return $problem === null ? $coupon : throw ValidationException::withMessages(['coupon' => $problem]);
     }
 }

@@ -39,18 +39,6 @@ return new class extends Migration
             $table->index(['product_id', 'starts_on']);
         });
 
-        Schema::create('coupons', function (Blueprint $table): void {
-            $table->id();
-            $table->string('code', 30)->unique();
-            $table->unsignedSmallInteger('percent')->nullable();
-            $table->unsignedInteger('amount')->nullable();
-            $table->foreignId('product_id')->nullable()->constrained()->cascadeOnDelete();
-            $table->date('ends_on')->nullable();
-            $table->unsignedInteger('most')->nullable();
-            $table->boolean('is_on')->default(true);
-            $table->timestampsTz();
-        });
-
         // Who pays: an agency, or one person.
         Schema::create('payers', function (Blueprint $table): void {
             $table->id();
@@ -72,13 +60,11 @@ return new class extends Migration
             $table->string('number', 20)->nullable()->unique();
             $table->foreignId('payer_id')->constrained();
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
-            $table->foreignId('coupon_id')->nullable()->constrained();
             // cart, open, moving (the bank is working on it), late, paid or cancelled
             $table->string('status', 10)->default('cart');
             $table->string('kind', 10);
             $table->unsignedInteger('total');
             $table->unsignedInteger('gst');
-            $table->unsignedInteger('discount')->default(0);
             $table->unsignedInteger('refunded')->default(0);
             // Names and ABNs as they were on the day.
             $table->jsonb('seller')->nullable();
@@ -126,7 +112,7 @@ return new class extends Migration
             $table->unsignedInteger('total');
             $table->jsonb('rule');
             $table->date('started_on');
-            // running, stopped or done
+            // running until the home is sold, then done
             $table->string('status', 10)->default('running');
             $table->timestampsTz();
             $table->index(['listing_id', 'status']);
@@ -178,7 +164,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach (['bill_numbers', 'stripe_news', 'refunds', 'fee_parts', 'fee_plans', 'bill_lines', 'bills', 'payers', 'coupons', 'product_prices', 'products'] as $table) {
+        foreach (['bill_numbers', 'stripe_news', 'refunds', 'fee_parts', 'fee_plans', 'bill_lines', 'bills', 'payers', 'product_prices', 'products'] as $table) {
             Schema::dropIfExists($table);
         }
     }
