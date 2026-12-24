@@ -1,0 +1,9 @@
+export type Photo = { id: number; kind: 'photo' | 'floorplan'; status: 'waiting' | 'ready' | 'failed'; caption: string | null; error: string | null; width: number | null; height: number | null; urls: { s: string; m: string; l: string } | null };
+export type Listing = {
+    id: number; kind: string; category: string | null; is_rental: boolean; unit: string | null; street_number: string | null; street: string | null; suburb: string | null; state: string | null; postcode: string | null; show_address: boolean;
+    price: number | null; price_text: string | null; show_price: boolean; rent_week: number | null; bond: number | null; available_on: string | null; beds: number | null; baths: number | null; cars: number | null; land_m2: number | null; building_m2: number | null;
+    headline: string | null; description: string | null; features: string[]; video_url: string | null; tour_url: string | null; sold_price: number | null; notes: string[];
+    status: string; statusLabel: string; address: string; priceLabel: string; fromCrm: boolean; missing: string[]; agent: string | null; media: Photo[]; visits: { start: string; end: string }[]; publishedAt: string | null; changedAt: string;
+};
+export type Options = { kinds: { key: string; label: string; categories: string[]; rooms: boolean }[]; states: string[]; features: string[] };
+export type StatusCount = { key: string; label: string; value: number };

@@ -1,0 +1,210 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Listings;
+
+use App\Models\User;
+use App\Modules\Files\Contracts\FileStore;
+use App\Modules\Listings\Contracts\Kind;
+use App\Platform\Roles\CurrentRole;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** My Listings and Add Listing, for agents, agencies, their staff and property managers. */
+final class ListingsController
+{
+    public function __construct(private readonly Listings $listings, private readonly CurrentRole $current, private readonly FileStore $files) {}
+
+    public function index(#[CurrentUser] User $user, Request $request): Response
+    {
+        $role = $this->current->get();
+        $status = Status::tryFrom((string) $request->string('show'));
+        $search = trim((string) $request->string('search')->limit(80, ''));
+        $mine = fn () => Listing::query()->ownedBy($user, $role);
+
+        $page = $mine()->with(['agent:id,name', 'media' => fn ($media) => $media->where('kind', 'photo')->where('status', 'ready')])
+            ->when($status !== null, fn ($query) => $query->where('status', $status?->value))
+            ->when($search !== '', function ($query) use ($search): void {
+                $like = '%'.addcslashes($search, '%_\\').'%';
+                $query->where(fn ($inner) => $inner->whereLike('street', $like)->orWhereLike('suburb', $like)->orWhereLike('postcode', $like)->orWhereLike('headline', $like));
+            })
+            ->latest('updated_at')->orderByDesc('id')->cursorPaginate(24)->withQueryString();
+
+        $counts = $mine()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $weeks = $mine()->toBase()->where('published_at', '>=', now()->subWeeks(7)->startOfWeek())->selectRaw("date_trunc('week', published_at)::date as week, count(*) as total")->groupBy('week')->pluck('total', 'week');
+
+        return Inertia::render('listings/index', [
+            'search' => $search, 'show' => $status?->value,
+            'listings' => array_map(fn (Listing $one): array => $this->card($one), $page->items()),
+            'older' => $page->nextPageUrl(), 'newer' => $page->previousPageUrl(),
+            'statuses' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label(), 'value' => (int) ($counts[$one->value] ?? 0)], Status::cases()),
+            'photosFailed' => Media::query()->where('status', 'failed')->whereIn('listing_id', $mine()->select('id'))->count(),
+            'byWeek' => array_map(function (int $ago) use ($weeks): array {
+                $week = now()->subWeeks($ago)->startOfWeek()->toDateString();
+
+                return ['at' => $week, 'total' => (int) ($weeks[$week] ?? 0)];
+            }, range(7, 0)),
+            'mayAdd' => $role->approved ?? false,
+        ]);
+    }
+
+    public function store(#[CurrentUser] User $user, Request $request): RedirectResponse
+    {
+        $input = $request->validate(['kind' => ['required', Rule::enum(Kind::class)], 'is_rental' => ['required', 'boolean'], ...Arr::only(ListingInput::rules(), ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode'])]);
+        $listing = $this->listings->save(new Listing(['agency_id' => $this->current->get()?->agencyId, 'agent_id' => $user->id, 'created_by' => $user->id]), $input, $user);
+
+        return redirect("/listings/{$listing->id}/edit?step=details");
+    }
+
+    public function create(): Response
+    {
+        return Inertia::render('listings/edit', ['listing' => null, 'options' => $this->options(), 'same' => null]);
+    }
+
+    public function edit(#[CurrentUser] User $user, int $id): Response
+    {
+        $listing = $this->find($user, $id)->load(['media', 'visits']);
+        $same = $listing->street === null || ! $listing->status->isPublic() && $listing->status !== Status::Draft ? null : Listing::query()->ownedBy($user, $this->current->get())->whereKeyNot($listing->id)
+            ->where(['street' => $listing->street, 'street_number' => $listing->street_number, 'unit' => $listing->unit, 'postcode' => $listing->postcode, 'is_rental' => $listing->is_rental])->whereIn('status', Status::live())->value('id');
+
+        return Inertia::render('listings/edit', ['listing' => $this->full($listing), 'options' => $this->options(), 'same' => $same]);
+    }
+
+    public function show(#[CurrentUser] User $user, int $id): Response
+    {
+        $listing = $this->find($user, $id)->load(['media', 'visits', 'agent:id,name']);
+
+        return Inertia::render('listings/show', [
+            'listing' => $this->full($listing),
+            'moves' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label()], $listing->status->next($listing->is_rental)),
+            'history' => $listing->events()->with('user:id,name')->limit(40)->get()->map(fn (ListingEvent $event): array => [
+                'id' => $event->id, 'kind' => $event->kind, 'at' => $event->created_at->toIso8601String(), 'who' => $event->user->name ?? ($event->source === 'crm' ? 'Your CRM' : 'System'),
+                'changes' => collect($event->changes)->except(['published_at', 'notes', 'crm_agent', 'agency_id', 'agent_id', 'created_by', 'external_id'])->map(fn (array $pair): array => array_map(fn (mixed $value): ?string => $value === null ? null : Str::limit(is_scalar($value) ? (string) $value : (string) json_encode($value), 80), $pair))->all(),
+            ]),
+        ]);
+    }
+
+    public function update(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $listing = $this->find($user, $id);
+        abort_if($listing->fromCrm(), 409, 'Change this in your CRM. It arrives here by itself.');
+        $this->listings->save($listing, $request->validate(ListingInput::rules()), $user);
+
+        return $request->filled('go') ? redirect("/listings/{$listing->id}/edit?step=".urlencode($request->string('go')->limit(12, '')->toString())) : back()->with('message', 'Saved.');
+    }
+
+    public function move(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $listing = $this->find($user, $id);
+        abort_if($listing->fromCrm(), 409, 'Change this in your CRM. It arrives here by itself.');
+        $input = $request->validate(['status' => ['required', Rule::enum(Status::class)], 'sold_price' => ['nullable', 'integer', 'min:1', 'max:2000000000'], 'show_sold_price' => ['nullable', 'boolean'], 'sold_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today']]);
+        $to = Status::from($input['status']);
+        $this->listings->move($listing, $to, $user, $to === Status::Sold ? ['sold_price' => $input['sold_price'] ?? null, 'show_sold_price' => $input['show_sold_price'] ?? true, 'sold_on' => $input['sold_on'] ?? today()->toDateString()] : []);
+
+        return redirect("/listings/{$listing->id}")->with('message', $to === Status::Active ? 'Your listing is live.' : "Changed to {$to->label()}.");
+    }
+
+    public function draft(#[CurrentUser] User $user, Drafter $drafter, int $id): JsonResponse
+    {
+        return response()->json($drafter->draft($this->find($user, $id)));
+    }
+
+    public function addPhotos(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $listing = $this->find($user, $id);
+        $request->validate(['photos' => ['required', 'array', 'max:40'], 'photos.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:30720'], 'kind' => ['nullable', Rule::in(['photo', 'floorplan'])]], ['photos.*.mimes' => 'Use JPG, PNG or WebP photos.', 'photos.*.max' => 'Use photos under 30 MB.']);
+        $position = (int) $listing->media()->max('position');
+
+        foreach (array_values((array) $request->file('photos')) as $index => $file) {
+            $key = (string) hash_file('sha256', $file->getRealPath());
+
+            if ($listing->media()->where('source_key', $key)->exists()) {
+                continue;
+            }
+
+            $path = (string) $file->store('listing-uploads', 'local');
+            $media = $listing->media()->create(['kind' => $request->input('kind') ?? 'photo', 'source' => "upload:{$path}", 'source_key' => $key, 'position' => $position + $index + 1]);
+            MakePhoto::dispatch($media->id);
+        }
+
+        return back();
+    }
+
+    public function arrangePhotos(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $listing = $this->find($user, $id);
+
+        foreach ($request->validate(['order' => ['required', 'array', 'max:200'], 'order.*' => ['integer', 'distinct']])['order'] as $position => $media) {
+            $listing->media()->whereKey($media)->update(['position' => $position]);
+        }
+
+        return back();
+    }
+
+    public function photo(#[CurrentUser] User $user, Request $request, int $id, int $media): RedirectResponse
+    {
+        $one = $this->find($user, $id)->media()->findOrFail($media);
+
+        if ($request->boolean('again')) {
+            $one->update(['status' => 'waiting', 'error' => null, 'tries' => 0]);
+            MakePhoto::dispatch($one->id);
+        } else {
+            $one->update($request->validate(['caption' => ['nullable', 'string', 'max:150']]));
+        }
+
+        return back();
+    }
+
+    public function removePhoto(#[CurrentUser] User $user, int $id, int $media): RedirectResponse
+    {
+        RemovePhoto::dispatchSync($this->find($user, $id)->media()->findOrFail($media)->id);
+
+        return back();
+    }
+
+    private function find(User $user, int $id): Listing
+    {
+        return Listing::query()->ownedBy($user, $this->current->get())->findOrFail($id);
+    }
+
+    /** @return array<string, mixed> */
+    private function options(): array
+    {
+        return [
+            'kinds' => array_map(fn (Kind $kind): array => ['key' => $kind->value, 'label' => $kind->label(), 'categories' => $kind->categories(), 'rooms' => $kind->hasRooms()], Kind::cases()),
+            'states' => ListingInput::STATES,
+            'features' => ['Air conditioning', 'Heating', 'Solar panels', 'Built-in robes', 'Dishwasher', 'Study', 'Second living area', 'Outdoor entertaining', 'Fenced yard', 'Pool', 'Shed', 'Garage', 'Balcony', 'Ensuite', 'Fireplace', 'Pets allowed'],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function card(Listing $listing): array
+    {
+        return [
+            'id' => $listing->id, 'address' => $listing->address(), 'price' => $listing->priceLabel(), 'status' => $listing->status->value, 'statusLabel' => $listing->status->label(), 'kind' => $listing->category ?? $listing->kind->label(), 'rental' => $listing->is_rental,
+            'agent' => $listing->agent->name ?? $listing->crm_agent['name'] ?? null, 'fromCrm' => $listing->fromCrm(), 'photos' => $listing->media->count(), 'photo' => $listing->media->first()?->toView($this->files)['urls']['s'] ?? null,
+            'changedAt' => $listing->updated_at->toIso8601String(), 'beds' => $listing->beds, 'baths' => $listing->baths, 'cars' => $listing->cars, 'land' => $listing->land_m2,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function full(Listing $listing): array
+    {
+        return [
+            ...$listing->only(['id', 'category', 'is_rental', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'show_address', 'price', 'price_text', 'show_price', 'rent_week', 'bond', 'beds', 'baths', 'cars', 'land_m2', 'building_m2', 'headline', 'description', 'features', 'video_url', 'tour_url', 'sold_price', 'notes']),
+            'available_on' => $listing->available_on?->toDateString(), 'kind' => $listing->kind->value, 'status' => $listing->status->value, 'statusLabel' => $listing->status->label(), 'address' => $listing->address(), 'priceLabel' => $listing->priceLabel(),
+            'fromCrm' => $listing->fromCrm(), 'missing' => $listing->missing(), 'agent' => $listing->agent->name ?? $listing->crm_agent['name'] ?? null,
+            'media' => $listing->media->map(fn (Media $one): array => $one->toView($this->files))->values(),
+            'visits' => $listing->visits->map(fn (Visit $one): array => ['start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String()]),
+            'publishedAt' => $listing->published_at?->toIso8601String(), 'changedAt' => $listing->updated_at->toIso8601String(),
+        ];
+    }
+}

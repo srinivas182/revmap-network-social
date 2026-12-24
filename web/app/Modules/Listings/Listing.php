@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Listings;
+
+use App\Models\User;
+use App\Modules\Listings\Contracts\Kind;
+use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * @property int $id
+ * @property int|null $agency_id
+ * @property int|null $agent_id
+ * @property int|null $created_by
+ * @property string|null $external_id
+ * @property CarbonImmutable|null $source_modified_at
+ * @property string|null $source_hash
+ * @property Kind $kind
+ * @property bool $is_rental
+ * @property string|null $category
+ * @property Status $status
+ * @property string|null $unit
+ * @property string|null $street_number
+ * @property string|null $street
+ * @property string|null $suburb
+ * @property string|null $state
+ * @property string|null $postcode
+ * @property bool $show_address
+ * @property int|null $price
+ * @property string|null $price_text
+ * @property bool $show_price
+ * @property int|null $rent_week
+ * @property int|null $bond
+ * @property CarbonImmutable|null $available_on
+ * @property int|null $beds
+ * @property int|null $baths
+ * @property int|null $cars
+ * @property int|null $land_m2
+ * @property int|null $building_m2
+ * @property string|null $headline
+ * @property string|null $description
+ * @property list<string> $features
+ * @property string|null $authority
+ * @property CarbonImmutable|null $auction_at
+ * @property int|null $sold_price
+ * @property bool $show_sold_price
+ * @property CarbonImmutable|null $sold_on
+ * @property string|null $video_url
+ * @property string|null $tour_url
+ * @property array{name?: string, email?: string, phone?: string}|null $crm_agent
+ * @property list<string> $notes
+ * @property string|null $package
+ * @property int|null $bonus
+ * @property CarbonImmutable|null $published_at
+ * @property CarbonImmutable $created_at
+ * @property CarbonImmutable $updated_at
+ * @property-read Collection<int, Media> $media
+ * @property-read Collection<int, Visit> $visits
+ * @property-read Collection<int, ListingEvent> $events
+ * @property-read User|null $agent
+ */
+final class Listing extends Model
+{
+    protected $guarded = [];
+
+    protected $attributes = ['status' => 'draft', 'is_rental' => false, 'features' => '[]', 'notes' => '[]', 'show_address' => true, 'show_price' => true, 'show_sold_price' => true];
+
+    protected function casts(): array
+    {
+        return [
+            'kind' => Kind::class, 'status' => Status::class, 'is_rental' => 'boolean', 'show_address' => 'boolean', 'show_price' => 'boolean', 'show_sold_price' => 'boolean',
+            'features' => 'array', 'notes' => 'array', 'crm_agent' => 'array', 'source_modified_at' => 'immutable_datetime', 'auction_at' => 'immutable_datetime', 'published_at' => 'immutable_datetime',
+            'available_on' => 'immutable_date', 'sold_on' => 'immutable_date', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime',
+            'price' => 'integer', 'rent_week' => 'integer', 'bond' => 'integer', 'beds' => 'integer', 'baths' => 'integer', 'cars' => 'integer', 'land_m2' => 'integer', 'building_m2' => 'integer', 'sold_price' => 'integer', 'bonus' => 'integer',
+        ];
+    }
+
+    /** @return HasMany<Media, $this> */
+    public function media(): HasMany
+    {
+        return $this->hasMany(Media::class)->orderBy('position')->orderBy('id');
+    }
+
+    /** @return HasMany<Visit, $this> */
+    public function visits(): HasMany
+    {
+        return $this->hasMany(Visit::class)->orderBy('starts_at');
+    }
+
+    /** @return HasMany<ListingEvent, $this> */
+    public function events(): HasMany
+    {
+        return $this->hasMany(ListingEvent::class)->latest('id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function agent(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'agent_id');
+    }
+
+    /**
+     * The only way pages may find listings: an agent sees their own, an agency
+     * and its staff see the agency's. Anyone else sees none.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function ownedBy(Builder $query, User $user, ?RoleContext $role): void
+    {
+        match (true) {
+            $role?->role === Role::Agent, $role?->role === Role::PropertyManager => $query->where('agent_id', $user->id)->where('agency_id', $role->agencyId),
+            in_array($role?->role, [Role::Agency, Role::Staff], true) && $role->agencyId !== null => $query->where('agency_id', $role->agencyId),
+            default => $query->whereRaw('false'),
+        };
+    }
+
+    public function fromCrm(): bool
+    {
+        return $this->external_id !== null;
+    }
+
+    public function address(): string
+    {
+        $street = trim(($this->unit ? "{$this->unit}/" : '').trim("{$this->street_number} {$this->street}"));
+
+        return implode(', ', array_filter([$street, trim("{$this->suburb} {$this->state} {$this->postcode}")]));
+    }
+
+    public function priceLabel(): string
+    {
+        if ($this->is_rental && $this->rent_week !== null) {
+            return '$'.number_format($this->rent_week).' per week';
+        }
+
+        return $this->price_text ?: ($this->show_price && $this->price !== null ? '$'.number_format($this->price) : 'Contact agent');
+    }
+
+    /** @return list<string> what is still needed before it can be published */
+    public function missing(): array
+    {
+        return array_keys(array_filter([
+            'The street, suburb, state and postcode' => ! ($this->street && $this->suburb && $this->state && $this->postcode),
+            'The type of property' => ! $this->category,
+            'Bedrooms and bathrooms' => $this->kind->hasRooms() && ($this->beds === null || $this->baths === null),
+            'The land size' => $this->kind === Kind::Land && $this->land_m2 === null,
+            'The weekly rent' => $this->is_rental && $this->rent_week === null,
+            'A price, or words such as Contact agent' => ! $this->is_rental && $this->price === null && ! $this->price_text,
+            'A headline' => ! $this->headline,
+            'A description of 20 words or more' => str_word_count((string) $this->description) < 20,
+            'One photo or more' => ! $this->media->contains(fn (Media $one): bool => $one->kind === 'photo' && $one->status !== 'failed'),
+        ]));
+    }
+}

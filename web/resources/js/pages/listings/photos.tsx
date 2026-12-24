@@ -1,0 +1,58 @@
+import { router } from '@inertiajs/react';
+import { ArrowLeft, ArrowRight, ImagePlus, RotateCw, Star, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Badge } from '@/ui/card';
+import type { Photo } from './types';
+
+/** Add many at once, drag them in, move with buttons. Works by touch, mouse and keyboard. */
+export function Photos({ listing, media, locked }: { listing: number; media: Photo[]; locked: boolean }) {
+    const [progress, setProgress] = useState<number | null>(null);
+    const [problem, setProblem] = useState<string | null>(null);
+    const input = useRef<HTMLInputElement>(null);
+    const waiting = media.some((one) => one.status === 'waiting');
+    useEffect(() => {
+        if (!waiting) return;
+        const timer = setInterval(() => router.reload({ only: ['listing'] }), 2500);
+        return () => clearInterval(timer);
+    }, [waiting]);
+    const add = (files: FileList | null) => {
+        if (!files?.length) return;
+        setProblem(null);
+        router.post(`/listings/${listing}/photos`, { photos: [...files] }, {
+            forceFormData: true, preserveScroll: true, preserveState: true, onProgress: (event) => setProgress(event?.percentage ?? 0), onFinish: () => { setProgress(null); if (input.current) input.current.value = ''; },
+            onError: (errors) => setProblem(Object.values(errors)[0] ?? 'Please try again.'),
+        });
+    };
+    const move = (from: number, to: number) => {
+        const order = media.map((one) => one.id);
+        const [one] = order.splice(from, 1);
+        if (one !== undefined) order.splice(to, 0, one);
+        router.put(`/listings/${listing}/photos`, { order }, { preserveScroll: true, preserveState: true });
+    };
+    const tool = 'grid size-11 place-items-center rounded-control bg-surface/95 text-ink shadow hover:bg-canvas disabled:opacity-40';
+    return (
+        <div>
+            {!locked && (
+                <label className="relative flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-line-strong bg-canvas p-5 text-center focus-within:border-action hover:border-action">
+                    <ImagePlus size={30} aria-hidden className="text-action" /><span className="text-lg font-semibold">{progress === null ? 'Add photos' : `Sending ${Math.round(progress)}%`}</span><span className="text-ink-soft">Choose many at once, or drop them here. The first one is the main photo.</span>
+                    <input ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp" className="absolute inset-0 cursor-pointer opacity-0" onChange={(event) => add(event.target.files)} />
+                </label>
+            )}
+            {problem && <p role="alert" className="mt-2 font-medium text-bad">{problem}</p>}
+            <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                {media.map((one, index) => (
+                    <li key={one.id} className="relative overflow-hidden rounded-card border border-line bg-canvas">
+                        {one.urls ? <img src={one.urls.s} alt={one.caption ?? `Photo ${index + 1}`} loading="lazy" className="aspect-4/3 w-full object-cover" /> : <div className="grid aspect-4/3 place-items-center p-3 text-center text-sm text-ink-soft">{one.status === 'failed' ? one.error : 'Getting it ready'}</div>}
+                        {(index === 0 || one.kind === 'floorplan') && <span className="absolute top-2 left-2"><Badge tone="info">{one.kind === 'floorplan' ? 'Floor plan' : <><Star size={14} aria-hidden />Main</>}</Badge></span>}
+                        {!locked && <div className="flex justify-between p-1.5">
+                            <button type="button" className={tool} disabled={index === 0} aria-label={`Move photo ${index + 1} earlier`} onClick={() => move(index, index - 1)}><ArrowLeft size={18} aria-hidden /></button>
+                            {one.status === 'failed' && <button type="button" className={tool} aria-label={`Try photo ${index + 1} again`} onClick={() => router.put(`/listings/${listing}/photos/${one.id}`, { again: true }, { preserveScroll: true })}><RotateCw size={18} aria-hidden /></button>}
+                            <button type="button" className={tool} aria-label={`Delete photo ${index + 1}`} onClick={() => router.delete(`/listings/${listing}/photos/${one.id}`, { preserveScroll: true, preserveState: true })}><Trash2 size={18} aria-hidden /></button>
+                            <button type="button" className={tool} disabled={index === media.length - 1} aria-label={`Move photo ${index + 1} later`} onClick={() => move(index, index + 1)}><ArrowRight size={18} aria-hidden /></button>
+                        </div>}
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}

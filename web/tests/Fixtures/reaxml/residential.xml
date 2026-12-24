@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE propertyList SYSTEM "http://reaxml.realestate.com.au/propertyList.dtd">
+<propertyList date="2026-12-20-10:30:00" username="" password="">
+<residential modTime="2026-12-20-10:30:00" status="current">
+<agentID>SAMPLE1</agentID><uniqueID>R100</uniqueID>
+<authority value="exclusive"/><underOffer value="no"/>
+<listingAgent id="1"><name>Mia Chen</name><telephone type="mobile">0400 000 000</telephone><email>mia@example.test</email></listingAgent>
+<price display="yes">865000</price><priceView>$840,000 to $890,000</priceView>
+<address display="yes"><subNumber>2</subNumber><streetNumber>12</streetNumber><street>Sample Street</street><suburb display="yes">Geelong</suburb><state>vic</state><postcode>3220</postcode><country>AUS</country></address>
+<category name="DuplexSemi-detached"/>
+<headline>Light &amp; space&nbsp;near the river</headline>
+<description><![CDATA[A bright home.<br/>With a north-facing yard & a new kitchen.]]></description>
+<features><bedrooms>4</bedrooms><bathrooms>2</bathrooms><garages>1</garages><carports>1</carports><airConditioning>yes</airConditioning><poolInGround>no</poolInGround><otherFeatures>Wine cellar, Bike store</otherFeatures></features>
+<landDetails><area unit="acre">0.25</area></landDetails>
+<inspectionTimes><inspection>02-Jan-2027 11:00am to 11:30am</inspection></inspectionTimes>
+<images><img id="b" modTime="2026-12-20" url="https://93.184.216.34/b.jpg" format="jpg"/><img id="m" modTime="2026-12-20" url="https://93.184.216.34/m.jpg" format="jpg"/><img id="a" modTime="2026-12-20" url="https://93.184.216.34/a.jpg" format="jpg"/><img id="c"/></images>
+<objects><floorplan id="1" modTime="2026-12-20" url="https://93.184.216.34/plan.jpg"/></objects>
+</residential>
+</propertyList>

@@ -1,0 +1,146 @@
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Check, Sparkles } from 'lucide-react';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { Button } from '@/ui/button';
+import { Card, Notice, PageTitle } from '@/ui/card';
+import { SelectField, TextField, Toggle } from '@/ui/field';
+import { Photos } from './photos';
+import type { Listing, Options } from './types';
+
+const steps = [['address', 'Address'], ['details', 'Details'], ['photos', 'Photos'], ['words', 'Words'], ['price', 'Price'], ['check', 'Check']] as const;
+type Step = (typeof steps)[number][0];
+
+export default function Edit({ listing, options, same }: { listing: Listing | null; options: Options; same: number | null }) {
+    const asked = new URLSearchParams(usePage().url.split('?')[1]).get('step') as Step | null;
+    const step: Step = listing && steps.some(([key]) => key === asked) ? (asked as Step) : 'address';
+    const now = steps.findIndex(([key]) => key === step);
+    return (
+        <>
+            <Head title={listing ? 'Edit listing' : 'Add a listing'} />
+            <PageTitle title={listing?.address || 'Add a listing'}>{listing ? 'Saved as you go. Leave and come back any time.' : 'About five minutes. We save each step.'}</PageTitle>
+            <nav aria-label="Steps" className="mb-5 grid grid-cols-6 gap-1.5 sm:gap-2.5">
+                {steps.map(([key, label], index) => {
+                    const body = <><span className={`block h-1.5 rounded-pill ${index <= now ? 'bg-action' : 'bg-line'}`} /><span className={`mt-1.5 block text-sm max-sm:sr-only ${index === now ? 'font-semibold' : 'text-ink-soft'}`}>{label}</span></>;
+                    return listing ? <Link key={key} href={`/listings/${listing.id}/edit?step=${key}`} aria-current={index === now ? 'step' : undefined} className="block min-h-11 pt-3">{body}</Link> : <span key={key} className="block min-h-11 pt-3">{body}</span>;
+                })}
+            </nav>
+            {same && <div className="mb-4"><Notice tone="warn">You already have a live listing at this address. <Link href={`/listings/${same}`} className="font-semibold underline">Open it</Link></Notice></div>}
+            <div className="mx-auto max-w-3xl"><Card key={step} title={steps[now]?.[1]}>
+                {!listing ? <NewHome options={options} /> : step === 'address' ? <Address listing={listing} options={options} /> : step === 'details' ? <Details listing={listing} options={options} /> : step === 'photos' ? <><Photos listing={listing.id} media={listing.media} locked={false} /><Button className="mt-5 min-h-13 w-full text-lg" onClick={() => router.visit(`/listings/${listing.id}/edit?step=words`)}>Continue</Button></> : step === 'words' ? <Words listing={listing} /> : step === 'price' ? <Price listing={listing} /> : <Review listing={listing} />}
+            </Card></div>
+        </>
+    );
+}
+
+const Save = ({ busy, children = 'Continue' }: { busy: boolean; children?: ReactNode }) => <Button type="submit" busy={busy} busyText="Saving" className="min-h-13 w-full text-lg">{children}</Button>;
+const text = (value: string | number | null | undefined) => (value === null || value === undefined ? '' : String(value));
+
+function NewHome({ options }: { options: Options }) {
+    const form = useForm({ kind: 'residential', is_rental: false, unit: '', street_number: '', street: '', suburb: '', state: 'VIC', postcode: '' });
+    return (
+        <form onSubmit={(event) => { event.preventDefault(); form.post('/listings'); }} className="space-y-5">
+            <Choice label="What is it?" value={form.data.kind} onChange={(kind) => form.setData('kind', kind)} options={options.kinds.map((kind) => [kind.key, kind.label])} />
+            <Choice label="For sale or rent?" value={form.data.is_rental ? 'rent' : 'sale'} onChange={(value) => form.setData('is_rental', value === 'rent')} options={[['sale', 'Sale'], ['rent', 'Rent']]} />
+            <AddressFields data={form.data} set={(key, value) => form.setData(key, value)} errors={form.errors} states={options.states} />
+            <Save busy={form.processing} />
+        </form>
+    );
+}
+
+function Choice({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: [string, string][] }) {
+    return (
+        <fieldset><legend className="mb-1.5 font-medium">{label}</legend><div className="flex flex-wrap gap-2">{options.map(([key, word]) => <label key={key} className="flex min-h-12 cursor-pointer items-center rounded-control border border-line-strong px-4.5 font-medium has-checked:border-action has-checked:bg-action-soft has-checked:ring-2 has-checked:ring-action has-focus-visible:outline-3 has-focus-visible:outline-action hover:bg-canvas"><input type="radio" name={label} className="sr-only" checked={value === key} onChange={() => onChange(key)} />{word}</label>)}</div></fieldset>
+    );
+}
+
+type AddressData = { unit: string; street_number: string; street: string; suburb: string; state: string; postcode: string };
+
+function AddressFields({ data, set, errors, states }: { data: AddressData; set: (key: keyof AddressData, value: string) => void; errors: Partial<Record<keyof AddressData, string>>; states: string[] }) {
+    const field = (key: keyof AddressData, label: string, extra = {}) => <TextField label={label} value={data[key]} onChange={(event) => set(key, event.target.value)} error={errors[key]} {...extra} />;
+    return (
+        <>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-[110px_110px_1fr]">{field('unit', 'Unit')}{field('street_number', 'Number')}<div className="col-span-2 sm:col-span-1">{field('street', 'Street', { required: true, autoComplete: 'off' })}</div></div>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-[1fr_110px_130px]"><div className="col-span-2 sm:col-span-1">{field('suburb', 'Suburb', { required: true })}</div><SelectField label="State" options={states.map((state) => ({ value: state, label: state }))} value={data.state} onChange={(event) => set('state', event.target.value)} />{field('postcode', 'Postcode', { required: true, inputMode: 'numeric', maxLength: 4 })}</div>
+        </>
+    );
+}
+
+function Address({ listing, options }: { listing: Listing; options: Options }) {
+    const form = useForm({ unit: text(listing.unit), street_number: text(listing.street_number), street: text(listing.street), suburb: text(listing.suburb), state: listing.state ?? 'VIC', postcode: text(listing.postcode), show_address: listing.show_address, go: 'details' });
+    return <form onSubmit={(event) => { event.preventDefault(); form.put(`/listings/${listing.id}`); }} className="space-y-5"><AddressFields data={form.data} set={(key, value) => form.setData(key, value)} errors={form.errors} states={options.states} /><SwitchLine label="Show the full address" note="Off shows only the suburb." on={form.data.show_address} onChange={(on) => form.setData('show_address', on)} /><Save busy={form.processing} /></form>;
+}
+
+const SwitchLine = ({ label, note, on, onChange }: { label: string; note: string; on: boolean; onChange: (on: boolean) => void }) => <div className="flex items-center justify-between gap-4"><div><p className="font-medium">{label}</p><p className="text-ink-soft">{note}</p></div><Toggle on={on} label={label} onChange={onChange} /></div>;
+
+function Counter({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+    const now = value === '' ? null : Number(value);
+    const button = 'grid size-12 place-items-center rounded-control border border-line-strong text-2xl hover:bg-canvas disabled:opacity-40';
+    return <div role="group" aria-label={label}><p className="mb-1.5 font-medium">{label}</p><div className="flex items-center gap-3"><button type="button" className={button} disabled={!now} aria-label={`Fewer ${label.toLowerCase()}`} onClick={() => onChange(String((now ?? 1) - 1))}>−</button><output className="min-w-7 text-center text-xl font-bold">{now ?? '–'}</output><button type="button" className={button} aria-label={`More ${label.toLowerCase()}`} onClick={() => onChange(String((now ?? 0) + 1))}>+</button></div></div>;
+}
+
+function Details({ listing, options }: { listing: Listing; options: Options }) {
+    const kind = options.kinds.find((one) => one.key === listing.kind);
+    const form = useForm({ category: listing.category ?? '', beds: text(listing.beds), baths: text(listing.baths), cars: text(listing.cars), land_m2: text(listing.land_m2), building_m2: text(listing.building_m2), features: listing.features, go: 'photos' });
+    const flip = (feature: string) => form.setData('features', form.data.features.includes(feature) ? form.data.features.filter((one) => one !== feature) : [...form.data.features, feature]);
+    return (
+        <form onSubmit={(event) => { event.preventDefault(); form.put(`/listings/${listing.id}`); }} className="space-y-6">
+            <SelectField label="Type" required options={[{ value: '', label: 'Choose one' }, ...(kind?.categories ?? []).map((one) => ({ value: one, label: one }))]} value={form.data.category} onChange={(event) => form.setData('category', event.target.value)} error={form.errors.category} />
+            {kind?.rooms && <div className="flex flex-wrap gap-x-10 gap-y-5"><Counter label="Bedrooms" value={form.data.beds} onChange={(value) => form.setData('beds', value)} /><Counter label="Bathrooms" value={form.data.baths} onChange={(value) => form.setData('baths', value)} /><Counter label="Car spaces" value={form.data.cars} onChange={(value) => form.setData('cars', value)} /></div>}
+            <div className="grid gap-4 sm:grid-cols-2"><TextField label="Land size (m²)" inputMode="numeric" value={form.data.land_m2} onChange={(event) => form.setData('land_m2', event.target.value)} error={form.errors.land_m2} />{listing.kind !== 'land' && <TextField label="Building size (m²)" inputMode="numeric" value={form.data.building_m2} onChange={(event) => form.setData('building_m2', event.target.value)} error={form.errors.building_m2} />}</div>
+            {listing.kind !== 'land' && <fieldset><legend className="mb-1.5 font-medium">Features</legend><div className="flex flex-wrap gap-2">{[...new Set([...options.features, ...form.data.features])].map((one) => <label key={one} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-pill border border-line-strong px-4 has-checked:border-action has-checked:bg-action has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action"><input type="checkbox" className="sr-only" checked={form.data.features.includes(one)} onChange={() => flip(one)} />{form.data.features.includes(one) && <Check size={16} aria-hidden />}{one}</label>)}</div></fieldset>}
+            <Save busy={form.processing} />
+        </form>
+    );
+}
+
+function Words({ listing }: { listing: Listing }) {
+    const form = useForm({ headline: listing.headline ?? '', description: listing.description ?? '', video_url: listing.video_url ?? '', tour_url: listing.tour_url ?? '', go: 'price' });
+    const [writing, setWriting] = useState(false);
+    const [made, setMade] = useState<string | null>(null);
+    const words = form.data.description.trim() === '' ? 0 : form.data.description.trim().split(/\s+/).length;
+    const draft = async () => {
+        setWriting(true);
+        const token = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '');
+        const answer = await fetch(`/listings/${listing.id}/draft`, { method: 'POST', headers: { Accept: 'application/json', 'X-XSRF-TOKEN': token } }).then((one) => (one.ok ? one.json() : null)).catch(() => null) as { headline: string; description: string; byAi: boolean } | null;
+        if (answer) { form.setData({ ...form.data, headline: answer.headline, description: answer.description }); setMade(answer.byAi ? 'Drafted by AI from your details. Read it and change anything that is not right.' : 'A simple start from your details. Add what makes this home special.'); } else setMade('That did not work. Please try again.');
+        setWriting(false);
+    };
+    return (
+        <form onSubmit={(event: FormEvent) => { event.preventDefault(); form.put(`/listings/${listing.id}`); }} className="space-y-5">
+            <Button look="line" onClick={draft} busy={writing} busyText="Writing" className="min-h-13 w-full border-action text-action-dark"><Sparkles size={20} aria-hidden />{form.data.description ? 'Write a new draft' : 'Write a draft for me'}</Button>
+            {made && <Notice tone="info">{made}</Notice>}
+            <TextField label="Headline" maxLength={150} value={form.data.headline} onChange={(event) => form.setData('headline', event.target.value)} error={form.errors.headline} />
+            <div><label htmlFor="description" className="font-medium">Description</label><textarea id="description" rows={10} value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} className="mt-1.5 block w-full rounded-control border border-line-strong px-3.5 py-3" /><p className={`mt-1 text-sm ${words >= 20 ? 'text-good' : 'text-ink-soft'}`}>{words} words{words < 20 ? ', 20 or more needed' : ''}</p>{form.errors.description && <p role="alert" className="font-medium text-bad">{form.errors.description}</p>}</div>
+            <div className="grid gap-4 sm:grid-cols-2"><TextField label="Video link (if you have one)" type="url" placeholder="https://" value={form.data.video_url} onChange={(event) => form.setData('video_url', event.target.value)} error={form.errors.video_url} /><TextField label="3D tour link (if you have one)" type="url" placeholder="https://" value={form.data.tour_url} onChange={(event) => form.setData('tour_url', event.target.value)} error={form.errors.tour_url} /></div>
+            <Save busy={form.processing} />
+        </form>
+    );
+}
+
+function Price({ listing }: { listing: Listing }) {
+    const form = useForm({ price: text(listing.price), price_text: listing.price_text ?? '', show_price: listing.show_price, rent_week: text(listing.rent_week), bond: text(listing.bond), available_on: listing.available_on ?? '', go: 'check' });
+    const money = (key: 'price' | 'rent_week' | 'bond', label: string, help?: string) => <TextField label={label} help={help} inputMode="numeric" value={form.data[key] === '' ? '' : Number(form.data[key]).toLocaleString('en-AU')} onChange={(event) => form.setData(key, event.target.value.replace(/\D/g, ''))} error={form.errors[key]} />;
+    return (
+        <form onSubmit={(event) => { event.preventDefault(); form.put(`/listings/${listing.id}`); }} className="space-y-5">
+            {listing.is_rental ? <div className="grid gap-4 sm:grid-cols-3">{money('rent_week', 'Rent a week ($)')}{money('bond', 'Bond ($)')}<TextField label="Free from" type="date" value={form.data.available_on} onChange={(event) => form.setData('available_on', event.target.value)} error={form.errors.available_on} /></div> : (
+                <>{money('price', 'Price ($)', 'Used for search, even when you hide it.')}<TextField label="Words to show instead" placeholder="Such as $840,000 to $890,000, or Contact agent" value={form.data.price_text} onChange={(event) => form.setData('price_text', event.target.value)} error={form.errors.price_text} /><SwitchLine label="Show the price" note="Off shows your words, or Contact agent." on={form.data.show_price} onChange={(on) => form.setData('show_price', on)} /></>
+            )}
+            <Save busy={form.processing} />
+        </form>
+    );
+}
+
+function Review({ listing }: { listing: Listing }) {
+    const [busy, setBusy] = useState(false);
+    const errors = usePage().props.errors as Record<string, string>;
+    const ready = listing.missing.length === 0;
+    return (
+        <div className="space-y-5">
+            {listing.media[0]?.urls && <img src={listing.media[0].urls.m} alt="" className="aspect-3/2 w-full rounded-card object-cover" />}
+            <div><p className="text-2xl font-bold">{listing.priceLabel}</p><p className="font-semibold">{listing.address}</p><p className="mt-1 text-lg">{listing.headline}</p></div>
+            {ready ? <Notice tone="good">Everything is here. You can publish.</Notice> : <Notice tone="warn"><strong className="block">Still needed</strong><ul className="list-disc pl-5">{listing.missing.map((one) => <li key={one}>{one}</li>)}</ul></Notice>}
+            {errors.status && <p role="alert" className="font-medium text-bad">{errors.status}</p>}
+            {listing.status === 'draft' ? <div className="grid gap-2.5 sm:grid-cols-2"><Button disabled={!ready} busy={busy} className="min-h-13 text-lg" onClick={() => router.post(`/listings/${listing.id}/status`, { status: 'active' }, { onStart: () => setBusy(true), onFinish: () => setBusy(false) })}>Publish now</Button><Button look="line" disabled={!ready} className="min-h-13" onClick={() => router.post(`/listings/${listing.id}/status`, { status: 'coming_soon' })}>Publish as Coming soon</Button></div> : <Button className="min-h-13 w-full" onClick={() => router.visit(`/listings/${listing.id}`)}>Done</Button>}
+        </div>
+    );
+}

@@ -1,0 +1,56 @@
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { ArrowLeft, Pencil } from 'lucide-react';
+import { useState } from 'react';
+import { formatDateTime, formatNumber } from '@/lib/format';
+import { Button, ButtonLink } from '@/ui/button';
+import { Card, Empty, Notice, PageTitle } from '@/ui/card';
+import { Dialog } from '@/ui/dialog';
+import { TextField, Toggle } from '@/ui/field';
+import { KpiGrid } from '@/ui/kpi';
+import { ListingStatus } from '@/ui/listing-status';
+import { Photos } from './photos';
+import type { Listing } from './types';
+
+type Event = { id: number; kind: string; at: string; who: string; changes: Record<string, [string | null, string | null]> };
+const names: Record<string, string> = { price_text: 'Price words', rent_week: 'Rent a week', land_m2: 'Land size', building_m2: 'Building size', is_rental: 'For rent', street_number: 'Number', show_price: 'Show price', show_address: 'Show address', sold_price: 'Sold price', sold_on: 'Sold on', available_on: 'Free from' };
+const name = (key: string) => names[key] ?? key.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
+
+export default function Show({ listing, moves, history }: { listing: Listing; moves: { key: string; label: string }[]; history: Event[] }) {
+    const [selling, setSelling] = useState(false);
+    const errors = usePage().props.errors as Record<string, string>;
+    const photos = listing.media.filter((one) => one.status === 'ready').length;
+    const move = (key: string) => (key === 'sold' ? setSelling(true) : router.post(`/listings/${listing.id}/status`, { status: key }, { preserveScroll: true }));
+    return (
+        <>
+            <Head title={listing.address} />
+            <Link href="/listings" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />My listings</Link>
+            <PageTitle title={listing.address || 'New listing'} actions={listing.fromCrm ? undefined : <ButtonLink look="line" href={`/listings/${listing.id}/edit?step=details`}><Pencil size={18} aria-hidden />Edit</ButtonLink>}>{listing.headline}</PageTitle>
+            {listing.fromCrm && <div className="mb-4"><Notice>This listing comes from your CRM. Change it there, and it arrives here by itself.</Notice></div>}
+            {listing.notes.length > 0 && <div className="mb-4"><Notice tone="warn"><strong className="block">Please look at this</strong>{listing.notes.map((note) => <p key={note}>{note}</p>)}</Notice></div>}
+            {errors.status && <div className="mb-4"><Notice tone="bad">{errors.status}</Notice></div>}
+            <KpiGrid items={[
+                { label: 'Status', value: listing.statusLabel, note: listing.publishedAt ? `Since ${formatDateTime(listing.publishedAt).split(',')[0]}` : 'Not published', tone: listing.status === 'active' ? 'good' : 'plain' },
+                { label: 'Price', value: listing.priceLabel, note: listing.sold_price ? `Sold for $${formatNumber(listing.sold_price)}` : listing.is_rental ? 'Rent' : 'Sale', tone: 'plain' },
+                { label: 'Photos', value: String(photos), note: photos === listing.media.length ? 'All ready' : `${listing.media.length - photos} not ready`, tone: photos === listing.media.length ? 'good' : 'warn' },
+                { label: 'Last change', value: formatDateTime(listing.changedAt), note: listing.fromCrm ? 'From your CRM' : 'Here', tone: 'plain' },
+            ]} />
+            <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr] lg:items-start lg:gap-5">
+                <div className="grid min-w-0 gap-4 lg:gap-5">
+                    <Card title="Photos">{listing.media.length === 0 && listing.fromCrm ? <Empty title="No photos yet">They arrive with the next update.</Empty> : <Photos listing={listing.id} media={listing.media} locked={listing.fromCrm} />}</Card>
+                    <Card title="Description"><p className="whitespace-pre-line">{listing.description ?? 'Nothing written yet.'}</p>{listing.features.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">{listing.features.map((one) => <li key={one} className="rounded-pill bg-canvas px-3.5 py-1.5">{one}</li>)}</ul>}</Card>
+                </div>
+                <div className="grid gap-4 lg:gap-5">
+                    {!listing.fromCrm && <Card title="Next step"><div className="mb-3"><ListingStatus value={listing.status} label={listing.statusLabel} /></div>{listing.missing.length > 0 && listing.status === 'draft' && <div className="mb-3"><Notice tone="warn"><strong className="block">Still needed</strong><ul className="list-disc pl-5">{listing.missing.map((one) => <li key={one}>{one}</li>)}</ul></Notice></div>}<div className="grid gap-2.5">{moves.map((one, index) => <Button key={one.key} look={index === 0 ? 'action' : 'line'} onClick={() => move(one.key)}>{listing.status === 'draft' && one.key === 'active' ? 'Publish now' : one.label}</Button>)}{moves.length === 0 && <p className="text-ink-soft">This listing is finished.</p>}</div></Card>}
+                    {listing.visits.length > 0 && <Card title="Open times"><ul>{listing.visits.map((visit) => <li key={visit.start} className="border-t border-line py-2.5 font-medium first:border-0">{formatDateTime(visit.start)}</li>)}</ul></Card>}
+                    <Card title="History"><ol>{history.map((event) => <li key={event.id} className="border-t border-line py-2.5 first:border-0 first:pt-0"><p className="font-semibold">{event.kind === 'created' ? 'Added' : event.kind === 'status' ? `Now ${(event.changes.status?.[1] ?? '').replace('_', ' ')}` : `Changed ${Object.keys(event.changes).map(name).join(', ').toLowerCase()}`}</p>{event.kind === 'changed' && Object.entries(event.changes).filter(([key]) => ['price', 'price_text', 'rent_week', 'headline'].includes(key)).map(([key, [before, after]]) => <p key={key} className="text-ink-soft wrap-anywhere">{before ?? 'Empty'} to {after ?? 'empty'}</p>)}<p className="text-sm text-ink-soft">{event.who}, {formatDateTime(event.at)}</p></li>)}</ol></Card>
+                </div>
+            </div>
+            <Dialog title="Mark as sold" open={selling} onClose={() => setSelling(false)}><Sold id={listing.id} done={() => setSelling(false)} /></Dialog>
+        </>
+    );
+}
+
+function Sold({ id, done }: { id: number; done: () => void }) {
+    const form = useForm({ status: 'sold', sold_price: '', show_sold_price: true });
+    return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/listings/${id}/status`, { onSuccess: done }); }}><p>A sold home cannot go back on the market here. Check it is final.</p><TextField label="Sold price ($)" inputMode="numeric" value={form.data.sold_price === '' ? '' : Number(form.data.sold_price).toLocaleString('en-AU')} onChange={(event) => form.setData('sold_price', event.target.value.replace(/\D/g, ''))} error={form.errors.sold_price} /><div className="flex items-center justify-between"><span className="font-medium">Show the sold price</span><Toggle on={form.data.show_sold_price} label="Show the sold price" onChange={(on) => form.setData('show_sold_price', on)} /></div><Button type="submit" busy={form.processing} className="w-full">Mark as sold</Button></form>;
+}
