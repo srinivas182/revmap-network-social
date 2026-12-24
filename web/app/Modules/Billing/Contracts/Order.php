@@ -1,0 +1,17 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Billing\Contracts;
+
+/** One thing to buy. */
+final readonly class Order
+{
+    /**
+     * @param  int|null  $subjectId  what it is for, such as the listing or the advert
+     * @param  string  $words  what the invoice says
+     * @param  int|null  $value  a home's price or weekly rent, in dollars
+     * @param  string|null  $postcode  for an advert
+     */
+    public function __construct(public int $productId, public ?int $subjectId, public string $words, public ?int $value = null, public ?string $postcode = null) {}
+}

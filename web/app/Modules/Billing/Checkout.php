@@ -1,0 +1,202 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Billing;
+
+use App\Models\User;
+use App\Modules\Billing\Contracts\Order;
+use App\Modules\Billing\Contracts\Packages;
+use App\Modules\Billing\Contracts\Till;
+use App\Platform\Features\Features;
+use App\Platform\Roles\RoleContext;
+use App\Platform\Settings\Settings;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+/** The till: makes an order and sends the person to Stripe's own page. */
+final class Checkout implements Packages, Till
+{
+    public function __construct(private readonly Features $features, private readonly Settings $settings, private readonly Stripe $stripe, private readonly Book $book) {}
+
+    public function isOpen(?User $user = null): bool
+    {
+        return $this->features->enabled('billing.on', $user) && $this->stripe->isReady() && filled($this->settings->get('billing.seller-name')) && (! $this->settings->get('billing.gst') || filled($this->settings->get('billing.seller-abn')));
+    }
+
+    public function needed(?int $agencyId, bool $rental, string $kind): bool
+    {
+        // While SRE cannot take money, no home is held back.
+        return $this->features->enabled('billing.packages') && $this->isOpen() && $this->onSale(Kind::Listing)->contains(fn (Product $one): bool => $one->rules()->fits($rental, $kind));
+    }
+
+    public function names(array $ids): array
+    {
+        return Product::query()->whereKey(array_filter($ids, is_numeric(...)))->pluck('name', 'id')->mapWithKeys(fn (string $name, int|string $id): array => [(string) $id => $name])->all();
+    }
+
+    public function shelf(string $kind): array
+    {
+        return array_values($this->onSale(Kind::from($kind))->map(fn (Product $one): array => [
+            'id' => $one->id, 'name' => $one->name, 'summary' => $one->summary, 'points' => $one->points, 'words' => $one->rules()->words(), 'rule' => $one->rules()->toArray(),
+            'from' => $one->price()?->rows[0]['amount'] ?? null, 'various' => count($one->price()->rows ?? []) > 1,
+        ])->all());
+    }
+
+    public function price(int $productId, ?int $value = null, ?string $postcode = null): ?int
+    {
+        $product = Product::query()->with('prices')->where('is_on', true)->find($productId);
+        $price = $product?->price();
+
+        return match ($product?->kind) {
+            Kind::Listing => $value === null ? null : $price?->forHome($value), Kind::Advert, Kind::Credits => $price?->forPostcode($postcode), default => null,
+        };
+    }
+
+    public function buy(User $user, ?RoleContext $role, array $orders, ?string $coupon, string $back): string
+    {
+        if (! $this->isOpen($user)) {
+            throw ValidationException::withMessages(['order' => 'Paying online is not open yet.']);
+        }
+
+        $payer = Payer::for($user, $role);
+
+        if (Bill::query()->where(['payer_id' => $payer->id, 'status' => 'late'])->exists()) {
+            throw ValidationException::withMessages(['order' => 'An earlier invoice is overdue. Please pay it first, in Billing.']);
+        }
+
+        $bill = DB::transaction(fn (): Bill => $this->write($user, $payer, $orders, $coupon));
+
+        if ($bill->total === 0) {
+            $this->book->settle($bill->id, null);
+
+            return url($back);
+        }
+
+        return $this->pay($bill, $back);
+    }
+
+    /** Opens Stripe's page for a new order, or for an invoice that is still to be paid. */
+    public function pay(Bill $bill, string $back): string
+    {
+        $payer = $bill->payer;
+        // Paying the rest later needs a yes to use the same card or account again.
+        $later = (int) $bill->lines->sum(fn (BillLine $line): int => max(0, (int) $line->full_amount - $line->amount));
+        $again = $later > 0 || $bill->status !== 'cart' ? 'off_session' : null;
+        $ways = array_values(array_filter(['card', $this->settings->get('billing.payto') ? 'payto' : null, $this->settings->get('billing.debit') && $bill->kind === Kind::Listing ? 'au_becs_debit' : null]));
+
+        try {
+            $payer->stripe_customer ?? $payer->update(['stripe_customer' => $this->stripe->post('customers', ['name' => $payer->name, 'email' => $payer->email, 'metadata' => ['payer' => $payer->id]], "payer-{$payer->id}")['id']]);
+            $session = $this->stripe->post('checkout/sessions', [
+                'mode' => 'payment', 'customer' => $payer->stripe_customer, 'client_reference_id' => $bill->id, 'expires_at' => now()->addMinutes(31)->getTimestamp(),
+                'success_url' => url("/billing/{$bill->id}/done"), 'cancel_url' => url($back), 'payment_method_types' => $ways, 'metadata' => ['bill' => $bill->id],
+                'line_items' => [['quantity' => 1, 'price_data' => ['currency' => 'aud', 'unit_amount' => $bill->total, 'product_data' => ['name' => mb_substr($bill->words(), 0, 240)]]]],
+                'payment_intent_data' => ['description' => mb_substr($bill->words(), 0, 240), 'metadata' => ['bill' => $bill->id, 'try' => 'page']],
+                'payment_method_options' => $again === null ? null : array_intersect_key(['card' => ['setup_future_usage' => $again], 'au_becs_debit' => ['setup_future_usage' => $again], 'payto' => ['setup_future_usage' => $again, 'mandate_options' => ['amount' => max($later, $bill->total), 'amount_type' => 'maximum', 'payment_schedule' => 'adhoc']]], array_flip($ways)),
+            ], "bill-{$bill->id}-page-".Str::random(12));
+        } catch (Throwable $problem) {
+            report($problem);
+            $this->book->drop($bill->id);
+
+            throw ValidationException::withMessages(['order' => 'The payment page did not open. Please try again in a moment.']);
+        }
+
+        // While the person is paying, we do not try the saved card as well.
+        $bill->update(['session' => $session['id'], 'try_at' => null]);
+
+        return (string) $session['url'];
+    }
+
+    public function giveBack(string $kind, int $subjectId, string $reason): void
+    {
+        $bill = Bill::query()->where(['kind' => $kind, 'status' => 'paid'])->whereHas('lines', fn ($line) => $line->where('subject_id', $subjectId)->whereNotNull('full_amount'))->latest('id')->first();
+        $amount = (int) $bill?->lines()->where('subject_id', $subjectId)->sum('amount');
+        $bill !== null && $amount > 0 && app(Refunds::class)->give($bill, $amount, $reason, null);
+    }
+
+    /** @return Collection<int, Product> */
+    private function onSale(Kind $kind): Collection
+    {
+        return Product::query()->with('prices')->where(['kind' => $kind->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get()->filter(fn (Product $one): bool => $one->price() !== null)->values();
+    }
+
+    /** @param list<Order> $orders */
+    private function write(User $user, Payer $payer, array $orders, ?string $code): Bill
+    {
+        $products = Product::query()->with('prices')->where('is_on', true)->whereKey(array_map(fn (Order $one): int => $one->productId, $orders))->get()->keyBy('id');
+        $kind = $products->first()->kind ?? throw ValidationException::withMessages(['order' => 'This is not on sale any more.']);
+        $subjects = array_values(array_filter(array_map(fn (Order $one): ?int => $one->subjectId, $orders)));
+        sort($subjects);
+        // Two people in one office may press at the same moment.
+        array_map(fn (int $id) => DB::select('select pg_advisory_xact_lock(hashtext(?))', ["billing.{$kind->value}.{$id}"]), $subjects);
+        $this->clear($kind, $subjects);
+        $coupon = $this->coupon($code, $products);
+        $lines = [];
+
+        foreach ($orders as $order) {
+            $product = $products[$order->productId] ?? null;
+            $list = $product === null || $product->kind !== $kind ? null : ($kind === Kind::Listing ? ($order->value === null ? null : $product->price()?->forHome($order->value)) : $product->price()?->forPostcode($order->postcode));
+
+            if ($product === null || $list === null) {
+                throw ValidationException::withMessages(['order' => "There is no price for {$order->words} yet."]);
+            }
+
+            $full = $coupon?->percent !== null && in_array($coupon->product_id, [null, $product->id], true) ? intdiv($list * (100 - $coupon->percent) + 50, 100) : $list;
+            $first = $product->rules()->first($full);
+            $lines[] = ['product_id' => $product->id, 'subject_id' => $order->subjectId, 'words' => mb_substr("{$product->name}: {$order->words}".($first < $full ? ' (first payment)' : ''), 0, 250), 'amount' => $first, 'full_amount' => $full, 'rule' => [...$product->rules()->toArray(), 'list' => $list], 'was' => $product->rules()->first($list)];
+        }
+
+        // A fixed amount comes off what is paid now.
+        $off = (int) $coupon?->amount;
+
+        foreach ($lines as &$line) {
+            if ($off > 0 && in_array($coupon?->product_id, [null, $line['product_id']], true)) {
+                $less = min($off, $line['amount']);
+                $line['amount'] -= $less;
+                $line['full_amount'] -= $less;
+                $off -= $less;
+            }
+        }
+
+        unset($line);
+        $total = array_sum(array_column($lines, 'amount'));
+        $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $user->id, 'coupon_id' => $coupon?->id, 'kind' => $kind, 'total' => $total, 'gst' => $this->book->gst($total), 'discount' => array_sum(array_column($lines, 'was')) - $total]);
+        $bill->lines()->createMany(array_map(fn (array $line): array => array_diff_key($line, ['was' => 1]), $lines));
+
+        return $bill->load('lines');
+    }
+
+    /**
+     * An order for the same thing that was left open is closed first, so it can never be paid as well.
+     *
+     * @param  list<int>  $subjects
+     */
+    private function clear(Kind $kind, array $subjects): void
+    {
+        foreach (Bill::query()->where('kind', $kind->value)->whereIn('status', ['cart', 'moving'])->whereHas('lines', fn ($line) => $line->whereIn('subject_id', $subjects))->get() as $old) {
+            $isOpen = $old->status === 'cart' && ($old->session === null || rescue(fn (): bool => $this->stripe->post("checkout/sessions/{$old->session}/expire", [], "close-{$old->session}")['status'] === 'expired', fn (): bool => rescue(fn (): bool => $this->stripe->get("checkout/sessions/{$old->session}")['status'] === 'expired', false, false), false));
+
+            if (! $isOpen) {
+                throw ValidationException::withMessages(['order' => 'This is being paid right now. Please look again in a minute.']);
+            }
+
+            $old->update(['status' => 'cancelled']);
+        }
+    }
+
+    /** @param Collection<int, Product> $products */
+    private function coupon(?string $code, Collection $products): ?Coupon
+    {
+        if (blank($code)) {
+            return null;
+        }
+
+        $coupon = Coupon::query()->where('code', Str::upper(trim((string) $code)))->lockForUpdate()->first();
+        $problem = $coupon === null ? 'We do not know this code.' : ($coupon->problem() ?? ($coupon->product_id !== null && ! $products->has($coupon->product_id) ? 'This code is for something else.' : null));
+
+        return $problem === null ? $coupon : throw ValidationException::withMessages(['coupon' => $problem]);
+    }
+}
