@@ -47,7 +47,7 @@ final class LeadsToday implements ProvidesToday
 
         foreach ($this->board->leads($user)->unanswered()->orderByDesc('score')->orderBy('id')->limit(5)->get() as $one) {
             $isLate = $one->created_at->lt($this->late());
-            $tasks[] = new Task(($one->phone === null ? 'Write to ' : 'Call ').$one->name, $one->about.($one->reasons === [] ? '' : ". {$one->reasons[0]}"), $one->phone === null ? 'Write' : 'Call', "/leads/{$one->id}", $isLate ? 'bad' : ($one->heat() === 'hot' ? 'warn' : 'info'), $isLate ? 1 : ($one->heat() === 'hot' ? 2 : 4));
+            $tasks[] = new Task(($one->phone === null ? 'Write to ' : 'Call ').$one->name, $one->about.($one->reasons === [] ? '' : '. '.array_last($one->reasons)), $one->phone === null ? 'Write' : 'Call', "/leads/{$one->id}", $isLate ? 'bad' : ($one->heat() === 'hot' ? 'warn' : 'info'), $isLate ? 1 : ($one->heat() === 'hot' ? 2 : 4));
         }
 
         foreach ($this->board->leads($user)->whereNull('ended_at')->whereNotNull('answered_at')->where('remind_at', '<=', now('Australia/Melbourne')->endOfDay()->utc())->where('remind_at', '>', now()->subDays(3))->whereRaw('(reminded_at is null or moved_at < remind_at)')->orderBy('remind_at')->limit(5)->get() as $one) {
