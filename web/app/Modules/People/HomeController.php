@@ -7,10 +7,14 @@ namespace App\Modules\People;
 use App\Models\User;
 use App\Modules\Access\Contracts\AccountGuard;
 use App\Modules\Messages\Contracts\Messenger;
+use App\Platform\Modules\ModuleRegistry;
+use App\Platform\Overview\Kpi;
+use App\Platform\Overview\Task;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -19,7 +23,7 @@ use Inertia\Response;
 /** The first page of every role. Later sprints add each role's own numbers through their modules. */
 final class HomeController
 {
-    public function __invoke(#[CurrentUser] User $user, CurrentRole $current, AccountGuard $guard, Messenger $messenger): Response|RedirectResponse
+    public function __invoke(#[CurrentUser] User $user, CurrentRole $current, AccountGuard $guard, Messenger $messenger, ModuleRegistry $modules, Container $container): Response|RedirectResponse
     {
         $role = $current->get();
 
@@ -30,7 +34,22 @@ final class HomeController
         $weeks = DB::table('users')->where('introduced_by', $user->id)->where('created_at', '>=', now()->subWeeks(7)->startOfWeek())
             ->selectRaw("date_trunc('week', created_at)::date as week, count(*) as total")->groupBy('week')->pluck('total', 'week');
 
+        $kpis = [];
+        $tasks = [];
+
+        foreach ($modules->all() as $module) {
+            if ($module->today() !== null) {
+                $source = $container->make($module->today());
+                array_push($kpis, ...$source->kpis($user, $role));
+                array_push($tasks, ...$source->tasks($user, $role));
+            }
+        }
+
+        usort($kpis, fn (Kpi $a, Kpi $b): int => $a->order <=> $b->order);
+        usort($tasks, fn (Task $a, Task $b): int => $a->priority <=> $b->priority);
+
         return Inertia::render('people/home', [
+            'kpis' => $kpis, 'tasks' => array_slice($tasks, 0, 12), 'works' => in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::Advertiser], true),
             'firstName' => $user->firstName(),
             'purpose' => $role->role->purpose(),
             'steps' => $this->steps($user, $role, $guard, $messenger),

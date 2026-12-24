@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Leads;
+
+use App\Models\User;
+use App\Platform\Features\Features;
+use App\Platform\Overview\Kpi;
+use App\Platform\Overview\ProvidesToday;
+use App\Platform\Overview\Task;
+use App\Platform\Roles\Permission;
+use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
+use App\Platform\Settings\Settings;
+use Carbon\CarbonImmutable;
+
+/** Who to call first today. */
+final class LeadsToday implements ProvidesToday
+{
+    public function __construct(private readonly Board $board, private readonly Features $features, private readonly Settings $settings) {}
+
+    public function kpis(User $user, RoleContext $role): array
+    {
+        if (! $this->mayUse($user, $role)) {
+            return [];
+        }
+
+        $late = $this->board->leads($user)->unanswered()->where('created_at', '<', $this->late())->count();
+        $waiting = $this->board->leads($user)->unanswered()->count();
+        $days = $this->board->leads($user)->toBase()->where('created_at', '>=', today()->subDays(13))->selectRaw('created_at::date as day, count(*) as total')->groupBy('day')->pluck('total', 'day');
+        $trend = array_map(fn (int $ago): int => (int) ($days[today()->subDays($ago)->toDateString()] ?? 0), range(13, 0));
+
+        return [
+            new Kpi('Waiting for you', number_format($waiting), $late === 0 ? 'None is late' : "{$late} late", $late === 0 ? 'good' : 'bad', $late === 0 ? '/leads' : '/leads?show=late', order: 10),
+            new Kpi('New leads', number_format(array_sum(array_slice($trend, 7))), 'Last 7 days', 'plain', '/leads', $trend, 11),
+        ];
+    }
+
+    public function tasks(User $user, RoleContext $role): array
+    {
+        if (! $this->mayUse($user, $role)) {
+            return [];
+        }
+
+        $tasks = [];
+
+        foreach ($this->board->leads($user)->unanswered()->orderByDesc('score')->orderBy('id')->limit(5)->get() as $one) {
+            $isLate = $one->created_at->lt($this->late());
+            $tasks[] = new Task(($one->phone === null ? 'Write to ' : 'Call ').$one->name, $one->about.($one->reasons === [] ? '' : '. '.array_last($one->reasons)), $one->phone === null ? 'Write' : 'Call', "/leads/{$one->id}", $isLate ? 'bad' : ($one->heat() === 'hot' ? 'warn' : 'info'), $isLate ? 1 : ($one->heat() === 'hot' ? 2 : 4));
+        }
+
+        foreach ($this->board->leads($user)->whereNull('ended_at')->whereNotNull('answered_at')->where('remind_at', '<=', now('Australia/Melbourne')->endOfDay()->utc())->where('remind_at', '>', now()->subDays(3))->whereRaw('(reminded_at is null or moved_at < remind_at)')->orderBy('remind_at')->limit(5)->get() as $one) {
+            $tasks[] = new Task($one->remind_of ?? "Talk to {$one->name}", "{$one->name}. {$one->about}", 'Open', "/leads/{$one->id}", 'warn', 3);
+        }
+
+        return $tasks;
+    }
+
+    private function mayUse(User $user, RoleContext $role): bool
+    {
+        return in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::Advertiser], true) && $role->can(Permission::Leads) && $this->features->enabled('leads.on', $user);
+    }
+
+    private function late(): CarbonImmutable
+    {
+        return now()->subHours((int) $this->settings->get('leads.late-hours'));
+    }
+}

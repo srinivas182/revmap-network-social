@@ -3,8 +3,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { postJson } from '@/lib/post-json';
 import { Button } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
+import { AskForm } from './ask';
 
-export type Advert = { id: number; business: string; title: string; words: string | null; category: string; phone: string | null; licence: string | null; website: boolean; picture: string | null };
+export type Advert = { id: number; business: string; title: string; words: string | null; category: string; phone: string | null; licence: string | null; website: boolean; quote: boolean; picture: string | null };
 
 /** Counted only when half of it was on the screen for a second. */
 function useSeen(id: number) {
@@ -25,22 +26,24 @@ function useSeen(id: number) {
 
 function Opener({ advert, children, className }: { advert: Advert; children: ReactNode; className: string }) {
     const [open, setOpen] = useState(false);
+    const [asking, setAsking] = useState(false);
     const ref = useSeen(advert.id);
-    const press = () => { setOpen(true); void postJson('/adverts/seen', { ids: [advert.id], clicked: true }); };
+    const press = () => { setAsking(false); setOpen(true); void postJson('/adverts/seen', { ids: [advert.id], clicked: true }); };
     return (
         <div ref={ref}>
             <button type="button" onClick={press} className={className}>{children}</button>
             <Dialog title={advert.business} open={open} onClose={() => setOpen(false)}>
-                <p className="text-sm text-ink-soft">Advertisement, {advert.category.toLowerCase()}</p>
+                {asking ? <AskForm kind="advert" id={advert.id} done={() => setOpen(false)} /> : <><p className="text-sm text-ink-soft">Advertisement, {advert.category.toLowerCase()}</p>
                 {advert.picture && <img src={advert.picture} alt="" className="mt-3 w-full rounded-control" />}
                 <p className="mt-3 text-lg font-semibold">{advert.title}</p>
                 {advert.words && <p className="mt-1">{advert.words}</p>}
                 {advert.licence && <p className="mt-2 text-ink-soft">Licence {advert.licence}</p>}
                 <div className="mt-5 grid gap-2.5">
-                    {advert.phone && <a href={`tel:${advert.phone.replace(/[^\d+]/g, '')}`} className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-action px-5 font-semibold text-white hover:bg-action-dark"><Phone size={18} aria-hidden />Call {advert.phone}</a>}
+                    {advert.quote && <Button className="min-h-12" onClick={() => setAsking(true)}>Get a quote</Button>}
+                    {advert.phone && <a href={`tel:${advert.phone.replace(/[^\d+]/g, '')}`} className="flex min-h-12 items-center justify-center gap-2 rounded-control border border-line-strong px-5 font-semibold hover:bg-canvas"><Phone size={18} aria-hidden />Call {advert.phone}</a>}
                     {advert.website && <a href={`/adverts/${advert.id}/go`} target="_blank" rel="sponsored noopener" className="flex min-h-12 items-center justify-center gap-2 rounded-control border border-line-strong px-5 font-semibold hover:bg-canvas"><ExternalLink size={18} aria-hidden />Visit website</a>}
                     <Button look="line" onClick={() => setOpen(false)}>Close</Button>
-                </div>
+                </div></>}
             </Dialog>
         </div>
     );

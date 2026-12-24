@@ -10,6 +10,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
+use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
@@ -27,7 +28,7 @@ final class LetterMail extends Mailable implements ShouldBeEncrypted, ShouldQueu
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: $this->letter->subject);
+        return new Envelope(subject: $this->letter->subject, replyTo: $this->letter->replyTo === null ? [] : [new Address($this->letter->replyTo)]);
     }
 
     public function content(): Content

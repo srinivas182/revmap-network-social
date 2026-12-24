@@ -1,0 +1,24 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Modules\Leads\AskController;
+use App\Modules\Leads\LeadsController;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware('module:leads.on')->group(function (): void {
+    Route::get('/ask/{kind}/{id}', [AskController::class, 'show'])->whereIn('kind', ['home', 'agent', 'advert'])->whereNumber('id')->middleware('throttle:form');
+    Route::post('/ask/{kind}/{id}', [AskController::class, 'store'])->whereIn('kind', ['home', 'agent', 'advert'])->whereNumber('id')->middleware('throttle:form');
+
+    Route::middleware(['auth', 'role:agent,agency,staff,property-manager,advertiser', 'can-do:leads'])->prefix('leads')->controller(LeadsController::class)->group(function (): void {
+        Route::get('/', 'index');
+        Route::put('/stages', 'stages');
+        Route::get('/{id}', 'show')->whereNumber('id');
+        Route::put('/{id}/stage', 'move')->whereNumber('id');
+        Route::post('/{id}/note', 'note')->whereNumber('id');
+        Route::post('/{id}/email', 'email')->whereNumber('id')->middleware('throttle:form');
+        Route::put('/{id}/reminder', 'remind')->whereNumber('id');
+        Route::put('/{id}/agent', 'assign')->whereNumber('id');
+        Route::post('/{id}/ai', 'ai')->whereNumber('id')->middleware('throttle:form');
+    });
+});

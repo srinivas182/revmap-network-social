@@ -56,6 +56,11 @@ final class ListingsModule extends Module
         return ['billing.paid' => [OnPaid::class]];
     }
 
+    public function today(): string
+    {
+        return ListingsToday::class;
+    }
+
     public function overview(): string
     {
         return ListingsOverview::class;

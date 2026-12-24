@@ -12,6 +12,7 @@ use App\Modules\Billing\Contracts\Till;
 use App\Modules\Files\Contracts\BadPicture;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Files\Contracts\PictureMaker;
+use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -40,18 +41,20 @@ final class MyAdvertsController
 
     public function __construct(private readonly CurrentRole $current, private readonly Till $till, private readonly FileStore $files) {}
 
-    public function index(#[CurrentUser] User $user): Response
+    public function index(#[CurrentUser] User $user, Results $results, Features $features): Response
     {
         $mine = Advert::query()->where('user_id', $user->id)->where(fn ($any) => $any->where('status', '<>', 'unpaid')->orWhere('created_at', '>', now()->subDays(7)))->latest('id')->limit(100)->get();
         $ids = $mine->pluck('id');
+        $back = $features->enabled('leads.on', $user) ? $results->of($mine) : null;
         $sums = DB::table('advert_days')->whereIn('advert_id', $ids)->selectRaw('advert_id, sum(views) as views, sum(clicks) as clicks, sum(visits) as visits')->groupBy('advert_id')->get()->keyBy('advert_id');
         $days = DB::table('advert_days')->whereIn('advert_id', $ids)->where('day', '>=', today()->subDays(29)->toDateString())->selectRaw('day, sum(views) as views, sum(clicks) as clicks, sum(visits) as visits')->groupBy('day')->get()->keyBy('day');
 
         return Inertia::render('adverts/mine', [
+            'results' => $back === null ? null : ['total' => $back['total'], 'weeks' => $back['weeks']],
             'open' => $this->till->isOpen($user), 'approved' => $this->current->get()->approved ?? false,
             'adverts' => $mine->map(fn (Advert $one): array => [
                 'id' => $one->id, 'business' => $one->business, 'title' => $one->title, 'words' => $one->words, 'spot' => $one->spot->label(), 'postcode' => $one->postcode, 'state' => $one->state(), 'starts' => $one->starts_on->toDateString(), 'ends' => $one->ends_on->toDateString(), 'reason' => $one->reason,
-                'daysLeft' => $one->state() === 'live' ? (int) today()->diffInDays($one->ends_on) + 1 : null, 'picture' => $this->picture($one), 'views' => (int) ($sums->get($one->id)->views ?? 0), 'clicks' => (int) ($sums->get($one->id)->clicks ?? 0), 'visits' => (int) ($sums->get($one->id)->visits ?? 0),
+                'daysLeft' => $one->state() === 'live' ? (int) today()->diffInDays($one->ends_on) + 1 : null, 'picture' => $this->picture($one), 'quoteOnly' => $one->quote_only, 'hasSite' => $one->website !== null, 'back' => $back['byAdvert'][$one->id] ?? null, 'paid' => $one->paid, 'views' => (int) ($sums->get($one->id)->views ?? 0), 'clicks' => (int) ($sums->get($one->id)->clicks ?? 0), 'visits' => (int) ($sums->get($one->id)->visits ?? 0),
             ]),
             'days' => array_map(fn (int $ago): array => ['at' => $day = today()->subDays($ago)->toDateString(), 'views' => (int) ($days->get($day)->views ?? 0), 'clicks' => (int) ($days->get($day)->clicks ?? 0), 'visits' => (int) ($days->get($day)->visits ?? 0)], range(29, 0)),
             'waits' => DB::table('advert_waits')->where('user_id', $user->id)->orderBy('id')->get()->map(fn (stdClass $one): array => ['id' => $one->id, 'postcode' => $one->postcode, 'spot' => Spot::from((int) $one->spot)->label(), 'told' => $one->told_at !== null]),
@@ -129,6 +132,15 @@ final class MyAdvertsController
         });
 
         return $this->pay($user, $advert, (int) ($offer['id'] ?? 0));
+    }
+
+    /** Ask for a quote only, or offer the website too. */
+    public function quote(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $only = (bool) $request->validate(['only' => ['required', 'boolean']])['only'];
+        Advert::query()->where('user_id', $user->id)->findOrFail($id)->update(['quote_only' => $only]);
+
+        return back()->with('message', $only ? 'People ask you for a quote first.' : 'People can also open your website.');
     }
 
     public function wait(#[CurrentUser] User $user, Request $request): RedirectResponse

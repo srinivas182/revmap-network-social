@@ -17,6 +17,9 @@ interface AgencyListings
      */
     public function standing(int $agencyId, string $source): array;
 
+    /** @return array{source: string, externalId: string}|null which CRM link looks after this home, and its number there */
+    public function origin(int $listingId): ?array;
+
     /** @return array<string, int> CRM link => homes on the market that it looks after */
     public function bySource(int $agencyId): array;
 

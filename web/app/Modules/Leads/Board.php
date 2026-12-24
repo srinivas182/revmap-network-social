@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Leads;
+
+use App\Models\User;
+use App\Platform\Roles\CurrentRole;
+use App\Platform\Roles\Permission;
+use App\Platform\Roles\Role;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+
+/** Whose leads these are, and who may see and change them. Nothing outside a board can ever reach its leads. */
+final class Board
+{
+    /** Where everyone starts. They can change the names, the order and how many there are. */
+    private const START = [
+        'home' => [['New', 'open'], ['Contacted', 'open'], ['Inspection', 'open'], ['Offer', 'open'], ['Sold', 'won'], ['Not going ahead', 'lost']],
+        'advert' => [['New', 'open'], ['Contacted', 'open'], ['Quoted', 'open'], ['Won', 'won'], ['Lost', 'lost']],
+    ];
+
+    public const MOST_STAGES = 10;
+
+    public function __construct(private readonly CurrentRole $current) {}
+
+    public static function ofAgency(int $agency): string
+    {
+        return "a:{$agency}";
+    }
+
+    public static function ofPerson(int $user, string $what): string
+    {
+        return "u:{$user}:{$what}";
+    }
+
+    /** The board of the role someone is using now. */
+    public function key(User $user): string
+    {
+        $role = $this->current->get();
+
+        return match (true) {
+            $role === null || ! in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::Advertiser], true) || ! $role->can(Permission::Leads) => abort(404),
+            $role->role === Role::Advertiser => self::ofPerson($user->id, 'advert'),
+            $role->agencyId !== null => self::ofAgency($role->agencyId),
+            default => self::ofPerson($user->id, 'home'),
+        };
+    }
+
+    /** An agent sees their own leads. The owner and office staff see all of the agency's. */
+    public function seesAll(): bool
+    {
+        $role = $this->current->get();
+
+        return $role === null || $role->agencyId === null || in_array($role->role, [Role::Agency, Role::Staff], true);
+    }
+
+    public function agency(): ?int
+    {
+        return $this->current->get()?->agencyId;
+    }
+
+    /** @return Builder<Lead> */
+    public function leads(User $user): Builder
+    {
+        return Lead::query()->where('board', $this->key($user))->when(! $this->seesAll(), fn (Builder $query) => $query->where('agent_id', $user->id));
+    }
+
+    public function find(User $user, int $id): Lead
+    {
+        return $this->leads($user)->with('stage')->findOrFail($id);
+    }
+
+    /** @return Collection<int, Stage> in order; made the first time they are needed */
+    public static function stages(string $board): Collection
+    {
+        $find = fn (): Collection => Stage::query()->where('board', $board)->orderBy('position')->orderBy('id')->get();
+        $stages = $find();
+
+        if ($stages->isNotEmpty()) {
+            return $stages;
+        }
+
+        return DB::transaction(function () use ($board, $find): Collection {
+            DB::select('select pg_advisory_xact_lock(hashtext(?))', ["leads.board.{$board}"]);
+
+            if ($find()->isEmpty()) {
+                foreach (self::START[str_ends_with($board, ':advert') ? 'advert' : 'home'] as $at => [$name, $kind]) {
+                    Stage::query()->create(['board' => $board, 'name' => $name, 'kind' => $kind, 'position' => $at]);
+                }
+            }
+
+            return $find();
+        });
+    }
+}

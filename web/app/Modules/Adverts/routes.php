@@ -26,5 +26,6 @@ Route::middleware(['auth', 'module:billing.on', 'role:advertiser'])->prefix('my-
     Route::post('/words', 'words')->middleware('throttle:form');
     Route::post('/waits', 'wait')->middleware('throttle:form');
     Route::delete('/waits/{id}', 'leave')->whereNumber('id');
+    Route::put('/{id}/quote', 'quote')->whereNumber('id');
     Route::post('/{id}/pay', 'payAgain')->whereNumber('id')->middleware(['approved', 'throttle:form']);
 });
