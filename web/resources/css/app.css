@@ -1,0 +1,20 @@
+@import 'tailwindcss';
+@import './tokens.css';
+@source '../js/**/*.tsx';
+
+/* The font files are licensed, so they are added on each server. See docs/setup.md. */
+@font-face { font-family: Silka; font-weight: 400; font-display: swap; src: url('/fonts/silka/silka-regular-webfont.woff2') format('woff2'); }
+@font-face { font-family: Silka; font-weight: 500; font-display: swap; src: url('/fonts/silka/silka-medium-webfont.woff2') format('woff2'); }
+@font-face { font-family: Silka; font-weight: 600; font-display: swap; src: url('/fonts/silka/silka-semibold-webfont.woff2') format('woff2'); }
+@font-face { font-family: Silka; font-weight: 700; font-display: swap; src: url('/fonts/silka/silka-bold-webfont.woff2') format('woff2'); }
+
+@layer base {
+    body { @apply bg-surface text-ink text-base antialiased; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 3px solid var(--color-action); outline-offset: 2px; }
+    h1, h2, h3 { text-wrap: balance; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

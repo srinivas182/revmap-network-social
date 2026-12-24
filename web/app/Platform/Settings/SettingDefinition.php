@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Platform\Settings;
+
+/** A value Admin can change. The type decides how it is checked and stored. */
+final readonly class SettingDefinition
+{
+    /**
+     * @param  list<string>  $rules  extra Laravel validation rules
+     */
+    public function __construct(
+        public string $key,
+        public string $label,
+        public string $help,
+        public string $type,
+        public string|int|bool|null $default,
+        public array $rules = [],
+    ) {}
+
+    /** @return list<string> */
+    public function validationRules(): array
+    {
+        return [...match ($this->type) {
+            'integer' => ['required', 'integer'],
+            'boolean' => ['required', 'boolean'],
+            'email' => ['nullable', 'email:rfc'],
+            default => ['nullable', 'string', 'max:255'],
+        }, ...$this->rules];
+    }
+
+    public function cast(mixed $value): string|int|bool|null
+    {
+        return match (true) {
+            $value === null || $value === '' => null,
+            $this->type === 'integer' => (int) $value,
+            $this->type === 'boolean' => (bool) $value,
+            default => (string) $value,
+        };
+    }
+}

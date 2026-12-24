@@ -1,0 +1,35 @@
+/* Made from shared/brand/tokens.json. Do not edit: run "npm run brand". */
+@theme {
+    --font-sans: "Silka", ui-sans-serif, system-ui, sans-serif;
+    --color-residential: #2e9a66;
+    --color-commercial: #f4a723;
+    --color-rural: #0d6dff;
+    --color-search: #eb0000;
+    --color-action: #0b6cf0;
+    --color-action-dark: #0a58ca;
+    --color-action-soft: #e8f0fe;
+    --color-footer: #1c7d5c;
+    --color-strip: #231f20;
+    --color-side: #111826;
+    --color-side-active: #1e3a66;
+    --color-canvas: #f4f7fb;
+    --color-surface: #ffffff;
+    --color-line: #dbe4f0;
+    --color-line-strong: #7b8aa0;
+    --color-ink: #1f2937;
+    --color-ink-soft: #4b5563;
+    --color-good: #0f5c39;
+    --color-good-soft: #dff3e8;
+    --color-warn: #6b4100;
+    --color-warn-soft: #fdeccb;
+    --color-bad: #a30d0d;
+    --color-bad-soft: #fde3e3;
+    --color-chart-1: #0b6cf0;
+    --color-chart-2: #e08a00;
+    --color-chart-3: #1c8f62;
+    --color-chart-4: #e5342b;
+    --color-chart-quiet: #8db8f8;
+    --radius-control: 8px;
+    --radius-card: 12px;
+    --radius-pill: 999px;
+}

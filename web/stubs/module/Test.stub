@@ -1,0 +1,14 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Platform\Features\Audience;
+use App\Platform\Features\Features;
+
+it('is hidden until it is switched on', function (): void {
+    $this->get('/{{ key }}')->assertNotFound();
+
+    app(Features::class)->change('module.{{ key }}', Audience::Everyone, 'Test');
+
+    $this->get('/{{ key }}')->assertOk();
+});

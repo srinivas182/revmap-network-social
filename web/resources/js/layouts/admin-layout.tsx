@@ -1,0 +1,81 @@
+import { Link, router, usePage } from '@inertiajs/react';
+import { Activity, ArchiveRestore, HeartPulse, House, LogOut, Menu, Palette, Plug, ToggleRight, type LucideIcon } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Dialog } from '@/ui/dialog';
+
+type Item = { label: string; href: string; icon: string };
+type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; flash: { message: string | null } };
+
+const icons: Record<string, LucideIcon> = { home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, backup: ArchiveRestore, activity: Activity, design: Palette };
+
+const isHere = (url: string, href: string) => {
+    const path = url.split('?')[0] ?? '';
+    return href === '/admin' ? path === href : path === href || path.startsWith(`${href}/`);
+};
+const signOut = () => router.post('/sign-out');
+
+export function AdminLayout({ children }: { children: ReactNode }) {
+    const { url, props } = usePage<Shared>();
+    const [more, setMore] = useState(false);
+    const user = props.auth.user;
+    const tabs = props.menu.slice(0, 4);
+    const here = props.menu.find((item) => isHere(url, item.href));
+
+    return (
+        <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[262px_1fr]">
+            <a href="#main" className="sr-only z-50 rounded-control bg-surface p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to the page</a>
+
+            <nav aria-label="Main" className="hidden bg-side px-2.5 pb-6 text-white lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto">
+                <Link href="/admin" className="flex h-18 items-center gap-3 px-3 text-lg font-semibold"><img src="/brand/mark.webp" alt="" width="36" height="32" className="h-8 w-auto" />Social Real Estate</Link>
+                <ul className="space-y-1">{props.menu.map((item) => {
+                    const Icon = icons[item.icon] ?? House;
+                    const active = isHere(url, item.href);
+                    return <li key={item.href}><Link href={item.href} prefetch aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center gap-3 rounded-control px-3 ${active ? 'bg-action font-semibold' : 'hover:bg-side-active'}`}><Icon size={19} aria-hidden />{item.label}</Link></li>;
+                })}</ul>
+                <button type="button" onClick={signOut} className="mt-1 flex min-h-11 w-full items-center gap-3 rounded-control px-3 hover:bg-side-active"><LogOut size={19} aria-hidden />Sign out</button>
+            </nav>
+
+            <div className="min-w-0">
+                <header className="flex h-16 items-center gap-3 border-b border-line bg-surface px-4 lg:h-18 lg:px-7">
+                    <Link href="/admin" className="grid min-h-11 min-w-11 place-items-center lg:hidden"><img src="/brand/mark.webp" alt="Admin home" width="36" height="32" className="h-8 w-auto" /></Link>
+                    <p className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">Hey {user?.name.split(' ')[0]}!</strong><span className="text-ink-soft">{here?.label ?? 'Admin'}</span></p>
+                    <span aria-hidden className="grid size-11 place-items-center rounded-pill bg-action font-semibold text-white">{user?.name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
+                </header>
+                <main id="main" tabIndex={-1} className="mx-auto max-w-[1500px] px-4 pt-5 pb-28 outline-none lg:px-7 lg:pb-10">{children}</main>
+            </div>
+
+            <nav aria-label="Phone" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
+                {tabs.map((item) => {
+                    const Icon = icons[item.icon] ?? House;
+                    const active = isHere(url, item.href);
+                    return <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} aria-label={item.label} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-sm ${active ? 'font-semibold text-action-dark' : 'text-ink-soft'}`}><Icon size={22} aria-hidden />{shortName[item.icon] ?? item.label}</Link>;
+                })}
+                <button type="button" onClick={() => setMore(true)} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-sm ${here && !tabs.includes(here) ? 'font-semibold text-action-dark' : 'text-ink-soft'}`}><Menu size={22} aria-hidden />More</button>
+            </nav>
+
+            <Dialog title="Menu" open={more} onClose={() => setMore(false)}>
+                <ul>{props.menu.map((item) => {
+                    const Icon = icons[item.icon] ?? House;
+                    return <li key={item.href}><Link href={item.href} onClick={() => setMore(false)} className="flex min-h-13 items-center gap-3.5 border-b border-line text-lg"><Icon size={21} aria-hidden />{item.label}</Link></li>;
+                })}</ul>
+                <button type="button" onClick={signOut} className="flex min-h-13 w-full items-center gap-3.5 text-lg"><LogOut size={21} aria-hidden />Sign out</button>
+            </Dialog>
+
+            <Toast message={props.flash.message} visit={url} />
+        </div>
+    );
+}
+
+const shortName: Record<string, string> = { home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health' };
+
+function Toast({ message, visit }: { message: string | null; visit: string }) {
+    const [text, setText] = useState<string | null>(null);
+    useEffect(() => router.on('success', (event) => setText((event.detail.page.props as unknown as Shared).flash.message)), []);
+    useEffect(() => {
+        if (!text) return;
+        const timer = setTimeout(() => setText(null), 6000);
+        return () => clearTimeout(timer);
+    }, [text]);
+    const shown = text ?? (visit ? null : message);
+    return <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-22 z-30 flex justify-center lg:bottom-6">{shown && <p className="rounded-control bg-ink px-5 py-3.5 font-medium text-white shadow-xl">{shown}</p>}</div>;
+}

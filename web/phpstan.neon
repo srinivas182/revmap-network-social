@@ -1,0 +1,7 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+parameters:
+    level: 8
+    paths: [app, config, database, routes, bootstrap/app.php]
+    excludePaths: [app/Modules/*/Tests/*]
+    tmpDir: storage/framework/phpstan

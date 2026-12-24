@@ -1,0 +1,66 @@
+# On your computer:  docker compose --profile local up --build
+# On a server:       deploy/deploy.sh <version>   (see docs/setup.md)
+name: sre
+
+x-app: &app
+  image: ${SRE_IMAGE:-sre-web}:${SRE_VERSION:-local}
+  build:
+    context: .
+    dockerfile: web/Dockerfile
+    target: app
+  env_file: ${SRE_ENV_FILE:-web/.env}
+  restart: unless-stopped
+  volumes: [storage:/app/storage/app]
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+services:
+  app:
+    <<: *app
+    ports: ["${SRE_PORT:-127.0.0.1:8000}:8080"]
+
+  worker:
+    <<: *app
+    command: ["php", "artisan", "queue:work", "--max-time=3600", "--timeout=7200", "--tries=3"]
+    stop_grace_period: 2m
+    healthcheck: { disable: true }
+
+  scheduler:
+    <<: *app
+    command: ["php", "artisan", "schedule:work"]
+    healthcheck: { disable: true }
+
+  ssr:
+    image: ${SRE_IMAGE:-sre-web}-ssr:${SRE_VERSION:-local}
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      target: ssr
+    restart: unless-stopped
+    logging: *logging
+
+  # The rest is for a computer or a test server. Production uses managed services.
+  postgres:
+    image: postgres:16-alpine
+    profiles: [local]
+    environment: { POSTGRES_DB: sre, POSTGRES_USER: sre, POSTGRES_PASSWORD: sre }
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U sre"], interval: 3s, retries: 20 }
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    profiles: [local]
+    command: ["valkey-server", "--appendonly", "yes"]
+    volumes: [valkey:/data]
+    healthcheck: { test: ["CMD", "valkey-cli", "ping"], interval: 3s, retries: 20 }
+
+  mailpit:
+    image: axllent/mailpit:latest
+    profiles: [local]
+    ports: ["127.0.0.1:8025:8025"]
+
+volumes:
+  storage:
+  postgres:
+  valkey:

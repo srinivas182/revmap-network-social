@@ -1,0 +1,25 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\{{ name }};
+
+use App\Platform\Modules\Module;
+
+final class {{ name }}Module extends Module
+{
+    public function key(): string
+    {
+        return '{{ key }}';
+    }
+
+    public function name(): string
+    {
+        return '{{ title }}';
+    }
+
+    public function description(): string
+    {
+        return 'Say in one sentence what this gives people.';
+    }
+}

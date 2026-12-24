@@ -1,0 +1,17 @@
+.git
+**/node_modules
+**/vendor
+**/.env
+**/.env.*
+!**/.env.example
+web/public/build
+web/bootstrap/ssr
+web/bootstrap/cache/*.php
+web/storage/logs/*
+web/storage/app/**
+web/storage/framework/cache/**
+web/storage/framework/sessions/**
+web/storage/framework/views/**
+web/storage/framework/phpstan
+docs
+mobile

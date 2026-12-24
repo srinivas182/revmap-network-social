@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Platform\Events\DeliverEvent;
+use App\Platform\Events\EventRecorder;
+use App\Platform\Events\RecordedEvent;
+use App\Platform\Features\Audience;
+use App\Platform\Features\Features;
+use App\Platform\Modules\ModuleRegistry;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Tests\Fixtures\Modules\Receiver\CountSales;
+use Tests\Fixtures\Modules\Sender\HomeSold;
+
+beforeEach(function (): void {
+    $this->app->instance(ModuleRegistry::class, new ModuleRegistry(base_path('tests/Fixtures/Modules'), 'Tests\\Fixtures\\Modules'));
+    CountSales::$homes = [];
+    CountSales::$broken = false;
+    Queue::fake();
+});
+
+function deliver(): void
+{
+    app()->call([Queue::pushed(DeliverEvent::class)->last(), 'handle']);
+}
+
+it('tells a module that is on, once', function (): void {
+    app(Features::class)->change('module.receiver', Audience::Everyone, 'Test');
+    app(EventRecorder::class)->record(new HomeSold(7));
+
+    deliver();
+    deliver();
+
+    expect(CountSales::$homes)->toBe([7]);
+    $this->assertDatabaseHas('event_deliveries', ['status' => 'done']);
+});
+
+it('leaves out a module that is off', function (): void {
+    app(EventRecorder::class)->record(new HomeSold(7));
+    deliver();
+
+    expect(CountSales::$homes)->toBe([]);
+    $this->assertDatabaseHas('event_deliveries', ['status' => 'skipped']);
+});
+
+it('undoes the event when the change is undone', function (): void {
+    rescue(fn () => DB::transaction(function (): void {
+        app(EventRecorder::class)->record(new HomeSold(7));
+        throw new RuntimeException('Change failed');
+    }), report: false);
+
+    expect(RecordedEvent::query()->count())->toBe(0);
+});
+
+it('can try again after a listener fails', function (): void {
+    app(Features::class)->change('module.receiver', Audience::Everyone, 'Test');
+    app(EventRecorder::class)->record(new HomeSold(9));
+
+    CountSales::$broken = true;
+    expect(fn () => deliver())->toThrow(RuntimeException::class);
+    Queue::pushed(DeliverEvent::class)->last()->failed(new RuntimeException('Broken on purpose'));
+    $this->assertDatabaseHas('event_deliveries', ['status' => 'failed', 'error' => 'Broken on purpose']);
+
+    CountSales::$broken = false;
+    deliver();
+    expect(CountSales::$homes)->toBe([9]);
+});
