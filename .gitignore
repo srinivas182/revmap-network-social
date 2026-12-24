@@ -1,0 +1,7 @@
+.DS_Store
+.idea/
+.vscode/
+deploy/.state/
+# Licensed fonts and photos. Remove these lines when the repository is private.
+web/public/fonts/
+web/public/brand/hero.webp
