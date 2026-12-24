@@ -1,6 +1,7 @@
 /** Where a page of the website is in the app. Null when only the website has it. */
+/* In sre://property/1 the first word is already the page; in https://site/property/1 it is the site. */
 export function toApp(address: string): string | null {
-    const path = address.replace(/^[a-z]+:\/\/[^/]*/i, '').replace(/^\/*/, '/');
+    const path = address.replace(/^https?:\/\/[^/]*/i, '').replace(/^[a-z]+:\/\//i, '').replace(/^\/*/, '/');
     const [plain = '/', query] = path.split('?');
     const rules: [RegExp, (part: string) => string][] = [
         [/^\/property\/(?:[a-z0-9-]*-)?(\d+)$/, (id) => `/home/${id}`],

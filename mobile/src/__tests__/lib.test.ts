@@ -8,7 +8,7 @@ import type { Message } from '@/lib/types';
 describe('links', () => {
     it.each([
         ['https://socialrealestate.ai/property/12-hill-street-geelong-481', '/home/481'],
-        ['/property/481', '/home/481'], ['/messages/7', '/talk/7'], ['/leads/9', '/lead/9'],
+        ['/property/481', '/home/481'], ['sre://property/481', '/home/481'], ['sre:///property/481', '/home/481'], ['sre://messages', '/messages'], ['/messages/7', '/talk/7'], ['/leads/9', '/lead/9'],
         [`https://socialrealestate.ai/visit/${'a'.repeat(40)}`, `/visit/${'a'.repeat(40)}`],
         ['/in/abcde12345', '/in/abcde12345'], ['/dashboard', '/today'], ['/my-visits', '/visits'],
         ['/search?market=rent&beds=3', '/?market=rent&beds=3'], ['/packages', null], ['/admin/roles', null],
