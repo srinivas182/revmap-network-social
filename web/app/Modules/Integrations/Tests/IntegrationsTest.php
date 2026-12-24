@@ -56,5 +56,5 @@ it('explains a refused key', function (): void {
 
 it('refuses a key of the wrong kind and a service that comes later', function (): void {
     $this->put('/admin/integrations/brevo', ['api_key' => 'sk_live_wrong'])->assertSessionHasErrors('api_key');
-    $this->get('/admin/integrations/xero')->assertNotFound();
+    $this->get('/admin/integrations/whatsapp')->assertNotFound();
 });
