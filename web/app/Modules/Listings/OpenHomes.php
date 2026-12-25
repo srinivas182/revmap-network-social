@@ -30,8 +30,8 @@ final class OpenHomes implements PublicHomes
         };
         $price = $sold ? ($home->show_sold_price ? $home->sold_price : null) : ($home->is_rental ? $home->rent_week : $home->price);
         $agency = $home->agency_id === null ? null : ($this->people->agencies([$home->agency_id])[$home->agency_id] ?? null);
-        $person = $home->agent_id === null ? null : ($this->people->agents([$home->agent_id])[$home->agent_id] ?? null);
-        $agent = $person['name'] ?? $home->crm_agent['name'] ?? null;
+        $person = $home->agent_id === null || $home->by_owner ? null : ($this->people->agents([$home->agent_id])[$home->agent_id] ?? null);
+        $agent = $home->by_owner ? null : ($person['name'] ?? $home->crm_agent['name'] ?? null);
         $visit = $home->visits()->where('ends_at', '>', now())->first();
 
         return new PublicHome(
@@ -42,10 +42,10 @@ final class OpenHomes implements PublicHomes
                 'id' => $home->id, 'address' => $home->show_address ? $home->address() : trim("{$home->suburb} {$home->state} {$home->postcode}"), 'suburb' => $home->suburb,
                 'price' => $sold ? ($price ? 'Sold $'.number_format($price) : 'Sold') : $home->priceLabel(), 'status' => $home->status->value, 'statusLabel' => $home->status->label(), 'headline' => $home->headline,
                 'beds' => $home->beds, 'baths' => $home->baths, 'cars' => $home->cars, 'land' => $home->land_m2, 'kind' => $home->category,
-                'agency' => $agency['name'] ?? $agent ?? 'Private seller', 'agencyLogo' => $agency['logo'] ?? null, 'colour' => $agency['colour'] ?? null, 'agent' => $agent, 'agentPhoto' => $person['photo'] ?? null, 'bonus' => $home->bonus, 'slug' => self::slug($home),
+                'agency' => $agency['name'] ?? $agent ?? ($home->by_owner ? 'For sale by the owner' : 'Private seller'), 'agencyLogo' => $agency['logo'] ?? null, 'colour' => $agency['colour'] ?? null, 'agent' => $agent, 'agentPhoto' => $person['photo'] ?? null, 'bonus' => $home->bonus, 'slug' => self::slug($home),
                 'photos' => array_values(array_filter($home->media->take(self::PHOTOS)->map(fn (Media $one): ?string => $one->toView($this->files)['urls']['m'] ?? null)->all())), 'photoCount' => $home->media->count(),
             ],
-            $person['id'] ?? null, $agency['id'] ?? null, $home->sold_on?->toDateString(),
+            $person['id'] ?? null, $agency['id'] ?? null, $home->sold_on?->toDateString(), $home->by_owner ? $home->agent_id : null,
         );
     }
 
@@ -65,7 +65,7 @@ final class OpenHomes implements PublicHomes
             'media' => $home->media->map(fn (Media $one): array => $one->toView($this->files))->values()->all(), 'video' => $home->video_url, 'tour' => $home->tour_url,
             'visits' => $sold ? [] : $home->visits->filter(fn (Visit $one): bool => $one->ends_at->isFuture())->map(fn (Visit $one): array => ['id' => $one->id, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String()])->values()->all(),
             'auction' => ! $sold && $home->auction_at?->isFuture() ? $home->auction_at->toIso8601String() : null, 'bond' => $rental ? $home->bond : null, 'available' => $rental && ! $sold ? $home->available_on?->toDateString() : null, 'soldOn' => $home->sold_on?->toDateString(),
-            'phone' => $home->crm_agent['phone'] ?? null, 'changed' => $home->updated_at->toIso8601String(), 'published' => $home->published_at?->toIso8601String(),
+            'phone' => $home->crm_agent['phone'] ?? null, 'byOwner' => $home->by_owner, 'changed' => $home->updated_at->toIso8601String(), 'published' => $home->published_at?->toIso8601String(),
         ];
     }
 

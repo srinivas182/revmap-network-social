@@ -68,6 +68,16 @@ final class Trail implements ShareTrail
         }
     }
 
+    public function ofHome(int $listingId, ?CarbonImmutable $from = null, ?CarbonImmutable $to = null): array
+    {
+        $within = fn (Builder $query, string $column): Builder => $query->when($from !== null, fn (Builder $one) => $one->where($column, '>=', $from))->when($to !== null, fn (Builder $one) => $one->where($column, '<=', $to));
+
+        return [
+            'links' => $within(DB::table('share_links')->whereRaw('path ~ ?', ["^/property/([a-z0-9-]*-)?{$listingId}$"]), 'created_at')->count(),
+            'people' => $within($this->visits($listingId), 'share_visits.created_at')->distinct()->count('share_visits.visitor'),
+        ];
+    }
+
     public function forHome(int $listingId): array
     {
         $steps = DB::table('share_steps')->where('listing_id', $listingId)->orderBy('created_at')->orderBy('id')->get()->groupBy('person');

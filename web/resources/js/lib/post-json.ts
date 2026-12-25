@@ -12,10 +12,10 @@ export async function postJson<Answer>(address: string, body: Record<string, unk
 export type Sent<Answer> = { ok: true; answer: Answer } | { ok: false; errors: Record<string, string> };
 
 /** For a form inside a dialog: gives back what is wrong with each field, in the server's own words. */
-export async function sendForm<Answer>(address: string, body: Record<string, unknown>): Promise<Sent<Answer>> {
+export async function sendForm<Answer>(address: string, body: Record<string, unknown>, method: 'POST' | 'PUT' | 'DELETE' = 'POST'): Promise<Sent<Answer>> {
     const token = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '');
     try {
-        const answer = await fetch(address, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': token }, body: JSON.stringify(body) });
+        const answer = await fetch(address, { method, headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': token }, body: JSON.stringify(body) });
         if (answer.ok) return { ok: true, answer: (await answer.json()) as Answer };
         if (answer.status === 422) return { ok: false, errors: Object.fromEntries(Object.entries(((await answer.json()) as { errors: Record<string, string[]> }).errors).map(([key, words]) => [key, words[0] ?? ''])) };
         return { ok: false, errors: { form: answer.status === 429 ? 'That was too fast. Please wait a minute.' : 'That did not work. Please try again.' } };

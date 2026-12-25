@@ -9,6 +9,7 @@ import { TextField, Toggle } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 import { ListingStatus } from '@/ui/listing-status';
 import { Helper } from './helper';
+import { Owner } from './owner';
 import { Photos } from './photos';
 import type { Listing } from './types';
 
@@ -19,12 +20,13 @@ const name = (key: string) => names[key] ?? key.replace(/_/g, ' ').replace(/^./,
 export default function Show({ listing, moves, history, needsPackage, package: chosen, helper }: { helper: boolean; needsPackage: boolean; package: string | null; listing: Listing; moves: { key: string; label: string }[]; history: Event[] }) {
     const [selling, setSelling] = useState(false);
     const errors = usePage().props.errors as Record<string, string>;
+    const { sellers } = usePage().props as unknown as { sellers: boolean };
     const photos = listing.media.filter((one) => one.status === 'ready').length;
     const move = (key: string) => (key === 'sold' ? setSelling(true) : router.post(`/listings/${listing.id}/status`, { status: key }, { preserveScroll: true }));
     return (
         <>
             <Head title={listing.address} />
-            <Link href="/listings" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />My listings</Link>
+            <Link href={listing.byOwner ? '/sell' : '/listings'} className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />{listing.byOwner ? 'My home' : 'My listings'}</Link>
             <PageTitle title={listing.address || 'New listing'} actions={listing.fromCrm ? undefined : <ButtonLink look="line" href={`/listings/${listing.id}/edit?step=details`}><Pencil size={18} aria-hidden />Edit</ButtonLink>}>{listing.headline}</PageTitle>
             {listing.fromCrm && <div className="mb-4"><Notice>This listing comes from your CRM. Change it there, and it arrives here by itself.</Notice></div>}
             {listing.notes.length > 0 && <div className="mb-4"><Notice tone="warn"><strong className="block">Please look at this</strong>{listing.notes.map((note) => <p key={note}>{note}</p>)}</Notice></div>}
@@ -44,6 +46,7 @@ export default function Show({ listing, moves, history, needsPackage, package: c
                 </div>
                 <div className="grid gap-4 lg:gap-5">
                     {(needsPackage || !listing.fromCrm || moves.length > 0) && <Card title="Next step"><div className="mb-3"><ListingStatus value={listing.status} label={listing.statusLabel} /></div>{listing.missing.length > 0 && listing.status === 'draft' && <div className="mb-3"><Notice tone="warn"><strong className="block">Still needed</strong><ul className="list-disc pl-5">{listing.missing.map((one) => <li key={one}>{one}</li>)}</ul></Notice></div>}<div className="grid gap-2.5">{needsPackage && <ButtonLink href={`/publish?homes=${listing.id}`}>Choose a package</ButtonLink>}{moves.filter((one) => !needsPackage || !['active', 'coming_soon', 'early_access', 'under_offer'].includes(one.key)).map((one, index) => <Button key={one.key} look={index === 0 && !needsPackage ? 'action' : 'line'} onClick={() => move(one.key)}>{listing.status === 'draft' && one.key === 'active' ? 'Publish now' : one.label}</Button>)}{moves.length === 0 && !needsPackage && <p className="text-ink-soft">This listing is finished.</p>}</div></Card>}
+                    {sellers && !listing.byOwner && !listing.is_rental && <Owner key={listing.id} id={listing.id} />}
                     {listing.visits.length > 0 && <Card title="Open times"><ul>{listing.visits.map((visit) => <li key={visit.start} className="border-t border-line py-2.5 font-medium first:border-0">{formatDateTime(visit.start)}</li>)}</ul></Card>}
                     <Card title="History"><ol>{history.map((event) => <li key={event.id} className="border-t border-line py-2.5 first:border-0 first:pt-0"><p className="font-semibold">{event.kind === 'created' ? 'Added' : event.kind === 'status' ? `Now ${(event.changes.status?.[1] ?? '').replace('_', ' ')}` : `Changed ${Object.keys(event.changes).map(name).join(', ').toLowerCase()}`}</p>{event.kind === 'changed' && Object.entries(event.changes).filter(([key]) => ['price', 'price_text', 'rent_week', 'headline'].includes(key)).map(([key, [before, after]]) => <p key={key} className="text-ink-soft wrap-anywhere">{before ?? 'Empty'} to {after ?? 'empty'}</p>)}<p className="text-sm text-ink-soft">{event.who}, {formatDateTime(event.at)}</p></li>)}</ol></Card>
                 </div>

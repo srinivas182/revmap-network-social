@@ -28,7 +28,7 @@ Route::middleware('module:inspections.on')->controller(VisitorController::class)
     Route::get('/my-visits', 'mine')->middleware('auth');
 });
 
-Route::middleware(['auth', 'module:inspections.on', 'role:agency,agent,staff,property-manager', 'can-do:inspections', 'approved'])->prefix('inspections')->group(function (): void {
+Route::middleware(['auth', 'module:inspections.on', 'role:agency,agent,staff,property-manager,seller', 'can-do:inspections', 'approved'])->prefix('inspections')->group(function (): void {
     Route::controller(FollowUpController::class)->prefix('follow-up')->group(function (): void {
         Route::get('/', 'index');
         Route::post('/', 'send')->middleware('throttle:form');

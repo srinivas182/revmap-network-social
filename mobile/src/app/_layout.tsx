@@ -49,6 +49,8 @@ function Door() {
             <Stack.Screen name="alerts" options={{ title: 'Alerts' }} />
             <Stack.Screen name="share" options={{ title: 'Share and earn' }} />
             <Stack.Screen name="post/[id]" options={{ title: 'Share this home' }} />
+            <Stack.Screen name="sell/index" options={{ title: 'My home' }} />
+            <Stack.Screen name="sell/[id]" options={{ title: 'My sale' }} />
             <Stack.Screen name="group" options={{ title: 'My group' }} />
             <Stack.Screen name="payout" options={{ title: 'Move money to my bank' }} />
             <Stack.Screen name="payout-details" options={{ title: 'Tax and bank details' }} />

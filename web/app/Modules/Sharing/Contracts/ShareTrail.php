@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Sharing\Contracts;
 
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 
 /** Who brought this visitor. Leads, sales and rewards ask here, so everyone gives credit the same way. */
@@ -24,6 +25,9 @@ interface ShareTrail
 
     /** Someone else says that this person came, or bought it. */
     public function follow(int $listingId, string $step, string $person): void;
+
+    /** @return array{links: int, people: int} how often this home was shared, and how many people came, in these days or ever */
+    public function ofHome(int $listingId, ?CarbonImmutable $from = null, ?CarbonImmutable $to = null): array;
 
     /** @return list<Brought> */
     public function forHome(int $listingId): array;

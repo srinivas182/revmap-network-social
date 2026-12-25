@@ -28,7 +28,7 @@ final class HomeShape implements Shape
             'agent' => $page['agent'] === null ? null : ['id' => $page['agent']['id'], 'name' => $page['agent']['name'], 'photo' => $page['agent']['photo'] === null ? null : url($page['agent']['photo'])],
             'agency' => $page['agency'] === null ? null : ['name' => $page['agency']['name'], 'logo' => $page['agency']['logo'] === null ? null : url($page['agency']['logo']), 'colour' => $page['agency']['colour']],
             'place' => $page['place'], 'visits' => $page['viewing'], 'schools' => ['zoned' => array_map(fn (array $one): array => ['name' => $one['school'], 'about' => $one['stage']], $page['schools']['zoned']), 'near' => array_map(fn (array $one): array => ['name' => $one['name'], 'about' => $one['type'], 'km' => $one['km']], $page['schools']['near'])],
-            'link' => url("/property/{$more['slug']}"), 'similar' => HomeCard::all($page['similar']), 'saved' => array_values($page['saved']),
+            'byOwner' => $more['byOwner'], 'link' => url("/property/{$more['slug']}"), 'similar' => HomeCard::all($page['similar']), 'saved' => array_values($page['saved']),
         ];
     }
 }

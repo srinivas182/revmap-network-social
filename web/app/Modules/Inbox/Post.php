@@ -96,7 +96,7 @@ final class Post
         $from = $message->side === Side::Support ? 'SRE Support' : ($by->name ?? $thread->name);
 
         // The other side hears it. Two people of one agency do not get an alert for each other's words.
-        foreach ($isTold ? [] : User::query()->whereKey(array_filter($others, fn (int $id): bool => $people[$id]['side'] !== $message->side->value))->get() as $user) {
+        foreach ($isTold ? [] : User::query()->whereKey(array_filter($others, fn (int $id): bool => ! in_array($people[$id]['side'], [$message->side->value, Side::Owner->value], true)))->get() as $user) {
             // One alert until they look, however many messages come. The words stay on the site, where only they can read them.
             $this->notifier->tell($user, new Alert($thread->isSupport() ? AlertKind::Support : AlertKind::Chat, "chat.{$thread->id}.{$people[$user->id]['read']}", "{$from} wrote to you", $thread->about, "/messages/{$thread->id}", text: "{$from} wrote to you on Social Real Estate. ".url("/messages/{$thread->id}"), wait: self::WAIT));
         }

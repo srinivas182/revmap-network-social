@@ -81,6 +81,7 @@ final class Booking extends Model
     {
         match (true) {
             in_array($role?->role, [Role::Agent, Role::PropertyManager], true) => $query->where('agent_id', $user->id)->where('agency_id', $role->agencyId),
+            $role?->role === Role::Seller => $query->where('agent_id', $user->id)->whereNull('agency_id'),
             in_array($role?->role, [Role::Agency, Role::Staff], true) && $role->agencyId !== null => $query->where('agency_id', $role->agencyId),
             default => $query->whereRaw('false'),
         };

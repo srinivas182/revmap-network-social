@@ -6,6 +6,7 @@ namespace App\Modules\Listings;
 
 use App\Models\User;
 use App\Modules\Listings\Contracts\Kind;
+use App\Modules\Listings\Contracts\OwnerGate;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use Carbon\CarbonImmutable;
@@ -63,6 +64,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property list<string> $notes
  * @property string|null $package
  * @property int|null $bonus
+ * @property bool $by_owner the owner sells it without an agent, and agent_id is the owner
+ * @property int|null $pay_by the seller whom the agent asked to pay
  * @property string|null $crm_status
  * @property CarbonImmutable|null $published_at
  * @property CarbonImmutable $created_at
@@ -76,12 +79,12 @@ final class Listing extends Model
 {
     protected $guarded = [];
 
-    protected $attributes = ['status' => 'draft', 'is_rental' => false, 'features' => '[]', 'notes' => '[]', 'show_address' => true, 'show_price' => true, 'show_sold_price' => true, 'held_at' => null, 'held_why' => null];
+    protected $attributes = ['status' => 'draft', 'is_rental' => false, 'features' => '[]', 'notes' => '[]', 'show_address' => true, 'show_price' => true, 'show_sold_price' => true, 'held_at' => null, 'held_why' => null, 'by_owner' => false, 'pay_by' => null];
 
     protected function casts(): array
     {
         return [
-            'kind' => Kind::class, 'status' => Status::class, 'is_rental' => 'boolean', 'show_address' => 'boolean', 'show_price' => 'boolean', 'show_sold_price' => 'boolean',
+            'kind' => Kind::class, 'status' => Status::class, 'is_rental' => 'boolean', 'show_address' => 'boolean', 'show_price' => 'boolean', 'show_sold_price' => 'boolean', 'by_owner' => 'boolean',
             'features' => 'array', 'notes' => 'array', 'crm_agent' => 'array', 'source_modified_at' => 'immutable_datetime', 'auction_at' => 'immutable_datetime', 'published_at' => 'immutable_datetime',
             'available_on' => 'immutable_date', 'sold_on' => 'immutable_date', 'held_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime',
             'price' => 'integer', 'rent_week' => 'integer', 'bond' => 'integer', 'beds' => 'integer', 'baths' => 'integer', 'cars' => 'integer', 'land_m2' => 'integer', 'building_m2' => 'integer', 'sold_price' => 'integer', 'bonus' => 'integer',
@@ -114,7 +117,7 @@ final class Listing extends Model
 
     /**
      * The only way pages may find listings: an agent sees their own, an agency
-     * and its staff see the agency's. Anyone else sees none.
+     * and its staff see the agency's, an owner without an agent their own home. Anyone else sees none.
      *
      * @param  Builder<self>  $query
      */
@@ -122,7 +125,8 @@ final class Listing extends Model
     protected function ownedBy(Builder $query, User $user, ?RoleContext $role): void
     {
         match (true) {
-            $role?->role === Role::Agent, $role?->role === Role::PropertyManager => $query->where('agent_id', $user->id)->where('agency_id', $role->agencyId),
+            $role?->role === Role::Agent, $role?->role === Role::PropertyManager => $query->where('agent_id', $user->id)->where('agency_id', $role->agencyId)->where('by_owner', false),
+            $role?->role === Role::Seller => $query->where('agent_id', $user->id)->where('by_owner', true),
             in_array($role?->role, [Role::Agency, Role::Staff], true) && $role->agencyId !== null => $query->where('agency_id', $role->agencyId),
             default => $query->whereRaw('false'),
         };
@@ -146,13 +150,13 @@ final class Listing extends Model
             return '$'.number_format($this->rent_week).' per week';
         }
 
-        return $this->price_text ?: ($this->show_price && $this->price !== null ? '$'.number_format($this->price) : 'Contact agent');
+        return $this->price_text ?: ($this->show_price && $this->price !== null ? '$'.number_format($this->price) : ($this->by_owner ? 'Contact owner' : 'Contact agent'));
     }
 
     /** @return list<string> what is still needed before it can be published */
     public function missing(): array
     {
-        return array_keys(array_filter([
+        $needs = array_keys(array_filter([
             'The street, suburb, state and postcode' => ! (($this->street || ! $this->show_address) && $this->suburb && $this->state && $this->postcode),
             'The type of property' => ! $this->category,
             'Bedrooms and bathrooms' => $this->kind->hasRooms() && ($this->beds === null || $this->baths === null),
@@ -163,6 +167,8 @@ final class Listing extends Model
             'A description of 20 words or more' => str_word_count((string) $this->description) < 20,
             'One photo or more' => ! $this->media->contains(fn (Media $one): bool => $one->kind === 'photo' && $one->status !== 'failed'),
         ]));
+
+        return $this->by_owner ? [...$needs, ...app(OwnerGate::class)->missing((int) $this->id, $this->state)] : $needs;
     }
 
     /** People can see it. The one place that decides it. */

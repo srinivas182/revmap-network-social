@@ -39,7 +39,7 @@ function Found({ page }: { page: Home }) {
     const saved = page.saved.includes(home.id);
     const [all, setAll] = useState(false);
     const [past, setPast] = useState(false);
-    const mayAsk = (start?.on.ask ?? false) && (page.agent !== null || page.agency !== null) && !page.ended;
+    const mayAsk = (start?.on.ask ?? false) && (page.agent !== null || page.agency !== null || page.byOwner) && !page.ended;
     const mayBook = !page.ended && (page.visits.private || (page.visits.open && page.times.length > 0));
     const long = (page.description?.length ?? 0) > 500;
     // A member shares their own link, so SRE knows who brought the visitor.
@@ -73,7 +73,7 @@ function Found({ page }: { page: Home }) {
                     {page.plans.length > 0 && <Part title="Floor plan">{page.plans.map((one) => <Image key={one.small} source={{ uri: one.large }} style={{ width: '100%', aspectRatio: 1.2 }} contentFit="contain" accessibilityLabel="Floor plan" />)}</Part>}
                     {page.place && <Part title="Where it is"><View style={{ flexDirection: 'row', gap: 10 }}><MapPin size={21} color={color.inkSoft} /><Text style={{ flex: 1 }}>{home.address}</Text></View><Button look="line" icon={Navigation} label="Directions" onPress={directions} /></Part>}
                     {page.schools.zoned.length + page.schools.near.length > 0 && <Part title="Schools">{[...page.schools.zoned.map((one) => ({ ...one, note: `In its zone, ${one.about.toLowerCase()}` })), ...page.schools.near.map((one) => ({ ...one, note: `${one.about.replace(/^./, (letter) => letter.toUpperCase())}, ${one.km} km` }))].map((one) => <View key={one.name + one.note} style={{ flexDirection: 'row', gap: 12 }}><GraduationCap size={21} color={color.inkSoft} /><View style={{ flex: 1 }}><Text weight={600}>{one.name}</Text><Text kind="small" tone="inkSoft">{one.note}</Text></View></View>)}</Part>}
-                    <Part title="Agent"><View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}><Face name={page.agent?.name ?? home.agent ?? home.agency} photo={page.agent?.photo ?? null} /><View style={{ flex: 1 }}><Text kind="strong">{page.agent?.name ?? home.agent ?? home.agency}</Text><Text tone="inkSoft">{home.agency}</Text></View></View></Part>
+                    <Part title={page.byOwner ? 'Owner' : 'Agent'}><View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}><Face name={page.agent?.name ?? home.agent ?? home.agency} photo={page.agent?.photo ?? null} /><View style={{ flex: 1 }}><Text kind="strong">{page.agent?.name ?? home.agent ?? home.agency}</Text><Text tone="inkSoft">{home.agency}</Text></View></View></Part>
                     {page.similar.length > 0 && <Part title="Homes like this one">{page.similar.map((one) => <MiniHome key={one.id} home={one} photo={one.photos[0] ?? null} />)}</Part>}
                 </View>
             </ScrollView>

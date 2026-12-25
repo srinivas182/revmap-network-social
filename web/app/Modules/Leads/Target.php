@@ -8,6 +8,7 @@ use App\Modules\Adverts\Contracts\AdvertSpots;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Modules\People\Contracts\PublicPeople;
+use App\Modules\Sellers\Contracts\HomeOwners;
 
 /** Who a question goes to. There is always exactly one board. */
 final readonly class Target
@@ -35,12 +36,22 @@ final readonly class Target
     /** The exact words beside the box. They are kept with each lead. */
     public function agreement(): string
     {
-        return ($this->isCall ? "Send my details to {$this->to}, so they can call me." : "Send my details to {$this->to}, so they can answer me.").' Social Real Estate gives them to nobody else.';
+        return ($this->isCall ? "Send my details to {$this->to}, so they can call me." : "Send my details to {$this->to}, so they can answer me.").' Social Real Estate gives them to nobody else.'.($this->isRead() ? ' The owner of the home can read the chat, without your phone number and email.' : '');
+    }
+
+    /** The seller may read along. Whoever writes knows it before they start. */
+    private function isRead(): bool
+    {
+        return $this->kind === 'home' && ! $this->isCall && app(HomeOwners::class)->readers($this->subject) !== [];
     }
 
     private static function home(int $id): ?self
     {
         $home = app(PublicHomes::class)->find($id);
+
+        if ($home?->ownerId !== null) {
+            return new self('home', $id, (string) $home->card['address'], 'the owner of this home', Board::ofPerson($home->ownerId, 'home'), $home->ownerId, $home->ownerId);
+        }
 
         return $home === null || ($home->agencyId === null && $home->agentId === null) ? null
             : self::to('home', $id, (string) $home->card['address'], $home->agentId, $home->agencyId);
