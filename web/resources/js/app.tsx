@@ -2,7 +2,7 @@ import { createInertiaApp } from '@inertiajs/react';
 import { AppLayout } from '@/layouts/app-layout';
 
 // These pages bring their own full-page look.
-const ownLook = ['welcome', 'error', 'access/login', 'access/join', 'access/protect', 'access/confirm', 'access/close', 'people/invitation', 'search/index', 'search/stopped', 'sellers/stopped', 'inspections/door', 'inspections/visit', 'inbox/guest', 'assistant/call', 'ideas/wall', 'boosts/early', 'market/range', 'market/how', 'reports/shared', 'boosts/not-yours', 'ideas/one', 'groups/all', 'groups/show', 'inbox/help', 'inbox/article'];
+const ownLook = ['welcome', 'error', 'access/login', 'access/join', 'access/protect', 'access/confirm', 'access/close', 'people/invitation', 'search/index', 'search/stopped', 'sellers/stopped', 'inspections/door', 'inspections/visit', 'inbox/guest', 'assistant/call', 'ideas/wall', 'boosts/early', 'rentals/reference', 'market/range', 'market/how', 'reports/shared', 'boosts/not-yours', 'ideas/one', 'groups/all', 'groups/show', 'inbox/help', 'inbox/article'];
 const isPublic = (name: string) => name.startsWith('site/') && !name.startsWith('site/admin');
 
 createInertiaApp({

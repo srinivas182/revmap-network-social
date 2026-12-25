@@ -31,6 +31,8 @@ Route::middleware(['auth', 'module:billing.on', 'role:advertiser'])->prefix('my-
     Route::get('/new', 'create');
     Route::post('/', 'store')->middleware(['approved', 'throttle:form']);
     Route::post('/words', 'words')->middleware('throttle:form');
+    Route::post('/near', 'near')->middleware('throttle:places');
+    Route::put('/{id}/renew', 'renew')->whereNumber('id')->middleware('throttle:form');
     Route::post('/waits', 'wait')->middleware('throttle:form');
     Route::delete('/waits/{id}', 'leave')->whereNumber('id');
     Route::put('/{id}/quote', 'quote')->whereNumber('id');

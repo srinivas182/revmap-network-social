@@ -27,7 +27,7 @@ final class StaffController
                 'id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'areas' => $user->staff_areas, 'seenAt' => $user->last_seen_at?->toIso8601String(), 'you' => $user->id === $by->id,
             ]),
             'areas' => array_map(fn (StaffArea $area): array => ['key' => $area->value, 'label' => $area->label()], StaffArea::cases()),
-            'mayGive' => $by->staff_areas,
+            'mayGive' => $by->staff_areas, 'kits' => Kit::forStaff(),
         ]);
     }
 
@@ -46,6 +46,21 @@ final class StaffController
         $input = $request->validate($this->rules($by));
 
         return $this->go($desk, $by, ['do' => 'change', 'user' => $user->id, 'areas' => $input['areas']], "Change what {$user->name} may open", 'Now: '.self::words($user->staff_areas).' New: '.self::words($input['areas']), $input['reason']);
+    }
+
+    public function keepKit(Request $request, #[CurrentUser] User $by): RedirectResponse
+    {
+        $input = $request->validate(['name' => ['required', 'string', 'max:40', Rule::unique('team_kits')->whereNull('agency_id')], 'areas' => ['required', 'array', 'min:1'], 'areas.*' => ['string', 'distinct', Rule::in($by->staff_areas ?? array_column(StaffArea::cases(), 'value'))]], ['name.unique' => 'There is a role with this name.']);
+        Kit::query()->create(['name' => $input['name'], 'gives' => ['rights' => array_values($input['areas'])]]);
+
+        return back()->with('message', "{$input['name']} is saved.");
+    }
+
+    public function dropKit(int $id): RedirectResponse
+    {
+        Kit::query()->whereNull('agency_id')->findOrFail($id)->delete();
+
+        return back()->with('message', 'Deleted. People who have it keep what they may open.');
     }
 
     /** Taking access away never waits. It can be urgent. */

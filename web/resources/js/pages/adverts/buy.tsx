@@ -1,31 +1,36 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Check, Lock } from 'lucide-react';
+import { ArrowLeft, Check, Lock, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { formatDay, formatMoney } from '@/lib/format';
 import { postJson } from '@/lib/post-json';
 import { AiTools, type AiOffer } from '@/ui/ai-tools';
 import { Button } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';
-import { SelectField, TextField } from '@/ui/field';
+import { SelectField, TextField, Toggle } from '@/ui/field';
 import { FileField } from '@/ui/file-field';
 
 type Spot = { value: number; label: string; needsPicture: boolean; days: number; price: number | null; from: string; sharing: number; soon: boolean };
 type Again = { id: number; business: string; category: string; title: string; words: string | null; website: string | null; phone: string | null; licence: string | null; picture: string | null };
-type Props = { postcode: string; spot: number | null; ai: AiOffer; categories: string[]; licensed: string[]; spots: Spot[]; open: boolean; approved: boolean; again: Again | null };
-type Form = { postcode: string; spot: string; starts_on: string; months: string; business: string; category: string; title: string; words: string; website: string; phone: string; licence: string; picture: File | null; again: string };
+type Props = { postcode: string; spot: number | null; ai: AiOffer; categories: string[]; licensed: string[]; spots: Spot[]; open: boolean; approved: boolean; again: Again | null; bundle: { from: number; percent: number; most: number }; mayRenew: boolean };
+type Near = { postcode: string; names: string; price: number | null; free: boolean };
+type Form = { postcode: string; spot: string; starts_on: string; months: string; business: string; category: string; title: string; words: string; website: string; phone: string; licence: string; picture: File | null; again: string; more: string[]; offer: string; offer_until: string; renews: boolean };
 const lengths = [['1', '1 month'], ['3', '3 months'], ['6', '6 months'], ['12', '1 year']] as const;
 const add = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
-export default function Buy({ postcode, spot, ai, categories, licensed, spots, open, approved, again }: Props) {
+export default function Buy({ postcode, spot, ai, categories, licensed, spots, open, approved, again, bundle, mayRenew }: Props) {
     const first = spots.find((one) => one.value === spot) ?? spots.find((one) => one.soon && one.price !== null);
     const [typed, setTyped] = useState(postcode);
-    const form = useForm<Form>({ postcode, spot: first ? String(first.value) : '', starts_on: first?.from ?? '', months: '1', business: again?.business ?? '', category: again?.category ?? '', title: again?.title ?? '', words: again?.words ?? '', website: again?.website ?? '', phone: again?.phone ?? '', licence: again?.licence ?? '', picture: null, again: again ? String(again.id) : '' });
+    const form = useForm<Form>({ postcode, spot: first ? String(first.value) : '', starts_on: first?.from ?? '', months: '1', business: again?.business ?? '', category: again?.category ?? '', title: again?.title ?? '', words: again?.words ?? '', website: again?.website ?? '', phone: again?.phone ?? '', licence: again?.licence ?? '', picture: null, again: again ? String(again.id) : '', more: [], offer: '', offer_until: '', renews: false });
+    const [extra, setExtra] = useState<Near[]>([]);
     const errors = form.errors as Partial<Record<keyof Form | 'order', string>>;
     const picked = spots.find((one) => String(one.value) === form.data.spot);
-    const total = picked?.price ? picked.price * Number(form.data.months) : 0;
+    const off = extra.length + 1 >= bundle.from ? bundle.percent : 0;
+    const cost = (price: number | null) => Math.floor(((price ?? 0) * Number(form.data.months) * (100 - off) + 50) / 100);
+    const full = ((picked?.price ?? 0) + extra.reduce((all, one) => all + (one.price ?? 0), 0)) * Number(form.data.months);
+    const total = picked?.price ? cost(picked.price) + extra.reduce((all, one) => all + cost(one.price), 0) : 0;
     const last = picked && form.data.starts_on ? add(form.data.starts_on, picked.days * Number(form.data.months) - 1) : null;
-    const text = (key: 'business' | 'title' | 'words' | 'website' | 'phone' | 'licence' | 'starts_on') => ({ value: form.data[key], error: errors[key], onChange: (event: { target: { value: string } }) => form.setData(key, event.target.value) });
-    const look = (value: string) => { setTyped(value); if (/^\d{4}$/.test(value) && value !== postcode) router.get('/my-adverts/new', { postcode: value, ...(again && { again: again.id }) }, { preserveState: true, preserveScroll: true, only: ['spots', 'postcode', 'spot'], onSuccess: () => form.setData((now) => ({ ...now, postcode: value, spot: '', starts_on: '' })) }); };
+    const text = (key: 'business' | 'title' | 'words' | 'website' | 'phone' | 'licence' | 'starts_on' | 'offer' | 'offer_until') => ({ value: form.data[key], error: errors[key], onChange: (event: { target: { value: string } }) => form.setData(key, event.target.value) });
+    const look = (value: string) => { setTyped(value); if (/^\d{4}$/.test(value) && value !== postcode) router.get('/my-adverts/new', { postcode: value, ...(again && { again: again.id }) }, { preserveState: true, preserveScroll: true, only: ['spots', 'postcode', 'spot'], onSuccess: () => form.setData((now) => ({ ...now, postcode: value, spot: '', starts_on: '' })) }); if (value !== postcode) setExtra([]); };
     const choose = (one: Spot) => form.setData((now) => ({ ...now, postcode, spot: String(one.value), starts_on: one.from }));
     return (
         <>
@@ -35,7 +40,7 @@ export default function Buy({ postcode, spot, ai, categories, licensed, spots, o
             {!approved && <div className="mb-4"><Notice tone="warn">You can buy once your ABN is checked. See My checks.</Notice></div>}
             {approved && !open && <div className="mb-4"><Notice>Buying opens soon. You can look at the spots now.</Notice></div>}
             {errors.order && <div className="mb-4"><Notice tone="bad">{errors.order}</Notice></div>}
-            <form onSubmit={(event) => { event.preventDefault(); form.post('/my-adverts', { forceFormData: true, preserveScroll: true }); }} className="grid gap-4 lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-5">
+            <form onSubmit={(event) => { event.preventDefault(); form.transform((now) => ({ ...now, more: extra.map((one) => one.postcode), renews: now.renews ? '1' : '0', offer: now.offer || null, offer_until: now.offer ? now.offer_until : null }) as unknown as typeof now); form.post('/my-adverts', { forceFormData: true, preserveScroll: true }); }} className="grid gap-4 lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     <Card title="1. Where">
                         <div className="max-w-60"><TextField label="Postcode" required inputMode="numeric" maxLength={4} autoComplete="off" value={typed} onChange={(event) => look(event.target.value.replace(/\D/g, ''))} error={errors.postcode} /></div>
@@ -46,20 +51,56 @@ export default function Buy({ postcode, spot, ai, categories, licensed, spots, o
                         <fieldset><legend className="mb-2 font-medium">For how long</legend><div className="flex flex-wrap gap-2">{lengths.map(([value, label]) => <label key={value} className="flex min-h-11 cursor-pointer items-center rounded-pill border border-line-strong px-5 font-medium has-checked:border-action has-checked:bg-action has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action"><input type="radio" name="months" className="sr-only" checked={form.data.months === value} onChange={() => form.setData('months', value)} />{label}</label>)}</div></fieldset>
                         <div className="mt-4 max-w-60"><TextField label="First day" type="date" required min={picked?.from} {...text('starts_on')} help={picked ? `From ${formatDay(picked.from)}` : undefined} /></div>
                     </Card>
-                    <Card title="3. Your advert"><Words form={form} ai={ai} categories={categories} licensed={licensed} text={text} errors={errors} />
+                    {picked && form.data.starts_on && <Card title="3. More postcodes" note="if you like"><More key={`${postcode}-${form.data.spot}-${form.data.starts_on}-${form.data.months}`} ask={{ postcode, spot: form.data.spot, starts_on: form.data.starts_on, months: Number(form.data.months) }} chosen={extra} onChange={setExtra} bundle={bundle} />{(errors as Record<string, string>).more && <p role="alert" className="mt-2 font-medium text-bad">{(errors as Record<string, string>).more}</p>}</Card>}
+                    <Card title="4. Your advert"><Words form={form} ai={ai} categories={categories} licensed={licensed} text={text} errors={errors} />
+                        <div className="mt-4 grid gap-4 sm:grid-cols-[1.6fr_1fr]"><TextField label="An offer" maxLength={80} help="If you have one. Such as: 10% off your first visit" {...text('offer')} />{form.data.offer.trim() !== '' && <TextField label="Good until" type="date" required help="Then it goes away by itself" {...text('offer_until')} />}</div>
                         <div className="mt-4"><FileField label={again?.picture && !form.data.picture ? 'Change the picture' : 'Picture'} help={picked && !picked.needsPicture ? 'Shows when someone opens it. Up to 10 MB' : 'JPG, PNG or WebP, up to 10 MB'} accept="image/jpeg,image/png,image/webp" file={form.data.picture} onChange={(file) => form.setData('picture', file)} error={errors.picture} /></div>
                     </Card>
                 </div>
                 <div className="grid gap-4 lg:sticky lg:top-4"><Card title="How it looks"><Look form={form.data} strip={picked ? !picked.needsPicture : true} old={again?.picture ?? null} /></Card>
                     <Card title="What you pay">
-                        {picked && last ? <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2"><dt className="text-ink-soft">{picked.label}, {postcode}</dt><dd className="text-right">{formatMoney(picked.price ?? 0)} for {picked.days} days</dd><dt className="text-ink-soft">Shows</dt><dd className="text-right">{formatDay(form.data.starts_on)} to {formatDay(last)}</dd><dt className="border-t border-line pt-3 text-xl font-bold">Now</dt><dd className="border-t border-line pt-3 text-right text-xl font-bold">{formatMoney(total)}</dd></dl> : <p className="text-ink-soft">Choose a postcode and a spot.</p>}
-                        {picked && <p className="mt-1 text-sm text-ink-soft">GST is included. Paid once. It does not renew by itself.</p>}
+                        {picked && last ? <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2"><dt className="text-ink-soft">{picked.label}, {postcode}</dt><dd className="text-right">{formatMoney(picked.price ?? 0)} for {picked.days} days</dd>{extra.length > 0 && <><dt className="text-ink-soft">{extra.length} more {extra.length === 1 ? 'postcode' : 'postcodes'}</dt><dd className="text-right">{formatMoney(extra.reduce((all, one) => all + (one.price ?? 0), 0))}</dd></>}{off > 0 && <><dt className="font-medium text-good">{off}% off for {extra.length + 1} postcodes</dt><dd className="text-right font-medium text-good">{formatMoney(total - full)}</dd></>}<dt className="text-ink-soft">Shows</dt><dd className="text-right">{formatDay(form.data.starts_on)} to {formatDay(last)}</dd><dt className="border-t border-line pt-3 text-xl font-bold">Now</dt><dd className="border-t border-line pt-3 text-right text-xl font-bold">{formatMoney(total)}</dd></dl> : <p className="text-ink-soft">Choose a postcode and a spot.</p>}
+                        {picked && mayRenew && <div className="mt-3 flex items-center justify-between gap-3 rounded-control bg-canvas px-4 py-2"><span><span className="block font-medium">Go on by itself</span><span className="text-sm text-ink-soft">{form.data.renews ? 'We email you the price 7 days before the end, and take it 3 days before. Turn it off when you like.' : 'It ends on the last day.'}</span></span><Toggle on={form.data.renews} label="Go on by itself" onChange={(on) => form.setData('renews', on)} /></div>}
+                        {picked && <p className="mt-2 text-sm text-ink-soft">GST is included.{form.data.renews ? ' Your card is kept safely by Stripe.' : ' Paid once.'}</p>}
                         <Button type="submit" className="mt-4 min-h-13 w-full" busy={form.processing} busyText="Opening the payment page" disabled={!open || !approved || !picked || total === 0}><Lock size={18} aria-hidden />Pay {total > 0 ? formatMoney(total) : ''} and send</Button>
                         <p className="mt-2.5 text-sm text-ink-soft">A person at SRE checks it first. If we cannot approve it, you get all your money back.</p>
                     </Card>
                 </div>
             </form>
         </>
+    );
+}
+
+/** Places close by, with the price and room for the same days. */
+function More({ ask, chosen, onChange, bundle }: { ask: { postcode: string; spot: string; starts_on: string; months: number }; chosen: Near[]; onChange: (chosen: Near[]) => void; bundle: Props['bundle'] }) {
+    const [near, setNear] = useState<Near[] | null>(null);
+    const [code, setCode] = useState('');
+    const [problem, setProblem] = useState<string | null>(null);
+    const load = async (one?: string) => (await postJson<{ places: Near[] }>('/my-adverts/near', { ...ask, ...(one && { code: one }) }))?.places ?? [];
+    // The key of this part changes with the question, so it asks once.
+    useEffect(() => {
+        let on = true;
+        void load().then((places) => { if (on) setNear(places); });
+        onChange([]);
+        return () => { on = false; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    const has = (one: Near) => chosen.some((some) => some.postcode === one.postcode);
+    const turn = (one: Near) => onChange(has(one) ? chosen.filter((some) => some.postcode !== one.postcode) : [...chosen, one]);
+    const add = async () => {
+        const one = (await load(code))[0];
+        setProblem(!one || code === ask.postcode ? 'We do not know this postcode, or you have it already.' : one.free && one.price !== null ? null : 'No place for these days.');
+        if (one?.free && one.price !== null && !has(one) && chosen.length + 1 < bundle.most) { onChange([...chosen, one]); setCode(''); }
+    };
+    const others = chosen.filter((one) => !(near ?? []).some((some) => some.postcode === one.postcode));
+    return (
+        <div>
+            <p className="text-ink-soft">The same advert and the same days.{bundle.percent > 0 && ` From ${bundle.from} postcodes, everything costs ${bundle.percent}% less.`}</p>
+            {near === null ? <p className="mt-3">Looking for places near you</p> : <ul className="mt-3 grid gap-2 sm:grid-cols-2">{near.map((one) => { const off = !one.free || one.price === null; return <li key={one.postcode}><label className={`flex min-h-14 items-center gap-3 rounded-control border px-3.5 py-2 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action ${off ? 'border-line text-ink-soft' : 'cursor-pointer border-line-strong has-checked:border-action has-checked:bg-action-soft'}`}><input type="checkbox" className="size-5 shrink-0 accent-[var(--color-action)]" disabled={off || (!has(one) && chosen.length + 1 >= bundle.most)} checked={has(one)} onChange={() => turn(one)} /><span className="min-w-0 flex-1"><strong className="block">{one.postcode}</strong><span className="block truncate text-sm">{one.names}</span></span><span className="text-right text-sm font-semibold">{off ? 'Full' : formatMoney(one.price ?? 0)}</span></label></li>; })}</ul>}
+            {others.length > 0 && <ul className="mt-3 flex flex-wrap gap-2">{others.map((one) => <li key={one.postcode} className="flex items-center rounded-pill bg-action-soft pl-4 font-medium text-action-dark">{one.postcode} {one.names.split(',')[0]}<button type="button" aria-label={`Take away ${one.postcode}`} onClick={() => turn(one)} className="grid size-11 place-items-center"><X size={17} aria-hidden /></button></li>)}</ul>}
+            <div className="mt-3 flex max-w-sm items-end gap-2.5"><div className="flex-1"><TextField label="Another postcode" inputMode="numeric" maxLength={4} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))} /></div><Button look="line" className="min-h-12 w-24" disabled={code.length !== 4} onClick={() => void add()}>Add</Button></div>
+            {problem && <p role="alert" className="mt-1.5 font-medium text-bad">{problem}</p>}
+        </div>
     );
 }
 
@@ -119,5 +160,5 @@ function Look({ form, strip, old }: { form: Form; strip: boolean; old: string | 
     const picture = chosen ?? old;
     const [business, title] = [form.business || 'Your business', form.title || 'Your headline'];
     if (strip) return <div className="flex min-h-16 items-center justify-between gap-4 rounded-card bg-[#0b3567] px-4 py-2.5 text-white"><span className="min-w-0 wrap-anywhere"><span className="block text-sm">Advertisement</span><strong className="block font-semibold">{business}: {title}</strong></span><span className="shrink-0 rounded-pill bg-commercial px-4 py-2 font-semibold text-ink">See more</span></div>;
-    return <div><p className="mb-1.5 text-center text-sm text-ink-soft">Advertisement</p><div className="overflow-hidden rounded-card border border-line">{picture ? <img src={picture} alt="" className="w-full" /> : <span className="grid aspect-[3/2] place-items-center bg-canvas text-ink-soft">Your picture</span>}<span className="block p-4 wrap-anywhere"><strong className="block text-lg">{title}</strong><span className="block text-ink-soft">{business}</span><span className="mt-2 block font-semibold text-action-dark">See more</span></span></div></div>;
+    return <div><p className="mb-1.5 text-center text-sm text-ink-soft">Advertisement</p><div className="overflow-hidden rounded-card border border-line">{picture ? <img src={picture} alt="" className="w-full" /> : <span className="grid aspect-[3/2] place-items-center bg-canvas text-ink-soft">Your picture</span>}<span className="block p-4 wrap-anywhere"><strong className="block text-lg">{title}</strong><span className="block text-ink-soft">{business}</span>{form.offer.trim() !== '' && <span className="mt-1.5 block w-fit rounded-pill bg-good-soft px-3 py-0.5 font-semibold text-good">{form.offer}</span>}<span className="mt-2 block font-semibold text-action-dark">See more</span></span></div></div>;
 }

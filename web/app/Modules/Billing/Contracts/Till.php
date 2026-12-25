@@ -28,9 +28,22 @@ interface Till
      * @param  string  $back  where the person returns, a path on this site
      * @param  string|null  $code  a discount code
      * @param  bool  $monthly  put it on the monthly bill, for an agency that SRE allows it
+     * @param  bool  $keep  the person said yes to using the same card again, such as for an advert that goes on
      */
-    public function buy(User $user, ?RoleContext $role, array $orders, string $back, ?string $code = null, bool $monthly = false): string;
+    public function buy(User $user, ?RoleContext $role, array $orders, string $back, ?string $code = null, bool $monthly = false, bool $keep = false): string;
+
+    /**
+     * Buys more of the same from the card that paid for one thing before. It says "billing.paid" or "billing.dropped" later.
+     *
+     * @param  int  $subjectId  what the card paid for the last time
+     * @param  list<Order>  $orders
+     * @param  int  $most  cents the person was told; nothing is taken when it costs more
+     */
+    public function again(string $kind, int $subjectId, array $orders, int $most): bool;
 
     /** Gives all the money back for one thing, such as an advert that SRE refused. */
     public function giveBack(string $kind, int $subjectId, string $reason): void;
+
+    /** The card that paid for this may be used again. */
+    public function keepsCard(string $kind, int $subjectId): bool;
 }

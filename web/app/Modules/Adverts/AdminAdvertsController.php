@@ -10,10 +10,13 @@ use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Files\Contracts\PictureMaker;
 use App\Platform\Audit\Audit;
 use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -36,7 +39,7 @@ final class AdminAdvertsController
         return Inertia::render('adverts/admin', [
             'postcode' => $postcode, 'categories' => Advert::CATEGORIES, 'licensed' => Advert::LICENSED, 'spots' => array_map(fn (Spot $one): array => ['value' => (string) $one->value, 'label' => $one->label()], Spot::cases()),
             'adverts' => $adverts->map(fn (Advert $one): array => [
-                'id' => $one->id, 'words' => $one->words, 'website' => $one->website, 'phone' => $one->phone, 'licence' => $one->licence, 'bought' => $one->user_id !== null, 'change' => $one->change === null ? null : [...Arr::except($one->change, 'picture'), 'picture' => $one->change['picture'] === null ? null : $files->url($one->change['picture']['place'], "{$one->change['picture']['path']}-s.webp")], 'reason' => $one->reason, 'business' => $one->business, 'title' => $one->title, 'category' => $one->category, 'spot' => $one->spot->label(), 'postcode' => $one->postcode, 'state' => $one->state(), 'starts' => $one->starts_on->toDateString(), 'ends' => $one->ends_on->toDateString(),
+                'id' => $one->id, 'campaign' => $one->campaign, 'offer' => $one->offer, 'offerUntil' => $one->offer_until?->toDateString(), 'words' => $one->words, 'website' => $one->website, 'phone' => $one->phone, 'licence' => $one->licence, 'bought' => $one->user_id !== null, 'change' => $one->change === null ? null : [...Arr::except($one->change, 'picture'), 'picture' => $one->change['picture'] === null ? null : $files->url($one->change['picture']['place'], "{$one->change['picture']['path']}-s.webp")], 'reason' => $one->reason, 'business' => $one->business, 'title' => $one->title, 'category' => $one->category, 'spot' => $one->spot->label(), 'postcode' => $one->postcode, 'state' => $one->state(), 'starts' => $one->starts_on->toDateString(), 'ends' => $one->ends_on->toDateString(),
                 'picture' => $one->picture === null ? null : $files->url($one->picture['place'], "{$one->picture['path']}-s.webp"), 'views' => (int) ($sums->get($one->id)->views ?? 0), 'clicks' => (int) ($sums->get($one->id)->clicks ?? 0), 'visits' => (int) ($sums->get($one->id)->visits ?? 0),
             ]),
             'pauses' => DB::table('advert_pauses')->whereNull('ended_at')->orderByDesc('id')->get()->map(fn (stdClass $one): array => ['id' => $one->id, 'spot' => $one->spot === null ? null : Spot::from($one->spot)->label(), 'postcode' => $one->postcode, 'reason' => $one->reason, 'at' => CarbonImmutable::parse($one->started_at)->toIso8601String()]),
@@ -81,17 +84,21 @@ final class AdminAdvertsController
     /** It starts on its day, or today when that day has passed. The person always gets every day they paid for. */
     public function approve(Audit $audit, Desk $desk, int $id): RedirectResponse
     {
-        $advert = DB::transaction(function () use ($id, $audit): Advert {
-            $advert = Advert::query()->where('status', 'waiting')->lockForUpdate()->findOrFail($id);
-            $late = $advert->starts_on->lt(today()) ? (int) $advert->starts_on->diffInDays(today()) : 0;
-            $advert->update(['status' => 'live', 'starts_on' => $advert->starts_on->addDays($late), 'ends_on' => $advert->ends_on->addDays($late)]);
-            $audit->record('advert.approved', "advert:{$id}", after: ['business' => $advert->business, 'starts_on' => $advert->starts_on->toDateString()]);
+        $adverts = DB::transaction(function () use ($id, $audit): Collection {
+            $all = $this->together($id, fn (Builder $query) => $query->where('status', 'waiting'));
 
-            return $advert;
+            foreach ($all as $advert) {
+                $late = $advert->starts_on->lt(today()) ? (int) $advert->starts_on->diffInDays(today()) : 0;
+                $advert->update(['status' => 'live', 'starts_on' => $advert->starts_on->addDays($late), 'ends_on' => $advert->ends_on->addDays($late)]);
+                $audit->record('advert.approved', "advert:{$advert->id}", after: ['business' => $advert->business, 'starts_on' => $advert->starts_on->toDateString()]);
+            }
+
+            return $all;
         });
-        $desk->tell($advert, 'Your advert is approved', "{$advert->business} shows in {$advert->postcode}, {$advert->spot->label()}, from {$advert->starts_on->format('j F')} to {$advert->ends_on->format('j F')}.", 'See how it does');
+        $advert = $adverts->firstOrFail();
+        $desk->tell($advert, 'Your advert is approved', "{$advert->business} shows in ".($adverts->count() > 4 ? "{$adverts->count()} postcodes" : $adverts->pluck('postcode')->join(', ', ' and ')).", {$advert->spot->label()}, from {$advert->starts_on->format('j F')} to {$advert->ends_on->format('j F')}.", 'See how it does');
 
-        return back()->with('message', 'Approved. We told them.');
+        return back()->with('message', $adverts->count() === 1 ? 'Approved. We told them.' : "Approved in {$adverts->count()} postcodes. We told them.");
     }
 
     /** New words or a new picture for an advert that shows already. */
@@ -100,9 +107,13 @@ final class AdminAdvertsController
         $input = $request->validate(['ok' => ['required', 'boolean'], 'reason' => ['nullable', Rule::requiredIf(! $request->boolean('ok')), 'string', 'min:3', 'max:300']], ['reason.required' => 'Say why, so they can fix it.']);
         $isGood = (bool) $input['ok'];
         $advert = DB::transaction(function () use ($id, $isGood, $input, $audit): Advert {
-            $advert = Advert::query()->whereNotNull('change')->lockForUpdate()->findOrFail($id);
+            $all = $this->together($id, fn (Builder $query) => $query->whereNotNull('change'));
+            $advert = $all->firstWhere('id', $id) ?? abort(404);
             $before = $advert->only(['title', 'words', 'website', 'phone', 'licence']);
-            $advert->update([...($isGood ? (array) $advert->change : []), 'change' => null]);
+            $new = $isGood ? (array) $advert->change : [];
+            $all->each(fn (Advert $one) => $one->update([...$new, 'change' => null]));
+            // The months that go on by themselves carry the new words too, without the offer.
+            $isGood && Advert::query()->whereIn('renews_of', $all->pluck('id'))->where('status', 'unpaid')->get()->each(fn (Advert $one) => $one->update(Arr::except($new, ['offer', 'offer_until'])));
             $audit->record($isGood ? 'advert.change-approved' : 'advert.change-refused', "advert:{$id}", $before, $advert->only(array_keys($before)), $input['reason'] ?? null);
 
             return $advert;
@@ -116,10 +127,14 @@ final class AdminAdvertsController
     {
         $reason = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:300']])['reason'];
         $advert = DB::transaction(function () use ($id, $reason, $audit, $till): Advert {
-            $advert = Advert::query()->where('status', 'waiting')->lockForUpdate()->findOrFail($id);
-            $advert->update(['status' => 'refused', 'reason' => $reason]);
-            $till->giveBack('advert', $id, "Your advert was not approved: {$reason}");
-            $audit->record('advert.refused', "advert:{$id}", after: ['business' => $advert->business], reason: $reason);
+            $all = $this->together($id, fn (Builder $query) => $query->where('status', 'waiting'));
+            $advert = $all->firstWhere('id', $id) ?? abort(404);
+
+            foreach ($all as $one) {
+                $one->update(['status' => 'refused', 'reason' => $reason]);
+                $till->giveBack('advert', $one->id, "Your advert was not approved: {$reason}");
+                $audit->record('advert.refused', "advert:{$one->id}", after: ['business' => $one->business], reason: $reason);
+            }
 
             return $advert;
         });
@@ -170,6 +185,19 @@ final class AdminAdvertsController
         });
 
         return back()->with('message', 'They show again, and got their days back.');
+    }
+
+    /**
+     * One answer for the same advert in every postcode it was bought for.
+     *
+     * @param  Closure(Builder<Advert>): Builder<Advert>  $only
+     * @return Collection<int, Advert>
+     */
+    private function together(int $id, Closure $only): Collection
+    {
+        $campaign = $only(Advert::query())->whereKey($id)->firstOrFail()->campaign;
+
+        return $only(Advert::query())->where(fn (Builder $any) => $any->whereKey($id)->when($campaign !== null, fn (Builder $query) => $query->orWhere('campaign', $campaign)))->orderBy('id')->lockForUpdate()->get();
     }
 
     /** Whole days that a paid advert did not show, counted only from its own first day. A started day counts as a day. */

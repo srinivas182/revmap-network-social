@@ -35,6 +35,19 @@ final class SafeFiles
         ]);
     }
 
+    /**
+     * A second file with the same content, so each copy can be deleted on its own day.
+     *
+     * @param  array{path: string, name: string, mime: string, size: int}  $file
+     * @return array{path: string, name: string, mime: string, size: int}
+     */
+    public function copy(string $folder, array $file): array
+    {
+        Storage::disk('local')->copy($file['path'], $path = "{$folder}/".Str::random(40));
+
+        return [...$file, 'path' => $path];
+    }
+
     /** @param list<array{path: string, name: string, mime: string, size: int}> $files */
     public function drop(array $files): void
     {
