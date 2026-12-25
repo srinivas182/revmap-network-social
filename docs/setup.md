@@ -25,12 +25,25 @@ The phone app takes the same fonts as `.ttf` files: see `mobile/README.md`.
 
 ## Test server
 
-1. An Ubuntu server in Sydney with Docker, and a user called `deploy` who may use Docker.
-2. Put the settings in `/srv/sre/.env`, readable only by `deploy`. Set `APP_ENV=staging` (the live server: `production`), `SESSION_SECURE_COOKIE=true`, `APP_DEBUG=false`, `APP_URL`, `TRUSTED_PROXIES`, the database and Valkey addresses, `BACKUP_KEY`, `REVERB_APP_KEY` and `REVERB_APP_SECRET` (make both with `openssl rand -hex 20`) and the backup storage details.
-3. Let the server read images: `docker login ghcr.io`.
-4. In GitHub, add the variables `TEST_SERVER` and `TEST_SERVER_FINGERPRINT` (from `ssh-keyscan`), and the secret `TEST_SERVER_KEY`.
+One DigitalOcean droplet runs everything: the site, the database, a mailbox and https. Steps:
 
-After that, every change merged to `main` goes to the test server by itself once the checks pass. To undo: `cd /srv/sre && SRE_IMAGE=ghcr.io/<owner>/<repo> SRE_ENV_FILE=.env deploy/deploy.sh --undo`.
+1. **Droplet:** Ubuntu 24.04, Sydney, Basic, 8 GB and 4 processors, sign in with an SSH key, backups on. In Networking, a firewall that lets in 22 (only from your own address when it does not change), 80 and 443.
+2. **Name:** an A record `stage` for socialrealestate.ai with the address of the droplet. Not through Cloudflare's orange cloud.
+3. **Server**, as root, once the name works:
+   ```sh
+   git clone https://github.com/srinivas182/revmap-network-social.git /root/sre
+   bash /root/sre/deploy/stage-setup.sh stage.socialrealestate.ai you@example.com,agent@example.com
+   ```
+   It prints two variables and one secret for GitHub. The emails are test accounts.
+4. **GitHub**, Settings, Secrets and variables, Actions: put them in. Then Actions, Deploy to the test server, Run workflow.
+5. **First person of HQ**, as root: `cd /srv/sre && docker compose exec app php artisan platform:staff you@example.com`
+6. Open the address. User `sre`, password in `/root/lock-password`. Emails of this server are at `/mailbox/`, and never go to real people until Brevo is switched on.
+
+After that, every change merged to `main` goes to the test server by itself. To undo: `cd /srv/sre && deploy/deploy.sh --undo`. `deploy/prove-stage.sh` proves these steps on a clean computer with each change.
+
+Never put real details of members on this server.
+
+**The live server** is another one, with a managed database, Cloudflare and no test code: [launch.md](launch.md) and [security.md](security.md).
 
 **Test accounts.** With `SRE_TEST_CODE=true` and `SRE_TEST_ACCOUNTS=one@example.com,two@example.com`, those accounts sign in with 123456 instead of a code by email or text. Staff still type their password or the code from their app. Everyone knows this code, so put real details of nobody on that server. A server with `APP_ENV=production`, or with the address of the live site, does not start while it is on.
 

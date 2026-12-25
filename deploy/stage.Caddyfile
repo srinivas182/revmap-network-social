@@ -1,0 +1,20 @@
+# The door of the test server. Only our team gets in, and search engines never list it.
+{$STAGE_DOMAIN} {
+	encode zstd gzip
+	header X-Robots-Tag "noindex, nofollow, noarchive"
+
+	# Machines cannot type a password: the phone app, CRMs, Stripe, and the live line. Each has its own check.
+	@people not path /api/* /media/* /feeds/* /stripe/news /hooks/* /app/* /up
+	basic_auth @people {
+		import /etc/caddy/lock
+	}
+
+	# Every email of the test server stops here, so nobody real ever gets one.
+	handle /mailbox* {
+		reverse_proxy mailpit:8025
+	}
+
+	handle {
+		reverse_proxy app:8080
+	}
+}
