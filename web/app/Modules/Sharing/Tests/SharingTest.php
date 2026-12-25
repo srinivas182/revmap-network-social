@@ -143,3 +143,16 @@ it('draws a picture in every shape, also without a photo', function (string $sha
     $size = getimagesizefromstring(app(Picture::class)->make(new Post([''], '$2,000 raised', 'Lara Football Club', ['Thank you to everyone who helped'], 'Goal reached', true), $shape));
     expect([$size[0], $size[1]])->toBe([$width, $height]);
 })->with([['square', 1080, 1080], ['story', 1080, 1920], ['wide', 1200, 630]]);
+
+test('the link on the last picture of a reel is never cut off', function (string $link) {
+    $image = imagecreatefromstring(app(Picture::class)->last(new Post(['/none'], 'Sold', '', [], null, true, 'bright'), $link, 1080, 1920));
+    $blue = fn (int $x, int $y): bool => (imagecolorat($image, $x, $y) & 255) > 180 && (imagecolorat($image, $x, $y) >> 16 & 255) < 90;
+    $top = collect(range(850, 1200))->first(fn (int $y): bool => $blue(100, $y));
+
+    // The bar is only blue near both ends, so no letter touches them.
+    foreach ([...range(94, 114), ...range(966, 986)] as $x) {
+        foreach (range($top + 6, $top + 130, 4) as $y) {
+            expect($blue($x, $y))->toBeTrue();
+        }
+    }
+})->with(['socialrealestate.ai/s/WWWWWWWWWW', 'www.socialrealestate.ai/s/WmWmWmWmWm', 'staging.socialrealestate.com.au/s/WWWWWWWWWW']);
