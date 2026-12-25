@@ -8,10 +8,12 @@ use App\Models\User;
 use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Assistant\Contracts\Task;
 use App\Modules\Leads\Contracts\LeadFacts;
+use App\Modules\Listings\Contracts\HomeViews;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
+use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,7 +37,7 @@ final class HelperController
         $now = $this->leads->ofHome($home->id);
 
         return response()->json([
-            'path' => ($page = $this->homes->page($home->id)) === null ? null : "/property/{$page['slug']}", 'days' => $this->days($home), 'saves' => $this->lists->saves($home->id), ...$now, 'live' => in_array($home->status->value, Status::live(), true), 'ideas' => $this->ideas($home, $now),
+            'path' => ($page = $this->homes->page($home->id)) === null ? null : "/property/{$page['slug']}", 'days' => $this->days($home), 'saves' => $this->lists->saves($home->id), 'people' => app(HomeViews::class)->between($home->id, CarbonImmutable::today()->subDays(6), CarbonImmutable::today())['people'], ...$now, 'live' => in_array($home->status->value, Status::live(), true), 'ideas' => $this->ideas($home, $now),
             'weeks' => array_map(fn (int $ago): array => ['at' => $week = now()->subWeeks($ago)->startOfWeek()->toDateString(), 'total' => $now['weeks'][$week] ?? 0], range(7, 0)), 'ai' => $this->desk->offer($user, $this->current->get()?->agencyId),
         ]);
     }

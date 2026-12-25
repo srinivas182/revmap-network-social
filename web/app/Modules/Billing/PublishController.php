@@ -89,7 +89,7 @@ final class PublishController
      *
      * @param  Collection<int, Product>  $products
      */
-    private static function pick(Collection $products, Campaign $campaign, bool $rental, string $kind): ?Product
+    public static function pick(Collection $products, Campaign $campaign, bool $rental, string $kind): ?Product
     {
         return $products->filter(fn (Product $one): bool => $one->rules()->campaign === $campaign && $one->rules()->fits($rental, $kind))->sortByDesc(fn (Product $one): int => $one->rules()->kinds === [] ? 0 : 1)->first();
     }

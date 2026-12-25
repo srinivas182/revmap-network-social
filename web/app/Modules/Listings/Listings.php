@@ -20,7 +20,7 @@ use Illuminate\Validation\ValidationException;
 final class Listings implements ListingIntake
 {
     /** Kept by SRE. A CRM can never set these. */
-    private const OURS = ['package', 'bonus', 'agency_id', 'created_by', 'published_at'];
+    private const OURS = ['package', 'bonus', 'agency_id', 'created_by', 'published_at', 'by_owner', 'pay_by'];
 
     /** Not worth a line in the history. */
     private const QUIET = ['updated_at', 'created_at', 'source_modified_at', 'source_hash', 'source', 'crm_status', 'id'];
@@ -94,7 +94,7 @@ final class Listings implements ListingIntake
         $to = match (true) {
             $listing->status !== Status::Draft => $listing->status, $early => Status::EarlyAccess, $theirs !== null && in_array($theirs->value, Status::live(), true) => $theirs, default => Status::Active,
         };
-        $this->save($listing, ['package' => $package, 'status' => $to, 'published_at' => $listing->published_at ?? now()], $by);
+        $this->save($listing, ['package' => $package, 'pay_by' => null, 'status' => $to, 'published_at' => $listing->published_at ?? now()], $by);
     }
 
     public function receive(IncomingListing $incoming): array
@@ -214,7 +214,7 @@ final class Listings implements ListingIntake
     }
 
     /** @param array<string, mixed> $address */
-    private static function place(array $address): string
+    public static function place(array $address): string
     {
         $words = preg_split('/[^a-z0-9]+/', Str::lower((string) ($address['street'] ?? '')), flags: PREG_SPLIT_NO_EMPTY) ?: [];
         $last = array_pop($words);

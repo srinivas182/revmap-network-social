@@ -11,6 +11,7 @@ use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Listings\Contracts\Kind;
 use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
+use App\Platform\Roles\Role;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -55,7 +56,7 @@ final class ListingsController
 
                 return ['at' => $week, 'total' => (int) ($weeks[$week] ?? 0)];
             }, range(7, 0)),
-            'mayAdd' => $role->approved ?? false, 'forPackage' => $packages->needed($role?->agencyId, false, 'residential') || $packages->needed($role?->agencyId, true, 'residential') ? $mine()->where('status', Status::Draft->value)->whereNull('package')->count() : 0,
+            'mayAdd' => $role !== null && $role->approved && $role->role !== Role::Seller, 'forPackage' => $packages->needed($role?->agencyId, false, 'residential') || $packages->needed($role?->agencyId, true, 'residential') ? $mine()->where('status', Status::Draft->value)->whereNull('package')->count() : 0,
         ]);
     }
 
@@ -100,7 +101,8 @@ final class ListingsController
     {
         $listing = $this->find($user, $id);
         abort_if($listing->fromCrm(), 409, 'Change this in your CRM. It arrives here by itself.');
-        $this->listings->save($listing, $request->validate(ListingInput::rules()), $user);
+        // What the owner proved stays as it was proved.
+        $this->listings->save($listing, Arr::except($request->validate(ListingInput::rules()), $listing->by_owner ? ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'is_rental'] : []), $user);
 
         return $request->filled('go') ? redirect("/listings/{$listing->id}/edit?step=".urlencode($request->string('go')->limit(12, '')->toString())) : back()->with('message', 'Saved.');
     }
@@ -224,7 +226,7 @@ final class ListingsController
         return [
             ...$listing->only(['id', 'category', 'is_rental', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'show_address', 'price', 'price_text', 'show_price', 'rent_week', 'bond', 'beds', 'baths', 'cars', 'land_m2', 'building_m2', 'headline', 'description', 'features', 'video_url', 'tour_url', 'sold_price', 'notes']),
             'available_on' => $listing->available_on?->toDateString(), 'kind' => $listing->kind->value, 'status' => $listing->status->value, 'statusLabel' => $listing->status->label(), 'address' => $listing->address(), 'priceLabel' => $listing->priceLabel(),
-            'fromCrm' => $listing->fromCrm(), 'missing' => $listing->missing(), 'agent' => $listing->agent->name ?? $listing->crm_agent['name'] ?? null,
+            'fromCrm' => $listing->fromCrm(), 'byOwner' => $listing->by_owner, 'missing' => $listing->missing(), 'agent' => $listing->agent->name ?? $listing->crm_agent['name'] ?? null,
             'media' => $listing->media->map(fn (Media $one): array => $one->toView($this->files))->values(),
             'visits' => $listing->visits->map(fn (Visit $one): array => ['id' => $one->id, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String()]),
             'publishedAt' => $listing->published_at?->toIso8601String(), 'changedAt' => $listing->updated_at->toIso8601String(),

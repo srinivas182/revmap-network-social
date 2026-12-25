@@ -7,6 +7,7 @@ namespace App\Modules\Site;
 use App\Modules\Adverts\Contracts\AdvertSpots;
 use App\Modules\Inspections\Contracts\Viewing;
 use App\Modules\Integrations\Contracts\MapSource;
+use App\Modules\Listings\Contracts\HomeViews;
 use App\Modules\Listings\Contracts\PublicHome;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\People\Contracts\PublicPeople;
@@ -24,7 +25,7 @@ final class PropertyController
 {
     public function __construct(private readonly PublicHomes $homes, private readonly HomeLists $lists, private readonly PublicPeople $people, private readonly Features $features) {}
 
-    public function show(Request $request, MapSource $maps, AdvertSpots $adverts, Schools $schools, PlaceFinder $places, Viewing $viewing, string $slug): Response|RedirectResponse
+    public function show(Request $request, MapSource $maps, AdvertSpots $adverts, Schools $schools, PlaceFinder $places, Viewing $viewing, HomeViews $views, string $slug): Response|RedirectResponse
     {
         $id = (int) Str::afterLast($slug, '-');
         $home = $this->homes->find($id);
@@ -39,6 +40,8 @@ final class PropertyController
             return redirect()->to("/property/{$page['slug']}", 301);
         }
 
+        $visitor = $request->cookie('sre_visitor');
+        preg_match('/bot|crawl|spider|slurp|preview|curl|wget|python|headless|monitor/i', (string) $request->userAgent()) === 1 || in_array($request->user()?->getAuthIdentifier(), array_filter([$home->agentId, $home->ownerId]), true) || $views->seen($id, is_string($visitor) ? $visitor : $request->ip().$request->userAgent());
         $agent = $home->agentId === null ? null : ($this->people->agents([$home->agentId])[$home->agentId] ?? null);
         $agency = $home->agencyId === null ? null : ($this->people->agencies([$home->agencyId])[$home->agencyId] ?? null);
         $place = $this->lists->place($id);

@@ -100,12 +100,12 @@ final class Times implements OpenTimes
 
     private function describe(Listing $home): VisitHome
     {
-        $agent = $home->agent_id === null ? null : ($this->people->agents([$home->agent_id])[$home->agent_id] ?? null);
+        $agent = $home->agent_id === null || $home->by_owner ? null : ($this->people->agents([$home->agent_id])[$home->agent_id] ?? null);
         $agency = $home->agency_id === null ? null : ($this->people->agencies([$home->agency_id])[$home->agency_id] ?? null);
         $suburb = trim("{$home->suburb} {$home->state} {$home->postcode}");
 
         return new VisitHome(
-            $home->id, $home->show_address ? $home->address() : $suburb, $home->address() ?: $suburb, HomeTime::zone($home->state), implode(' at ', array_filter([$agent['name'] ?? $home->crm_agent['name'] ?? null, $agency['name'] ?? null])) ?: 'the agent', $home->agent_id, $home->agency_id,
+            $home->id, $home->show_address ? $home->address() : $suburb, $home->address() ?: $suburb, HomeTime::zone($home->state), $home->by_owner ? 'the owner' : (implode(' at ', array_filter([$agent['name'] ?? $home->crm_agent['name'] ?? null, $agency['name'] ?? null])) ?: 'the agent'), $home->agent_id, $home->agency_id,
             $agent['phone'] ?? $home->crm_agent['phone'] ?? $agency['phone'] ?? null, $home->priceLabel(), $home->is_rental, $home->isShown() && ! in_array($home->status, [Status::Sold, Status::Let], true), $home->fromCrm(), "/property/{$home->id}",
         );
     }

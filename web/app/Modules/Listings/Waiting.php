@@ -7,7 +7,9 @@ namespace App\Modules\Listings;
 use App\Models\User;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Listings\Contracts\HomesToPublish;
+use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
+use Illuminate\Database\Eloquent\Builder;
 
 final class Waiting implements HomesToPublish
 {
@@ -15,7 +17,7 @@ final class Waiting implements HomesToPublish
 
     public function waiting(User $user, ?RoleContext $role, ?array $ids = null): array
     {
-        return array_values(Listing::query()->ownedBy($user, $role)->whereNull('package')->where('status', Status::Draft->value)->when($ids !== null, fn ($query) => $query->whereKey($ids))
+        return array_values(Listing::query()->where(fn (Builder $any) => $any->where(fn (Builder $own) => $own->ownedBy($user, $role))->when($role?->role === Role::Seller, fn (Builder $asked) => $asked->orWhere('pay_by', $user->id)))->whereNull('package')->where('status', Status::Draft->value)->when($ids !== null, fn ($query) => $query->whereKey($ids))
             ->with(['media' => fn ($media) => $media->where('kind', 'photo')->where('status', '<>', 'failed')])->latest('id')->limit(200)->get()->map(function (Listing $one): array {
                 $value = $one->is_rental ? $one->rent_week : $one->price;
 

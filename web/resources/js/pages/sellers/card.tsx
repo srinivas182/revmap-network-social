@@ -1,0 +1,46 @@
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { ArrowLeft, Lock } from 'lucide-react';
+import { useState } from 'react';
+import { Button } from '@/ui/button';
+import { Card, PageTitle } from '@/ui/card';
+import { Dialog } from '@/ui/dialog';
+import { SelectField, TextField } from '@/ui/field';
+import { PlaceBox } from '@/ui/place-box';
+import { TextButton } from '@/ui/text-button';
+
+type Address = { unit: string; street_number: string; street: string; suburb: string; state: string; postcode: string };
+type Saved = { id: number; hope: number | null; sell_when: string; kind: string; category: string; beds: number | null; baths: number | null; cars: number | null; land_m2: number | null; isFixed: boolean } & { [key in keyof Address]: string | null };
+type Options = { kinds: { key: string; label: string; categories: string[]; rooms: boolean }[]; states: string[] };
+const text = (value: string | number | null | undefined) => (value === null || value === undefined ? '' : String(value));
+
+export default function HomeCard({ card, options }: { card: Saved | null; options: Options }) {
+    const form = useForm({ kind: card?.kind ?? 'residential', category: card?.category ?? 'House', unit: text(card?.unit), street_number: text(card?.street_number), street: text(card?.street), suburb: text(card?.suburb), state: card?.state ?? 'VIC', postcode: text(card?.postcode), beds: text(card?.beds), baths: text(card?.baths), cars: text(card?.cars), land_m2: text(card?.land_m2), hope: text(card?.hope), sell_when: card?.sell_when ?? 'unsure' });
+    const [find, setFind] = useState('');
+    const [going, setGoing] = useState(false);
+    const { data, errors } = form;
+    const kind = options.kinds.find((one) => one.key === data.kind) ?? options.kinds[0];
+    const fixed = card?.isFixed ?? false;
+    const field = (key: 'unit' | 'street_number' | 'street' | 'suburb' | 'postcode' | 'beds' | 'baths' | 'cars' | 'land_m2', label: string, extra = {}) => <TextField label={label} value={data[key]} onChange={(event) => form.setData(key, event.target.value)} error={errors[key]} {...extra} />;
+    const count = { inputMode: 'numeric' as const, maxLength: 2 };
+    return (
+        <div className="mx-auto max-w-2xl">
+            <Head title={card ? 'Change the card' : 'Add my home'} />
+            <Link href={card ? `/sell/cards/${card.id}` : '/sell'} className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Back</Link>
+            <PageTitle title={card ? 'Change the card' : 'Add my home'}><span className="inline-flex items-center gap-2"><Lock size={17} aria-hidden />Private. Only you see it.</span></PageTitle>
+            <Card><form className="grid grid-cols-1 gap-5" onSubmit={(event) => { event.preventDefault(); if (card) form.put(`/sell/cards/${card.id}`); else form.post('/sell/cards'); }}>
+                <div className="grid gap-4 sm:grid-cols-2"><SelectField label="What is it?" options={options.kinds.map((one) => ({ value: one.key, label: one.label }))} value={data.kind} onChange={(event) => form.setData({ ...data, kind: event.target.value, category: options.kinds.find((one) => one.key === event.target.value)?.categories[0] ?? '' })} /><SelectField label="Type" options={(kind?.categories ?? []).map((one) => ({ value: one, label: one }))} value={data.category} onChange={(event) => form.setData('category', event.target.value)} error={errors.category} /></div>
+                {fixed ? <div><p className="font-medium">Address</p><p className="text-lg">{data.unit && `${data.unit}/`}{data.street_number} {data.street}, {data.suburb} {data.state} {data.postcode}</p><p className="text-sm text-ink-soft">It stays, because your papers are for this address.</p></div> : <>
+                    <PlaceBox<Address & { id: string }> label="Find the address" placeholder="Start with the number, such as 12 Sample" value={find} onChange={setFind} address="/places/addresses" words={(one) => `${one.unit ? `${one.unit}/` : ''}${one.street_number} ${one.street}, ${one.suburb} ${one.state} ${one.postcode}`} onPick={(one) => { setFind(''); form.setData({ ...data, unit: one.unit ?? '', street_number: one.street_number, street: one.street, suburb: one.suburb, state: one.state, postcode: one.postcode }); }} />
+                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-[110px_110px_1fr]">{field('unit', 'Unit')}{field('street_number', 'Number')}<div className="col-span-2 sm:col-span-1">{field('street', 'Street', { autoComplete: 'off' })}</div></div>
+                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-[1fr_110px_130px]"><div className="col-span-2 sm:col-span-1">{field('suburb', 'Suburb')}</div><SelectField label="State" options={options.states.map((one) => ({ value: one, label: one }))} value={data.state} onChange={(event) => form.setData('state', event.target.value)} error={errors.state} />{field('postcode', 'Postcode', { inputMode: 'numeric', maxLength: 4 })}</div>
+                </>}
+                {kind?.rooms ? <div className="grid grid-cols-3 gap-4">{field('beds', 'Bedrooms', count)}{field('baths', 'Bathrooms', count)}{field('cars', 'Cars', count)}</div> : null}
+                {field('land_m2', 'Land in square metres', { inputMode: 'numeric' })}
+                <TextField label="What do you hope for? ($)" help="Only for you, to work out what it costs. We never say what a home is worth." inputMode="numeric" value={data.hope === '' ? '' : Number(data.hope).toLocaleString('en-AU')} onChange={(event) => form.setData('hope', event.target.value.replace(/\D/g, ''))} error={errors.hope} />
+                <SelectField label="When do you want to sell?" options={[{ value: 'now', label: 'Now' }, { value: 'soon', label: 'In a few months' }, { value: 'later', label: 'Later' }, { value: 'unsure', label: 'I do not know yet' }]} value={data.sell_when} onChange={(event) => form.setData('sell_when', event.target.value)} />
+                <Button type="submit" busy={form.processing} className="min-h-13 text-lg">{card ? 'Save' : 'Save my home'}</Button>
+            </form>{card && <TextButton className="mt-3 text-bad" onClick={() => setGoing(true)}>Take this card away</TextButton>}</Card>
+            <Dialog title="Take this card away?" open={going} onClose={() => setGoing(false)}><p>What you typed and the papers you sent go too. Agents you asked are told.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setGoing(false)}>Keep it</Button><Button look="danger" onClick={() => router.delete(`/sell/cards/${card?.id}`)}>Take it away</Button></div></Dialog>
+        </div>
+    );
+}

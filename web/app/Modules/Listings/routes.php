@@ -8,10 +8,10 @@ use App\Modules\Listings\ListingsController;
 use App\Modules\Listings\ReportsController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'role:agent,agency,staff,property-manager', 'can-do:listings'])->prefix('listings')->controller(ListingsController::class)->group(function (): void {
+Route::middleware(['auth', 'role:agent,agency,staff,property-manager,seller', 'can-do:listings'])->prefix('listings')->controller(ListingsController::class)->group(function (): void {
     Route::get('/', 'index');
-    Route::get('/new', 'create')->middleware('approved');
-    Route::post('/', 'store')->middleware('approved');
+    Route::get('/new', 'create')->middleware(['approved', 'role:agent,agency,staff,property-manager']);
+    Route::post('/', 'store')->middleware(['approved', 'role:agent,agency,staff,property-manager']);
 
     Route::prefix('{id}')->whereNumber(['id', 'media'])->group(function (): void {
         Route::get('/', 'show');

@@ -20,6 +20,7 @@ use App\Modules\Ledger\Contracts\Ledger;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Listing;
 use App\Modules\Listings\Listings;
+use App\Modules\Listings\Visit;
 use App\Modules\Messages\Contracts\Alert;
 use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Notifier;
@@ -30,8 +31,12 @@ use App\Modules\Payouts\Withdrawal;
 use App\Modules\People\Agency;
 use App\Modules\People\Membership;
 use App\Modules\People\People;
+use App\Modules\Sellers\Card;
+use App\Modules\Sellers\Desk;
+use App\Modules\Sellers\Report;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
+use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
 use App\Platform\Settings\Settings;
 use Illuminate\Support\Facades\DB;
@@ -267,6 +272,10 @@ it('never loses a field that an app in the shops may use', function (): void {
     $group->people()->create(['user_id' => $this->owner->id, 'role' => 'supporter', 'status' => 'active', 'since' => now()]);
     Ask::query()->create(['group_id' => $group->id, 'kind' => 'pay', 'words' => 'Move $20', 'data' => [], 'status' => 'waiting', 'asked_by' => $this->buyer->id]);
     app(Ledger::class)->stand('correction:club', [new Balance(Account::Ready, 5000, $account->id, 'Shared'), new Balance(Account::Sre, -5000)], 'correction', 'Shared');
+    app(Features::class)->change('module.sellers', Audience::Everyone, 'test');
+    $card = Card::query()->create(['user_id' => $this->buyer->id, 'category' => 'House', 'street_number' => '1', 'street' => 'Bay Road', 'suburb' => 'Lara', 'state' => 'VIC', 'postcode' => '3212']);
+    app(Desk::class)->link($this->home->id, $this->buyer->id);
+    Report::query()->create(['listing_id' => $this->home->id, 'week' => '2027-01-04', 'numbers' => ['people' => 1], 'advice' => ['Share it'], 'note' => null]);
     foreach ([['agent_id' => $this->buyer->id], ['link_user_id' => $this->buyer->id]] as $at => $who) {
         Call::query()->create([...$who, 'token' => str_repeat((string) $at, 40), 'kind' => 'agent', 'caller' => 'Sam', 'about' => 'A question', 'name' => 'Jo', 'phone' => '0400 000 000', 'agreed' => 'Yes', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addMinutes(30), 'zone' => 'Australia/Melbourne']);
     }
@@ -292,6 +301,17 @@ it('never loses a field that an app in the shops may use', function (): void {
     sort($found['kit']);
     $found['shares'] = $fields($me()->postJson('/api/v1/shares', ['path' => '/', 'title' => 'Home'])->assertOk()->json());
     sort($found['shares']);
+    Visit::query()->create(['listing_id' => $this->home->id, 'starts_at' => now()->addDays(3), 'ends_at' => now()->addDays(3)->addHour()]);
+    app(People::class)->add($this->buyer, Role::Seller, null, 'active');
+    app(CurrentRole::class)->refresh();
+    $seller = Membership::query()->where(['user_id' => $this->buyer->id, 'role' => 'seller'])->value('id');
+    $me()->postJson('/api/v1/role', ['id' => (string) $seller]);
+
+    foreach (['sell' => '/sell', 'follow' => "/sell/homes/{$this->home->id}"] as $name => $path) {
+        $found[$name] = $fields($me()->getJson("/api/v1{$path}")->assertOk()->json());
+        sort($found[$name]);
+    }
+
     $file = base_path('../shared/api/v1.json');
 
     if (getenv('WRITE_SHAPES') === '1') {

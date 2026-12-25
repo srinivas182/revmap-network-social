@@ -18,6 +18,9 @@ interface Conversations
     /** Someone else looks after this lead now. */
     public function hand(int $leadId, int $agentId): void;
 
+    /** The seller, or every seller, of this home stops reading along. */
+    public function closeTo(int $homeId, ?int $ownerId = null): void;
+
     /** @return int|null the conversation of this lead, when there is one */
     public function ofLead(int $leadId): ?int;
 

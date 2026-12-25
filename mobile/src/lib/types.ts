@@ -7,7 +7,7 @@ export type Filters = { market?: string; places?: string[]; types?: string[]; fe
 export type Homes = { homes: Card[]; total: number; countTo: number; page: number; perPage: number; unpriced: number; name: string; places: { slug: string; label: string }[]; filters: Filters; saved: number[]; types: Record<string, string[]>; features: string[] };
 export type Time = { id: number; start: string; end: string };
 export type Home = {
-    gone: false; home: Card; market: 'buy' | 'rent' | 'sold' | 'let'; ended: boolean; description: string | null; features: string[]; building: number | null; photos: { small: string; large: string; caption: string | null }[]; plans: { small: string; large: string; caption: string | null }[];
+    gone: false; home: Card; market: 'buy' | 'rent' | 'sold' | 'let'; byOwner: boolean; ended: boolean; description: string | null; features: string[]; building: number | null; photos: { small: string; large: string; caption: string | null }[]; plans: { small: string; large: string; caption: string | null }[];
     video: string | null; tour: string | null; times: Time[]; zone: string; auction: string | null; bond: number | null; available: string | null; soldOn: string | null; phone: string | null;
     agent: { id: number; name: string; photo: string | null } | null; agency: { name: string; logo: string | null; colour: string | null } | null; place: { lat: number; lng: number } | null; visits: { open: boolean; private: boolean };
     schools: { zoned: { name: string; about: string }[]; near: { name: string; about: string; km: number }[] }; link: string; similar: Card[]; saved: number[];
@@ -17,7 +17,7 @@ export type Saved = { folders: { id: number; name: string; mine: boolean; owner:
 export type Role = { id: string; key: string; label: string; agency: string | null; approved: boolean };
 export type Me = { id: number; name: string; email: string; phone: string | null; role: Role | null; roles: Role[]; mustProtect: boolean; mayLeads: boolean; shareLink: string | null };
 export type Start = {
-    open: boolean; mine: boolean; oldest: string; on: { words: boolean; map: boolean; searchAlerts: boolean; ask: boolean; visits: boolean; messages: boolean; assistant: boolean; reports: boolean; push: boolean; rewards: boolean; wallet: boolean; calls: boolean; ideas: boolean; earn: boolean; groups: boolean };
+    open: boolean; mine: boolean; oldest: string; on: { words: boolean; map: boolean; searchAlerts: boolean; ask: boolean; visits: boolean; messages: boolean; assistant: boolean; reports: boolean; push: boolean; rewards: boolean; wallet: boolean; calls: boolean; ideas: boolean; earn: boolean; groups: boolean; sellers: boolean };
     map: { style: string | object } | null; links: { join: string; protect: string; terms: string; privacy: string; help: string; site: string };
 };
 export type Message = { id: number; key: string; side: string; isOurs: boolean; isMine: boolean; who: string | null; words: string | null; isGone: boolean; at: string; warn: boolean; home: Card | null; files: { id: number; name: string; size: number; isPicture: boolean; link: string }[] };
@@ -69,3 +69,7 @@ export type MyGroup = {
     group: { id: number; name: string; status: string; slug: string } | null; groups: { id: number; name: string }[]; raised: number; available: number; pending: number; leaving: number; steps: Record<string, number>; links: number;
     supporters: { id: number; name: string; links: number; people: number }[]; asks: { id: number; kind: string; words: string; status: string; by: string; decider: string | null; reason: string | null; isMine: boolean; at: string }[]; payout: OrgPayout | null; rows: Movement[];
 };
+export type SellNumbers = { people: number; questions: number; shares: number; brought: number; saves: number; booked: number; came: number; liked: number; waiting: number; all: number };
+export type SellHome = { id: number; address: string; statusLabel: string; isDraft: boolean; isLive: boolean; isEnded: boolean; price: string; photo: string | null; link: string | null; byOwner: boolean; askedToPay: boolean; days: number | null };
+export type Sell = { cards: { id: number; address: string; category: string; photo: string | null; home: number | null; step: string; answers: number }[]; homes: (SellHome & { agent: string | null; numbers: SellNumbers | null })[] };
+export type SellFollow = { home: SellHome; numbers: SellNumbers; days: { at: string; total: number }[]; agent: { name: string; photo: string | null; phone: string | null; agency: string | null } | null; visits: { id: number; start: string; end: string }[]; zone: string; note: { words: string; at: string } | null; reads: boolean; wantsReport: boolean; reports: { id: number; week: string; numbers: Record<string, number>; advice: string[]; note: string | null }[]; advice: string[] };

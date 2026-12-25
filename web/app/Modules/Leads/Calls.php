@@ -17,7 +17,8 @@ final class Calls implements CallLeads
     {
         $target = $this->target($kind, $id);
 
-        return $target === null || $target->tell === null ? null : ['to' => $target->to, 'agreement' => $target->agreement(), 'agent' => $target->tell, 'agency' => $target->agency(), 'about' => $target->about];
+        // Someone who sells their own home answers in writing. A call comes only when they choose to ring.
+        return $target === null || $target->tell === null || $target->to === 'the owner of this home' ? null : ['to' => $target->to, 'agreement' => $target->agreement(), 'agent' => $target->tell, 'agency' => $target->agency(), 'about' => $target->about];
     }
 
     public function take(string $kind, int $id, array $person, ?User $user, string $about, string $words, CarbonImmutable $at): ?int

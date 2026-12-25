@@ -21,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -41,7 +42,7 @@ final class InboxController
     {
         $this->claim($user);
         [$thread, $side] = $this->door->open($user, $id);
-        $read = array_filter($thread->people(), fn (array $one): bool => $one['side'] !== $side->value);
+        $read = array_filter($thread->people(), fn (array $one): bool => ! in_array($one['side'], [$side->value, 'owner'], true));
         $post->seen($thread, $user);
         $agency = $this->current->get()?->agencyId;
         $isAgent = $side === Side::Agent;
@@ -64,7 +65,7 @@ final class InboxController
         $input = $request->validate(['after' => ['nullable', 'integer', 'min:0'], 'before' => ['nullable', 'integer', 'min:1'], 'look' => ['nullable', 'boolean']]);
         // A page in a tab nobody looks at has not read anything.
         ($input['look'] ?? false) && $post->seen($thread, $user);
-        $read = array_filter($thread->people(), fn (array $one): bool => $one['side'] !== $side->value);
+        $read = array_filter($thread->people(), fn (array $one): bool => ! in_array($one['side'], [$side->value, 'owner'], true));
 
         return response()->json([...$this->bubbles->of($thread, $user, $side, $this->file(...), (int) ($input['after'] ?? 0), isset($input['before']) ? (int) $input['before'] : null), 'seenTo' => $read === [] ? 0 : max(array_column($read, 'read')), 'isClosed' => $thread->closed_at !== null, 'isBlocked' => $thread->is_blocked]);
     }
@@ -72,6 +73,7 @@ final class InboxController
     public function send(#[CurrentUser] User $user, Request $request, Post $post, PrivateFiles $files, int $id): JsonResponse
     {
         [$thread, $side] = $this->door->open($user, $id);
+        abort_if($side === Side::Owner, 403, 'You can read this chat. Your agent answers.');
         $input = self::check($request);
         abort_if($thread->is_blocked, 422, 'This conversation is blocked.');
         abort_if(! $thread->isSupport() && DB::table('thread_stops')->where('user_id', $user->id)->exists(), 422, 'You cannot write to others now. Ask SRE Support why.');
@@ -106,6 +108,7 @@ final class InboxController
     public function done(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         [$thread, $side] = $this->door->open($user, $id);
+        abort_if($side === Side::Owner, 403, 'You can read this chat. Your agent answers.');
         $input = $request->validate(['done' => ['required', 'boolean'], 'helped' => ['nullable', 'boolean']]);
         // Only the person who asked for help says whether it helped.
         $helped = $thread->isSupport() && $side === Side::Asker && isset($input['helped']) ? (bool) $input['helped'] : $thread->helped;
@@ -118,9 +121,10 @@ final class InboxController
     public function block(#[CurrentUser] User $user, Request $request, Post $post, int $id): RedirectResponse
     {
         [$thread, $side] = $this->door->open($user, $id);
+        abort_if($side === Side::Owner, 403, 'You can read this chat. Your agent answers.');
         abort_if($thread->isSupport(), 422);
         $on = (bool) $request->validate(['on' => ['required', 'boolean']])['on'];
-        $others = array_keys(array_filter($thread->people(), fn (array $one): bool => $one['side'] !== $side->value));
+        $others = array_keys(array_filter($thread->people(), fn (array $one): bool => ! in_array($one['side'], [$side->value, 'owner'], true)));
 
         DB::transaction(function () use ($thread, $user, $others, $on): void {
             foreach ($others as $other) {
@@ -138,6 +142,7 @@ final class InboxController
     public function report(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         [$thread, $side] = $this->door->open($user, $id);
+        abort_if($side === Side::Owner, 403, 'You can read this chat. Your agent answers.');
         $input = $request->validate(['message' => ['required', 'integer'], 'why' => ['required', Rule::in(array_keys(ReportsController::WHY))], 'words' => ['nullable', 'string', 'max:500']], ['why.required' => 'Choose what is wrong.']);
         $message = $thread->messages()->whereKey((int) $input['message'])->whereNotIn('side', [$side->value, Side::Note->value, Side::Event->value])->firstOrFail();
         DB::table('thread_reports')->insertOrIgnore(['message_id' => $message->id, 'user_id' => $user->id, 'why' => $input['why'], 'words' => $input['words'] ?? null, 'created_at' => now()]);
@@ -195,7 +200,9 @@ final class InboxController
                 $names = $agents->get($one->id)?->pluck('name')->all() ?? [];
 
                 return [
-                    'id' => $one->id, 'kind' => $one->kind, 'name' => $one->isSupport() ? 'SRE Support' : ($mine === 'asker' ? ($names[0] ?? 'Agent') : $one->name), 'about' => $one->about, 'words' => $one->last_words, 'isOurs' => $one->last_side === $mine, 'at' => $one->last_at->toIso8601String(),
+                    'id' => $one->id, 'kind' => $one->kind, 'name' => $one->isSupport() ? 'SRE Support' : match ($mine) {
+                        'asker' => $names[0] ?? 'Agent', 'owner' => Str::before($one->name, ' '), default => $one->name
+                    }, 'about' => $one->about, 'words' => $one->last_words, 'isOurs' => $one->last_side === $mine, 'at' => $one->last_at->toIso8601String(),
                     'isNew' => $one->getAttribute('my_side') !== null && $one->last_id > (int) $one->getAttribute('my_read') && $one->last_side !== $mine, 'waits' => $mine === 'agent' && $one->kind === 'chat' && $one->waits_since !== null && $one->closed_at === null ? $one->waits_since->toIso8601String() : null, 'isGuest' => $mine === 'agent' && $one->guest_email !== null, 'with' => $mine === 'agent' && $one->getAttribute('my_side') === null ? ($names[0] ?? null) : null,
                 ];
             }),
@@ -207,6 +214,7 @@ final class InboxController
         return match (true) {
             $thread->isSupport() => 'SRE Support',
             $side === Side::Asker => (string) (User::query()->whereKey(array_key_first(array_filter($thread->people(), fn (array $one): bool => $one['side'] === 'agent')))->value('name') ?? 'Agent'),
+            $side === Side::Owner => Str::before($thread->name, ' '),
             default => $thread->name,
         };
     }

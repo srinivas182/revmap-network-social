@@ -7,13 +7,14 @@ namespace App\Modules\Inbox;
 use App\Models\User;
 use App\Modules\Inbox\Contracts\Conversations;
 use App\Modules\Inbox\Contracts\Question;
+use App\Modules\Sellers\Contracts\HomeOwners;
 use App\Platform\Features\Features;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 final class Talks implements Conversations
 {
-    public function __construct(private readonly Features $features, private readonly Post $post) {}
+    public function __construct(private readonly Features $features, private readonly Post $post, private readonly HomeOwners $owners) {}
 
     public function open(Question $question, bool $isOpening = true): ?int
     {
@@ -28,6 +29,10 @@ final class Talks implements Conversations
         $question->personId === null || $thread->join($question->personId, Side::Asker);
         // The person who writes this is only sometimes the agent of the home, such as the owner of the agency.
         $question->agentId === $question->personId || $thread->join($question->agentId, Side::Agent);
+
+        foreach ($question->topic === 'home' && $question->subjectId !== null ? $this->owners->readers($question->subjectId) : [] as $owner) {
+            in_array($owner, [$question->agentId, $question->personId], true) || $thread->join($owner, Side::Owner);
+        }
 
         if ($isOpening && $question->words !== null) {
             $by = $question->personId === null ? null : User::query()->whereKey($question->personId)->first();
@@ -52,6 +57,11 @@ final class Talks implements Conversations
             DB::table('thread_people')->where(['thread_id' => $thread->id, 'side' => Side::Agent->value])->where('user_id', '!=', $agentId)->delete();
             $thread->join($agentId, Side::Agent);
         }
+    }
+
+    public function closeTo(int $homeId, ?int $ownerId = null): void
+    {
+        DB::table('thread_people')->where('side', Side::Owner->value)->when($ownerId !== null, fn ($query) => $query->where('user_id', $ownerId))->whereIn('thread_id', Thread::query()->where(['topic' => 'home', 'subject_id' => $homeId])->select('id'))->delete();
     }
 
     public function ofLead(int $leadId): ?int

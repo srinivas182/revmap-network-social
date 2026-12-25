@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Billing;
 
 use App\Modules\Billing\Contracts\Debts;
+use App\Modules\Billing\Contracts\HomePrices;
 use App\Modules\Billing\Contracts\Packages;
 use App\Modules\Billing\Contracts\Receipts;
 use App\Modules\Billing\Contracts\SpotPrices;
@@ -71,7 +72,7 @@ final class BillingModule extends Module
     {
         return match (true) {
             $role->role === Role::Admin => [new MenuItem('Money', '/admin/money', 'money', 19, StaffArea::Money), new MenuItem('Packages', '/admin/packages', 'packages', 19, StaffArea::Money)],
-            in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) && app(Features::class)->enabled('billing.on', auth()->user()) => [new MenuItem('Billing', '/billing', 'money', 58, permission: Permission::Billing)],
+            in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser, Role::Seller], true) && app(Features::class)->enabled('billing.on', auth()->user()) => [new MenuItem('Billing', '/billing', 'money', 58, permission: Permission::Billing)],
             default => [],
         };
     }
@@ -94,7 +95,7 @@ final class BillingModule extends Module
 
     public function bindings(): array
     {
-        return [Receipts::class => Journal::class, Debts::class => Owed::class, SpotPrices::class => AdvertPrices::class, Till::class => Checkout::class, Packages::class => Checkout::class];
+        return [Receipts::class => Journal::class, Debts::class => Owed::class, SpotPrices::class => AdvertPrices::class, HomePrices::class => HomeFees::class, Till::class => Checkout::class, Packages::class => Checkout::class];
     }
 
     public function answers(): string

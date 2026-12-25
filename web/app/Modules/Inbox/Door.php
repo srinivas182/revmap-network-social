@@ -25,7 +25,7 @@ final class Door
         $runs = $this->runs();
 
         return Thread::query()->where(fn (Builder $any) => $any
-            ->whereExists(fn ($people) => $people->from('thread_people')->whereColumn('thread_id', 'threads.id')->where('user_id', $user->id)->where(fn ($one) => $one->where('side', 'asker')->orWhereNull('threads.agency_id')->orWhereIn('threads.agency_id', $this->agencies($user))))
+            ->whereExists(fn ($people) => $people->from('thread_people')->whereColumn('thread_id', 'threads.id')->where('user_id', $user->id)->where(fn ($one) => $one->whereIn('side', ['asker', 'owner'])->orWhereNull('threads.agency_id')->orWhereIn('threads.agency_id', $this->agencies($user))))
             ->when($runs !== null, fn (Builder $query) => $query->orWhere('agency_id', $runs)));
     }
 
