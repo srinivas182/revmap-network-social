@@ -82,4 +82,9 @@ final class MarketModule extends Module
     {
         $schedule->command('market:clock')->weeklyOn(1, '03:20')->withoutOverlapping(600)->onOneServer();
     }
+
+    public function region(): string
+    {
+        return MarketRegion::class;
+    }
 }

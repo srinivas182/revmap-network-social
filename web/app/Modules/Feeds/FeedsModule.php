@@ -103,4 +103,14 @@ final class FeedsModule extends Module
     {
         return FeedsFigures::class;
     }
+
+    public function speed(): string
+    {
+        return FeedsSpeed::class;
+    }
+
+    public function region(): string
+    {
+        return FeedsRegion::class;
+    }
 }

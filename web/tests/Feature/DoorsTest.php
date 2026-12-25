@@ -1,0 +1,205 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\User;
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Routing\Route as Door;
+use Illuminate\Support\Facades\Route;
+
+/**
+ * Every address that opens without signing in. A new page that is not on this list, and does not ask who you are, fails the test.
+ * So a page can only be public because someone wrote it down here.
+ */
+const OPEN_DOORS = [
+    'ANY admin/sign-in',
+    'ANY register',
+    'GET .well-known/apple-app-site-association',
+    'GET .well-known/assetlinks.json',
+    'GET /',
+    'GET adverts/{id}/go',
+    'GET agency/{slug}',
+    'GET agent/{slug}',
+    'GET agents',
+    'GET api/v1/ask/{kind}/{id}',
+    'GET api/v1/assistant/agents',
+    'GET api/v1/assistant/calls/{kind}/{id}',
+    'GET api/v1/assistant/who',
+    'GET api/v1/call/{token}',
+    'GET api/v1/homes',
+    'GET api/v1/homes/edges',
+    'GET api/v1/homes/near',
+    'GET api/v1/homes/pins',
+    'GET api/v1/homes/{id}',
+    'GET api/v1/homes/{id}/book',
+    'GET api/v1/in/{code}',
+    'GET api/v1/places',
+    'GET api/v1/start',
+    'GET api/v1/visits/{token}',
+    'GET ask/{kind}/{id}',
+    'GET assistant/agents',
+    'GET assistant/calls/{kind}/{id}',
+    'GET assistant/who',
+    'GET book/{id}',
+    'GET calendar/{token}.ics',
+    'GET call/{token}',
+    'GET call/{token}/calendar.ics',
+    'GET close-account',
+    'GET early',
+    'GET for/{who}',
+    'GET groups',
+    'GET groups/{slug}',
+    'GET help',
+    'GET help/find',
+    'GET help/{slug}',
+    'GET in/{code}',
+    'GET invite/{token}',
+    'GET join',
+    'GET llms.txt',
+    'GET login',
+    'GET media/{place}/{path}',
+    'GET passkeys/login/options',
+    'GET places/suburbs',
+    'GET price-range',
+    'GET price-range/how',
+    'GET prices',
+    'GET property/{slug}',
+    'GET r/{code}',
+    'GET reference/{token}',
+    'GET report/{token}',
+    'GET report/{token}/pdf',
+    'GET robots.txt',
+    'GET s/{token}',
+    'GET school/{slug}',
+    'GET search',
+    'GET search/edges',
+    'GET search/near',
+    'GET search/pins',
+    'GET searches/{id}/stop',
+    'GET sell/stop/{id}',
+    'GET shares/picture/{id}',
+    'GET sitemap.xml',
+    'GET sitemaps/homes-{after}.xml',
+    'GET sitemaps/pages.xml',
+    'GET sitemaps/people.xml',
+    'GET suburb/{slug}',
+    'GET talk/{id}/{key}',
+    'GET talk/{id}/{key}/files/{file}',
+    'GET talk/{id}/{key}/news',
+    'GET thanks',
+    'GET thanks/{token}',
+    'GET up',
+    'GET visit/{token}',
+    'GET visit/{token}/calendar.ics',
+    'GET {page}',
+    'POST adverts/seen',
+    'POST api/v1/ask/{kind}/{id}',
+    'POST api/v1/assistant/ask',
+    'POST api/v1/assistant/calls/{kind}/{id}',
+    'POST api/v1/call/{token}/cancel',
+    'POST api/v1/homes/words',
+    'POST api/v1/homes/{id}/book',
+    'POST api/v1/in/{code}',
+    'POST api/v1/sign-in',
+    'POST api/v1/sign-in/answer',
+    'POST api/v1/sign-in/way',
+    'POST api/v1/visits/{token}/cancel',
+    'POST api/v1/visits/{token}/change',
+    'POST api/v1/visits/{token}/feedback',
+    'POST ask/{kind}/{id}',
+    'POST assistant/answers/{id}',
+    'POST assistant/ask',
+    'POST assistant/calls/{kind}/{id}',
+    'POST book/{id}',
+    'POST call/{token}/cancel',
+    'POST feeds-door',
+    'POST feeds/{token}',
+    'POST help/ask',
+    'POST help/{slug}/vote',
+    'POST hooks/email/{key}',
+    'POST in/{code}',
+    'POST invite/{token}',
+    'POST join',
+    'POST join/again',
+    'POST join/change',
+    'POST join/code',
+    'POST login',
+    'POST login/answer',
+    'POST login/restart',
+    'POST login/way',
+    'POST passkeys/login',
+    'POST price-range',
+    'POST reference/{token}',
+    'POST report/home/{id}',
+    'POST search/words',
+    'POST soldly/news',
+    'POST stripe/news',
+    'POST talk/{id}/{key}',
+    'POST visit/{token}/cancel',
+    'POST visit/{token}/change',
+    'POST visit/{token}/feedback',
+];
+
+/** @return list<string> */
+function rules(Door $door): array
+{
+    return array_map(strval(...), array_filter(Route::gatherRouteMiddleware($door), is_string(...)));
+}
+
+function named(Door $door): string
+{
+    return (count($door->methods()) > 5 ? 'ANY' : $door->methods()[0]).' '.$door->uri();
+}
+
+function asks(Door $door): bool
+{
+    return array_filter(rules($door), fn (string $one): bool => str_starts_with($one, 'Illuminate\\Auth\\Middleware\\Authenticate')) !== [];
+}
+
+// The groups of rules are filled in when the site takes its first request.
+beforeEach(fn () => app(Kernel::class));
+
+it('opens only the doors on the list without signing in', function (): void {
+    $open = collect(Route::getRoutes()->getRoutes())->reject(asks(...))->map(named(...))->unique()->values()->all();
+
+    expect(array_values(array_diff($open, OPEN_DOORS)))->toBe([]);
+    // The list never holds a door that is gone.
+    expect(array_values(array_diff(OPEN_DOORS, $open)))->toBe([]);
+});
+
+it('keeps every HQ page for the SRE team, whoever knocks', function (): void {
+    $hq = collect(Route::getRoutes()->getRoutes())->filter(fn (Door $door): bool => str_starts_with($door->uri(), 'admin') && $door->uri() !== 'admin/sign-in');
+    expect($hq->count())->toBeGreaterThan(100);
+    expect($hq->reject(fn (Door $door): bool => asks($door) && array_filter(rules($door), fn (string $one): bool => str_contains($one, 'EnsureStaff')) !== [])->map(named(...))->values()->all())->toBe([]);
+
+    $pages = $hq->filter(fn (Door $door): bool => in_array('GET', $door->methods(), true))->map(fn (Door $door): string => '/'.preg_replace('/\{[^}]+\}/', '1', $door->uri()))->unique();
+    $wrong = [];
+
+    foreach ($pages as $page) {
+        // 404 is an address that wants a word where we wrote 1.
+        ($answer = $this->get($page))->isRedirect(route('login')) || $answer->isNotFound() || $wrong[] = "guest: {$page}";
+    }
+
+    $member = User::factory()->create();
+
+    foreach ($pages as $page) {
+        in_array($this->actingAs($member)->get($page)->getStatusCode(), [403, 404], true) || $wrong[] = "member: {$page}";
+    }
+
+    expect($wrong)->toBe([]);
+});
+
+it('limits how often every page and button can be used', function (): void {
+    $free = collect(Route::getRoutes()->getRoutes())->reject(fn (Door $door): bool => array_filter(rules($door), fn (string $one): bool => str_contains($one, 'ThrottleRequests')) !== [])->map(named(...))->values()->all();
+
+    // Photos are many on one page, and the health check is ours.
+    expect($free)->toBe(['GET media/{place}/{path}', 'GET up']);
+});
+
+it('takes changes only from our own pages', function (): void {
+    $machines = collect(Route::getRoutes()->getRoutes())->filter(fn (Door $door): bool => array_diff($door->methods(), ['GET', 'HEAD']) !== [] && ! str_starts_with($door->uri(), 'api/'))
+        ->reject(fn (Door $door): bool => array_filter(rules($door), fn (string $one): bool => str_contains($one, 'PreventRequestForgery') || str_contains($one, 'ValidateCsrfToken')) !== [])->map(named(...))->unique()->sort()->values()->all();
+
+    // The first asks who you are and changes nothing. The others prove themselves with their own secret or signature.
+    expect($machines)->toBe(['GET broadcasting/auth', 'POST feeds-door', 'POST feeds/{token}', 'POST hooks/email/{key}', 'POST soldly/news', 'POST stripe/news']);
+});

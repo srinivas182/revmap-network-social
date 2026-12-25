@@ -9,4 +9,7 @@ use Carbon\CarbonInterface;
 interface BackupHistory
 {
     public function lastGoodAt(): ?CarbonInterface;
+
+    /** Three times as long ago as it should be. */
+    public function isLate(): bool;
 }

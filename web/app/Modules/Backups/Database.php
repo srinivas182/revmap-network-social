@@ -63,6 +63,26 @@ final class Database
         }
     }
 
+    public function isEmpty(): bool
+    {
+        return (int) $this->query($this->connect($this->config['database']), "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")->fetchColumn() === 0;
+    }
+
+    /**
+     * Restores a file into this database, which must be empty.
+     *
+     * @return array<string, int> rows in each table
+     */
+    public function restoreHere(string $file): array
+    {
+        $this->isEmpty() || throw new RuntimeException('This database is not empty. A restore only goes into a new, empty one.');
+        $this->run(['pg_restore', '--no-owner', '--no-privileges', '--exit-on-error', '--jobs=2', "--dbname={$this->config['database']}", $file]);
+        // A restored database knows nothing about its own tables yet. Without this the first searches are slow.
+        $this->connect($this->config['database'])->exec('VACUUM ANALYZE');
+
+        return $this->count($this->connect($this->config['database']));
+    }
+
     /** @return array<string, int> */
     private function count(PDO $pdo): array
     {

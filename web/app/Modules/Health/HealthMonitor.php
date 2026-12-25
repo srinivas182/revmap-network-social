@@ -10,6 +10,7 @@ use App\Modules\Health\Checks\DatabaseCheck;
 use App\Modules\Health\Checks\DiskSpaceCheck;
 use App\Modules\Health\Checks\FilesCheck;
 use App\Modules\Health\Checks\PagesCheck;
+use App\Modules\Health\Checks\QueueCheck;
 use App\Modules\Health\Checks\SchedulerCheck;
 use App\Modules\Health\Checks\WorkerCheck;
 use App\Platform\Settings\Settings;
@@ -20,7 +21,7 @@ use Throwable;
 final class HealthMonitor
 {
     private const CHECKS = [
-        DatabaseCheck::class, CacheCheck::class, WorkerCheck::class, SchedulerCheck::class,
+        DatabaseCheck::class, CacheCheck::class, WorkerCheck::class, QueueCheck::class, SchedulerCheck::class,
         FilesCheck::class, PagesCheck::class, BackupCheck::class, DiskSpaceCheck::class,
     ];
 

@@ -6,7 +6,7 @@ namespace App\Platform\Settings;
 
 use App\Platform\Audit\Audit;
 use App\Platform\Modules\ModuleRegistry;
-use Illuminate\Contracts\Cache\Repository as Cache;
+use Illuminate\Cache\CacheManager;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -18,7 +18,7 @@ final class Settings
 
     public function __construct(
         private readonly ModuleRegistry $modules,
-        private readonly Cache $cache,
+        private readonly CacheManager $cache,
         private readonly Audit $audit,
     ) {}
 
@@ -77,7 +77,7 @@ final class Settings
             $this->audit->record('setting.changed', $key, ['value' => $before], ['value' => $after], $reason);
         });
 
-        $this->cache->forget(self::CACHE_KEY);
+        $this->cache->memo()->forget(self::CACHE_KEY);
     }
 
     /**
@@ -96,7 +96,7 @@ final class Settings
     /** @return array<string, string> */
     private function saved(): array
     {
-        return $this->cache->remember(
+        return $this->cache->memo()->remember(
             self::CACHE_KEY,
             60,
             fn (): array => DB::table('settings')->pluck('value', 'key')->all(),

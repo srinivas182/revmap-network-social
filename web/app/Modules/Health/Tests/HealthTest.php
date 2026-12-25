@@ -46,6 +46,7 @@ it('warns once when a part stays down, and once when it works again', function (
     $running = function (): void {
         Heartbeat::beat(Heartbeat::SCHEDULER);
         Heartbeat::beat(Heartbeat::WORKER);
+        array_map(fn (string $queue) => Heartbeat::beat(Heartbeat::WORKER.'.'.$queue), array_keys(Heartbeat::OTHERS));
     };
 
     $monitor->sample(); // no heartbeat yet: down

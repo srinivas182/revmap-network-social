@@ -42,7 +42,7 @@ Route::prefix('talk/{id}/{key}')->controller(GuestController::class)->whereNumbe
 });
 
 // Brevo has no session. The long key in the address is the proof.
-Route::post('/hooks/email/{key}', Inbound::class)->where('key', '[0-9a-f]{40}')->withoutMiddleware(PreventRequestForgery::class);
+Route::post('/hooks/email/{key}', Inbound::class)->where('key', '[0-9a-f]{40}')->middleware('throttle:machines')->withoutMiddleware(PreventRequestForgery::class);
 
 Route::middleware('module:support.on')->group(function (): void {
     Route::prefix('help')->controller(HelpController::class)->group(function (): void {

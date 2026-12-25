@@ -60,4 +60,9 @@ final class PlacesModule extends Module
         // One request for each few letters typed, so this allows more than a form does.
         RateLimiter::for('places', fn (Request $request): Limit => Limit::perMinute(240)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
     }
+
+    public function region(): string
+    {
+        return PlacesRegion::class;
+    }
 }

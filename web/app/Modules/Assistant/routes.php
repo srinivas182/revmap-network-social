@@ -25,8 +25,8 @@ Route::middleware('module:assistant.calls')->group(function (): void {
         Route::get('/assistant/agents', 'agents')->middleware('throttle:places');
         Route::get('/assistant/calls/{kind}/{id}', 'show')->whereIn('kind', ['home', 'agent', 'sre'])->whereNumber('id')->middleware('throttle:form');
         Route::post('/assistant/calls/{kind}/{id}', 'book')->whereIn('kind', ['home', 'agent', 'sre'])->whereNumber('id')->middleware('throttle:form');
-        Route::get('/call/{token}', 'page')->where('token', '[A-Za-z0-9]{40}');
-        Route::get('/call/{token}/calendar.ics', 'calendar')->where('token', '[A-Za-z0-9]{40}');
+        Route::get('/call/{token}', 'page')->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:places');
+        Route::get('/call/{token}/calendar.ics', 'calendar')->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:places');
         Route::post('/call/{token}/cancel', 'cancel')->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:form');
     });
     Route::middleware('auth')->prefix('my-assistant')->controller(MyAssistantController::class)->group(function (): void {

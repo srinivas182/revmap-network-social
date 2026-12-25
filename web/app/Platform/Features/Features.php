@@ -6,7 +6,7 @@ namespace App\Platform\Features;
 
 use App\Platform\Audit\Audit;
 use App\Platform\Modules\ModuleRegistry;
-use Illuminate\Contracts\Cache\Repository as Cache;
+use Illuminate\Cache\CacheManager;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -14,14 +14,23 @@ final class Features
 {
     private const CACHE_KEY = 'platform.feature-switches';
 
+    /** @var array<string, Feature>|null one page asks about twenty times */
+    private ?array $definitions = null;
+
     public function __construct(
         private readonly ModuleRegistry $modules,
-        private readonly Cache $cache,
+        private readonly CacheManager $cache,
         private readonly Audit $audit,
     ) {}
 
     /** @return array<string, Feature> every switch the code knows about */
     public function definitions(): array
+    {
+        return $this->definitions ??= $this->read();
+    }
+
+    /** @return array<string, Feature> */
+    private function read(): array
     {
         $features = [];
 
@@ -75,13 +84,13 @@ final class Features
             );
         });
 
-        $this->cache->forget(self::CACHE_KEY);
+        $this->cache->memo()->forget(self::CACHE_KEY);
     }
 
     /** @return array<string, string> */
     private function saved(): array
     {
-        return $this->cache->remember(
+        return $this->cache->memo()->remember(
             self::CACHE_KEY,
             60,
             fn (): array => FeatureSwitch::query()->toBase()->pluck('audience', 'key')->all(),

@@ -105,4 +105,9 @@ final class ListingsModule extends Module
     {
         return ListingsFigures::class;
     }
+
+    public function region(): string
+    {
+        return ListingsRegion::class;
+    }
 }
