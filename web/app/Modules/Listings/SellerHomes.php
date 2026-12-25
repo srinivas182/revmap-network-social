@@ -68,6 +68,11 @@ final readonly class SellerHomes implements OwnerHomes
         return true;
     }
 
+    public function package(int $id): ?string
+    {
+        return Listing::query()->whereKey($id)->value('package');
+    }
+
     public function twin(array $address, ?int $except): bool
     {
         return Listing::query()->where(['state' => $address['state'], 'postcode' => $address['postcode'], 'is_rental' => false])->whereRaw('lower(suburb) = ?', [Str::lower((string) $address['suburb'])])->whereIn('status', Status::live())

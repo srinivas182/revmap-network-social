@@ -23,6 +23,15 @@ final class Journal implements Receipts
         return array_values(Bill::query()->with(['lines.product', 'payer'])->where(['status' => 'paid', 'kind' => $kind])->where('total', '>', 0)->whereBetween('paid_at', [$from, $to])->orderByDesc('paid_at')->limit($most)->get()->reverse()->map($this->read(...))->all());
     }
 
+    public function forHome(int $listingId): int
+    {
+        return (int) Bill::query()->with(['lines.product', 'payer'])->where('kind', Kind::Listing->value)->whereNotNull('paid_at')->where('total', '>', 0)->whereHas('lines', fn ($line) => $line->where('subject_id', $listingId))->get()->map($this->read(...))->sum(function (Receipt $one) use ($listingId): int {
+            $net = (int) collect($one->lines)->where('subject', $listingId)->sum('net');
+
+            return $one->total === 0 ? 0 : $net - intdiv($one->back * $net, $one->total);
+        });
+    }
+
     public function firstPaid(int $payerId, string $kind): ?CarbonImmutable
     {
         return Bill::query()->where(['payer_id' => $payerId, 'kind' => $kind, 'status' => 'paid'])->where('total', '>', 0)->orderBy('paid_at')->first()?->paid_at;

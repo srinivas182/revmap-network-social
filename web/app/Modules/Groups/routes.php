@@ -36,9 +36,17 @@ Route::middleware('auth')->prefix('group')->controller(GroupController::class)->
     });
 });
 
+// The seller of a home picks who it helps.
+Route::middleware('auth')->prefix('sell/homes/{id}/gift')->whereNumber('id')->controller(GiftController::class)->group(function (): void {
+    Route::get('/', 'show')->middleware('throttle:places');
+    Route::post('/', 'update')->middleware('throttle:form');
+});
+
 Route::middleware(['auth', 'staff:people'])->prefix('admin/groups')->controller(AdminGroupsController::class)->group(function (): void {
     Route::get('/', 'index');
     Route::get('/{id}', 'show')->whereNumber('id');
+    Route::get('/gifts', 'gifts')->middleware('recent');
+    Route::post('/', 'store')->middleware('recent');
     Route::post('/{id}', 'decide')->whereNumber('id');
     Route::post('/{id}/stop', 'stop')->whereNumber('id')->middleware('recent');
 });

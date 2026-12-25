@@ -54,7 +54,7 @@ final class GroupController
         return Inertia::render('groups/mine', [
             'groups' => $all->map(fn (Group $one): array => ['id' => $one->id, 'name' => $one->name]),
             'group' => ['id' => $group->id, 'name' => $group->name, 'legal' => $group->legal_name, 'abn' => $group->abn, 'status' => $group->status, 'slug' => $group->slug(), 'reason' => $group->reason, 'sent' => $group->sent_at !== null, 'form' => $this->form($group, $files)],
-            'raised' => $ledger->earned($group->account_id), 'available' => $sums['ready'], 'pending' => $sums['pending'] + $sums['check'], 'leaving' => $sums['leaving'], 'rows' => array_slice($ledger->recent($group->account_id), 0, 20),
+            'raised' => $ledger->earned($group->account_id), 'gifts' => ['given' => (int) Gift::query()->where('group_id', $group->id)->sum('given'), 'homes' => Gift::query()->where(['group_id' => $group->id, 'status' => 'given'])->count(), 'coming' => Gift::query()->where('group_id', $group->id)->whereIn('status', ['chosen', 'pending'])->count()], 'available' => $sums['ready'], 'pending' => $sums['pending'] + $sums['check'], 'leaving' => $sums['leaving'], 'rows' => array_slice($ledger->recent($group->account_id), 0, 20),
             'steps' => $numbers['steps'], 'links' => $numbers['links'], 'days' => array_map(fn (int $ago): array => ['at' => $day = today()->subDays($ago)->toDateString(), 'total' => $numbers['days'][$day] ?? 0], range(27, 0)),
             'managers' => $people->where('role', 'manager')->map(fn (Person $one): array => ['id' => $one->id, 'name' => $one->user->name ?? null, 'email' => $one->user->email ?? $one->email, 'invited' => $one->status === 'invited', 'isMe' => $one->user_id === $user->id])->values(),
             'supporters' => $people->where('role', 'supporter')->map(fn (Person $one): array => ['id' => $one->id, 'name' => $one->user->name ?? 'Someone', 'links' => $helpers[$one->user_id]['links'] ?? 0, 'people' => $helpers[$one->user_id]['people'] ?? 0, 'since' => $one->since?->toIso8601String()])->sortByDesc('people')->values()->take(100),
@@ -65,7 +65,7 @@ final class GroupController
     public function page(#[CurrentUser] User $user, Request $request, PictureMaker $pictures, int $id): RedirectResponse
     {
         $group = $this->find($user, $id);
-        $input = $request->validate(['name' => ['required', 'string', 'min:3', 'max:120'], 'cause' => ['required', 'string', 'min:30', 'max:1500'], 'aim' => ['nullable', 'string', 'max:80'], 'goal' => ['nullable', 'integer', 'min:50', 'max:10000000'], 'suburb' => ['nullable', 'string', 'max:80'], 'picture' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:15360']], ['name.required' => 'Type the name.', 'cause.required' => 'Tell people what you raise money for.', 'cause.min' => 'Tell a little more.', 'goal.min' => 'A goal is $50 or more.']);
+        $input = $request->validate(['name' => ['required', 'string', 'min:3', 'max:120'], 'cause' => ['required', 'string', 'min:30', 'max:1500'], 'aim' => ['nullable', 'string', 'max:80'], 'goal' => ['nullable', 'integer', 'min:50', 'max:10000000'], 'suburb' => ['nullable', 'string', 'max:80'], 'give' => ['nullable', 'url:https', 'max:250'], 'picture' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:15360']], ['name.required' => 'Type the name.', 'cause.required' => 'Tell people what you raise money for.', 'cause.min' => 'Tell a little more.', 'goal.min' => 'A goal is $50 or more.']);
         $file = $request->file('picture');
 
         try {
@@ -74,7 +74,7 @@ final class GroupController
             throw ValidationException::withMessages(['picture' => $bad->getMessage()]);
         }
 
-        $group->update(['draft' => ['name' => trim($input['name']), 'cause' => trim($input['cause']), 'aim' => $input['aim'] ?? null, 'goal' => isset($input['goal']) ? (int) $input['goal'] * 100 : null, 'suburb' => $input['suburb'] ?? null, 'picture' => $picture], 'sent_at' => now(), 'sent_by' => $user->id, 'reason' => null]);
+        $group->update(['draft' => ['name' => trim($input['name']), 'cause' => trim($input['cause']), 'aim' => $input['aim'] ?? null, 'goal' => isset($input['goal']) ? (int) $input['goal'] * 100 : null, 'suburb' => $input['suburb'] ?? null, 'give' => $input['give'] ?? null, 'picture' => $picture], 'sent_at' => now(), 'sent_by' => $user->id, 'reason' => null]);
 
         return back()->with('message', $group->isLive() ? 'Sent. Your page stays as it is until a person at SRE agrees.' : 'Sent. A person at SRE looks at it, and you hear from us soon.');
     }
@@ -219,7 +219,7 @@ final class GroupController
     /** @return array<string, mixed> what the form starts with: what waits, or what people see now */
     private function form(Group $group, FileStore $files): array
     {
-        $now = $group->draft ?? ['name' => $group->name, ...($group->page ?? ['cause' => '', 'aim' => null, 'goal' => null, 'suburb' => null, 'picture' => null])];
+        $now = $group->draft ?? ['name' => $group->name, ...($group->page ?? ['cause' => '', 'aim' => null, 'goal' => null, 'suburb' => null, 'give' => null, 'picture' => null])];
 
         return [...$now, 'goal' => $now['goal'] === null ? null : intdiv($now['goal'], 100), 'picture' => $now['picture'] === null ? null : $files->url($now['picture']['place'], "{$now['picture']['path']}-s.webp")];
     }

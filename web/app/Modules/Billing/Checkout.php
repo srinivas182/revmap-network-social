@@ -33,6 +33,11 @@ final class Checkout implements Packages, Till
         return $this->features->enabled('billing.packages') && $this->isOpen() && $this->onSale(Kind::Listing)->contains(fn (Product $one): bool => $one->rules()->fits($rental, $kind));
     }
 
+    public function gift(?string $package): ?int
+    {
+        return is_numeric($package) ? Product::query()->find((int) $package)?->rules()->gift : null;
+    }
+
     public function names(array $ids): array
     {
         return Product::query()->whereKey(array_filter($ids, is_numeric(...)))->pluck('name', 'id')->mapWithKeys(fn (string $name, int|string $id): array => [(string) $id => $name])->all();

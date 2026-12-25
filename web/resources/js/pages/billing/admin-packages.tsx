@@ -10,7 +10,7 @@ import { SelectField, TextField, Toggle } from '@/ui/field';
 import { TextArea } from '@/ui/text-area';
 
 type PriceRow = { upto?: number | null; amount?: number; list?: number; social?: number; postcode?: string | null };
-type Rule = { campaign: string | null; first: number; days: number; kinds: string[]; credits: number; endsFree: boolean };
+type Rule = { campaign: string | null; first: number; days: number; kinds: string[]; credits: number; endsFree: boolean; gift: number | null };
 type Product = { id: number; kind: 'listing' | 'credits' | 'advert'; name: string; summary: string | null; points: string[]; rule: Rule; words: string; on: boolean; sold: number; now: number | null; prices: { id: number; from: string; rows: PriceRow[] }[] };
 type Campaign = { value: string; label: string; rental: boolean; byDay: boolean };
 type Code = { id: number; code: string; percent: number | null; amount: number | null; product: number | null; ends: string | null; most: number | null; used: number; on: boolean };
@@ -86,9 +86,9 @@ function Box({ one, campaigns, kinds, open }: { one: Product; campaigns: Campaig
 }
 
 function Edit({ campaigns, kinds, product, kind, done }: Props & { product?: Product; kind: Product['kind']; done: () => void }) {
-    const form = useForm({ kind, name: product?.name ?? '', summary: product?.summary ?? '', points: product?.points.join('\n') ?? '', campaign: product?.rule.campaign ?? campaigns[0]?.value ?? '', first: String(product?.rule.first ?? 50), days: String(product?.rule.days || 20), kinds: product?.rule.kinds ?? [], credits: String(product?.rule.credits ?? 0), endsFree: product?.rule.endsFree ?? false });
+    const form = useForm({ kind, name: product?.name ?? '', summary: product?.summary ?? '', points: product?.points.join('\n') ?? '', campaign: product?.rule.campaign ?? campaigns[0]?.value ?? '', first: String(product?.rule.first ?? 50), days: String(product?.rule.days || 20), kinds: product?.rule.kinds ?? [], credits: String(product?.rule.credits ?? 0), endsFree: product?.rule.endsFree ?? false, gift: product?.rule.gift == null ? '' : String(product.rule.gift / 100) });
     const campaign = campaigns.find((one) => one.value === form.data.campaign);
-    const text = (key: 'name' | 'summary' | 'first' | 'days' | 'credits') => ({ value: form.data[key], error: form.errors[key], onChange: (event: { target: { value: string } }) => form.setData(key, event.target.value) });
+    const text = (key: 'name' | 'summary' | 'first' | 'days' | 'credits' | 'gift') => ({ value: form.data[key], error: form.errors[key], onChange: (event: { target: { value: string } }) => form.setData(key, event.target.value) });
     const send = () => { form.transform((now) => ({ ...now, campaign: kind === 'listing' ? now.campaign : null })); if (product) form.put(`/admin/packages/${product.id}`, { preserveScroll: true, onSuccess: done }); else form.post('/admin/packages', { preserveScroll: true, onSuccess: done }); };
     return (
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); send(); }}>
@@ -101,6 +101,7 @@ function Edit({ campaigns, kinds, product, kind, done }: Props & { product?: Pro
                 <fieldset><legend className="mb-1.5 font-medium">For <span className="font-normal text-ink-soft">none ticked is every kind</span></legend><div className="flex flex-wrap gap-2">{kinds.map((one) => <label key={one.value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-pill border px-4 ${form.data.kinds.includes(one.value) ? 'border-action bg-action-soft font-medium' : 'border-line-strong'}`}><input type="checkbox" className="size-4.5 accent-action" checked={form.data.kinds.includes(one.value)} onChange={(event) => form.setData('kinds', event.target.checked ? [...form.data.kinds, one.value] : form.data.kinds.filter((some) => some !== one.value))} />{one.label}</label>)}</div></fieldset>
                 {!campaign?.rental && <SelectField label="If the home is taken off the market" options={[{ value: '0', label: 'The rest is due then' }, { value: '1', label: 'Nothing more is charged' }]} value={form.data.endsFree ? '1' : '0'} onChange={(event) => form.setData('endsFree', event.target.value === '1')} />}
             </>}
+            {kind === 'listing' && <TextField label="Gift to a group when the home is sold ($)" help="Only when the seller picked a group. Empty: the sum in Settings." inputMode="numeric" {...text('gift')} />}
             <TextField label={kind === 'credits' ? 'How many credits' : 'AI credits that come with it'} required inputMode="numeric" {...text('credits')} />
             <Button type="submit" busy={form.processing} className="w-full">{product ? 'Save' : 'Add'}</Button>
         </form>

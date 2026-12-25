@@ -14,6 +14,9 @@ interface Receipts
     /** @return list<Receipt> oldest first */
     public function between(CarbonImmutable $from, CarbonImmutable $to, string $kind, int $most = 500): array;
 
+    /** What came in for this home so far, without GST and refunds, in cents. */
+    public function forHome(int $listingId): int;
+
     /** The first day this customer paid for this kind of thing. */
     public function firstPaid(int $payerId, string $kind): ?CarbonImmutable;
 }

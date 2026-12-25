@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { BadgeCheck, Share2 } from 'lucide-react';
+import { BadgeCheck, ExternalLink, Share2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatNumber } from '@/lib/format';
 import { HomeGrid } from '@/pages/search/home-card';
@@ -10,7 +10,7 @@ import { ShareDialog } from '@/ui/public/share-dialog';
 import { Section, SiteShell, wide } from '@/ui/public/site-shell';
 import { Cover, Raised, type GroupCard } from './parts';
 
-type Props = { group: GroupCard & { cause: string; since: string | null; abn: string; legal: string }; supporters: { total: number; names: string[] }; numbers: { links: number; people: number }; homes: Home[]; me: { role: string; isShown: boolean } | null; signedIn: boolean };
+type Props = { group: GroupCard & { cause: string; since: string | null; abn: string; legal: string; give: string | null }; supporters: { total: number; names: string[] }; numbers: { links: number; people: number; sold: number }; homes: Home[]; me: { role: string; isShown: boolean } | null; signedIn: boolean };
 
 export default function GroupPage({ group, supporters, numbers, homes, me, signedIn }: Props) {
     const [sharing, setSharing] = useState(false);
@@ -28,12 +28,13 @@ export default function GroupPage({ group, supporters, numbers, homes, me, signe
                     <div className="mt-5"><Raised raised={group.raised} goal={group.goal} aim={group.aim} big /></div>
                     <dl className="mt-5 grid grid-cols-3 gap-2.5 text-center">{([['People help', supporters.total], ['Homes and pages shared', numbers.links], ['People came', numbers.people]] as const).map(([label, value]) => <div key={label} className="flex flex-col-reverse justify-end rounded-control bg-canvas px-2 py-3"><dt className="text-sm text-ink-soft">{label}</dt><dd className="text-xl font-bold">{formatNumber(value)}</dd></div>)}</dl>
                     <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">{me === null ? <Button className="min-h-12" onClick={() => setHelping(true)}>Help this group</Button> : <ButtonLink href="/share" className="min-h-12">Share a home for it</ButtonLink>}<Button look="line" className="min-h-12" onClick={() => setSharing(true)}><Share2 size={18} aria-hidden />Share this page</Button></div>
+                    {group.give && <a href={group.give} target="_blank" rel="noopener nofollow" className="mt-2.5 flex min-h-12 items-center justify-center gap-2 rounded-control border border-line-strong px-5 font-semibold hover:bg-canvas">Give directly on their website<ExternalLink size={18} aria-hidden /></a>}
                     {me && <p className="mt-3 text-ink-soft">{me.role === 'manager' ? <>You look after this group. <Link href={`/group?id=${group.id}`} className="font-medium text-action-dark underline">Open it</Link></> : <>You help this group. <button type="button" onClick={() => setHelping(true)} className="min-h-11 font-medium text-action-dark underline">Change</button></>}</p>}
                 </div>
             </div>
             <div className={`${wide} grid gap-8 pb-10 lg:grid-cols-[1.35fr_1fr] lg:gap-10`}>
                 <section><h2 className="text-2xl font-bold">What it is for</h2><p className="mt-3 max-w-3xl text-lg whitespace-pre-line">{group.cause}</p></section>
-                <section><h2 className="text-2xl font-bold">How it raises money</h2><p className="mt-3">Members share homes from Social Real Estate with people they know. When that leads to a result, a part of what Social Real Estate earns goes to the group. Nobody gives money here, and buyers pay nothing extra.</p><p className="mt-3">Money goes only to the bank account of {group.legal}, ABN {group.abn}, and two of its managers must agree.</p></section>
+                <section><h2 className="text-2xl font-bold">How it raises money</h2><p className="mt-3">Members share homes from Social Real Estate with people they know. When that leads to a result, a part of what Social Real Estate earns goes to the group. Buyers pay nothing extra.</p>{numbers.sold > 0 && <p className="mt-3">{numbers.sold === 1 ? '1 sold home' : `${formatNumber(numbers.sold)} sold homes`} helped too, because the seller picked this group.</p>}<p className="mt-3">Money goes only to the bank account of {group.legal}, ABN {group.abn}, and two of its managers must agree.</p></section>
                 {supporters.names.length > 0 && <section className="lg:col-span-2"><h2 className="text-2xl font-bold">Thank you</h2><ul className="mt-3 flex flex-wrap gap-2">{supporters.names.map((name, at) => <li key={at} className="rounded-pill bg-canvas px-4 py-2">{name}</li>)}{supporters.total > supporters.names.length && <li className="rounded-pill bg-canvas px-4 py-2">and {formatNumber(supporters.total - supporters.names.length)} more</li>}</ul></section>}
             </div>
             {homes.length > 0 && <Section title="Homes shared for this group" grey><HomeGrid homes={homes} saved={[]} /></Section>}

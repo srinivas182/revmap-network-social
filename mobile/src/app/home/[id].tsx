@@ -2,17 +2,18 @@ import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { ArrowLeft, CalendarPlus, CirclePlay, GraduationCap, Heart, House, MapPin, Navigation, Phone, Share2, Sparkles, SquareDashed } from 'lucide-react-native';
+import { ArrowLeft, CalendarPlus, CirclePlay, GraduationCap, Heart, HeartHandshake, House, MapPin, Navigation, Phone, Share2, Sparkles, SquareDashed } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
-import { Linking, Platform, ScrollView, Share, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, radius } from '@/brand';
-import { call } from '@/lib/api';
+import { call, site } from '@/lib/api';
 import { addToCalendar } from '@/lib/calendar';
 import { day, formatNumber, hour, landSize, plainDay } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import type { Gone, Home, Made } from '@/lib/types';
 import { Gallery } from '@/ui/gallery';
+import { helps, whole } from '@/ui/gift';
 import { MiniHome, Rooms, useHeart } from '@/ui/home-card';
 import { Badge, Button, Empty, Face, Failed, Half, IconButton, Loading, Row } from '@/ui/parts';
 import { Text } from '@/ui/text';
@@ -66,6 +67,7 @@ function Found({ page }: { page: Home }) {
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 20, rowGap: 8, marginTop: 6 }}>{home.kind && <Text weight={600}>{home.kind}</Text>}<Rooms home={home} big />{home.land ? <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}><SquareDashed size={21} color={color.inkSoft} /><Text weight={500}>{landSize(home.land)}</Text></View> : null}</View>
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 6 }}>{page.bond ? <Fact name="Bond" value={`$${formatNumber(page.bond)}`} /> : null}{page.available && <Fact name="Available from" value={plainDay(page.available)} />}{page.auction && <Fact name="Auction" value={`${day(page.auction, page.zone)}, ${hour(page.auction, page.zone)}`} />}{page.soldOn && page.ended && <Fact name={page.market === 'let' ? 'Let on' : 'Sold on'} value={plainDay(page.soldOn)} />}{home.bonus ? <Fact name="Bonus (SNB)" value={`$${formatNumber(home.bonus)}`} /> : null}</View>
                     </View>
+                    {page.gift && <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(`${site}/groups/${page.gift?.slug}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderWidth: 1, borderColor: color.lineStrong, borderRadius: radius.card, padding: 14, marginBottom: 20 }}><HeartHandshake size={25} color={color.good} /><Text style={{ flex: 1 }}>{page.gift.status === 'given' ? `This home gave ${whole(page.gift.cents)} to ${page.gift.name}.` : page.gift.status === 'pending' ? `Sold. ${whole(page.gift.cents)} is on its way to ${page.gift.name}.` : helps(page.gift.name, page.gift.raised)}</Text></Pressable>}
                     {(page.times.length > 0 || page.visits.private) && !page.ended && <Part title="Inspection">{page.times.map((one) => <View key={one.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: color.lineStrong, borderRadius: radius.control, paddingLeft: 14, paddingRight: 6, paddingVertical: 6 }}><View style={{ flex: 1 }}><Text weight={600}>{day(one.start, page.zone)}</Text><Text>{hour(one.start, page.zone)} to {hour(one.end, page.zone)}</Text></View><IconButton icon={CalendarPlus} says={`Put ${day(one.start, page.zone)} in my calendar`} ink={color.actionDark} onPress={() => void addToCalendar({ title: `Open home, ${home.address}`, place: home.address, start: one.start, end: one.end, link: page.link })} />{page.visits.open && <Button label="Book" says={`Book ${day(one.start, page.zone)}, ${hour(one.start, page.zone)}`} onPress={() => router.push(`/book/${home.id}?time=${one.id}`)} style={{ width: 92 }} />}</View>)}{page.visits.private && <Button look="line" label="Ask for another time" onPress={() => router.push(`/book/${home.id}`)} />}</Part>}
                     {page.features.length > 0 && <Part title="Features"><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{page.features.map((one) => <View key={one} style={{ borderWidth: 1, borderColor: color.lineStrong, borderRadius: radius.control, paddingHorizontal: 13, paddingVertical: 8 }}><Text>{one}</Text></View>)}</View></Part>}
                     {page.description && <Part title={home.headline ?? 'About this home'}><Text numberOfLines={long && !all ? 9 : undefined}>{page.description}</Text>{long && <Button look="line" label={all ? 'Show less' : 'Read all'} onPress={() => setAll(!all)} />}</Part>}

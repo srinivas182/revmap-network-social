@@ -1,8 +1,10 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Bath, BedDouble, Bell, CalendarDays, CalendarPlus, CarFront, ChevronLeft, CirclePlay, GraduationCap, Heart, KeyRound, LayoutGrid, List, MapPin, Navigation, PanelsTopLeft, Phone, Share2, SquareDashed, UserRound, type LucideIcon } from 'lucide-react';
+import { Bath, BedDouble, Bell, CalendarDays, CalendarPlus, CarFront, ChevronLeft, CirclePlay, GraduationCap, Heart, HeartHandshake, KeyRound, LayoutGrid, List, MapPin, Navigation, PanelsTopLeft, Phone, Share2, SquareDashed, UserRound, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { formatMoney } from '@/lib/format';
 import type { MapSpec } from '@/lib/map';
 import { postJson } from '@/lib/post-json';
+import { helps } from '@/pages/groups/gift';
 import { HomeGrid } from '@/pages/search/home-card';
 import { landSize, type Card } from '@/pages/search/types';
 import { Button } from '@/ui/button';
@@ -23,12 +25,13 @@ type Props = {
     page: { slug: string; ended: boolean; description: string | null; features: string[]; building: number | null; media: (Photo & { kind: string })[]; video: Player; tour: Player; visits: { id: number; start: string; end: string }[]; auction: string | null; bond: number | null; available: string | null; soldOn: string | null; byOwner: boolean; phone: string | null };
     agent: { name: string; slug: string; photo: string | null } | null; agency: { name: string; slug: string; logo: string | null; colour: string | null } | null; place: { lat: number; lng: number } | null; map: MapSpec | null;
     viewing: { open: boolean; private: boolean }; schools: SchoolsNear; suburb: { slug: string; name: string; state: string }; adverts: Record<string, Advert | undefined>; more: Card[]; similar: Card[]; alerts: boolean; saved: number[];
+    gift: { name: string; slug: string; raised: number | null; cents: number; status: string } | null;
 };
 const zones: Record<string, string> = { QLD: 'Australia/Brisbane', WA: 'Australia/Perth', SA: 'Australia/Adelaide', NT: 'Australia/Darwin', TAS: 'Australia/Hobart' };
 const words = { buy: 'Buy', rent: 'Rent', sold: 'Sold', let: 'Let' };
 
 export default function Property(props: Props) {
-    const { home, market, page, agent, agency, place, map, viewing, schools, suburb, adverts, more, similar, alerts } = props;
+    const { home, market, page, agent, agency, place, map, viewing, schools, suburb, adverts, more, similar, alerts, gift } = props;
     const signedIn = (usePage().props as unknown as { auth: { user: unknown } }).auth.user !== null;
     const [saved, setSaved] = useState(props.saved.includes(home.id));
     const [sharing, setSharing] = useState(false);
@@ -70,6 +73,7 @@ export default function Property(props: Props) {
                             <h1 className="mt-1 text-xl font-semibold">{home.address}</h1>
                             <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-lg">{home.kind && <li className="font-medium">{home.kind}</li>}{facts.map(([Icon, value, label]) => <li key={label} className="flex items-center gap-2"><Icon size={21} aria-hidden className="text-ink-soft" />{value} {label}</li>)}</ul>
                             {extra.length > 0 && <dl className="mt-4 flex flex-wrap gap-2.5">{extra.map(([label, value]) => <div key={label} className="rounded-control bg-canvas px-4 py-2"><dt className="text-sm text-ink-soft">{label}</dt><dd className="font-semibold">{value}</dd></div>)}</dl>}
+                            {gift && <Link href={`/groups/${gift.slug}`} className="mt-5 flex min-h-14 items-center gap-3 rounded-card border border-line-strong px-4 py-3 hover:bg-canvas"><HeartHandshake size={26} aria-hidden className="shrink-0 text-good" /><span>{gift.status === 'given' ? `This home gave ${formatMoney(gift.cents)} to ${gift.name}.` : gift.status === 'pending' ? `Sold. ${formatMoney(gift.cents)} is on its way to ${gift.name}.` : helps(gift.name, gift.raised)}</span></Link>}
                             {!page.ended && <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-card border border-[#a9dcc2] bg-good-soft p-4"><p><strong className="block">Know someone who would love this home?</strong>{home.bonus ? <>Bonus on this home: <strong>${home.bonus.toLocaleString('en-AU')}</strong> (<abbr title="Socialiser Network Bonus" className="no-underline">SNB</abbr>).</> : 'Share it with them.'}</p><Button look="line" onClick={() => setSharing(true)}>Share this home</Button></div>}
                         </section>
                         {(page.visits.length > 0 || viewing.private) && <Part id="inspection" title="Inspection"><ul className="flex flex-wrap gap-3">{page.visits.map((one) => <li key={one.start} className="flex items-center gap-3 rounded-control border border-line-strong py-2 pr-2 pl-4"><span><strong className="block">{day(one.start)}</strong>{hour(one.start)} to {hour(one.end)}</span><button type="button" onClick={() => calendar(home.address, one)} aria-label={`Put ${day(one.start)} in my calendar`} className="grid size-11 place-items-center rounded-control text-action-dark hover:bg-canvas"><CalendarPlus size={21} aria-hidden /></button>{viewing.open && <Button className="px-4" aria-label={`Book ${day(one.start)}, ${hour(one.start)}`} onClick={() => setBooking({ first: one.id })}>Book</Button>}</li>)}</ul>{viewing.private && <Button look="line" className="mt-3 max-sm:w-full" onClick={() => setBooking({ first: null })}>{page.visits.length > 0 ? 'Ask for another time' : 'Ask for a private visit'}</Button>}</Part>}

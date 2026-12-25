@@ -19,15 +19,15 @@ import { TextArea } from '@/ui/text-area';
 import type { Tone } from '@/ui/tone';
 import { Raised } from './parts';
 
-type Form = { name: string; cause: string; aim: string | null; goal: number | null; suburb: string | null; picture: string | null };
+type Form = { name: string; cause: string; aim: string | null; goal: number | null; suburb: string | null; give?: string | null; picture: string | null };
 type Group = { id: number; name: string; legal: string; abn: string; status: string; slug: string; reason: string | null; sent: boolean; form: Form };
 type Manager = { id: number; name: string | null; email: string; invited: boolean; isMe: boolean };
 type Asked = { id: number; kind: string; words: string; status: string; by: string; decider: string | null; reason: string | null; isMine: boolean; at: string };
 type Payout = { details: { status: string; reason: string | null; name: string; bankEnd: string; from: string | null } | null; least: number; most: number; days: number; payments: { id: number; number: string; label: string; status: string; net: number; at: string; reason: string | null; papers: { id: number; number: string; label: string }[] }[] };
-type Props = { groups: { id: number; name: string }[]; group: Group; raised: number; available: number; pending: number; leaving: number; rows: Movement[]; steps: Record<string, number>; links: number; days: { at: string; total: number }[]; managers: Manager[]; supporters: { id: number; name: string; links: number; people: number; since: string | null }[]; asks: Asked[]; payout: Payout | null; homes: Home[]; ai: AiOffer };
+type Props = { groups: { id: number; name: string }[]; group: Group; raised: number; gifts: { given: number; homes: number; coming: number }; available: number; pending: number; leaving: number; rows: Movement[]; steps: Record<string, number>; links: number; days: { at: string; total: number }[]; managers: Manager[]; supporters: { id: number; name: string; links: number; people: number; since: string | null }[]; asks: Asked[]; payout: Payout | null; homes: Home[]; ai: AiOffer };
 
 export default function MyGroup(props: Props) {
-    const { groups, group, raised, available, pending, leaving, rows, steps, days, managers, supporters, asks, payout, ai } = props;
+    const { groups, group, raised, gifts, available, pending, leaving, rows, steps, days, managers, supporters, asks, payout, ai } = props;
     const [editing, setEditing] = useState(false);
     const [sharing, setSharing] = useState(false);
     const live = group.status === 'live';
@@ -44,7 +44,7 @@ export default function MyGroup(props: Props) {
             {!live && group.status !== 'stopped' && !editing && <div className="mb-4 lg:mb-5"><Card title={group.sent ? 'SRE looks at your page' : group.reason ? 'Please change your page' : 'First, make your page'}><p>{group.sent ? 'You get an email when it is live. You can still change it.' : group.reason ?? 'Say what you raise money for, add a photo, and send it. A person at SRE looks at it before the public does.'}</p><Button look={group.sent ? 'line' : 'action'} className="mt-4 w-full" onClick={() => setEditing(true)}>{group.sent ? 'Change it' : 'Make the page'}</Button></Card></div>}
             {editing && <div className="mb-4 lg:mb-5"><PageForm group={group} ai={ai} done={() => setEditing(false)} /></div>}
             <KpiGrid items={[
-                { label: 'Raised', value: formatMoney(raised), note: 'In all', tone: raised > 0 ? 'good' : 'plain' }, { label: 'Available', value: formatMoney(available), note: leaving > 0 ? `${formatMoney(leaving)} on its way` : pending > 0 ? `${formatMoney(pending)} pending` : 'In the wallet of the group', tone: 'plain' },
+                { label: 'Raised', value: formatMoney(raised), note: gifts.given > 0 ? `${formatMoney(raised - gifts.given)} from sharing, ${formatMoney(gifts.given)} from ${gifts.homes === 1 ? '1 sold home' : `${gifts.homes} sold homes`}` : gifts.coming > 0 ? `${gifts.coming === 1 ? '1 home helps' : `${gifts.coming} homes help`} you when sold` : 'In all', tone: raised > 0 ? 'good' : 'plain' }, { label: 'Available', value: formatMoney(available), note: leaving > 0 ? `${formatMoney(leaving)} on its way` : pending > 0 ? `${formatMoney(pending)} pending` : 'In the wallet of the group', tone: 'plain' },
                 { label: 'Supporters', value: formatNumber(supporters.length), note: `And ${formatNumber(managers.filter((one) => !one.invited).length)} managers`, tone: 'plain' }, { label: 'People came', value: formatNumber(steps.opened ?? 0), note: `${formatNumber(steps.asked ?? 0)} asked an agent`, tone: 'plain', trend: days.map((one) => one.total) },
             ]} />
             <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr] lg:items-start lg:gap-5">
@@ -118,7 +118,7 @@ function Managers({ group, managers }: { group: number; managers: Manager[] }) {
 
 function PageForm({ group, ai, done }: { group: Group; ai: AiOffer; done: () => void }) {
     const { form: now } = group;
-    const form = useForm<{ name: string; cause: string; aim: string; goal: string; suburb: string; picture: File | null }>({ name: now.name, cause: now.cause, aim: now.aim ?? '', goal: now.goal === null ? '' : String(now.goal), suburb: now.suburb ?? '', picture: null });
+    const form = useForm<{ name: string; cause: string; aim: string; goal: string; suburb: string; give: string; picture: File | null }>({ name: now.name, cause: now.cause, aim: now.aim ?? '', goal: now.goal === null ? '' : String(now.goal), suburb: now.suburb ?? '', give: now.give ?? '', picture: null });
     const [busy, setBusy] = useState(false);
     const [note, setNote] = useState<string | null>(null);
     const { data, errors } = form;
@@ -129,6 +129,7 @@ function PageForm({ group, ai, done }: { group: Group; ai: AiOffer; done: () => 
             <form className="grid grid-cols-1 gap-4" onSubmit={(event) => { event.preventDefault(); form.transform((all) => ({ ...all, goal: all.goal.replace(/[$,\s]/g, '') || null })); form.post(`/group/${group.id}/page`, { preserveScroll: true, forceFormData: true, onSuccess: done }); }}>
                 <TextField label="Name people know" maxLength={120} value={data.name} onChange={(event) => form.setData('name', event.target.value)} error={errors.name} />
                 <div className="grid gap-4 sm:grid-cols-3"><TextField label="Suburb" maxLength={80} value={data.suburb} onChange={(event) => form.setData('suburb', event.target.value)} error={errors.suburb} /><TextField label="Raising money for" placeholder="New lights for the oval" maxLength={80} value={data.aim} onChange={(event) => form.setData('aim', event.target.value)} error={errors.aim} /><TextField label="Goal in dollars" inputMode="numeric" value={data.goal} onChange={(event) => form.setData('goal', event.target.value)} error={errors.goal} /></div>
+                <TextField label="Your own page for gifts" help="Only if you have one. People give there, not here." type="url" placeholder="https://" maxLength={250} value={data.give} onChange={(event) => form.setData('give', event.target.value)} error={errors.give} />
                 <TextArea label="Your story" rows={6} maxLength={1500} help="Who you are, and what the money changes." value={data.cause} onChange={(event) => form.setData('cause', event.target.value)} error={errors.cause} />
                 {ai.on && <div><Button look="line" className="w-full" busy={busy} busyText="Writing" disabled={ai.left < cost} onClick={write}>Improve it with AI</Button><p className="mt-1.5 text-sm text-ink-soft">Uses {cost} {cost === 1 ? 'credit' : 'credits'}. {ai.left} left.</p></div>}
                 {note && <Notice>{note}</Notice>}

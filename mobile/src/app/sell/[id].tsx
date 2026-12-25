@@ -8,6 +8,7 @@ import { fullDate } from '@/lib/format';
 import { sharePage } from '@/lib/share';
 import type { SellFollow } from '@/lib/types';
 import { Gate } from '@/ui/gate';
+import { GiftCard } from '@/ui/gift';
 import { Button, Card, Failed, Half, Loading, Notice, Row, Split } from '@/ui/parts';
 import { Text } from '@/ui/text';
 
@@ -37,6 +38,7 @@ function Inside() {
             {advice.length > 0 && <Card style={{ gap: 12 }}><Text kind="heading">What helps now</Text>{advice.map((words) => <View key={words} style={{ flexDirection: 'row', gap: 10 }}><Lightbulb size={20} color={color.actionDark} /><Text style={{ flex: 1 }}>{words}</Text></View>)}</Card>}
             <Card style={{ gap: 10 }}><Text kind="heading">People who looked, 28 days</Text><View accessible accessibilityLabel={`${numbers.people} people in the last 7 days`} style={{ height: 110, flexDirection: 'row', alignItems: 'flex-end', gap: 3 }}>{days.map((one) => <View key={one.at} style={{ flex: 1, height: Math.max(3, (one.total / most) * 110), borderRadius: 3, backgroundColor: color.action }} />)}</View></Card>
             {agent && <Card style={{ gap: 10 }}><View><Text kind="heading">{agent.name}</Text><Text tone="inkSoft">{agent.agency ?? 'Your agent'}</Text></View>{note && <View style={{ backgroundColor: color.canvas, borderRadius: radius.control, padding: 12 }}><Text>{note.words}</Text></View>}{agent.phone && <Button icon={Phone} label={`Call ${agent.name.split(' ')[0]}`} onPress={() => void Linking.openURL(`tel:${agent.phone}`)} />}{reads && <Button look="line" icon={MessageCircle} label="Read the chats" onPress={() => router.push('/messages')} />}</Card>}
+            <GiftCard id={id} />
             {visits.length > 0 && <Card><Text kind="heading">Next open times</Text>{visits.map((one, at) => <View key={one.id}>{at > 0 && <Split />}<Text weight={500} style={{ paddingVertical: 10 }}>{when(one.start)}</Text></View>)}</Card>}
             <Card style={{ gap: 10 }}><View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44 }}><Text weight={600} style={{ flex: 1 }}>Email me a report each Monday</Text><Switch accessibilityLabel="Email me a report each Monday" value={wantsReport} onValueChange={(on) => email.mutate(on)} trackColor={{ true: color.action, false: color.lineStrong }} /></View>{last && <><Text kind="heading">Week of {fullDate(last.week)}</Text><Text>{`${last.numbers.people ?? 0} looked, ${last.numbers.questions ?? 0} asked, ${last.numbers.booked ?? 0} booked a visit, ${last.numbers.saves ?? 0} saved it.`}</Text>{last.note && <Text><Text weight={600}>From your agent: </Text>{last.note}</Text>}</>}</Card>
             {link && <Button look="line" icon={Share2} label="Share my home" onPress={() => void sharePage(link, home.address, `${site}${link}`)} />}
