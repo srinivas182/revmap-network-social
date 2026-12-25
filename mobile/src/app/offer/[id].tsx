@@ -55,10 +55,11 @@ function Buyer({ all }: { all: OfferRound }) {
             {others.count !== null && <Row><Half><Card style={{ gap: 2 }}><Text kind="small" tone="inkSoft">Offers</Text><Text kind="title">{String(others.count)}</Text></Card></Half>{round.shows === 'best' && <Half><Card style={{ gap: 2 }}><Text kind="small" tone="inkSoft">Highest</Text><Text kind="title">{others.best === null ? 'None' : whole(others.best)}</Text></Card></Half>}</Row>}
             {mine && last && !(editing && takes) && <Card style={{ gap: 10 }}><Notice tone={mine.status === 'chosen' ? 'good' : mine.status === 'in' ? 'info' : 'plain'}>{words}</Notice><Text kind="title">{whole(last.price)}</Text>{mine.isBest && <View style={{ flexDirection: 'row' }}><Badge tone="good">Highest now</Badge></View>}<Terms one={last} names={conditions} />
                 {(mine.status === 'in' || (mine.status === 'chosen' && round.stage === 'agreed')) && <Row><Half><Button look="line" label="Take it back" onPress={() => setLeaving(true)} /></Half><Half>{takes ? <Button label="Make it better" onPress={() => setEditing(true)} /> : phone ? <Button look="line" icon={Phone} label="Call" onPress={() => void Linking.openURL(`tel:${phone.replace(/[^\d+]/g, '')}`)} /> : <View />}</Half></Row>}
+                {mine.status === 'back' && takes && round.mayReturn && <Button label="Offer again" onPress={() => setEditing(true)} />}
             </Card>}
-            {takes && (mine === null || (mine.status === 'in' && editing)) && <Form key={last?.at ?? 'new'} all={all} last={last} done={() => setEditing(false)} />}
+            {takes && (mine === null || (editing && (mine.status === 'in' || (mine.status === 'back' && round.mayReturn)))) && <Form key={last?.at ?? 'new'} all={all} last={last} done={() => setEditing(false)} />}
             {mine === null && !takes && <Notice>Nobody can offer for this home now.</Notice>}
-            <Sheet title="Take your offer back?" open={leaving} onClose={() => setLeaving(false)}><Text>The seller cannot choose it any more, and you cannot offer again for this home in this round.</Text><Row style={{ marginTop: 16 }}><Half><Button look="line" label="Keep it" onPress={() => setLeaving(false)} /></Half><Half><Button label="Take it back" busy={act.isPending} onPress={() => act.mutate({ path: 'back', body: {} }, { onSettled: () => setLeaving(false) })} /></Half></Row></Sheet>
+            <Sheet title="Take your offer back?" open={leaving} onClose={() => setLeaving(false)}><Text>{round.mayReturn ? 'The seller cannot choose it any more. You can offer again until it closes.' : 'The seller cannot choose it any more, and you cannot offer again for this home in this round.'}</Text><Row style={{ marginTop: 16 }}><Half><Button look="line" label="Keep it" onPress={() => setLeaving(false)} /></Half><Half><Button label="Take it back" busy={act.isPending} onPress={() => act.mutate({ path: 'back', body: {} }, { onSettled: () => setLeaving(false) })} /></Half></Row></Sheet>
         </>
     );
 }
@@ -76,7 +77,7 @@ function Form({ all, last, done }: { all: OfferRound; last?: OfferVersion; done:
     const act = useAct(round.id);
     const wrong = act.error instanceof Problem ? (Object.values(act.error.errors)[0] ?? act.error.message) : null;
     const sum = Number(price || 0);
-    const low = last !== undefined && sum * 100 < last.price;
+    const low = last !== undefined && !round.mayLower && mine?.status === 'in' && sum * 100 < last.price;
     const needsId = round.needsId && !mine?.hasId;
     const choices = [...new Set([30, 60, 90, round.terms.days, days])].sort((a, b) => a - b);
     const seen: OfferVersion = { price: sum * 100, deposit: Number(deposit || 0), depositCents: sum * Number(deposit || 0), days, conditions: on, words: null, at: '' };

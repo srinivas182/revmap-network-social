@@ -29,7 +29,7 @@ final class AdminController
             'ready' => $page->isOpen(), 'flagged' => $flagged->map(fn (Offer $one): array => ['id' => $one->id, 'round' => $one->round_id, 'address' => $address($one->round->listing_id), 'name' => $one->name(), 'price' => $one->now()->price, 'flag' => $one->flag, 'at' => $one->created_at->toIso8601String()]),
             'numbers' => ['open' => Round::query()->where('status', 'open')->count(), 'offers' => Offer::query()->where('created_at', '>=', now()->subDays(30))->count(), 'agreed' => Round::query()->where('chosen_at', '>=', now()->subDays(30))->count(), 'signed' => Round::query()->where(['status' => 'done'])->where('closed_at', '>=', now()->subDays(30))->count()],
             'rounds' => $rounds->map(fn (Round $one): array => ['id' => $one->id, 'address' => $address($one->listing_id), 'stage' => $one->stage(), 'endsAt' => $one->ends_at->toIso8601String(), 'count' => $one->offers->count(), 'best' => $one->offers->max(fn (Offer $offer): int => $offer->now()->price)]),
-            'weeks' => $this->weeks(),
+            'weeks' => $this->weeks(), 'states' => State::query()->get()->sortBy(fn (State $one): int => (int) array_search($one->state, ['VIC', 'NSW', 'QLD', 'SA', 'WA', 'TAS', 'ACT', 'NT'], true))->map(fn (State $one): array => ['state' => $one->state, 'open' => $one->is_open, 'best' => $one->may_show_best, 'note' => $one->note])->values(),
         ]);
     }
 
@@ -39,6 +39,17 @@ final class AdminController
         $deal->clear(Offer::query()->with(['round', 'versions'])->findOrFail($offer), $user, (bool) $input['ok'], $input['reason']);
 
         return back()->with('message', $input['ok'] ? 'Saved. The offer counts now.' : 'Saved. The offer is out.');
+    }
+
+    public function state(Request $request, Audit $audit, string $state): RedirectResponse
+    {
+        $input = $request->validate(['open' => ['required', 'boolean'], 'best' => ['required', 'boolean'], 'note' => ['nullable', 'string', 'max:300']]);
+        $one = State::query()->findOrFail($state);
+        $before = $one->only(['is_open', 'may_show_best', 'note']);
+        $one->update(['is_open' => $input['open'], 'may_show_best' => $input['best'], 'note' => $input['note'] ?? null]);
+        $audit->record('offers.state', "offers:{$state}", $before, $one->only(['is_open', 'may_show_best', 'note']));
+
+        return back()->with('message', 'Saved. Homes that take offers now keep their rules.');
     }
 
     public function record(#[CurrentUser] User $user, Record $record, Audit $audit, int $id): HttpResponse

@@ -38,6 +38,7 @@ final class OffersController
 
         return Inertia::render('offers/index', [
             'sells' => $sells, 'open' => $this->page->isOpen($user), 'now' => now()->toIso8601String(), 'homes' => array_filter($homes, fn (int $id): bool => ! in_array($id, $busy, true), ARRAY_FILTER_USE_KEY),
+            'best' => array_values(State::query()->where('may_show_best', true)->pluck('state')->all()),
             'rounds' => $rounds->map(function (Round $one): array {
                 $home = $this->homes->home($one->listing_id);
                 $in = $one->offers->filter(fn (Offer $offer): bool => $offer->stands());

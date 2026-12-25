@@ -26,7 +26,7 @@ final readonly class View
     public function common(Round $round, VisitHome $home): array
     {
         return [
-            'round' => ['id' => $round->id, 'stage' => $round->stage(), 'endsAt' => $round->ends_at->toIso8601String(), 'late' => $round->late_minutes, 'early' => $round->may_end_early, 'shows' => $round->shows, 'needsId' => $round->needs_id, 'terms' => $round->terms],
+            'round' => ['id' => $round->id, 'stage' => $round->stage(), 'endsAt' => $round->ends_at->toIso8601String(), 'late' => $round->late_minutes, 'early' => $round->may_end_early, 'mayLower' => $round->may_lower, 'mayReturn' => $round->may_return, 'shows' => $round->shows, 'needsId' => $round->needs_id, 'terms' => $round->terms],
             'home' => ['id' => $home->id, 'address' => $home->address, 'price' => $home->price, 'link' => $home->link, 'zone' => $home->zone, 'host' => $home->host, 'phone' => $home->phone, 'photo' => $this->public->find($home->id)->card['photos'][0] ?? null],
             'now' => now()->toIso8601String(), 'rules' => Rules::of($round, $home->zone), 'conditions' => Round::CONDITIONS, 'others' => $this->others($round),
         ];

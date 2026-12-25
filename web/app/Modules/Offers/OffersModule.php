@@ -37,6 +37,9 @@ final class OffersModule extends Module
         return [
             new SettingDefinition('offers.advice', 'Who approved the words and steps of offers', 'The lawyer and the date. Nobody can offer without it.', 'text', null, ['max:160'], isSensitive: true),
             new SettingDefinition('offers.late-minutes', 'A late offer gives everyone this many minutes', 'For homes where the agent chooses this rule.', 'integer', 10, ['min:2', 'max:60'], normal: [5, 20]),
+            new SettingDefinition('offers.late-hours', 'Late offers move the end this many hours at most', 'After that it closes on time.', 'integer', 2, ['min:1', 'max:24'], normal: [1, 4]),
+            new SettingDefinition('offers.may-lower', 'Buyers may lower their price', 'Off is safer: nobody can lift the highest price for a while and then go down.', 'boolean', false),
+            new SettingDefinition('offers.may-return', 'Buyers may offer again after they took an offer back', 'Off is safer, for the same reason.', 'boolean', false),
             new SettingDefinition('offers.id-days', 'Delete the ID of buyers after this many days', 'Counted from the day the round ended.', 'integer', 90, ['min:7', 'max:365'], isSensitive: true, normal: [30, 120]),
         ];
     }

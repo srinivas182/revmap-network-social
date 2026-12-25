@@ -32,10 +32,13 @@ final readonly class Deal
     public function open(VisitHome $home, User $by, array $with): Round
     {
         self::refuseIf($home->isRental || ! $home->isOpen, 'Offers are for homes that are for sale, and that people can see.', 'home');
+        $state = State::ofAddress($home->fullAddress);
+        self::refuseIf($state !== null && ! $state->is_open, "Offers are not open in {$state?->state}.", 'home');
+        self::refuseIf($with['shows'] === 'best' && ! ($state->may_show_best ?? false), 'In this state buyers cannot see the highest price. Choose another option.', 'shows');
         self::refuseIf(Round::query()->where('listing_id', $home->id)->whereIn('status', ['open', 'agreed'])->exists(), 'This home takes offers already.', 'home');
 
         return DB::transaction(function () use ($home, $by, $with): Round {
-            $round = Round::query()->create(['listing_id' => $home->id, 'opened_by' => $by->id, 'ends_at' => $with['ends'], 'first_end' => $with['ends'], 'late_minutes' => $with['late'] ? (int) $this->settings->get('offers.late-minutes') : 0, 'may_end_early' => $with['early'], 'shows' => $with['shows'], 'needs_id' => $with['id'], 'terms' => $with['terms']]);
+            $round = Round::query()->create(['listing_id' => $home->id, 'opened_by' => $by->id, 'ends_at' => $with['ends'], 'first_end' => $with['ends'], 'late_minutes' => $with['late'] ? (int) $this->settings->get('offers.late-minutes') : 0, 'late_hours' => (int) $this->settings->get('offers.late-hours'), 'may_lower' => (bool) $this->settings->get('offers.may-lower'), 'may_return' => (bool) $this->settings->get('offers.may-return'), 'may_end_early' => $with['early'], 'shows' => $with['shows'], 'needs_id' => $with['id'], 'terms' => $with['terms']]);
             $round->step('opened', 'Opened. '.implode(' ', Rules::of($round, $home->zone)), $this->whoIs($by, $home), $by->id);
 
             foreach ($this->sellers($home->id) as $seller) {
@@ -60,17 +63,18 @@ final readonly class Deal
             self::refuseIf(! $round->takesOffers() || ! $home->isOpen, 'Offers are closed.');
             self::refuseIf($this->isHost($buyer, $home), 'You sell this home, so you cannot offer for it.');
             $offer = $round->offers()->with('versions')->where('user_id', $buyer->id)->first();
-            self::refuseIf($offer !== null && $offer->status !== 'in', 'You took your offer back, so you cannot offer again in this round.');
+            self::refuseIf($offer !== null && $offer->status !== 'in' && ! ($offer->status === 'back' && $round->may_return), 'You took your offer back, so you cannot offer again in this round.');
             self::refuseIf(array_diff($with['conditions'], $round->terms['conditions']) !== [], 'The seller does not take this condition.', 'conditions');
             self::refuseIf($round->needs_id && $papers === [] && $offer?->id_files === null, 'Add a photo of your ID.', 'papers');
 
             if ($offer !== null) {
                 $last = $offer->now();
-                self::refuseIf($with['price'] < $last->price, 'Your price cannot go down. It was '.Version::money($last->price).'.', 'price');
-                self::refuseIf($papers === [] && $with === ['price' => $last->price, 'deposit' => $last->deposit, 'days' => $last->settle_days, 'conditions' => $last->conditions, 'words' => $last->words], 'Nothing has changed yet.', 'price');
+                self::refuseIf(! $round->may_lower && $offer->status === 'in' && $with['price'] < $last->price, 'Your price cannot go down. It was '.Version::money($last->price).'.', 'price');
+                self::refuseIf($papers === [] && $offer->status === 'in' && $with === ['price' => $last->price, 'deposit' => $last->deposit, 'days' => $last->settle_days, 'conditions' => $last->conditions, 'words' => $last->words], 'Nothing has changed yet.', 'price');
             }
 
             $isNew = $offer === null;
+            $offer?->status === 'back' && $offer->update(['status' => 'in']);
             $offer ??= $round->offers()->create(['user_id' => $buyer->id, 'number' => 1 + (int) $round->offers()->max('number'), 'person' => ['name' => $buyer->name, 'email' => $buyer->email, 'phone' => $buyer->phone], 'agreed' => $agreed, 'flag' => $this->doubt($buyer, $home)]);
 
             if ($papers !== []) {
@@ -290,7 +294,7 @@ final readonly class Deal
     private function maybeLater(Round $round, VisitHome $home): void
     {
         $end = now()->toImmutable()->addMinutes($round->late_minutes);
-        $most = $round->first_end->addHours(Rules::MOST_LATE_HOURS);
+        $most = $round->first_end->addHours($round->late_hours);
         $end = $end->min($most);
 
         if ($round->late_minutes === 0 || $end->lte($round->ends_at)) {

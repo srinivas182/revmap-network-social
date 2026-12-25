@@ -76,7 +76,7 @@ export type OfferVersion = { price: number; deposit: number; depositCents: numbe
 export type OfferStage = 'takes' | 'choosing' | 'agreed' | 'done' | 'stopped';
 export type OfferRow = { id: number; number: number; name: string; phone: string | null; status: 'in' | 'back' | 'chosen' | 'out'; flag: string | null; marks: string[]; versions: OfferVersion[] };
 export type OfferRound = {
-    round: { id: number; stage: OfferStage; endsAt: string; late: number; early: boolean; shows: 'none' | 'count' | 'best'; needsId: boolean; terms: { deposit: number; days: number; conditions: string[]; note: string | null } };
+    round: { id: number; stage: OfferStage; endsAt: string; late: number; early: boolean; mayLower: boolean; mayReturn: boolean; shows: 'none' | 'count' | 'best'; needsId: boolean; terms: { deposit: number; days: number; conditions: string[]; note: string | null } };
     home: { id: number; address: string; price: string; link: string; zone: string; host: string; phone: string | null; photo: string | null }; now: string; rules: string[]; conditions: Record<string, string>; others: { count: number | null; best: number | null };
     agreement: string | null; mine: { id: number; number: number; status: 'in' | 'back' | 'chosen' | 'out'; hasId: boolean; versions: OfferVersion[]; isBest: boolean } | null;
     offers: OfferRow[] | null; isSeller: boolean; sellers: string[]; proposed: number | null; chosen: number | null;

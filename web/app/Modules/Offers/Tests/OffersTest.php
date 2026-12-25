@@ -47,6 +47,7 @@ beforeEach(function (): void {
     }
 
     app(Settings::class)->set('offers.advice', 'Sample Lawyers, 3 March 2027', 'test');
+    DB::table('offer_states')->where('state', 'VIC')->update(['may_show_best' => true]);
     $make = function (string $name, Role $role, ?Agency $agency = null, bool $isStaff = false): User {
         $user = User::factory()->create(['name' => $name, 'is_staff' => $isStaff, 'phone' => '0400 000 000']);
         $user->forceFill(['last_role' => (string) app(People::class)->add($user, $role, $agency, 'active')->id])->save();
@@ -255,4 +256,23 @@ it('stops when the home leaves the market, and says nothing while it is off', fu
     app(Settings::class)->set('offers.advice', 'Sample Lawyers', 'test');
     app(OnListingChanged::class)->handle(new RecordedEvent(['name' => 'listing.changed', 'payload' => ['listing_id' => $this->home->id, 'status' => 'withdrawn', 'fields' => ['status']]]));
     expect($round->refresh()->status)->toBe('stopped')->and(($this->alerts)($this->ben))->toContain('Offers for this home have stopped');
+});
+
+it('follows what SRE set for each state, and a round keeps its own rules', function (): void {
+    DB::table('offer_states')->where('state', 'VIC')->update(['may_show_best' => false]);
+    $this->actingAs($this->mia)->post('/offers', $this->set)->assertSessionHasErrors('shows');
+    $this->actingAs($this->staff)->put('/admin/offers/states/VIC', ['open' => false, 'best' => true, 'note' => null])->assertSessionHasNoErrors();
+    $this->actingAs($this->mia)->post('/offers', $this->set)->assertSessionHasErrors('home');
+    $this->actingAs($this->staff)->put('/admin/offers/states/VIC', ['open' => true, 'best' => true, 'note' => null])->assertSessionHasNoErrors();
+    app(Settings::class)->set('offers.may-lower', true, 'test');
+    app(Settings::class)->set('offers.may-return', true, 'test');
+    $round = ($this->open)();
+    // What changes later is for the next home.
+    app(Settings::class)->set('offers.may-lower', false, 'test');
+    app(Settings::class)->set('offers.may-return', false, 'test');
+    ($this->bid)($this->ben, $round, 600000)->assertSessionHasNoErrors();
+    ($this->bid)($this->ben, $round, 590000)->assertSessionHasNoErrors();
+    $this->post("/offers/{$round->id}/back")->assertSessionHasNoErrors();
+    ($this->bid)($this->ben, $round, 580000)->assertSessionHasNoErrors();
+    expect(Offer::query()->sole()->status)->toBe('in')->and(implode(' ', Rules::of($round, 'Australia/Melbourne')))->toContain('offer again until it closes');
 });
