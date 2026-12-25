@@ -64,6 +64,11 @@ final class Books implements Ledger
         return hash('sha256', (string) json_encode([$before, $posting['topic'], $posting['code'], $posting['words'], $posting['by'], $posting['at']->getTimestamp(), array_map(fn (array $line): array => [$line['account'], $line['user_id'], $line['cents']], $lines)]));
     }
 
+    public function standing(string $topic, Account $account): int
+    {
+        return (int) DB::table('ledger_lines')->join('ledger_postings', 'ledger_postings.id', '=', 'posting_id')->where(['topic' => $topic, 'account' => $account->value])->sum('cents');
+    }
+
     public function of(int $userId): array
     {
         $sums = DB::table('ledger_lines')->where('user_id', $userId)->selectRaw('account, sum(cents) as cents')->groupBy('account')->pluck('cents', 'account');

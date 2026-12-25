@@ -99,4 +99,9 @@ final class ListingsModule extends Module
     {
         Inertia::share('reports', fn (): bool => app(Features::class)->enabled('listings.reports', auth()->user()));
     }
+
+    public function figures(): string
+    {
+        return ListingsFigures::class;
+    }
 }

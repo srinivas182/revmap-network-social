@@ -7,11 +7,12 @@ import { AdvertBox, type Advert } from '@/ui/public/advert';
 import { Section, SiteShell, wide } from '@/ui/public/site-shell';
 import { AgentCards, type AgentCardData } from './agent-card';
 import { Numbers } from './numbers';
+import { SuburbPrices, type Prices } from './suburb-prices';
 
-type Props = { suburb: { slug: string; name: string; state: string; postcode: string }; numbers: { buy: number; rent: number; sold: number; asking: number | null; rentWeek: number | null; soldPrice: number | null }; homes: Card[]; rentals: Card[]; sold: Card[]; agents: AgentCardData[]; near: { slug: string; name: string }[]; local: Advert[]; saved: number[] };
+type Props = { suburb: { slug: string; name: string; state: string; postcode: string }; prices: Prices | null; mayAsk: boolean; numbers: { buy: number; rent: number; sold: number; asking: number | null; rentWeek: number | null; soldPrice: number | null }; homes: Card[]; rentals: Card[]; sold: Card[]; agents: AgentCardData[]; near: { slug: string; name: string }[]; local: Advert[]; saved: number[] };
 const middle = (sum: number | null, unit = '') => (sum === null ? 'Too few to say' : `$${formatNumber(sum)}${unit}`);
 
-export default function Suburb({ suburb, numbers, homes, rentals, sold, agents, near, local, saved }: Props) {
+export default function Suburb({ suburb, numbers, prices, mayAsk, homes, rentals, sold, agents, near, local, saved }: Props) {
     const all = (market: string) => `/search?market=${market}&places=${suburb.slug}`;
     const empty = homes.length + rentals.length + sold.length === 0;
     return (
@@ -21,6 +22,7 @@ export default function Suburb({ suburb, numbers, homes, rentals, sold, agents, 
                 <div className="mt-6"><Numbers items={[['For sale', String(numbers.buy), 'Now'], ['For rent', String(numbers.rent), 'Now'], ['Middle asking price', middle(numbers.asking), 'Homes for sale now'], numbers.soldPrice !== null ? ['Middle sold price', middle(numbers.soldPrice), 'Last 12 months'] : ['Middle rent', middle(numbers.rentWeek, ' a week'), 'Homes for rent now']]} /></div>
                 <p className="mt-3 text-sm text-ink-soft">From homes on Social Real Estate only. We show a middle price when 5 or more homes give one.</p>
             </div></div>
+            {(prices || mayAsk) && <Section title={`Prices in ${suburb.name}`}>{prices && <SuburbPrices prices={prices} />}{mayAsk && <div className="mx-auto mt-6 grid max-w-md gap-2 text-center"><p>Do you own a home here? See what homes like yours sold for.</p><ButtonLink href="/price-range">Show the range</ButtonLink></div>}</Section>}
             {empty && <Section title="No homes here today" text="New homes come every day. Look at a suburb nearby, or let us tell you."><p className="text-center"><ButtonLink href={all('buy')}>Set an alert</ButtonLink></p></Section>}
             {homes.length > 0 && <Section title="For sale"><HomeGrid homes={homes} saved={saved} />{numbers.buy > homes.length && <p className="mt-6 text-center"><ButtonLink look="line" href={all('buy')}>See all {numbers.buy}</ButtonLink></p>}</Section>}
             {rentals.length > 0 && <Section grey title="For rent"><HomeGrid homes={rentals} saved={saved} />{numbers.rent > rentals.length && <p className="mt-6 text-center"><ButtonLink look="line" href={all('rent')}>See all {numbers.rent}</ButtonLink></p>}</Section>}

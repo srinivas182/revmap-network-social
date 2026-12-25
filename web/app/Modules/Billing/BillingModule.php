@@ -117,4 +117,9 @@ final class BillingModule extends Module
     {
         return ['billing.refund' => GiveRefund::class, 'billing.monthly' => SetMonthly::class];
     }
+
+    public function figures(): string
+    {
+        return BillingFigures::class;
+    }
 }

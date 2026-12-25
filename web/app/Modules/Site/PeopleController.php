@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\Site;
 
 use App\Modules\Adverts\Contracts\AdvertSpots;
+use App\Modules\Market\Contracts\SuburbFacts;
 use App\Modules\People\Contracts\PublicPeople;
 use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Places\Contracts\Suburb;
 use App\Modules\Search\Contracts\HomeLists;
+use App\Platform\Features\Features;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -18,7 +20,7 @@ use Inertia\Response;
 /** Public pages of agents, agencies and suburbs. */
 final class PeopleController
 {
-    public function __construct(private readonly PublicPeople $people, private readonly HomeLists $lists, private readonly PlaceFinder $places) {}
+    public function __construct(private readonly PublicPeople $people, private readonly HomeLists $lists, private readonly PlaceFinder $places, private readonly Features $features) {}
 
     public function agent(Request $request, string $slug): Response|RedirectResponse
     {
@@ -52,7 +54,7 @@ final class PeopleController
             ]));
     }
 
-    public function suburb(Request $request, AdvertSpots $adverts, string $slug): Response
+    public function suburb(Request $request, AdvertSpots $adverts, SuburbFacts $facts, string $slug): Response
     {
         $suburb = $this->places->named([$slug])[$slug] ?? abort(404);
         $numbers = $this->lists->suburb($slug);
@@ -62,7 +64,7 @@ final class PeopleController
         $say = fn (int $total, string $what): string => $total.' '.($total === 1 ? 'home' : 'homes')." {$what}";
 
         return Inertia::render('site/suburb', [
-            'suburb' => ['slug' => $slug, 'name' => $suburb->name, 'state' => $suburb->state, 'postcode' => $suburb->postcode], 'numbers' => $numbers, 'homes' => $homes, 'rentals' => $rentals, 'sold' => $sold,
+            'suburb' => ['slug' => $slug, 'name' => $suburb->name, 'state' => $suburb->state, 'postcode' => $suburb->postcode], 'numbers' => $numbers, 'prices' => $facts->of($slug), 'mayAsk' => $this->features->enabled('market.range', $request->user()), 'homes' => $homes, 'rentals' => $rentals, 'sold' => $sold,
             'agents' => $this->cards($this->lists->agentsIn($slug, 6)), 'near' => array_map(fn (Suburb $one): array => ['slug' => $one->slug, 'name' => $one->name], $this->places->near($suburb, 8)), 'local' => $adverts->local($suburb->postcode),
             'saved' => $this->saved($request, [...$homes, ...$rentals, ...$sold]),
         ])->withViewData(Seo::view("{$suburb->name}, {$suburb->state} {$suburb->postcode}: homes and prices", "{$say($numbers['buy'], 'for sale')}, {$say($numbers['rent'], 'for rent')} and {$say($numbers['sold'], 'sold in the last year')} in {$suburb->label()} on Social Real Estate.", "/suburb/{$slug}", $homes[0]['photos'][0] ?? null,
