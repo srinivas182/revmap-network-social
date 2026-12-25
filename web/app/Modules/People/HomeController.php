@@ -35,7 +35,7 @@ final class HomeController
         ['kpis' => $kpis, 'tasks' => $tasks] = $today->of($user, $role);
 
         return Inertia::render('people/home', [
-            'kpis' => $kpis, 'tasks' => array_slice($tasks, 0, 12), 'works' => in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::Advertiser], true),
+            'panels' => $today->panels($user, $role), 'kpis' => $kpis, 'tasks' => array_slice($tasks, 0, 12), 'works' => in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::Advertiser], true),
             'more' => $features->enabled('people.more-roles', $user) ? $wardrobe->next($user, $role->role) : [],
             'firstName' => $user->firstName(),
             'purpose' => $role->role->purpose(),

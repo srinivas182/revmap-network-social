@@ -21,7 +21,7 @@ export default function AdminOffers({ ready, flagged, numbers, rounds, weeks, st
     return (
         <>
             <Head title="Offers" />
-            <PageTitle title="Offers" actions={<ButtonLink href="/admin/settings" look="line">Settings</ButtonLink>}>SRE does not take part in a sale. A person looks only when an offer may not be real, or for a dispute.</PageTitle>
+            <PageTitle title="Offers" actions={<ButtonLink href="/admin/modules?find=make%20an%20offer" look="line">Settings</ButtonLink>}>SRE does not take part in a sale. A person looks only when an offer may not be real, or for a dispute.</PageTitle>
             {!ready && <div className="mb-4"><Notice tone="warn">Nobody can offer yet. Turn on Make an offer, and type the name of the lawyer in Settings.</Notice></div>}
             <KpiGrid items={[{ label: 'Homes with offers open', value: formatNumber(numbers.open), note: 'Now', tone: 'plain' }, { label: 'Offers', value: formatNumber(numbers.offers), note: 'In 30 days', tone: 'plain' }, { label: 'Seller said yes', value: formatNumber(numbers.agreed), note: 'In 30 days', tone: 'good' }, { label: 'To look at', value: formatNumber(flagged.length), note: flagged.length > 0 ? 'May not be real' : 'Nothing waits', tone: flagged.length > 0 ? 'warn' : 'good' }]} />
             <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr] lg:items-start lg:gap-5">

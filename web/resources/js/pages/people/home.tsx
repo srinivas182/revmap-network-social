@@ -2,11 +2,13 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { Check, CircleAlert, CircleCheck, Clock3, Copy, Lightbulb, TriangleAlert, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { formatDay, formatNumber } from '@/lib/format';
+import { useMayOpen } from '@/lib/may-open';
 import { Button, ButtonLink } from '@/ui/button';
 import { Card, Empty, PageTitle } from '@/ui/card';
 import { ColumnChart } from '@/ui/charts';
 import { HelperSigns } from '@/ui/helper-signs';
 import { KpiGrid, type KpiData } from '@/ui/kpi';
+import { Panels, type PanelData } from '@/ui/panel';
 import { Ring } from '@/ui/ring';
 import { roleIcons, type RoleChoice } from '@/ui/role-tiles';
 import { toneSoft, type Tone } from '@/ui/tone';
@@ -14,40 +16,41 @@ import { toneSoft, type Tone } from '@/ui/tone';
 type Step = { title: string; detail: string; href: string; done: boolean; waiting: boolean };
 type Task = { title: string; detail: string; action: string; href: string; tone: Tone };
 const taskIcon = { bad: CircleAlert, warn: TriangleAlert, good: CircleCheck, plain: Lightbulb, info: Clock3 };
-type Props = { more: RoleChoice[]; kpis: KpiData[]; tasks: Task[]; works: boolean; firstName: string; purpose: string; steps: Step[]; shareLink: string | null; introduced: number; introducedByWeek: { at: string; total: number }[]; team: number | null; licenceEnds: string | null };
+type Props = { more: RoleChoice[]; panels: PanelData[]; kpis: KpiData[]; tasks: Task[]; works: boolean; firstName: string; purpose: string; steps: Step[]; shareLink: string | null; introduced: number; introducedByWeek: { at: string; total: number }[]; team: number | null; licenceEnds: string | null };
 
-export default function Home({ kpis: work, tasks, works, more, firstName, purpose, steps, shareLink, introduced, introducedByWeek, team, licenceEnds }: Props) {
+export default function Home({ panels, kpis: work, tasks, works, more, firstName, purpose, steps, shareLink, introduced, introducedByWeek, team, licenceEnds }: Props) {
+    const mayOpen = useMayOpen();
     const done = steps.filter((step) => step.done).length;
     const left = steps.length - done;
     const kpis: KpiData[] = [
         ...work,
-        ...(works && left === 0 ? [] : [{ label: 'Set-up', value: `${done} of ${steps.length}`, note: left === 0 ? 'All done' : `${left} to go`, tone: left === 0 ? 'good' as const : 'warn' as const }]),
-        { label: 'People you introduced', value: formatNumber(introduced), note: `${introducedByWeek.at(-1)?.total ?? 0} this week`, tone: introduced ? 'good' : 'plain', trend: introducedByWeek.map((week) => week.total) },
-        ...(team === null ? [] : [{ label: 'Your team', value: formatNumber(team), note: team === 1 ? 'Person' : 'People', tone: 'plain' as const, href: '/team' }]),
+        ...(left === 0 ? [] : [{ label: 'Set-up', value: `${done} of ${steps.length}`, note: `${left} to go`, tone: 'warn' as const }]),
+        ...(introduced === 0 && work.length > 1 ? [] : [{ label: 'People you introduced', value: formatNumber(introduced), note: `${introducedByWeek.at(-1)?.total ?? 0} this week`, tone: introduced ? 'good' as const : 'plain' as const, trend: introducedByWeek.map((week) => week.total) }]),
+        ...(team === null ? [] : [{ label: 'Your team', value: formatNumber(team), note: team === 1 ? 'Person' : 'People', tone: 'plain' as const, href: mayOpen('/team') ? '/team' : null }]),
         ...(licenceEnds === null ? [] : [{ label: 'Licence ends', value: formatDay(licenceEnds), note: licenceEnds.slice(0, 4), tone: 'plain' as const }]),
     ];
     return (
         <>
             <Head title="Dashboard" />
             <PageTitle title={tasks.length > 0 ? `${tasks.length} ${tasks.length === 1 ? 'thing' : 'things'} to do, ${firstName}` : left === 0 ? `You are all set, ${firstName}` : `${left} ${left === 1 ? 'step' : 'steps'} to finish, ${firstName}`}>{tasks.length > 0 ? 'The most urgent one is first.' : purpose}</PageTitle>
-            {works && <div className="mb-4 lg:mb-5"><Today tasks={tasks} /></div>}
+            {(works || tasks.length > 0) && <div className="mb-4 lg:mb-5"><Today tasks={tasks} /></div>}
             <HelperSigns />
             <KpiGrid items={kpis} />
-            <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
-                {(left > 0 || !works || more.length > 0) && <div className="grid content-start gap-4 lg:gap-5">{(left > 0 || !works) && <Card>
-                    <div className="mb-4 flex items-center gap-4"><Ring done={done} total={steps.length} /><div><h2 className="text-lg font-semibold">Getting started</h2><p className="text-ink-soft">{left === 0 ? 'Everything is ready.' : 'Do these once.'}</p></div></div>
+            <Panels panels={panels} />
+            <div className="grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-5">
+                {left > 0 && <Card>
+                    <div className="mb-4 flex items-center gap-4"><Ring done={done} total={steps.length} /><div><h2 className="text-lg font-semibold">Getting started</h2><p className="text-ink-soft">Do these once.</p></div></div>
                     <ol>{steps.map((step) => (
                         <li key={step.title} className="flex items-center gap-3.5 border-t border-line py-3">
                             <span className={`grid size-9 shrink-0 place-items-center rounded-pill ${step.done ? 'bg-chart-3 text-white' : step.waiting ? 'bg-action-soft text-action-dark' : 'border-2 border-line-strong'}`}>{step.done ? <Check size={19} aria-label="Done" /> : step.waiting ? <Clock3 size={19} aria-label="Waiting" /> : null}</span>
                             <div className="min-w-0 flex-1"><p className="font-semibold">{step.title}</p>{!step.done && <p className="text-ink-soft">{step.detail}</p>}</div>
-                            {!step.done && <ButtonLink href={step.href} look={step.waiting ? 'line' : 'action'} className="px-4">{step.waiting ? 'See' : 'Start'}</ButtonLink>}
+                            {!step.done && <ButtonLink href={step.href} look={step.waiting ? 'line' : 'action'} className="w-24 px-3">{step.waiting ? 'See' : 'Start'}</ButtonLink>}
                         </li>
                     ))}</ol>
-                </Card>}{more.length > 0 && <More roles={more} />}</div>}
-                <div className="grid content-start gap-4 lg:gap-5">
-                    {shareLink && <ShareLink link={shareLink} />}
-                    <Card title="People you introduced" note="by week"><ColumnChart title="People you introduced by week" name="People" height={180} labels={introducedByWeek.map((week) => formatDay(week.at))} values={introducedByWeek.map((week) => week.total)} /></Card>
-                </div>
+                </Card>}
+                {shareLink && <ShareLink link={shareLink} />}
+                {introduced > 0 && <Card title="People you introduced" note="by week"><ColumnChart title="People you introduced by week" name="People" height={180} labels={introducedByWeek.map((week) => formatDay(week.at))} values={introducedByWeek.map((week) => week.total)} /></Card>}
+                {more.length > 0 && <More roles={more} />}
             </div>
         </>
     );

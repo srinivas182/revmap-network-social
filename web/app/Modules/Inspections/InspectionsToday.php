@@ -7,6 +7,8 @@ namespace App\Modules\Inspections;
 use App\Models\User;
 use App\Platform\Features\Features;
 use App\Platform\Overview\Kpi;
+use App\Platform\Overview\Panel;
+use App\Platform\Overview\ProvidesPanels;
 use App\Platform\Overview\ProvidesToday;
 use App\Platform\Overview\Task;
 use App\Platform\Roles\Permission;
@@ -14,7 +16,7 @@ use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use Illuminate\Support\Str;
 
-final class InspectionsToday implements ProvidesToday
+final class InspectionsToday implements ProvidesPanels, ProvidesToday
 {
     public function __construct(private readonly Features $features) {}
 
@@ -53,5 +55,16 @@ final class InspectionsToday implements ProvidesToday
     private function mayUse(User $user, RoleContext $role): bool
     {
         return in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager], true) && $role->can(Permission::Inspections) && $this->features->enabled('inspections.on', $user);
+    }
+
+    public function panels(User $user, RoleContext $role): array
+    {
+        if (! $this->mayUse($user, $role)) {
+            return [];
+        }
+
+        $weeks = Booking::query()->ranBy($user, $role)->toBase()->whereNotNull('came_at')->where('came_at', '>=', now()->subWeeks(7)->startOfWeek())->selectRaw("date_trunc('week', came_at)::date as week, sum(people) as total")->groupBy('week')->pluck('total', 'week');
+
+        return [new Panel('People who came to your homes', 'columns', Panel::weeks($weeks), note: 'by week', action: 'Inspections', href: '/inspections', order: 20)];
     }
 }

@@ -7,19 +7,23 @@ import { Badge, Card, PageTitle } from '@/ui/card';
 import { DataTable } from '@/ui/data-table';
 import { Dialog } from '@/ui/dialog';
 import { TextField, Toggle } from '@/ui/field';
+import { KpiGrid } from '@/ui/kpi';
 import { ReasonDialog } from '@/ui/reason-dialog';
 
 type Person = { id: number; name: string; email: string; areas: string[] | null; seenAt: string | null; you: boolean };
 type Area = { key: string; label: string };
 type Kit = { key: string; name: string; words: string; rights: string[]; own: boolean };
 
-export default function Staff({ people, areas, mayGive, kits }: { people: Person[]; areas: Area[]; mayGive: string[] | null; kits: Kit[] }) {
+export default function Staff({ strong, people, areas, mayGive, kits }: { strong: number; people: Person[]; areas: Area[]; mayGive: string[] | null; kits: Kit[] }) {
+    const [now] = useState(() => Date.now());
+    const away = people.filter((one) => one.seenAt === null || now - Date.parse(one.seenAt) > 30 * 86400000).length;
     const [open, setOpen] = useState<Person | 'new' | null>(null);
     const [leaving, setLeaving] = useState<Person | null>(null);
     return (
         <>
             <Head title="SRE team" />
             <PageTitle title="SRE team" actions={<Button onClick={() => setOpen('new')}><UserPlus size={19} aria-hidden />Add someone</Button>}>Who works in Admin, and which parts they may open. Nobody can change their own access.</PageTitle>
+            <KpiGrid items={[{ label: 'People', value: String(people.length), note: 'Work in Admin', tone: 'plain' }, { label: 'May open everything', value: String(people.filter((one) => one.areas === null).length), note: 'Two or three is best', tone: people.filter((one) => one.areas === null).length > 3 ? 'warn' : 'good' }, { label: 'Safe sign-in', value: `${strong} of ${people.length}`, note: strong === people.length ? 'Everyone has it' : 'Face, key or app', tone: strong === people.length ? 'good' : 'warn' }, { label: 'Not here for 30 days', value: String(away), note: away > 0 ? 'Do they still need it?' : 'Everyone uses it', tone: away > 0 ? 'warn' : 'good' }]} />
             <Card><DataTable caption="SRE team" rows={people} rowKey={(person) => person.id} empty="" columns={[
                 { key: 'name', label: 'Name', cell: (person) => <>{person.name}<span className="block font-normal text-ink-soft">{person.email}</span></> },
                 { key: 'areas', label: 'May open', cell: (person) => person.areas === null ? <Badge tone="info">Everything</Badge> : <span className="flex flex-wrap justify-end gap-1.5 md:justify-start">{areas.filter((area) => person.areas?.includes(area.key)).map((area) => <Badge key={area.key}>{area.label}</Badge>)}</span> },

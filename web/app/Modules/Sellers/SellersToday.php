@@ -5,19 +5,23 @@ declare(strict_types=1);
 namespace App\Modules\Sellers;
 
 use App\Models\User;
+use App\Modules\Listings\Contracts\HomeViews;
 use App\Modules\Listings\Contracts\OwnerHomes;
 use App\Modules\Listings\Contracts\SoldHome;
 use App\Platform\Features\Features;
 use App\Platform\Overview\Kpi;
+use App\Platform\Overview\Panel;
+use App\Platform\Overview\ProvidesPanels;
 use App\Platform\Overview\ProvidesToday;
 use App\Platform\Overview\Task;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
-final readonly class SellersToday implements ProvidesToday
+final readonly class SellersToday implements ProvidesPanels, ProvidesToday
 {
-    public function __construct(private Features $features, private OwnerHomes $homes, private Numbers $numbers) {}
+    public function __construct(private Features $features, private OwnerHomes $homes, private Numbers $numbers, private HomeViews $views) {}
 
     public function kpis(User $user, RoleContext $role): array
     {
@@ -62,5 +66,28 @@ final readonly class SellersToday implements ProvidesToday
         }
 
         return $tasks;
+    }
+
+    public function panels(User $user, RoleContext $role): array
+    {
+        if ($role->role !== Role::Seller || ! $this->features->enabled('module.sellers', $user)) {
+            return [];
+        }
+
+        $ids = array_values(Seller::query()->where(['user_id' => $user->id, 'status' => 'active'])->limit(20)->pluck('listing_id')->map(fn (mixed $id): int => (int) $id)->all());
+        $live = array_values(array_filter($this->homes->of($ids), fn (SoldHome $one): bool => $one->isLive));
+
+        if ($live === []) {
+            return [];
+        }
+
+        $first = $live[0];
+        $now = $this->numbers->now($first->id);
+        $days = $this->views->days($first->id, 28);
+
+        return [
+            new Panel('People who looked at your home', 'columns', Panel::days($days), note: 'last 28 days', action: 'My home', href: '/sell', order: 10),
+            new Panel('How far buyers came', 'bars', [['label' => 'Looked in 7 days', 'value' => $now['people']], ['label' => 'Saved it', 'value' => $now['saves']], ['label' => 'Asked', 'value' => $now['all']], ['label' => 'Booked a visit', 'value' => $now['booked']], ['label' => 'Came', 'value' => $now['came']]], note: Str::before($first->address, ','), order: 11),
+        ];
     }
 }

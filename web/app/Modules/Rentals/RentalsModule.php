@@ -74,4 +74,9 @@ final class RentalsModule extends Module
     {
         return RentalsHelp::class;
     }
+
+    public function today(): string
+    {
+        return RentalsToday::class;
+    }
 }

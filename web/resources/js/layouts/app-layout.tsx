@@ -2,6 +2,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { Gauge, MapPinned, ChartNoAxesCombined, FileChartColumn, Rocket, Lock, Gavel, Bell, Lightbulb, BotMessageSquare, CalendarDays, LifeBuoy, Mail, MessageCircle, ChartColumn, Inbox, GraduationCap, BookOpenCheck, HandCoins, HeartHandshake, KeyRound, Landmark, Package, Wallet, Activity, ArchiveRestore, FileText, IdCard, Megaphone, Share2, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldAlert, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, PartyPopper, type LucideIcon, ClipboardList, UserSearch, WandSparkles } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNews, type News } from '@/lib/live';
+import { groupMenu, tabsFor, type Item } from '@/lib/menu';
 import { Button } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
 import { AskSre } from '@/ui/public/ask-sre';
@@ -10,7 +11,6 @@ import { ReasonDialog } from '@/ui/reason-dialog';
 import { MomentDialog, type Moment } from '@/pages/moments/moment';
 import { ThanksDialog, type Thank } from '@/pages/ideas/thanks';
 
-type Item = { label: string; href: string; icon: string };
 type Role = { id: string; key: string; label: string; agency: string | null; status: string; approved: boolean };
 type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null }; news: News | null; trial: string[]; thanked: Thank | null; moment: Moment | null };
 
@@ -28,7 +28,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     const [switching, setSwitching] = useState(false);
     const home = props.role?.key === 'admin' ? '/admin' : '/dashboard';
     const user = props.auth.user;
-    const tabs = props.menu.slice(0, 4);
+    const tabs = tabsFor(props.role?.key ?? '', props.menu);
     // A new page brings its own numbers. In between, the live line does.
     const [fresh, setFresh] = useState<{ page: News | null; alerts: number; chats: number } | null>(null);
     const count = fresh && fresh.page === props.news ? fresh : { alerts: props.news?.alerts ?? 0, chats: props.news?.chats ?? 0 };
@@ -47,11 +47,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
             <nav aria-label="Main" className="hidden bg-side px-2.5 pb-6 text-white lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto">
                 <Link href={home} className="flex h-18 items-center gap-3 px-3 text-lg font-semibold"><img src="/brand/mark.webp" alt="" width="36" height="32" className="h-8 w-auto" />Social Real Estate</Link>
-                <ul className="space-y-1">{props.menu.map((item) => {
+                <MenuList key={url.split('?')[0]} menu={props.menu} draw={(item) => {
                     const Icon = icons[item.icon] ?? House;
                     const active = isHere(url, item.href);
-                    return <li key={item.href}><Link href={to(item)} prefetch={item.icon !== 'idea'} aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center gap-3 rounded-control px-3 ${active ? 'bg-action font-semibold' : 'hover:bg-side-active'}`}><Icon size={19} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link></li>;
-                })}</ul>
+                    return <Link href={to(item)} ref={active ? show : undefined} prefetch={item.icon !== 'idea'} aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center gap-3 rounded-control px-3 ${active ? 'bg-action font-semibold' : 'hover:bg-side-active'}`}><Icon size={19} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link>;
+                }} dark />
                 <button type="button" onClick={signOut} className="mt-1 flex min-h-11 w-full items-center gap-3 rounded-control px-3 hover:bg-side-active"><LogOut size={19} aria-hidden />Sign out</button>
             </nav>
 
@@ -59,13 +59,12 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <header className="flex h-16 items-center gap-2 border-b border-line bg-surface px-4 sm:gap-3 lg:h-18 lg:px-7">
                     <Link href={home} className="grid min-h-11 min-w-11 place-items-center lg:hidden"><img src="/brand/mark.webp" alt="Home" width="36" height="32" className="h-8 w-auto" /></Link>
                     <p className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">Hey {user?.name.split(' ')[0]}!</strong><span className="block truncate text-ink-soft"><span className="sm:hidden">{props.role?.label}{props.role?.agency && ', '}</span>{props.role?.agency ?? <span className="max-sm:hidden">{here?.label ?? props.role?.label}</span>}</span></p>
-                    <AskSre dark />
                     <Link href="/alerts" aria-label={count.alerts > 0 ? `Alerts, ${count.alerts} new` : 'Alerts'} className="relative grid size-11 shrink-0 place-items-center rounded-control hover:bg-canvas"><Bell size={22} aria-hidden />{count.alerts > 0 && <span aria-hidden className="absolute top-0.5 right-0 grid h-5.5 min-w-5.5 place-items-center rounded-pill bg-search px-1 text-sm font-semibold text-white">{count.alerts > 99 ? '99+' : count.alerts}</span>}</Link>
                     <button type="button" onClick={() => setSwitching(true)} className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-control border border-line-strong font-medium hover:bg-canvas sm:px-3"><Users size={20} aria-hidden className="shrink-0" /><span className="sr-only">Login As, now </span><span className="truncate max-sm:sr-only">{props.role?.label}</span><ChevronDown size={18} aria-hidden className="shrink-0 max-sm:hidden" /></button>
                     <span aria-hidden className="hidden size-11 place-items-center rounded-pill bg-action sm:grid font-semibold text-white">{user?.name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
                 </header>
                 {props.trial.length > 0 && <Trial labels={props.trial} />}
-                <main id="main" tabIndex={-1} className="mx-auto max-w-[1500px] px-4 pt-5 pb-28 outline-none lg:px-7 lg:pb-10">{children}</main>
+                <main id="main" tabIndex={-1} className="mx-auto max-w-[1500px] px-4 pt-5 pb-40 outline-none lg:px-7 lg:pb-24">{children}</main>
             </div>
 
             <nav aria-label="Short menu" className="fixed inset-x-0 bottom-0 z-20 flex border-t *:flex-1 border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
@@ -77,12 +76,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <button type="button" onClick={() => setMore(true)} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-sm ${here && !tabs.includes(here) ? 'font-semibold text-action-dark' : 'text-ink-soft'}`}><Menu size={22} aria-hidden />More</button>
             </nav>
 
+            <AskSre menu />
+
             <Dialog title="Menu" open={more} onClose={() => setMore(false)}>
-                <ul>{props.menu.map((item) => {
+                <MenuList menu={props.menu} draw={(item) => {
                     const Icon = icons[item.icon] ?? House;
-                    return <li key={item.href}><Link href={to(item)} onClick={() => setMore(false)} className="flex min-h-13 items-center gap-3.5 border-b border-line text-lg"><Icon size={21} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link></li>;
-                })}</ul>
-                <button type="button" onClick={signOut} className="flex min-h-13 w-full items-center gap-3.5 text-lg"><LogOut size={21} aria-hidden />Sign out</button>
+                    return <Link href={to(item)} onClick={() => setMore(false)} aria-current={isHere(url, item.href) ? 'page' : undefined} className="flex min-h-13 items-center gap-3 rounded-control border border-line px-3 leading-tight font-medium aria-[current]:border-action aria-[current]:bg-action-soft"><Icon size={20} aria-hidden className="shrink-0 text-action-dark" /><span className="min-w-0 flex-1">{item.label}</span>{dot(item)}</Link>;
+                }} />
+                <button type="button" onClick={signOut} className="flex min-h-13 w-full items-center justify-center gap-3 rounded-control border border-line-strong font-semibold"><LogOut size={21} aria-hidden />Sign out</button>
             </Dialog>
 
             <Dialog title="Login As" open={switching} onClose={() => setSwitching(false)}>
@@ -99,6 +100,30 @@ export function AppLayout({ children }: { children: ReactNode }) {
             {props.thanked ? <ThanksDialog fresh={props.thanked} /> : !url.startsWith('/moments') && <MomentDialog fresh={props.moment} />}
             <Toast message={props.flash.message} visit={url} />
         </div>
+    );
+}
+
+/** The page you are on is always in sight, also when it is far down the menu. */
+const show = (line: HTMLAnchorElement | null) => {
+    const menu = line?.closest('nav');
+    if (line && menu && (line.offsetTop < menu.scrollTop + 60 || line.offsetTop > menu.scrollTop + menu.clientHeight - 90)) menu.scrollTop = line.offsetTop - menu.clientHeight / 2;
+};
+
+function MenuList({ menu, draw, dark = false }: { menu: Item[]; draw: (item: Item) => ReactNode; dark?: boolean }) {
+    const [find, setFind] = useState('');
+    const words = find.trim().toLowerCase();
+    const parts = groupMenu(words === '' ? menu : menu.filter((item) => item.label.toLowerCase().includes(words)));
+    return (
+        <>
+            {menu.length > 14 && <div className="relative mb-2"><Search size={18} aria-hidden className={`pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 ${dark ? 'text-white/70' : 'text-ink-soft'}`} /><input type="search" aria-label="Find a page" placeholder="Find a page" value={find} onChange={(event) => setFind(event.target.value)} className={`min-h-11 w-full rounded-control pr-3 pl-10 ${dark ? 'bg-side-active text-white placeholder:text-white/70' : 'border border-line-strong bg-surface'}`} /></div>}
+            {parts.length === 0 && <p className="px-3 py-2">No page has that name.</p>}
+            {parts.map((part) => (
+                <div key={part.title} className={dark ? 'mb-3' : 'mb-4'}>
+                    {part.title && <p className={`px-3 pb-1 text-sm font-medium ${dark ? 'text-white/65' : 'px-0 text-ink-soft'}`}>{part.title}</p>}
+                    <ul className={dark ? 'space-y-0.5' : 'grid grid-cols-2 gap-2'}>{part.items.map((item) => <li key={item.href} className="grid">{draw(item)}</li>)}</ul>
+                </div>
+            ))}
+        </>
     );
 }
 

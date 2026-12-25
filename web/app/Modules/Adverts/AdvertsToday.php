@@ -7,13 +7,16 @@ namespace App\Modules\Adverts;
 use App\Models\User;
 use App\Platform\Features\Features;
 use App\Platform\Overview\Kpi;
+use App\Platform\Overview\Panel;
+use App\Platform\Overview\ProvidesPanels;
 use App\Platform\Overview\ProvidesToday;
 use App\Platform\Overview\Task;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
-final class AdvertsToday implements ProvidesToday
+final class AdvertsToday implements ProvidesPanels, ProvidesToday
 {
     public function __construct(private readonly Features $features) {}
 
@@ -48,5 +51,16 @@ final class AdvertsToday implements ProvidesToday
     private function mayUse(User $user, RoleContext $role): bool
     {
         return $role->role === Role::Advertiser && $this->features->enabled('billing.on', $user);
+    }
+
+    public function panels(User $user, RoleContext $role): array
+    {
+        if (! $this->mayUse($user, $role)) {
+            return [];
+        }
+
+        $days = DB::table('advert_days')->whereIn('advert_id', Advert::query()->where('user_id', $user->id)->select('id'))->where('day', '>=', today()->subDays(27)->toDateString())->selectRaw('day, sum(clicks) as total')->groupBy('day')->pluck('total', 'day');
+
+        return [new Panel('People who opened your adverts', 'columns', Panel::days($days), note: 'last 28 days', action: 'My adverts', href: '/my-adverts', order: 20)];
     }
 }

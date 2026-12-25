@@ -33,4 +33,10 @@ final class Cents
 
         return $parts;
     }
+
+    /** "$1,250" or "$12.50". */
+    public static function show(int $cents): string
+    {
+        return ($cents < 0 ? '-' : '').'$'.number_format(abs($cents) / 100, $cents % 100 === 0 ? 0 : 2);
+    }
 }

@@ -99,4 +99,9 @@ final class SearchModule extends Module
     {
         return SearchRegion::class;
     }
+
+    public function today(): string
+    {
+        return SearchToday::class;
+    }
 }

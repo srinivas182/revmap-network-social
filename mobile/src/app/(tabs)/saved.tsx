@@ -32,7 +32,7 @@ function Inside({ adding, close }: { adding: boolean; close: () => void }) {
     const { folders, searches, often } = saved.data;
     const folder = folders.find((one) => one.id === at) ?? folders[0];
     return (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={saved.isRefetching} onRefresh={() => void saved.refetch()} tintColor={color.action} />}>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 104 }} refreshControl={<RefreshControl refreshing={saved.isRefetching} onRefresh={() => void saved.refetch()} tintColor={color.action} />}>
             {folders.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>{folders.map((one) => <Chip key={one.id} label={`${one.name} ${one.homes.length}`} on={one.id === folder?.id} onPress={() => setAt(one.id)} />)}</ScrollView>}
             {!folder || folder.homes.length === 0 ? <Card><Empty icon={Heart} title="No saved homes yet" text="Press the heart on a home, and it waits for you here and on the website." action={{ label: 'Search homes', onPress: () => router.navigate('/') }} /></Card> : (
                 <View style={{ gap: 10 }}>

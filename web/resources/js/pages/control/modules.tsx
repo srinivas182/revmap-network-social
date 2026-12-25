@@ -1,11 +1,12 @@
-import { Head, router, useForm } from '@inertiajs/react';
-import { Search, Undo2 } from 'lucide-react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { ChevronDown, Search, Undo2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Badge, Card, Empty, PageTitle, Notice } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField, Toggle } from '@/ui/field';
+import { KpiGrid } from '@/ui/kpi';
 import type { Tone } from '@/ui/tone';
 
 type Value = string | number | boolean | null;
@@ -16,26 +17,31 @@ type Option = { value: string; label: string };
 type Before = { id: number; at: string; who: string; why: string | null; before: Value; after: Value };
 
 const tones: Record<string, Tone> = { off: 'plain', team: 'info', pilot: 'warn', everyone: 'good' };
+const counts = [['everyone', 'On for everyone', 'Parts and features'], ['pilot', 'With pilots', 'Being tried'], ['team', 'Only the team', 'Not public yet'], ['off', 'Off', 'Ready when you are']] as const;
 const plain = (value: Value) => (value === null || value === '' ? 'Not set' : value === true ? 'Yes' : value === false ? 'No' : String(value));
 
 export default function Modules({ modules, audiences }: { modules: Module[]; audiences: Option[] }) {
+    const { url } = usePage();
     const [change, setChange] = useState<Switch | Setting | null>(null);
-    const [text, setText] = useState('');
+    const [text, setText] = useState(() => new URLSearchParams(url.split('?')[1] ?? '').get('find') ?? '');
     const label = (audience: string) => audiences.find((option) => option.value === audience)?.label ?? audience;
     const words = text.toLowerCase().trim();
+    const all = modules.flatMap((module) => module.switches);
     const has = (...parts: string[]) => parts.join(' ').toLowerCase().includes(words);
     const found = modules.map((module) => (words === '' || has(module.name) ? module : { ...module, switches: module.switches.filter((one) => has(one.name, one.description)), settings: module.settings.filter((one) => has(one.label, one.help)) })).filter((module) => words === '' || has(module.name) || module.switches.length + module.settings.length > 0);
     return (
         <>
             <Head title="Modules and switches" />
             <PageTitle title="Modules and switches">Show a new feature to the team first, then pilot agencies, then everyone. Every change can be put back.</PageTitle>
+            <KpiGrid items={counts.map(([key, label, note]) => ({ label, value: String(all.filter((one) => one.audience === key).length), note, tone: tones[key] ?? 'plain' }))} />
             <div className="relative mb-4 max-w-xl"><Search size={20} aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-soft" /><input type="search" aria-label="Find a setting" placeholder="Find a setting, such as refund or GST" value={text} onChange={(event) => setText(event.target.value)} className="min-h-12 w-full rounded-control border border-line-strong bg-surface pr-3.5 pl-11" /></div>
             {found.length === 0 && <Card><Empty title="Nothing found">Try another word.</Empty></Card>}
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div className="grid gap-3 xl:grid-cols-2 xl:items-start">
                 {found.map((module) => (
-                    <Card key={module.key} className="flex flex-col">
-                        <div className="flex items-start justify-between gap-3"><h2 className="text-lg font-semibold">{module.name}</h2>{module.core ? <Badge>Always on</Badge> : null}</div>
-                        <p className="mt-1 text-ink-soft">{module.description}</p>
+                    <details key={`${module.key}${words === '' ? '' : ' found'}`} open={words !== '' || undefined} className="group min-w-0 rounded-card border border-line bg-surface">
+                        <summary className="flex min-h-18 cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-canvas sm:px-5 [&::-webkit-details-marker]:hidden"><span className="min-w-0 flex-1"><h2 className="text-lg font-semibold">{module.name}</h2><span className="block text-ink-soft">{[module.switches.length > 0 && `${module.switches.length} ${module.switches.length === 1 ? 'switch' : 'switches'}`, module.settings.length > 0 && `${module.settings.length} ${module.settings.length === 1 ? 'setting' : 'settings'}`].filter(Boolean).join(', ') || 'Nothing to set'}</span></span>{module.failedEvents > 0 ? <Badge tone="bad">Look</Badge> : module.core ? <Badge>Always on</Badge> : <Badge tone={tones[module.switches.find((one) => one.wholeModule)?.audience ?? 'off']}>{label(module.switches.find((one) => one.wholeModule)?.audience ?? 'off')}</Badge>}<ChevronDown size={22} aria-hidden className="shrink-0 text-ink-soft transition group-open:rotate-180" /></summary>
+                        <div className="px-4 pb-4 sm:px-5">
+                        <p className="text-ink-soft">{module.description}</p>
                         {module.failedEvents > 0 && <p className="mt-2 font-medium text-bad">{module.failedEvents} messages from other modules failed today.</p>}
                         {(module.switches.length > 0 || module.settings.length > 0) && (
                             <ul className="mt-3">
@@ -53,7 +59,8 @@ export default function Modules({ modules, audiences }: { modules: Module[]; aud
                                 ))}
                             </ul>
                         )}
-                    </Card>
+                        </div>
+                    </details>
                 ))}
             </div>
             <Dialog title={change ? ('audience' in change ? change.name : change.label) : ''} open={change !== null} onClose={() => setChange(null)}>

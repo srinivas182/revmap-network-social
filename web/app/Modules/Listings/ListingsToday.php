@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Modules\Billing\Contracts\Packages;
 use App\Platform\Features\Features;
 use App\Platform\Overview\Kpi;
+use App\Platform\Overview\Panel;
+use App\Platform\Overview\ProvidesPanels;
 use App\Platform\Overview\ProvidesToday;
 use App\Platform\Overview\Task;
 use App\Platform\Roles\Permission;
@@ -17,7 +19,7 @@ use App\Platform\Support\HomeTime;
 use Illuminate\Support\Str;
 
 /** Open homes today, and homes that need something before people can see them. */
-final class ListingsToday implements ProvidesToday
+final class ListingsToday implements ProvidesPanels, ProvidesToday
 {
     public function __construct(private readonly Packages $packages, private readonly Features $features) {}
 
@@ -62,5 +64,17 @@ final class ListingsToday implements ProvidesToday
     private function mayUse(RoleContext $role): bool
     {
         return in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager], true) && $role->can(Permission::Listings);
+    }
+
+    public function panels(User $user, RoleContext $role): array
+    {
+        if (! $this->mayUse($role)) {
+            return [];
+        }
+
+        $counts = Listing::query()->ownedBy($user, $role)->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $items = array_map(fn (Status $one): array => ['label' => $one->label(), 'value' => (int) ($counts[$one->value] ?? 0)], Status::cases());
+
+        return [new Panel('Your homes by step', 'bars', array_values(array_filter($items, fn (array $one): bool => $one['value'] > 0)), action: 'My listings', href: '/listings', order: 30)];
     }
 }

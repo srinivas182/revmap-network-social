@@ -1,6 +1,8 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ChevronRight } from 'lucide-react';
+import { useState } from 'react';
 import { formatDateTime, formatDay, formatNumber } from '@/lib/format';
+import { Button } from '@/ui/button';
 import { Badge, Card, Empty, PageTitle } from '@/ui/card';
 import { ColumnChart, RankBars } from '@/ui/charts';
 import { KpiGrid } from '@/ui/kpi';
@@ -10,6 +12,7 @@ type Props = { show: string; kind: string; me: number; items: Item[]; kinds: { l
 const howLong = (minutes: number | null) => (minutes === null ? 'None yet' : minutes < 60 ? `${minutes} min` : `${+(minutes / 60).toFixed(1)} h`);
 
 export default function Work({ show, kind, me, items, kinds, numbers, days }: Props) {
+    const [most, setMost] = useState(10);
     const go = (which: string, what: string) => router.get('/admin/work', { ...(which !== 'all' && { show: which }), ...(what && { kind: what }) }, { preserveState: true, preserveScroll: true });
     const pill = (on: boolean) => `flex min-h-11 items-center justify-center rounded-pill px-4 font-medium whitespace-nowrap ${on ? 'bg-action text-white' : 'border border-line-strong bg-surface hover:bg-canvas'}`;
     return (
@@ -26,12 +29,12 @@ export default function Work({ show, kind, me, items, kinds, numbers, days }: Pr
                 <div className="min-w-0">
                     <div className="mb-3 grid grid-cols-3 gap-2" role="group" aria-label="Which ones">{[['all', 'All'], ['mine', 'Mine'], ['late', 'Late']].map(([key, label]) => <button key={key} type="button" aria-pressed={show === key} onClick={() => go(key ?? 'all', kind)} className={pill(show === key)}>{label}</button>)}</div>
                     {kinds.length > 1 && <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Kind">{kinds.map((one) => <button key={one.label} type="button" aria-pressed={kind === one.label} onClick={() => go(show, kind === one.label ? '' : one.label)} className={pill(kind === one.label)}>{one.label} ({one.value})</button>)}</div>}
-                    <Card>{items.length === 0 ? <Empty title="Nothing here">New things come here by themselves.</Empty> : <ul>{items.map((one) => (
+                    <Card>{items.length === 0 ? <Empty title="Nothing here">New things come here by themselves.</Empty> : <ul>{items.slice(0, most).map((one) => (
                         <li key={one.key} className="grid gap-x-4 gap-y-2.5 border-t border-line py-3.5 first:border-0 first:pt-0 last:pb-0 md:grid-cols-[1fr_13rem] md:items-center">
                             <Link href={one.href} className="flex min-w-0 items-center gap-3 hover:text-action-dark"><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2"><Badge tone="info">{one.kind}</Badge>{one.isLate && <Badge tone="bad">Late</Badge>}</span><strong className="mt-1.5 block font-semibold wrap-anywhere">{one.title}</strong><span className="line-clamp-2 text-ink-soft">{one.detail}</span><span className="block text-sm text-ink-soft">Came {formatDateTime(one.since)}, decide before {formatDateTime(one.dueAt)}</span></span><ChevronRight size={22} aria-hidden className="shrink-0 text-ink-soft" /></Link>
                             <select aria-label={`Who decides ${one.title}`} value={one.ownerId ?? ''} onChange={(event) => router.put(`/admin/work/${one.key}`, { owner: event.target.value }, { preserveScroll: true })} className="min-h-11 w-full rounded-control border border-line-strong bg-surface px-3">{one.ownerId === null && <option value="">Nobody can yet</option>}{Object.entries(one.mayOwn).map(([id, name]) => <option key={id} value={id}>{Number(id) === me ? `${name} (you)` : name}</option>)}</select>
                         </li>
-                    ))}</ul>}</Card>
+                    ))}</ul>}{items.length > most && <Button look="line" className="mt-3.5 w-full" onClick={() => setMost(items.length)}>Show {items.length - most} more</Button>}</Card>
                 </div>
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     <Card title="Waiting by kind">{kinds.length === 0 ? <p className="text-ink-soft">Nothing waits.</p> : <RankBars items={kinds} />}</Card>

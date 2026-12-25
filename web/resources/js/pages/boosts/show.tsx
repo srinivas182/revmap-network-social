@@ -1,6 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import { formatDay, formatMoney, formatNumber } from '@/lib/format';
+import { useMayOpen } from '@/lib/may-open';
 import { Badge, Card, Notice, PageTitle } from '@/ui/card';
 import { ColumnChart, LineChart } from '@/ui/charts';
 import { KpiGrid } from '@/ui/kpi';
@@ -9,12 +10,13 @@ import { BeforeNow, daysLeft, part, Verdict, type Before, type Row } from './par
 type Props = { boost: Row & { home: number; before: Before; why: string | null; isAgain: boolean; again: number | null }; days: { at: string; people: number; asks: number; place: number | null; on: boolean }[] };
 
 export default function BoostResults({ boost, days }: Props) {
+    const mayOpen = useMayOpen();
     const { effect, before } = boost;
     const ranks = days.filter((one) => one.place !== null);
     return (
         <>
             <Head title={`${boost.name}, ${boost.address}`} />
-            <Link href={`/boosts?home=${boost.home}`} className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Be seen first</Link>
+            <Link href={mayOpen('/boosts') ? `/boosts?home=${boost.home}` : '/admin/boosts'} className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Be seen first</Link>
             <PageTitle title={boost.address}><Badge tone={boost.live ? 'good' : 'plain'}>{boost.live ? `${daysLeft(boost.ends)} days left` : 'Ended'}</Badge> <span className="ml-1">{boost.name}, {boost.paid > 0 ? formatMoney(boost.paid) : 'free'}, from {formatDay(boost.starts.slice(0, 10))} to {formatDay(boost.ends.slice(0, 10))}</span></PageTitle>
             {boost.why && <div className="mb-4"><Notice>{`It stopped early. ${boost.why}`}</Notice></div>}
             {boost.again !== null && <div className="mb-4"><Notice tone="good">It did not help, so you got the same days again for free. <Link href={`/boosts/${boost.again}`} className="font-semibold underline">See how that goes</Link></Notice></div>}

@@ -21,3 +21,15 @@
 @media (prefers-reduced-motion: reduce) {
     *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* The round button of Ask SRE. A bar with buttons at the bottom of a page marks itself with data-dock, and the button stands above it. */
+.ask-sre { bottom: calc(1rem + env(safe-area-inset-bottom)); }
+.ask-sre[data-ask='menu'] { bottom: calc(5rem + env(safe-area-inset-bottom)); }
+:root:has([data-dock]) .ask-sre { bottom: calc(6rem + env(safe-area-inset-bottom)); }
+:root:has([data-dock='chat']) .ask-sre { bottom: calc(10.5rem + env(safe-area-inset-bottom)); }
+@media (width >= 64rem) {
+    .ask-sre, .ask-sre[data-ask='menu'] { bottom: 1.5rem; }
+    :root:has([data-dock]) .ask-sre { bottom: 1.5rem; }
+    :root:has([data-dock='always']) .ask-sre { bottom: 6rem; }
+    :root:has([data-dock='chat']) .ask-sre { bottom: 8.5rem; }
+}

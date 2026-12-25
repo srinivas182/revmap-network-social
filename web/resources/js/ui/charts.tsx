@@ -1,3 +1,4 @@
+import { ChartNoAxesColumn } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { niceMax, showLabel } from '@/lib/scale';
 import { formatNumber, shortNumber } from '@/lib/format';
@@ -46,6 +47,9 @@ function Frame({ title, labels, series, unit = '', height = 210, columns = false
         setActive(Math.min(count - 1, Math.max(0, columns ? Math.floor(place) : Math.round(place))));
     };
 
+    // A flat line of zeros says nothing. The first number brings the chart.
+    if (series.every((line) => line.values.every((value) => !value))) return <p className="flex min-h-24 items-center gap-3 text-ink-soft"><ChartNoAxesColumn size={26} aria-hidden className="shrink-0 text-line-strong" />Nothing to show yet. The first number brings the graph.</p>;
+
     if (table) {
         return (
             <div>
@@ -65,7 +69,7 @@ function Frame({ title, labels, series, unit = '', height = 210, columns = false
 
     return (
         <div>
-            <div className={`flex flex-wrap items-center justify-between gap-x-5 ${series.length > 1 ? '' : 'sm:-mt-12'}`}>
+            <div className={`flex flex-wrap items-center justify-between gap-x-5 ${series.length > 1 ? '' : '-mt-12'}`}>
                 {series.length > 1 ? (
                     <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
                         {series.map((line, index) => <li key={line.name} className="flex items-center gap-2"><span className="size-3 rounded-sm" style={{ background: colours[index] }} />{line.name}</li>)}
@@ -113,7 +117,7 @@ function Frame({ title, labels, series, unit = '', height = 210, columns = false
 }
 
 const TableToggle = ({ table, onClick }: { table: boolean; onClick: () => void }) => (
-    <button type="button" onClick={onClick} className="ml-auto block min-h-11 text-sm font-medium text-action-dark hover:underline">{table ? 'Show chart' : 'Show table'}</button>
+    <button type="button" onClick={onClick} data-toggle className="relative ml-auto block min-h-11 bg-surface pl-2 text-sm font-medium text-action-dark hover:underline">{table ? 'Show chart' : 'Show table'}</button>
 );
 
 export function LineChart(props: ChartProps) {
@@ -152,7 +156,7 @@ export function ColumnChart(props: Omit<ChartProps, 'series'> & { name: string; 
 export function RankBars({ items, unit = '' }: { items: { label: string; value: number }[]; unit?: string }) {
     const top = Math.max(1, ...items.map((item) => item.value));
     return (
-        <dl className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2.5">
+        <dl className="grid grid-cols-[minmax(auto,55%)_minmax(3rem,1fr)_auto] items-center gap-x-3 gap-y-2.5">
             {items.map((item) => (
                 <div key={item.label} className="contents">
                     <dt>{item.label}</dt>

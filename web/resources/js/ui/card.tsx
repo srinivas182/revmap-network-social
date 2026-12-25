@@ -1,11 +1,12 @@
 import { Link } from '@inertiajs/react';
+import { Sprout, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Tone } from './tone';
 import { toneSoft } from './tone';
 
 export function Card({ title, note, action, children, className = '' }: { title?: string; note?: string; action?: { label: string; href: string }; children: ReactNode; className?: string }) {
     return (
-        <section className={`min-w-0 rounded-card border border-line bg-surface p-4 sm:p-5 ${className}`}>
+        <section className={`min-w-0 rounded-card border border-line bg-surface p-4 sm:p-5 [&:has([data-toggle])>div:first-child]:pr-24 ${className}`}>
             {title && (
                 <div className="mb-3 flex items-center justify-between gap-3">
                     <h2 className="text-lg font-semibold">{title}{note && <span className="ml-2 text-sm font-normal text-ink-soft">{note}</span>}</h2>
@@ -24,11 +25,11 @@ export function Badge({ tone = 'plain', children }: { tone?: Tone; children: Rea
 export function PageTitle({ title, children, actions }: { title: string; children?: ReactNode; actions?: ReactNode }) {
     return (
         <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
+            <div className="min-w-0">
                 <h1 className="text-2xl font-bold sm:text-3xl">{title}</h1>
                 {children && <p className="mt-1 max-w-2xl text-ink-soft">{children}</p>}
             </div>
-            {actions && <div className="flex flex-wrap gap-2.5 *:flex-1 sm:*:flex-none">{actions}</div>}
+            {actions && <div className="grid grid-cols-2 gap-2.5 max-sm:*:px-2.5 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 sm:flex sm:shrink-0 sm:flex-wrap">{actions}</div>}
         </div>
     );
 }
@@ -37,11 +38,14 @@ export function Notice({ tone = 'info', children }: { tone?: Tone; children: Rea
     return <div role="status" className={`rounded-control px-4 py-3 ${toneSoft[tone]}`}>{children}</div>;
 }
 
-export function Empty({ title, children }: { title: string; children: ReactNode }) {
+/** Nothing here yet: a sign, why, and what to do about it. */
+export function Empty({ title, children, icon: Icon = Sprout, action }: { title: string; children: ReactNode; icon?: LucideIcon; action?: { label: string; href: string } }) {
     return (
         <div className="py-8 text-center">
+            <span className="mx-auto mb-3 grid size-16 place-items-center rounded-pill bg-action-soft text-action"><Icon size={28} aria-hidden /></span>
             <p className="text-lg font-semibold">{title}</p>
             <p className="mx-auto mt-1 max-w-md text-ink-soft">{children}</p>
+            {action && <Link href={action.href} className="mt-4 inline-flex min-h-11 items-center justify-center rounded-control bg-action px-5 font-semibold text-white hover:bg-action-dark">{action.label}</Link>}
         </div>
     );
 }

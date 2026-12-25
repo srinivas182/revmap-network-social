@@ -14,6 +14,22 @@ final readonly class Today
 {
     public function __construct(private ModuleRegistry $modules, private Container $container) {}
 
+    /** @return list<Panel> at most four, and none that has nothing to show */
+    public function panels(User $user, RoleContext $role): array
+    {
+        $panels = [];
+
+        foreach ($this->modules->all() as $module) {
+            $source = $module->today() === null ? null : $this->container->make($module->today());
+            $source instanceof ProvidesPanels && array_push($panels, ...$source->panels($user, $role));
+        }
+
+        $panels = array_filter($panels, fn (Panel $one): bool => ! $one->isEmpty());
+        usort($panels, fn (Panel $a, Panel $b): int => $a->order <=> $b->order);
+
+        return array_slice($panels, 0, 4);
+    }
+
     /** @return array{kpis: list<Kpi>, tasks: list<Task>} the most urgent first */
     public function of(User $user, RoleContext $role): array
     {

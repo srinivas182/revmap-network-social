@@ -25,7 +25,7 @@ function Inside() {
     if (today.isError) return <Failed words={today.error.message} again={() => void today.refetch()} />;
     const [first, ...rest] = today.data.tasks;
     return (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={today.isRefetching} onRefresh={() => void today.refetch()} tintColor={color.action} />}>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 104 }} refreshControl={<RefreshControl refreshing={today.isRefetching} onRefresh={() => void today.refetch()} tintColor={color.action} />}>
             {!first ? <Card><Empty icon={CircleCheck} title="Nothing waits for you" text="New jobs appear here by themselves." /></Card> : <Card style={{ gap: 6 }}>
                 <View style={{ backgroundColor: soft[first.tone][0], borderRadius: 12, padding: 16, gap: 8 }}><Text kind="heading">{first.title}</Text><Text>{first.detail}</Text><Button label={first.action} onPress={() => go(first.href)} style={{ marginTop: 4 }} /></View>
                 {rest.map((one, index) => <View key={`${index}${one.title}`}>{index > 0 && <Split />}<View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11 }}><View style={{ flex: 1 }}><Text weight={600}>{one.title}</Text><Text kind="small" tone="inkSoft">{one.detail}</Text></View><Button look="line" label={one.action} onPress={() => go(one.href)} style={{ width: 104 }} /></View></View>)}

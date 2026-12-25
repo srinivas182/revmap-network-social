@@ -58,7 +58,7 @@ function Tell({ from }: { from: string | null }) {
 export function Steps({ step, steps }: { step: string; steps: { key: string; label: string }[] }) {
     const at = steps.findIndex((one) => one.key === step);
     if (at < 0) return null;
-    return <ol aria-label={`Step ${at + 1} of ${steps.length}: ${steps[at]?.label}`} className="mt-3 grid grid-cols-5 gap-1.5">{steps.map((one, index) => <li key={one.key} aria-hidden className={`border-t-4 pt-1 text-sm leading-tight ${index <= at ? (step === 'live' ? 'border-chart-3' : 'border-action') : 'border-line'} ${index === at ? 'font-semibold' : 'text-ink-soft'}`}>{one.label}</li>)}</ol>;
+    return <ol aria-label={`Step ${at + 1} of ${steps.length}: ${steps[at]?.label}`} className="mt-3 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>{steps.map((one, index) => <li key={one.key} aria-hidden className={`border-t-4 pt-1 text-sm leading-tight ${index <= at ? (step === 'live' ? 'border-chart-3' : 'border-action') : 'border-line'} ${index === at ? 'font-semibold' : 'text-ink-soft'}`}>{one.label}</li>)}</ol>;
 }
 
 function Told({ idea, steps }: { idea: Idea; steps: { key: string; label: string }[] }) {
