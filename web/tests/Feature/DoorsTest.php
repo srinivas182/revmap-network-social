@@ -58,6 +58,7 @@ const OPEN_DOORS = [
     'GET llms.txt',
     'GET login',
     'GET media/{place}/{path}',
+    'GET moments/picture/{id}',
     'GET passkeys/login/options',
     'GET places/suburbs',
     'GET price-range',
@@ -78,6 +79,7 @@ const OPEN_DOORS = [
     'GET searches/{id}/stop',
     'GET sell/stop/{id}',
     'GET shares/picture/{id}',
+    'GET shares/reel/{token}',
     'GET sitemap.xml',
     'GET sitemaps/homes-{after}.xml',
     'GET sitemaps/pages.xml',
@@ -106,6 +108,7 @@ const OPEN_DOORS = [
     'POST api/v1/visits/{token}/cancel',
     'POST api/v1/visits/{token}/change',
     'POST api/v1/visits/{token}/feedback',
+    'POST api/v1/watch',
     'POST ask/{kind}/{id}',
     'POST assistant/answers/{id}',
     'POST assistant/ask',
@@ -139,7 +142,6 @@ const OPEN_DOORS = [
     'POST visit/{token}/change',
     'POST visit/{token}/feedback',
     'POST watch',
-    'POST api/v1/watch',
 ];
 
 /** @return list<string> */

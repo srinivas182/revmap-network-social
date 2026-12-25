@@ -50,6 +50,8 @@ function Door() {
             <Stack.Screen name="ask/[id]" options={{ title: 'Ask the agent', presentation: 'modal' }} />
             <Stack.Screen name="open" options={{ title: '' }} />
             <Stack.Screen name="roles" options={{ title: 'My roles' }} />
+            <Stack.Screen name="moments" options={{ title: 'Moments' }} />
+            <Stack.Screen name="moment/[id]" options={{ title: 'Share it' }} />
             <Stack.Screen name="alerts" options={{ title: 'Alerts' }} />
             <Stack.Screen name="share" options={{ title: 'Share and earn' }} />
             <Stack.Screen name="post/[id]" options={{ title: 'Share this home' }} />

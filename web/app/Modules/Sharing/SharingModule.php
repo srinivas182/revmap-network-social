@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Modules\Sharing;
 
+use App\Modules\Sharing\Contracts\ShareLinks;
 use App\Modules\Sharing\Contracts\ShareTrail;
+use App\Modules\Sharing\Contracts\Studio;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
@@ -12,6 +14,7 @@ use App\Platform\Modules\Module;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Settings\SettingDefinition;
+use Illuminate\Console\Scheduling\Schedule;
 use Inertia\Inertia;
 
 final class SharingModule extends Module
@@ -33,12 +36,14 @@ final class SharingModule extends Module
 
     public function features(): array
     {
-        return [new Feature('sharing.earn', 'Share and earn page', 'Good homes to share, words and pictures for a post, and what it brought.')];
+        return [new Feature('sharing.earn', 'Share and earn page', 'Good homes to share, words and pictures for a post, and what it brought.'), new Feature('sharing.today', 'Good to share today', 'New homes, open homes this Saturday, a new price, an auction today and just sold, on the Share and earn page.'), new Feature('sharing.reels', 'Reels', 'Short films from the real photos of a home, with moving words and music of our own. Making one takes the server about 15 seconds.')];
     }
 
     public function settings(): array
     {
         return [
+            new SettingDefinition('sharing.reels-day', 'Reels one member can make in a day', 'Each one takes the server about 15 seconds.', 'integer', 10, ['min:1', 'max:100'], normal: [3, 30]),
+            new SettingDefinition('sharing.reels-keep', 'Delete a reel after this many days', 'The member saved it by then. It can be made again.', 'integer', 7, ['min:1', 'max:60'], normal: [2, 30]),
             new SettingDefinition('sharing.ad', 'First line of a post, for a person', 'It must start with "Ad", so people see at once that someone may earn. Ask the lawyer.', 'text', 'Ad: I may earn a reward if you join or buy through this link.', ['required', 'regex:/^(Ad|Advertisement|Paid partnership)\b/', 'max:160'], isSensitive: true),
             new SettingDefinition('sharing.ad-group', 'First line of a post, for a group', 'Write {group} where the name goes.', 'text', 'Ad: {group} may raise money if you join or buy through this link.', ['required', 'regex:/^(Ad|Advertisement|Paid partnership)\b.*\{group\}/', 'max:160'], isSensitive: true),
         ];
@@ -68,7 +73,17 @@ final class SharingModule extends Module
 
     public function bindings(): array
     {
-        return [ShareTrail::class => Trail::class];
+        return [ShareTrail::class => Trail::class, Studio::class => Maker::class, ShareLinks::class => Links::class];
+    }
+
+    public function commands(): array
+    {
+        return [SharingClock::class];
+    }
+
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->command('sharing:clock')->dailyAt('03:40')->onOneServer();
     }
 
     public function help(): string

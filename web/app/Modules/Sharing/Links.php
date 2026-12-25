@@ -6,13 +6,14 @@ namespace App\Modules\Sharing;
 
 use App\Models\User;
 use App\Modules\Groups\Contracts\GroupAccounts;
+use App\Modules\Sharing\Contracts\ShareLinks;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** Makes share links, and the words that say that someone may earn. */
-final readonly class Links
+final readonly class Links implements ShareLinks
 {
     public function __construct(private GroupAccounts $groups, private Features $features, private Settings $settings) {}
 

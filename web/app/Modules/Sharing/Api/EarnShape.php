@@ -11,6 +11,6 @@ final class EarnShape implements Shape
 {
     public function of(array $page): array
     {
-        return [...array_intersect_key($page, array_flip(['steps', 'shared', 'days', 'money', 'joined', 'link', 'groups', 'earns', 'ad'])), 'homes' => HomeCard::all($page['homes'])];
+        return [...array_intersect_key($page, array_flip(['steps', 'shared', 'days', 'money', 'joined', 'link', 'groups', 'earns', 'ad'])), 'homes' => HomeCard::all($page['homes']), 'today' => array_map(fn (array $one): array => ['kind' => $one['kind'], 'tag' => $one['tag'], 'words' => $one['words'], 'home' => HomeCard::all([$one['home']])[0]], $page['today'])];
     }
 }

@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\User;
+use App\Modules\Files\Contracts\FileStore;
+use App\Modules\Listings\Listing;
+use App\Modules\Listings\Listings;
+use App\Modules\Sharing\Contracts\Post;
+use App\Modules\Sharing\MakeReel;
+use App\Modules\Sharing\Picture;
+use App\Modules\Sharing\Reel;
+use App\Platform\Features\Audience;
+use App\Platform\Features\Features;
+use App\Platform\Settings\Settings;
+use Carbon\CarbonImmutable;
+use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+
+beforeEach(function (): void {
+    // A Wednesday.
+    $this->travelTo(CarbonImmutable::parse('2027-06-02 10:00', 'Australia/Melbourne'));
+    Mail::fake();
+
+    foreach (['module.sharing', 'sharing.earn', 'sharing.today', 'sharing.reels', 'site.public', 'rewards.on'] as $one) {
+        app(Features::class)->change($one, Audience::Everyone, 'test');
+    }
+
+    $this->agent = User::factory()->create(['name' => 'Mia Chen']);
+    $this->ana = User::factory()->create(['name' => 'Ana']);
+    $photo = imagecreatetruecolor(90, 60);
+    imagefill($photo, 0, 0, (int) imagecolorallocate($photo, 200, 40, 40));
+    ob_start();
+    imagewebp($photo);
+    $bytes = (string) ob_get_clean();
+    $this->home = function (array $with = []) use ($bytes): Listing {
+        $home = Listing::query()->create(['agent_id' => $this->agent->id, 'kind' => 'residential', 'category' => 'House', 'status' => 'active', 'street_number' => '1', 'street' => 'Bay Road', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'price' => 640000, 'show_price' => true, 'beds' => 3, 'published_at' => now()->subDays(20), ...$with]);
+
+        foreach (['m', 'l'] as $size) {
+            $place = app(FileStore::class)->put("listings/{$home->id}/one-{$size}.webp", $bytes, 'image/webp');
+        }
+
+        $home->media()->create(['kind' => 'photo', 'source' => 'https://x.test/1.jpg', 'source_key' => (string) $home->id, 'position' => 0, 'status' => 'ready', 'place' => $place, 'path' => "listings/{$home->id}/one"]);
+
+        // Search hears of it as it does when an agent saves it.
+        return app(Listings::class)->save($home->refresh(), ['headline' => 'Light and space'], null)->refresh();
+    };
+    $this->today = fn (): array => array_column($this->actingAs($this->ana)->get('/share')->assertOk()->inertiaProps('today'), 'words', 'kind');
+});
+
+it('says why today is a good day, and only what is true', function (): void {
+    $new = ($this->home)(['published_at' => now()->subHours(3)]);
+    ($this->home)()->visits()->createMany([['starts_at' => CarbonImmutable::parse('2027-06-05 10:00', 'Australia/Melbourne')->utc(), 'ends_at' => CarbonImmutable::parse('2027-06-05 10:30', 'Australia/Melbourne')->utc()]]);
+    $down = ($this->home)();
+    app(Listings::class)->save($down, ['price' => 610000], null);
+    $up = ($this->home)(['suburb' => 'Lara']);
+    app(Listings::class)->save($up, ['price' => 700000], null);
+    ($this->home)(['auction_at' => CarbonImmutable::parse('2027-06-02 14:00', 'Australia/Melbourne')->utc()]);
+    $sold = ($this->home)(['status' => 'sold', 'sold_on' => '2027-06-01', 'sold_price' => 655000, 'show_sold_price' => false]);
+    ($this->home)(['held_at' => now(), 'published_at' => now()]);
+
+    expect(($this->today)())->toEqualCanonicalizing(['new' => 'New on the market', 'open' => 'Open Saturday, 10:00 am to 10:30 am', 'price' => 'New price: $610,000', 'auction' => 'Auction today, 2:00 pm', 'sold' => 'Sold'])
+        ->and($this->get('/share')->content())->not->toContain('655,000');
+
+    // The reason is on the post while it is true, and falls away by itself.
+    $kit = fn (int $home, string $why) => $this->postJson("/share/{$home}", ['why' => $why])->assertOk()->json();
+    expect($kit($new->id, 'new'))->toMatchArray(['tag' => 'New today'])->and($kit($new->id, 'new')['texts']['text'])->toStartWith('New on the market: ')->and($kit($up->id, 'price')['tag'])->toBeNull()->and($kit($new->id, 'auction')['tag'])->toBeNull();
+    // The street of a sold home is on a post only after a yes from the seller.
+    expect((string) json_encode($kit($sold->id, 'sold')['texts']))->toContain('Just sold: Geelong VIC')->not->toContain('Bay Road');
+    DB::table('moment_homes')->insert(['listing_id' => $sold->id, 'may_address' => true, 'said_as' => 'agent', 'said_at' => now()]);
+    expect($kit($sold->id, 'sold')['texts']['text'])->toContain('1 Bay Road');
+    $this->postJson("/share/{$new->id}", ['why' => 'cheap'])->assertUnprocessable();
+    app(Features::class)->change('sharing.today', Audience::Off, 'test');
+    expect(($this->today)())->toBe([]);
+});
+
+it('counts the place a link was found, and a link without one just the same', function (): void {
+    $home = ($this->home)();
+    $link = $this->actingAs($this->ana)->postJson('/shares', ['path' => "/property/x-{$home->id}", 'title' => '1 Bay Road'])->json('link');
+    $this->app['auth']->forgetGuards();
+
+    foreach (['one' => '?p=w', 'two' => '?p=w', 'three' => '?p=q', 'four' => '', 'five' => '?p=zz', 'six' => '?p[]=w'] as $who => $end) {
+        $this->withCredentials()->withCookie('sre_visitor', str_pad($who, 40, 'x'))->get(parse_url($link, PHP_URL_PATH).$end, ['User-Agent' => 'Mozilla/5.0 Safari'])->assertRedirect();
+    }
+
+    $page = $this->actingAs($this->ana)->get('/shares');
+    expect(array_column($page->inertiaProps('places'), 'people', 'label'))->toEqualCanonicalizing(['Copied or not known' => 3, 'WhatsApp' => 2, 'QR code' => 1])->and($page->inertiaProps('people'))->toBe(6);
+    $id = $page->inertiaProps('rows.0.id');
+    $this->get("/shares/{$id}/print")->assertInertia(fn ($page) => $page->where('ad', app(Settings::class)->get('sharing.ad'))->where('home.price', '$640,000')->where('link', $link));
+    $this->actingAs($this->agent)->get("/shares/{$id}/print")->assertNotFound();
+});
+
+it('makes one reel for the same words, and not too many in a day', function (): void {
+    Queue::fake([MakeReel::class]);
+    app(Settings::class)->set('sharing.reels-day', 2, 'test');
+    $homes = [($this->home)(), ($this->home)(), ($this->home)()];
+    $ask = fn (int $at, User $by) => $this->actingAs($by)->postJson("/share/{$homes[$at]->id}/reel")->assertOk()->json('state');
+    expect([$ask(0, $this->ana), $ask(0, $this->ana), $ask(1, $this->ana), $ask(2, $this->ana), $ask(2, $this->agent)])->toBe(['making', 'making', 'making', 'limit', 'making']);
+    Queue::assertPushed(MakeReel::class, 3);
+    Queue::assertPushedOn('reels', MakeReel::class);
+
+    $films = 0;
+    Process::fake(function (PendingProcess $run) use (&$films) {
+        $films++;
+        file_put_contents(collect($run->command)->last(), 'a film');
+
+        return Process::result();
+    });
+    $job = Queue::pushed(MakeReel::class)->first();
+    app()->call([$job, 'handle']);
+    app()->call([$job, 'handle']);
+    expect($films)->toBe(1);
+    $link = $this->actingAs($this->ana)->postJson("/share/{$homes[0]->id}/reel")->json('link');
+    $this->app['auth']->forgetGuards();
+    $this->get($link)->assertOk()->assertHeader('Content-Type', 'video/mp4');
+    expect($this->get($link, ['Range' => 'bytes=0-0'])->getStatusCode())->toBe(206);
+    $this->get(strtok($link, '?'))->assertForbidden();
+
+    // Old ones go, also from the disk.
+    [$place, $path] = [DB::table('share_reels')->where('state', 'ready')->value('place'), DB::table('share_reels')->where('state', 'ready')->value('path')];
+    $this->travel(8)->days();
+    $this->artisan('sharing:clock');
+    expect(DB::table('share_reels')->count())->toBe(0)->and(rescue(fn () => app(FileStore::class)->get($place, $path), report: false))->toBeNull();
+    $this->app['auth']->forgetGuards();
+    app(Features::class)->change('sharing.reels', Audience::Off, 'test');
+    expect($ask(0, $this->ana))->toBe('none');
+});
+
+it('makes a real film with sound, that a phone can play', function (): void {
+    $home = ($this->home)();
+    $film = app(Reel::class)->make(new Post(["/media/{$home->media[0]->place}/{$home->media[0]->path}-m.webp"], '$640,000', '1 Bay Road, Geelong', ['3 bed'], 'New today', true, 'bright'), 'socialrealestate.ai/s/abcdefghij');
+    $file = tempnam(sys_get_temp_dir(), 'film');
+    file_put_contents($file, $film);
+    $about = Process::run(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_name,width,height,pix_fmt:format=duration', '-of', 'csv=p=0', $file])->output();
+    expect($about)->toContain('h264,1080,1920,yuv420p')->toContain('aac')->toContain('9.0')->and(glob(storage_path('app/private/reels/*')))->toBe([]);
+    unlink($file);
+})->skip(fn (): bool => ! Process::run(['which', 'ffmpeg'])->successful(), 'ffmpeg is not here');
+
+it('draws a picture in every shape, also without a photo', function (string $shape, int $width, int $height): void {
+    $size = getimagesizefromstring(app(Picture::class)->make(new Post([''], '$2,000 raised', 'Lara Football Club', ['Thank you to everyone who helped'], 'Goal reached', true), $shape));
+    expect([$size[0], $size[1]])->toBe([$width, $height]);
+})->with([['square', 1080, 1080], ['story', 1080, 1920], ['wide', 1200, 630]]);

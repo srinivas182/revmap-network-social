@@ -18,6 +18,16 @@ final class Facts implements LeadFacts
             ->mapWithKeys(fn (stdClass $one): array => [(int) $one->subject_id => ['leads' => (int) $one->leads, 'answered' => (int) $one->answered, 'won' => (int) $one->won, 'value' => (int) $one->value]])->all();
     }
 
+    public function won(int $listingId): array
+    {
+        return array_values(Lead::query()->where(['kind' => 'home', 'subject_id' => $listingId])->whereHas('stage', fn ($one) => $one->where('kind', 'won'))->pluck('id')->map(fn (mixed $id): string => "lead:{$id}")->all());
+    }
+
+    public function buyers(int $listingId): array
+    {
+        return array_values(Lead::query()->where(['kind' => 'home', 'subject_id' => $listingId])->whereNotNull('person_id')->whereHas('stage', fn ($one) => $one->where('kind', 'won'))->pluck('person_id')->unique()->map(fn (mixed $id): int => (int) $id)->all());
+    }
+
     public function weeks(array $adverts, int $weeks): array
     {
         return Lead::query()->toBase()->where('kind', 'advert')->whereIn('subject_id', $adverts)->where('created_at', '>=', now()->subWeeks($weeks - 1)->startOfWeek())

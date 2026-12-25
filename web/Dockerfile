@@ -40,6 +40,8 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=5s CMD node -e "fetch('ht
 CMD ["node", "bootstrap/ssr/app.js"]
 
 FROM php AS app
+# Makes the reels that members share. The worker for reels is the only one that uses it.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 ARG VERSION=local
 ENV APP_VERSION=$VERSION SERVER_NAME=:8080 XDG_CONFIG_HOME=/tmp/caddy XDG_DATA_HOME=/tmp/caddy
 COPY web/docker/php.ini $PHP_INI_DIR/conf.d/sre.ini

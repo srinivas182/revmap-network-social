@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Sharing;
 
 use App\Models\User;
+use App\Modules\Listings\Contracts\PublicHomes;
+use App\Platform\Support\Sheet;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -14,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
-use stdClass;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class ShareController
 {
@@ -65,7 +67,7 @@ final class ShareController
             return $response;
         }
 
-        DB::table('share_visits')->insertOrIgnore(['link_id' => $link->id, 'visitor' => $mark, 'day' => today()->toDateString(), 'created_at' => now()]);
+        DB::table('share_visits')->insertOrIgnore(['link_id' => $link->id, 'visitor' => $mark, 'day' => today()->toDateString(), 'place' => is_string($from = $request->query('p')) ? (Results::LETTERS[$from] ?? null) : null, 'created_at' => now()]);
         $keep = Trail::DAYS * 1440;
         $response->withCookie(cookie(Trail::VISITOR, $visitor, 365 * 1440, sameSite: 'lax'));
 
@@ -77,19 +79,38 @@ final class ShareController
         return $request->hasCookie('sre_introducer') || $link->share_code === null ? $response : $response->withCookie(cookie('sre_introducer', $link->share_code, $keep, sameSite: 'lax'));
     }
 
-    public function index(#[CurrentUser] User $user): Response
+    public function index(#[CurrentUser] User $user, Results $results): Response
     {
-        // Their own links, and those they shared for a group.
         $own = fn ($query) => $query->where('share_links.user_id', $user->id)->orWhere('by_user_id', $user->id);
         $mine = fn () => DB::table('share_visits')->join('share_links', 'share_links.id', '=', 'link_id')->where($own);
         $days = $mine()->where('day', '>=', today()->subDays(27)->toDateString())->selectRaw('day, count(*) as total')->groupBy('day')->pluck('total', 'day');
-        $links = DB::table('share_links')->where($own)->join('users', 'users.id', '=', 'share_links.user_id')->leftJoin('share_visits', 'share_visits.link_id', '=', 'share_links.id')
-            ->selectRaw('share_links.id, token, path, title, share_links.created_at, share_links.by_user_id, users.name as owner, count(share_visits.id) as visits, count(distinct visitor) as people, max(share_visits.created_at) as last')->groupBy('share_links.id', 'users.name')->orderByRaw('count(share_visits.id) desc')->orderByDesc('share_links.id')->limit(100)->get();
+        $all = $results->of($user);
 
         return Inertia::render('sharing/index', [
-            'links' => $links->map(fn (stdClass $one): array => ['id' => $one->id, 'link' => url("/s/{$one->token}"), 'path' => $one->path, 'title' => $one->title, 'for' => $one->by_user_id === null ? null : $one->owner, 'visits' => (int) $one->visits, 'people' => (int) $one->people, 'last' => $one->last === null ? null : CarbonImmutable::parse($one->last)->toIso8601String()]),
-            'shared' => DB::table('share_links')->where($own)->count(), 'people' => (int) $mine()->distinct()->count('visitor'), 'joined' => User::query()->where('introduced_by', $user->id)->count(),
+            // Every line with money is there, so the lines always add up.
+            'rows' => array_values(array_filter($all['rows'], fn (array $one, int $at): bool => $at < 200 || $one['id'] === null || $one['pending'] || $one['earned'], ARRAY_FILTER_USE_BOTH)),
+            'pending' => $all['pending'], 'earned' => $all['earned'], 'hasMoney' => $all['hasMoney'], 'places' => $results->places($user),
+            'shared' => DB::table('share_links')->where($own)->count(), 'people' => (int) $mine()->distinct()->count('visitor'), 'opened' => $mine()->count(), 'joined' => User::query()->where('introduced_by', $user->id)->count(),
             'days' => array_map(fn (int $ago): array => ['at' => $day = today()->subDays($ago)->toDateString(), 'total' => (int) ($days[$day] ?? 0)], range(27, 0)),
+        ]);
+    }
+
+    public function table(#[CurrentUser] User $user, Results $results): StreamedResponse
+    {
+        return Sheet::download('sre-my-shares.csv', ['Page', 'Link', 'For', 'Opened', 'People', 'Joined', 'Asked', 'Booked', 'Came', 'Bought', 'Pending', 'Earned', 'Earned for', 'Last time'], array_map(fn (array $one): array => [
+            $one['title'], $one['link'], $one['for'] ?? 'Me', $one['visits'], $one['people'], $one['joined'], ...array_values($one['steps']), $one['pending'] === null ? null : $one['pending'] / 100, $one['earned'] === null ? null : $one['earned'] / 100, implode('; ', $one['events']), $one['last'] === null ? null : CarbonImmutable::parse($one['last'])->setTimezone('Australia/Melbourne')->format('Y-m-d H:i'),
+        ], $results->of($user)['rows']));
+    }
+
+    /** A sheet for a window or a board. The first line about earning is on it too. */
+    public function print(#[CurrentUser] User $user, PublicHomes $homes, int $id): Response
+    {
+        $link = DB::table('share_links')->join('users', 'users.id', '=', 'share_links.user_id')->where('share_links.id', $id)->where(fn ($any) => $any->where('share_links.user_id', $user->id)->orWhere('by_user_id', $user->id))->first(['token', 'path', 'title', 'by_user_id', 'users.name as owner']) ?? abort(404);
+        $home = preg_match('#^/property/(?:.+-)?(\d+)$#', $link->path, $found) === 1 ? $homes->find((int) $found[1]) : null;
+
+        return Inertia::render('sharing/print', [
+            'link' => url("/s/{$link->token}"), 'title' => $link->title, 'ad' => $this->links->ad($user, $link->by_user_id === null ? null : $link->owner),
+            'home' => $home === null ? null : ['photo' => $home->card['photos'][0] ?? null, 'price' => $home->card['price'], 'beds' => $home->beds, 'baths' => $home->baths, 'cars' => $home->cars],
         ]);
     }
 }

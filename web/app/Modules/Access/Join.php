@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\People\Contracts\Memberships;
+use App\Modules\Sharing\Contracts\ShareTrail;
 use App\Platform\Audit\Audit;
 use App\Platform\Roles\Role;
 use Illuminate\Http\Request;
@@ -27,6 +28,7 @@ final class Join
         private readonly Messenger $messenger,
         private readonly Memberships $memberships,
         private readonly Audit $audit,
+        private readonly ShareTrail $trail,
     ) {}
 
     /** @param array{role: string, name: string, email: string} $input */
@@ -80,6 +82,7 @@ final class Join
         $user = DB::transaction(function () use ($input): User {
             $user = new User(['name' => $input['name'], 'email' => $input['email']]);
             $user->forceFill(['email_verified_at' => now(), 'introduced_by' => $this->introducer()])->save();
+            $this->trail->joined($this->request, $user);
             $this->memberships->join($user, Role::from($input['role']));
             $this->audit->record('person.joined', 'user:'.$user->id, after: ['role' => $input['role']]);
 

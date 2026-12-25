@@ -26,6 +26,7 @@ use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\Messages\LetterMail;
 use App\Modules\Messages\SendPush;
+use App\Modules\Moments\Moment;
 use App\Modules\Offers\Round;
 use App\Modules\Payouts\Papers;
 use App\Modules\Payouts\Withdrawal;
@@ -51,7 +52,7 @@ beforeEach(function (): void {
     config(['mail.server_mailer' => 'smtp']);
     $this->travelTo('2027-03-02 01:00:00');
 
-    foreach (['access.app', 'messages.push', 'search.site', 'search.plain-words', 'search.alerts', 'site.public', 'leads.on', 'inbox.on', 'inspections.on', 'assistant.ask', 'rewards.on', 'wallet.on', 'assistant.calls', 'module.ideas', 'ideas.wall'] as $one) {
+    foreach (['access.app', 'messages.push', 'search.site', 'search.plain-words', 'search.alerts', 'site.public', 'leads.on', 'inbox.on', 'inspections.on', 'assistant.ask', 'rewards.on', 'wallet.on', 'module.moments', 'sharing.today', 'sharing.reels', 'assistant.calls', 'module.ideas', 'ideas.wall'] as $one) {
         app(Features::class)->change($one, Audience::Everyone, 'test');
     }
     DB::table('place_suburbs')->insert(['slug' => 'lara-vic-3212', 'name' => 'Lara', 'state' => 'VIC', 'postcode' => '3212', 'lat' => -38.02, 'lng' => 144.41, 'homes' => 900]);
@@ -323,7 +324,9 @@ it('never loses a field that an app in the shops may use', function (): void {
     $mine = $offerFor($this->home);
     $theirs = $offerFor($other);
 
-    foreach (['roles' => '/roles', 'offers' => '/offers', 'offer-host' => "/offers/{$mine->id}", 'offer-buyer' => "/offers/{$theirs->id}", 'sell' => '/sell', 'follow' => "/sell/homes/{$this->home->id}"] as $name => $path) {
+    Moment::query()->create(['user_id' => $this->buyer->id, 'kind' => 'listed', 'part' => 'seller', 'key' => 'listed.1', 'listing_id' => $this->home->id, 'data' => []]);
+
+    foreach (['moments' => '/moments', 'roles' => '/roles', 'offers' => '/offers', 'offer-host' => "/offers/{$mine->id}", 'offer-buyer' => "/offers/{$theirs->id}", 'sell' => '/sell', 'follow' => "/sell/homes/{$this->home->id}"] as $name => $path) {
         $found[$name] = $fields($me()->getJson("/api/v1{$path}")->assertOk()->json());
         sort($found[$name]);
     }
