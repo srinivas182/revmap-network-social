@@ -99,7 +99,16 @@ fi
 
 echo "5 of 5  Database, memory, mailbox and https"
 cd "$home"
-sudo -u deploy docker compose --profile local --profile stage up --detach --no-build --wait postgres valkey mailpit front >/dev/null
+for try in 1 2 3 4; do
+    if sudo -u deploy docker compose --profile local --profile stage up --detach --no-build --wait postgres valkey mailpit front >/dev/null; then break; fi
+    if [[ $try == 4 ]]; then
+        echo "It did not start. When a port is in use, this program holds it. Stop it, then run this again:"
+        ss -ltnp '( sport = :80 or sport = :443 )'
+        exit 1
+    fi
+    echo "Trying again in 15 seconds."
+    sleep 15
+done
 
 address=$(curl -fsS --max-time 5 https://api.ipify.org || hostname -I | awk '{print $1}')
 cat <<DONE
