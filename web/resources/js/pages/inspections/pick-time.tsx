@@ -5,7 +5,7 @@ export type Choices = { times: { id: number; start: string; end: string }[]; slo
 export type Pick = { visit: number } | { at: string } | null;
 
 /** Open homes first. A private time is there when the agent allows it. */
-export function PickTime({ choices, pick, onPick }: { choices: Choices; pick: Pick; onPick: (pick: Pick) => void }) {
+export function PickTime({ choices, pick, onPick, note }: { choices: Choices; pick: Pick; onPick: (pick: Pick) => void; note?: string }) {
     const days = [...new Set(choices.slots.map((one) => clockDate(one, choices.zone)))];
     const [day, setDay] = useState(days[0] ?? '');
     const [alone, setAlone] = useState(choices.times.length === 0);
@@ -17,7 +17,7 @@ export function PickTime({ choices, pick, onPick }: { choices: Choices; pick: Pi
             {alone && days.length > 0 && <>
                 <div role="group" aria-label="Day" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">{days.map((one) => <button key={one} type="button" aria-pressed={day === one} onClick={() => { setDay(one); onPick(null); }} className={`${chip(day === one)} shrink-0`}>{clockShortDay(choices.slots.find((slot) => clockDate(slot, choices.zone) === one) ?? '', choices.zone)}</button>)}</div>
                 <div role="group" aria-label="Time" className="grid max-h-56 grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4">{choices.slots.filter((one) => clockDate(one, choices.zone) === day).map((one) => { const on = pick !== null && 'at' in pick && pick.at === one; return <button key={one} type="button" aria-pressed={on} onClick={() => onPick({ at: one })} className={`${chip(on)} px-1`}>{clockTime(one, choices.zone)}</button>; })}</div>
-                <p className="text-ink-soft">{choices.minutes} minutes, just for you. The agent says yes first.</p>
+                <p className="text-ink-soft">{note ?? `${choices.minutes} minutes, just for you. The agent says yes first.`}</p>
             </>}
         </div>
     );

@@ -8,7 +8,6 @@ use App\Models\User;
 use App\Modules\Assistant\Contracts\Writer;
 use App\Modules\Inspections\Booking;
 use App\Modules\Inspections\Hours;
-use App\Modules\Inspections\Ics;
 use App\Modules\Listings\Contracts\IncomingListing;
 use App\Modules\Listings\Contracts\ListingIntake;
 use App\Modules\Listings\Listing;
@@ -23,6 +22,7 @@ use App\Modules\People\People;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Roles\Role;
+use App\Platform\Support\CalendarFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
@@ -293,7 +293,7 @@ it('gives each person a calendar of their own visits, and stops the old address'
 });
 
 it('keeps typed words from breaking a calendar file', function (): void {
-    expect(Ics::event('x', CarbonImmutable::now(), CarbonImmutable::now(), "A;B,C\\D\r\nBEGIN:VALARM", '', ''))->toContain('SUMMARY:A\\;B\\,C\\\\D\\nBEGIN:VALARM');
+    expect(CalendarFile::event('x', CarbonImmutable::now(), CarbonImmutable::now(), "A;B,C\\D\r\nBEGIN:VALARM", '', ''))->toContain('SUMMARY:A\\;B\\,C\\\\D\\nBEGIN:VALARM');
 });
 
 it('drafts a thank-you without any name', function (): void {

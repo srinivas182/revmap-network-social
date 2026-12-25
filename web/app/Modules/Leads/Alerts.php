@@ -22,7 +22,7 @@ final class Alerts
         $user = $target->tell === null ? null : User::query()->whereKey($target->tell)->first();
 
         if ($user !== null) {
-            $wants = array_map(fn (string $one): string => AskController::WANTS[$one] ?? $one, $lead->wants);
+            $wants = array_map(fn (string $one): string => AskController::label($one), $lead->wants);
             $lines = array_values(array_filter([$lead->about, implode(', ', array_filter([$lead->phone, $lead->email])), $wants === [] ? null : 'Wants: '.implode(', ', $wants), $lead->message]));
             $title = ($isNew ? 'New lead: ' : 'Asked again: ').$lead->name;
             $letter = new Letter($title, $isNew ? "{$lead->name} is waiting for you" : "{$lead->name} asked again", $user->firstName(), $lines, button: 'Open the lead', link: url("/leads/{$lead->id}"), note: 'Whoever answers first is often the one who gets the job.', replyTo: $lead->email);
@@ -30,7 +30,8 @@ final class Alerts
         }
 
         // The words they wrote are not repeated, so this form cannot be used to send someone else a message.
-        $isNew && $lead->email !== null && $this->messenger->canEmail() && $this->messenger->email($lead->email, new Letter("We sent your details to {$target->to}", 'Your question is on its way', 'there', ["We sent it to {$target->to}, and to nobody else.", "It was about: {$lead->about}", 'They will answer you directly.'], note: 'Was this not you? Then you can ignore this email.'));
+        // A booked call has its own email, with the time.
+        $isNew && ! $target->isCall && $lead->email !== null && $this->messenger->canEmail() && $this->messenger->email($lead->email, new Letter("We sent your details to {$target->to}", 'Your question is on its way', 'there', ["We sent it to {$target->to}, and to nobody else.", "It was about: {$lead->about}", 'They will answer you directly.'], note: 'Was this not you? Then you can ignore this email.'));
     }
 
     /** @param list<string> $names */

@@ -14,9 +14,10 @@ final class Best
 
     /**
      * @param  list<Fact>  $facts
+     * @param  float|null  $same  set it to ask for the same question in other words: this part of the words must be in the title
      * @return list<Fact> the best first, and only those that really fit
      */
-    public static function of(string $question, array $facts, int $most): array
+    public static function of(string $question, array $facts, int $most, ?float $same = null): array
     {
         if ($facts === []) {
             return [];
@@ -32,6 +33,12 @@ final class Best
         $scores = [];
 
         foreach ($rows as $row) {
+            if ($same !== null) {
+                $row->total > 0 && $row->named / $row->total >= $same && $scores[$row->place] = $row->named / $row->total;
+
+                continue;
+            }
+
             // Exactly half is enough only with a word in the title. "Do you take bitcoin?" must not find a page about taking money.
             if ($row->total > 0 && ($row->hits / $row->total > self::ENOUGH && $row->total > 1 || $row->hits / $row->total >= self::ENOUGH && $row->named > 0)) {
                 $scores[$row->place] = $row->hits / $row->total + $row->named / $row->total;

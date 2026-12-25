@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace App\Modules\Inbox;
 
 use App\Models\User;
-use App\Modules\Messages\Contracts\Letter;
-use App\Modules\Messages\Contracts\Messenger;
-use App\Platform\Settings\Settings;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -55,7 +52,7 @@ final class HelpController
         return response()->json(['ok' => true]);
     }
 
-    public function ask(#[CurrentUser] ?User $user, Request $request, Post $post, PrivateFiles $files, Messenger $messenger, Settings $settings): RedirectResponse
+    public function ask(#[CurrentUser] ?User $user, Request $request, Desk $desk, PrivateFiles $files): RedirectResponse
     {
         $input = $request->validate([
             'name' => [Rule::requiredIf($user === null), 'nullable', 'string', 'max:80'], 'email' => [Rule::requiredIf($user === null), 'nullable', 'email:rfc', 'max:190'], 'topic' => ['required', Rule::in(array_column(Topic::cases(), 'value'))],
@@ -68,12 +65,7 @@ final class HelpController
         }
 
         $read = $files->read(array_values($input['files'] ?? []));
-        $topic = Topic::from($input['topic']);
-        $thread = Thread::query()->create(['kind' => 'support', 'topic' => $topic->value, 'about' => $input['title'], 'name' => $user->name ?? $input['name'], 'guest_email' => $user === null ? Str::lower((string) $input['email']) : null, 'last_at' => now()]);
-        $user === null || $thread->join($user->id, Side::Asker);
-        $post->write($thread, Side::Asker, $user, $input['words'], 'ask.'.Str::random(12), $read);
-        $desk = $settings->get('messages.support-email');
-        is_string($desk) && $messenger->canEmail() && $messenger->email($desk, new Letter("Help request {$thread->id}: {$thread->about}", $thread->about, 'team', ["{$thread->name} asks about: {$topic->label()}.", ...($topic->isUrgent() ? ['This is about safety, so please look now.'] : [])], button: 'Open it', link: url("/admin/support/{$thread->id}")));
+        $thread = $desk->start($user, (string) ($input['name'] ?? ''), $input['email'] ?? null, Topic::from($input['topic']), $input['title'], $input['words'], $read);
 
         return $user === null ? back()->with('message', "Sent. We answer by email at {$input['email']}.") : redirect("/messages/{$thread->id}")->with('message', 'Sent. The answer comes here.');
     }

@@ -19,4 +19,9 @@ final class Offers implements Viewing
 
         return ['open' => $home !== null && $home->isOpen, 'private' => $home !== null && $this->visits->slots($home) !== []];
     }
+
+    public function busy(int $agentId): array
+    {
+        return $this->visits->busy($agentId);
+    }
 }

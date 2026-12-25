@@ -19,8 +19,11 @@ final class AskController
 
     public function ask(Request $request, #[CurrentUser] ?User $user, CurrentRole $current, Ask $ask): JsonResponse
     {
-        $input = $request->validate(['question' => ['required', 'string', 'min:2', 'max:500'], 'home' => ['nullable', 'integer', 'min:1'], 'before' => ['nullable', 'string', 'max:500'], 'search' => ['nullable', 'array', 'max:20']], ['question.required' => 'Type your question.', 'question.min' => 'Type your question.']);
-        $answer = $ask->answer($input['question'], new Asker($user, $user === null ? null : $current->get(), isset($input['home']) ? (int) $input['home'] : null, (string) ($input['before'] ?? ''), $input['search'] ?? []));
+        $input = $request->validate(['question' => ['required', 'string', 'min:2', 'max:500'], 'home' => ['nullable', 'integer', 'min:1'], 'before' => ['nullable', 'string', 'max:500'], 'search' => ['nullable', 'array', 'max:20'], 'page' => ['nullable', 'integer', 'min:1'], 'chat' => ['nullable', 'string', 'regex:/^[A-Za-z0-9-]{8,40}$/'], 'talk' => ['nullable', 'array', 'max:6'], 'talk.*.q' => ['required', 'string', 'max:500'], 'talk.*.a' => ['required', 'string', 'max:1500']], ['question.required' => 'Type your question.', 'question.min' => 'Type your question.']);
+        $home = isset($input['home']) ? (int) $input['home'] : null;
+        $talk = array_values(array_map(fn (array $one): array => ['q' => (string) $one['q'], 'a' => (string) $one['a']], $input['talk'] ?? []));
+        $where = Where::find($request, $user, $home, isset($input['page']) ? (int) $input['page'] : null);
+        $answer = $ask->answer($input['question'], new Asker($user, $user === null ? null : $current->get(), $home, (string) ($input['before'] ?? ''), $input['search'] ?? [], $where->page), $where, $input['chat'] ?? null, $talk);
         $request->session()->put(self::MINE, array_slice([...(array) $request->session()->get(self::MINE, []), $answer['id']], -30));
 
         return response()->json($answer);
@@ -30,8 +33,8 @@ final class AskController
     public function vote(Request $request, int $id): JsonResponse
     {
         abort_unless(in_array($id, (array) $request->session()->get(self::MINE, []), true), 404);
-        $input = $request->validate(['helped' => ['nullable', 'boolean', 'required_without:handed'], 'handed' => ['sometimes', 'accepted']]);
-        DB::table('ai_answers')->where('id', $id)->update(isset($input['handed']) ? ['handed' => true] : ['helped' => (bool) $input['helped']]);
+        $input = $request->validate(['helped' => ['nullable', 'boolean', 'required_without_all:handed,visit'], 'handed' => ['sometimes', 'accepted'], 'visit' => ['sometimes', 'accepted']]);
+        DB::table('ai_answers')->where('id', $id)->update(isset($input['visit']) ? ['visit' => true] : (isset($input['handed']) ? ['handed' => true] : ['helped' => (bool) $input['helped']]));
 
         return response()->json(['ok' => true]);
     }

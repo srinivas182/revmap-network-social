@@ -13,7 +13,7 @@ use App\Modules\People\Contracts\PublicPeople;
 final readonly class Target
 {
     /** @param string $to the name that the person sees and agrees to */
-    public function __construct(public string $kind, public int $subject, public string $about, public string $to, public string $board, public ?int $agent, public ?int $tell) {}
+    public function __construct(public string $kind, public int $subject, public string $about, public string $to, public string $board, public ?int $agent, public ?int $tell, public bool $isCall = false) {}
 
     public static function find(string $kind, int $id): ?self
     {
@@ -27,10 +27,15 @@ final readonly class Target
         return str_starts_with($this->board, 'a:') ? (int) substr($this->board, 2) : null;
     }
 
+    public function forCall(?string $about): self
+    {
+        return new self($this->kind, $this->subject, $about ?? $this->about, $this->to, $this->board, $this->agent, $this->tell, true);
+    }
+
     /** The exact words beside the box. They are kept with each lead. */
     public function agreement(): string
     {
-        return "Send my details to {$this->to}, so they can answer me. Social Real Estate gives them to nobody else.";
+        return ($this->isCall ? "Send my details to {$this->to}, so they can call me." : "Send my details to {$this->to}, so they can answer me.").' Social Real Estate gives them to nobody else.';
     }
 
     private static function home(int $id): ?self

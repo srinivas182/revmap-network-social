@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Inbox;
 
 use App\Modules\Inbox\Contracts\Conversations;
+use App\Modules\Inbox\Contracts\HelpDesk;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
@@ -62,7 +63,7 @@ final class InboxModule extends Module
 
     public function bindings(): array
     {
-        return [Conversations::class => Talks::class];
+        return [Conversations::class => Talks::class, HelpDesk::class => Desk::class];
     }
 
     public function menuFor(RoleContext $role): array

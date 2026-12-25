@@ -59,7 +59,7 @@ final class LeadsToday implements ProvidesToday
 
     private function mayUse(User $user, RoleContext $role): bool
     {
-        return in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::Advertiser], true) && $role->can(Permission::Leads) && $this->features->enabled('leads.on', $user);
+        return in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) && $role->can(Permission::Leads) && $this->features->enabled('leads.on', $user);
     }
 
     private function late(): CarbonImmutable

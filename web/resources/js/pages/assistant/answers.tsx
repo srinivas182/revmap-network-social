@@ -9,13 +9,13 @@ import { TextField } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 
 type Row = { id: number; question: string; answer: string; who: string; handed: number; times: number; ai: boolean; at: string; sources: { title: string; href: string }[] };
-type Props = { ready: boolean; audience: string; total: number; good: number; helped: number; voted: number; handed: number; spent: number; limit: number; savesTime: { good: number; total: number }; days: { at: string; total: number }[]; show: 'unknown' | 'bad' | 'refused'; rows: Row[]; parts: Record<string, string>; groups: Record<string, string>; may: Record<string, string[]>; help: boolean };
+type Props = { ready: boolean; audience: string; total: number; good: number; helped: number; voted: number; handed: number; general: number; calls: number; callsSre: number; spent: number; limit: number; savesTime: { good: number; total: number }; days: { at: string; total: number }[]; show: 'unknown' | 'bad' | 'refused' | 'general'; rows: Row[]; parts: Record<string, string>; groups: Record<string, string>; may: Record<string, string[]>; help: boolean };
 const part = (some: number, all: number) => (all === 0 ? 'None yet' : `${Math.round((some / all) * 100)}%`);
-const lists = [['unknown', 'No answer'], ['bad', 'No help'], ['refused', 'We say no']] as const;
-const nothing = { unknown: 'Every question had an answer.', bad: 'Nobody said that an answer did not help.', refused: 'Nobody asked for advice we do not give.' };
+const lists = [['unknown', 'No answer'], ['bad', 'No help'], ['refused', 'We say no'], ['general', 'General']] as const;
+const nothing = { unknown: 'Every question had an answer.', bad: 'Nobody said that an answer did not help.', refused: 'Nobody asked for advice we do not give.', general: 'Every answer came from our own pages.' };
 
 export default function Answers(props: Props) {
-    const { ready, audience, total, good, helped, voted, handed, spent, limit, savesTime, days, show, rows, help } = props;
+    const { ready, audience, total, good, helped, voted, handed, general, calls, callsSre, spent, limit, savesTime, days, show, rows, help } = props;
     return (
         <>
             <Head title="What people ask" />
@@ -26,18 +26,19 @@ export default function Answers(props: Props) {
                 { label: 'Questions', value: formatNumber(total), note: 'Last 30 days', tone: 'plain', trend: days.map((day) => day.total) },
                 { label: 'Got an answer', value: part(good, total), note: `${formatNumber(good)} of ${formatNumber(total)}`, tone: total === 0 ? 'plain' : good / total >= 0.8 ? 'good' : 'warn' },
                 { label: 'It helped', value: part(helped, voted), note: voted === 0 ? 'Nobody voted yet' : `${formatNumber(voted)} votes`, tone: voted === 0 ? 'plain' : helped / voted >= 0.8 ? 'good' : 'warn' },
+                { label: 'Calls booked', value: formatNumber(calls), note: callsSre === 1 ? '1 is with SRE' : `${formatNumber(callsSre)} are with SRE`, tone: calls > 0 ? 'good' : 'plain' },
                 { label: 'Saves agents time', value: part(savesTime.good, savesTime.total), note: savesTime.total === 0 ? 'Nobody voted yet' : `${formatNumber(savesTime.total)} votes`, tone: savesTime.total === 0 ? 'plain' : savesTime.good / savesTime.total >= 0.8 ? 'good' : 'warn' },
                 { label: 'Free AI this month', value: `US$${spent.toFixed(2)}`, note: `Stops at US$${formatNumber(limit)}`, tone: spent >= limit ? 'bad' : spent >= limit * 0.8 ? 'warn' : 'good' },
             ]} />
             <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-5">
                 <Card>
-                    <div role="group" aria-label="Show" className="mb-2 grid grid-cols-3 gap-2">{lists.map(([key, label]) => <button key={key} type="button" aria-pressed={show === key} onClick={() => router.get('/admin/ai/answers', { show: key }, { preserveScroll: true, preserveState: true })} className={`min-h-11 rounded-control border px-1.5 font-medium ${show === key ? 'border-action bg-action text-white' : 'border-line-strong hover:bg-canvas'}`}>{label}</button>)}</div>
-                    {rows.length === 0 ? <Empty title="Nothing here">{nothing[show]}</Empty> : <ul>{rows.map((one) => <li key={one.id} className="border-t border-line py-3.5 first:border-0"><p className="font-semibold wrap-anywhere">{one.question}</p>{show !== 'unknown' && <p className="mt-0.5 wrap-anywhere">{one.answer}</p>}<p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">{one.times > 1 ? `Asked ${formatNumber(one.times)} times, last ${formatDateTime(one.at)}` : `${one.who}, ${formatDateTime(one.at)}`}{one.ai && <Badge tone="info">Written by AI</Badge>}{one.handed > 0 && <Badge tone="good">{one.times > 1 ? `${formatNumber(one.handed)} went to a person` : 'Went to a person'}</Badge>}{one.sources.map((source) => <Link key={source.href} href={source.href} className="font-medium text-action-dark underline">{source.title}</Link>)}</p></li>)}</ul>}
+                    <div role="group" aria-label="Show" className="mb-2 grid grid-cols-2 gap-2 sm:grid-cols-4">{lists.map(([key, label]) => <button key={key} type="button" aria-pressed={show === key} onClick={() => router.get('/admin/ai/answers', { show: key }, { preserveScroll: true, preserveState: true })} className={`min-h-11 rounded-control border px-1.5 font-medium ${show === key ? 'border-action bg-action text-white' : 'border-line-strong hover:bg-canvas'}`}>{label}</button>)}</div>
+                    {rows.length === 0 ? <Empty title="Nothing here">{nothing[show]}</Empty> : <ul>{rows.map((one) => <li key={one.id} className="border-t border-line py-3.5 first:border-0"><p className="font-semibold wrap-anywhere">{one.question}</p>{show !== 'unknown' && <p className="mt-0.5 whitespace-pre-line wrap-anywhere">{one.answer}</p>}<p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">{one.times > 1 ? `Asked ${formatNumber(one.times)} times, last ${formatDateTime(one.at)}` : `${one.who}, ${formatDateTime(one.at)}`}{one.ai && <Badge tone="info">Written by AI</Badge>}{one.handed > 0 && <Badge tone="good">{one.times > 1 ? `${formatNumber(one.handed)} went to a person` : 'Went to a person'}</Badge>}{one.sources.map((source) => <Link key={source.href} href={source.href} className="font-medium text-action-dark underline">{source.title}</Link>)}</p></li>)}</ul>}
                     {show !== 'refused' && rows.length > 0 && help && <div className="mt-3 rounded-control bg-action-soft p-4 sm:flex sm:items-center sm:gap-4"><p className="flex-1">Write a help page for a question that comes back. The next person gets the answer at once.</p><ButtonLink href="/admin/help" className="mt-3 w-full sm:mt-0 sm:w-auto">Help pages</ButtonLink></div>}
                 </Card>
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     <May {...props} />
-                    <Card title="Questions" note="last 14 days"><ColumnChart title="Questions each day" name="Questions" labels={days.map((day) => formatDay(day.at))} values={days.map((day) => day.total)} /><p className="mt-3 text-ink-soft">{formatNumber(handed)} went on to a person.</p></Card>
+                    <Card title="Questions" note="last 14 days"><ColumnChart title="Questions each day" name="Questions" labels={days.map((day) => formatDay(day.at))} values={days.map((day) => day.total)} /><p className="mt-3 text-ink-soft">{formatNumber(handed)} went on to a person. {formatNumber(general)} got general information from AI: read a few under General.</p></Card>
                 </div>
             </div>
         </>

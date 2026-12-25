@@ -44,7 +44,7 @@ final class ShareController
         }
 
         // The page's own address comes from our table, never from the visitor, so this cannot send anyone elsewhere.
-        $response = redirect()->to($link->path);
+        $response = redirect()->to($link->path.($request->boolean('ask') ? '?ask=1' : ''));
 
         if (preg_match(self::ROBOTS, (string) $request->userAgent()) === 1 || $request->userAgent() === null || $request->user()?->getAuthIdentifier() === $link->user_id) {
             return $response;

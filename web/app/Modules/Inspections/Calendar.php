@@ -9,6 +9,7 @@ use App\Modules\Listings\Contracts\OpenTimes;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\RoleSource;
+use App\Platform\Support\CalendarFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -47,21 +48,21 @@ final class Calendar
 
         foreach (Booking::query()->where('person_id', $user->id)->whereIn('status', ['asked', 'booked'])->whereBetween('starts_at', [$from, $to])->get() as $one) {
             $home = $this->times->home($one->listing_id);
-            $home === null || $events["visit-{$one->id}"] = Ics::event("visit-{$one->id}", $one->starts_at, $one->ends_at, 'Visit: '.$home->address, $home->address, "With {$home->host}. Change or cancel: {$one->link()}", $one->sequence, $one->status === 'asked' ? 'TENTATIVE' : 'CONFIRMED');
+            $home === null || $events["visit-{$one->id}"] = CalendarFile::event("visit-{$one->id}", $one->starts_at, $one->ends_at, 'Visit: '.$home->address, $home->address, "With {$home->host}. Change or cancel: {$one->link()}", $one->sequence, $one->status === 'asked' ? 'TENTATIVE' : 'CONFIRMED');
         }
 
         foreach ($this->working($user) as $role) {
             foreach ($this->times->of($user, $role, $from, $to) as $one) {
-                $events["open-{$one->id}"] = Ics::event("open-{$one->id}", $one->start, $one->end, 'Open home: '.$one->home->fullAddress, $one->home->fullAddress, 'Run it: '.url("/inspections/open/{$one->id}"));
+                $events["open-{$one->id}"] = CalendarFile::event("open-{$one->id}", $one->start, $one->end, 'Open home: '.$one->home->fullAddress, $one->home->fullAddress, 'Run it: '.url("/inspections/open/{$one->id}"));
             }
 
             foreach (Booking::query()->ranBy($user, $role)->where('is_private', true)->whereIn('status', ['asked', 'booked'])->whereBetween('starts_at', [$from, $to])->get() as $one) {
                 $home = $this->times->home($one->listing_id);
-                $home === null || $events["show-{$one->id}"] = Ics::event("show-{$one->id}", $one->starts_at, $one->ends_at, ($one->status === 'asked' ? 'To confirm: ' : 'Private visit: ').$home->fullAddress, $home->fullAddress, implode(', ', array_filter([$one->name, $one->phone, $one->email])), $one->sequence, $one->status === 'asked' ? 'TENTATIVE' : 'CONFIRMED');
+                $home === null || $events["show-{$one->id}"] = CalendarFile::event("show-{$one->id}", $one->starts_at, $one->ends_at, ($one->status === 'asked' ? 'To confirm: ' : 'Private visit: ').$home->fullAddress, $home->fullAddress, implode(', ', array_filter([$one->name, $one->phone, $one->email])), $one->sequence, $one->status === 'asked' ? 'TENTATIVE' : 'CONFIRMED');
             }
         }
 
-        return Ics::file('PUBLISH', array_values($events), 'Social Real Estate');
+        return CalendarFile::file('PUBLISH', array_values($events), 'Social Real Estate');
     }
 
     /** @return list<RoleContext> only roles they hold now, so the calendar of someone who left is empty */

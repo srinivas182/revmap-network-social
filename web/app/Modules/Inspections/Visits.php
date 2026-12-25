@@ -74,7 +74,7 @@ final class Visits
 
         $hours = Hours::of($home->agentId);
 
-        return $hours->is_on ? $hours->free($home->zone, $this->busy($home, $except)) : [];
+        return $hours->is_on ? $hours->free($home->zone, $this->busy($home->agentId, $except)) : [];
     }
 
     public function minutes(VisitHome $home): int
@@ -181,11 +181,11 @@ final class Visits
     }
 
     /** @return list<array{CarbonImmutable, CarbonImmutable}> */
-    private function busy(VisitHome $home, ?int $except): array
+    public function busy(int $agentId, ?int $except = null): array
     {
-        $mine = Booking::query()->where('agent_id', $home->agentId)->where('is_private', true)->when($except !== null, fn (Builder $query) => $query->whereKeyNot($except))->coming()->get();
+        $mine = Booking::query()->where('agent_id', $agentId)->where('is_private', true)->when($except !== null, fn (Builder $query) => $query->whereKeyNot($except))->coming()->get();
 
-        return [...array_map(fn (Booking $one): array => [$one->starts_at, $one->ends_at], array_values($mine->all())), ...$this->times->busy((int) $home->agentId)];
+        return [...array_map(fn (Booking $one): array => [$one->starts_at, $one->ends_at], array_values($mine->all())), ...$this->times->busy($agentId)];
     }
 
     /**

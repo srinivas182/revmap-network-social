@@ -13,6 +13,12 @@ interface ShareTrail
     /** @return array{link: int, user: int}|null */
     public function of(Request $request): ?array;
 
+    /**
+     * @param  list<int>  $links
+     * @return array<int, array{title: string, path: string}>
+     */
+    public function named(array $links): array;
+
     /** The person on this page did something about a home. Nothing is kept when no shared link brought them. */
     public function step(int $listingId, string $step, string $person, ?User $user): void;
 

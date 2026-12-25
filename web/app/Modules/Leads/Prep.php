@@ -33,7 +33,7 @@ final readonly class Prep
         $time = $visits === [] ? null : CarbonImmutable::parse($visits[0]['start'])->setTimezone(HomeTime::zone($home->state))->format('l g:i a');
 
         return [
-            'wants' => array_map(fn (string $one): string => AskController::WANTS[$one] ?? $one, array_values(array_diff($lead->wants, ['question']))),
+            'wants' => array_map(fn (string $one): string => AskController::label($one), array_values(array_diff($lead->wants, ['question']))),
             'ask' => array_slice(array_values(array_filter($ask)), 0, 3),
             'offer' => match (true) {
                 $lead->kind === 'advert' => 'Offer a time to look at the job, and say when they get the price.',

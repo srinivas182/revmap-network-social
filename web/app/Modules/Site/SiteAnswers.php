@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 /** The questions and answers page, and the numbers of a suburb. */
 final readonly class SiteAnswers implements ProvidesAnswers
 {
-    public function __construct(private Pages $pages, private PlaceFinder $places, private HomeLists $homes, private Features $features) {}
+    public function __construct(private Pages $pages, private PlaceFinder $places, private HomeLists $homes, private Features $features, private AgentAnswers $agents) {}
 
     public function about(): string
     {
@@ -30,6 +30,12 @@ final readonly class SiteAnswers implements ProvidesAnswers
             return null;
         }
 
+        $agent = $asker->page === null ? null : $this->agents->look($question, $asker->page);
+
+        if ($agent?->text !== null) {
+            return $agent;
+        }
+
         $suburb = $this->suburb(Str::lower($question));
 
         if ($suburb !== null) {
@@ -39,7 +45,7 @@ final readonly class SiteAnswers implements ProvidesAnswers
         preg_match_all('/^### (.+)\R+(.+?)(?=^#{2,3} |\z)/ms', $this->pages->get(SitePage::Faqs)['body'], $parts, PREG_SET_ORDER);
         $best = Best::of($question, array_map(fn (array $one): Fact => new Fact(trim($one[1]), trim($one[2]), '/faqs'), $parts), 2);
 
-        return $best === [] ? null : new Found(facts: $best);
+        return $best === [] && $agent === null ? null : new Found(facts: [...($agent->facts ?? []), ...$best]);
     }
 
     private function suburb(string $text): ?Found
