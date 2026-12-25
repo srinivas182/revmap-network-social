@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Assistant\Contracts;
 
 use App\Models\User;
+use Closure;
 
 /** The only way a module asks AI for words. It counts credits, and gives them back when nothing useful came. */
 interface AiDesk
@@ -13,8 +14,9 @@ interface AiDesk
      * @param  string  $rules  how to write
      * @param  string  $facts  the only facts the AI may use
      * @param  int  $words  about how long
+     * @param  (Closure(string): bool)|null  $isGood  an answer that is not good is thrown away, and the credit comes back
      */
-    public function ask(User $user, ?int $agencyId, Task $task, string $rules, string $facts, int $words): Reply;
+    public function ask(User $user, ?int $agencyId, Task $task, string $rules, string $facts, int $words, ?Closure $isGood = null): Reply;
 
     /** Help that SRE pays for, up to a daily limit set by Admin. Null when it is off, over the limit or failed. */
     public function free(Task $task, string $rules, string $facts, int $words): ?string;

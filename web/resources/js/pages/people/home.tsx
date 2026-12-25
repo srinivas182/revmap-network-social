@@ -5,6 +5,7 @@ import { formatDay, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
 import { Card, Empty, PageTitle } from '@/ui/card';
 import { ColumnChart } from '@/ui/charts';
+import { HelperSigns } from '@/ui/helper-signs';
 import { KpiGrid, type KpiData } from '@/ui/kpi';
 import { Ring } from '@/ui/ring';
 import { toneSoft, type Tone } from '@/ui/tone';
@@ -29,6 +30,7 @@ export default function Home({ kpis: work, tasks, works, firstName, purpose, ste
             <Head title="Dashboard" />
             <PageTitle title={tasks.length > 0 ? `${tasks.length} ${tasks.length === 1 ? 'thing' : 'things'} to do, ${firstName}` : left === 0 ? `You are all set, ${firstName}` : `${left} ${left === 1 ? 'step' : 'steps'} to finish, ${firstName}`}>{tasks.length > 0 ? 'The most urgent one is first.' : purpose}</PageTitle>
             {works && <div className="mb-4 lg:mb-5"><Today tasks={tasks} /></div>}
+            <HelperSigns />
             <KpiGrid items={kpis} />
             <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
                 {(left > 0 || !works) && <Card>

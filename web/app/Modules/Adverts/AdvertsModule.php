@@ -87,4 +87,9 @@ final class AdvertsModule extends Module
     {
         return AdvertsWork::class;
     }
+
+    public function help(): string
+    {
+        return AdvertsHelp::class;
+    }
 }

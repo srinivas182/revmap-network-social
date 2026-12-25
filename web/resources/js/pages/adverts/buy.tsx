@@ -2,7 +2,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft, Check, Lock, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { formatDay, formatMoney } from '@/lib/format';
-import { postJson } from '@/lib/post-json';
+import { postJson, sendForm } from '@/lib/post-json';
 import { AiTools, type AiOffer } from '@/ui/ai-tools';
 import { Button } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';
@@ -11,13 +11,13 @@ import { FileField } from '@/ui/file-field';
 
 type Spot = { value: number; label: string; needsPicture: boolean; days: number; price: number | null; from: string; sharing: number; soon: boolean };
 type Again = { id: number; business: string; category: string; title: string; words: string | null; website: string | null; phone: string | null; licence: string | null; picture: string | null };
-type Props = { postcode: string; spot: number | null; ai: AiOffer; categories: string[]; licensed: string[]; spots: Spot[]; open: boolean; approved: boolean; again: Again | null; bundle: { from: number; percent: number; most: number }; mayRenew: boolean };
-type Near = { postcode: string; names: string; price: number | null; free: boolean };
+type Props = { postcode: string; spot: number | null; ai: AiOffer; categories: string[]; licensed: string[]; spots: Spot[]; open: boolean; approved: boolean; again: Again | null; bundle: { from: number; percent: number; most: number }; mayRenew: boolean; ideas: { postcode: string; suburb: string; homes: number; spot: number; label: string; price: number; sharing: number }[] };
+type Near = { postcode: string; names: string; price: number | null; free: boolean; homes: number };
 type Form = { postcode: string; spot: string; starts_on: string; months: string; business: string; category: string; title: string; words: string; website: string; phone: string; licence: string; picture: File | null; again: string; more: string[]; offer: string; offer_until: string; renews: boolean };
 const lengths = [['1', '1 month'], ['3', '3 months'], ['6', '6 months'], ['12', '1 year']] as const;
 const add = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
-export default function Buy({ postcode, spot, ai, categories, licensed, spots, open, approved, again, bundle, mayRenew }: Props) {
+export default function Buy({ postcode, spot, ai, categories, licensed, spots, open, approved, again, bundle, mayRenew, ideas }: Props) {
     const first = spots.find((one) => one.value === spot) ?? spots.find((one) => one.soon && one.price !== null);
     const [typed, setTyped] = useState(postcode);
     const form = useForm<Form>({ postcode, spot: first ? String(first.value) : '', starts_on: first?.from ?? '', months: '1', business: again?.business ?? '', category: again?.category ?? '', title: again?.title ?? '', words: again?.words ?? '', website: again?.website ?? '', phone: again?.phone ?? '', licence: again?.licence ?? '', picture: null, again: again ? String(again.id) : '', more: [], offer: '', offer_until: '', renews: false });
@@ -44,6 +44,7 @@ export default function Buy({ postcode, spot, ai, categories, licensed, spots, o
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     <Card title="1. Where">
                         <div className="max-w-60"><TextField label="Postcode" required inputMode="numeric" maxLength={4} autoComplete="off" value={typed} onChange={(event) => look(event.target.value.replace(/\D/g, ''))} error={errors.postcode} /></div>
+                        {postcode === '' && ideas.length > 0 && <div className="mt-4"><p className="mb-2 font-medium">Many homes, and a place for you</p><ul className="grid gap-2 sm:grid-cols-2">{ideas.map((one) => <li key={one.postcode}><Link href={`/my-adverts/new?postcode=${one.postcode}&spot=${one.spot}${again ? `&again=${again.id}` : ''}`} className="flex min-h-16 items-center justify-between gap-3 rounded-control border border-line-strong px-3.5 py-2 hover:bg-canvas"><span className="min-w-0"><strong className="block">{one.postcode} {one.suburb}</strong><span className="block text-sm text-ink-soft">{one.homes} {one.homes === 1 ? 'home' : 'homes'} on the site{one.sharing === 0 ? ', all yours' : ''}</span></span><span className="text-sm font-semibold">From {formatMoney(one.price)}</span></Link></li>)}</ul></div>}
                         {postcode !== '' && spots.length === 0 && <p className="mt-3 text-ink-soft">No spots are on sale yet.</p>}
                         {spots.length > 0 && <fieldset className="mt-4 min-w-0"><legend className="mb-2 font-medium">Spot in {postcode}</legend><div className="grid gap-3 sm:grid-cols-2">{spots.map((one) => <SpotCard key={one.value} one={one} postcode={postcode} on={form.data.spot === String(one.value)} choose={() => choose(one)} />)}</div>{errors.spot && <p role="alert" className="mt-2 font-medium text-bad">{errors.spot}</p>}</fieldset>}
                     </Card>
@@ -52,7 +53,7 @@ export default function Buy({ postcode, spot, ai, categories, licensed, spots, o
                         <div className="mt-4 max-w-60"><TextField label="First day" type="date" required min={picked?.from} {...text('starts_on')} help={picked ? `From ${formatDay(picked.from)}` : undefined} /></div>
                     </Card>
                     {picked && form.data.starts_on && <Card title="3. More postcodes" note="if you like"><More key={`${postcode}-${form.data.spot}-${form.data.starts_on}-${form.data.months}`} ask={{ postcode, spot: form.data.spot, starts_on: form.data.starts_on, months: Number(form.data.months) }} chosen={extra} onChange={setExtra} bundle={bundle} />{(errors as Record<string, string>).more && <p role="alert" className="mt-2 font-medium text-bad">{(errors as Record<string, string>).more}</p>}</Card>}
-                    <Card title="4. Your advert"><Words form={form} ai={ai} categories={categories} licensed={licensed} text={text} errors={errors} />
+                    <Card title={picked && form.data.starts_on ? '4. Your advert' : '3. Your advert'}><Words form={form} ai={ai} categories={categories} licensed={licensed} text={text} errors={errors} />
                         <div className="mt-4 grid gap-4 sm:grid-cols-[1.6fr_1fr]"><TextField label="An offer" maxLength={80} help="If you have one. Such as: 10% off your first visit" {...text('offer')} />{form.data.offer.trim() !== '' && <TextField label="Good until" type="date" required help="Then it goes away by itself" {...text('offer_until')} />}</div>
                         <div className="mt-4"><FileField label={again?.picture && !form.data.picture ? 'Change the picture' : 'Picture'} help={picked && !picked.needsPicture ? 'Shows when someone opens it. Up to 10 MB' : 'JPG, PNG or WebP, up to 10 MB'} accept="image/jpeg,image/png,image/webp" file={form.data.picture} onChange={(file) => form.setData('picture', file)} error={errors.picture} /></div>
                     </Card>
@@ -96,7 +97,7 @@ function More({ ask, chosen, onChange, bundle }: { ask: { postcode: string; spot
     return (
         <div>
             <p className="text-ink-soft">The same advert and the same days.{bundle.percent > 0 && ` From ${bundle.from} postcodes, everything costs ${bundle.percent}% less.`}</p>
-            {near === null ? <p className="mt-3">Looking for places near you</p> : <ul className="mt-3 grid gap-2 sm:grid-cols-2">{near.map((one) => { const off = !one.free || one.price === null; return <li key={one.postcode}><label className={`flex min-h-14 items-center gap-3 rounded-control border px-3.5 py-2 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action ${off ? 'border-line text-ink-soft' : 'cursor-pointer border-line-strong has-checked:border-action has-checked:bg-action-soft'}`}><input type="checkbox" className="size-5 shrink-0 accent-[var(--color-action)]" disabled={off || (!has(one) && chosen.length + 1 >= bundle.most)} checked={has(one)} onChange={() => turn(one)} /><span className="min-w-0 flex-1"><strong className="block">{one.postcode}</strong><span className="block truncate text-sm">{one.names}</span></span><span className="text-right text-sm font-semibold">{off ? 'Full' : formatMoney(one.price ?? 0)}</span></label></li>; })}</ul>}
+            {near === null ? <p className="mt-3">Looking for places near you</p> : <ul className="mt-3 grid gap-2 sm:grid-cols-2">{near.map((one) => { const off = !one.free || one.price === null; return <li key={one.postcode}><label className={`flex min-h-14 items-center gap-3 rounded-control border px-3.5 py-2 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action ${off ? 'border-line text-ink-soft' : 'cursor-pointer border-line-strong has-checked:border-action has-checked:bg-action-soft'}`}><input type="checkbox" className="size-5 shrink-0 accent-[var(--color-action)]" disabled={off || (!has(one) && chosen.length + 1 >= bundle.most)} checked={has(one)} onChange={() => turn(one)} /><span className="min-w-0 flex-1"><strong className="block">{one.postcode}</strong><span className="block truncate text-sm">{one.names}{one.homes > 0 && `, ${one.homes} ${one.homes === 1 ? 'home' : 'homes'}`}</span></span><span className="text-right text-sm font-semibold">{off ? 'Full' : formatMoney(one.price ?? 0)}</span></label></li>; })}</ul>}
             {others.length > 0 && <ul className="mt-3 flex flex-wrap gap-2">{others.map((one) => <li key={one.postcode} className="flex items-center rounded-pill bg-action-soft pl-4 font-medium text-action-dark">{one.postcode} {one.names.split(',')[0]}<button type="button" aria-label={`Take away ${one.postcode}`} onClick={() => turn(one)} className="grid size-11 place-items-center"><X size={17} aria-hidden /></button></li>)}</ul>}
             <div className="mt-3 flex max-w-sm items-end gap-2.5"><div className="flex-1"><TextField label="Another postcode" inputMode="numeric" maxLength={4} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))} /></div><Button look="line" className="min-h-12 w-24" disabled={code.length !== 4} onClick={() => void add()}>Add</Button></div>
             {problem && <p role="alert" className="mt-1.5 font-medium text-bad">{problem}</p>}
@@ -141,8 +142,22 @@ function Words({ form, ai, categories, licensed, text, errors }: { form: ReturnT
         setSaid(answer === null ? 'That did not work. Please try again.' : (answer.problem ?? 'Written by AI. Read it and change anything that is not right.'));
         setBusy(false);
     };
+    const [site, setSite] = useState(form.data.website);
+    const fromSite = async () => {
+        setBusy(true);
+        const mine = { title: form.data.title, words: form.data.words };
+        const got = await sendForm<{ business: string; phone: string | null; category: string | null; title: string; words: string; byAi: boolean; left: number | null; problem: string | null }>('/my-adverts/site', { website: site, ai: ai.on });
+        setBusy(false);
+        if (!got.ok) return setSaid(got.errors.website ?? got.errors.form ?? 'That did not work. Please try again.');
+        const found = got.answer;
+        if (found.left !== null) setLeft(found.left);
+        if (mine.title) setBefore(mine);
+        form.setData((now) => ({ ...now, business: now.business || found.business, phone: now.phone || (found.phone ?? ''), category: now.category || (found.category ?? ''), title: found.title, words: found.words, website: site }));
+        setSaid(`${found.byAi ? 'Written by AI from your website.' : 'Taken from your website.'} Read it and change anything that is not right.`);
+    };
     return (
         <div className="space-y-4">
+            <div className="rounded-card border border-line bg-canvas p-3.5"><div className="flex flex-col gap-2.5 sm:flex-row sm:items-end"><div className="min-w-0 flex-1"><TextField label="Start from my website" type="url" placeholder="https://" value={site} onChange={(event) => setSite(event.target.value)} /></div><Button className="min-h-12 sm:w-32" busy={busy} busyText="Reading" disabled={!site.startsWith('https://')} onClick={() => void fromSite()}>Fill it in</Button></div><p className="mt-1.5 text-sm text-ink-soft">We read the first page and fill in the rest.{ai.on && ` Uses ${ai.costs['advert-site'] ?? 1} credit.`}</p>{!ai.on && said && <div className="mt-2.5"><Notice>{said}</Notice></div>}</div>
             <div className="grid gap-4 sm:grid-cols-2"><TextField label="Business name" required maxLength={80} {...text('business')} /><SelectField label="Kind of business" required options={[{ value: '', label: 'Choose one' }, ...categories.map((one) => ({ value: one, label: one }))]} value={form.data.category} onChange={(event) => form.setData('category', event.target.value)} error={errors.category} /></div>
             {licensed.includes(form.data.category) && <TextField label="Licence number" required maxLength={40} help="Your trade must show it" {...text('licence')} />}
             {ai.on && <><TextField label="What should people know?" help="For the AI. Such as: family business, same-day visits, free quotes" maxLength={500} value={about} onChange={(event) => setAbout(event.target.value)} /><AiTools offer={ai} task="advert" hasText={form.data.title.trim() !== ''} busy={busy} left={left} draft={() => void run(null)} improve={(way) => void run(way)} undo={before && (() => { form.setData((now) => ({ ...now, ...before })); setBefore(null); setSaid(null); })} />{said && <Notice>{said}</Notice>}</>}

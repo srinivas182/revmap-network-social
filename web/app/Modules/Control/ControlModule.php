@@ -85,4 +85,9 @@ final class ControlModule extends Module
         // A band on every page says that someone looks at values that nobody else has.
         Inertia::share('trial', fn (): array => array_map(fn (string $key): string => app(Settings::class)->definition($key)->label, array_keys(app(Settings::class)->trial())));
     }
+
+    public function help(): string
+    {
+        return ControlHelp::class;
+    }
 }
