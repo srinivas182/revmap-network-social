@@ -1,7 +1,7 @@
 import { note } from '@/lib/watch';
 import { toFilters } from '@/lib/filters';
 import { isOlder, Problem, call, toQuery, useToken, whenSignedOut } from '@/lib/api';
-import { doorCode, toApp } from '@/lib/links';
+import { doorCode, fromOutside, toApp } from '@/lib/links';
 import { merge } from '@/lib/chat';
 import { phoneName, soon } from '@/lib/say';
 import type { Message } from '@/lib/types';
@@ -15,6 +15,11 @@ describe('links', () => {
         ['/search?market=rent&beds=3', '/?market=rent&beds=3'], ['/wallet/2027-04', '/statement/2027-04'], [`/call/${'a'.repeat(40)}`, `/booked/${'a'.repeat(40)}`], ['/packages', null], ['/admin/roles', null],
         ['https://site.test/early', '/early'],
     ])('%s', (from, to) => expect(toApp(from)).toBe(to));
+
+    it.each([
+        ['/leads/9', '/open?to=%2Fleads%2F9'], ['https://socialrealestate.ai/sell/homes/4', '/open?to=%2Fsell%2Fhomes%2F4'], ['sre://offers/3', '/open?to=%2Foffers%2F3'],
+        ['/offers', '/offers'], ['/property/481', '/home/481'], ['/packages', null],
+    ])('%s asks for the right role first', (from, to) => expect(fromOutside(from)).toBe(to));
 
     it('reads only a door code of ours', () => {
         expect(doorCode('https://socialrealestate.ai/in/ABCDE12345')).toBe('abcde12345');

@@ -323,7 +323,7 @@ it('never loses a field that an app in the shops may use', function (): void {
     $mine = $offerFor($this->home);
     $theirs = $offerFor($other);
 
-    foreach (['offers' => '/offers', 'offer-host' => "/offers/{$mine->id}", 'offer-buyer' => "/offers/{$theirs->id}", 'sell' => '/sell', 'follow' => "/sell/homes/{$this->home->id}"] as $name => $path) {
+    foreach (['roles' => '/roles', 'offers' => '/offers', 'offer-host' => "/offers/{$mine->id}", 'offer-buyer' => "/offers/{$theirs->id}", 'sell' => '/sell', 'follow' => "/sell/homes/{$this->home->id}"] as $name => $path) {
         $found[$name] = $fields($me()->getJson("/api/v1{$path}")->assertOk()->json());
         sort($found[$name]);
     }

@@ -26,7 +26,7 @@ Route::middleware(['auth', 'staff:adverts'])->prefix('admin/adverts')->controlle
     Route::delete('/pauses/{id}', 'resumeMany')->whereNumber('id');
 });
 
-Route::middleware(['auth', 'module:billing.on', 'role:advertiser'])->prefix('my-adverts')->controller(MyAdvertsController::class)->group(function (): void {
+Route::middleware(['auth', 'module:billing.on', 'role:advertiser,early'])->prefix('my-adverts')->controller(MyAdvertsController::class)->group(function (): void {
     Route::get('/', 'index');
     Route::get('/new', 'create');
     Route::post('/', 'store')->middleware(['approved', 'throttle:form']);

@@ -6,10 +6,11 @@ namespace App\Modules\People;
 
 use App\Models\User;
 use App\Platform\Roles\CurrentRole;
+use App\Platform\Roles\RightRole;
 use App\Platform\Roles\Role;
-use App\Platform\Roles\RoleContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -21,16 +22,11 @@ final class RolesController
 {
     public function __construct(private readonly People $people, private readonly CurrentRole $current) {}
 
-    public function index(#[CurrentUser] User $user): Response
+    public function index(#[CurrentUser] User $user, Wardrobe $wardrobe): Response
     {
-        $held = array_map(fn (RoleContext $one): string => $one->role->value, $this->current->all($user));
-
         return Inertia::render('people/roles', [
+            'mine' => $wardrobe->mine($user), 'open' => $wardrobe->open($user),
             'agencies' => Membership::query()->with('agency')->where('user_id', $user->id)->whereNotNull('agency_id')->where('role', '<>', Role::Agency->value)->where('status', '<>', 'ended')->get()->map(fn (Membership $one): array => ['id' => $one->id, 'agency' => $one->agency?->name, 'role' => $one->role->label(), 'leavesOn' => $one->leaves_on?->toDateString()]),
-            'open' => array_values(array_map(
-                fn (Role $role): array => ['key' => $role->value, 'label' => $role->label(), 'purpose' => $role->purpose(), 'checked' => $role->needsAbn()],
-                array_filter(Role::open(), fn (Role $role): bool => ! in_array($role->value, $held, true)),
-            )),
         ]);
     }
 
@@ -42,6 +38,26 @@ final class RolesController
         $this->current->switchTo($user, (string) $membership->id);
 
         return redirect($membership->status === 'active' ? '/dashboard' : "/checks/{$membership->id}")->with('message', "You are now using {$role->label()}.");
+    }
+
+    /** Someone chose the wrong role. Only one that never opened can go: nothing hangs on it yet. */
+    public function drop(#[CurrentUser] User $user, int $id): RedirectResponse
+    {
+        $membership = Membership::query()->with('agency')->where('user_id', $user->id)->where('status', '<>', 'ended')->findOrFail($id);
+        abort_unless(Wardrobe::mayDrop($membership->context()), 404);
+        $membership->checks()->whereIn('status', ['waiting', 'more'])->update(['status' => 'replaced']);
+        $this->people->setStatus($membership, 'ended', 'They took the role away before it opened');
+        $this->current->refresh();
+
+        return redirect('/roles')->with('message', "{$membership->role->label()} is gone from your account.");
+    }
+
+    /** The app is about to open a link. It hears whether the role changed for it. */
+    public function openFor(Request $request, #[CurrentUser] User $user, RightRole $right): JsonResponse
+    {
+        $role = $right->openFor($user, $request->validate(['path' => ['required', 'string', 'max:300']])['path']);
+
+        return response()->json(['changed' => $role !== null, 'message' => $role === null ? null : "Opened as {$role->label()}".($role->agencyName === null ? '' : ", {$role->agencyName}").'.']);
     }
 
     /** An owner cannot leave this way: someone must run the agency. */

@@ -19,7 +19,8 @@ Route::post('/invite/{token}', [InvitationController::class, 'accept'])->middlew
 Route::middleware('auth')->group(function (): void {
     Route::get('/dashboard', HomeController::class)->name('dashboard');
     Route::get('/roles', [RolesController::class, 'index']);
-    Route::post('/roles', [RolesController::class, 'store']);
+    Route::post('/roles', [RolesController::class, 'store'])->middleware('throttle:form');
+    Route::delete('/roles/{id}', [RolesController::class, 'drop'])->whereNumber('id');
     Route::post('/roles/switch', [RolesController::class, 'switch']);
     Route::post('/roles/leave', [RolesController::class, 'leave']);
 
@@ -31,7 +32,7 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/documents/{id}', 'document');
     });
 
-    Route::middleware('role:agency,agent,property-manager,buyers-agent')->prefix('profile')->controller(ProfileController::class)->group(function (): void {
+    Route::middleware('role:agency,agent,property-manager,buyers-agent,early')->prefix('profile')->controller(ProfileController::class)->group(function (): void {
         Route::get('/', 'edit');
         Route::post('/', 'update');
         Route::post('/agency', 'updateAgency');

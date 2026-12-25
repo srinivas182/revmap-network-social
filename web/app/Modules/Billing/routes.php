@@ -12,7 +12,7 @@ Route::post('/stripe/news', NewsController::class)->middleware('throttle:machine
 
 Route::get('/prices', PricesController::class)->middleware(['module:site.public', 'module:billing.on']);
 
-Route::middleware(['auth', 'module:billing.on', 'role:agent,agency,staff,property-manager,buyers-agent,advertiser,seller'])->group(function (): void {
+Route::middleware(['auth', 'module:billing.on', 'role:agent,agency,staff,property-manager,buyers-agent,advertiser,seller,early'])->group(function (): void {
     Route::get('/publish', [PublishController::class, 'show'])->middleware('can-do:listings');
     Route::post('/publish', [PublishController::class, 'store'])->middleware(['approved', 'can-do:billing', 'throttle:form']);
 

@@ -14,11 +14,6 @@ use Illuminate\Support\Facades\Mail;
 
 beforeEach(fn () => Mail::fake());
 
-function lastCode(string $to): string
-{
-    return (string) Mail::queued(LetterMail::class, fn (LetterMail $mail): bool => $mail->hasTo($to))->last()?->letter->code;
-}
-
 it('lets a member in with an email code', function (): void {
     $user = User::factory()->create(['email' => 'mia@example.test', 'password' => null]);
     app(People::class)->join($user, Role::Buyer);

@@ -14,6 +14,8 @@ final class CurrentRole
 {
     private const KEY = 'role';
 
+    private const TRY = 'role.try';
+
     public function __construct(private readonly RoleSource $source, private readonly Container $container) {}
 
     /** @return list<RoleContext> */
@@ -40,6 +42,12 @@ final class CurrentRole
         }
 
         $all = $this->all($user);
+        $try = $request->attributes->get(self::TRY);
+
+        if ($try instanceof RoleContext) {
+            return $try;
+        }
+
         $chosen = $request->hasSession() ? $request->session()->get(self::KEY) : null;
 
         foreach ([$chosen, $user->last_role] as $id) {
@@ -51,6 +59,27 @@ final class CurrentRole
         }
 
         return $all[0] ?? null;
+    }
+
+    /**
+     * Does something as another role of the same person, and keeps nothing of it.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $do
+     * @return T
+     */
+    public function as(RoleContext $role, callable $do): mixed
+    {
+        $request = $this->request();
+        $before = $request->attributes->get(self::TRY);
+        $request->attributes->set(self::TRY, $role);
+
+        try {
+            return $do();
+        } finally {
+            $request->attributes->set(self::TRY, $before);
+        }
     }
 
     public function switchTo(User $user, string $id): RoleContext

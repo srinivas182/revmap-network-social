@@ -8,7 +8,7 @@ import { AppState, Linking, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { color } from '@/brand';
 import { isOlder, Problem, site, version } from '@/lib/api';
-import { toApp } from '@/lib/links';
+import { fromOutside } from '@/lib/links';
 import { turnOnPush } from '@/lib/push';
 import { SessionProvider, useSession } from '@/lib/session';
 import { watch } from '@/lib/watch';
@@ -48,6 +48,8 @@ function Door() {
             <Stack.Screen name="scan" options={{ title: 'Check in', presentation: 'modal' }} />
             <Stack.Screen name="book/[id]" options={{ title: 'Book a visit', presentation: 'modal' }} />
             <Stack.Screen name="ask/[id]" options={{ title: 'Ask the agent', presentation: 'modal' }} />
+            <Stack.Screen name="open" options={{ title: '' }} />
+            <Stack.Screen name="roles" options={{ title: 'My roles' }} />
             <Stack.Screen name="alerts" options={{ title: 'Alerts' }} />
             <Stack.Screen name="share" options={{ title: 'Share and earn' }} />
             <Stack.Screen name="post/[id]" options={{ title: 'Share this home' }} />
@@ -83,7 +85,7 @@ function useAlertPress(open: boolean) {
             if (!press || id === done.current) return;
             done.current = id;
             const link = press.notification.request.content.data?.link;
-            const to = typeof link === 'string' ? toApp(link) : null;
+            const to = typeof link === 'string' ? fromOutside(link) : null;
             router.push((to ?? '/alerts') as Href);
         };
         go(Notifications.getLastNotificationResponse());

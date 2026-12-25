@@ -53,6 +53,39 @@ enum Role: string
         };
     }
 
+    /** @return list<string> what this role lets a person do, in a few words each */
+    public function can(): array
+    {
+        return match ($this) {
+            self::Buyer => ['Save homes and searches', 'Book visits and ask agents', 'Make an offer'],
+            self::Seller => ['See who looks at your home', 'Compare agents and choose one', 'Pick a group that your sale helps'],
+            self::Socialiser => ['Share homes with your own link', 'See who came and what you earned', 'Move the money to your bank'],
+            self::Community => ['Have a page for your group', 'Earn from homes that sell', 'Pay it to the bank of the group'],
+            self::Agent => ['List homes and take leads', 'Run visits and offers', 'Have your own public page'],
+            self::Agency => ['Run homes, leads and your team', 'Connect your CRM', 'See the results of everyone'],
+            self::Staff => ['Help with homes and leads', 'Do what the owner lets you do'],
+            self::BuyersAgent => ['Search for your clients', 'Send picks and hear what they think', 'Have your own public page'],
+            self::PropertyManager => ['List rentals and run visits', 'Choose from applications', 'Have your own public page'],
+            self::Advertiser => ['Advertise in the suburbs you choose', 'Get leads that nobody else gets', 'See what each advert brings'],
+            self::Admin => ['Run the platform'],
+        };
+    }
+
+    /** @return list<self> what people in this role often want next */
+    public function next(): array
+    {
+        return match ($this) {
+            self::Buyer => [self::Seller, self::Socialiser],
+            self::Seller => [self::Buyer, self::Socialiser],
+            self::Socialiser => [self::Community, self::Seller],
+            self::Community => [self::Socialiser, self::Advertiser],
+            self::Agent, self::Agency, self::Staff => [self::PropertyManager, self::Seller, self::Socialiser],
+            self::BuyersAgent, self::PropertyManager => [self::Agent, self::Seller],
+            self::Advertiser => [self::Community, self::Seller],
+            self::Admin => [],
+        };
+    }
+
     /** @return list<self> roles a person may choose for themselves */
     public static function open(): array
     {

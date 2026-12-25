@@ -17,6 +17,8 @@ export type EarlyPage = { isMember: boolean; ends: string | null; total: number;
 export type Saved = { folders: { id: number; name: string; mine: boolean; owner: string; people: number; link: string | null; homes: { id: number; listing: number; note: string | null; by: string | null; card: Card | null }[] }[]; searches: { id: number; name: string; often: string; new: number; filters: Filters }[]; often: Record<string, string> };
 export type Role = { id: string; key: string; label: string; agency: string | null; approved: boolean };
 export type Me = { id: number; name: string; email: string; phone: string | null; role: Role | null; roles: Role[]; mustProtect: boolean; mayLeads: boolean; shareLink: string | null };
+export type RoleChoice = { key: string; label: string; purpose: string; checked: boolean };
+export type MyRoles = { mine: { id: string; key: string; label: string; agency: string | null; purpose: string; can: string[]; status: string; isOpen: boolean; isNow: boolean; waiting: number; first: string | null; needs: { title: string; state: 'done' | 'waiting' | 'todo' }[]; href: string | null }[]; open: RoleChoice[] };
 export type Start = {
     open: boolean; mine: boolean; oldest: string; on: { words: boolean; map: boolean; searchAlerts: boolean; ask: boolean; visits: boolean; messages: boolean; assistant: boolean; reports: boolean; push: boolean; rewards: boolean; wallet: boolean; calls: boolean; ideas: boolean; earn: boolean; groups: boolean; sellers: boolean; offers: boolean; early: boolean };
     map: { style: string | object } | null; links: { join: string; protect: string; terms: string; privacy: string; help: string; site: string };
