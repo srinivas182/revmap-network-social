@@ -17,6 +17,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable $ends_at
  * @property CarbonImmutable $first_end
  * @property int $late_minutes
+ * @property int $late_hours
+ * @property bool $may_lower
+ * @property bool $may_return
  * @property bool $may_end_early
  * @property string $shows
  * @property bool $needs_id
@@ -40,11 +43,11 @@ final class Round extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['status' => 'open', 'proposed_id' => null, 'chosen_id' => null, 'chosen_at' => null, 'chosen_by' => null, 'how' => null, 'told_end_at' => null, 'closed_at' => null];
+    protected $attributes = ['status' => 'open', 'late_hours' => 2, 'may_lower' => false, 'may_return' => false, 'proposed_id' => null, 'chosen_id' => null, 'chosen_at' => null, 'chosen_by' => null, 'how' => null, 'told_end_at' => null, 'closed_at' => null];
 
     protected function casts(): array
     {
-        return ['terms' => 'array', 'may_end_early' => 'boolean', 'needs_id' => 'boolean', ...array_fill_keys(['ends_at', 'first_end', 'chosen_at', 'told_end_at', 'closed_at', 'created_at'], 'immutable_datetime')];
+        return ['terms' => 'array', 'may_end_early' => 'boolean', 'may_lower' => 'boolean', 'may_return' => 'boolean', 'needs_id' => 'boolean', ...array_fill_keys(['ends_at', 'first_end', 'chosen_at', 'told_end_at', 'closed_at', 'created_at'], 'immutable_datetime')];
     }
 
     /** @return HasMany<Offer, $this> */

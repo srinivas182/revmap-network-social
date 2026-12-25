@@ -22,7 +22,7 @@ export default function MakeOffer(props: Props) {
     useNews('alerts', () => router.reload({ only: ['round', 'now', 'others', 'mine', 'rules'] }), 15);
     const takes = round.stage === 'takes';
     const last = mine?.versions[0];
-    const form = takes && (mine === null || (mine.status === 'in' && editing));
+    const form = takes && (mine === null || ((mine.status === 'in' || (mine.status === 'back' && round.mayReturn)) && editing));
     const says = mine === null ? null : mine.status === 'chosen' ? { tone: 'good' as const, title: round.stage === 'done' ? 'The home is yours' : 'The seller says yes to your offer', words: round.stage === 'done' ? 'The contract is signed. Congratulations.' : `${home.host.replace(/^./, (letter) => letter.toUpperCase())} sends you the contract. Ask a lawyer or conveyancer to read it before you sign.` }
         : mine.status === 'back' ? { tone: 'plain' as const, title: 'You took your offer back', words: 'Nothing more happens with it.' } : mine.status === 'out' ? { tone: 'plain' as const, title: 'This offer has ended', words: 'Thank you for your offer. Other homes wait for you.' }
         : round.stage === 'takes' ? { tone: 'info' as const, title: 'The seller has your offer', words: 'You hear from us the moment something changes.' } : round.stage === 'choosing' ? { tone: 'warn' as const, title: 'The seller chooses now', words: 'Offers are closed. You hear from us as soon as the seller says something.' } : { tone: 'warn' as const, title: 'The seller chose another offer', words: 'Yours stays here in case that one does not go ahead. You can take it back.' };
@@ -40,6 +40,7 @@ export default function MakeOffer(props: Props) {
                         <ul className="mt-1 text-ink-soft">{terms(last, conditions).map((line) => <li key={line}>{line}</li>)}</ul>
                         {last.words && <p className="mt-3 rounded-control bg-canvas px-4 py-3">{last.words}</p>}
                         {(mine.status === 'in' || (mine.status === 'chosen' && round.stage === 'agreed')) && <div className="mt-4 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setLeaving(true)}>Take it back</Button>{takes ? <Button onClick={() => setEditing(true)}>Make it better</Button> : home.phone ? <a href={`tel:${home.phone.replace(/[^\d+]/g, '')}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas"><Phone size={18} aria-hidden />Call</a> : <span />}</div>}
+                        {mine.status === 'back' && takes && round.mayReturn && <Button className="mt-4 w-full" onClick={() => setEditing(true)}>Offer again</Button>}
                     </Card>}
                     {form && <OfferForm key={last?.at ?? 'new'} {...props} last={last} cancel={mine === null ? null : () => setEditing(false)} done={() => setEditing(false)} />}
                     {mine === null && !takes && <Card title="Offers are closed"><p>Nobody can offer for this home now. Look for other homes, or ask {home.host}.</p></Card>}
@@ -51,7 +52,7 @@ export default function MakeOffer(props: Props) {
                     <Card title="The same rules for everyone"><RuleList rules={rules} />{round.terms.note && <p className="mt-4 rounded-control bg-canvas px-4 py-3"><strong className="font-semibold">From the seller: </strong>{round.terms.note}</p>}</Card>
                 </div>
             </div>
-            <Dialog title="Take your offer back?" open={leaving} onClose={() => setLeaving(false)}><p>The seller cannot choose it any more, and you cannot offer again for this home in this round.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setLeaving(false)}>Keep it</Button><Button look="danger" busy={busy} onClick={() => router.post(`/offers/${round.id}/back`, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => { setBusy(false); setLeaving(false); } })}>Take it back</Button></div></Dialog>
+            <Dialog title="Take your offer back?" open={leaving} onClose={() => setLeaving(false)}><p>{round.mayReturn ? 'The seller cannot choose it any more. You can offer again until it closes.' : 'The seller cannot choose it any more, and you cannot offer again for this home in this round.'}</p><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setLeaving(false)}>Keep it</Button><Button look="danger" busy={busy} onClick={() => router.post(`/offers/${round.id}/back`, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => { setBusy(false); setLeaving(false); } })}>Take it back</Button></div></Dialog>
         </>
     );
 }
@@ -64,7 +65,7 @@ function OfferForm({ round, home, conditions, agreement, me, mine, last, cancel,
     const { data } = form;
     const errors = form.errors as Record<string, string>;
     const price = Number(data.price || 0);
-    const low = last !== undefined && price * 100 < last.price;
+    const low = last !== undefined && !round.mayLower && mine?.status === 'in' && price * 100 < last.price;
     const days = [...new Set([30, 45, 60, 90, 120, round.terms.days, Number(data.days)])].filter((one) => one > 0).sort((a, b) => a - b);
     const send = () => { form.transform((all) => ({ ...all, words: all.words || null })); form.post(`/offers/${round.id}/offer`, { preserveScroll: true, forceFormData: true, onSuccess: done, onError: (wrong) => setStep('price' in wrong ? 0 : 'conditions' in wrong || 'deposit' in wrong || 'papers' in wrong ? 1 : 2) }); };
     const needsId = round.needsId && !mine?.hasId;

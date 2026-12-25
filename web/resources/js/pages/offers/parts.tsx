@@ -8,7 +8,7 @@ import type { Tone } from '@/ui/tone';
 
 export type Version = { price: number; deposit: number; depositCents: number; days: number; conditions: string[]; words: string | null; at: string };
 export type Stage = 'takes' | 'choosing' | 'agreed' | 'done' | 'stopped';
-export type Round = { id: number; stage: Stage; endsAt: string; late: number; early: boolean; shows: 'none' | 'count' | 'best'; needsId: boolean; terms: { deposit: number; days: number; conditions: string[]; note: string | null } };
+export type Round = { id: number; stage: Stage; endsAt: string; late: number; early: boolean; mayLower: boolean; mayReturn: boolean; shows: 'none' | 'count' | 'best'; needsId: boolean; terms: { deposit: number; days: number; conditions: string[]; note: string | null } };
 export type Home = { id: number; address: string; price: string; link: string; zone: string; host: string; phone: string | null; photo: string | null };
 export type Common = { round: Round; home: Home; now: string; rules: string[]; conditions: Record<string, string>; others: { count: number | null; best: number | null } };
 

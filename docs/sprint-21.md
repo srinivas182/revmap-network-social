@@ -16,8 +16,21 @@ Switch, Off: `module.offers`. It also needs `offers.advice`, the name of the law
 - What a buyer sees of the others is decided in `View::others` and nowhere else: nothing, the number, or the number and the highest price. Never a name.
 - The clock of the server decides. A late offer gives everyone 10 more minutes, for 2 hours at most, or the round closes on time.
 - The time can only move later, and every buyer hears it at the same moment.
-- A price never goes down. An offer that was taken back does not return in the same round, so nobody can lift the highest price for a while.
+- As it is set now, a price never goes down and an offer that was taken back does not return in the same round, so nobody can lift the highest price for a while.
 - The agent of the home and its seller cannot offer. An offer from a browser that the seller or agent also used stays out of the numbers until a person at SRE has looked.
+
+## What HQ can change
+| Rule | Default | Where |
+|---|---|---|
+| Offers in a state | Open in all | Admin, Offers |
+| Buyers may see the highest price in a state | No, in all states | Admin, Offers |
+| Minutes that a late offer gives | 10 | Settings |
+| Most hours that late offers can add | 2 | Settings |
+| Buyers may lower their price | No | Settings |
+| Buyers may offer again after they took an offer back | No | Settings |
+| Days until the ID of buyers is deleted | 90 | Settings |
+
+A round keeps the rules of the day it opened. Offers are free with every package; a price can be added as a product later.
 
 ## Records and privacy
 - `offer_versions` and `offer_steps` cannot be changed or deleted; the database refuses it.
@@ -27,9 +40,6 @@ Switch, Off: `module.offers`. It also needs `offers.advice`, the name of the law
 
 ## For the lawyer
 The rules, the words beside the box, and the steps, for each state. Also: may the highest price be shown to other buyers, must each offer be on paper as well, and what an agent must do with an offer after the home has a buyer.
-
-## For Wes
-Is an offer round free with a package, or does it have its own price? It is free now.
 
 ## Not tried
 A real sale, real ID papers, real mail, real phone alerts, and many buyers at once in the last minute on a real server.

@@ -31,5 +31,6 @@ Route::middleware(['auth', 'module:module.offers'])->prefix('offers')->controlle
 Route::middleware(['auth', 'staff:listings'])->prefix('admin/offers')->controller(AdminController::class)->group(function (): void {
     Route::get('/', 'index');
     Route::post('/check/{offer}', 'check')->whereNumber('offer')->middleware('throttle:form');
+    Route::put('/states/{state}', 'state')->where('state', '[A-Z]{2,3}')->middleware('recent');
     Route::get('/{id}/record', 'record')->whereNumber('id')->middleware('recent');
 });
