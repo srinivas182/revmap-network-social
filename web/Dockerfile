@@ -8,6 +8,9 @@ RUN install-php-extensions pdo_pgsql redis intl zip gd bcmath pcntl opcache \
     && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
     && apt-get install -y --no-install-recommends postgresql-client-16 \
     && rm -rf /var/lib/apt/lists/*
+# PHP before this version lets a stranger run code on the server (PHP2Shell, CVE-2026-109618 and CVE-2026-109619).
+# An old copy of the base image stops here, and never goes live.
+RUN php -r 'version_compare(PHP_VERSION, "8.4.28", ">=") || (fwrite(STDERR, "PHP ".PHP_VERSION." is not safe. Pull a newer base image.\n") && exit(1)); echo "PHP ", PHP_VERSION, "\n";'
 WORKDIR /app
 
 FROM php AS vendor

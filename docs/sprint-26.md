@@ -28,6 +28,7 @@
 - `tests/Feature/DoorsTest.php` reads every address of the site. A page is public only when it is on a written list, every HQ page asks for the SRE team, everything has a limit, and changes come only from our own pages.
 - Every page and button now has a limit for each person. Before, 199 buttons for signed-in people had none.
 - Sign-in cookies travel only over https in production, and what we remember about a visit is encrypted.
+- The server image refuses to build with a PHP that has the PHP2Shell hole (before 8.4.28).
 - No known problems in the packages we use.
 - **Not done:** the test by an outside company. It is still needed.
 

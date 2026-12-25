@@ -45,6 +45,7 @@ docker compose exec -T postgres psql -q -U sre -d sre -c "insert into users (nam
 rm -rf deploy/.state/rescued && mkdir -p deploy/.state/rescued
 docker compose exec -T app php artisan platform:backup
 docker compose exec -T app php artisan platform:copy-files --full
+docker compose exec -T app chmod -R a+rX storage/app/backups
 docker compose cp app:/app/storage/app/backups/. deploy/.state/rescued
 docker compose --profile local down --volumes --timeout 20
 start=$SECONDS
