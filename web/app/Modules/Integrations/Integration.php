@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $test_message
  * @property Carbon|null $tested_at
  * @property string|null $note
+ * @property Carbon $created_at
  */
 final class Integration extends Model
 {

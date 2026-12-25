@@ -7,6 +7,7 @@ namespace App\Modules\Access;
 use App\Models\User;
 use App\Modules\People\Contracts\Memberships;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
@@ -57,7 +58,7 @@ final class CheckDevice
         }
 
         if (! $request->is(self::ALWAYS) && $this->mustProtect($user)) {
-            return redirect('/account/protect');
+            return self::wantsData($request) ? new JsonResponse(['message' => 'Protect your account first.'], 403) : redirect('/account/protect');
         }
 
         return $next($request);
@@ -74,6 +75,12 @@ final class CheckDevice
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect('/login')->with('message', $message);
+        return self::wantsData($request) ? new JsonResponse(['message' => $message], 401) : redirect('/login')->with('message', $message);
+    }
+
+    /** A piece of a page that asks for data cannot read the sign-in page. */
+    private static function wantsData(Request $request): bool
+    {
+        return $request->expectsJson() && ! $request->header('X-Inertia');
     }
 }

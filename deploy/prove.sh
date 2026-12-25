@@ -35,6 +35,14 @@ expect one "it can be undone"
 if deploy/deploy.sh broken; then echo "FAILED: a broken version was accepted"; exit 1; fi
 expect one "a broken version is refused and the last good one returns"
 
+if SRE_VERSION=one docker compose run --rm -T --no-deps -e SRE_TEST_CODE=true app php artisan about; then echo "FAILED: a live server started with the test code on"; exit 1; fi
+echo "PROVED: a live server does not start while the test code 123456 is on"
+
+SRE_VERSION=one docker compose --profile virus up --detach --no-build --wait --wait-timeout 420 virus
+docker compose exec -T app php artisan shield:try-files
+SRE_VERSION=one docker compose --profile virus rm --stop --force --volumes virus
+echo "PROVED: the real virus check passes a clean text and finds the harmless sample"
+
 docker compose exec -T app php artisan platform:backup
 docker compose exec -T app php artisan platform:verify-backup
 echo "PROVED: a backup is made and restored in the real image"

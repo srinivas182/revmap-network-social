@@ -34,6 +34,7 @@ const OPEN_DOORS = [
     'GET api/v1/homes/{id}/book',
     'GET api/v1/in/{code}',
     'GET api/v1/places',
+    'GET api/v1/sign-in/now',
     'GET api/v1/start',
     'GET api/v1/visits/{token}',
     'GET ask/{kind}/{id}',
@@ -93,6 +94,7 @@ const OPEN_DOORS = [
     'GET up',
     'GET visit/{token}',
     'GET visit/{token}/calendar.ics',
+    'GET was-this-you/{token}',
     'GET {page}',
     'POST adverts/seen',
     'POST api/v1/ask/{kind}/{id}',
@@ -141,6 +143,7 @@ const OPEN_DOORS = [
     'POST visit/{token}/cancel',
     'POST visit/{token}/change',
     'POST visit/{token}/feedback',
+    'POST was-this-you/{token}',
     'POST watch',
 ];
 

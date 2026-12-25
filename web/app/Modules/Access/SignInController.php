@@ -11,47 +11,52 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/** Each action gets the sign-in of its own request, never one that was kept from an earlier request. */
 final class SignInController
 {
-    public function __construct(private readonly SignIn $signIn) {}
-
-    public function show(): Response
+    public function show(SignIn $signIn): Response
     {
-        return Inertia::render('access/login', ['now' => $this->signIn->view()]);
+        return Inertia::render('access/login', ['now' => $signIn->view(), 'test' => TestCode::isOn()]);
     }
 
-    public function start(Request $request): RedirectResponse
+    public function start(Request $request, SignIn $signIn): RedirectResponse
     {
-        $this->signIn->start($request->validate(['email' => ['required', 'string', 'email', 'max:255']])['email']);
+        $signIn->start($request->validate(['email' => ['required', 'string', 'email', 'max:255']])['email']);
 
         return redirect('/login');
     }
 
-    public function choose(Request $request): RedirectResponse
+    public function choose(Request $request, SignIn $signIn): RedirectResponse
     {
-        $this->signIn->choose($request->validate(['way' => ['required', Rule::in(['email', 'text', 'password'])]])['way']);
+        $signIn->choose($request->validate(['way' => ['required', Rule::in(['email', 'text', 'password', 'app', 'backup'])]])['way']);
 
         return redirect('/login');
     }
 
-    public function answer(Request $request): RedirectResponse
+    public function answer(Request $request, SignIn $signIn): RedirectResponse
     {
-        $input = $request->validate(['answer' => ['required', 'string', 'max:200'], 'remember' => ['boolean']]);
-        $user = $this->signIn->prove($input['answer']);
+        $input = $request->validate(['answer' => ['required', 'string', 'max:200'], 'remember' => ['boolean'], 'trust' => ['boolean']]);
+        $wasSecond = $signIn->isSecond();
+        $user = $signIn->prove($input['answer']);
 
         if ($user === null) {
             return redirect('/login');
         }
 
+        $wasLocked = $user->locked_at !== null;
         Auth::login($user, (bool) ($input['remember'] ?? false));
         $request->session()->regenerate();
 
-        return redirect()->intended('/dashboard');
+        if ($wasSecond && ($input['trust'] ?? false) && ($days = $signIn->trustDays()) > 0) {
+            Device::query()->whereKey($request->session()->get('device'))->update(['trusted_until' => now()->addDays($days)]);
+        }
+
+        return $wasLocked ? redirect('/account/protect') : redirect()->intended('/dashboard');
     }
 
-    public function restart(): RedirectResponse
+    public function restart(SignIn $signIn): RedirectResponse
     {
-        $this->signIn->restart();
+        $signIn->restart();
 
         return redirect('/login');
     }

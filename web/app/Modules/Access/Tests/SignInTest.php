@@ -123,6 +123,7 @@ it('ends a session at once when the device is signed out elsewhere', function ()
     $this->get('/dashboard')->assertOk();
 
     Device::query()->update(['ended_at' => now()]);
+    $this->getJson('/dashboard')->assertUnauthorized();
     $this->get('/dashboard')->assertRedirect('/login');
     $this->assertGuest();
 });

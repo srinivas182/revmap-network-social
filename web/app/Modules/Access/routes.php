@@ -8,6 +8,7 @@ use App\Modules\Access\IntroducerLink;
 use App\Modules\Access\JoinController;
 use App\Modules\Access\SecurityController;
 use App\Modules\Access\SignInController;
+use App\Modules\Access\WasItYouController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function (): void {
@@ -33,6 +34,12 @@ Route::redirect('/admin/sign-in', '/login');
 Route::get('/r/{code}', IntroducerLink::class)->where('code', '[A-Za-z0-9]{8}')->name('introducer');
 Route::post('/sign-out', [SignInController::class, 'destroy'])->middleware('auth')->name('sign-out');
 
+// Opened from an email, also on a phone that is not signed in.
+Route::controller(WasItYouController::class)->prefix('was-this-you/{token}')->where(['token' => '[A-Za-z0-9]{48}'])->middleware('throttle:form')->group(function (): void {
+    Route::get('/', 'show');
+    Route::post('/', 'answer');
+});
+
 Route::get('/close-account', [CloseController::class, 'show']);
 
 Route::middleware('auth')->prefix('account')->controller(SecurityController::class)->group(function (): void {
@@ -44,6 +51,10 @@ Route::middleware('auth')->prefix('account')->controller(SecurityController::cla
     Route::middleware('recent')->group(function (): void {
         Route::put('/password', 'password');
         Route::put('/two-step', 'twoStep');
+        Route::post('/authenticator', 'startApp');
+        Route::post('/authenticator/code', 'finishApp')->middleware('throttle:form');
+        Route::delete('/authenticator', 'dropApp');
+        Route::post('/backup-codes', 'backupCodes')->middleware('throttle:form');
         Route::post('/close', [CloseController::class, 'close'])->middleware('throttle:form');
         Route::post('/phone', 'phone')->middleware('throttle:form');
         Route::delete('/devices', 'endOthers');

@@ -28,7 +28,7 @@ final class AddStaff extends Command
 
             $check = Validator::make(
                 ['email' => $email, 'password' => $password],
-                ['email' => ['required', 'email'], 'password' => ['required', Password::min(12)]],
+                ['email' => ['required', 'email'], 'password' => ['required', Password::min(12), new NotLeaked]],
             );
 
             if ($check->fails()) {

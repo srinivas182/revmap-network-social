@@ -1,4 +1,5 @@
 /* Version 1 of what the server gives. Its fields are fixed in shared/api/v1.json: they may grow, and never go away. */
+import type { Puzzle } from './puzzle';
 export type Card = {
     id: number; slug: string; address: string; suburb: string; price: string; status: string; statusLabel: string; headline: string | null; beds: number | null; baths: number | null; cars: number | null; land: number | null;
     kind: string | null; agency: string; agent: string | null; bonus: number | null; photos: string[]; photoCount: number; visit: string | null; mark: string | null; zone: string;
@@ -48,7 +49,8 @@ export type Caller = CallTo & { name: string; photo: string | null };
 export type Booked = { token: string; name: string; with: string; about: string; phone: string | null; start: string; end: string; zone: string; isOff: boolean; isOver: boolean; reason: string | null };
 export type Mine = { numbers: { chats: number; questions: number; good: number; visits: number; calls: number; won: number }; coming: { id: number; name: string; phone: string | null; about: string; start: string; zone: string; lead: number | null; with: string | null }[]; others: { id: number; with: string; about: string; at: string }[]; places: { title: string; kind: string; chats: number; calls: number; won: number }[]; gaps: { id: number; question: string; where: string; times: number }[]; path: string; title: string };
 export type Pin = { lng: number; lat: number; count: number; id: number; price: string };
-export type SignInNow = { step: 'start' | 'email' | 'text' | 'password'; email?: string; sentTo?: string; second?: boolean; others?: ('email' | 'text' | 'password')[] };
+export type SignInWay = 'email' | 'text' | 'password' | 'app' | 'backup';
+export type SignInNow = { step: 'start' | 'passkey' | SignInWay; email?: string; sentTo?: string; second?: boolean; others?: SignInWay[]; passkey?: boolean; trust?: number; puzzle?: Puzzle | null };
 export type Rewards = { sums: { key: string; label: string; money: number; total: number }[]; rewards: { id: number; title: string; about: string; left: number; back: number; status: string; label: string; why: string[]; reason: string | null; paidAt: string; readyOn: string | null; mayAsk: boolean; asked: boolean }[]; how: { name: string; words: string[] }[] };
 export type Movement = { number: string; at: string; title: string; words: string; cents: number; left: number };
 export type Payout = {

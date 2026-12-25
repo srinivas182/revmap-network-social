@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Modules\Integrations;
 
 use App\Modules\Integrations\Contracts\Credentials;
+use App\Modules\Integrations\Contracts\KeyAges;
 use App\Modules\Integrations\Contracts\ServiceNotes;
 use App\Platform\Audit\Audit;
+use App\Platform\Audit\AuditEntry;
 use App\Platform\Events\EventRecorder;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
-final class Integrations implements Credentials, ServiceNotes
+final class Integrations implements Credentials, KeyAges, ServiceNotes
 {
     public function __construct(
         private readonly Catalogue $catalogue,
@@ -117,6 +120,26 @@ final class Integrations implements Credentials, ServiceNotes
     public function write(string $service, string $note): void
     {
         Integration::query()->whereKey($service)->update(['note' => mb_substr($note, 0, 300)]);
+    }
+
+    public function ages(): array
+    {
+        // The row also changes with each test, so the history says when a key was typed.
+        $typed = AuditEntry::query()->toBase()->where('action', 'integration.saved')->groupBy('subject')->selectRaw('subject, max(created_at) as at')->pluck('at', 'subject');
+        $services = $this->services();
+        $ages = [];
+
+        foreach (Integration::query()->where('is_on', true)->get() as $one) {
+            $service = $services[$one->service] ?? null;
+
+            if ($service !== null && array_filter($service->fields, fn (Field $field): bool => $field->secret) !== []) {
+                $ages[] = ['name' => $service->name, 'href' => "/admin/integrations/{$one->service}", 'since' => CarbonImmutable::parse($typed[$one->service] ?? $one->created_at)];
+            }
+        }
+
+        usort($ages, fn (array $a, array $b): int => $a['since'] <=> $b['since']);
+
+        return $ages;
     }
 
     /** @return array<string, Service> */

@@ -26,11 +26,15 @@ The phone app takes the same fonts as `.ttf` files: see `mobile/README.md`.
 ## Test server
 
 1. An Ubuntu server in Sydney with Docker, and a user called `deploy` who may use Docker.
-2. Put the settings in `/srv/sre/.env`, readable only by `deploy`. Set `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`, `TRUSTED_PROXIES`, the database and Valkey addresses, `BACKUP_KEY`, `REVERB_APP_KEY` and `REVERB_APP_SECRET` (make both with `openssl rand -hex 20`) and the backup storage details.
+2. Put the settings in `/srv/sre/.env`, readable only by `deploy`. Set `APP_ENV=staging` (the live server: `production`), `SESSION_SECURE_COOKIE=true`, `APP_DEBUG=false`, `APP_URL`, `TRUSTED_PROXIES`, the database and Valkey addresses, `BACKUP_KEY`, `REVERB_APP_KEY` and `REVERB_APP_SECRET` (make both with `openssl rand -hex 20`) and the backup storage details.
 3. Let the server read images: `docker login ghcr.io`.
 4. In GitHub, add the variables `TEST_SERVER` and `TEST_SERVER_FINGERPRINT` (from `ssh-keyscan`), and the secret `TEST_SERVER_KEY`.
 
 After that, every change merged to `main` goes to the test server by itself once the checks pass. To undo: `cd /srv/sre && SRE_IMAGE=ghcr.io/<owner>/<repo> SRE_ENV_FILE=.env deploy/deploy.sh --undo`.
+
+**Test accounts.** With `SRE_TEST_CODE=true` and `SRE_TEST_ACCOUNTS=one@example.com,two@example.com`, those accounts sign in with 123456 instead of a code by email or text. Staff still type their password or the code from their app. Everyone knows this code, so put real details of nobody on that server. A server with `APP_ENV=production`, or with the address of the live site, does not start while it is on.
+
+Security of the live server: [security.md](security.md).
 
 ## Backups
 

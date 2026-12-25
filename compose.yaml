@@ -82,6 +82,15 @@ services:
     restart: unless-stopped
     logging: *logging
 
+  # Checks every file that anyone sends. It needs 2 GB of memory of its own, and gets its new list by itself.
+  # Start it with: docker compose --profile virus up -d   Then switch on "Virus check on every file" in Admin.
+  virus:
+    image: clamav/clamav:stable
+    profiles: [virus]
+    restart: unless-stopped
+    volumes: [virus-list:/var/lib/clamav]
+    logging: *logging
+
   # SRE's own FTP server, for CRMs that send files. Start it with: docker compose --profile ftp up -d
   # It asks the app who may come in, and keeps no accounts of its own.
   ftp:
@@ -120,5 +129,6 @@ services:
 volumes:
   storage:
   ftp-keys:
+  virus-list:
   postgres:
   valkey:

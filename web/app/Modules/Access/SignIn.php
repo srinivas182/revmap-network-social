@@ -8,10 +8,11 @@ use App\Models\User;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\People\Contracts\Memberships;
+use App\Platform\Features\Features;
+use App\Platform\Settings\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -20,6 +21,7 @@ use Illuminate\Validation\ValidationException;
  *
  * A passkey is enough by itself. Otherwise a person proves one thing (a code or
  * a password), and people whose role needs it prove a second, different thing.
+ * On a device they trust, the second is asked again only before money, bank details or access.
  * Nothing shown before the first proof tells whether an account exists.
  */
 final class SignIn
@@ -31,14 +33,21 @@ final class SignIn
         private readonly Codes $codes,
         private readonly Messenger $messenger,
         private readonly Memberships $memberships,
+        private readonly Guesses $guesses,
+        private readonly Puzzle $puzzle,
+        private readonly SecondProofs $proofs,
+        private readonly Features $features,
+        private readonly Settings $settings,
     ) {}
 
     public function start(string $email): void
     {
         $email = Str::lower(trim($email));
-        $this->put(['email' => $email, 'proved' => [], 'step' => $this->messenger->canEmail() ? 'email' : 'password']);
+        $this->puzzle->check(0);
+        $this->puzzle->count();
+        $this->put(['email' => $email, 'proved' => [], 'step' => $this->canEmail($email) ? 'email' : 'password']);
 
-        if ($this->messenger->canEmail()) {
+        if ($this->canEmail($email)) {
             $this->send('email');
         }
     }
@@ -54,7 +63,9 @@ final class SignIn
         $state = $this->state();
         $user = $this->user();
 
-        if ($way === 'email') {
+        if (in_array($way, ['email', 'text'], true) && TestCode::knows($state['email'])) {
+            // A tester types 123456, and no email goes out.
+        } elseif ($way === 'email') {
             $this->codes->limit($state['email'], $this->request->ip());
             // The address of a group's account belongs to nobody who can sign in.
             str_ends_with($state['email'], '@groups.invalid') || $this->messenger->email($state['email'], $user === null
@@ -70,7 +81,9 @@ final class SignIn
 
     public function choose(string $way): void
     {
-        $way === 'password' ? $this->put([...$this->state(), 'step' => 'password']) : $this->send($way);
+        // An app or a paper with codes needs no message from us, and only comes after a first proof.
+        abort_if(in_array($way, ['app', 'backup'], true) && $this->state()['proved'] === [], 422);
+        in_array($way, ['password', 'app', 'backup'], true) ? $this->put([...$this->state(), 'step' => $way]) : $this->send($way);
     }
 
     /** Checks what was typed. Returns the person once they have proved enough. */
@@ -79,20 +92,28 @@ final class SignIn
         $state = $this->state();
         $way = $state['step'];
         $user = $this->user();
-        $this->stopGuessing($state['email']);
+        $this->guesses->stop($state['email'], $user);
+        $this->puzzle->check($this->guesses->tries($state['email']));
+        $number = (string) preg_replace('/\D/', '', $answer);
 
         $right = match ($way) {
-            'password' => $this->passwordIsRight($user, $answer),
-            'email', 'text' => $this->codes->check("sign-in-{$way}", $state['email'], (string) preg_replace('/\D/', '', $answer)) && $user !== null,
+            // After "No, not me" a password may be known to someone else.
+            'password' => $this->passwordIsRight($user, $answer) && $user?->locked_at === null,
+            'email', 'text' => ($this->codes->check("sign-in-{$way}", $state['email'], $number) || (TestCode::knows($state['email']) && hash_equals(TestCode::CODE, $number))) && $user !== null,
+            'app' => $user !== null && $state['proved'] !== [] && $this->proofs->checkApp($user, $number),
+            'backup' => $user !== null && $state['proved'] !== [] && $this->proofs->useCode($user, $answer),
             default => false,
         };
 
         if (! $right || $user === null) {
-            RateLimiter::hit($this->limitKey($state['email']), 300);
+            $this->guesses->wrong($state['email'], $user);
 
-            throw ValidationException::withMessages(['answer' => $way === 'password'
-                ? 'That email and password do not match.'
-                : 'That code is not right, or it is too old. Check it or send a new one.']);
+            throw ValidationException::withMessages(['answer' => match ($way) {
+                'password' => 'That email and password do not match.',
+                'app' => 'That code is not right. Wait for the next one in your app and type it.',
+                'backup' => 'That code is not right, or it was used before.',
+                default => 'That code is not right, or it is too old. Check it or send a new one.',
+            }]);
         }
 
         if ($user->suspended_at !== null) {
@@ -102,33 +123,37 @@ final class SignIn
         $proved = array_values(array_unique([...$state['proved'], $way]));
         $left = array_values(array_diff($this->ways($user), $proved));
 
-        if (count($proved) < 2 && $left !== [] && $this->needsTwoSteps($user)) {
-            $this->put([...$state, 'proved' => $proved, 'step' => $left[0]]);
+        if (count($proved) < 2 && $this->needsTwoSteps($user) && ($left !== [] || $user->hasPasskeysEnabled())) {
+            if (Device::known($user, $this->request)?->isTrusted() !== true || $user->locked_at !== null) {
+                // With only a face or fingerprint, that is the second proof. The page shows its button.
+                $this->put([...$state, 'proved' => $proved, 'step' => $left[0] ?? 'passkey']);
+                in_array($left[0] ?? null, ['email', 'text'], true) && $this->send($left[0]);
 
-            if ($left[0] !== 'password') {
-                $this->send($left[0]);
+                return null;
             }
 
-            return null;
+            // One proof was enough here, so money, bank details and access ask again.
+            $this->request->attributes->set(RecordSignIn::SHORT, true);
         }
 
-        RateLimiter::clear($this->limitKey($state['email']));
+        $way === 'backup' && $this->tellUsed($user);
+        $this->guesses->clear($state['email'], $user);
         $this->restart();
 
         return $user;
     }
 
-    /** @return array{step: string, email?: string, sentTo?: string, second?: bool, others?: list<string>} what the page shows */
+    /** @return array{step: string, email?: string, sentTo?: string, second?: bool, others?: list<string>, passkey?: bool, trust?: int, puzzle: array{task: string, bits: int}|null} what the page shows */
     public function view(): array
     {
         if (! $this->request->session()->has(self::SESSION)) {
-            return ['step' => 'start'];
+            return ['step' => 'start', 'puzzle' => $this->puzzle->ask(0)];
         }
 
         $state = $this->state();
         $second = $state['proved'] !== [];
         $user = $second ? $this->user() : null;
-        $ways = $user === null ? ($this->messenger->canEmail() ? ['email', 'password'] : ['password']) : $this->ways($user);
+        $ways = $user === null ? ($this->canEmail($state['email']) ? ['email', 'password'] : ['password']) : $this->ways($user);
 
         return [
             'step' => $state['step'],
@@ -136,22 +161,59 @@ final class SignIn
             'sentTo' => $state['step'] === 'text' ? 'the mobile ending in '.substr((string) $user?->phone, -3) : $state['email'],
             'second' => $second,
             'others' => array_values(array_diff($ways, $state['proved'], [$state['step']])),
+            'passkey' => $user?->hasPasskeysEnabled() === true,
+            'trust' => $second ? $this->trustDays() : 0,
+            'puzzle' => $this->puzzle->ask($this->guesses->tries($state['email'])),
         ];
     }
 
-    /** @return list<string> ways this person can prove who they are, easiest first */
+    public function isSecond(): bool
+    {
+        return $this->state()['proved'] !== [];
+    }
+
+    /** How long a device can be trusted. 0 when that is switched off. */
+    public function trustDays(): int
+    {
+        return $this->features->enabled('access.trust', null) ? (int) $this->settings->get('access.trust-days') : 0;
+    }
+
+    /** @return list<string> ways this person can prove who they are, best first */
     private function ways(User $user): array
     {
         return array_keys(array_filter([
-            'email' => $this->messenger->canEmail(),
-            'text' => $user->phone_verified_at !== null && $this->messenger->canText(),
-            'password' => $user->password !== null,
+            'app' => $this->proofs->hasApp($user),
+            'email' => $this->canEmail($user->email),
+            // Someone can take over a phone number. For staff and people who hold money or details of others, a text proves nothing.
+            'text' => $user->phone_verified_at !== null && $this->messenger->canText() && ! $this->isStrict($user),
+            'password' => $user->password !== null && $user->locked_at === null,
+            'backup' => $this->proofs->codesLeft($user) > 0,
         ]));
+    }
+
+    private function canEmail(string $email): bool
+    {
+        return $this->messenger->canEmail() || TestCode::knows($email);
+    }
+
+    private function isStrict(User $user): bool
+    {
+        return $user->is_staff || $this->memberships->needsTwoSteps($user);
     }
 
     private function needsTwoSteps(User $user): bool
     {
-        return $user->two_step || $user->is_staff || $this->memberships->needsTwoSteps($user);
+        return $user->two_step || $this->isStrict($user);
+    }
+
+    private function tellUsed(User $user): void
+    {
+        $left = $this->proofs->codesLeft($user);
+        $this->messenger->email($user->email, new Letter(
+            subject: 'A backup code was used', title: 'A backup code was used', firstName: $user->firstName(),
+            lines: ['Someone signed in to your account with one of your backup codes. '.($left === 0 ? 'It was the last one.' : "You have {$left} left."), 'If this was not you, open Security and sign out every device.'],
+            button: 'Open Security', link: url('/account/security'),
+        ));
     }
 
     private function passwordIsRight(?User $user, string $password): bool
@@ -160,20 +222,6 @@ final class SignIn
         $hash = $user->password ?? Cache::rememberForever('sign-in:stand-in', fn (): string => Hash::make(Str::random(40)));
 
         return Hash::check($password, $hash) && $user?->password !== null;
-    }
-
-    private function stopGuessing(string $email): void
-    {
-        if (RateLimiter::tooManyAttempts($this->limitKey($email), 6)) {
-            $minutes = max(1, (int) ceil(RateLimiter::availableIn($this->limitKey($email)) / 60));
-
-            throw ValidationException::withMessages(['answer' => "Too many tries. Please wait {$minutes} ".Str::plural('minute', $minutes).' and try again.']);
-        }
-    }
-
-    private function limitKey(string $email): string
-    {
-        return 'sign-in:'.sha1($email.'|'.$this->request->ip());
     }
 
     private function user(): ?User

@@ -11,6 +11,7 @@ Route::controller(AppController::class)->group(function (): void {
 
     // A pilot member must be able to sign in before we know who they are.
     Route::middleware([AppIsOpen::class, Attempt::class, 'throttle:form'])->prefix('sign-in')->group(function (): void {
+        Route::get('/now', 'now');
         Route::post('/', 'email');
         Route::post('/way', 'way');
         Route::post('/answer', 'answer');
