@@ -20,7 +20,7 @@ export default function Moments({ moments, kinds }: { moments: Moment[]; kinds: 
             {moments.length === 0 ? <Card><Empty title="Nothing yet">When something good happens, such as a sale or a first open home, it comes here.</Empty><div className="flex justify-center pb-3"><ButtonLink href="/dashboard" look="line">Back to my dashboard</ButtonLink></div></Card> : (
                 <ul className="grid gap-4 sm:grid-cols-2 lg:gap-5 xl:grid-cols-3">{moments.map((some) => (
                     <li key={some.id} className="flex flex-col overflow-hidden rounded-card border border-line bg-surface">
-                        <Link href={some.path} aria-label={`See the page: ${some.title}`}><img src={some.photo} alt="" loading="lazy" className="aspect-square w-full border-b border-line object-cover" /></Link>
+                        <Link href={some.path} aria-label={`See the page: ${some.title}`}><img src={some.photo} alt="" loading="lazy" className="aspect-square w-full border-b border-line bg-canvas object-cover" /></Link>
                         <div className="flex flex-1 flex-col p-4"><h2 className="text-lg leading-tight font-semibold">{some.title}</h2><p className="mt-1 text-ink-soft">{some.words}</p><p className="mt-1 flex-1 text-sm text-ink-soft">{formatDay(some.at.slice(0, 10))}</p><Button className="mt-3.5 w-full" aria-label={`Share: ${some.title}`} onClick={() => setOpen(some.id)}><Share2 size={18} aria-hidden />Share it</Button></div>
                     </li>
                 ))}</ul>

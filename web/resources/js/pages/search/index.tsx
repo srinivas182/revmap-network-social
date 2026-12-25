@@ -9,6 +9,7 @@ import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField } from '@/ui/field';
 import { PlaceBox } from '@/ui/place-box';
 import { SiteFooter } from '@/ui/public/site-footer';
+import { AskSre } from '@/ui/public/ask-sre';
 import { SiteHeader } from '@/ui/public/site-header';
 import { FilterPanel } from './filter-panel';
 import { FeaturedHome } from './featured';
@@ -79,7 +80,8 @@ export default function SearchPage(props: Props) {
                 <p className="mt-8 text-sm text-ink-soft">Address places: G-NAF Core © Geoscape Australia, used under the Open G-NAF Core End User Licence Agreement.</p>
             </main>
             <SiteFooter />
-            {compared.length > 0 && <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-center gap-3 border-t border-line bg-surface p-3 shadow-lg"><Button disabled={compared.length < 2} onClick={() => setOpen('compare')}>{compared.length < 2 ? 'Choose one more to compare' : `Compare ${compared.length} homes`}</Button><Button look="line" onClick={() => setCompared([])}>Clear</Button></div>}
+            <AskSre />
+            {compared.length > 0 && <div data-dock="always" className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-center gap-3 border-t border-line bg-surface p-3 shadow-lg"><Button disabled={compared.length < 2} onClick={() => setOpen('compare')}>{compared.length < 2 ? 'Choose one more to compare' : `Compare ${compared.length} homes`}</Button><Button look="line" onClick={() => setCompared([])}>Clear</Button></div>}
             <Dialog title="Filters" open={open === 'filters'} onClose={() => setOpen(null)}><FilterPanel filters={filters} types={props.types} features={props.features} onDone={(now) => { setOpen(null); router.get(`/search?${toQuery(now)}`, {}, { preserveState: true }); }} /></Dialog>
             <Dialog title="Tell me about new homes" open={open === 'save'} onClose={() => setOpen(null)}><SaveSearch name={name} filters={filters} often={props.often} done={() => setOpen(null)} /></Dialog>
             <Dialog title="Compare" open={open === 'compare'} onClose={() => setOpen(null)}><Compare homes={compared} /></Dialog>

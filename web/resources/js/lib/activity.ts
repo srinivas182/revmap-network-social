@@ -49,3 +49,8 @@ const tidy = (subject: string) => subject.replace(/^module\./, '').replace(/[._-
 /** Turns a stored action name into words. A new action still reads well. */
 export const describeAction = (action: string, subject: string) =>
     words[action]?.(subject) ?? `${tidy(action)}: ${tidy(subject)}`.replace(/^./, (letter) => letter.toUpperCase());
+
+const partNames: Record<string, string> = { person: 'People signing in', role: 'Roles', team: 'Teams', staff: 'SRE team', switch: 'Switches', setting: 'Settings', integration: 'Integrations', backup: 'Backups', device: 'Devices', document: 'Papers', security: 'Security', check: 'Checks', permission: 'Permissions' };
+
+/** What a group of actions is about. */
+export const partName = (key: string) => partNames[key] ?? tidy(key).replace(/^./, (letter) => letter.toUpperCase());

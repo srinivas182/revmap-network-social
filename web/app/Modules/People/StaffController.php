@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\People;
 
 use App\Models\User;
+use App\Modules\Access\Contracts\TeamProtection;
 use App\Platform\Roles\StaffArea;
 use App\Platform\Work\SecondPerson;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -20,12 +21,13 @@ final class StaffController
 {
     public function __construct(private readonly SecondPerson $second) {}
 
-    public function index(#[CurrentUser] User $by): Response
+    public function index(#[CurrentUser] User $by, TeamProtection $protection): Response
     {
         return Inertia::render('people/staff', [
             'people' => User::query()->where('is_staff', true)->orderBy('id')->get()->map(fn (User $user): array => [
                 'id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'areas' => $user->staff_areas, 'seenAt' => $user->last_seen_at?->toIso8601String(), 'you' => $user->id === $by->id,
             ]),
+            'strong' => count(array_filter($protection->team(), fn (array $one): bool => $one['strong'])),
             'areas' => array_map(fn (StaffArea $area): array => ['key' => $area->value, 'label' => $area->label()], StaffArea::cases()),
             'mayGive' => $by->staff_areas, 'kits' => Kit::forStaff(),
         ]);

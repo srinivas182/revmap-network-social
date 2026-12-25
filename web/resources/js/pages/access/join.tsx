@@ -26,7 +26,7 @@ export default function Join({ open, waiting, chosen, roles }: Props) {
             <WelcomeFrame wide title="Join" heading="What brings you here?" text="Choose one to start. You can add more later on the same account.">
                 <Steps now={1} />
                 <RoleTiles roles={roles} chosen={role} onChoose={setRole} />
-                <div className="sticky bottom-0 -mx-5 mt-5 flex items-center justify-between gap-4 border-t border-line bg-surface px-5 py-3.5 sm:static sm:mx-0 sm:border-0 sm:px-0">
+                <div data-dock className="sticky bottom-0 -mx-5 mt-5 flex items-center justify-between gap-4 border-t border-line bg-surface px-5 py-3.5 sm:static sm:mx-0 sm:border-0 sm:px-0">
                     <p className="max-sm:hidden">Already a member? <Link href="/login" className="inline-flex min-h-11 items-center font-semibold text-action-dark hover:underline">Sign in</Link></p>
                     <Button disabled={!role} onClick={() => setStep(2)} className="min-h-13 px-9 text-lg max-sm:w-full">Continue</Button>
                 </div>

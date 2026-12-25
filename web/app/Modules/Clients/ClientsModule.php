@@ -56,4 +56,9 @@ final class ClientsModule extends Module
     {
         $schedule->command('clients:clock')->dailyAt('07:35')->timezone('Australia/Melbourne')->onOneServer();
     }
+
+    public function today(): string
+    {
+        return ClientsToday::class;
+    }
 }

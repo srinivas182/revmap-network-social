@@ -8,6 +8,7 @@ import { Badge, Card, Notice, PageTitle } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField } from '@/ui/field';
 import { FileField } from '@/ui/file-field';
+import { StepsLine } from '@/ui/steps-line';
 import { ReasonDialog } from '@/ui/reason-dialog';
 import { Agents, Face } from './agents';
 import { dollars, type SoldHome } from './parts';
@@ -33,6 +34,7 @@ export default function Sell(props: Props) {
             <Head title={card.address} />
             <Link href="/sell" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />My home</Link>
             <PageTitle title={card.address} actions={<>{home && <ButtonLink href={`/sell/homes/${home.id}`}>{home.isLive ? 'See it live' : 'Open the sale'}</ButtonLink>}<ButtonLink href={`/sell/cards/${card.id}/edit`} look="line"><Pencil size={18} aria-hidden />Edit</ButtonLink></>}>{[card.category, card.beds && `${card.beds} bed`, card.baths && `${card.baths} bath`, card.cars && `${card.cars} car`, card.land_m2 && `${card.land_m2} m²`].filter(Boolean).join(', ')}</PageTitle>
+            <StepsLine label="Your sale" steps={[{ label: 'Your home', done: true }, { label: 'It is yours', done: proof?.status === 'ok' }, { label: 'Your way', done: Boolean(chosen) || card.way === 'alone' || home !== null }, { label: 'On the site', done: Boolean(home?.isLive || home?.isEnded) }, { label: 'Sold', done: Boolean(home?.isEnded) }]} />
             {wrong && <div className="mb-4"><Notice tone="bad">{wrong}</Notice></div>}
             <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">

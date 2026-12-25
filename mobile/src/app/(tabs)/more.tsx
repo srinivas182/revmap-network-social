@@ -27,7 +27,7 @@ export default function More() {
     const works = me?.mayLeads ?? false;
     return (
         <Screen title="More">
-            <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, gap: 14, paddingBottom: 40 }}>
+            <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, gap: 14, paddingBottom: 104 }}>
                 {signedIn && me ? <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}><Face name={me.name} photo={null} /><View style={{ flex: 1 }}><Text kind="strong">{me.name}</Text><Text kind="small" tone="inkSoft">{me.role?.agency ?? me.role?.label ?? me.email}</Text></View></Card>
                     : <Card style={{ gap: 12 }}><Text kind="heading">Save homes, book visits and write to agents</Text><Row><Half><Button label="Sign in" onPress={() => router.push('/sign-in')} /></Half><Half><Button look="line" label="Join" onPress={() => web(start?.links.join)} /></Half></Row></Card>}
                 <Card style={{ paddingVertical: 4 }}>

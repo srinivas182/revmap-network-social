@@ -21,6 +21,7 @@ const wait = (minutes: number) => (minutes < 60 ? `${minutes} min` : minutes < 2
 export default function Leads({ stages, leads, team, mayChange, most, isAdvert, calls, show, lateHours, numbers, weeks }: Props) {
     const [filter, setFilter] = useState<'all' | 'late' | 'hot'>(show);
     const [who, setWho] = useState('');
+    const [all, setAll] = useState(false);
     const [words, setWords] = useState('');
     const [at, setAt] = useState(stages[0]?.id ?? 0);
     const [dragged, setDragged] = useState<number | null>(null);
@@ -58,13 +59,14 @@ export default function Leads({ stages, leads, team, mayChange, most, isAdvert, 
                 {/* A phone shows one stage at a time. */}
                 <div className="lg:hidden">
                     <div role="group" aria-label="Stage" className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">{stages.map((stage) => <button key={stage.id} type="button" aria-pressed={at === stage.id} onClick={() => setAt(stage.id)} className={`min-h-11 shrink-0 rounded-control px-3.5 font-medium ${at === stage.id ? 'bg-ink text-white' : 'border border-line bg-surface'}`}>{stage.name} {shown.filter((one) => one.stage === stage.id).length}</button>)}</div>
-                    <ul className="grid gap-3">{shown.filter((one) => one.stage === at).map((lead) => <li key={lead.id}><Lead lead={lead} stages={stages} move={move} /></li>)}</ul>
+                    <ul className="grid gap-3">{shown.filter((one) => one.stage === at).slice(0, all ? undefined : 12).map((lead) => <li key={lead.id}><Lead lead={lead} stages={stages} move={move} /></li>)}</ul>
+                    {!all && shown.filter((one) => one.stage === at).length > 12 && <Button look="line" className="mt-3 w-full" onClick={() => setAll(true)}>Show {shown.filter((one) => one.stage === at).length - 12} more</Button>}
                     {shown.every((one) => one.stage !== at) && <p className="rounded-card border border-line bg-surface py-8 text-center text-ink-soft">Nobody here.</p>}
                 </div>
                 <div className="flex items-start gap-3.5 overflow-x-auto pb-3 max-lg:hidden">{stages.map((stage) => { const here = shown.filter((one) => one.stage === stage.id); const worth = here.reduce((sum, one) => sum + (one.value ?? 0), 0); return (
-                    <section key={stage.id} aria-label={stage.name} onDragOver={(event) => { event.preventDefault(); setOver(stage.id); }} onDragLeave={() => setOver(null)} onDrop={() => drop(stage.id)} className={`min-h-40 w-68 min-w-68 flex-1 rounded-card border p-2.5 ${over === stage.id ? 'border-action bg-action-soft' : 'border-line bg-[#e9eef6]'}`}>
+                    <section key={stage.id} aria-label={stage.name} onDragOver={(event) => { event.preventDefault(); setOver(stage.id); }} onDragLeave={() => setOver(null)} onDrop={() => drop(stage.id)} className={`flex max-h-[72dvh] min-h-40 w-68 min-w-68 flex-1 flex-col rounded-card border p-2.5 ${over === stage.id ? 'border-action bg-action-soft' : 'border-line bg-[#e9eef6]'}`}>
                         <h2 className="flex items-center justify-between px-1.5 pb-2.5 font-semibold"><span className="flex items-center gap-2"><span aria-hidden className={`size-2.5 rounded-pill ${stage.kind === 'won' ? 'bg-good' : stage.kind === 'lost' ? 'bg-line-strong' : 'bg-action'}`} />{stage.name}</span><span className="text-ink-soft">{worth ? dollars(worth) : here.length}</span></h2>
-                        <ul className="grid gap-2.5">{here.slice(0, 40).map((lead) => <li key={lead.id} draggable onDragStart={() => setDragged(lead.id)} onDragEnd={() => { setDragged(null); setOver(null); }} className={`cursor-grab ${dragged === lead.id ? 'opacity-50' : ''}`}><Lead lead={lead} stages={stages} move={move} /></li>)}</ul>
+                        <ul className="-mx-1 grid min-h-0 content-start gap-2.5 overflow-y-auto px-1">{here.slice(0, 40).map((lead) => <li key={lead.id} draggable onDragStart={() => setDragged(lead.id)} onDragEnd={() => { setDragged(null); setOver(null); }} className={`cursor-grab ${dragged === lead.id ? 'opacity-50' : ''}`}><Lead lead={lead} stages={stages} move={move} /></li>)}</ul>
                         {here.length > 40 && <p className="p-2 text-center text-sm text-ink-soft">And {here.length - 40} more. Use the search above.</p>}
                     </section>
                 ); })}</div>

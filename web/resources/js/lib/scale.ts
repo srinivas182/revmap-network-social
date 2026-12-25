@@ -9,3 +9,12 @@ export function niceMax(largest: number): number {
 /** Shows every nth label so they never touch. Always keeps the last one. */
 export const showLabel = (index: number, count: number, slot: number, labelWidth = 58) =>
     (count - 1 - index) % Math.max(1, Math.ceil(labelWidth / slot)) === 0;
+
+/** "7 of 13" and "86%" are parts of a whole, so they can show as a bar. Anything else is not. */
+export function partOf(value: string): number | null {
+    const of = /^([\d,]+) of ([\d,]+)$/.exec(value);
+    const share = /^(\d+(?:\.\d+)?)%$/.exec(value);
+    const number = (text: string | undefined) => Number((text ?? '').replaceAll(',', ''));
+    const part = of ? number(of[1]) / number(of[2]) : share ? number(share[1]) / 100 : NaN;
+    return part >= 0 && part <= 1 ? part : null;
+}

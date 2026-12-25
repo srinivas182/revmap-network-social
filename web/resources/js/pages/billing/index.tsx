@@ -2,6 +2,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import { CreditCard } from 'lucide-react';
 import { useState } from 'react';
 import { formatDay, formatMoney, formatMonth } from '@/lib/format';
+import { useMayOpen } from '@/lib/may-open';
 import { Button, ButtonLink } from '@/ui/button';
 import { Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { ColumnChart } from '@/ui/charts';
@@ -15,13 +16,14 @@ type Payer = { name: string; email: string; abn: string | null };
 type Props = { self: boolean; monthly: { limit: number; used: number; on: string; next: number } | null; payer: Payer; method: string | null; owed: number; owedCount: number; late: number; months: { at: string; total: number }[]; next: { id: number; on: string; amount: number; words: string; home: string | null; mayChange: boolean }[]; bills: Bill[]; older: string | null; newer: string | null };
 
 export default function Billing({ self, monthly, payer, method, owed, owedCount, late, months, next, bills, older, newer }: Props) {
+    const mayOpen = useMayOpen();
     const [open, setOpen] = useState<'details' | 'forget' | null>(null);
     const year = months.reduce((sum, one) => sum + one.total, 0);
     const first = next[0];
     return (
         <>
             <Head title="Billing" />
-            <PageTitle title="Billing" actions={<ButtonLink href="/publish">Choose a package</ButtonLink>}>What you paid, what comes next, and every invoice.</PageTitle>
+            <PageTitle title="Billing" actions={mayOpen('/listings') || mayOpen('/sell') ? <ButtonLink href="/publish">Choose a package</ButtonLink> : undefined}>What you paid, what comes next, and every invoice.</PageTitle>
             {self && <div className="mb-4"><Notice>You pay for your own homes, so only your own invoices are here.</Notice></div>}
             {late > 0 && <div className="mb-4"><Notice tone="bad"><strong className="block">{late === 1 ? 'One invoice is' : `${late} invoices are`} overdue.</strong>Your homes stay on the site. New ones wait until it is paid.</Notice></div>}
             <KpiGrid items={[

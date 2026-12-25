@@ -2,6 +2,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Check, House, Lock } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { formatMoney, formatNumber } from '@/lib/format';
+import { useMayOpen } from '@/lib/may-open';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { TextField } from '@/ui/field';
@@ -12,6 +13,7 @@ type Campaign = { key: string; name: string; summary: string | null; points: str
 type Props = { open: boolean; codes: boolean; mayPay: boolean; chosen: number[]; saved: string | null; self: boolean; monthly: number | null; campaigns: Campaign[]; homes: Home[] };
 
 export default function Publish({ open, codes, mayPay, chosen, self, monthly, campaigns, homes }: Props) {
+    const mayOpen = useMayOpen();
     const errors = usePage().props.errors as Record<string, string>;
     const first = homes.find((one) => chosen.includes(one.id)) ?? homes[0];
     const sides = [false, true].filter((rental) => homes.some((one) => one.rental === rental) && campaigns.some((one) => one.rental === rental));
@@ -37,7 +39,7 @@ export default function Publish({ open, codes, mayPay, chosen, self, monthly, ca
     // The fee appears while they type, with no button to press.
     const type = (id: number, text: string) => { const more = { ...values, [id]: text.replace(/\D/g, '').slice(0, 10) }; setValues(more); clearTimeout(soon.current); soon.current = setTimeout(() => price(more), 500); };
     const pay = (onBill = false) => router.post('/publish', { monthly: onBill, homes: cart.map((one) => one.id), campaign: campaign?.key ?? '', values, code }, { preserveScroll: true, onStart: () => setBusy(true), onError: () => setBusy(false) });
-    if (homes.length === 0) return <><Head title="Choose a package" /><PageTitle title="Choose a package" /><Card><Empty title="No homes are waiting">New homes from your CRM, and drafts you write here, appear on this page.</Empty><div className="flex justify-center pb-4"><ButtonLink href="/listings">My listings</ButtonLink></div></Card></>;
+    if (homes.length === 0) return <><Head title="Choose a package" /><PageTitle title="Choose a package" /><Card><Empty title="No homes are waiting">New homes from your CRM, and drafts you write here, appear on this page.</Empty><div className="flex justify-center pb-4">{mayOpen('/listings') ? <ButtonLink href="/listings">My listings</ButtonLink> : <ButtonLink href="/sell">My home</ButtonLink>}</div></Card></>;
     return (
         <>
             <Head title="Choose a package" />

@@ -22,7 +22,7 @@ function Inside() {
     if (visits.isError) return <Failed words={visits.error.message} again={() => void visits.refetch()} />;
     const { days, past } = visits.data;
     return (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={visits.isRefetching} onRefresh={() => void visits.refetch()} tintColor={color.action} />}>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: 104 }} refreshControl={<RefreshControl refreshing={visits.isRefetching} onRefresh={() => void visits.refetch()} tintColor={color.action} />}>
             {days.length === 0 && <Card><Empty icon={CalendarDays} title="No visits yet" text="Open a home and press Book a visit." action={{ label: 'Search homes', onPress: () => router.navigate('/') }} /></Card>}
             {days.map((one) => (
                 <View key={one.day} style={{ gap: 10 }}>

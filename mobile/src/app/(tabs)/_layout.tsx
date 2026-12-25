@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
-import { CalendarDays, Heart, House, Inbox, Menu, MessageCircle, Search, type LucideIcon } from 'lucide-react-native';
+import { BotMessageSquare, CalendarDays, Heart, House, Inbox, Menu, MessageCircle, Search, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useRef } from 'react';
+import { Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color } from '@/brand';
 import { call } from '@/lib/api';
@@ -44,6 +45,9 @@ export default function TabsLayout() {
             <Tabs.Screen name="messages" options={{ title: 'Messages', tabBarIcon: icon(MessageCircle), tabBarBadge: count.data?.chats ? count.data.chats : undefined, ...(start?.on.messages === false ? hidden : {}) }} />
             <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: icon(Menu), tabBarBadge: count.data && count.data.alerts > count.data.chats ? count.data.alerts - count.data.chats : undefined }} />
         </Tabs>
+        {start?.on.assistant === true && path !== '/messages' && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Ask SRE" onPress={() => router.push('/assistant')} style={({ pressed }) => ({ position: 'absolute', right: 16, bottom: 78 + space.bottom, width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#ffffff', backgroundColor: pressed ? color.actionDark : color.action, boxShadow: '0 6px 18px rgba(15, 23, 42, 0.28)' })}><BotMessageSquare size={26} color="#ffffff" /></Pressable>
+        )}
         </>
     );
 }

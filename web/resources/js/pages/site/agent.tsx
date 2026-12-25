@@ -1,9 +1,10 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Phone, Share2 } from 'lucide-react';
+import { House, Phone, Share2 } from 'lucide-react';
 import { useState } from 'react';
 import { HomeGrid } from '@/pages/search/home-card';
 import type { Card } from '@/pages/search/types';
 import { Button } from '@/ui/button';
+import { Empty } from '@/ui/card';
 import { AskDialog } from '@/ui/public/ask';
 import { CallDialog } from '@/ui/public/call-dialog';
 import { ShareDialog } from '@/ui/public/share-dialog';
@@ -31,6 +32,7 @@ export default function Agent({ agent, agency, counts, homes, done, saved }: Pro
                 {!isNew && <div className="mt-7"><Numbers items={countItems(counts)} /></div>}
                 {agent.about && <section className="mt-8 max-w-3xl"><h2 className="text-xl font-bold">About {agent.name.split(' ')[0]}</h2><p className="mt-2 text-lg whitespace-pre-line">{agent.about}</p></section>}
             </div>
+            {homes.length + done.length === 0 && <Section grey title={`Homes with ${agent.name.split(' ')[0]}`}><div className="rounded-card border border-line bg-surface px-4"><Empty title="No homes on the site now" icon={House} action={agency ? { label: `Homes with ${agency.name}`, href: `/agency/${agency.slug}` } : { label: 'Search all homes', href: '/search' }}>{leads ? `Thinking of selling? Ask ${agent.name.split(' ')[0]} what your home is worth.` : 'New homes come here by themselves.'}</Empty></div></Section>}
             {homes.length > 0 && <Section grey title={`Homes with ${agent.name.split(' ')[0]}`}><HomeGrid homes={homes} saved={saved} /></Section>}
             {done.length > 0 && <Section title="Sold and let"><HomeGrid homes={done} saved={saved} /></Section>}
             <AskDialog open={asking} onClose={() => setAsking(false)} title={`Ask ${agent.name}`} kind="agent" id={agent.id} />

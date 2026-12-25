@@ -16,6 +16,7 @@ const did: Record<string, string> = { opened: 'Opened the link', asked: 'Asked t
 export default function RewardPage({ reward, signs, source, rule, parts, brought, more }: Props) {
     const form = useForm({ ok: false, reason: '' });
     const [buyer, setBuyer] = useState<Brought | null>(null);
+    const [most, setMost] = useState(8);
     const send = (ok: boolean) => { form.transform((now) => ({ ...now, ok })); form.post(`/admin/rewards/${reward.id}${reward.asked ? '/again' : ''}`); };
     const noBuyer = reward.pot && !brought.some((one) => one.step === 'bought');
     return (
@@ -33,7 +34,8 @@ export default function RewardPage({ reward, signs, source, rule, parts, brought
                     </Card>}
                     <Card title="Why they earn it"><ul className="grid gap-2">{reward.why.map((words) => <li key={words} className="rounded-control bg-canvas px-4 py-3">{words}</li>)}</ul>{reward.decider && <p className="mt-3 text-ink-soft">{reward.decider} decided on {reward.decidedAt && formatDateTime(reward.decidedAt)}: {reward.reason}</p>}{!reward.decider && reward.reason && <p className="mt-3">{reward.reason}</p>}</Card>
                     {brought.length > 0 && <Card title="People who came through a shared link" note={more > 0 ? `the first 50, and ${formatNumber(more)} more` : undefined}>
-                        <ul>{brought.map((one) => <li key={one.person} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3.5 first:border-0 first:pt-0"><div className="min-w-0"><p className="flex flex-wrap items-center gap-2 font-semibold">{did[one.step]}{one.step === 'bought' && <Badge tone="good">Buyer</Badge>}</p><p className="text-ink-soft">{formatDateTime(one.at)}. Shared by {one.shares.map((share) => `${share.name}${share.own ? ' (own browser)' : ''}`).join(', then ')}</p></div>{noBuyer && reward.status === 'check' && one.step !== 'opened' && <Button look="line" onClick={() => setBuyer(one)}>This one bought it</Button>}</li>)}</ul>
+                        <ul>{brought.slice(0, most).map((one) => <li key={one.person} className="flex flex-col gap-3 border-t border-line py-3.5 first:border-0 first:pt-0 sm:flex-row sm:items-center"><div className="min-w-0 flex-1"><p className="flex flex-wrap items-center gap-2 font-semibold">{did[one.step]}{one.step === 'bought' && <Badge tone="good">Buyer</Badge>}</p><p className="text-ink-soft">{formatDateTime(one.at)}. Shared by {one.shares.map((share) => `${share.name}${share.own ? ' (own browser)' : ''}`).join(', then ')}</p></div>{noBuyer && reward.status === 'check' && one.step !== 'opened' && <Button look="line" className="shrink-0 px-3 sm:w-48" onClick={() => setBuyer(one)}>This one bought it</Button>}</li>)}</ul>
+                        {brought.length > most && <Button look="line" className="mb-2 w-full" onClick={() => setMost(brought.length)}>Show {brought.length - most} more</Button>}
                         <p className="mt-2 text-sm text-ink-soft">Names of buyers stay with the agent.</p>
                     </Card>}
                 </div>

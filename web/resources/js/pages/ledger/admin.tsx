@@ -22,6 +22,7 @@ export default function LedgerPage({ period, label, periods, accounts, proof, me
     const at = (key: string) => accounts.find((one) => one.key === key) ?? { open: 0, close: 0 };
     const owed = accounts.filter((one) => one.owed).reduce((sum, one) => sum + one.close, 0);
     const go = (next: Record<string, string>) => router.get('/admin/ledger', { period, member: email, ...next }, { preserveState: true, preserveScroll: true });
+    const kept = at('sre').close - at('sre').open;
     return (
         <>
             <Head title="Ledger" />
@@ -29,7 +30,7 @@ export default function LedgerPage({ period, label, periods, accounts, proof, me
             <div className="mb-4">{proof === null ? <Notice>The first proof runs tonight.</Notice> : proof.problems.length > 0 ? <Notice tone="bad"><span className="flex gap-3"><TriangleAlert size={22} aria-hidden className="mt-0.5 shrink-0" /><span><strong>Something is not right.</strong> {proof.problems.join(' ')} Do not pay anyone until this is solved.</span></span></Notice> : <Notice tone="good"><span className="flex gap-3"><BadgeCheck size={22} aria-hidden className="mt-0.5 shrink-0" /><span>All {formatNumber(proof.postings)} entries balance, and none was changed. Checked {formatDateTime(proof.at)}.</span></span></Notice>}</div>
             <KpiGrid items={[
                 { label: 'SRE owes members', value: formatMoney(owed), note: 'Now or later', tone: 'plain' }, { label: 'Available to them', value: formatMoney(at('ready').close), note: 'Ready to be paid', tone: 'warn' },
-                { label: 'Paid out', value: formatMoney(at('paid').close - at('paid').open), note: label, tone: 'plain' }, { label: 'Kept by SRE', value: formatMoney(at('sre').close - at('sre').open), note: label, tone: 'good' },
+                { label: 'Paid out', value: formatMoney(at('paid').close - at('paid').open), note: label, tone: 'plain' }, { label: kept < 0 ? 'Given by SRE' : 'Kept by SRE', value: formatMoney(Math.abs(kept)), note: kept < 0 ? `${label}, more than came in` : label, tone: kept < 0 ? 'plain' : 'good' },
             ]} />
             <div className="mb-4 grid gap-4 lg:mb-5 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5">
                 <Card title="Accounts">

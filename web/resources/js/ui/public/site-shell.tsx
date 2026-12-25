@@ -1,5 +1,6 @@
 import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
+import { AskSre } from './ask-sre';
 import { SiteFooter } from './site-footer';
 import { SiteHeader } from './site-header';
 
@@ -13,6 +14,7 @@ export function SiteShell({ title, children }: { title: string; children: ReactN
             <SiteHeader />
             <main id="main" tabIndex={-1} className="outline-none">{children}</main>
             <SiteFooter />
+            <AskSre />
         </div>
     );
 }

@@ -26,7 +26,7 @@ export default function InboxPage({ show, search, hasMore, threads, thread, repl
     return (
         <>
             <Head title={thread ? thread.name : 'Messages'} />
-            <div className="lg:grid lg:h-[calc(100dvh-8.25rem)] lg:grid-cols-[360px_1fr] lg:overflow-hidden lg:rounded-card lg:border lg:border-line lg:bg-surface">
+            <div className="relative lg:-mb-14 lg:grid lg:h-[calc(100dvh-8.25rem)] lg:grid-cols-[360px_1fr] lg:overflow-hidden lg:rounded-card lg:border lg:border-line lg:bg-surface">
                 <section aria-label="Conversations" className={`min-h-0 flex-col lg:flex lg:border-r lg:border-line ${thread ? 'hidden' : 'flex'}`}>
                     <div className="lg:border-b lg:border-line lg:p-4">
                         <div className="mb-3 flex items-center justify-between gap-3"><h1 className="text-2xl font-bold">Messages</h1>{isAgent && <Link href="/messages/replies" className="inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><PencilLine size={18} aria-hidden />Saved replies</Link>}</div>
@@ -34,15 +34,30 @@ export default function InboxPage({ show, search, hasMore, threads, thread, repl
                         <div className="mt-3 flex gap-2" role="group" aria-label="Which ones">{tabs.filter(([key]) => isAgent || key !== 'waiting').map(([key, label]) => <Link key={key} href={key === 'open' ? '/messages' : `/messages?show=${key}`} aria-current={show === key ? 'true' : undefined} className={`flex min-h-11 flex-1 items-center justify-center rounded-pill px-3 text-center font-medium whitespace-nowrap ${show === key ? 'bg-action text-white' : 'border border-line-strong bg-surface hover:bg-canvas'}`}>{label}</Link>)}</div>
                     </div>
                     {threads.length === 0 ? <div className="px-4"><Empty title={search ? 'Nothing found' : show === 'waiting' ? 'Everyone has an answer' : 'No conversations here'}>{search ? 'Try a name or a street.' : isAgent ? 'Questions about your homes come here by themselves.' : 'Ask about a home, and the answer comes here.'}</Empty>{help && <ButtonLink href="/help" look="line" className="w-full">Ask SRE for help</ButtonLink>}</div> : (
-                        <ul className="mt-3 min-h-0 flex-1 max-lg:rounded-card max-lg:border max-lg:border-line max-lg:bg-surface lg:mt-0 lg:overflow-y-auto">{threads.map((one) => <li key={one.id} className="border-b border-line last:border-0"><Link href={`/messages/${one.id}${query ? `?${query.replace(/^&/, '')}` : ''}`} aria-current={one.id === thread?.id ? 'true' : undefined} className={`flex gap-3 px-3.5 py-3 ${one.id === thread?.id ? 'bg-action-soft' : 'hover:bg-canvas'}`}>
+                        <ul className="relative mt-3 min-h-0 flex-1 max-lg:rounded-card max-lg:border max-lg:border-line max-lg:bg-surface lg:mt-0 lg:overflow-y-auto">{threads.map((one) => <li key={one.id} className="border-b border-line last:border-0"><Link href={`/messages/${one.id}${query ? `?${query.replace(/^&/, '')}` : ''}`} aria-current={one.id === thread?.id ? 'true' : undefined} className={`flex gap-3 px-3.5 py-3 ${one.id === thread?.id ? 'bg-action-soft' : 'hover:bg-canvas'}`}>
                             <span aria-hidden className={`grid size-11 shrink-0 place-items-center rounded-pill font-semibold ${one.kind === 'support' ? 'bg-side text-white' : 'bg-action-soft text-action-dark'}`}>{one.kind === 'support' ? <LifeBuoy size={20} /> : one.name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
                             <span className="min-w-0 flex-1"><span className="flex items-baseline justify-between gap-2"><span className={`truncate ${one.isNew ? 'font-bold' : 'font-semibold'}`}>{one.name}</span><span className="shrink-0 text-sm text-ink-soft">{formatDateTime(one.at)}</span></span><span className="block truncate text-sm text-ink-soft">{one.about}</span><span className={`mt-0.5 flex items-center gap-2 ${one.isNew ? 'font-semibold' : ''}`}><span className="min-w-0 flex-1 truncate">{one.isOurs && 'You: '}{one.words}</span>{one.isNew && <span className="size-3 shrink-0 rounded-pill bg-action"><span className="sr-only">New</span></span>}</span>{(one.waits || one.with) && <span className="mt-1.5 flex flex-wrap gap-1.5">{one.waits && <Badge tone="warn">Waits {ago(one.waits)}</Badge>}{one.with && <Badge>{one.with}</Badge>}</span>}</span>
                         </Link></li>)}{hasMore && <li className="px-4 py-3 text-ink-soft">These are the newest 60. Search to find an older one.</li>}</ul>
                     )}
                 </section>
-                {thread ? <Talk key={thread.id} thread={thread} replies={replies} ai={ai} back={`/messages${query ? `?${query.replace(/^&/, '')}` : ''}`} /> : <div className="hidden place-content-center text-center lg:grid"><Inbox size={44} aria-hidden className="mx-auto text-ink-soft" /><p className="mt-3 text-lg font-semibold">Choose a conversation</p></div>}
+                {thread ? <Talk key={thread.id} thread={thread} replies={replies} ai={ai} back={`/messages${query ? `?${query.replace(/^&/, '')}` : ''}`} /> : <Nobody threads={threads} isAgent={isAgent} />}
             </div>
         </>
+    );
+}
+
+/** No conversation is open: say what waits, and offer the longest one. */
+function Nobody({ threads, isAgent }: { threads: Row[]; isAgent: boolean }) {
+    const waiting = threads.filter((one) => one.waits !== null).sort((a, b) => String(a.waits).localeCompare(String(b.waits)));
+    const fresh = threads.filter((one) => one.isNew);
+    const next = (isAgent ? waiting[0] : undefined) ?? fresh[0] ?? threads[0];
+    const numbers = [...(isAgent ? [['Need an answer', waiting.length]] : []), ['New', fresh.length], ['Here', threads.length]] as [string, number][];
+    return (
+        <div className="hidden place-content-center gap-6 p-6 text-center lg:grid">
+            <div><Inbox size={44} aria-hidden className="mx-auto text-ink-soft" /><p className="mt-3 text-xl font-semibold">{waiting.length > 0 && isAgent ? `${waiting.length} ${waiting.length === 1 ? 'person waits' : 'people wait'} for you` : fresh.length > 0 ? `${fresh.length} new` : 'You are up to date'}</p></div>
+            {threads.length > 0 && <dl className="flex justify-center gap-3">{numbers.map(([label, value]) => <div key={label} className="flex w-36 flex-col-reverse rounded-card border border-line px-3 py-3.5"><dt className="text-ink-soft">{label}</dt><dd className="text-2xl font-bold">{value}</dd></div>)}</dl>}
+            {next && <div><ButtonLink href={`/messages/${next.id}`} className="mx-auto w-72">{next.waits && isAgent ? `Answer ${next.name.split(' ')[0]} first` : `Open ${next.name.split(' ')[0]}`}</ButtonLink>{next.waits && isAgent && <p className="mt-2 text-ink-soft">Waits {ago(next.waits)}</p>}</div>}
+        </div>
     );
 }
 
@@ -57,7 +72,7 @@ function Talk({ thread, replies, ai, back }: { thread: Thread; replies: Reply[];
     const changed = useCallback((batch: Batch) => { if (batch.messages.length > 0 || batch.isBlocked !== thread.isBlocked) change(); }, [change, thread.isBlocked]);
     const row = 'flex min-h-13 w-full items-center gap-3.5 border-b border-line text-left text-lg last:border-0';
     return (
-        <section aria-label={`With ${thread.name}`} className="flex min-h-0 flex-col max-lg:-mx-4 max-lg:-mt-5 max-lg:-mb-28 max-lg:h-[calc(100dvh-8.1rem-env(safe-area-inset-bottom))]">
+        <section aria-label={`With ${thread.name}`} data-dock="chat" className="flex min-h-0 flex-col max-lg:-mx-4 max-lg:-mt-5 max-lg:-mb-40 max-lg:h-[calc(100dvh-8.1rem-env(safe-area-inset-bottom))]">
             <header className="flex items-center gap-2 border-b border-line bg-surface px-2 py-2 lg:px-5">
                 <Link href={back} aria-label="All conversations" className="grid size-11 shrink-0 place-items-center lg:hidden"><ArrowLeft size={22} aria-hidden /></Link>
                 <div className="min-w-0 flex-1"><h2 className="truncate text-lg font-bold">{thread.name}</h2><p className="truncate text-ink-soft">{thread.about}</p></div>

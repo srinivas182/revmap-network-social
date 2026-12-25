@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { ArrowRight, ArrowUp, Sparkles, ThumbsDown, ThumbsUp, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, BotMessageSquare, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { postJson, sendForm } from '@/lib/post-json';
 import { Button, ButtonLink } from '@/ui/button';
@@ -29,9 +29,11 @@ function read(who: string): Kept {
     } catch { return fresh(who); }
 }
 
-export function AskSre({ dark = false }: { dark?: boolean }) {
+/** One round button at the bottom right, on every page. It steps aside while someone scrolls down or types, and stands above a bar with buttons. */
+export function AskSre({ menu = false }: { menu?: boolean }) {
     const { component, props } = usePage<Shared & Record<string, unknown>>();
     const [open, setOpen] = useState(false);
+    const away = useStepAside();
     // A link to the assistant of an agent opens it at once.
     useEffect(() => {
         const timer = setTimeout(() => { if (new URLSearchParams(window.location.search).get('ask') === '1') setOpen(true); }, 0);
@@ -42,10 +44,32 @@ export function AskSre({ dark = false }: { dark?: boolean }) {
     const page = component === 'site/agent' && props.agent ? props.agent : null;
     return (
         <>
-            <button type="button" onClick={() => setOpen(true)} className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-pill font-semibold ${dark ? 'border border-line-strong px-3 text-action-dark hover:bg-canvas' : 'bg-action-soft px-3 text-action-dark hover:bg-[#d6e5fd] sm:px-4'}`}><Sparkles size={19} aria-hidden /><span className="max-sm:sr-only">Ask SRE</span></button>
+            <button type="button" onClick={() => setOpen(true)} data-ask={menu ? 'menu' : 'page'} className={`ask-sre group fixed right-4 z-20 flex h-14 min-w-14 items-center justify-center rounded-pill bg-action text-white shadow-lg ring-2 ring-white transition duration-200 hover:bg-action-dark focus-visible:translate-y-0 focus-visible:opacity-100 lg:right-6 print:hidden ${away ? 'max-lg:translate-y-24 max-lg:opacity-0' : ''}`}>
+                <BotMessageSquare size={27} aria-hidden /><span className="sr-only">Ask SRE</span>
+                <span aria-hidden className="pointer-events-none absolute right-16 rounded-control bg-ink px-3 py-1.5 text-sm font-semibold whitespace-nowrap opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100 max-lg:hidden">Ask SRE</span>
+            </button>
             {open && <Panel home={home} page={page} rental={props.market === 'rent' || props.market === 'let'} close={() => setOpen(false)} />}
         </>
     );
+}
+
+/** True on a phone while the page moves down, or while someone types. */
+function useStepAside(): boolean {
+    const [away, setAway] = useState(false);
+    useEffect(() => {
+        let last = window.scrollY;
+        const moved = () => {
+            const now = window.scrollY;
+            const atEnd = now + window.innerHeight >= document.documentElement.scrollHeight - 24;
+            if (Math.abs(now - last) > 12 || atEnd) { setAway(now > last && now > 80 && !atEnd); last = now; }
+        };
+        const typing = () => setAway(document.activeElement instanceof HTMLElement && document.activeElement.matches('input:not([type=checkbox], [type=radio]), textarea, select'));
+        window.addEventListener('scroll', moved, { passive: true });
+        document.addEventListener('focusin', typing);
+        document.addEventListener('focusout', typing);
+        return () => { window.removeEventListener('scroll', moved); document.removeEventListener('focusin', typing); document.removeEventListener('focusout', typing); };
+    }, []);
+    return away;
 }
 
 function Panel({ home, page, rental, close }: { home: { id: number; address: string } | null; page: { id: number; name: string } | null; rental: boolean; close: () => void }) {
@@ -88,8 +112,8 @@ function Panel({ home, page, rental, close }: { home: { id: number; address: str
     const ideas = home ? ['When can I see it?', 'What is the price?', 'How big is the land?'] : page ? [`What homes does ${page.name.split(' ')[0]} have?`, 'I want to sell my home', 'Can someone call me?'] : works.includes(role?.key ?? '') ? ['Who should I call first?', 'What do I do today?', 'How do I connect my CRM?'] : role?.key === 'admin' ? ['How do refunds work?', 'What does it cost to list a home?'] : assistantCalls ? ['3 bed homes under $800k', 'I want to sell my home', 'How do I join?'] : ['3 bed homes under $800k', 'What does it cost to list a home?', 'How do I book a visit?'];
     return (
         <>
-            <dialog ref={box} aria-label="Ask SRE" onClose={(event) => { if (event.target === box.current) close(); }} className="m-0 mt-auto flex h-[92dvh] max-h-none w-full max-w-none flex-col rounded-t-2xl bg-surface text-ink backdrop:bg-black/50 sm:mt-0 sm:ml-auto sm:h-dvh sm:w-[27rem] sm:rounded-none">
-                <div className="flex items-center gap-3 border-b border-line px-5 py-3"><span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-pill bg-action-soft text-action-dark"><Sparkles size={20} /></span><div className="min-w-0 flex-1"><h2 className="text-lg leading-tight font-bold">Ask SRE</h2><p className="truncate text-sm text-ink-soft">{home ? `AI helper, about ${home.address}` : 'AI helper. People help too.'}</p></div><button type="button" onClick={() => box.current?.close()} aria-label="Close" className="-mr-2 grid size-11 place-items-center rounded-control text-ink-soft hover:bg-canvas"><X size={22} aria-hidden /></button></div>
+            <dialog ref={box} aria-label="Ask SRE" onClose={(event) => { if (event.target === box.current) close(); }} className="m-0 mt-auto flex h-[92dvh] max-h-none w-full max-w-none flex-col overflow-hidden rounded-t-2xl bg-surface text-ink shadow-2xl backdrop:bg-black/50 sm:mr-6 sm:mb-6 sm:ml-auto sm:h-[min(46rem,calc(100dvh-3rem))] sm:w-[27rem] sm:rounded-2xl sm:backdrop:bg-black/25">
+                <div className="flex items-center gap-3 border-b border-line px-5 py-3"><span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-pill bg-action-soft text-action-dark"><BotMessageSquare size={21} /></span><div className="min-w-0 flex-1"><h2 className="text-lg leading-tight font-bold">Ask SRE</h2><p className="truncate text-sm text-ink-soft">{home ? `AI helper, about ${home.address}` : 'AI helper. People help too.'}</p></div><button type="button" onClick={() => box.current?.close()} aria-label="Close" className="-mr-2 grid size-11 place-items-center rounded-control text-ink-soft hover:bg-canvas"><X size={22} aria-hidden /></button></div>
                 <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4" role="log" aria-live="polite" aria-busy={busy}>
                     {turns.length === 0 && <p className="mb-4 text-xl font-bold">What do you want to know?</p>}
                     {turns.map((turn, index) => <Said key={index} turn={turn} here={home?.id ?? null} help={help} vote={vote} person={hand} call={(to) => setCalling({ ...to, words: turn.question })} />)}

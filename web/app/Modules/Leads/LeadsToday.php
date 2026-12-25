@@ -7,6 +7,8 @@ namespace App\Modules\Leads;
 use App\Models\User;
 use App\Platform\Features\Features;
 use App\Platform\Overview\Kpi;
+use App\Platform\Overview\Panel;
+use App\Platform\Overview\ProvidesPanels;
 use App\Platform\Overview\ProvidesToday;
 use App\Platform\Overview\Task;
 use App\Platform\Roles\Permission;
@@ -16,7 +18,7 @@ use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
 
 /** Who to call first today. */
-final class LeadsToday implements ProvidesToday
+final class LeadsToday implements ProvidesPanels, ProvidesToday
 {
     public function __construct(private readonly Board $board, private readonly Features $features, private readonly Settings $settings) {}
 
@@ -28,6 +30,10 @@ final class LeadsToday implements ProvidesToday
 
         $late = $this->board->leads($user)->unanswered()->where('created_at', '<', $this->late())->count();
         $waiting = $this->board->leads($user)->unanswered()->count();
+        if ($role->role === Role::Seller && $waiting === 0) {
+            return [];
+        }
+
         $days = $this->board->leads($user)->toBase()->where('created_at', '>=', today()->subDays(13))->selectRaw('created_at::date as day, count(*) as total')->groupBy('day')->pluck('total', 'day');
         $trend = array_map(fn (int $ago): int => (int) ($days[today()->subDays($ago)->toDateString()] ?? 0), range(13, 0));
 
@@ -65,5 +71,17 @@ final class LeadsToday implements ProvidesToday
     private function late(): CarbonImmutable
     {
         return now()->subHours((int) $this->settings->get('leads.late-hours'));
+    }
+
+    public function panels(User $user, RoleContext $role): array
+    {
+        if (! $this->mayUse($user, $role) || $role->role === Role::Seller) {
+            return [];
+        }
+
+        $stages = Board::stages($this->board->key($user));
+        $counts = $this->board->leads($user)->toBase()->where('created_at', '>', now()->subDays(90))->selectRaw('stage_id, count(*) as total')->groupBy('stage_id')->pluck('total', 'stage_id');
+
+        return [new Panel('Where your leads stand', 'bars', array_values($stages->map(fn (Stage $one): array => ['label' => $one->name, 'value' => (int) ($counts[$one->id] ?? 0)])->all()), note: 'last 90 days', action: 'Open leads', href: '/leads', order: 10)];
     }
 }
