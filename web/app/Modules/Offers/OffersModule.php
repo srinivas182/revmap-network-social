@@ -71,6 +71,11 @@ final class OffersModule extends Module
         return ['account.erased' => [OnAccountErased::class], 'listing.changed' => [OnListingChanged::class]];
     }
 
+    public function opens(): array
+    {
+        return ['offers' => OfferDoor::class];
+    }
+
     public function commands(): array
     {
         return [OffersClock::class];

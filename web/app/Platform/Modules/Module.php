@@ -12,6 +12,7 @@ use App\Platform\Overview\ProvidesOverview;
 use App\Platform\Overview\ProvidesToday;
 use App\Platform\Regions\ProvidesRegion;
 use App\Platform\Reports\ProvidesFigures;
+use App\Platform\Roles\OpensPages;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Settings\SettingDefinition;
@@ -147,6 +148,12 @@ abstract class Module
     public function region(): ?string
     {
         return null;
+    }
+
+    /** @return array<string, class-string<OpensPages>> the first word of an address, and who knows which role its pages are for */
+    public function opens(): array
+    {
+        return [];
     }
 
     /** @return class-string<ProvidesSpeed>|null how this module times its own work in a load test */

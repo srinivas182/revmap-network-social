@@ -1,7 +1,15 @@
-/** Where a page of the website is in the app. Null when only the website has it. */
 /* In sre://property/1 the first word is already the page; in https://site/property/1 it is the site. */
+const plainPath = (address: string) => address.replace(/^https?:\/\/[^/]*/i, '').replace(/^[a-z]+:\/\//i, '').replace(/^\/*/, '/');
+
+/** Where a link from outside goes. A lead, an offer or a sale belongs to one role, so the server first says which. */
+export function fromOutside(address: string): string | null {
+    const path = plainPath(address);
+    return /^\/(leads|sell|offers\/\d+)(\/|\?|$)/.test(path) && toApp(path) ? `/open?to=${encodeURIComponent(path)}` : toApp(address);
+}
+
+/** Where a page of the website is in the app. Null when only the website has it. */
 export function toApp(address: string): string | null {
-    const path = address.replace(/^https?:\/\/[^/]*/i, '').replace(/^[a-z]+:\/\//i, '').replace(/^\/*/, '/');
+    const path = plainPath(address);
     const [plain = '/', query] = path.split('?');
     const rules: [RegExp, (part: string) => string][] = [
         [/^\/property\/(?:[a-z0-9-]*-)?(\d+)$/, (id) => `/home/${id}`],
@@ -9,6 +17,7 @@ export function toApp(address: string): string | null {
         [/^\/messages\/(\d+)$/, (id) => `/talk/${id}`],
         [/^\/offers\/(\d+)$/, (id) => `/offer/${id}`],
         [/^\/leads\/(\d+)$/, (id) => `/lead/${id}`],
+        [/^\/sell\/homes\/(\d+)$/, (id) => `/sell/${id}`],
         [/^\/visit\/([A-Za-z0-9]{40})$/, (token) => `/visit/${token}`],
         [/^\/in\/([A-Za-z0-9]{10})$/, (code) => `/in/${code}`],
         [/^\/(messages|leads|saved|alerts|rewards|wallet|my-assistant|ideas|payout|share|group|sell|offers|early)$/, (name) => `/${name}`],

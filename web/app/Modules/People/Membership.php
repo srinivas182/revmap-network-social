@@ -66,7 +66,7 @@ final class Membership extends Model
     {
         return new RoleContext(
             (string) $this->id, $this->role, $this->status === 'active', $this->status,
-            $this->agency_id, $this->agency?->name, $this->permissions, $this->pays === 'own',
+            $this->agency_id, $this->agency?->name, $this->permissions, $this->pays === 'own', $this->status === 'active' || $this->approved_at !== null,
         );
     }
 }

@@ -6,7 +6,7 @@ import { Linking, Pressable, RefreshControl, ScrollView, Switch, View } from 're
 import { color } from '@/brand';
 import { call, site } from '@/lib/api';
 import { ago } from '@/lib/format';
-import { toApp } from '@/lib/links';
+import { fromOutside } from '@/lib/links';
 import { pushState, turnOnPush, type PushState } from '@/lib/push';
 import { useSession } from '@/lib/session';
 import type { Alerts } from '@/lib/types';
@@ -26,7 +26,7 @@ function Inside() {
     const [push, setPush] = useState<PushState>('none');
     useEffect(() => { void pushState().then(setPush); }, []);
     const fresh = () => { void cache.invalidateQueries({ queryKey: ['alerts'] }); void cache.invalidateQueries({ queryKey: ['count'] }); };
-    const open = useMutation({ mutationFn: (id: number) => call<{ to: string | null }>(`/alerts/${id}`, { method: 'POST' }), onSuccess: ({ to }) => { fresh(); const here = to ? toApp(to) : null; if (here) router.push(here as Href); else if (to) void Linking.openURL(site + to); }, onError: (problem) => toast(problem.message) });
+    const open = useMutation({ mutationFn: (id: number) => call<{ to: string | null }>(`/alerts/${id}`, { method: 'POST' }), onSuccess: ({ to }) => { fresh(); const here = to ? fromOutside(to) : null; if (here) router.push(here as Href); else if (to) void Linking.openURL(site + to); }, onError: (problem) => toast(problem.message) });
     const read = useMutation({ mutationFn: () => call('/alerts/read', { method: 'POST' }), onSuccess: fresh });
     const choose = useMutation({ mutationFn: (choice: Record<string, boolean>) => call('/push/choices', { method: 'PUT', body: { push: choice } }), onSuccess: () => void cache.invalidateQueries({ queryKey: ['alerts'] }), onError: (problem) => toast(problem.message) });
     if (alerts.isPending) return <Loading />;

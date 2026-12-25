@@ -8,6 +8,7 @@ use App\Modules\People\Contracts\AgencyDirectory;
 use App\Modules\People\Contracts\BusinessRegister;
 use App\Modules\People\Contracts\Memberships;
 use App\Modules\People\Contracts\PublicPeople;
+use App\Platform\Features\Feature;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
 use App\Platform\Roles\Permission;
@@ -90,6 +91,14 @@ final class PeopleModule extends Module
     public function overview(): string
     {
         return PeopleOverview::class;
+    }
+
+    public function features(): array
+    {
+        return [
+            new Feature('people.right-role', 'Links open in the right role', 'Someone with several roles opens an alert or an email, and the page opens in the role that it is for.'),
+            new Feature('people.more-roles', 'Offer another role on the dashboard', 'Two roles that people like this often add, with one button.'),
+        ];
     }
 
     public function settings(): array

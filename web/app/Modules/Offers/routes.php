@@ -10,7 +10,7 @@ Route::middleware(['auth', 'module:module.offers'])->prefix('offers')->controlle
     Route::post('/', 'store')->middleware(['role:agent,agency,staff,seller', 'can-do:offers', 'approved', 'throttle:form']);
     Route::get('/', 'index');
     Route::prefix('{id}')->whereNumber(['id', 'offer', 'at'])->group(function (): void {
-        Route::get('/', 'show');
+        Route::get('/', 'show')->middleware('role:any');
         // A buyer.
         Route::post('/offer', 'offer')->middleware('throttle:form');
         Route::post('/back', 'back')->middleware('throttle:form');

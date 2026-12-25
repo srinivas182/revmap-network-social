@@ -10,6 +10,7 @@ final readonly class RoleContext
     /**
      * @param  string  $id  "admin", or the membership's number
      * @param  list<string>|null  $permissions  null means everything the role allows
+     * @param  bool  $wasApproved  SRE said yes at least once; a role that is paused for a new licence keeps its work
      * @param  bool  $paysOwn  this person buys packages with their own money, not the agency's
      */
     public function __construct(
@@ -21,6 +22,7 @@ final readonly class RoleContext
         public ?string $agencyName = null,
         public ?array $permissions = null,
         public bool $paysOwn = false,
+        public bool $wasApproved = true,
     ) {}
 
     public function can(Permission|StaffArea $what): bool

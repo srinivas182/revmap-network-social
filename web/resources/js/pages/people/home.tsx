@@ -1,5 +1,5 @@
-import { Head, usePage } from '@inertiajs/react';
-import { Check, CircleAlert, CircleCheck, Clock3, Copy, Lightbulb, TriangleAlert } from 'lucide-react';
+import { Head, router, usePage } from '@inertiajs/react';
+import { Check, CircleAlert, CircleCheck, Clock3, Copy, Lightbulb, TriangleAlert, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { formatDay, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
@@ -8,14 +8,15 @@ import { ColumnChart } from '@/ui/charts';
 import { HelperSigns } from '@/ui/helper-signs';
 import { KpiGrid, type KpiData } from '@/ui/kpi';
 import { Ring } from '@/ui/ring';
+import { roleIcons, type RoleChoice } from '@/ui/role-tiles';
 import { toneSoft, type Tone } from '@/ui/tone';
 
 type Step = { title: string; detail: string; href: string; done: boolean; waiting: boolean };
 type Task = { title: string; detail: string; action: string; href: string; tone: Tone };
 const taskIcon = { bad: CircleAlert, warn: TriangleAlert, good: CircleCheck, plain: Lightbulb, info: Clock3 };
-type Props = { kpis: KpiData[]; tasks: Task[]; works: boolean; firstName: string; purpose: string; steps: Step[]; shareLink: string | null; introduced: number; introducedByWeek: { at: string; total: number }[]; team: number | null; licenceEnds: string | null };
+type Props = { more: RoleChoice[]; kpis: KpiData[]; tasks: Task[]; works: boolean; firstName: string; purpose: string; steps: Step[]; shareLink: string | null; introduced: number; introducedByWeek: { at: string; total: number }[]; team: number | null; licenceEnds: string | null };
 
-export default function Home({ kpis: work, tasks, works, firstName, purpose, steps, shareLink, introduced, introducedByWeek, team, licenceEnds }: Props) {
+export default function Home({ kpis: work, tasks, works, more, firstName, purpose, steps, shareLink, introduced, introducedByWeek, team, licenceEnds }: Props) {
     const done = steps.filter((step) => step.done).length;
     const left = steps.length - done;
     const kpis: KpiData[] = [
@@ -33,7 +34,7 @@ export default function Home({ kpis: work, tasks, works, firstName, purpose, ste
             <HelperSigns />
             <KpiGrid items={kpis} />
             <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
-                {(left > 0 || !works) && <Card>
+                {(left > 0 || !works || more.length > 0) && <div className="grid content-start gap-4 lg:gap-5">{(left > 0 || !works) && <Card>
                     <div className="mb-4 flex items-center gap-4"><Ring done={done} total={steps.length} /><div><h2 className="text-lg font-semibold">Getting started</h2><p className="text-ink-soft">{left === 0 ? 'Everything is ready.' : 'Do these once.'}</p></div></div>
                     <ol>{steps.map((step) => (
                         <li key={step.title} className="flex items-center gap-3.5 border-t border-line py-3">
@@ -42,7 +43,7 @@ export default function Home({ kpis: work, tasks, works, firstName, purpose, ste
                             {!step.done && <ButtonLink href={step.href} look={step.waiting ? 'line' : 'action'} className="px-4">{step.waiting ? 'See' : 'Start'}</ButtonLink>}
                         </li>
                     ))}</ol>
-                </Card>}
+                </Card>}{more.length > 0 && <More roles={more} />}</div>}
                 <div className="grid content-start gap-4 lg:gap-5">
                     {shareLink && <ShareLink link={shareLink} />}
                     <Card title="People you introduced" note="by week"><ColumnChart title="People you introduced by week" name="People" height={180} labels={introducedByWeek.map((week) => formatDay(week.at))} values={introducedByWeek.map((week) => week.total)} /></Card>
@@ -61,6 +62,16 @@ function Today({ tasks }: { tasks: Task[] }) {
         <Card title="Today">
             <div className={`flex flex-col gap-4 rounded-card p-4 sm:flex-row sm:items-center sm:p-5 ${toneSoft[first.tone]}`}><First size={34} aria-hidden className="shrink-0 max-sm:hidden" /><div className="min-w-0 flex-1"><p className="text-xl font-bold text-ink wrap-anywhere sm:text-2xl">{first.title}</p><p className="mt-0.5 text-ink">{first.detail}</p></div><ButtonLink href={first.href} className="min-h-13 px-3 sm:w-32">{first.action}</ButtonLink></div>
             {rest.length > 0 && <ul className="mt-2">{rest.map((task, index) => { const Icon = taskIcon[task.tone]; return <li key={`${index}${task.title}`} className="flex items-center gap-3 border-t border-line py-3 first:border-0 last:pb-0 sm:gap-4 sm:px-5"><span className={`grid size-11 shrink-0 place-items-center rounded-pill ${toneSoft[task.tone]}`}><Icon size={20} aria-hidden /></span><div className="min-w-0 flex-1"><p className="font-semibold wrap-anywhere">{task.title}</p><p className="text-ink-soft">{task.detail}</p></div><ButtonLink href={task.href} look="line" className="w-28 shrink-0 px-3 sm:w-32">{task.action}</ButtonLink></li>; })}</ul>}
+        </Card>
+    );
+}
+
+/** One press, and the same person can do something new here. */
+function More({ roles }: { roles: RoleChoice[] }) {
+    const [busy, setBusy] = useState<string | null>(null);
+    return (
+        <Card title="Do more with this account" action={{ label: 'All my roles', href: '/roles' }}>
+            <ul>{roles.map((one) => { const Icon = roleIcons[one.key] ?? UserRound; return <li key={one.key} className="flex items-center gap-3.5 border-t border-line py-3 first:border-0 first:pt-0 last:pb-0"><span className="grid size-11 shrink-0 place-items-center rounded-pill bg-action-soft text-action-dark"><Icon size={20} aria-hidden /></span><div className="min-w-0 flex-1"><p className="font-semibold">{one.label}</p><p className="text-ink-soft">{one.purpose}</p></div><Button look="line" className="w-24 shrink-0 px-3" aria-label={`Add ${one.label}`} busy={busy === one.key} onClick={() => router.post('/roles', { role: one.key }, { onStart: () => setBusy(one.key), onFinish: () => setBusy(null) })}>Add</Button></li>; })}</ul>
         </Card>
     );
 }

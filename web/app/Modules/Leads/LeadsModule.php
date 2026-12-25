@@ -70,6 +70,11 @@ final class LeadsModule extends Module
         return ['account.erased' => [OnAccountErased::class], 'people.role-changed' => [OnRoleChanged::class], 'inbox.answered' => [OnAnswered::class]];
     }
 
+    public function opens(): array
+    {
+        return ['leads' => LeadDoor::class];
+    }
+
     public function commands(): array
     {
         return [Rounds::class, Forget::class];

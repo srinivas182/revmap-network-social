@@ -5,6 +5,7 @@ import { useNews, type News } from '@/lib/live';
 import { Button } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
 import { AskSre } from '@/ui/public/ask-sre';
+import { roleIcons } from '@/ui/role-tiles';
 import { ReasonDialog } from '@/ui/reason-dialog';
 import { ThanksDialog, type Thank } from '@/pages/ideas/thanks';
 
@@ -86,17 +87,23 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <Dialog title="Login As" open={switching} onClose={() => setSwitching(false)}>
                 <ul className="space-y-2">{props.roles.map((role) => (
                     <li key={role.id}><button type="button" onClick={() => router.post('/roles/switch', { id: role.id }, { onSuccess: () => setSwitching(false) })} aria-current={role.id === props.role?.id ? 'true' : undefined} className={`flex min-h-15 w-full items-center gap-3 rounded-control border px-4 text-left ${role.id === props.role?.id ? 'border-action bg-action-soft' : 'border-line hover:bg-canvas'}`}>
-                        <span className="min-w-0 flex-1"><strong className="block font-semibold">{role.label}</strong><span className="block truncate text-ink-soft">{role.approved ? role.agency ?? 'Ready to use' : role.status === 'waiting' ? 'Waiting for approval' : 'Needs your details'}</span></span>
+                        <RoleSign name={role.key} />
+                        <span className="min-w-0 flex-1"><strong className="block font-semibold">{role.label}</strong><span className="block truncate text-ink-soft">{role.approved ? role.agency ?? 'Ready to use' : ({ waiting: 'We are checking it', paused: 'Needs your new licence', refused: 'Not approved' }[role.status] ?? 'Needs your details')}</span></span>
                         {role.id === props.role?.id && <Check size={20} aria-hidden className="text-action-dark" />}
                     </button></li>
                 ))}</ul>
-                <Link href="/roles" onClick={() => setSwitching(false)} className="mt-3 flex min-h-13 items-center gap-3 px-4 font-semibold text-action-dark hover:underline"><Plus size={20} aria-hidden />Add another role</Link>
+                <Link href="/roles" onClick={() => setSwitching(false)} className="mt-3 flex min-h-13 items-center gap-3 px-4 font-semibold text-action-dark hover:underline"><Plus size={20} aria-hidden />My roles, or add one</Link>
             </Dialog>
 
             <ThanksDialog fresh={props.thanked} />
             <Toast message={props.flash.message} visit={url} />
         </div>
     );
+}
+
+function RoleSign({ name }: { name: string }) {
+    const Icon = roleIcons[name] ?? Users;
+    return <span className="grid size-10 shrink-0 place-items-center rounded-pill bg-action-soft text-action-dark"><Icon size={19} aria-hidden /></span>;
 }
 
 function Trial({ labels }: { labels: string[] }) {
@@ -110,10 +117,17 @@ function Trial({ labels }: { labels: string[] }) {
     );
 }
 
-const shortName: Record<string, string> = { messages: 'Messages', support: 'Help desk', help: 'Help', mail: 'Emails', visits: 'Visits', leads: 'Leads', schools: 'Schools', money: 'Billing', packages: 'Packages', adverts: 'Adverts', pages: 'Pages', profile: 'My page', shares: 'Shares', rewards: 'Rewards', earn: 'Share', groups: 'My group', sellers: 'My home', ledger: 'Ledger', payouts: 'Payments', home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health', speed: 'Speed', regions: 'Regions', team: 'Team', people: 'People', approvals: 'To decide', checks: 'Checks', listings: 'Listings', feeds: 'CRM', idea: 'Ideas', ideas: 'Ideas', ai: 'AI', assistant: 'Assistant', search: 'Search', saved: 'Saved', security: 'Security' };
+const shortName: Record<string, string> = { early: 'Early', messages: 'Messages', support: 'Help desk', help: 'Help', mail: 'Emails', visits: 'Visits', leads: 'Leads', schools: 'Schools', money: 'Billing', packages: 'Packages', adverts: 'Adverts', pages: 'Pages', profile: 'My page', shares: 'Shares', rewards: 'Rewards', earn: 'Share', groups: 'My group', sellers: 'My home', ledger: 'Ledger', payouts: 'Payments', home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health', speed: 'Speed', regions: 'Regions', team: 'Team', people: 'People', approvals: 'To decide', checks: 'Checks', listings: 'Listings', feeds: 'CRM', idea: 'Ideas', ideas: 'Ideas', ai: 'AI', assistant: 'Assistant', search: 'Search', saved: 'Saved', security: 'Security' };
 
 function Toast({ message, visit }: { message: string | null; visit: string }) {
     const [text, setText] = useState<string | null>(null);
+    // A page that opened from a link outside may say something too. Coming back to it later does not say it again.
+    useEffect(() => {
+        const isFresh = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'navigate';
+        const timer = message && isFresh ? setTimeout(() => setText(message), 100) : undefined;
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- only for the first page
+    }, []);
     useEffect(() => router.on('success', (event) => setText((event.detail.page.props as unknown as Shared).flash.message)), []);
     useEffect(() => {
         if (!text) return;

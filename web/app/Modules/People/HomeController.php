@@ -7,6 +7,7 @@ namespace App\Modules\People;
 use App\Models\User;
 use App\Modules\Access\Contracts\AccountGuard;
 use App\Modules\Messages\Contracts\Messenger;
+use App\Platform\Features\Features;
 use App\Platform\Overview\Today;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
@@ -20,7 +21,7 @@ use Inertia\Response;
 /** The first page of every role. Later sprints add each role's own numbers through their modules. */
 final class HomeController
 {
-    public function __invoke(#[CurrentUser] User $user, CurrentRole $current, AccountGuard $guard, Messenger $messenger, Today $today): Response|RedirectResponse
+    public function __invoke(#[CurrentUser] User $user, CurrentRole $current, AccountGuard $guard, Messenger $messenger, Today $today, Wardrobe $wardrobe, Features $features): Response|RedirectResponse
     {
         $role = $current->get();
 
@@ -35,6 +36,7 @@ final class HomeController
 
         return Inertia::render('people/home', [
             'kpis' => $kpis, 'tasks' => array_slice($tasks, 0, 12), 'works' => in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::Advertiser], true),
+            'more' => $features->enabled('people.more-roles', $user) ? $wardrobe->next($user, $role->role) : [],
             'firstName' => $user->firstName(),
             'purpose' => $role->role->purpose(),
             'steps' => $this->steps($user, $role, $guard, $messenger),
