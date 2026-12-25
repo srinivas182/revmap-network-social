@@ -86,7 +86,7 @@ it('makes no difference when the same file comes twice', function (): void {
     send(sample('residential'));
 
     expect([Listing::query()->sole()->updated_at, DB::table('listing_events')->count(), Media::query()->count()])->toEqual($before);
-    expect(Item::query()->pluck('status')->all())->toBe(['new', 'same']);
+    expect(Item::query()->orderBy('id')->pluck('status')->all())->toBe(['new', 'same']);
 });
 
 it('never lets an older file replace a newer one, whatever the file name', function (): void {
