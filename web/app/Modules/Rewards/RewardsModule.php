@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Rewards;
 
 use App\Modules\Ledger\Contracts\ComingMoney;
+use App\Modules\Rewards\Contracts\BonusPlan;
 use App\Modules\Rewards\Contracts\GivenAway;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
@@ -66,7 +67,7 @@ final class RewardsModule extends Module
 
     public function bindings(): array
     {
-        return [ComingMoney::class => Coming::class, GivenAway::class => Shares::class];
+        return [ComingMoney::class => Coming::class, GivenAway::class => Shares::class, BonusPlan::class => Raise::class];
     }
 
     public function commands(): array

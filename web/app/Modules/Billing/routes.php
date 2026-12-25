@@ -45,6 +45,7 @@ Route::middleware(['auth', 'staff:money'])->prefix('admin')->group(function (): 
         Route::post('/', 'store')->middleware('recent');
         Route::post('/starter', 'starter')->middleware('recent');
         Route::post('/spots', 'spots')->middleware('recent');
+        Route::post('/seen', 'seen')->middleware('recent');
         Route::post('/codes', 'addCode')->middleware('recent');
         Route::delete('/codes/{id}', 'endCode')->whereNumber('id')->middleware('recent');
         Route::put('/{id}', 'update')->whereNumber('id')->middleware('recent');

@@ -13,7 +13,7 @@ import { ReasonDialog } from '@/ui/reason-dialog';
 import { BillStatus, type Bill } from './bill-status';
 
 type Row = Bill & { payer: string; problem: string | null; mayRefund: boolean; xero: string | null; refundProblem: string | null };
-type Month = { at: string; total: number; listing: number; credits: number; advert: number };
+type Month = { at: string; total: number; listing: number; credits: number; advert: number; seen: number };
 type Account = { id: number; name: string; limit: number; used: number };
 type Ask = { id: number; words: string; who: string | null; at: string; bill: Row };
 type Props = { asks: Ask[]; agencies: Record<string, string>; monthly: Account[]; show: string; search: string; shows: Record<string, string>; months: Month[]; owed: number; owedCount: number; late: number; lateCount: number; coming: number; packages: { label: string; value: number }[]; bills: Row[]; older: string | null; newer: string | null };
@@ -26,7 +26,7 @@ export default function Money({ asks, agencies, monthly, show, search, shows, mo
     const [account, setAccount] = useState<Account | 'new' | null>(null);
     const [now, before] = [months.at(-1)?.total ?? 0, months.at(-2)?.total ?? 0];
     const go = (find: string, which: string) => router.get('/admin/money', { ...(find && { search: find }), ...(which !== 'all' && { show: which }) }, { preserveState: true, preserveScroll: true });
-    const dollars = (key: 'listing' | 'credits' | 'advert') => months.map((one) => Math.round(one[key] / 100));
+    const dollars = (key: 'listing' | 'credits' | 'advert' | 'seen') => months.map((one) => Math.round(one[key] / 100));
     return (
         <>
             <Head title="Money" />
@@ -40,7 +40,7 @@ export default function Money({ asks, agencies, monthly, show, search, shows, mo
             ]} />
             {asks.length > 0 && <div className="mb-5"><Card title="Asked for money back" note={`${asks.length} to answer`}><ul>{asks.map((one) => <li key={one.id} className="flex flex-col gap-3 border-t border-line py-4 first:border-0 first:pt-0 last:pb-0 md:flex-row md:items-center md:gap-5"><div className="min-w-0 flex-1"><p className="font-semibold">{one.bill.payer}, {one.bill.number}, {formatMoney(one.bill.total - one.bill.refunded)}</p><p className="text-ink-soft">{one.bill.words}</p><blockquote className="mt-1.5 border-l-4 border-line-strong pl-3 wrap-anywhere">{one.words}</blockquote><p className="mt-1 text-sm text-ink-soft">{one.who ?? 'Someone who left'}, {formatDateTime(one.at)}</p></div><div className="grid grid-cols-2 gap-2.5 md:w-72"><Button look="line" className="px-3" onClick={() => setRefusing(one)}>Say no</Button><Button className="px-3" disabled={!one.bill.mayRefund} onClick={() => setGiving(one.bill)}>Give back</Button></div></li>)}</ul></Card></div>}
             <div className="mb-5 grid gap-4 lg:grid-cols-[1.7fr_1fr] lg:gap-5">
-                <Card title="Money in" note="dollars by month, after refunds"><LineChart title="Money in by month" labels={months.map((one) => formatMonth(one.at))} series={[{ name: 'Packages', values: dollars('listing') }, { name: 'AI credits', values: dollars('credits') }, { name: 'Adverts', values: dollars('advert') }]} /></Card>
+                <Card title="Money in" note="dollars by month, after refunds"><LineChart title="Money in by month" labels={months.map((one) => formatMonth(one.at))} series={[{ name: 'Packages', values: dollars('listing') }, { name: 'AI credits', values: dollars('credits') }, { name: 'Adverts', values: dollars('advert') }, ...(months.some((one) => one.seen !== 0) ? [{ name: 'Seen first', values: dollars('seen') }] : [])]} /></Card>
                 <Card title="Sold most" note="last 90 days">{packages.length === 0 ? <p className="text-ink-soft">Nothing sold yet.</p> : <RankBars items={packages.map((one) => ({ label: one.label, value: Number(one.value) }))} />}</Card>
             </div>
             <div className="mb-5"><Card title="One bill a month" note="publish now, pay on the first">

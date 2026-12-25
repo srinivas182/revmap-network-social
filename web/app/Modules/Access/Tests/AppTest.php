@@ -328,6 +328,16 @@ it('never loses a field that an app in the shops may use', function (): void {
         sort($found[$name]);
     }
 
+    // Early Access: what a member sees, with one home.
+    app(Features::class)->change('early.on', Audience::Everyone, 'test');
+    DB::table('early_passes')->insert(['user_id' => $this->buyer->id, 'ends_at' => now()->addMonth(), 'wants' => '{"places":[],"most":null,"beds":null}', 'created_at' => now(), 'updated_at' => now()]);
+    $other->update(['status' => 'early_access']);
+    DB::table('home_phases')->insert(['listing_id' => $other->id, 'started_at' => now(), 'early_until' => now()->addDays(7), 'soon_until' => now()->addDays(9)]);
+    $page = $me()->getJson('/api/v1/early')->assertOk()->json();
+    expect($page['homes'])->toHaveCount(1)->and(json_encode($page))->not->toContain('packs');
+    $found['early'] = $fields($page);
+    sort($found['early']);
+
     $file = base_path('../shared/api/v1.json');
 
     if (getenv('WRITE_SHAPES') === '1') {

@@ -19,8 +19,27 @@ interface SearchEngine
 
     public function remove(int $listingId): void;
 
-    /** @return list<array<string, mixed>> cards for one page */
-    public function find(Filters $filters): array;
+    /**
+     * @param  list<int>  $tops  homes that already stand on top of the first page
+     * @return list<array<string, mixed>> cards for one page
+     */
+    public function find(Filters $filters, array $tops = []): array;
+
+    /**
+     * Which of these homes fit, in the order they came in.
+     *
+     * @param  list<int>  $ids
+     * @return list<int>
+     */
+    public function among(Filters $filters, array $ids): array;
+
+    /**
+     * Where a home stands when someone looks at its own suburb, the newest first.
+     *
+     * @param  list<int>  $boosted  homes that may stand on top, the first one first
+     * @return array{place: int, of: int}|null
+     */
+    public function place(int $listingId, array $boosted, int $most): ?array;
 
     /** Counts up to a limit, because "1,000+" is as useful as 48,211 and much faster. */
     public function count(Filters $filters): int;

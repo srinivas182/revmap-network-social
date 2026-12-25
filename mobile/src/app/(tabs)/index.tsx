@@ -60,6 +60,7 @@ function SearchFor({ first }: { first: Filters }) {
         <View style={{ gap: 12, paddingBottom: 12 }}>
             {read.isError && <Notice tone="warn">{read.error.message}</Notice>}
             {left.length > 0 && <Notice tone="warn">{`I could not use: ${left.join(', ')}.`}</Notice>}
+            {page?.featured && <HomeCard home={page.featured} saved={saved.has(page.featured.id)} />}
             {page && <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}><View style={{ flex: 1 }}><Text kind="heading" numberOfLines={2}>{page.name}</Text><Text tone="inkSoft">{page.total === 0 ? 'No homes yet' : `${count} ${page.total === 1 ? 'home' : 'homes'}`}</Text></View>{start?.on.searchAlerts && <IconButton icon={BellPlus} says="Tell me about new homes" onPress={() => (signedIn ? setOpen('save') : router.push('/sign-in'))} style={{ backgroundColor: color.actionSoft }} ink={color.actionDark} />}</View>}
         </View>
     );

@@ -12,7 +12,7 @@ final class HomesShape implements Shape
     public function of(array $page): array
     {
         return [
-            'homes' => HomeCard::all($page['homes']), 'total' => $page['total'], 'countTo' => $page['countTo'], 'page' => $page['page'], 'perPage' => $page['perPage'], 'unpriced' => $page['unpriced'],
+            'homes' => HomeCard::all($page['homes']), 'featured' => HomeCard::of($page['featured']), 'total' => $page['total'], 'countTo' => $page['countTo'], 'page' => $page['page'], 'perPage' => $page['perPage'], 'unpriced' => $page['unpriced'],
             'name' => $page['name'], 'places' => $page['places'], 'filters' => (object) $page['filters'], 'saved' => array_values($page['saved']), 'types' => $page['types'], 'features' => $page['features'],
         ];
     }

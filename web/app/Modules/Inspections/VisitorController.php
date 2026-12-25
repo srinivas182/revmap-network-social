@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Inspections;
 
 use App\Models\User;
+use App\Modules\Listings\Contracts\EarlyDoor;
 use App\Modules\Listings\Contracts\OpenTime;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\VisitHome;
@@ -31,6 +32,7 @@ final class VisitorController
     public function show(#[CurrentUser] ?User $user, int $id): JsonResponse
     {
         $home = $this->home($id);
+        abort_if($home->isEarly && ! app(EarlyDoor::class)->mayOpen($id, $user?->id), 404);
 
         return response()->json([...$this->choices($home), 'to' => $home->host, 'agreement' => Visits::agreement($home), 'name' => $user?->name, 'email' => $user?->email, 'phone' => $user?->phone]);
     }
@@ -38,6 +40,7 @@ final class VisitorController
     public function book(#[CurrentUser] ?User $user, Request $request, int $id): JsonResponse
     {
         $home = $this->home($id);
+        abort_if($home->isEarly && ! app(EarlyDoor::class)->mayOpen($id, $user?->id), 404);
         $input = $request->validate(['visit' => ['nullable', 'required_without:at', 'integer'], 'at' => ['nullable', 'date'], ...self::person($home), 'email' => ['required', 'email:rfc', 'max:190'], 'people' => ['nullable', 'integer', 'min:1', 'max:20']], self::SAY);
 
         // People never see this box. A program that fills in every box does.

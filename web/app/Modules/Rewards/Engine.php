@@ -66,7 +66,9 @@ final class Engine
 
     public function receive(Receipt $receipt): void
     {
-        $rules = RewardRule::query()->where(['status' => 'live', 'kind' => $receipt->kind])->orderBy('id')->get();
+        // A boost raises the bonus of a home, so the same rules divide it.
+        $kind = $receipt->kind === 'boost' ? 'listing' : $receipt->kind;
+        $rules = RewardRule::query()->where(['status' => 'live', 'kind' => $kind])->orderBy('id')->get();
         $chain = $rules->isEmpty() ? [] : $this->chain($receipt);
         $first = $rules->isEmpty() ? null : $this->receipts->firstPaid($receipt->payerId, $receipt->kind);
 
@@ -78,13 +80,13 @@ final class Engine
                     continue;
                 }
 
-                $home = $receipt->kind === 'listing' && $line['subject'] !== null ? $this->homes->home($line['subject']) : null;
+                $home = $kind === 'listing' && $line['subject'] !== null ? $this->homes->home($line['subject']) : null;
 
                 if (! $rule->read()->fits($home?->fullAddress)) {
                     continue;
                 }
 
-                $source = Source::query()->createOrFirst(['line_id' => $line['id'], 'rule_id' => $rule->id], ['bill_id' => $receipt->billId, 'kind' => $receipt->kind, 'subject_id' => $line['subject'], 'about' => mb_substr($home === null ? $line['product'] : "{$line['product']}, {$home->fullAddress}", 0, 200), 'payer_id' => $receipt->payerId, 'user_id' => $receipt->userId, 'agency_id' => $receipt->agencyId, 'amount' => $base, 'paid_at' => $receipt->at]);
+                $source = Source::query()->createOrFirst(['line_id' => $line['id'], 'rule_id' => $rule->id], ['bill_id' => $receipt->billId, 'kind' => $kind, 'subject_id' => $line['subject'], 'about' => mb_substr($home === null ? $line['product'] : "{$line['product']}, {$home->fullAddress}", 0, 200), 'payer_id' => $receipt->payerId, 'user_id' => $receipt->userId, 'agency_id' => $receipt->agencyId, 'amount' => $base, 'paid_at' => $receipt->at]);
 
                 if ($source->wasRecentlyCreated) {
                     $this->share($source, $rule->read(), $chain, $receipt, $first);
@@ -93,7 +95,7 @@ final class Engine
         }
 
         $this->changed($receipt);
-        collect($receipt->lines)->pluck('subject')->filter()->unique()->each(fn (int $home) => $receipt->kind === 'listing' ? $this->bonus($home) : null);
+        collect($receipt->lines)->pluck('subject')->filter()->unique()->each(fn (int $home) => $kind === 'listing' ? $this->bonus($home) : null);
     }
 
     /** @param array<int, User> $chain */

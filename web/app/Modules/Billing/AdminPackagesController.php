@@ -42,7 +42,7 @@ final class AdminPackagesController
     public function store(Request $request, Audit $audit): RedirectResponse
     {
         $input = $this->input($request);
-        $kind = Kind::from($request->validate(['kind' => ['required', Rule::in(['listing', 'credits'])]])['kind']);
+        $kind = Kind::from($request->validate(['kind' => ['required', Rule::in(['listing', 'credits', 'boost', 'featured', 'early'])]])['kind']);
         $product = Product::query()->create([...$this->fields($kind, $input), 'kind' => $kind, 'position' => 10 + (int) Product::query()->max('position')]);
         $audit->record('package.added', "package:{$product->id}", after: ['name' => $product->name]);
 
@@ -87,6 +87,20 @@ final class AdminPackagesController
         $audit->record('adverts.started', 'packages');
 
         return back()->with('message', 'The four spots are here. Set the price of each, then switch it on.');
+    }
+
+    /** The usual ways to be seen first. No price is guessed, so none can be sold before Admin sets it. */
+    public function seen(Audit $audit): RedirectResponse
+    {
+        abort_if(Product::query()->whereIn('kind', [Kind::Boost->value, Kind::Featured->value, Kind::Early->value])->exists(), 409, 'They are there already.');
+
+        foreach ([[Kind::Boost, 'Boost, 14 days', 14], [Kind::Boost, 'Boost, 30 days', 30], [Kind::Featured, 'Featured, 7 days', 7], [Kind::Early, 'Early Access, 1 month', 30], [Kind::Early, 'Early Access, 3 months', 90]] as $at => [$kind, $name, $days]) {
+            Product::query()->create(['kind' => $kind, 'name' => $name, 'position' => 200 + $at, 'rule' => (new PackageRule(days: $days))->toArray()]);
+        }
+
+        $audit->record('seen-first.started', 'packages');
+
+        return back()->with('message', 'They are here. Set the price of each, then switch it on.');
     }
 
     public function update(Request $request, Audit $audit, int $id): RedirectResponse
@@ -178,13 +192,17 @@ final class AdminPackagesController
             throw ValidationException::withMessages(['days' => 'Over how many days?']);
         }
 
+        if ($kind->isForDays() && ! isset($input['days'])) {
+            throw ValidationException::withMessages(['days' => 'For how many days?']);
+        }
+
         if ($kind === Kind::Credits && (int) $input['credits'] < 1) {
             throw ValidationException::withMessages(['credits' => 'How many credits?']);
         }
 
         return [
             'name' => $input['name'], 'summary' => $input['summary'] ?? null, 'points' => array_slice(array_values(array_filter(array_map(trim(...), preg_split('/\R/', (string) ($input['points'] ?? '')) ?: []))), 0, 8),
-            'rule' => (new PackageRule($campaign, $campaign === null ? 100 : (int) ($input['first'] ?? 50), $campaign?->byDay() ? (int) $input['days'] : 0, $campaign === null ? [] : array_values($input['kinds'] ?? []), (int) $input['credits'], endsFree: $campaign !== null && ! $campaign->isRental() && ($input['endsFree'] ?? false), gift: $campaign !== null && isset($input['gift']) ? (int) $input['gift'] * 100 : null))->toArray(),
+            'rule' => (new PackageRule($campaign, $campaign === null ? 100 : (int) ($input['first'] ?? 50), $campaign?->byDay() || $kind->isForDays() ? (int) $input['days'] : 0, $campaign === null ? [] : array_values($input['kinds'] ?? []), (int) $input['credits'], endsFree: $campaign !== null && ! $campaign->isRental() && ($input['endsFree'] ?? false), gift: $campaign !== null && isset($input['gift']) ? (int) $input['gift'] * 100 : null))->toArray(),
         ];
     }
 }

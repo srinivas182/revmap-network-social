@@ -22,11 +22,12 @@ enum AlertKind: string
     case Group = 'group';
     case Sale = 'sale';
     case Offer = 'offer';
+    case Early = 'early';
 
     public function label(): string
     {
         return match ($this) {
-            self::Chat => 'Messages', self::Lead => 'Leads', self::Visit => 'Visits', self::Team => 'My team', self::Advert => 'My adverts', self::Support => 'Help from SRE', self::Home => 'My homes', self::Work => 'My work at SRE', self::Reward => 'My rewards', self::Idea => 'My ideas', self::Group => 'My group', self::Sale => 'Selling a home', self::Offer => 'Offers for a home',
+            self::Chat => 'Messages', self::Lead => 'Leads', self::Visit => 'Visits', self::Team => 'My team', self::Advert => 'My adverts', self::Support => 'Help from SRE', self::Home => 'My homes', self::Work => 'My work at SRE', self::Reward => 'My rewards', self::Idea => 'My ideas', self::Group => 'My group', self::Sale => 'Selling a home', self::Offer => 'Offers for a home', self::Early => 'Early Access',
         };
     }
 
@@ -34,7 +35,7 @@ enum AlertKind: string
     {
         return match ($this) {
             self::Chat => 'Someone writes to you, and you have not read it after ten minutes', self::Lead => 'Someone asks about a home or an advert, or waits too long', self::Visit => 'Someone asks for a visit, changes or cancels it',
-            self::Team => 'Someone leaves, or you take over their homes', self::Advert => 'Approved, ending soon, or a place is free', self::Support => 'We answered your question', self::Home => 'SRE takes a home off the site, or puts it back', self::Work => 'Something waits too long, or someone gives you a job', self::Reward => 'A reward is ready, or cancelled', self::Idea => 'We plan your idea, it is live, or we say not now', self::Group => 'Another manager asks for your yes, or your group page changes', self::Sale => 'Your seller or agent asks, answers or ends, and SRE checked your papers', self::Offer => 'A new or better offer, more time, and what the seller says',
+            self::Team => 'Someone leaves, or you take over their homes', self::Advert => 'Approved, ending soon, or a place is free', self::Support => 'We answered your question', self::Home => 'SRE takes a home off the site, or puts it back', self::Work => 'Something waits too long, or someone gives you a job', self::Reward => 'A reward is ready, or cancelled', self::Idea => 'We plan your idea, it is live, or we say not now', self::Group => 'Another manager asks for your yes, or your group page changes', self::Sale => 'Your seller or agent asks, answers or ends, and SRE checked your papers', self::Offer => 'A new or better offer, more time, and what the seller says', self::Early => 'A home that fits you, before everyone else sees it',
         };
     }
 
@@ -52,7 +53,7 @@ enum AlertKind: string
             Role::Advertiser => [self::Chat, self::Lead, self::Advert, self::Reward, self::Idea, self::Support],
             Role::Admin => [self::Work, self::Idea, self::Support],
             Role::Seller => [self::Chat, self::Lead, self::Visit, self::Sale, self::Offer, self::Reward, self::Idea, self::Support],
-            default => [self::Chat, self::Offer, self::Group, self::Reward, self::Idea, self::Support],
+            default => [self::Chat, self::Offer, self::Early, self::Group, self::Reward, self::Idea, self::Support],
         };
     }
 }

@@ -8,6 +8,8 @@ export type Property = {
     photo?: string;
     photos?: string[];
     badge?: string | null;
+    /** Someone paid for this place, so it says so. */
+    mark?: string | null;
     bonus: string | null;
     price: string;
     address: string;
@@ -37,6 +39,7 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
             <div style={property.agency.colour ? { backgroundColor: property.agency.colour } : undefined} className="relative flex h-13 items-center justify-between gap-3 bg-strip pr-20 pl-4 text-white">
                 {property.agency.logo ? <img src={property.agency.logo} alt={property.agency.name} className="h-8 w-auto" /> : <span className="min-w-0 leading-tight"><strong className="block truncate">{property.agency.name}</strong>{property.agent.name !== property.agency.name && <span className="block truncate text-sm">{property.agent.name}</span>}</span>}
                 {property.agency.logo && <span className="truncate">{property.agent.name}</span>}
+                {property.mark && <span className="sr-only">{property.mark}. </span>}
                 <span aria-hidden className="absolute top-1 right-2 z-10 grid size-15 place-items-center overflow-hidden rounded-pill border-2 border-white bg-action font-semibold">
                     {property.agent.photo ? <img src={property.agent.photo} alt="" className="size-full object-cover" /> : initials(property.agent.name)}
                 </span>
@@ -54,9 +57,10 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                 : <div className="grid aspect-3/2 place-items-center bg-linear-to-br from-[#cfe3f7] to-[#dff3e8] text-ink-soft">Photo coming soon</div>}
             <div className="px-4 pt-2 pb-4">
                 <div className="relative z-10 flex items-center justify-end">
+                    {property.mark && <span className="mr-auto rounded-pill bg-ink px-3 py-0.5 text-sm font-semibold text-white">{property.mark}</span>}
                     {property.bonus && <span className="mr-auto rounded-pill border border-[#a9dcc2] bg-good-soft px-3 py-0.5 text-sm font-semibold text-good"><abbr title="Socialiser Network Bonus" className="no-underline">SNB</abbr>: {property.bonus}</span>}
                     {onCompare && <IconButton label="Compare" pressed={compared} onClick={onCompare}><ArrowLeftRight size={20} aria-hidden /></IconButton>}
-                    <IconButton label="Share" onClick={onShare}><Share2 size={20} aria-hidden /></IconButton>
+                    {onShare && <IconButton label="Share" onClick={onShare}><Share2 size={20} aria-hidden /></IconButton>}
                     <IconButton label="Save" pressed={saved} onClick={() => { setSaved(!saved); onSave?.(!saved); }}><Heart size={21} aria-hidden className={saved ? 'fill-search text-search' : ''} /></IconButton>
                 </div>
                 <p className="text-xl font-bold">{property.price}</p>

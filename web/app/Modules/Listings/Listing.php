@@ -172,6 +172,12 @@ final class Listing extends Model
     }
 
     /** People can see it. The one place that decides it. */
+    /** Only for people with a key. */
+    public function isEarly(): bool
+    {
+        return $this->status === Status::EarlyAccess && $this->held_at === null;
+    }
+
     public function isShown(): bool
     {
         return $this->status->isPublic() && $this->held_at === null;

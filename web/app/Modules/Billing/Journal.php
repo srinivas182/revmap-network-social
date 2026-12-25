@@ -25,7 +25,7 @@ final class Journal implements Receipts
 
     public function forHome(int $listingId): int
     {
-        return (int) Bill::query()->with(['lines.product', 'payer'])->where('kind', Kind::Listing->value)->whereNotNull('paid_at')->where('total', '>', 0)->whereHas('lines', fn ($line) => $line->where('subject_id', $listingId))->get()->map($this->read(...))->sum(function (Receipt $one) use ($listingId): int {
+        return (int) Bill::query()->with(['lines.product', 'payer'])->whereIn('kind', [Kind::Listing->value, Kind::Boost->value, Kind::Featured->value])->whereNotNull('paid_at')->where('total', '>', 0)->whereHas('lines', fn ($line) => $line->where('subject_id', $listingId))->get()->map($this->read(...))->sum(function (Receipt $one) use ($listingId): int {
             $net = (int) collect($one->lines)->where('subject', $listingId)->sum('net');
 
             return $one->total === 0 ? 0 : $net - intdiv($one->back * $net, $one->total);
@@ -45,11 +45,11 @@ final class Journal implements Receipts
         $gst = (int) Refund::query()->where('bill_id', $bill->id)->where('status', '<>', 'failed')->sum('gst');
 
         return new Receipt($bill->id, (string) $bill->number, $bill->kind->value, $bill->payer->name, $bill->payer_id, $first ?? $bill->payer->user_id, $bill->payer->agency_id, $bill->total - $bill->gst, min($bill->total - $bill->gst, $bill->refunded - $gst), $bill->problem === 'disputed',
-            array_values($bill->lines->map(function (BillLine $line) use ($net, $plans): array {
+            array_values($bill->lines->map(function (BillLine $line) use ($bill, $net, $plans): array {
                 // A later payment has the same parts as the package it belongs to.
                 $rule = $line->rule === [] ? $plans->where('listing_id', $line->subject_id)->where('product_id', $line->product_id)->last()->rule ?? [] : $line->rule;
 
-                return ['id' => $line->id, 'product' => (string) $line->product?->name, 'subject' => $line->subject_id, 'net' => $net[$line->id], 'social' => isset($rule['social']) ? (int) $rule['social'] : null];
+                return ['id' => $line->id, 'product' => (string) $line->product?->name, 'subject' => $line->subject_id, 'net' => $net[$line->id], 'social' => $bill->kind === Kind::Boost ? 10_000 : (isset($rule['social']) ? (int) $rule['social'] : null)];
             })->all()), $bill->paid_at ?? $bill->created_at);
     }
 }

@@ -12,6 +12,7 @@ describe('links', () => {
         [`https://socialrealestate.ai/visit/${'a'.repeat(40)}`, `/visit/${'a'.repeat(40)}`],
         ['/in/abcde12345', '/in/abcde12345'], ['/dashboard', '/today'], ['/my-visits', '/visits'],
         ['/search?market=rent&beds=3', '/?market=rent&beds=3'], ['/wallet/2027-04', '/statement/2027-04'], [`/call/${'a'.repeat(40)}`, `/booked/${'a'.repeat(40)}`], ['/packages', null], ['/admin/roles', null],
+        ['https://site.test/early', '/early'],
     ])('%s', (from, to) => expect(toApp(from)).toBe(to));
 
     it('reads only a door code of ours', () => {

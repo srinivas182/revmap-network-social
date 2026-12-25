@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Offers;
 
 use App\Models\User;
+use App\Modules\Listings\Contracts\EarlyDoor;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\VisitHome;
 use App\Modules\Sellers\Contracts\HomeOwners;
@@ -62,7 +63,7 @@ final class OffersController
             return Inertia::render('offers/board', $this->view->host($round, $home, $user));
         }
 
-        abort_unless($home->isOpen || $round->offers()->where('user_id', $user->id)->exists(), 404);
+        $this->checkKey($user, $round, $home);
 
         return Inertia::render('offers/make', $this->view->buyer($round, $home, $user));
     }
@@ -87,6 +88,7 @@ final class OffersController
         abort_unless($this->page->isOpen($user), 404);
         $round = Round::query()->findOrFail($id);
         $home = $this->homes->home($round->listing_id) ?? abort(404);
+        $this->checkKey($user, $round, $home);
         $agreement = Rules::agreement($home->host);
         $input = $request->validate([
             'price' => ['required', 'integer', 'min:1000', 'max:1000000000'], 'deposit' => ['required', 'integer', 'min:0', 'max:100'], 'days' => ['required', 'integer', 'min:7', 'max:365'], 'conditions' => ['array'], 'conditions.*' => [Rule::in(array_keys(Round::CONDITIONS))], 'words' => ['nullable', 'string', 'max:500'],
@@ -166,6 +168,12 @@ final class OffersController
         $round = $this->hosted($user, $id);
 
         return $record->pdf($round, $this->homes->home($round->listing_id) ?? abort(404));
+    }
+
+    /** A home that is closed, or not open to everyone yet, is there only for who offered already or has a key. */
+    private function checkKey(User $user, Round $round, VisitHome $home): void
+    {
+        abort_unless(($home->isOpen && (! $home->isEarly || app(EarlyDoor::class)->mayOpen($home->id, $user->id))) || $round->offers()->where('user_id', $user->id)->exists(), 404);
     }
 
     private function hosted(User $user, int $id): Round

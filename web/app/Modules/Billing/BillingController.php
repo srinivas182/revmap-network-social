@@ -96,11 +96,11 @@ final class BillingController
         $words = match (true) {
             ! $isPaid => $bill->status === 'moving' ? 'Thank you. Your bank is sending the money. We tell you when it arrives.' : 'We are waiting for your bank. This page changes by itself.',
             $bill->kind === Kind::Listing && $bill->lines->contains(fn (BillLine $line): bool => $line->full_amount !== null) => 'Paid. Your '.($bill->lines->count() === 1 ? 'home goes' : 'homes go').' live in a moment.',
-            $bill->kind === Kind::Advert => 'Paid. We check your advert before it shows.', $bill->kind === Kind::Credits => 'Paid. Your credits are ready.', default => 'Thank you, it is paid.',
+            $bill->kind === Kind::Advert => 'Paid. We check your advert before it shows.', $bill->kind === Kind::Credits => 'Paid. Your credits are ready.', $bill->kind === Kind::Early => 'Paid. You see homes before everyone else now.', $bill->kind->isForDays() => 'Paid. It starts now, and you see what it does here.', default => 'Thank you, it is paid.',
         };
 
         return redirect(match (true) {
-            ! $isPaid => "/billing/{$id}", $bill->kind === Kind::Listing => '/listings', $bill->kind === Kind::Credits => '/ai-credits', default => '/my-adverts',
+            ! $isPaid => "/billing/{$id}", $bill->kind === Kind::Listing => '/listings', $bill->kind === Kind::Credits => '/ai-credits', $bill->kind === Kind::Early => '/early', $bill->kind->isForDays() => '/boosts', default => '/my-adverts',
         })->with('message', $words);
     }
 

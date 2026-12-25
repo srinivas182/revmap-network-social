@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Site;
 
 use App\Modules\Adverts\Contracts\AdvertSpots;
+use App\Modules\Boosts\Contracts\EarlyHomes;
 use App\Modules\Groups\Contracts\HomeGifts;
 use App\Modules\Inspections\Contracts\Viewing;
 use App\Modules\Integrations\Contracts\MapSource;
@@ -27,15 +28,19 @@ final class PropertyController
 {
     public function __construct(private readonly PublicHomes $homes, private readonly HomeLists $lists, private readonly PublicPeople $people, private readonly Features $features) {}
 
-    public function show(Request $request, MapSource $maps, AdvertSpots $adverts, Schools $schools, PlaceFinder $places, Viewing $viewing, HomeViews $views, HomeGifts $gifts, HomeOffers $offers, string $slug): Response|RedirectResponse
+    public function show(Request $request, MapSource $maps, AdvertSpots $adverts, Schools $schools, PlaceFinder $places, Viewing $viewing, HomeViews $views, HomeGifts $gifts, HomeOffers $offers, EarlyHomes $early, string $slug): Response|RedirectResponse
     {
         $id = (int) Str::afterLast($slug, '-');
         $home = $this->homes->find($id);
         $page = $home === null ? null : $this->homes->page($id);
 
         if ($home === null || $page === null) {
-            return $this->gone($slug);
+            $closed = $early->closed($id);
+
+            return $closed === null ? $this->gone($slug) : Inertia::render('site/early', ['home' => $closed, 'signedIn' => $request->user() !== null])->withViewData(Seo::view('A home in Early Access', 'Members see it now. It opens for everyone soon.', '/early', list: false));
         }
+
+        $isEarly = $home->status === 'early_access';
 
         // One home has one address, also after its street or suburb was corrected.
         if ($slug !== $page['slug']) {
@@ -62,9 +67,9 @@ final class PropertyController
             'home' => $home->card, 'market' => $home->market, 'page' => [...$page, 'video' => $video, 'tour' => $tour, 'phone' => $agent['phone'] ?? $page['phone'] ?? $agency['phone'] ?? null],
             'agent' => $agent, 'agency' => $agency, 'place' => $place, 'map' => $map, 'schools' => $place === null ? ['zoned' => [], 'near' => []] : ['zoned' => $schools->zonedFor($place['lat'], $place['lng']), 'near' => $schools->near($place['lat'], $place['lng'])],
             'suburb' => ['slug' => $places->slug($home->suburb, $home->state, $home->postcode), 'name' => $home->suburb, 'state' => $home->state],
-            'gift' => $gifts->of($id), 'offers' => $offers->of($id, $user?->id), 'viewing' => $viewing->offers($user, $id), 'adverts' => (object) $adverts->forPage($home->postcode), 'more' => $more, 'similar' => $similar, 'alerts' => $this->features->enabled('search.alerts', $user),
+            'early' => $isEarly ? $early->opens($id) : null, 'gift' => $gifts->of($id), 'offers' => $offers->of($id, $user?->id), 'viewing' => $viewing->offers($user, $id), 'adverts' => (object) $adverts->forPage($home->postcode), 'more' => $more, 'similar' => $similar, 'alerts' => $this->features->enabled('search.alerts', $user),
             'saved' => $user === null ? [] : $this->lists->savedBy((int) $user->getAuthIdentifier(), [$id, ...array_column($more, 'id'), ...array_column($similar, 'id')]),
-        ])->withViewData($this->seo($home, $page, $agent, $agency, $place));
+        ])->withViewData($isEarly ? Seo::view('A home in Early Access', 'Members see it now. It opens for everyone soon.', '/early', list: false) : $this->seo($home, $page, $agent, $agency, $place));
     }
 
     /** A home that was here and has gone. Search engines are told, and people get homes nearby. */

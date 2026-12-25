@@ -10,10 +10,11 @@ final readonly class VisitHome
     /**
      * @param  string  $address  what the public may see: only the suburb when the address is hidden
      * @param  string  $host  who runs the visit, in the words a visitor reads
-     * @param  bool  $isOpen  still for sale or rent, and public
+     * @param  bool  $isOpen  still for sale or rent, and public or in Early Access
+     * @param  bool  $isEarly  only for people with a key, so ask the EarlyDoor first
      */
     public function __construct(
         public int $id, public string $address, public string $fullAddress, public string $zone, public string $host, public ?int $agentId, public ?int $agencyId,
-        public ?string $phone, public string $price, public bool $isRental, public bool $isOpen, public bool $fromCrm, public string $link,
+        public ?string $phone, public string $price, public bool $isRental, public bool $isOpen, public bool $fromCrm, public string $link, public bool $isEarly = false,
     ) {}
 }
