@@ -47,6 +47,8 @@ function Door() {
             <Stack.Screen name="book/[id]" options={{ title: 'Book a visit', presentation: 'modal' }} />
             <Stack.Screen name="ask/[id]" options={{ title: 'Ask the agent', presentation: 'modal' }} />
             <Stack.Screen name="alerts" options={{ title: 'Alerts' }} />
+            <Stack.Screen name="payout" options={{ title: 'Move money to my bank' }} />
+            <Stack.Screen name="payout-details" options={{ title: 'Tax and bank details' }} />
             <Stack.Screen name="wallet" options={{ title: 'My wallet' }} />
             <Stack.Screen name="rewards" options={{ title: 'My rewards' }} />
             <Stack.Screen name="call/[kind]" options={{ title: 'Book a call', presentation: 'modal' }} />

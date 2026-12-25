@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\People;
 
 use App\Modules\People\Contracts\AgencyDirectory;
+use App\Modules\People\Contracts\BusinessRegister;
 use App\Modules\People\Contracts\Memberships;
 use App\Modules\People\Contracts\PublicPeople;
 use App\Platform\Modules\MenuItem;
@@ -83,7 +84,7 @@ final class PeopleModule extends Module
 
     public function bindings(): array
     {
-        return [Memberships::class => People::class, RoleSource::class => People::class, AgencyDirectory::class => Directory::class, PublicPeople::class => Showcase::class];
+        return [Memberships::class => People::class, RoleSource::class => People::class, AgencyDirectory::class => Directory::class, PublicPeople::class => Showcase::class, BusinessRegister::class => AbnRegister::class];
     }
 
     public function overview(): string

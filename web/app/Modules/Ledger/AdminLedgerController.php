@@ -7,6 +7,7 @@ namespace App\Modules\Ledger;
 use App\Models\User;
 use App\Modules\Ledger\Contracts\Account;
 use App\Platform\Roles\StaffArea;
+use App\Platform\Support\Sheet;
 use App\Platform\Work\SecondPerson;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -78,7 +79,7 @@ final class AdminLedgerController
             }
         };
 
-        return Paper::table("sre-ledger-{$period->key}.csv", ['Date', 'Number', 'What', 'Account', 'Member number', 'Amount', 'About', 'Words'], $rows());
+        return Sheet::download("sre-ledger-{$period->key}.csv", ['Date', 'Number', 'What', 'Account', 'Member number', 'Amount', 'About', 'Words'], $rows());
     }
 
     /** What SRE owes each member at the end of the period. */
@@ -89,7 +90,7 @@ final class AdminLedgerController
             ->selectRaw("user_id, coalesce(sum(cents) filter (where account = 'ready'), 0) as ready, coalesce(sum(cents) filter (where account = 'check'), 0) as held, coalesce(sum(cents) filter (where account = 'pending'), 0) as pending, coalesce(sum(cents) filter (where account = 'paid'), 0) as paid")->get();
         $people = User::query()->whereKey($sums->pluck('user_id'))->get(['id', 'name', 'email'])->keyBy('id');
 
-        return Paper::table("sre-owed-{$period->key}.csv", ['Member number', 'Name', 'Email', 'Available', 'Being checked', 'Pending', 'Paid out'], $sums->map(fn (stdClass $one): array => [(int) $one->user_id, $people[$one->user_id]->name ?? 'Closed account', $people[$one->user_id]->email ?? '', $one->ready / 100, $one->held / 100, $one->pending / 100, $one->paid / 100]));
+        return Sheet::download("sre-owed-{$period->key}.csv", ['Member number', 'Name', 'Email', 'Available', 'Being checked', 'Pending', 'Paid out'], $sums->map(fn (stdClass $one): array => [(int) $one->user_id, $people[$one->user_id]->name ?? 'Closed account', $people[$one->user_id]->email ?? '', $one->ready / 100, $one->held / 100, $one->pending / 100, $one->paid / 100]));
     }
 
     /**

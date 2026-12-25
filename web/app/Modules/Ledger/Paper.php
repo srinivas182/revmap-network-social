@@ -10,9 +10,8 @@ use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\View as ViewFactory;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** A statement as a PDF, or as a table for Excel. */
+/** A statement as a PDF. */
 final class Paper
 {
     public function __construct(private readonly Settings $settings) {}
@@ -26,29 +25,5 @@ final class Paper
         $pdf->render();
 
         return response((string) $pdf->output(), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => "attachment; filename=\"sre-statement-{$statement->period->key}.pdf\"", 'Cache-Control' => 'private, no-store']);
-    }
-
-    /**
-     * @param  list<string>  $head
-     * @param  iterable<list<string|int|float|null>>  $rows
-     */
-    public static function table(string $name, array $head, iterable $rows): StreamedResponse
-    {
-        return response()->streamDownload(function () use ($head, $rows): void {
-            $out = fopen('php://output', 'w');
-
-            if ($out === false) {
-                return;
-            }
-
-            fputcsv($out, $head, escape: '');
-
-            foreach ($rows as $row) {
-                // Words that start like a formula must stay words in Excel. Numbers may be negative.
-                fputcsv($out, array_map(fn (string|int|float|null $cell): string|int|float|null => is_string($cell) && preg_match('/^[=+\-@\t]/', $cell) === 1 ? "'{$cell}" : $cell, $row), escape: '');
-            }
-
-            fclose($out);
-        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
     }
 }

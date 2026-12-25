@@ -8,9 +8,9 @@ import { KpiGrid } from '@/ui/kpi';
 
 export type Movement = { number: string; at: string; title: string; words: string; cents: number; left: number };
 type Coming = { title: string; about: string; cents: number; on: string | null; isHeld: boolean };
-type Props = { available: number; pending: number; check: number; paid: number; coming: Coming[]; rows: Movement[]; month: string; months: { at: string; money: number }[]; statements: { key: string; label: string; isOver: boolean }[] };
+type Props = { canMove: boolean; leaving: number; available: number; pending: number; check: number; paid: number; coming: Coming[]; rows: Movement[]; month: string; months: { at: string; money: number }[]; statements: { key: string; label: string; isOver: boolean }[] };
 
-export default function Wallet({ available, pending, check, paid, coming, rows, month, months, statements }: Props) {
+export default function Wallet({ canMove, leaving, available, pending, check, paid, coming, rows, month, months, statements }: Props) {
     return (
         <>
             <Head title="My wallet" />
@@ -18,10 +18,11 @@ export default function Wallet({ available, pending, check, paid, coming, rows, 
             <section aria-label="Available" className="mb-4 rounded-card bg-action p-5 text-white sm:p-7 lg:mb-5">
                 <p className="text-lg">Available</p>
                 <p className="mt-1 text-4xl font-bold sm:text-5xl">{formatMoney(available)}</p>
-                <p className="mt-2">{available < 0 ? 'A customer got money back after you were paid. We take this from your next rewards. You do not have to pay it.' : available > 0 ? 'Yours. Soon you can move it to your bank from here.' : 'Money comes here when a reward is ready.'}</p>
+                <p className="mt-2">{available < 0 ? 'A customer got money back after you were paid. We take this from your next rewards. You do not have to pay it.' : available > 0 ? (canMove ? 'Yours. Move it to your bank when you like.' : 'Yours. Soon you can move it to your bank from here.') : 'Money comes here when a reward is ready.'}</p>
+                {canMove && <Link href="/payout" className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-control bg-white px-5 font-semibold text-action-dark hover:bg-action-soft sm:w-64">Move to my bank</Link>}
             </section>
             <KpiGrid items={[
-                { label: 'Pending', value: formatMoney(pending), note: 'Waits for a sale, or for the days after it', tone: 'plain' }, { label: 'Being checked', value: formatMoney(check), note: check > 0 ? 'A person at SRE looks at it' : 'Nothing now', tone: check > 0 ? 'warn' : 'plain' }, { label: 'Paid to you', value: formatMoney(paid), note: 'Until today', tone: paid > 0 ? 'good' : 'plain' },
+                { label: 'Pending', value: formatMoney(pending), note: 'Waits for a sale, or for the days after it', tone: 'plain' }, { label: 'Being checked', value: formatMoney(check), note: check > 0 ? 'A person at SRE looks at it' : 'Nothing now', tone: check > 0 ? 'warn' : 'plain' }, { label: 'Paid to you', value: formatMoney(paid), note: leaving > 0 ? `${formatMoney(leaving)} on its way` : 'Until today', tone: paid > 0 ? 'good' : 'plain' },
             ]} />
             <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid gap-4 lg:gap-5">

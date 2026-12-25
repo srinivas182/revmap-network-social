@@ -22,7 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 final class Posting extends Model
 {
-    public const CODES = ['in' => 'Money came in', 'ready' => 'Reward ready', 'check' => 'Held for a check', 'back' => 'Customer got money back', 'divided' => 'Divided', 'kept' => 'Stays with SRE', 'cancelled' => 'Cancelled', 'correction' => 'Correction', 'first' => 'Brought into the books', 'paid' => 'Paid out'];
+    public const CODES = ['in' => 'Money came in', 'ready' => 'Reward ready', 'check' => 'Held for a check', 'back' => 'Customer got money back', 'divided' => 'Divided', 'kept' => 'Stays with SRE', 'cancelled' => 'Cancelled', 'correction' => 'Correction', 'first' => 'Brought into the books', 'paid' => 'Paid out', 'out' => 'On its way to the bank', 'returned' => 'Came back to the wallet'];
 
     public $timestamps = false;
 

@@ -23,6 +23,8 @@ use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\Messages\LetterMail;
 use App\Modules\Messages\SendPush;
+use App\Modules\Payouts\Papers;
+use App\Modules\Payouts\Withdrawal;
 use App\Modules\People\Agency;
 use App\Modules\People\Membership;
 use App\Modules\People\People;
@@ -248,7 +250,12 @@ it('never loses a field that an app in the shops may use', function (): void {
     $me()->postJson("/api/v1/homes/{$this->home->id}/book", ['visit' => $book['times'][0]['id'], 'name' => 'Daniel', 'email' => 'daniel@example.com', 'agree' => true, 'agreement' => $book['agreement']]);
     app(Notifier::class)->tell($this->buyer, new Alert(AlertKind::Chat, 'chat.9.1', 'Hello', null, '/messages/1'));
     $visit = $me()->getJson('/api/v1/visits')->json('days.0.stops.0.token');
-    app(Ledger::class)->stand('correction:shape', [new Balance(Account::Ready, 500, $this->buyer->id, 'Thank you'), new Balance(Account::Sre, -500)], 'correction', 'Thank you');
+    app(Ledger::class)->stand('correction:shape', [new Balance(Account::Ready, 50000, $this->buyer->id, 'Thank you'), new Balance(Account::Sre, -50000)], 'correction', 'Thank you');
+    app(Features::class)->change('module.payouts', Audience::Everyone, 'test');
+    $me()->postJson('/api/v1/payout/details', ['kind' => 'person', 'tax' => 'hobby', 'name' => 'Daniel Price', 'street' => '1 Bay Road', 'suburb' => 'Lara', 'state' => 'VIC', 'postcode' => '3212', 'holder' => 'D Price', 'bsb' => '063000', 'number' => '12345678', 'signed' => 'Daniel Price', 'agree' => true])->assertOk();
+    $me()->postJson('/api/v1/payout', ['amount' => 5000])->assertOk()->assertJson(['ok' => true]);
+    $paid = Withdrawal::query()->sole();
+    DB::transaction(fn () => app(Papers::class)->issue($paid, 'note'));
     foreach ([['agent_id' => $this->buyer->id], ['link_user_id' => $this->buyer->id]] as $at => $who) {
         Call::query()->create([...$who, 'token' => str_repeat((string) $at, 40), 'kind' => 'agent', 'caller' => 'Sam', 'about' => 'A question', 'name' => 'Jo', 'phone' => '0400 000 000', 'agreed' => 'Yes', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addMinutes(30), 'zone' => 'Australia/Melbourne']);
     }
@@ -264,7 +271,7 @@ it('never loses a field that an app in the shops may use', function (): void {
     };
     $found = [];
 
-    foreach (['start' => '/start', 'me' => '/me', 'homes' => '/homes?market=buy', 'home' => "/homes/{$this->home->id}", 'saved' => '/saved', 'talks' => "/talks/{$talk}", 'visits' => '/visits', 'visit' => "/visits/{$visit}", 'book' => "/homes/{$this->home->id}/book", 'alerts' => '/alerts', 'rewards' => '/rewards', 'wallet' => '/wallet', 'statement' => '/wallet/2027-03', 'mine' => '/my-assistant', 'ideas' => '/ideas', 'thanked' => '/ideas/thanks', 'booked' => '/call/'.str_repeat('0', 40), 'caller' => "/assistant/who?home={$this->home->id}", 'callForm' => "/assistant/calls/home/{$this->home->id}"] as $name => $path) {
+    foreach (['start' => '/start', 'me' => '/me', 'homes' => '/homes?market=buy', 'home' => "/homes/{$this->home->id}", 'saved' => '/saved', 'talks' => "/talks/{$talk}", 'visits' => '/visits', 'visit' => "/visits/{$visit}", 'book' => "/homes/{$this->home->id}/book", 'alerts' => '/alerts', 'rewards' => '/rewards', 'wallet' => '/wallet', 'payout' => '/payout', 'sum' => '/payout/sum?cents=5000', 'details' => '/payout/details', 'statement' => '/wallet/2027-03', 'mine' => '/my-assistant', 'ideas' => '/ideas', 'thanked' => '/ideas/thanks', 'booked' => '/call/'.str_repeat('0', 40), 'caller' => "/assistant/who?home={$this->home->id}", 'callForm' => "/assistant/calls/home/{$this->home->id}"] as $name => $path) {
         $found[$name] = $fields($me()->getJson("/api/v1{$path}")->assertOk()->json());
         sort($found[$name]);
     }
