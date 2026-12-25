@@ -17,3 +17,9 @@ Route::middleware(['module:access.app', 'auth'])->prefix('group')->controller(Gr
         Route::post('/asks/{ask}', 'decide')->whereNumber('ask')->middleware('throttle:form');
     });
 });
+
+// The seller of a home picks who it helps.
+Route::middleware(['module:access.app', 'auth'])->prefix('sell/homes/{id}/gift')->whereNumber('id')->controller(GiftController::class)->group(function (): void {
+    Route::get('/', 'show')->middleware('throttle:places');
+    Route::post('/', 'update')->middleware('throttle:form');
+});

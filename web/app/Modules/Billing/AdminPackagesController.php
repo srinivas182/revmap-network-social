@@ -162,7 +162,7 @@ final class AdminPackagesController
     {
         return $request->validate([
             'name' => ['required', 'string', 'max:60'], 'summary' => ['nullable', 'string', 'max:160'], 'points' => ['nullable', 'string', 'max:1000'], 'credits' => ['required', 'integer', 'min:0', 'max:100000'],
-            'campaign' => ['nullable', Rule::enum(Campaign::class)], 'first' => ['nullable', 'integer', 'min:1', 'max:100'], 'days' => ['nullable', 'integer', 'min:1', 'max:365'], 'kinds' => ['nullable', 'array'], 'kinds.*' => [Rule::enum(HomeKind::class)], 'endsFree' => ['nullable', 'boolean'],
+            'campaign' => ['nullable', Rule::enum(Campaign::class)], 'first' => ['nullable', 'integer', 'min:1', 'max:100'], 'days' => ['nullable', 'integer', 'min:1', 'max:365'], 'kinds' => ['nullable', 'array'], 'kinds.*' => [Rule::enum(HomeKind::class)], 'endsFree' => ['nullable', 'boolean'], 'gift' => ['nullable', 'integer', 'min:0', 'max:5000'],
         ]);
     }
 
@@ -184,7 +184,7 @@ final class AdminPackagesController
 
         return [
             'name' => $input['name'], 'summary' => $input['summary'] ?? null, 'points' => array_slice(array_values(array_filter(array_map(trim(...), preg_split('/\R/', (string) ($input['points'] ?? '')) ?: []))), 0, 8),
-            'rule' => (new PackageRule($campaign, $campaign === null ? 100 : (int) ($input['first'] ?? 50), $campaign?->byDay() ? (int) $input['days'] : 0, $campaign === null ? [] : array_values($input['kinds'] ?? []), (int) $input['credits'], endsFree: $campaign !== null && ! $campaign->isRental() && ($input['endsFree'] ?? false)))->toArray(),
+            'rule' => (new PackageRule($campaign, $campaign === null ? 100 : (int) ($input['first'] ?? 50), $campaign?->byDay() ? (int) $input['days'] : 0, $campaign === null ? [] : array_values($input['kinds'] ?? []), (int) $input['credits'], endsFree: $campaign !== null && ! $campaign->isRental() && ($input['endsFree'] ?? false), gift: $campaign !== null && isset($input['gift']) ? (int) $input['gift'] * 100 : null))->toArray(),
         ];
     }
 }

@@ -37,6 +37,9 @@ interface OwnerHomes
     /** @return bool false when a CRM looks after the home, so it must be taken off there */
     public function takeOff(int $id, User $by): bool;
 
+    /** The package of this home, by number, or null. */
+    public function package(int $id): ?string;
+
     /**
      * Another home on SRE at the same address that people can see now.
      *

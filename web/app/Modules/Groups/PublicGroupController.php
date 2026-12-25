@@ -46,10 +46,10 @@ final class PublicGroupController
         $numbers = $trail->numbers($group->account_id);
 
         return Inertia::render('groups/show', [
-            'group' => [...$this->card($group, $people->count()), 'cause' => $group->page['cause'] ?? '', 'since' => $group->live_at?->toIso8601String(), 'abn' => $group->abn, 'legal' => $group->legal_name],
+            'group' => [...$this->card($group, $people->count()), 'cause' => $group->page['cause'] ?? '', 'since' => $group->live_at?->toIso8601String(), 'abn' => $group->abn, 'legal' => $group->legal_name, 'give' => $group->page['give'] ?? null],
             // Only people who said yes, with the first letter of their family name.
             'supporters' => ['total' => $people->count(), 'names' => $people->where('is_shown', true)->map(fn (Person $one): string => $one->user === null ? '' : trim($one->user->firstName().' '.mb_substr((string) Str::afterLast($one->user->name, ' '), 0, 1)).'.')->filter()->values()->take(60)],
-            'numbers' => ['links' => $numbers['links'], 'people' => $numbers['people']], 'homes' => array_slice($lists->some($trail->homes($group->account_id, 24)), 0, 8),
+            'numbers' => ['links' => $numbers['links'], 'people' => $numbers['people'], 'sold' => Gift::query()->where(['group_id' => $group->id, 'status' => 'given'])->count()], 'homes' => array_slice($lists->some($trail->homes($group->account_id, 24)), 0, 8),
             'me' => $me === null ? null : ['role' => $me->role, 'isShown' => $me->is_shown], 'signedIn' => $request->user() !== null,
         ])->withViewData($this->seo($group->name, $group->page['cause'] ?? '', "/groups/{$slug}", $this->picture($group, 'm')));
     }

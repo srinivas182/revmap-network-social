@@ -20,11 +20,12 @@ use Illuminate\Support\Str;
  * @property string $legal_name
  * @property string $abn
  * @property string $name
- * @property array{cause: string, aim: string|null, goal: int|null, suburb: string|null, picture: array{place: string, path: string, width: int, height: int}|null}|null $page
- * @property array{name: string, cause: string, aim: string|null, goal: int|null, suburb: string|null, picture: array{place: string, path: string, width: int, height: int}|null}|null $draft
+ * @property array{cause: string, aim: string|null, goal: int|null, suburb: string|null, give?: string|null, picture: array{place: string, path: string, width: int, height: int}|null}|null $page
+ * @property array{name: string, cause: string, aim: string|null, goal: int|null, suburb: string|null, give?: string|null, picture: array{place: string, path: string, width: int, height: int}|null}|null $draft
  * @property CarbonImmutable|null $sent_at
  * @property int|null $sent_by
  * @property string|null $reason
+ * @property bool $by_sre
  * @property string $status
  * @property CarbonImmutable|null $live_at
  * @property CarbonImmutable $created_at
@@ -39,7 +40,7 @@ final class Group extends Model
 
     protected function casts(): array
     {
-        return ['page' => 'array', 'draft' => 'array', 'sent_at' => 'immutable_datetime', 'live_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime'];
+        return ['by_sre' => 'boolean', 'page' => 'array', 'draft' => 'array', 'sent_at' => 'immutable_datetime', 'live_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime'];
     }
 
     /** @return BelongsTo<User, $this> */

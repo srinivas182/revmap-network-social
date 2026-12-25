@@ -9,7 +9,7 @@ import { TextField } from '@/ui/field';
 import { ReasonDialog } from '@/ui/reason-dialog';
 import { Cover } from './parts';
 
-type Page = { name?: string; cause: string; aim: string | null; goal: number | null; suburb: string | null; picture: string | null };
+type Page = { name?: string; cause: string; aim: string | null; goal: number | null; suburb: string | null; give?: string | null; picture: string | null };
 type Props = { group: { id: number; name: string; legal: string; abn: string; status: string; slug: string; raised: number; reason: string | null }; draft: Page | null; page: Page | null; isMine: boolean; managers: { name: string | null; email: string; invited: boolean; since: string | null }[] };
 
 export default function CheckGroup({ group, draft, page, isMine, managers }: Props) {
@@ -39,4 +39,4 @@ export default function CheckGroup({ group, draft, page, isMine, managers }: Pro
     );
 }
 
-const Look = ({ page }: { page: Page }) => <div className="grid gap-4 sm:grid-cols-[1fr_1.4fr]"><Cover picture={page.picture} name="" className="aspect-3/2 rounded-control" /><div>{page.name && <p className="text-lg font-semibold">{page.name}</p>}<p className="text-ink-soft">{[page.suburb, page.aim && `for ${page.aim}`, page.goal && `goal ${formatMoney(page.goal)}`].filter(Boolean).join(', ')}</p><p className="mt-2 whitespace-pre-line">{page.cause}</p></div></div>;
+const Look = ({ page }: { page: Page }) => <div className="grid gap-4 sm:grid-cols-[1fr_1.4fr]"><Cover picture={page.picture} name="" className="aspect-3/2 rounded-control" /><div>{page.name && <p className="text-lg font-semibold">{page.name}</p>}<p className="text-ink-soft">{[page.suburb, page.aim && `for ${page.aim}`, page.goal && `goal ${formatMoney(page.goal)}`].filter(Boolean).join(', ')}</p><p className="mt-2 whitespace-pre-line">{page.cause}</p>{page.give && <p className="mt-2 wrap-anywhere">Gifts go to: {page.give}</p>}</div></div>;

@@ -2,6 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, ExternalLink, Lightbulb, MessageCircle, Phone, Share2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatDate, formatDay, formatNumber } from '@/lib/format';
+import { GiftCard } from '@/pages/groups/gift';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, PageTitle } from '@/ui/card';
 import { ColumnChart, LineChart } from '@/ui/charts';
@@ -37,6 +38,7 @@ export default function Follow({ home, numbers, days, agent, visits, zone, note,
                 </div>
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     {agent ? <Card title="Your agent"><div className="flex items-center gap-3"><Face name={agent.name} photo={agent.photo} /><div><p className="text-lg font-semibold">{agent.name}</p><p className="text-ink-soft">{agent.agency}</p></div></div>{note && <div className="mt-3 rounded-control bg-canvas px-4 py-3"><p className="whitespace-pre-line">{note.words}</p><p className="mt-1 text-sm text-ink-soft">{formatDay(note.at.slice(0, 10))}</p></div>}<div className="mt-4 grid gap-2.5">{agent.phone && <a href={`tel:${agent.phone}`} className="flex min-h-11 items-center justify-center gap-2 rounded-control bg-action px-5 font-semibold text-white hover:bg-action-dark"><Phone size={18} aria-hidden />Call {agent.name.split(' ')[0]}</a>}{reads && <ButtonLink href="/messages" look="line"><MessageCircle size={18} aria-hidden />Read the chats</ButtonLink>}{card && <ButtonLink href={`/sell/cards/${card}`} look="line">Our agreement here</ButtonLink>}</div></Card> : home.byOwner && <Card title="You sell it yourself">{numbers.waiting > 0 && <p className="mb-3"><Badge tone="warn">{`${people(numbers.waiting)} wait for you`}</Badge></p>}<div className="grid gap-2.5"><ButtonLink href="/leads">Answer buyers</ButtonLink><ButtonLink href="/inspections" look="line">Open times and visits</ButtonLink><ButtonLink href={`/listings/${home.id}`} look="line">Change the listing</ButtonLink>{card && <ButtonLink href={`/sell/cards/${card}`} look="line">Ask an agent instead</ButtonLink>}</div></Card>}
+                    <GiftCard home={home.id} />
                     <Card title="Next open times">{visits.length === 0 ? <p className="text-ink-soft">None are listed now.</p> : <ul>{visits.map((one) => <li key={one.id} className="border-t border-line py-2.5 font-medium first:border-0">{when(one.start)}</li>)}</ul>}</Card>
                 </div>
             </div>
