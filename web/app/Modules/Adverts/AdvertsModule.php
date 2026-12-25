@@ -77,7 +77,10 @@ final class AdvertsModule extends Module
 
     public function settings(): array
     {
-        return [new SettingDefinition('adverts.check-hours', 'Check adverts within this many hours', 'An advert starts later when we are late, and keeps all its days.', 'integer', 24, ['min:1', 'max:120'])];
+        return [new SettingDefinition('adverts.check-hours', 'Check adverts within this many hours', 'An advert starts later when we are late, and keeps all its days.', 'integer', 24, ['min:1', 'max:120']),
+            new SettingDefinition('adverts.bundle-from', 'Postcodes from which many adverts cost less', 'Bought together, with the same words.', 'integer', 3, ['min:2', 'max:20'], normal: [3, 10]),
+            new SettingDefinition('adverts.bundle-percent', 'Percent off for many postcodes together', 'Zero is no discount.', 'integer', 10, ['min:0', 'max:50'], normal: [0, 20]),
+            new SettingDefinition('adverts.may-renew', 'An advert can go on by itself', 'The person chooses it. We say the price a week before, and never take more.', 'boolean', true)];
     }
 
     public function work(): string

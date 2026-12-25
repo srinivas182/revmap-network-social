@@ -12,8 +12,11 @@ use App\Modules\Billing\Contracts\Till;
 use App\Modules\Files\Contracts\BadPicture;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Files\Contracts\PictureMaker;
+use App\Modules\Places\Contracts\PlaceFinder;
+use App\Modules\Places\Contracts\Suburb;
 use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
+use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -21,6 +24,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -36,14 +40,18 @@ final class MyAdvertsController
     /** Longer than Stripe keeps its page open. */
     private const HOLD = 35;
 
+    /** Postcodes at once. */
+    private const MOST = 20;
+
     private const RULES = 'You write short adverts for Australian local businesses, shown on a page about a home. Use only the facts given. Never invent a price, discount, award, number, promise, licence or area. No emojis, no capitals for effect, no exclamation marks. '
         .'First line: a headline of at most 8 words, no full stop. Then a blank line. Then one sentence of at most 22 words. Output nothing else.';
 
-    public function __construct(private readonly CurrentRole $current, private readonly Till $till, private readonly FileStore $files) {}
+    public function __construct(private readonly CurrentRole $current, private readonly Till $till, private readonly FileStore $files, private readonly Settings $settings) {}
 
     public function index(#[CurrentUser] User $user, Results $results, Features $features): Response
     {
-        $mine = Advert::query()->where('user_id', $user->id)->where(fn ($any) => $any->where('status', '<>', 'unpaid')->orWhere('created_at', '>', now()->subDays(7)))->latest('id')->limit(100)->get();
+        $mine = Advert::query()->where('user_id', $user->id)->where(fn ($any) => $any->whereNull('renews_of')->orWhere('status', '<>', 'unpaid'))->where(fn ($any) => $any->where('status', '<>', 'unpaid')->orWhere('created_at', '>', now()->subDays(7)))->latest('id')->limit(300)->get();
+        $next = Advert::query()->where(['user_id' => $user->id, 'status' => 'unpaid'])->whereNotNull('renews_of')->get()->keyBy('renews_of');
         $ids = $mine->pluck('id');
         $back = $features->enabled('leads.on', $user) ? $results->of($mine) : null;
         $sums = DB::table('advert_days')->whereIn('advert_id', $ids)->selectRaw('advert_id, sum(views) as views, sum(clicks) as clicks, sum(visits) as visits')->groupBy('advert_id')->get()->keyBy('advert_id');
@@ -54,7 +62,7 @@ final class MyAdvertsController
             'open' => $this->till->isOpen($user), 'approved' => $this->current->get()->approved ?? false,
             'adverts' => $mine->map(fn (Advert $one): array => [
                 'id' => $one->id, 'business' => $one->business, 'title' => $one->title, 'words' => $one->words, 'spot' => $one->spot->label(), 'postcode' => $one->postcode, 'state' => $one->state(), 'starts' => $one->starts_on->toDateString(), 'ends' => $one->ends_on->toDateString(), 'reason' => $one->reason,
-                'daysLeft' => $one->state() === 'live' ? (int) today()->diffInDays($one->ends_on) + 1 : null, 'picture' => $this->picture($one), 'quoteOnly' => $one->quote_only, 'mayEdit' => $this->mayEdit($one), 'edit' => [...$one->only(['title', 'words', 'website', 'phone', 'licence']), ...Arr::except($one->change ?? [], 'picture')], 'needsLicence' => in_array($one->category, Advert::LICENSED, true), 'isChecking' => $one->change !== null, 'hasSite' => $one->website !== null, 'back' => $back['byAdvert'][$one->id] ?? null, 'paid' => $one->paid, 'views' => (int) ($sums->get($one->id)->views ?? 0), 'clicks' => (int) ($sums->get($one->id)->clicks ?? 0), 'visits' => (int) ($sums->get($one->id)->visits ?? 0),
+                'daysLeft' => $one->state() === 'live' ? (int) today()->diffInDays($one->ends_on) + 1 : null, 'picture' => $this->picture($one), 'quoteOnly' => $one->quote_only, 'mayEdit' => $this->mayEdit($one), 'edit' => [...$one->only(['title', 'words', 'website', 'phone', 'licence']), ...Arr::except($one->change ?? [], 'picture'), 'offer' => $one->change['offer'] ?? $one->offer, 'offer_until' => $one->change['offer_until'] ?? $one->offer_until?->toDateString()], 'offer' => $one->offer(), 'offerUntil' => $one->offer_until?->toDateString(), 'campaign' => $one->campaign, 'renews' => $one->renews, 'mayRenew' => $this->mayRenew($one), 'next' => ($next->get($one->id)) === null ? null : ['price' => $next->get($one->id)->renew_price, 'on' => $one->ends_on->subDays(3)->toDateString(), 'tried' => $next->get($one->id)->renew_tried_at !== null], 'needsLicence' => in_array($one->category, Advert::LICENSED, true), 'isChecking' => $one->change !== null, 'hasSite' => $one->website !== null, 'back' => $back['byAdvert'][$one->id] ?? null, 'paid' => $one->paid, 'views' => (int) ($sums->get($one->id)->views ?? 0), 'clicks' => (int) ($sums->get($one->id)->clicks ?? 0), 'visits' => (int) ($sums->get($one->id)->visits ?? 0),
             ]),
             'days' => array_map(fn (int $ago): array => ['at' => $day = today()->subDays($ago)->toDateString(), 'views' => (int) ($days->get($day)->views ?? 0), 'clicks' => (int) ($days->get($day)->clicks ?? 0), 'visits' => (int) ($days->get($day)->visits ?? 0)], range(29, 0)),
             'waits' => DB::table('advert_waits')->where('user_id', $user->id)->orderBy('id')->get()->map(fn (stdClass $one): array => ['id' => $one->id, 'postcode' => $one->postcode, 'spot' => Spot::from((int) $one->spot)->label(), 'told' => $one->told_at !== null]),
@@ -68,18 +76,23 @@ final class MyAdvertsController
 
         return Inertia::render('adverts/buy', [
             'postcode' => $postcode, 'spot' => $request->integer('spot') ?: $again?->spot->value, 'ai' => $desk->offer($user, null), 'categories' => Advert::CATEGORIES, 'licensed' => Advert::LICENSED,
-            'spots' => $postcode === '' ? [] : $this->spots($postcode, $again), 'open' => $this->till->isOpen($user), 'approved' => $this->current->get()->approved ?? false,
+            'spots' => $postcode === '' ? [] : $this->spots($postcode, $again), 'open' => $this->till->isOpen($user), 'approved' => $this->current->get()->approved ?? false, 'bundle' => ['from' => (int) $this->settings->get('adverts.bundle-from'), 'percent' => (int) $this->settings->get('adverts.bundle-percent'), 'most' => self::MOST], 'mayRenew' => (bool) $this->settings->get('adverts.may-renew'),
             'again' => $again === null ? null : [...$again->only(['id', 'business', 'category', 'title', 'words', 'website', 'phone', 'licence']), 'picture' => $this->picture($again)],
         ]);
     }
 
     public function store(#[CurrentUser] User $user, Request $request, PictureMaker $pictures): HttpResponse
     {
-        $input = $request->validate([...Advert::rules($request->input('category')), 'starts_on' => ['required', 'date_format:Y-m-d', 'after:today', 'before:'.today()->addYear()->toDateString()], 'months' => ['required', Rule::in([1, 3, 6, 12])], 'again' => ['nullable', 'integer']], Advert::SAY);
+        $input = $request->validate([
+            ...Advert::rules($request->input('category')), 'starts_on' => ['required', 'date_format:Y-m-d', 'after:today', 'before:'.today()->addYear()->toDateString()], 'months' => ['required', Rule::in([1, 3, 6, 12])], 'again' => ['nullable', 'integer'],
+            'more' => ['nullable', 'array', 'max:'.(self::MOST - 1)], 'more.*' => ['digits:4', 'distinct', 'different:postcode'], 'renews' => ['nullable', 'boolean'],
+        ], Advert::SAY);
         $spot = Spot::from((int) $input['spot']);
         $offer = collect($this->till->shelf('advert'))->firstWhere('rule.spot', $spot->value);
         $file = $request->file('picture');
         $old = Advert::query()->where('user_id', $user->id)->whereKey($input['again'] ?? 0)->first();
+        $codes = [$input['postcode'], ...array_values($input['more'] ?? [])];
+        $renews = (bool) ($input['renews'] ?? false) && $this->settings->get('adverts.may-renew');
 
         if ($offer === null) {
             throw ValidationException::withMessages(['spot' => 'This spot is not on sale now.']);
@@ -91,54 +104,101 @@ final class MyAdvertsController
 
         $from = CarbonImmutable::parse($input['starts_on']);
         $to = $from->addDays((int) $offer['rule']['days'] * (int) $input['months'] - 1);
-        $advert = DB::transaction(function () use ($user, $input, $spot, $from, $to, $old): Advert {
-            Room::lock($input['postcode'], $spot);
-            // A second try takes the place of the first, so nobody blocks a spot against themselves.
-            Advert::query()->where(['user_id' => $user->id, 'postcode' => $input['postcode'], 'spot' => $spot->value, 'status' => 'unpaid'])->update(['held_until' => null]);
-
-            if (Room::isFull($input['postcode'], $spot, $from, $to)) {
-                throw ValidationException::withMessages(['spot' => 'The last place was just taken for these days. Choose another day or spot.']);
+        $campaign = count($codes) > 1 ? (string) Str::ulid() : null;
+        $adverts = DB::transaction(function () use ($user, $input, $spot, $from, $to, $old, $codes, $campaign, $renews): Collection {
+            // Always in the same order, so two people never wait for each other.
+            foreach (collect($codes)->sort() as $code) {
+                Room::lock($code, $spot);
             }
 
-            return Advert::query()->create([...Arr::except($input, ['picture', 'again']), 'user_id' => $user->id, 'status' => 'unpaid', 'starts_on' => $from, 'ends_on' => $to, 'held_until' => now()->addMinutes(self::HOLD), 'picture' => $old?->picture]);
+            // A second try takes the place of the first, so nobody blocks a spot against themselves.
+            Advert::query()->where(['user_id' => $user->id, 'spot' => $spot->value, 'status' => 'unpaid'])->whereNull('renews_of')->whereIn('postcode', $codes)->update(['held_until' => null]);
+            $full = array_values(array_filter($codes, fn (string $code): bool => Room::isFull($code, $spot, $from, $to)));
+
+            if ($full !== []) {
+                throw ValidationException::withMessages([$full[0] === $input['postcode'] ? 'spot' : 'more' => count($codes) === 1 ? 'The last place was just taken for these days. Choose another day or spot.' : 'No place for these days in '.implode(', ', $full).'. Take it away, or choose another day.']);
+            }
+
+            return collect($codes)->map(fn (string $code): Advert => Advert::query()->create([...Arr::except($input, ['picture', 'again', 'more', 'renews']), 'postcode' => $code, 'campaign' => $campaign, 'renews' => $renews, 'user_id' => $user->id, 'status' => 'unpaid', 'starts_on' => $from, 'ends_on' => $to, 'held_until' => now()->addMinutes(self::HOLD), 'picture' => $old?->picture]));
         });
 
         if ($file instanceof UploadedFile) {
             try {
-                $advert->update(['picture' => $pictures->make("adverts/{$advert->id}", (string) $file->get(), AdminAdvertsController::PICTURE)]);
+                $picture = $pictures->make("adverts/{$adverts->firstOrFail()->id}", (string) $file->get(), AdminAdvertsController::PICTURE);
+                $adverts->each(fn (Advert $one) => $one->update(['picture' => $picture]));
             } catch (BadPicture $problem) {
-                $advert->delete();
+                $adverts->each(fn (Advert $one) => $one->delete());
 
                 throw ValidationException::withMessages(['picture' => $problem->getMessage()]);
             }
         }
 
-        return $this->pay($user, $advert, (int) $offer['id']);
+        return $this->pay($user, $adverts, (int) $offer['id']);
+    }
+
+    /** Postcodes close to this one with a place on these days, for the same advert. */
+    public function near(Request $request, PlaceFinder $places): JsonResponse
+    {
+        $input = $request->validate(['postcode' => ['required', 'digits:4'], 'spot' => ['required', Rule::enum(Spot::class)], 'starts_on' => ['required', 'date_format:Y-m-d'], 'months' => ['required', Rule::in([1, 3, 6, 12])], 'code' => ['nullable', 'digits:4']]);
+        $spot = Spot::from((int) $input['spot']);
+        $offer = collect($this->till->shelf('advert'))->firstWhere('rule.spot', $spot->value);
+        $one = $places->suburbs($input['code'] ?? $input['postcode'], 1)[0] ?? null;
+
+        if ($offer === null || $one === null) {
+            return response()->json(['places' => []]);
+        }
+
+        $from = CarbonImmutable::parse($input['starts_on']);
+        $to = $from->addDays((int) $offer['rule']['days'] * (int) $input['months'] - 1);
+        $list = collect(isset($input['code']) ? [$one] : $places->near($one, 40))->groupBy(fn (Suburb $some): string => $some->postcode)->forget($input['postcode'])->take(12);
+
+        return response()->json(['places' => $list->map(fn (Collection $some, int|string $code): array => ['postcode' => (string) $code, 'names' => $some->take(2)->map(fn (Suburb $place): string => $place->name)->join(', '), 'price' => $this->till->price((int) $offer['id'], postcode: (string) $code), 'free' => ! Room::isFull((string) $code, $spot, $from, $to)])->values()]);
+    }
+
+    /** On, or off without a question. Off also gives up the place that was held. */
+    public function renew(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $on = (bool) $request->validate(['on' => ['required', 'boolean']])['on'];
+        $advert = Advert::query()->where('user_id', $user->id)->findOrFail($id);
+        abort_if($on && ! $this->mayRenew($advert), 409);
+        $all = $this->together($advert);
+
+        if (! $on && Advert::query()->whereIn('renews_of', $all->pluck('id'))->where('status', 'unpaid')->whereNotNull('renew_tried_at')->exists()) {
+            return back()->withErrors(['order' => 'Your card is being asked right now. Look again in a few minutes, and write to us if you want the money back.']);
+        }
+
+        Advert::query()->whereKey($all->pluck('id'))->update(['renews' => $on]);
+        $on || Advert::query()->whereIn('renews_of', $all->pluck('id'))->where('status', 'unpaid')->delete();
+
+        return back()->with('message', $on ? 'It goes on by itself. We tell you the price a week before.' : 'It ends on its last day. Nothing more is taken.');
     }
 
     /** They closed the payment page and came back. */
     public function payAgain(#[CurrentUser] User $user, int $id): HttpResponse
     {
-        $advert = Advert::query()->where(['user_id' => $user->id, 'status' => 'unpaid'])->findOrFail($id);
+        $advert = Advert::query()->where(['user_id' => $user->id, 'status' => 'unpaid'])->whereNull('renews_of')->findOrFail($id);
         $offer = collect($this->till->shelf('advert'))->firstWhere('rule.spot', $advert->spot->value);
-        DB::transaction(function () use ($advert): void {
-            Room::lock($advert->postcode, $advert->spot);
+        $all = $this->together($advert);
+        DB::transaction(function () use ($all): void {
+            foreach ($all->sortBy('postcode') as $advert) {
+                Room::lock($advert->postcode, $advert->spot);
 
-            if ($advert->starts_on->lte(today()) || Room::isFull($advert->postcode, $advert->spot, $advert->starts_on, $advert->ends_on, $advert->id)) {
-                throw ValidationException::withMessages(['order' => 'These days are gone. Press Use again to choose new ones.']);
+                if ($advert->starts_on->lte(today()) || Room::isFull($advert->postcode, $advert->spot, $advert->starts_on, $advert->ends_on, $advert->id)) {
+                    throw ValidationException::withMessages(['order' => 'These days are gone. Press Use again to choose new ones.']);
+                }
+
+                $advert->update(['held_until' => now()->addMinutes(self::HOLD)]);
             }
-
-            $advert->update(['held_until' => now()->addMinutes(self::HOLD)]);
         });
 
-        return $this->pay($user, $advert, (int) ($offer['id'] ?? 0));
+        return $this->pay($user, $all, (int) ($offer['id'] ?? 0));
     }
 
     /** Ask for a quote only, or offer the website too. */
     public function quote(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         $only = (bool) $request->validate(['only' => ['required', 'boolean']])['only'];
-        Advert::query()->where('user_id', $user->id)->findOrFail($id)->update(['quote_only' => $only]);
+        $this->together(Advert::query()->where('user_id', $user->id)->findOrFail($id))->each(fn (Advert $one) => $one->update(['quote_only' => $only]));
 
         return back()->with('message', $only ? 'People ask you for a quote first.' : 'People can also open your website.');
     }
@@ -148,7 +208,7 @@ final class MyAdvertsController
     {
         $advert = Advert::query()->where('user_id', $user->id)->findOrFail($id);
         abort_unless($this->mayEdit($advert), 409);
-        $input = $request->validate(Arr::only(Advert::rules($advert->category), ['title', 'words', 'website', 'phone', 'licence', 'picture']), Advert::SAY);
+        $input = $request->validate(Arr::only(Advert::rules($advert->category), ['title', 'words', 'website', 'phone', 'licence', 'offer', 'offer_until', 'picture']), Advert::SAY);
         $file = $request->file('picture');
 
         try {
@@ -157,16 +217,18 @@ final class MyAdvertsController
             throw ValidationException::withMessages(['picture' => $problem->getMessage()]);
         }
 
-        $new = ['title' => $input['title'], 'words' => $input['words'] ?? null, 'website' => $input['website'] ?? null, 'phone' => $input['phone'] ?? null, 'licence' => $input['licence'] ?? null, 'picture' => $picture];
+        $new = ['title' => $input['title'], 'words' => $input['words'] ?? null, 'website' => $input['website'] ?? null, 'phone' => $input['phone'] ?? null, 'licence' => $input['licence'] ?? null, 'offer' => $input['offer'] ?? null, 'offer_until' => isset($input['offer']) ? $input['offer_until'] : null, 'picture' => $picture];
+        // The same advert in many postcodes is changed in all of them.
+        $all = $this->together($advert)->filter($this->mayEdit(...));
 
         // Nobody has read it yet, so there is nothing to compare.
         if ($advert->status === 'waiting') {
-            $advert->update($new);
+            $all->each(fn (Advert $one) => $one->update($new));
 
             return back()->with('message', 'Changed.');
         }
 
-        $advert->update(['change' => $new]);
+        $all->each(fn (Advert $one) => $one->update(['change' => $new]));
 
         return back()->with('message', 'We check it first. Your advert goes on showing as it was.');
     }
@@ -176,7 +238,7 @@ final class MyAdvertsController
     {
         $on = (bool) $request->validate(['on' => ['required', 'boolean']])['on'];
         $advert = Advert::query()->where(['user_id' => $user->id, 'status' => 'live'])->findOrFail($id);
-        $advert->update(['is_resting' => $on]);
+        $this->together($advert)->each(fn (Advert $one) => $one->update(['is_resting' => $on]));
 
         return back()->with('message', $on ? 'Your advert does not show now. Your place stays yours.' : 'Your advert shows again.');
     }
@@ -208,17 +270,30 @@ final class MyAdvertsController
         return response()->json(['title' => $reply->text === null ? null : Str::limit(trim($title, " \t\n\r#*\"."), 80, ''), 'words' => $reply->text === null ? null : Str::limit(trim($words), 160, ''), 'left' => $reply->left, 'problem' => $reply->problem()]);
     }
 
-    private function pay(User $user, Advert $advert, int $product): HttpResponse
+    /** @param Collection<int, Advert> $adverts */
+    private function pay(User $user, Collection $adverts, int $product): HttpResponse
     {
-        $days = "{$advert->postcode}, {$advert->starts_on->format('j M Y')} to {$advert->ends_on->format('j M Y')}, {$advert->business}";
+        $off = Renewals::off($adverts->count(), $this->settings);
+        $orders = array_values($adverts->map(fn (Advert $one): Order => new Order($product, $one->id, Renewals::words($one), postcode: $one->postcode, times: $one->months, off: $off))->all());
 
         try {
-            return Inertia::location($this->till->buy($user, $this->current->get(), [new Order($product, $advert->id, $days, postcode: $advert->postcode, times: $advert->months)], '/my-adverts'));
+            return Inertia::location($this->till->buy($user, $this->current->get(), $orders, '/my-adverts', keep: $adverts->contains(fn (Advert $one): bool => $one->renews)));
         } catch (ValidationException $problem) {
-            $advert->update(['held_until' => null]);
+            $adverts->each(fn (Advert $one) => $one->update(['held_until' => null]));
 
             throw $problem;
         }
+    }
+
+    /** @return Collection<int, Advert> this advert in every postcode it was bought for, in the same state of the sale */
+    private function together(Advert $one): Collection
+    {
+        return $one->campaign === null ? collect([$one]) : collect(Advert::query()->where(['campaign' => $one->campaign, 'user_id' => $one->user_id, 'starts_on' => $one->starts_on->toDateString(), 'status' => $one->status])->orderBy('id')->get()->all());
+    }
+
+    private function mayRenew(Advert $one): bool
+    {
+        return $one->renews || $this->settings->get('adverts.may-renew') && in_array($one->state(), ['live', 'planned', 'waiting', 'resting'], true) && $this->till->keepsCard('advert', $one->id);
     }
 
     /** @return list<array<string, mixed>> */

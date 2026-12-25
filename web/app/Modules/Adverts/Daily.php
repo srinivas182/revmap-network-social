@@ -12,11 +12,13 @@ final class Daily extends Command
 {
     protected $signature = 'adverts:daily';
 
-    protected $description = 'Remind people before their advert ends, and tell the next in line about a free place';
+    protected $description = 'Let adverts go on, remind people before their advert ends, and tell the next in line about a free place';
 
-    public function handle(Desk $desk): int
+    public function handle(Desk $desk, Renewals $renewals): int
     {
-        Advert::query()->where('status', 'live')->whereNotNull('user_id')->whereNull('reminded_at')->whereBetween('ends_on', [today()->toDateString(), today()->addDays(7)->toDateString()])->each(function (Advert $advert) use ($desk): void {
+        $renewals->run();
+
+        Advert::query()->where('status', 'live')->whereNotNull('user_id')->where('renews', false)->whereNull('reminded_at')->whereBetween('ends_on', [today()->toDateString(), today()->addDays(7)->toDateString()])->each(function (Advert $advert) use ($desk): void {
             // Someone who has already bought the next months is not asked again.
             $hasNext = Advert::query()->where(['user_id' => $advert->user_id, 'postcode' => $advert->postcode, 'spot' => $advert->spot->value])->whereIn('status', ['live', 'waiting'])->where('starts_on', '>', $advert->ends_on->toDateString())->exists();
             $advert->update(['reminded_at' => now()]);

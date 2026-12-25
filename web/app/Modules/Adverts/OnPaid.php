@@ -36,7 +36,9 @@ final class OnPaid
                 continue;
             }
 
-            $advert->update(['status' => 'waiting', 'held_until' => null, 'paid' => $line['amount'] ?? null]);
+            // The same words that SRE read before go on without a new check.
+            $isSame = $advert->renews_of !== null && Advert::query()->whereKey($advert->renews_of)->where('status', 'live')->exists();
+            $advert->update(['status' => $isSame ? 'live' : 'waiting', 'held_until' => null, 'paid' => $line['amount'] ?? null]);
         }
     }
 }

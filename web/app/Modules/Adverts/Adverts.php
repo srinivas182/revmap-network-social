@@ -83,7 +83,7 @@ final class Adverts implements AdvertSpots
     private function show(Advert $one): array
     {
         return [
-            'id' => $one->id, 'business' => $one->business, 'title' => $one->title, 'words' => $one->words, 'category' => $one->category, 'phone' => $one->phone, 'licence' => $one->licence, 'website' => $one->website !== null && ! $one->quote_only, 'quote' => $one->user_id !== null && $this->features->enabled('leads.on', auth()->user()),
+            'id' => $one->id, 'business' => $one->business, 'title' => $one->title, 'words' => $one->words, 'category' => $one->category, 'phone' => $one->phone, 'licence' => $one->licence, 'offer' => $one->offer(), 'offerUntil' => $one->offer() === null ? null : $one->offer_until?->toDateString(), 'website' => $one->website !== null && ! $one->quote_only, 'quote' => $one->user_id !== null && $this->features->enabled('leads.on', auth()->user()),
             'picture' => $one->picture === null ? null : $this->files->url($one->picture['place'], "{$one->picture['path']}-m.webp"),
         ];
     }

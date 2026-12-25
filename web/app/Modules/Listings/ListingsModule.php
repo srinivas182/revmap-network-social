@@ -13,6 +13,7 @@ use App\Modules\Listings\Contracts\ListingIntake;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\OwnerHomes;
 use App\Modules\Listings\Contracts\PublicHomes;
+use App\Modules\Listings\Contracts\RentHomes;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
@@ -57,7 +58,7 @@ final class ListingsModule extends Module
 
     public function bindings(): array
     {
-        return [HomeCounts::class => PostcodeCounts::class, OpenTimes::class => Times::class, ListingIntake::class => Listings::class, AgencyListings::class => AgencyHomes::class, PublicHomes::class => OpenHomes::class, HomeStages::class => Stages::class, HomesToPublish::class => Waiting::class, OwnerHomes::class => SellerHomes::class, HomeViews::class => Views::class];
+        return [HomeCounts::class => PostcodeCounts::class, OpenTimes::class => Times::class, ListingIntake::class => Listings::class, AgencyListings::class => AgencyHomes::class, PublicHomes::class => OpenHomes::class, HomeStages::class => Stages::class, HomesToPublish::class => Waiting::class, OwnerHomes::class => SellerHomes::class, HomeViews::class => Views::class, RentHomes::class => Lets::class];
     }
 
     public function listeners(): array

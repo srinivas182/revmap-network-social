@@ -61,7 +61,7 @@ final class Checkout implements Packages, Till
         };
     }
 
-    public function buy(User $user, ?RoleContext $role, array $orders, string $back, ?string $code = null, bool $monthly = false): string
+    public function buy(User $user, ?RoleContext $role, array $orders, string $back, ?string $code = null, bool $monthly = false, bool $keep = false): string
     {
         if (! $this->isOpen($user)) {
             throw ValidationException::withMessages(['order' => 'Paying online is not open yet.']);
@@ -88,16 +88,52 @@ final class Checkout implements Packages, Till
             return url($back);
         }
 
-        return $this->pay($bill, $back);
+        return $this->pay($bill, $back, $keep);
+    }
+
+    public function again(string $kind, int $subjectId, array $orders, int $most): bool
+    {
+        $old = Bill::query()->with('payer')->where(['kind' => $kind, 'status' => 'paid'])->whereHas('lines', fn ($line) => $line->where('subject_id', $subjectId))->latest('id')->first();
+        $payer = $old?->payer;
+        $user = $old === null ? null : User::query()->whereKey($old->user_id)->first();
+
+        // Only a card answers at once. A bank account can take days, and the place is not held that long.
+        if ($old === null || $user === null || ($payer->method['type'] ?? null) !== 'card' || ! $this->isOpen($user) || Bill::query()->where(['payer_id' => $old->payer_id, 'status' => 'late'])->exists()) {
+            return false;
+        }
+
+        $bill = DB::transaction(function () use ($old, $user, $orders, $most): ?Bill {
+            $bill = rescue(fn (): Bill => $this->write($user, $old->payer, null, $orders, null), report: false);
+
+            if ($bill !== null && ($bill->total > $most || $bill->total < 50)) {
+                $bill->update(['status' => 'cancelled']);
+
+                return null;
+            }
+
+            $bill?->update(['agency_id' => $old->agency_id]);
+
+            return $bill;
+        });
+        $bill !== null && ChargeAgain::dispatch($bill->id)->afterCommit();
+
+        return $bill !== null;
+    }
+
+    public function keepsCard(string $kind, int $subjectId): bool
+    {
+        $bill = Bill::query()->with('payer')->where(['kind' => $kind, 'status' => 'paid'])->whereHas('lines', fn ($line) => $line->where('subject_id', $subjectId))->latest('id')->first();
+
+        return ($bill?->payer->method['type'] ?? null) === 'card';
     }
 
     /** Opens Stripe's page for a new order, or for an invoice that is still to be paid. */
-    public function pay(Bill $bill, string $back): string
+    public function pay(Bill $bill, string $back, bool $keep = false): string
     {
         $payer = $bill->payer;
         // Paying the rest later needs a yes to use the same card or account again.
         $later = (int) $bill->lines->sum(fn (BillLine $line): int => max(0, (int) $line->full_amount - $line->amount));
-        $again = $later > 0 || $bill->status !== 'cart' ? 'off_session' : null;
+        $again = $later > 0 || $bill->status !== 'cart' || $keep ? 'off_session' : null;
         $ways = array_values(array_filter(['card', $this->settings->get('billing.payto') ? 'payto' : null, $this->settings->get('billing.debit') && $bill->kind === Kind::Listing ? 'au_becs_debit' : null]));
 
         try {
@@ -157,7 +193,7 @@ final class Checkout implements Packages, Till
                 throw ValidationException::withMessages(['order' => "There is no price for {$order->words} yet."]);
             }
 
-            $fee *= $order->times;
+            $fee = intdiv($fee * $order->times * (100 - $order->off) + 50, 100);
             $rule = $product->rules();
             $was += $rule->first($fee);
             $fee = $coupon?->percent !== null && in_array($coupon->product_id, [null, $product->id], true) ? intdiv($fee * (100 - $coupon->percent) + 50, 100) : $fee;

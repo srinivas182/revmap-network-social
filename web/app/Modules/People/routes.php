@@ -42,6 +42,8 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/', 'index');
         Route::post('/invitations', 'invite')->middleware('throttle:form');
         Route::delete('/invitations/{id}', 'endInvitation')->whereNumber('id');
+        Route::post('/kits', 'keepKit')->middleware('throttle:form');
+        Route::delete('/kits/{id}', 'dropKit')->whereNumber('id');
         Route::post('/offices/{id?}', 'office')->whereNumber('id');
         Route::delete('/offices/{id}', 'closeOffice')->whereNumber('id');
         Route::post('/{id}/stay', 'stay')->whereNumber('id');
@@ -67,6 +69,8 @@ Route::middleware(['auth', 'staff:team'])->prefix('admin/team')->controller(Staf
     Route::get('/', 'index');
     Route::middleware('recent')->group(function (): void {
         Route::post('/', 'store');
+        Route::post('/kits', 'keepKit');
+        Route::delete('/kits/{id}', 'dropKit')->whereNumber('id');
         Route::put('/{user}', 'update')->whereNumber('user');
         Route::delete('/{user}', 'destroy')->whereNumber('user');
     });

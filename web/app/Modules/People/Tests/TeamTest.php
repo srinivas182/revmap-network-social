@@ -10,9 +10,11 @@ use App\Modules\Listings\Listing;
 use App\Modules\Messages\LetterMail;
 use App\Modules\People\Agency;
 use App\Modules\People\Invitation;
+use App\Modules\People\Kit;
 use App\Modules\People\Membership;
 use App\Modules\People\Office;
 use App\Modules\People\People;
+use App\Platform\Http\Middleware\EnsureRecentSignIn;
 use App\Platform\Roles\Role;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
@@ -46,7 +48,7 @@ function inviteLink(string $to): string
 
 it('brings a new person into the team in one step', function (): void {
     [$owner] = agency();
-    $this->actingAs($owner)->post('/team/invitations', ['email' => 'Sam@example.test', 'role' => 'staff', 'permissions' => ['listings']])->assertSessionHasNoErrors();
+    $this->actingAs($owner)->post('/team/invitations', ['emails' => ['Sam@example.test'], 'role' => 'staff', 'permissions' => ['listings']])->assertSessionHasNoErrors();
     $link = inviteLink('sam@example.test');
     auth()->logout();
     $this->flushSession();
@@ -60,7 +62,7 @@ it('brings a new person into the team in one step', function (): void {
 
 it('keeps an invitation for its own email', function (): void {
     [$owner] = agency();
-    $this->actingAs($owner)->post('/team/invitations', ['email' => 'sam@example.test', 'role' => 'agent', 'permissions' => []]);
+    $this->actingAs($owner)->post('/team/invitations', ['emails' => ['sam@example.test'], 'role' => 'agent', 'permissions' => []]);
     $this->actingAs(User::factory()->create())->post(inviteLink('sam@example.test'))->assertForbidden();
     expect(Invitation::query()->sole()->accepted_at)->toBeNull();
 });
@@ -82,8 +84,8 @@ it('never lets one agency touch another', function (): void {
 it('lets a person give only what they hold', function (): void {
     [, $agency] = agency();
     $manager = member($agency, Role::Staff, ['team', 'listings']);
-    $this->actingAs($manager)->post('/team/invitations', ['email' => 'a@example.test', 'role' => 'staff', 'permissions' => ['billing']])->assertSessionHasErrors('permissions.0');
-    $this->post('/team/invitations', ['email' => 'a@example.test', 'role' => 'staff', 'permissions' => ['listings']])->assertSessionHasNoErrors();
+    $this->actingAs($manager)->post('/team/invitations', ['emails' => ['a@example.test'], 'role' => 'staff', 'permissions' => ['billing']])->assertSessionHasErrors('permissions.0');
+    $this->post('/team/invitations', ['emails' => ['a@example.test'], 'role' => 'staff', 'permissions' => ['listings']])->assertSessionHasNoErrors();
     $this->actingAs(member($agency, Role::Staff, ['listings']))->get('/team')->assertForbidden();
 });
 
@@ -160,4 +162,33 @@ it('keeps offices inside their agency', function (): void {
     expect($mia->refresh()->only(['office_id', 'pays']))->toBe(['office_id' => $here, 'pays' => 'own']);
     $this->delete("/team/offices/{$here}")->assertSessionHasNoErrors();
     expect($mia->refresh()->office_id)->toBeNull()->and($mia->status)->toBe('active');
+});
+
+it('invites many people at once, with a role that is kept', function (): void {
+    [$owner, $agency] = agency();
+    $this->actingAs($owner)->get('/team')->assertInertia(fn ($page) => $page->has('kits', 7)->where('kits.1.role', 'property-manager'));
+    $this->post('/team/kits', ['name' => 'Weekend team', 'role' => 'staff', 'permissions' => ['inspections']])->assertSessionHasNoErrors();
+    $this->post('/team/kits', ['name' => 'Weekend team', 'role' => 'staff', 'permissions' => ['inspections']])->assertSessionHasErrors('name');
+    $this->get('/team')->assertInertia(fn ($page) => $page->has('kits', 8)->where('kits.7.rights', ['inspections']));
+    $this->post('/team/invitations', ['emails' => ['a@example.test', 'B@example.test', 'b@example.test'], 'role' => 'property-manager', 'permissions' => ['listings']])->assertSessionHasNoErrors();
+    expect(Invitation::query()->pluck('email')->all())->toBe(['a@example.test', 'b@example.test'])->and(Invitation::query()->firstOrFail()->role)->toBe(Role::PropertyManager);
+    $sam = member($agency, Role::Staff, ['team']);
+    $this->post('/team/invitations', ['emails' => [$sam->email], 'role' => 'staff', 'permissions' => []])->assertSessionHasErrors('emails');
+    $this->post('/team/invitations', ['emails' => ['not an email'], 'role' => 'staff', 'permissions' => []])->assertSessionHasErrors('emails.0');
+
+    // Nobody keeps a role with rights they do not hold, and no agency sees the role of another.
+    $this->actingAs($sam)->post('/team/kits', ['name' => 'All', 'role' => 'staff', 'permissions' => ['billing']])->assertSessionHasErrors('permissions.0');
+    [$other] = agency();
+    $kit = Kit::query()->sole();
+    $this->actingAs($other)->get('/team')->assertInertia(fn ($page) => $page->has('kits', 7));
+    $this->delete("/team/kits/{$kit->id}")->assertNotFound();
+    $this->actingAs($owner)->delete("/team/kits/{$kit->id}")->assertSessionHasNoErrors();
+});
+
+it('keeps roles for the SRE team apart from agencies', function (): void {
+    $this->withoutMiddleware(EnsureRecentSignIn::class);
+    $this->actingAs(staff())->post('/admin/team/kits', ['name' => 'Weekend help', 'areas' => ['support']])->assertSessionHasNoErrors();
+    $this->get('/admin/team')->assertInertia(fn ($page) => $page->has('kits', 6)->where('kits.5.name', 'Weekend help'));
+    [$owner] = agency();
+    $this->actingAs($owner)->delete('/team/kits/'.Kit::query()->sole()->id)->assertNotFound();
 });

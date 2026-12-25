@@ -15,8 +15,10 @@ use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -41,16 +43,43 @@ final class TeamController
                 'id' => $one->id, 'email' => $one->email, 'role' => $one->role->label(), 'ends' => $one->expires_at->toIso8601String(),
             ]),
             'permissions' => array_map(fn (Permission $one): array => ['key' => $one->value, 'label' => $one->label()], Permission::cases()),
-            'usual' => ['agent' => array_column(Permission::usual(Role::Agent), 'value'), 'staff' => array_column(Permission::usual(Role::Staff), 'value')],
+            'kits' => Kit::forAgency($agency), 'mine' => $this->current->get()?->permissions,
         ]);
     }
 
     public function invite(Request $request, #[CurrentUser] User $user): RedirectResponse
     {
-        $input = $request->validate(['email' => ['required', 'email:rfc', 'max:255'], 'role' => ['required', Rule::in(['agent', 'staff'])], ...$this->rules()]);
-        $this->team->invite($this->agency(), $user, Str::lower($input['email']), Role::from($input['role']), $input['permissions'], $input['office'] ?? null, $input['pays'] ?? 'agency');
+        $input = $request->validate(['emails' => ['required', 'array', 'min:1', 'max:20'], 'emails.*' => ['required', 'email:rfc', 'max:255'], 'role' => ['required', Rule::in(['agent', 'staff', 'property-manager'])], ...$this->rules()], ['emails.*.email' => 'Check this email: :input', 'emails.required' => 'Type an email.']);
+        $emails = array_values(array_unique(array_map(Str::lower(...), $input['emails'])));
+        $here = User::query()->whereIn('email', $emails)->whereIn('id', Membership::query()->where('agency_id', $this->agency())->where('status', '<>', 'ended')->select('user_id'))->pluck('email')->all();
 
-        return back()->with('message', "We sent an invitation to {$input['email']}.");
+        if ($here !== []) {
+            throw ValidationException::withMessages(['emails' => 'Already in your team: '.implode(', ', $here)]);
+        }
+
+        foreach ($emails as $email) {
+            $this->team->invite($this->agency(), $user, $email, Role::from($input['role']), $input['permissions'], $input['office'] ?? null, $input['pays'] ?? 'agency');
+        }
+
+        return back()->with('message', count($emails) === 1 ? "We sent an invitation to {$emails[0]}." : 'We sent '.count($emails).' invitations.');
+    }
+
+    /** Rights under a name, for the next person who does the same work. */
+    public function keepKit(Request $request): RedirectResponse
+    {
+        $agency = $this->agency();
+        $input = $request->validate(['name' => ['required', 'string', 'max:40', Rule::unique('team_kits')->where('agency_id', $agency)], 'role' => ['required', Rule::in(['agent', 'staff', 'property-manager'])], ...Arr::only($this->rules(), ['permissions', 'permissions.*'])], ['name.unique' => 'You already have a role with this name.']);
+        abort_if(Kit::query()->where('agency_id', $agency)->count() >= 20, 422, 'Twenty roles are the most. Delete one first.');
+        Kit::query()->create(['agency_id' => $agency, 'name' => $input['name'], 'gives' => ['role' => $input['role'], 'rights' => $input['permissions']]]);
+
+        return back()->with('message', "{$input['name']} is saved.");
+    }
+
+    public function dropKit(int $id): RedirectResponse
+    {
+        Kit::query()->where('agency_id', $this->agency())->findOrFail($id)->delete();
+
+        return back()->with('message', 'Deleted. People who have it keep what they can do.');
     }
 
     public function allow(Request $request, int $id): RedirectResponse

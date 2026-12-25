@@ -1,11 +1,12 @@
 import { ExternalLink, Phone } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { formatDay } from '@/lib/format';
 import { postJson } from '@/lib/post-json';
 import { Button } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
 import { AskForm } from './ask';
 
-export type Advert = { id: number; business: string; title: string; words: string | null; category: string; phone: string | null; licence: string | null; website: boolean; quote: boolean; picture: string | null };
+export type Advert = { id: number; business: string; title: string; words: string | null; category: string; phone: string | null; licence: string | null; website: boolean; quote: boolean; picture: string | null; offer: string | null; offerUntil: string | null };
 
 /** Counted only when half of it was on the screen for a second. */
 function useSeen(id: number) {
@@ -37,6 +38,7 @@ function Opener({ advert, children, className }: { advert: Advert; children: Rea
                 {advert.picture && <img src={advert.picture} alt="" className="mt-3 w-full rounded-control" />}
                 <p className="mt-3 text-lg font-semibold">{advert.title}</p>
                 {advert.words && <p className="mt-1">{advert.words}</p>}
+                {advert.offer && <p className="mt-3 rounded-control bg-good-soft px-4 py-2.5"><strong className="text-good">{advert.offer}</strong>{advert.offerUntil && <span className="block text-sm">Until {formatDay(advert.offerUntil)}. Ask them for the terms.</span>}</p>}
                 {advert.licence && <p className="mt-2 text-ink-soft">Licence {advert.licence}</p>}
                 <div className="mt-5 grid gap-2.5">
                     {advert.quote && <Button className="min-h-12" onClick={() => setAsking(true)}>Get a quote</Button>}
@@ -56,5 +58,5 @@ export function AdvertStrip({ advert, green = false }: { advert: Advert | undefi
 
 export function AdvertBox({ advert }: { advert: Advert | undefined }) {
     if (!advert) return null;
-    return <div><p className="mb-1.5 text-center text-sm text-ink-soft">Advertisement</p><Opener advert={advert} className="block w-full overflow-hidden rounded-card border border-line bg-surface text-left hover:border-action">{advert.picture && <img src={advert.picture} alt="" loading="lazy" className="w-full" />}<span className="block p-4"><strong className="block text-lg">{advert.title}</strong><span className="block text-ink-soft">{advert.business}</span>{!advert.picture && advert.words && <span className="mt-1 block">{advert.words}</span>}<span className="mt-2 block font-semibold text-action-dark">See more</span></span></Opener></div>;
+    return <div><p className="mb-1.5 text-center text-sm text-ink-soft">Advertisement</p><Opener advert={advert} className="block w-full overflow-hidden rounded-card border border-line bg-surface text-left hover:border-action">{advert.picture && <img src={advert.picture} alt="" loading="lazy" className="w-full" />}<span className="block p-4"><strong className="block text-lg">{advert.title}</strong><span className="block text-ink-soft">{advert.business}</span>{advert.offer && <span className="mt-1.5 block w-fit rounded-pill bg-good-soft px-3 py-0.5 font-semibold text-good">{advert.offer}</span>}{!advert.picture && advert.words && <span className="mt-1 block">{advert.words}</span>}<span className="mt-2 block font-semibold text-action-dark">See more</span></span></Opener></div>;
 }

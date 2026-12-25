@@ -14,7 +14,7 @@ import { ReasonDialog } from '@/ui/reason-dialog';
 import type { Tone } from '@/ui/tone';
 
 type Option = { value: string; label: string };
-type Row = { change: { title: string; words: string | null; website: string | null; phone: string | null; licence: string | null; picture: string | null } | null; words: string | null; website: string | null; phone: string | null; licence: string | null; bought: boolean; reason: string | null; id: number; business: string; title: string; category: string; spot: string; postcode: string; state: string; starts: string; ends: string; picture: string | null; views: number; clicks: number; visits: number };
+type Row = { campaign: string | null; offer: string | null; offerUntil: string | null; change: { title: string; words: string | null; website: string | null; phone: string | null; licence: string | null; picture: string | null; offer?: string | null } | null; words: string | null; website: string | null; phone: string | null; licence: string | null; bought: boolean; reason: string | null; id: number; business: string; title: string; category: string; spot: string; postcode: string; state: string; starts: string; ends: string; picture: string | null; views: number; clicks: number; visits: number };
 type Props = { postcode: string; categories: string[]; licensed: string[]; spots: Option[]; adverts: Row[]; pauses: { id: number; spot: string | null; postcode: string | null; reason: string; at: string }[]; live: number; postcodes: number; days: { at: string; views: number; clicks: number }[] };
 const states: Record<string, [Tone, string]> = { resting: ['warn', 'Stopped by owner'], live: ['good', 'Showing'], paused: ['warn', 'Paused'], planned: ['info', 'Starts later'], ended: ['plain', 'Ended'], waiting: ['info', 'Waiting'], refused: ['bad', 'Refused'] };
 
@@ -22,9 +22,13 @@ export default function Adverts(props: Props) {
     const { postcode, adverts, pauses, live, postcodes, days } = props;
     const [open, setOpen] = useState<'add' | 'pause' | null>(null);
     const [typed, setTyped] = useState(postcode);
-    const waiting = adverts.filter((one) => one.state === 'waiting');
+    const once = (some: Row[]) => some.filter((one, at) => one.campaign === null || some.findIndex((other) => other.campaign === one.campaign) === at);
+    const codes = (one: Row, some: Row[]) => (one.campaign === null ? one.postcode : some.filter((other) => other.campaign === one.campaign).map((other) => other.postcode).join(', '));
+    const allWaiting = adverts.filter((one) => one.state === 'waiting');
+    const waiting = once(allWaiting);
     const [no, setNo] = useState<Row | null>(null);
-    const changed = adverts.filter((one) => one.change);
+    const allChanged = adverts.filter((one) => one.change);
+    const changed = once(allChanged);
     const [keep, setKeep] = useState<Row | null>(null);
     const views = adverts.reduce((sum, one) => sum + one.views, 0);
     const clicks = adverts.reduce((sum, one) => sum + one.clicks, 0);
@@ -39,14 +43,14 @@ export default function Adverts(props: Props) {
             <div className="grid gap-4 lg:gap-5">
                 {waiting.length > 0 && <Card title="To approve" note="paid, and waiting for you"><ul className="grid gap-4 lg:grid-cols-2">{waiting.map((one) => (
                     <li key={one.id} className="flex flex-col rounded-card border border-line p-4">
-                        <div className="flex gap-4">{one.picture && <img src={one.picture} alt="" className="size-24 shrink-0 rounded-control object-cover" />}<div className="min-w-0 wrap-anywhere"><strong className="text-lg">{one.title}</strong>{one.words && <p>{one.words}</p>}<p className="mt-1 text-ink-soft">{one.business}, {one.category}{one.licence && `, licence ${one.licence}`}</p><p className="text-ink-soft">{[one.phone, one.website].filter(Boolean).join(', ')}</p><p className="mt-1 font-medium">{one.postcode}, {one.spot}, {formatDay(one.starts)} to {formatDay(one.ends)}</p></div></div>
+                        <div className="flex gap-4">{one.picture && <img src={one.picture} alt="" className="size-24 shrink-0 rounded-control object-cover" />}<div className="min-w-0 wrap-anywhere"><strong className="text-lg">{one.title}</strong>{one.words && <p>{one.words}</p>}<p className="mt-1 text-ink-soft">{one.business}, {one.category}{one.licence && `, licence ${one.licence}`}</p><p className="text-ink-soft">{[one.phone, one.website].filter(Boolean).join(', ')}</p>{one.offer && <p className="mt-1 font-medium text-good">Offer: {one.offer}, until {formatDay(one.offerUntil ?? '')}</p>}<p className="mt-1 font-medium">{codes(one, allWaiting)}, {one.spot}, {formatDay(one.starts)} to {formatDay(one.ends)}</p></div></div>
                         <div className="mt-auto flex flex-wrap gap-2 pt-4"><Button aria-label={`Approve ${one.business}`} onClick={() => router.post(`/admin/adverts/${one.id}/approve`, {}, { preserveScroll: true })}>Approve</Button><Button look="line" aria-label={`Refuse ${one.business}`} onClick={() => setNo(one)}>Refuse</Button>{one.website && <a href={one.website} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex min-h-11 items-center px-2 font-medium text-action-dark hover:underline">Look at the website</a>}</div>
                     </li>
                 ))}</ul></Card>}
                 {changed.length > 0 && <Card title="Changes to approve" note="the old one shows until then"><ul className="grid gap-4 lg:grid-cols-2">{changed.map((one) => one.change && (
                     <li key={one.id} className="flex flex-col rounded-card border border-line p-4">
-                        <p className="mb-2 font-medium">{one.business}, {one.postcode}, {one.spot}</p>
-                        <div className="grid grid-cols-2 gap-4">{([['Now', one], ['New', one.change]] as const).map(([label, side]) => <div key={label} className="min-w-0 wrap-anywhere"><Badge tone={label === 'New' ? 'info' : 'plain'}>{label}</Badge>{side.picture && <img src={side.picture} alt="" className="mt-2 h-24 w-full rounded-control object-cover" />}<strong className="mt-2 block">{side.title}</strong><p>{side.words}</p><p className="text-ink-soft">{[side.phone, side.website, side.licence].filter(Boolean).join(', ')}</p></div>)}</div>
+                        <p className="mb-2 font-medium">{one.business}, {codes(one, allChanged)}, {one.spot}</p>
+                        <div className="grid grid-cols-2 gap-4">{([['Now', one], ['New', one.change]] as const).map(([label, side]) => <div key={label} className="min-w-0 wrap-anywhere"><Badge tone={label === 'New' ? 'info' : 'plain'}>{label}</Badge>{side.picture && <img src={side.picture} alt="" className="mt-2 h-24 w-full rounded-control object-cover" />}<strong className="mt-2 block">{side.title}</strong><p>{side.words}</p>{side.offer && <p className="font-medium text-good">Offer: {side.offer}</p>}<p className="text-ink-soft">{[side.phone, side.website, side.licence].filter(Boolean).join(', ')}</p></div>)}</div>
                         <div className="mt-auto flex gap-2 pt-4"><Button className="flex-1" aria-label={`Approve the change of ${one.business}`} onClick={() => router.post(`/admin/adverts/${one.id}/change`, { ok: true }, { preserveScroll: true })}>Approve</Button><Button look="line" className="flex-1" aria-label={`Keep the old one of ${one.business}`} onClick={() => setKeep(one)}>Keep the old one</Button></div>
                     </li>
                 ))}</ul></Card>}

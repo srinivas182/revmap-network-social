@@ -21,6 +21,7 @@ use App\Platform\Http\Middleware\EnsureRecentSignIn;
 use App\Platform\Roles\Role;
 use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -193,4 +194,81 @@ it('lets the owner change an advert, and shows the old one until SRE says yes', 
     expect($title())->toBeNull();
     $this->put("/my-adverts/{$advert->id}/rest", ['on' => false]);
     expect($title())->toBe('Moving on Sundays too')->and($advert->refresh()->ends_on->toDateString())->toBe($end);
+});
+
+it('sells one advert in many postcodes on one bill, cheaper, and SRE answers once', function (): void {
+    ($this->order)(null, ['more' => ['3000', '3216'], 'offer' => '10% off your move', 'offer_until' => '2027-02-15'])->assertStatus(409);
+    $bill = Bill::query()->with('lines')->sole();
+    // 3 months of 120 + 90 + 90 dollars, less 10 percent.
+    expect($bill->total)->toBe(81000)->and($bill->lines)->toHaveCount(3)->and(Advert::query()->distinct()->count('campaign'))->toBe(1);
+    ($this->pay)();
+    $id = Advert::query()->where('postcode', '3216')->value('id');
+    $this->actingAs(staff())->post("/admin/adverts/{$id}/approve")->assertSessionHasNoErrors();
+    expect(Advert::query()->where('status', 'live')->count())->toBe(3);
+    $this->travelTo(CarbonImmutable::parse('2027-02-12 10:00'));
+    expect(app(AdvertSpots::class)->forPage('3000')[1]['offer'])->toBe('10% off your move');
+    // One change for all of them.
+    $this->actingAs($this->me)->post("/my-adverts/{$id}/change", ['title' => 'Moving made simple', 'phone' => '03 5200 0000'])->assertSessionHasNoErrors();
+    $this->actingAs(staff())->post("/admin/adverts/{$id}/change", ['ok' => true])->assertSessionHasNoErrors();
+    expect(Advert::query()->where('title', 'Moving made simple')->count())->toBe(3);
+    $this->travelTo(CarbonImmutable::parse('2027-02-16 10:00'));
+    expect(app(AdvertSpots::class)->forPage('3000')[1]['offer'])->toBeNull();
+    $this->actingAs($this->me)->put("/my-adverts/{$id}/rest", ['on' => true]);
+    expect(Advert::query()->where('is_resting', true)->count())->toBe(3);
+});
+
+it('says which postcode is full, and holds nothing', function (): void {
+    foreach (range(1, 3) as $n) {
+        Advert::query()->create([...Arr::except($this->form, 'months'), 'postcode' => '3216', 'business' => "Shop {$n}", 'status' => 'live', 'ends_on' => '2027-04-01']);
+    }
+
+    ($this->order)(null, ['more' => ['3216']])->assertSessionHasErrors(['more' => 'No place for these days in 3216. Take it away, or choose another day.']);
+    ($this->order)(null, ['more' => ['3220']])->assertSessionHasErrors('more.0');
+    ($this->order)(null, ['offer' => 'Half price'])->assertSessionHasErrors('offer_until');
+    expect(Advert::query()->where('status', 'unpaid')->count())->toBe(0);
+});
+
+describe('an advert that goes on by itself', function (): void {
+    beforeEach(function (): void {
+        $this->intent = null;
+        ($this->order)(null, ['months' => '1', 'renews' => true]);
+        expect(collect($this->sent)->last()->data()['payment_method_options']['card']['setup_future_usage'])->toBe('off_session');
+        $bill = Bill::query()->sole();
+        app(Book::class)->settle($bill->id, ['id' => 'pi_1', 'amount_received' => 12000, 'currency' => 'aud', 'setup_future_usage' => 'off_session', 'payment_method' => ['id' => 'pm_1', 'type' => 'card', 'card' => ['brand' => 'visa', 'last4' => '4242']]]);
+        $this->first = Advert::query()->sole();
+        $this->first->update(['status' => 'live']);
+        Http::swap(new Factory);
+        Http::fake(function ($request) {
+            $this->sent[] = $request;
+
+            return $this->intent === 'no' ? Http::response(['error' => ['code' => 'card_declined', 'decline_code' => 'insufficient_funds']], 402) : Http::response(['id' => 'pi_2', 'status' => 'succeeded', 'amount_received' => (int) $request->data()['amount'], 'currency' => 'aud', 'payment_method' => ['id' => 'pm_1', 'type' => 'card', 'card' => ['brand' => 'visa', 'last4' => '4242']]]);
+        });
+    });
+
+    it('tells the price a week before, takes it three days before and stays live', function (): void {
+        // It ends on 11 March.
+        $this->travelTo(CarbonImmutable::parse('2027-03-04 10:00'));
+        $this->artisan('adverts:daily');
+        $this->artisan('adverts:daily');
+        $next = Advert::query()->where('renews_of', $this->first->id)->sole();
+        expect($next->status)->toBe('unpaid')->and($next->renew_price)->toBe(12000)->and($next->starts_on->toDateString())->toBe('2027-03-12');
+        $this->actingAs($this->me)->get('/my-adverts')->assertInertia(fn ($page) => $page->has('adverts', 1)->where('adverts.0.next.price', 12000)->where('adverts.0.mayRenew', true));
+        Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => str_contains($mail->letter->lines[0], 'On 8 March we take $120.00 from your card'));
+        $this->travelTo(CarbonImmutable::parse('2027-03-08 10:00'));
+        $this->artisan('adverts:daily');
+        $this->artisan('adverts:daily');
+        expect($next->refresh()->status)->toBe('live')->and($next->renews)->toBeTrue()->and(Bill::query()->where('status', 'paid')->count())->toBe(2)->and(collect($this->sent)->filter(fn ($one): bool => str_ends_with($one->url(), 'payment_intents')))->toHaveCount(1);
+    });
+
+    it('takes nothing when they turn it off, when the price went up or when the card says no', function (string $how): void {
+        $this->travelTo(CarbonImmutable::parse('2027-03-04 10:00'));
+        $this->artisan('adverts:daily');
+        $how === 'off' && $this->actingAs($this->me)->put("/my-adverts/{$this->first->id}/renew", ['on' => false])->assertSessionHasNoErrors();
+        $how === 'price' && $this->product->prices()->create(['starts_on' => '2027-03-05', 'rows' => [['amount' => 20000]]]);
+        $this->intent = $how === 'card' ? 'no' : null;
+        $this->travelTo(CarbonImmutable::parse('2027-03-08 10:00'));
+        $this->artisan('adverts:daily');
+        expect(Advert::query()->count())->toBe(1)->and(Bill::query()->where('status', 'paid')->count())->toBe(1);
+        $how === 'off' || Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => $mail->letter->subject === 'Your advert could not go on by itself');
+    })->with(['off', 'price', 'card']);
 });

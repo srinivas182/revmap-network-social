@@ -1,4 +1,4 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { Building2, Plus, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { formatDateTime, formatDay } from '@/lib/format';
@@ -9,13 +9,15 @@ import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField, Toggle } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 import { Status } from '@/ui/status';
+import { TextArea } from '@/ui/text-area';
 
 type Person = { id: number; userId: number; name: string; email: string; role: string; owner: boolean; status: string; permissions: string[] | null; seenAt: string | null; licenceEnds: string | null; office: number | null; pays: 'agency' | 'own'; mayPay: boolean; homes: number; leads: number; leavesOn: string | null; heir: number | null };
 type Permission = { key: string; label: string };
+type Kit = { key: string; name: string; words: string; role: 'agent' | 'staff' | 'property-manager'; rights: string[]; own: boolean };
 type Office = { id: number; name: string; address: string | null };
-type Props = { people: Person[]; offices: Office[]; heirs: Record<string, string>; invitations: { id: number; email: string; role: string; ends: string }[]; permissions: Permission[]; usual: Record<'agent' | 'staff', string[]> };
+type Props = { people: Person[]; offices: Office[]; heirs: Record<string, string>; invitations: { id: number; email: string; role: string; ends: string }[]; permissions: Permission[]; kits: Kit[]; mine: string[] | null };
 
-export default function Team({ people, offices, heirs, invitations, permissions, usual }: Props) {
+export default function Team({ people, offices, heirs, invitations, permissions, kits, mine }: Props) {
     const [inviting, setInviting] = useState(false);
     const [changing, setChanging] = useState<Person | null>(null);
     const [leaving, setLeaving] = useState<Person | null>(null);
@@ -57,7 +59,7 @@ export default function Team({ people, offices, heirs, invitations, permissions,
                     ]} /></Card>}
                 </div>
             </div>
-            <Dialog title="Invite someone" open={inviting} onClose={() => setInviting(false)}><Invite {...{ permissions, usual, offices }} done={() => setInviting(false)} /></Dialog>
+            <Dialog title="Invite someone" open={inviting} onClose={() => setInviting(false)}><Invite {...{ permissions, kits, mine, offices }} done={() => setInviting(false)} /></Dialog>
             <Dialog title={changing?.name ?? ''} open={changing !== null} onClose={() => setChanging(null)}>{changing && <Change key={changing.id} {...{ permissions, offices }} person={changing} done={() => setChanging(null)} />}</Dialog>
             <Dialog title={leaving ? `Remove ${leaving.name}` : ''} open={leaving !== null} onClose={() => setLeaving(null)}>{leaving && <Leave key={leaving.id} person={leaving} heirs={heirs} done={() => setLeaving(null)} />}</Dialog>
             <Dialog title={office === 'new' ? 'Add an office' : 'Change the office'} open={office !== null} onClose={() => setOffice(null)}>{office && <OfficeForm office={office === 'new' ? null : office} done={() => setOffice(null)} />}</Dialog>
@@ -72,17 +74,32 @@ function Permissions({ all, chosen, onChange }: { all: Permission[]; chosen: str
 const officeOptions = (offices: Office[]) => [{ value: '', label: 'No office' }, ...offices.map((one) => ({ value: String(one.id), label: one.name }))];
 const payOptions = [{ value: 'agency', label: 'The agency' }, { value: 'own', label: 'They pay themselves' }];
 
-function Invite({ permissions, usual, offices, done }: { permissions: Permission[]; usual: Props['usual']; offices: Office[]; done: () => void }) {
-    const form = useForm<{ email: string; role: 'agent' | 'staff'; permissions: string[]; office: string; pays: string }>({ email: '', role: 'agent', permissions: usual.agent, office: '', pays: 'agency' });
+/** A role is one press. The details are there for who wants them. */
+function Invite({ permissions, kits, mine, offices, done }: { permissions: Permission[]; kits: Kit[]; mine: string[] | null; offices: Office[]; done: () => void }) {
+    const may = kits.filter((one) => mine === null || one.rights.every((right) => mine.includes(right)));
+    const first = may[0];
+    const [kit, setKit] = useState(first?.key ?? '');
+    const [name, setName] = useState('');
+    const form = useForm<{ emails: string; role: Kit['role']; permissions: string[]; office: string; pays: string }>({ emails: '', role: first?.role ?? 'staff', permissions: first?.rights ?? [], office: '', pays: 'agency' });
+    const errors = form.errors as Record<string, string>;
+    const wrong = Object.entries(errors).find(([key]) => key.startsWith('emails'))?.[1];
+    const picked = kits.find((one) => one.key === kit);
+    const isChanged = picked === undefined || picked.rights.length !== form.data.permissions.length || picked.rights.some((one) => !form.data.permissions.includes(one));
+    const choose = (one: Kit) => { setKit(one.key); form.setData((now) => ({ ...now, role: one.role, permissions: one.rights })); };
+    const save = () => router.post('/team/kits', { name, role: form.data.role, permissions: form.data.permissions }, { preserveScroll: true, preserveState: true, onSuccess: () => setName('') });
+    const saveProblem = (usePage().props.errors as Record<string, string>).name;
     return (
-        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post('/team/invitations', { preserveScroll: true, onSuccess: done }); }}>
-            <TextField label="Email" type="email" required value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} error={form.errors.email} />
-            <SelectField label="Role" options={[{ value: 'agent', label: 'Agent' }, { value: 'staff', label: 'Office staff' }]} value={form.data.role} onChange={(event) => { const role = event.target.value as 'agent' | 'staff'; form.setData({ ...form.data, role, permissions: usual[role] }); }} error={form.errors.role} />
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.transform((now) => ({ ...now, emails: now.emails.split(/[\s,;]+/).filter(Boolean), office: now.office || null }) as unknown as typeof now); form.post('/team/invitations', { preserveScroll: true, onSuccess: done }); }}>
+            <TextArea label="Email" rows={2} required help="More than one person for the same work? Put a comma between them." value={form.data.emails} onChange={(event) => form.setData('emails', event.target.value)} error={wrong} />
+            <fieldset><legend className="mb-1.5 font-medium">What is their work?</legend><div className="grid grid-cols-2 gap-2">{may.map((one) => <label key={one.key} className="flex min-h-16 cursor-pointer flex-col justify-center rounded-control border border-line-strong px-3.5 py-2 has-checked:border-action has-checked:bg-action-soft has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action"><input type="radio" name="kit" className="sr-only" checked={kit === one.key} onChange={() => choose(one)} /><strong>{one.name}</strong><span className="text-sm text-ink-soft">{one.words}</span></label>)}</div></fieldset>
             {offices.length > 0 && <SelectField label="Office" options={officeOptions(offices)} value={form.data.office} onChange={(event) => form.setData('office', event.target.value)} error={form.errors.office} />}
-            {form.data.role === 'agent' && <SelectField label="Who pays for their homes?" options={payOptions} value={form.data.pays} onChange={(event) => form.setData('pays', event.target.value)} error={form.errors.pays} />}
-            <details className="rounded-control border border-line px-4 py-1"><summary className="min-h-11 cursor-pointer content-center font-medium">What they can do ({form.data.permissions.length} of {permissions.length})</summary><Permissions all={permissions} chosen={form.data.permissions} onChange={(chosen) => form.setData('permissions', chosen)} /></details>
-            {(form.errors as Record<string, string>)['permissions.0'] && <p role="alert" className="font-medium text-bad">You can only give what you can do yourself.</p>}
-            <Button type="submit" busy={form.processing} busyText="Sending" className="w-full">Send invitation</Button>
+            {form.data.role !== 'staff' && <SelectField label="Who pays for their homes?" options={payOptions} value={form.data.pays} onChange={(event) => form.setData('pays', event.target.value)} error={form.errors.pays} />}
+            <details className="rounded-control border border-line px-4 py-1"><summary className="min-h-11 cursor-pointer content-center font-medium">What they can do ({form.data.permissions.length} of {permissions.length})</summary><Permissions all={mine === null ? permissions : permissions.filter((one) => mine.includes(one.key))} chosen={form.data.permissions} onChange={(chosen) => form.setData('permissions', chosen)} />
+                {isChanged && <div className="border-t border-line py-3"><div className="flex items-end gap-2"><div className="min-w-0 flex-1"><TextField label="Keep this as a role" maxLength={40} placeholder="Such as: Weekend team" value={name} onChange={(event) => setName(event.target.value)} /></div><Button look="line" className="min-h-12 w-24" disabled={name.trim() === ''} onClick={save}>Keep</Button></div>{saveProblem && <p role="alert" className="mt-1.5 font-medium text-bad">{saveProblem}</p>}</div>}
+                {picked?.own && <Button look="line" className="my-2 w-full" onClick={() => router.delete(`/team/kits/${picked.key.slice(4)}`, { preserveScroll: true, preserveState: true, onSuccess: () => { if (first) choose(first); } })}>Delete the role {picked.name}</Button>}
+            </details>
+            {errors['permissions.0'] && <p role="alert" className="font-medium text-bad">You can only give what you can do yourself.</p>}
+            <Button type="submit" busy={form.processing} busyText="Sending" className="w-full">Send</Button>
         </form>
     );
 }
