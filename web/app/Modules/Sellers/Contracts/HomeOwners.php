@@ -13,6 +13,9 @@ interface HomeOwners
     /** This person sells this home, alone or with an agent. */
     public function sells(int $userId, int $listingId): bool;
 
+    /** @return list<int> homes that this person sells, alone or with an agent */
+    public function homes(int $userId): array;
+
     /** @return list<int> everyone who sells this home */
     public function of(int $listingId): array;
 }

@@ -52,6 +52,8 @@ function Door() {
             <Stack.Screen name="sell/index" options={{ title: 'My home' }} />
             <Stack.Screen name="sell/[id]" options={{ title: 'My sale' }} />
             <Stack.Screen name="gift/[id]" options={{ title: 'Who it helps', presentation: 'modal' }} />
+            <Stack.Screen name="offers" options={{ title: 'Offers' }} />
+            <Stack.Screen name="offer/[id]" options={{ title: 'Offer' }} />
             <Stack.Screen name="group" options={{ title: 'My group' }} />
             <Stack.Screen name="payout" options={{ title: 'Move money to my bank' }} />
             <Stack.Screen name="payout-details" options={{ title: 'Tax and bank details' }} />

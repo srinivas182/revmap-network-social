@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { BotMessageSquare, Lightbulb, Bell, Building2, CalendarDays, Check, CircleHelp, FileText, Fingerprint, HandCoins, HeartHandshake, KeyRound, Megaphone, Heart, LogOut, QrCode, Share2, Sparkles, UserX, Users } from 'lucide-react-native';
+import { BotMessageSquare, Lightbulb, Bell, Building2, CalendarDays, Check, CircleHelp, FileText, Fingerprint, HandCoins, HeartHandshake, Gavel, KeyRound, Megaphone, Heart, LogOut, QrCode, Share2, Sparkles, UserX, Users } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, ScrollView, Switch, View } from 'react-native';
 import { color } from '@/brand';
@@ -39,6 +39,7 @@ export default function More() {
                     {start?.on.assistant && <><Line icon={Sparkles} title="Ask SRE" detail="Finds homes and answers questions" href="/assistant" /><Split /></>}
                     {signedIn && start?.on.earn && <><Line icon={Megaphone} title="Share and earn" detail="Good homes to share, with words and pictures" href="/share" /><Split /></>}
                     {signedIn && start?.on.groups && me?.role?.key === 'community' && <><Line icon={HeartHandshake} title="My group" detail="What it raised, and what needs your yes" href="/group" /><Split /></>}
+                    {signedIn && start?.on.offers && <><Line icon={Gavel} title="Offers" detail="What you offered, and offers for your homes" href="/offers" /><Split /></>}
                     {signedIn && start?.on.sellers && me?.role?.key === 'seller' && <><Line icon={KeyRound} title="My home" detail="Who looks, asks and visits" href="/sell" /><Split /></>}
                     {signedIn && start?.on.ideas && <><Line icon={Lightbulb} title="Ideas" detail="Tell us what would help, or what is wrong" href="/ideas" /><Split /></>}
                     {signedIn && start?.on.calls && <><Line icon={BotMessageSquare} title="My assistant" detail="Calls and leads that Ask SRE brings you" href="/my-assistant" /><Split /></>}

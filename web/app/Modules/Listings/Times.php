@@ -54,6 +54,11 @@ final class Times implements OpenTimes
         return array_values(Visit::query()->where('ends_at', '>', now())->whereIn('listing_id', Listing::query()->where('agent_id', $agentId)->whereIn('status', Status::live())->select('id'))->get()->map(fn (Visit $one): array => [$one->starts_at, $one->ends_at])->all());
     }
 
+    public function sales(User $user, ?RoleContext $role): array
+    {
+        return Listing::query()->ownedBy($user, $role)->where('is_rental', false)->whereIn('status', Status::live())->orderByDesc('published_at')->limit(1000)->get()->filter(fn (Listing $one): bool => $one->isShown())->mapWithKeys(fn (Listing $one): array => [$one->id => $one->address()])->all();
+    }
+
     public function mayRun(User $user, ?RoleContext $role, int $homeId): bool
     {
         return Listing::query()->ownedBy($user, $role)->whereKey($homeId)->exists();

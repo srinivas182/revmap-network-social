@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Offers;
+
+use Illuminate\Support\Facades\Route;
+
+Route::middleware(['auth', 'module:module.offers'])->prefix('offers')->controller(OffersController::class)->group(function (): void {
+    Route::post('/', 'store')->middleware(['role:agent,agency,staff,seller', 'can-do:offers', 'approved', 'throttle:form']);
+    Route::get('/', 'index');
+    Route::prefix('{id}')->whereNumber(['id', 'offer', 'at'])->group(function (): void {
+        Route::get('/', 'show');
+        // A buyer.
+        Route::post('/offer', 'offer')->middleware('throttle:form');
+        Route::post('/back', 'back')->middleware('throttle:form');
+        // The agent or the seller.
+        Route::middleware(['role:agent,agency,staff,seller', 'can-do:offers', 'approved', 'throttle:form'])->group(function (): void {
+            Route::post('/propose/{offer}', 'propose');
+            Route::post('/choose/{offer}', 'choose');
+            Route::post('/fell', 'fell');
+            Route::post('/finish', 'finish');
+            Route::post('/stop', 'stop');
+            Route::post('/later', 'later');
+            Route::get('/papers/{offer}/{at}', 'paper');
+            Route::get('/record', 'record');
+        });
+    });
+});
+
+Route::middleware(['auth', 'staff:listings'])->prefix('admin/offers')->controller(AdminController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/check/{offer}', 'check')->whereNumber('offer')->middleware('throttle:form');
+    Route::get('/{id}/record', 'record')->whereNumber('id')->middleware('recent');
+});

@@ -14,6 +14,7 @@ import { useSession } from '@/lib/session';
 import type { Gone, Home, Made } from '@/lib/types';
 import { Gallery } from '@/ui/gallery';
 import { helps, whole } from '@/ui/gift';
+import { leftWords, useLeft } from '@/ui/offer';
 import { MiniHome, Rooms, useHeart } from '@/ui/home-card';
 import { Badge, Button, Empty, Face, Failed, Half, IconButton, Loading, Row } from '@/ui/parts';
 import { Text } from '@/ui/text';
@@ -29,6 +30,12 @@ export default function HomeScreen() {
     if (found.isError) return <View style={{ paddingTop: 110 }}><Failed words={found.error.message} again={() => void found.refetch()} /></View>;
     if (found.data.gone) return <ScrollView contentContainerStyle={{ paddingTop: 90, paddingHorizontal: 16, paddingBottom: 40, gap: 12 }}><Empty icon={House} title="This home is no longer here" text="It was sold, let or taken off. These are new." action={{ label: 'Search homes', onPress: () => router.dismissTo('/') }} />{found.data.homes.map((one) => <MiniHome key={one.id} home={one} photo={one.photos[0] ?? null} />)}</ScrollView>;
     return <Found page={found.data} />;
+}
+
+function OfferBand({ offers }: { offers: NonNullable<Home['offers']> }) {
+    const router = useRouter();
+    const left = useLeft(offers.endsAt, offers.now);
+    return <View style={{ gap: 10, backgroundColor: color.actionSoft, borderWidth: 1, borderColor: color.action, borderRadius: radius.card, padding: 16, marginBottom: 20 }}><View><Text kind="strong" weight={700}>{offers.takes ? `Offers close in ${leftWords(left)}` : 'Offers are closed'}</Text>{offers.count !== null && <Text>{offers.count === 0 ? 'No offers yet' : offers.count === 1 ? '1 offer' : `${offers.count} offers`}{offers.best !== null ? `, highest ${whole(offers.best)}` : ''}</Text>}</View><Button label={offers.isMine ? 'See my offer' : 'Make an offer'} onPress={() => router.push(`/offer/${offers.round}`)} /></View>;
 }
 
 function Found({ page }: { page: Home }) {
@@ -67,6 +74,7 @@ function Found({ page }: { page: Home }) {
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 20, rowGap: 8, marginTop: 6 }}>{home.kind && <Text weight={600}>{home.kind}</Text>}<Rooms home={home} big />{home.land ? <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}><SquareDashed size={21} color={color.inkSoft} /><Text weight={500}>{landSize(home.land)}</Text></View> : null}</View>
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 6 }}>{page.bond ? <Fact name="Bond" value={`$${formatNumber(page.bond)}`} /> : null}{page.available && <Fact name="Available from" value={plainDay(page.available)} />}{page.auction && <Fact name="Auction" value={`${day(page.auction, page.zone)}, ${hour(page.auction, page.zone)}`} />}{page.soldOn && page.ended && <Fact name={page.market === 'let' ? 'Let on' : 'Sold on'} value={plainDay(page.soldOn)} />}{home.bonus ? <Fact name="Bonus (SNB)" value={`$${formatNumber(home.bonus)}`} /> : null}</View>
                     </View>
+                    {page.offers && (page.offers.takes || page.offers.isMine) && <OfferBand offers={page.offers} />}
                     {page.gift && <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(`${site}/groups/${page.gift?.slug}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderWidth: 1, borderColor: color.lineStrong, borderRadius: radius.card, padding: 14, marginBottom: 20 }}><HeartHandshake size={25} color={color.good} /><Text style={{ flex: 1 }}>{page.gift.status === 'given' ? `This home gave ${whole(page.gift.cents)} to ${page.gift.name}.` : page.gift.status === 'pending' ? `Sold. ${whole(page.gift.cents)} is on its way to ${page.gift.name}.` : helps(page.gift.name, page.gift.raised)}</Text></Pressable>}
                     {(page.times.length > 0 || page.visits.private) && !page.ended && <Part title="Inspection">{page.times.map((one) => <View key={one.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: color.lineStrong, borderRadius: radius.control, paddingLeft: 14, paddingRight: 6, paddingVertical: 6 }}><View style={{ flex: 1 }}><Text weight={600}>{day(one.start, page.zone)}</Text><Text>{hour(one.start, page.zone)} to {hour(one.end, page.zone)}</Text></View><IconButton icon={CalendarPlus} says={`Put ${day(one.start, page.zone)} in my calendar`} ink={color.actionDark} onPress={() => void addToCalendar({ title: `Open home, ${home.address}`, place: home.address, start: one.start, end: one.end, link: page.link })} />{page.visits.open && <Button label="Book" says={`Book ${day(one.start, page.zone)}, ${hour(one.start, page.zone)}`} onPress={() => router.push(`/book/${home.id}?time=${one.id}`)} style={{ width: 92 }} />}</View>)}{page.visits.private && <Button look="line" label="Ask for another time" onPress={() => router.push(`/book/${home.id}`)} />}</Part>}
                     {page.features.length > 0 && <Part title="Features"><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{page.features.map((one) => <View key={one} style={{ borderWidth: 1, borderColor: color.lineStrong, borderRadius: radius.control, paddingHorizontal: 13, paddingVertical: 8 }}><Text>{one}</Text></View>)}</View></Part>}

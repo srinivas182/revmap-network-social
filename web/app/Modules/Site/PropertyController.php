@@ -11,6 +11,7 @@ use App\Modules\Integrations\Contracts\MapSource;
 use App\Modules\Listings\Contracts\HomeViews;
 use App\Modules\Listings\Contracts\PublicHome;
 use App\Modules\Listings\Contracts\PublicHomes;
+use App\Modules\Offers\Contracts\HomeOffers;
 use App\Modules\People\Contracts\PublicPeople;
 use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Places\Contracts\Schools;
@@ -26,7 +27,7 @@ final class PropertyController
 {
     public function __construct(private readonly PublicHomes $homes, private readonly HomeLists $lists, private readonly PublicPeople $people, private readonly Features $features) {}
 
-    public function show(Request $request, MapSource $maps, AdvertSpots $adverts, Schools $schools, PlaceFinder $places, Viewing $viewing, HomeViews $views, HomeGifts $gifts, string $slug): Response|RedirectResponse
+    public function show(Request $request, MapSource $maps, AdvertSpots $adverts, Schools $schools, PlaceFinder $places, Viewing $viewing, HomeViews $views, HomeGifts $gifts, HomeOffers $offers, string $slug): Response|RedirectResponse
     {
         $id = (int) Str::afterLast($slug, '-');
         $home = $this->homes->find($id);
@@ -61,7 +62,7 @@ final class PropertyController
             'home' => $home->card, 'market' => $home->market, 'page' => [...$page, 'video' => $video, 'tour' => $tour, 'phone' => $agent['phone'] ?? $page['phone'] ?? $agency['phone'] ?? null],
             'agent' => $agent, 'agency' => $agency, 'place' => $place, 'map' => $map, 'schools' => $place === null ? ['zoned' => [], 'near' => []] : ['zoned' => $schools->zonedFor($place['lat'], $place['lng']), 'near' => $schools->near($place['lat'], $place['lng'])],
             'suburb' => ['slug' => $places->slug($home->suburb, $home->state, $home->postcode), 'name' => $home->suburb, 'state' => $home->state],
-            'gift' => $gifts->of($id), 'viewing' => $viewing->offers($user, $id), 'adverts' => (object) $adverts->forPage($home->postcode), 'more' => $more, 'similar' => $similar, 'alerts' => $this->features->enabled('search.alerts', $user),
+            'gift' => $gifts->of($id), 'offers' => $offers->of($id, $user?->id), 'viewing' => $viewing->offers($user, $id), 'adverts' => (object) $adverts->forPage($home->postcode), 'more' => $more, 'similar' => $similar, 'alerts' => $this->features->enabled('search.alerts', $user),
             'saved' => $user === null ? [] : $this->lists->savedBy((int) $user->getAuthIdentifier(), [$id, ...array_column($more, 'id'), ...array_column($similar, 'id')]),
         ])->withViewData($this->seo($home, $page, $agent, $agency, $place));
     }

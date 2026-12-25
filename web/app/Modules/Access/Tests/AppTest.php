@@ -26,6 +26,7 @@ use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\Messages\LetterMail;
 use App\Modules\Messages\SendPush;
+use App\Modules\Offers\Round;
 use App\Modules\Payouts\Papers;
 use App\Modules\Payouts\Withdrawal;
 use App\Modules\People\Agency;
@@ -307,7 +308,22 @@ it('never loses a field that an app in the shops may use', function (): void {
     $seller = Membership::query()->where(['user_id' => $this->buyer->id, 'role' => 'seller'])->value('id');
     $me()->postJson('/api/v1/role', ['id' => (string) $seller]);
 
-    foreach (['sell' => '/sell', 'follow' => "/sell/homes/{$this->home->id}"] as $name => $path) {
+    app(Features::class)->change('module.offers', Audience::Everyone, 'test');
+    app(Settings::class)->set('offers.advice', 'Sample Lawyers', 'test');
+    $terms = ['late_minutes' => 10, 'shows' => 'best', 'ends_at' => now()->addWeek(), 'first_end' => now()->addWeek(), 'terms' => ['deposit' => 10, 'days' => 60, 'conditions' => ['finance'], 'note' => 'Hello']];
+    $offerFor = function (Listing $home) use ($terms): Round {
+        $round = Round::query()->create(['listing_id' => $home->id, 'opened_by' => $this->owner->id, ...$terms]);
+        $offer = $round->offers()->create(['user_id' => $this->buyer->id, 'number' => 1, 'person' => ['name' => 'Sam', 'email' => 'sam@example.test', 'phone' => null], 'agreed' => 'Yes']);
+        $offer->versions()->create(['price' => 60000000, 'deposit' => 10, 'settle_days' => 60, 'conditions' => ['finance'], 'words' => 'Hello', 'at' => now()]);
+
+        return $round;
+    };
+    $other = $this->home->replicate();
+    $other->fill(['street_number' => '77'])->save();
+    $mine = $offerFor($this->home);
+    $theirs = $offerFor($other);
+
+    foreach (['offers' => '/offers', 'offer-host' => "/offers/{$mine->id}", 'offer-buyer' => "/offers/{$theirs->id}", 'sell' => '/sell', 'follow' => "/sell/homes/{$this->home->id}"] as $name => $path) {
         $found[$name] = $fields($me()->getJson("/api/v1{$path}")->assertOk()->json());
         sort($found[$name]);
     }
