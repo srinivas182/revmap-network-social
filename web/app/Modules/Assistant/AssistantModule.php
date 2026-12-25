@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Assistant;
 
 use App\Modules\Assistant\Contracts\AiDesk;
+use App\Modules\Assistant\Contracts\CreditGifts;
 use App\Modules\Assistant\Contracts\Task;
 use App\Modules\Assistant\Contracts\Writer;
 use App\Platform\Features\Feature;
@@ -105,7 +106,7 @@ final class AssistantModule extends Module
 
     public function bindings(): array
     {
-        return [Writer::class => ClaudeWriter::class, AiDesk::class => Credits::class];
+        return [Writer::class => ClaudeWriter::class, AiDesk::class => Credits::class, CreditGifts::class => Gifts::class];
     }
 
     public function answers(): string

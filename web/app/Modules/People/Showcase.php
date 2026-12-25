@@ -63,6 +63,12 @@ final class Showcase implements PublicPeople
             ->orderBy('user_id')->limit($most)->pluck('user_id')->unique()->all());
     }
 
+    public function findGroups(string $words, int $most): array
+    {
+        return Check::query()->join('memberships', 'memberships.id', '=', 'membership_id')->where(['memberships.role' => Role::Community->value, 'memberships.status' => 'active', 'checks.status' => 'approved'])->whereLike('business_name', '%'.addcslashes($words, '%_\\').'%')
+            ->orderBy('business_name')->orderByDesc('checks.id')->limit($most)->pluck('business_name', 'user_id')->map(fn (mixed $name): string => (string) $name)->all();
+    }
+
     public function agentsAfter(int $id, int $most): array
     {
         return array_values($this->active()->where('user_id', '>', $id)->orderBy('user_id')->distinct()->limit($most)->pluck('user_id')->all());

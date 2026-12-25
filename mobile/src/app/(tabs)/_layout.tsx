@@ -8,6 +8,7 @@ import { color } from '@/brand';
 import { call } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { face } from '@/ui/text';
+import { ThanksSheet } from '@/ui/thanks';
 
 const icon = (Icon: LucideIcon) => {
     const Drawn = ({ focused }: { focused: boolean }) => <Icon size={23} color={focused ? color.actionDark : color.inkSoft} />;
@@ -27,6 +28,8 @@ export default function TabsLayout() {
     useEffect(() => { if (!me || !first.current) return; first.current = false; if (works && path === '/') router.replace('/today'); }, [me, works, path, router]);
     const hidden = { href: null };
     return (
+        <>
+        <ThanksSheet on={signedIn && me !== null && !me.mustProtect && start?.on.ideas === true} />
         <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: color.actionDark, tabBarInactiveTintColor: color.inkSoft, tabBarLabelStyle: { ...face(500), fontSize: 13 }, tabBarStyle: { height: 62 + space.bottom, paddingTop: 5, backgroundColor: color.surface, borderTopColor: color.line }, tabBarBadgeStyle: { backgroundColor: color.search, color: '#ffffff' } }}>
             <Tabs.Screen name="today" options={{ title: 'Today', tabBarIcon: icon(House), ...(works ? {} : hidden) }} />
             <Tabs.Screen name="index" options={{ title: 'Search', tabBarIcon: icon(Search) }} />
@@ -36,5 +39,6 @@ export default function TabsLayout() {
             <Tabs.Screen name="messages" options={{ title: 'Messages', tabBarIcon: icon(MessageCircle), tabBarBadge: count.data?.chats ? count.data.chats : undefined, ...(start?.on.messages === false ? hidden : {}) }} />
             <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: icon(Menu), tabBarBadge: count.data && count.data.alerts > count.data.chats ? count.data.alerts - count.data.chats : undefined }} />
         </Tabs>
+        </>
     );
 }

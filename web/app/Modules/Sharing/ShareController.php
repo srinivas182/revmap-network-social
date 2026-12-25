@@ -23,7 +23,7 @@ final class ShareController
 
     public function store(#[CurrentUser] User $user, Request $request): JsonResponse
     {
-        $input = $request->validate(['path' => ['required', 'string', 'max:250', 'regex:#^/(property|agent|agency|suburb|for)/[a-z0-9-]+$|^/$#'], 'title' => ['required', 'string', 'max:160']]);
+        $input = $request->validate(['path' => ['required', 'string', 'max:250', 'regex:#^/(property|agent|agency|suburb|for|thanks)/[a-z0-9-]+$|^/$#'], 'title' => ['required', 'string', 'max:160']]);
         $key = ['user_id' => $user->id, 'path' => $input['path']];
         DB::table('share_links')->insertOrIgnore([...$key, 'token' => Str::random(10), 'title' => $input['title'], 'created_at' => now()]);
 

@@ -13,7 +13,7 @@ export function ShareDialog({ open, onClose, path, title, ask = false }: { open:
     return <Dialog title={ask ? 'Share your assistant' : 'Share this page'} open={open} onClose={onClose}><Ways path={path} title={title} end={ask ? '?ask=1' : ''} /></Dialog>;
 }
 
-function Ways({ path, title, end }: { path: string; title: string; end: string }) {
+export function Ways({ path, title, end = '' }: { path: string; title: string; end?: string }) {
     const signedIn = (usePage().props as unknown as { auth: { user: unknown } }).auth.user !== null;
     const plain = `${window.location.origin}${path}${end}`;
     const [link, setLink] = useState(signedIn ? null : plain);
