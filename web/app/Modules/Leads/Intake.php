@@ -50,7 +50,7 @@ final class Intake
             return [$lead, $isNew];
         });
 
-        $wants = array_map(fn (string $one): string => AskController::WANTS[$one] ?? $one, array_diff($input['wants'] ?? [], ['question']));
+        $wants = array_map(fn (string $one): string => AskController::label($one), array_diff($input['wants'] ?? [], ['question', 'call']));
         $words = trim(($input['message'] ?? '').($wants === [] ? '' : "\n\nI would like: ".implode(', ', $wants).'.'));
         $this->talks->open(new Question($lead->id, $lead->kind, $lead->subject_id, $lead->about, $target->agency(), $lead->agent_id ?? $target->tell, $lead->person_id, $lead->name, $lead->email, $words === '' ? null : $words));
         $this->alerts->came($lead, $target, $isNew);

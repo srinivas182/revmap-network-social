@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Leads;
 
+use App\Modules\Leads\Contracts\CallLeads;
 use App\Modules\Leads\Contracts\LeadFacts;
 use App\Modules\Leads\Contracts\VisitLeads;
 use App\Platform\Features\Feature;
@@ -56,12 +57,12 @@ final class LeadsModule extends Module
 
     public function menuFor(RoleContext $role): array
     {
-        return in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::Advertiser], true) && app(Features::class)->enabled('leads.on', auth()->user()) ? [new MenuItem('Leads', '/leads', 'leads', 12, permission: Permission::Leads)] : [];
+        return in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) && app(Features::class)->enabled('leads.on', auth()->user()) ? [new MenuItem('Leads', '/leads', 'leads', 12, permission: Permission::Leads)] : [];
     }
 
     public function bindings(): array
     {
-        return [LeadFacts::class => Facts::class, VisitLeads::class => Visits::class];
+        return [LeadFacts::class => Facts::class, VisitLeads::class => Visits::class, CallLeads::class => Calls::class];
     }
 
     public function listeners(): array

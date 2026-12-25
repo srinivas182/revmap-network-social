@@ -8,19 +8,20 @@ import { Dialog } from '@/ui/dialog';
 const way = 'flex min-h-13 items-center gap-3 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas';
 
 /** A signed-in person gets their own link, so SRE knows who brought each visitor. */
-export function ShareDialog({ open, onClose, path, title }: { open: boolean; onClose: () => void; path: string; title: string }) {
-    return <Dialog title="Share this page" open={open} onClose={onClose}><Ways path={path} title={title} /></Dialog>;
+/** With ask, the link opens the assistant too, and whoever comes through it stays with this person. */
+export function ShareDialog({ open, onClose, path, title, ask = false }: { open: boolean; onClose: () => void; path: string; title: string; ask?: boolean }) {
+    return <Dialog title={ask ? 'Share your assistant' : 'Share this page'} open={open} onClose={onClose}><Ways path={path} title={title} end={ask ? '?ask=1' : ''} /></Dialog>;
 }
 
-function Ways({ path, title }: { path: string; title: string }) {
+function Ways({ path, title, end }: { path: string; title: string; end: string }) {
     const signedIn = (usePage().props as unknown as { auth: { user: unknown } }).auth.user !== null;
-    const plain = `${window.location.origin}${path}`;
+    const plain = `${window.location.origin}${path}${end}`;
     const [link, setLink] = useState(signedIn ? null : plain);
     const [own, setOwn] = useState(false);
     const [copied, setCopied] = useState(false);
     useEffect(() => {
-        if (signedIn) void postJson<{ link: string }>('/shares', { path, title }).then((answer) => { setOwn(answer !== null); setLink(answer?.link ?? plain); });
-    }, [signedIn, path, title, plain]);
+        if (signedIn) void postJson<{ link: string }>('/shares', { path, title }).then((answer) => { setOwn(answer !== null); setLink(answer ? answer.link + end : plain); });
+    }, [signedIn, path, title, plain, end]);
     if (link === null) return <p className="py-6 text-center text-ink-soft">Making your link</p>;
     const text = encodeURIComponent(`${title}\n${link}`);
     const copy = () => navigator.clipboard.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); });

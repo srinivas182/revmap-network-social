@@ -30,6 +30,7 @@ final class Score
         $lead->person_id === null || $add(10, 'Is a member here');
         $lead->person_id !== null && $lead->kind === 'home' && $lead->subject_id !== null && $this->homes->savedBy($lead->person_id, [$lead->subject_id]) !== [] && $add(20, 'Saved this home');
         in_array('visit', $lead->wants, true) && $add(20, 'Wants to see it');
+        in_array('call', $lead->wants, true) && $add(25, 'Booked a call');
         in_array('contract', $lead->wants, true) && $add(15, 'Asked for the contract');
         $did = DB::table('lead_events')->where('lead_id', $lead->id)->whereIn('kind', ['visited', 'feedback'])->pluck('words', 'kind');
         $did->has('visited') && $add(20, 'Came to see it');

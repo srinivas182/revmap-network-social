@@ -5,6 +5,7 @@ import { HomeGrid } from '@/pages/search/home-card';
 import type { Card } from '@/pages/search/types';
 import { Button } from '@/ui/button';
 import { AskDialog } from '@/ui/public/ask';
+import { CallDialog } from '@/ui/public/call-dialog';
 import { ShareDialog } from '@/ui/public/share-dialog';
 import { Section, SiteShell, wide } from '@/ui/public/site-shell';
 import { Face } from './agent-card';
@@ -15,7 +16,8 @@ type Props = { agent: { id: number; name: string; slug: string; photo: string | 
 export default function Agent({ agent, agency, counts, homes, done, saved }: Props) {
     const [sharing, setSharing] = useState(false);
     const [asking, setAsking] = useState(false);
-    const leads = (usePage().props as unknown as { leads: boolean }).leads;
+    const [calling, setCalling] = useState(false);
+    const { leads, assistantCalls } = usePage().props as unknown as { leads: boolean; assistantCalls: boolean };
     const isNew = counts.buy + counts.rent + counts.sold + counts.let === 0;
     return (
         <SiteShell title={agent.name}>
@@ -24,7 +26,7 @@ export default function Agent({ agent, agency, counts, homes, done, saved }: Pro
                 <div className="grid gap-6 md:grid-cols-[auto_1fr_auto] md:items-center">
                     <Face name={agent.name} photo={agent.photo} size="size-36 text-5xl" />
                     <div className="max-md:text-center"><h1 className="text-3xl font-bold sm:text-4xl">{agent.name}</h1><p className="mt-1 text-lg text-ink-soft">{agent.headline ?? (agency ? `Agent at ${agency.name}` : 'Agent')}</p>{isNew && <p className="mt-1 font-semibold text-good">New on SRE</p>}</div>
-                    <div className="grid gap-2.5 max-md:grid-cols-2">{leads && <Button className="min-h-12 px-6 max-md:col-span-2" onClick={() => setAsking(true)}>Ask {agent.name.split(' ')[0]}</Button>}{agent.phone && <a href={`tel:${agent.phone.replace(/[^\d+]/g, '')}`} className="flex min-h-12 items-center justify-center gap-2 rounded-control border border-line-strong px-6 font-semibold hover:bg-canvas"><Phone size={18} aria-hidden />Call</a>}<Button look="line" onClick={() => setSharing(true)} className={agent.phone ? '' : 'max-md:col-span-2'}><Share2 size={18} aria-hidden />Share</Button></div>
+                    <div className="grid gap-2.5 max-md:grid-cols-2">{leads && assistantCalls && <Button className="min-h-12 px-6 max-md:col-span-2" onClick={() => setCalling(true)}>Book a call</Button>}{leads && <Button look={assistantCalls ? 'line' : 'action'} className="min-h-12 px-6 max-md:col-span-2" onClick={() => setAsking(true)}>Ask {agent.name.split(' ')[0]}</Button>}{agent.phone && <a href={`tel:${agent.phone.replace(/[^\d+]/g, '')}`} className="flex min-h-12 items-center justify-center gap-2 rounded-control border border-line-strong px-6 font-semibold hover:bg-canvas"><Phone size={18} aria-hidden />Call</a>}<Button look="line" onClick={() => setSharing(true)} className={agent.phone ? '' : 'max-md:col-span-2'}><Share2 size={18} aria-hidden />Share</Button></div>
                 </div>
                 {!isNew && <div className="mt-7"><Numbers items={countItems(counts)} /></div>}
                 {agent.about && <section className="mt-8 max-w-3xl"><h2 className="text-xl font-bold">About {agent.name.split(' ')[0]}</h2><p className="mt-2 text-lg whitespace-pre-line">{agent.about}</p></section>}
@@ -32,6 +34,7 @@ export default function Agent({ agent, agency, counts, homes, done, saved }: Pro
             {homes.length > 0 && <Section grey title={`Homes with ${agent.name.split(' ')[0]}`}><HomeGrid homes={homes} saved={saved} /></Section>}
             {done.length > 0 && <Section title="Sold and let"><HomeGrid homes={done} saved={saved} /></Section>}
             <AskDialog open={asking} onClose={() => setAsking(false)} title={`Ask ${agent.name}`} kind="agent" id={agent.id} />
+            <CallDialog to={calling ? { kind: 'agent', id: agent.id, about: 'other' } : null} onClose={() => setCalling(false)} page={agent.id} />
             <ShareDialog open={sharing} onClose={() => setSharing(false)} path={`/agent/${agent.slug}`} title={agent.name} />
         </SiteShell>
     );

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Inspections;
 
+use App\Platform\Support\FreeTimes;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 
@@ -50,26 +51,6 @@ final class Hours extends Model
      */
     public function free(string $zone, array $busy): array
     {
-        $soonest = CarbonImmutable::now()->addHours($this->notice_hours);
-        $free = [];
-
-        for ($ahead = 0; $ahead <= self::AHEAD; $ahead++) {
-            $day = CarbonImmutable::now($zone)->startOfDay()->addDays($ahead);
-            $hours = $this->days[$day->isoWeekday()] ?? null;
-
-            if ($hours === null) {
-                continue;
-            }
-
-            $last = $day->setTimeFromTimeString($hours[1])->subMinutes($this->minutes);
-
-            for ($at = $day->setTimeFromTimeString($hours[0]); $at->lte($last); $at = $at->addMinutes($this->minutes)) {
-                $end = $at->addMinutes($this->minutes);
-                $taken = array_filter($busy, fn (array $one): bool => $one[0]->lt($end) && $one[1]->gt($at));
-                $at->gte($soonest) && $taken === [] && $free[] = $at->utc();
-            }
-        }
-
-        return $free;
+        return FreeTimes::of($this->days, $this->minutes, CarbonImmutable::now()->addHours($this->notice_hours), self::AHEAD, $zone, $busy);
     }
 }

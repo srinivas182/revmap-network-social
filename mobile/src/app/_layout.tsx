@@ -49,6 +49,8 @@ function Door() {
             <Stack.Screen name="alerts" options={{ title: 'Alerts' }} />
             <Stack.Screen name="wallet" options={{ title: 'My wallet' }} />
             <Stack.Screen name="rewards" options={{ title: 'My rewards' }} />
+            <Stack.Screen name="call/[kind]" options={{ title: 'Book a call', presentation: 'modal' }} />
+            <Stack.Screen name="my-assistant" options={{ title: 'My assistant' }} />
             <Stack.Screen name="assistant" options={{ title: 'Ask SRE' }} />
         </Stack>
     );

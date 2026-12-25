@@ -35,7 +35,7 @@ final class Credits implements AiDesk
         $answer = $this->writer->write($rules, $facts, $words);
 
         // A number that is not in the facts is made up. A buyer must never read it.
-        if ($answer === null || $this->madeUp($answer['text'], $facts)) {
+        if ($answer === null || Numbers::madeUp($answer['text'], $facts) !== []) {
             $this->giveBack($use);
 
             return new Reply('failed', left: $this->purse($user, $agencyId)->left());
@@ -57,7 +57,7 @@ final class Credits implements AiDesk
 
         $answer = $this->writer->write($rules, $facts, $words);
 
-        if ($answer === null || ($task === Task::Ask && $this->madeUp($answer['text'], $facts))) {
+        if ($answer === null || ($task === Task::Ask && Numbers::madeUp($answer['text'], $facts) !== [])) {
             $answer !== null && $this->spend($task, $answer);
 
             return null;
@@ -189,16 +189,5 @@ final class Credits implements AiDesk
 
             return DB::table('ai_uses')->insertGetId(['purse_id' => $purse->id, 'user_id' => $user->id, 'task' => $task->value, 'free' => -$free, 'extra' => -($cost - $free), 'status' => 'running', 'created_at' => now()]);
         });
-    }
-
-    private function madeUp(string $text, string $facts): bool
-    {
-        $numbers = function (string $words): array {
-            preg_match_all('/\d+(?:\.\d+)?/', str_replace(',', '', $words), $found);
-
-            return array_unique($found[0]);
-        };
-
-        return array_diff($numbers($text), $numbers($facts)) !== [];
     }
 }

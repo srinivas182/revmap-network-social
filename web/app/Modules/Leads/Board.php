@@ -41,7 +41,7 @@ final class Board
         $role = $this->current->get();
 
         return match (true) {
-            $role === null || ! in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::Advertiser], true) || ! $role->can(Permission::Leads) => abort(404),
+            $role === null || ! in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) || ! $role->can(Permission::Leads) => abort(404),
             $role->role === Role::Advertiser => self::ofPerson($user->id, 'advert'),
             $role->agencyId !== null => self::ofAgency($role->agencyId),
             default => self::ofPerson($user->id, 'home'),

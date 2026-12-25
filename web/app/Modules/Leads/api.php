@@ -12,7 +12,7 @@ Route::middleware(['module:access.app', 'module:leads.on'])->group(function (): 
     Route::get('/ask/{kind}/{id}', [AskController::class, 'show'])->whereIn('kind', ['home', 'agent'])->whereNumber('id')->middleware('throttle:form');
     Route::post('/ask/{kind}/{id}', [AskController::class, 'store'])->whereIn('kind', ['home', 'agent'])->whereNumber('id')->middleware('throttle:form');
 
-    Route::middleware(['auth', 'role:agent,agency,staff,property-manager,advertiser', 'can-do:leads'])->prefix('leads')->controller(LeadsController::class)->group(function (): void {
+    Route::middleware(['auth', 'role:agent,agency,staff,property-manager,buyers-agent,advertiser', 'can-do:leads'])->prefix('leads')->controller(LeadsController::class)->group(function (): void {
         Route::get('/', 'index')->middleware('shape:'.LeadsShape::class);
         Route::get('/{id}', 'show')->whereNumber('id')->middleware('shape:'.LeadShape::class);
         Route::put('/{id}/stage', 'move')->whereNumber('id');

@@ -47,6 +47,8 @@ final class AssistantModule extends Module
     {
         return [
             new Feature('assistant.tools', 'AI tools for agents and agencies', 'Draft with AI, Improve with AI and the credits page. Needs the Anthropic key in Integrations.'),
+            new Feature('assistant.anything', 'Ask SRE answers any question', 'With the Anthropic key it also gives general information, on tax, loans and law too, and says that it is general and not advice. Our own pages still come first.'),
+            new Feature('assistant.calls', 'Ask SRE books calls', 'A visitor can book a call from any page. The lead goes to one person: the agent of the home, of the page or of the link. Shows My assistant to members. Needs enquiries and leads.'),
             new Feature('assistant.ask', 'Ask SRE', 'A button on every page that finds homes and answers questions. It also works without the Anthropic key, with ready answers only.'),
         ];
     }
@@ -61,6 +63,7 @@ final class AssistantModule extends Module
             new SettingDefinition('assistant.month-limit', 'Most that free AI help may cost each month (US dollars)', 'At this amount AI stops until next month. Search and Ask SRE still work, without AI.', 'integer', 100, ['min:0', 'max:100000']),
             new SettingDefinition('assistant.price-in', 'Price of a million words in (US cents)', 'From the price page of the Claude Console, for the model above. The console calls them input tokens.', 'integer', 200, ['min:0', 'max:100000']),
             new SettingDefinition('assistant.price-out', 'Price of a million words out (US cents)', 'The console calls them output tokens.', 'integer', 1000, ['min:0', 'max:100000']),
+            new SettingDefinition('assistant.keep-calls', 'Keep personal details of booked calls for this many months', 'After that, only the numbers stay.', 'integer', 24, ['min:3', 'max:84']),
             new SettingDefinition('assistant.keep-days', 'Keep questions to Ask SRE for this many days', 'Then they are removed.', 'integer', 90, ['min:7', 'max:730']),
             ...array_map(fn (string $group): SettingDefinition => new SettingDefinition("assistant.may-{$group}", 'Ask SRE: '.AdminAnswersController::GROUPS[$group], 'Easier to change on the page What people ask.', 'text', $group === 'workers' ? 'homes,home,prices,help,work' : 'homes,home,prices,help', ['regex:/^((homes|home|prices|help|work)(,|$))*$/']), array_keys(AdminAnswersController::GROUPS)),
             ...array_map(fn (Task $task): SettingDefinition => new SettingDefinition($task->setting(), "{$task->label()}: credits", 'How many credits one use takes.', 'integer', $task->usualCost(), ['min:0', 'max:1000']), Task::paid()),
@@ -69,26 +72,34 @@ final class AssistantModule extends Module
 
     public function menuFor(RoleContext $role): array
     {
-        return match (true) {
-            $role->role === Role::Admin => [new MenuItem('AI and credits', '/admin/ai', 'ai', 22, StaffArea::Assistant)],
-            in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) && app(Features::class)->enabled('assistant.tools', auth()->user()) => [new MenuItem('AI credits', '/ai-credits', 'ai', 60)],
-            default => [],
-        };
+        if ($role->role === Role::Admin) {
+            return [new MenuItem('AI and credits', '/admin/ai', 'ai', 22, StaffArea::Assistant)];
+        }
+
+        $features = app(Features::class);
+        $items = $features->enabled('assistant.calls', auth()->user()) ? [new MenuItem('My assistant', '/my-assistant', 'assistant', 14)] : [];
+
+        if (in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) && $features->enabled('assistant.tools', auth()->user())) {
+            $items[] = new MenuItem('AI credits', '/ai-credits', 'ai', 60);
+        }
+
+        return $items;
     }
 
     public function listeners(): array
     {
-        return ['billing.paid' => [OnPaid::class]];
+        return ['billing.paid' => [OnPaid::class], 'account.erased' => [OnAccountErased::class]];
     }
 
     public function commands(): array
     {
-        return [ReturnLost::class, ForgetAnswers::class];
+        return [ReturnLost::class, ForgetAnswers::class, RemindCalls::class];
     }
 
     public function schedule(Schedule $schedule): void
     {
         $schedule->command('assistant:return-lost')->everyTenMinutes()->onOneServer();
+        $schedule->command('assistant:calls')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
         $schedule->command('assistant:forget')->dailyAt('03:40')->timezone('Australia/Melbourne')->onOneServer();
     }
 
@@ -109,7 +120,13 @@ final class AssistantModule extends Module
 
             return [Limit::perMinute(12)->by($who), Limit::perDay(200)->by("{$who}|day")];
         });
+        Inertia::share('assistantCalls', fn (): bool => app(Features::class)->enabled('assistant.ask', auth()->user()) && app(Features::class)->enabled('assistant.calls', auth()->user()));
         Inertia::share('assistant', fn (): bool => app(Features::class)->enabled('assistant.ask', auth()->user()));
+    }
+
+    public function today(): string
+    {
+        return AssistantToday::class;
     }
 
     public function overview(): string

@@ -2,6 +2,8 @@
 # Runs inside the checks, on an Android phone made of software.
 set -euo pipefail
 out="$PWD/try/shots"; mkdir -p "$out"
+# The phone's own programs may be slow here. Their messages must not cover our app.
+adb shell settings put global hide_error_dialogs 1
 adb install -r android/app/build/outputs/apk/release/app-release.apk
 adb shell settings put global window_animation_scale 0
 # What was on the screen at the end goes in the log too, so a failure can be read without the pictures.

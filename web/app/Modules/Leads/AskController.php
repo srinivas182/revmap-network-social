@@ -16,6 +16,11 @@ final class AskController
 {
     public const WANTS = ['visit' => 'See it', 'price' => 'Price guide', 'contract' => 'Contract', 'question' => 'Ask something'];
 
+    public static function label(string $want): string
+    {
+        return self::WANTS[$want] ?? ($want === 'call' ? 'A call' : $want);
+    }
+
     /** Who gets it, asked when the form opens, so the words are always the true ones. */
     public function show(#[CurrentUser] ?User $user, string $kind, int $id): JsonResponse
     {

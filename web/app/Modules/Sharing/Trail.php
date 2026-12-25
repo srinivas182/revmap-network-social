@@ -32,6 +32,11 @@ final class Trail implements ShareTrail
         return $link === null || $link->user_id === $request->user()?->getAuthIdentifier() ? null : ['link' => (int) $link->id, 'user' => (int) $link->user_id];
     }
 
+    public function named(array $links): array
+    {
+        return DB::table('share_links')->whereIn('id', $links)->get(['id', 'title', 'path'])->mapWithKeys(fn (stdClass $one): array => [(int) $one->id => ['title' => (string) $one->title, 'path' => (string) $one->path]])->all();
+    }
+
     /** A random number in the browser, changed into another number that cannot be turned back. */
     public static function mark(?string $visitor): ?string
     {
