@@ -3,14 +3,14 @@ import { Search, Undo2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { Button } from '@/ui/button';
-import { Badge, Card, Empty, PageTitle } from '@/ui/card';
+import { Badge, Card, Empty, PageTitle, Notice } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField, Toggle } from '@/ui/field';
 import type { Tone } from '@/ui/tone';
 
 type Value = string | number | boolean | null;
 type Switch = { key: string; name: string; description: string; audience: string; usual: string; wholeModule: boolean };
-type Setting = { key: string; label: string; help: string; type: string; value: Value; trial: Value; isTried: boolean; sensitive: boolean; usual: Value };
+type Setting = { key: string; label: string; help: string; type: string; value: Value; trial: Value; isTried: boolean; sensitive: boolean; usual: Value; normal: [number, number] | null };
 type Module = { key: string; name: string; description: string; core: boolean; switches: Switch[]; settings: Setting[]; failedEvents: number };
 type Option = { value: string; label: string };
 type Before = { id: number; at: string; who: string; why: string | null; before: Value; after: Value };
@@ -89,6 +89,7 @@ function SettingForm({ item, done }: { item: Setting; done: () => void }) {
             {typeof form.data.value === 'boolean'
                 ? <><div className="flex items-center justify-between gap-3"><span className="font-medium">{item.label}</span><Toggle on={form.data.value} label={item.label} onChange={(on) => form.setData('value', on)} /></div><p className="text-ink-soft">{item.help}</p></>
                 : <TextField label="New value" help={`${item.help}${item.usual === null ? '' : ` Usually ${plain(item.usual)}.`}`} type={item.type === 'integer' ? 'number' : item.type === 'email' ? 'email' : 'text'} value={form.data.value} onChange={(event) => form.setData('value', event.target.value)} error={form.errors.value} />}
+            {item.normal && form.data.value !== '' && (Number(form.data.value) < item.normal[0] || Number(form.data.value) > item.normal[1]) && <Notice tone="warn">{`This is unusual. It is normally between ${item.normal[0]} and ${item.normal[1]}. Check it twice.`}</Notice>}
             <TextField label="Why are you changing it?" help={item.sensitive ? 'A second person must agree, when that is switched on.' : 'Kept in the activity history.'} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} />
             <div className={`grid gap-2.5 ${item.sensitive ? '' : 'grid-cols-2'}`}>{!item.sensitive && <Button look="line" className="px-3" disabled={isSame} onClick={tryOut}>Only I try it</Button>}<Button type="submit" className="px-3" busy={form.processing} disabled={isSame}>For everyone</Button></div>
             <History kind="setting" at={item.key} words={plain} now={form.data.value} put={(value) => form.setData({ value: item.type === 'boolean' ? Boolean(value) : String(value ?? ''), reason: 'Put back to what it was' })} />

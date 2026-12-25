@@ -48,7 +48,14 @@ export type Pin = { lng: number; lat: number; count: number; id: number; price: 
 export type SignInNow = { step: 'start' | 'email' | 'text' | 'password'; email?: string; sentTo?: string; second?: boolean; others?: ('email' | 'text' | 'password')[] };
 export type Rewards = { sums: { key: string; label: string; money: number; total: number }[]; rewards: { id: number; title: string; about: string; left: number; back: number; status: string; label: string; why: string[]; reason: string | null; paidAt: string; readyOn: string | null; mayAsk: boolean; asked: boolean }[]; how: { name: string; words: string[] }[] };
 export type Movement = { number: string; at: string; title: string; words: string; cents: number; left: number };
-export type Wallet = { available: number; pending: number; check: number; paid: number; coming: { title: string; about: string; cents: number; on: string | null; isHeld: boolean }[]; rows: Movement[]; month: string; statements: { key: string; label: string; isOver: boolean }[] };
+export type Payout = {
+    available: number; leaving: number; least: number; most: number; days: number; year: { net: number; held: number; gst: number };
+    details: { status: string; reason: string | null; name: string; kind: string; abn: string | null; gst: boolean; bankEnd: string; from: string | null } | null;
+    payments: { id: number; number: string; status: string; label: string; gross: number; gst: number; held: number; net: number; bankEnd: string; at: string; from: string | null; paidAt: string | null; reason: string | null; papers: { id: number; number: string; label: string }[] }[];
+};
+export type PayoutSum = { gross: number; gst: number; held: number; net: number; why: string };
+export type TaxForm = { kinds: { key: string; label: string }[]; states: string[]; percent: number; over: number; days: number; now: { kind: string; tax: string; abn: string; name: string; street: string; suburb: string; state: string; postcode: string; bankEnd: string; status: string; reason: string | null } | null; me: string };
+export type Wallet = { leaving?: number; canMove?: boolean; available: number; pending: number; check: number; paid: number; coming: { title: string; about: string; cents: number; on: string | null; isHeld: boolean }[]; rows: Movement[]; month: string; statements: { key: string; label: string; isOver: boolean }[] };
 export type Statement = { label: string; isOver: boolean; open: number; close: number; sums: Record<string, number>; rows: Movement[] };
 export type Thank = { id: number; token: string; credits: number; message: string; on: string; wall: 'ask' | 'yes' | 'no'; name: string | null; full: string; short: string };
 export type Ideas = { ideas: { id: number; kind: string; title: string; words: string; step: string; label: string; answer: string | null; picture: boolean; at: string }[]; thanks: Thank[]; steps: { key: string; label: string }[]; gift: number; wall: boolean };

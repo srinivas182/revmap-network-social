@@ -62,7 +62,7 @@ final class ModulesController
                     'label' => $setting->label,
                     'help' => $setting->help,
                     'type' => $setting->type,
-                    'value' => $settings->real($setting->key), 'trial' => array_key_exists($setting->key, $settings->trial()) ? $setting->cast($settings->trial()[$setting->key]) : null, 'isTried' => array_key_exists($setting->key, $settings->trial()), 'sensitive' => $setting->isSensitive, 'usual' => $setting->default,
+                    'value' => $settings->real($setting->key), 'trial' => array_key_exists($setting->key, $settings->trial()) ? $setting->cast($settings->trial()[$setting->key]) : null, 'isTried' => array_key_exists($setting->key, $settings->trial()), 'sensitive' => $setting->isSensitive, 'usual' => $setting->default, 'normal' => $setting->normal,
                 ], $module->settings()),
                 'failedEvents' => (int) ($deliveries->get($module->key())?->firstWhere('status', 'failed')->total ?? 0),
             ];

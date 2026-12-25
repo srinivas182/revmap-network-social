@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace App\Modules\People;
 
 use App\Modules\Integrations\Contracts\Credentials;
+use App\Modules\People\Contracts\BusinessRegister;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 /** Asks the Australian Business Register about an ABN. */
-final class AbnRegister
+final class AbnRegister implements BusinessRegister
 {
     public function __construct(private readonly Credentials $credentials) {}
+
+    public function tidy(string $abn): ?string
+    {
+        return Abn::tidy($abn);
+    }
 
     /**
      * Null when the register is switched off or not answering. A person at SRE

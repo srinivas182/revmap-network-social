@@ -9,7 +9,7 @@ use App\Modules\Ledger\Contracts\Account;
 /** What a member had, got and gave back in one month or tax year. Made from the ledger each time, so it always agrees with it. */
 final readonly class Statement
 {
-    private const GROUPS = ['ready' => 'Earned', 'first' => 'Earned', 'divided' => 'Earned', 'in' => 'Earned', 'back' => 'Taken back', 'cancelled' => 'Taken back', 'check' => 'Held or released', 'kept' => 'Taken back', 'correction' => 'Corrections', 'paid' => 'Paid to you'];
+    private const GROUPS = ['ready' => 'Earned', 'first' => 'Earned', 'divided' => 'Earned', 'in' => 'Earned', 'back' => 'Taken back', 'cancelled' => 'Taken back', 'check' => 'Held or released', 'kept' => 'Taken back', 'correction' => 'Corrections', 'paid' => 'Moved to your bank', 'out' => 'Moved to your bank', 'returned' => 'Moved to your bank'];
 
     /**
      * @param  array<string, int>  $sums  Earned, Taken back, … in cents
@@ -37,7 +37,7 @@ final readonly class Statement
     public static function title(string $code, int $cents): string
     {
         return match (true) {
-            $code === 'back' => $cents < 0 ? 'Taken back, the customer got a refund' : 'Given back, the refund did not go through', $code === 'check' => $cents < 0 ? 'Held while we check' : 'Released', $code === 'correction' => 'Correction by SRE', $code === 'paid' => $cents < 0 ? 'Paid to you' : 'A payment came back', $code === 'cancelled' => 'Cancelled', $cents > 0 => 'Reward ready', default => 'Taken back',
+            $code === 'back' => $cents < 0 ? 'Taken back, the customer got a refund' : 'Given back, the refund did not go through', $code === 'check' => $cents < 0 ? 'Held while we check' : 'Released', $code === 'correction' => 'Correction by SRE', $code === 'paid' => $cents < 0 ? 'Paid to you' : 'A payment came back', $code === 'out' => 'Moved to your bank', $code === 'returned' => 'Came back to your wallet', $code === 'cancelled' => 'Cancelled', $cents > 0 => 'Reward ready', default => 'Taken back',
         };
     }
 

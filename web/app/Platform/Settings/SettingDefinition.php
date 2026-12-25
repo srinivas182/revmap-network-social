@@ -19,6 +19,8 @@ final readonly class SettingDefinition
         public array $rules = [],
         /** A second person must agree, and it cannot be tried out. */
         public bool $isSensitive = false,
+        /** @var array{int, int}|null the lowest and highest value that is normal; outside it, Admin gets a warning first */
+        public ?array $normal = null,
     ) {}
 
     /** @return list<string> */

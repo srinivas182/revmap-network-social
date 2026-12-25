@@ -57,7 +57,7 @@ final class Catalogue
                 fn (array $keys): TestResult => $this->read(
                     $this->http()
                         ->withHeaders(['x-client-id' => $keys['client_id'], 'x-api-key' => $keys['api_key']])
-                        ->post(($keys['mode'] === 'Live' ? 'https://api.airwallex.com' : 'https://api-demo.airwallex.com').'/api/v1/authentication/login'),
+                        ->post(($keys['mode'] === 'Live' ? 'https://api.airwallex.com' : 'https://api.sandbox.airwallex.com').'/api/v1/authentication/login'),
                     "Airwallex accepted the {$keys['mode']} key.",
                 ),
             ),
