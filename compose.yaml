@@ -110,13 +110,17 @@ services:
   postgres:
     image: postgres:16-alpine
     profiles: [local]
-    environment: { POSTGRES_DB: sre, POSTGRES_USER: sre, POSTGRES_PASSWORD: sre }
+    restart: unless-stopped
+    logging: *logging
+    environment: { POSTGRES_DB: sre, POSTGRES_USER: sre, POSTGRES_PASSWORD: "${DB_PASSWORD:-sre}" }
     volumes: [postgres:/var/lib/postgresql/data]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U sre"], interval: 3s, retries: 20 }
 
   valkey:
     image: valkey/valkey:8-alpine
     profiles: [local]
+    restart: unless-stopped
+    logging: *logging
     command: ["valkey-server", "--appendonly", "yes"]
     volumes: [valkey:/data]
     healthcheck: { test: ["CMD", "valkey-cli", "ping"], interval: 3s, retries: 20 }
@@ -124,10 +128,25 @@ services:
   mailpit:
     image: axllent/mailpit:latest
     profiles: [local]
+    restart: unless-stopped
+    logging: *logging
+    environment: { MP_WEBROOT: "${MAIL_WEBROOT:-/}" }
     ports: ["127.0.0.1:8025:8025"]
+
+  # Only on the test server: https with a certificate that renews itself, and one lock in front of everything.
+  # deploy/stage-setup.sh makes the lock and starts it.
+  front:
+    image: caddy:2-alpine
+    profiles: [stage]
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { STAGE_DOMAIN: "${STAGE_DOMAIN:-localhost}" }
+    volumes: [./deploy/stage.Caddyfile:/etc/caddy/Caddyfile:ro, ./deploy/.state/door:/etc/caddy/lock:ro, front:/data]
+    logging: *logging
 
 volumes:
   storage:
+  front:
   ftp-keys:
   virus-list:
   postgres:
