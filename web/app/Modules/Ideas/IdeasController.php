@@ -35,14 +35,14 @@ final class IdeasController
         return Inertia::render('ideas/index', [
             'ideas' => Idea::query()->where('user_id', $user->id)->orderByDesc('id')->limit(100)->get()->map(fn (Idea $one): array => ['id' => $one->id, 'kind' => $one->kind, 'title' => $one->title, 'words' => $one->words, 'step' => $one->step->value, 'label' => $one->step->label(), 'answer' => $one->answer, 'picture' => $one->picture !== null, 'at' => $one->created_at->toIso8601String()]),
             'thanks' => Thanks::query()->where('user_id', $user->id)->orderByDesc('id')->limit(100)->get()->map(fn (Thanks $one): array => self::thanks($one, $user)),
-            'steps' => array_map(fn (Step $one): array => ['key' => $one->value, 'label' => $one->label()], [Step::New, Step::Looking, Step::Planned, Step::Building, Step::Live]),
+            'steps' => array_map(fn (Step $one): array => ['key' => $one->value, 'label' => $one->label()], [Step::New, Step::Looking, Step::Planned, Step::Building, Step::Checking, Step::Live]),
             'gift' => $this->gifts->mayGive($user), 'wall' => $this->features->enabled('ideas.wall', $user), 'from' => str_starts_with($from, '/') ? $from : null,
         ]);
     }
 
     public function store(#[CurrentUser] User $user, Request $request, Pictures $pictures, EventRecorder $events): RedirectResponse
     {
-        $input = $request->validate(['kind' => ['required', Rule::in(array_keys(Idea::KINDS))], 'title' => ['required', 'string', 'min:4', 'max:120'], 'words' => ['required', 'string', 'min:10', 'max:4000'], 'page' => ['nullable', 'string', 'max:250'], 'picture' => ['nullable', 'file', 'max:10240', 'mimes:jpg,jpeg,png,webp']], [
+        $input = $request->validate(['kind' => ['required', Rule::in(Idea::FROM_PEOPLE)], 'title' => ['required', 'string', 'min:4', 'max:120'], 'words' => ['required', 'string', 'min:10', 'max:4000'], 'page' => ['nullable', 'string', 'max:250'], 'picture' => ['nullable', 'file', 'max:10240', 'mimes:jpg,jpeg,png,webp']], [
             'title.required' => 'Give it a short title.', 'title.min' => 'Give it a short title.', 'words.required' => 'Tell us a little more.', 'words.min' => 'Tell us a little more.', 'picture.max' => 'A picture can be up to 10 MB.', 'picture.mimes' => 'Only a picture can be sent.',
         ]);
         $role = $this->current->get();

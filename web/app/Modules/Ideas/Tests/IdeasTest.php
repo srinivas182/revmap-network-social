@@ -22,6 +22,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 
 beforeEach(function (): void {
     Mail::fake();
@@ -46,7 +47,12 @@ beforeEach(function (): void {
 
         return Idea::query()->latest('id')->firstOrFail();
     };
-    $this->live = fn (Idea $idea, string $size = 'medium') => $this->actingAs($this->boss)->post("/admin/ideas/{$idea->id}/live", ['size' => $size, 'message' => 'You made this better for everyone.', 'on' => now('Australia/Melbourne')->toDateString()]);
+    // Helps and work decide the level: 2 and 2 is medium, 3 and 1 is high.
+    $this->live = function (Idea $idea, string $level = 'medium'): TestResponse {
+        $this->actingAs($this->boss)->put("/admin/ideas/{$idea->id}/score", $idea->isIdea() ? ($level === 'high' ? ['helps' => 3, 'work' => 1] : ['helps' => 2, 'work' => 2]) : ['severity' => $level]);
+
+        return $this->actingAs($this->boss)->post("/admin/ideas/{$idea->id}/live", ['message' => 'You made this better for everyone.', 'on' => now('Australia/Melbourne')->toDateString()]);
+    };
     $this->sent = fn (User $to, string $words): bool => Mail::queued(LetterMail::class, fn (LetterMail $mail): bool => $mail->hasTo($to->email) && str_contains($mail->letter->subject.implode(' ', $mail->letter->lines), $words))->isNotEmpty();
 });
 
@@ -90,9 +96,9 @@ it('gives the first person the credits and everyone else a thank-you, once', fun
 });
 
 it('puts the credits of an agent where the agency uses them, and gives people of SRE thanks only', function (): void {
-    app(Settings::class)->set('ideas.credits-large', 70, 'test');
+    app(Settings::class)->set('ideas.prize-high', 70, 'test');
     app(Settings::class)->set('ideas.signed-by', 'Wes Thornton', 'test');
-    ($this->live)(($this->tell)($this->mia), 'large');
+    ($this->live)(($this->tell)($this->mia), 'high');
     expect(Purse::query()->where('agency_id', $this->agency->id)->value('extra'))->toBe(70)->and(($this->sent)($this->mia, 'Wes Thornton, Social Real Estate'))->toBeTrue();
     ($this->live)(($this->tell)($this->boss, 'A longer menu'));
     expect(Thanks::query()->where('user_id', $this->boss->id)->value('credits'))->toBe(0);

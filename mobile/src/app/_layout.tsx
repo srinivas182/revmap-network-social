@@ -11,11 +11,13 @@ import { isOlder, Problem, site, version } from '@/lib/api';
 import { toApp } from '@/lib/links';
 import { turnOnPush } from '@/lib/push';
 import { SessionProvider, useSession } from '@/lib/session';
+import { watch } from '@/lib/watch';
 import { Button, Empty } from '@/ui/parts';
 import { face } from '@/ui/text';
 import { ToastProvider } from '@/ui/toast';
 
 void SplashScreen.preventAutoHideAsync();
+watch();
 const cache = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, gcTime: 30 * 60_000, retry: (times, problem) => times < 2 && !(problem instanceof Problem && problem.status >= 400 && problem.status < 500) } } });
 /* Back in the app, everything on the screen is read again, so it always agrees with the website. */
 AppState.addEventListener('change', (now) => { if (Platform.OS !== 'web') focusManager.setFocused(now === 'active'); });

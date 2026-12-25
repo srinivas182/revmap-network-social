@@ -22,7 +22,17 @@ Route::middleware(['auth', 'staff:ideas'])->prefix('admin/ideas')->controller(Ad
     Route::get('/{id}/picture', 'picture')->whereNumber('id');
     Route::put('/{id}/step', 'move')->whereNumber('id');
     Route::post('/{id}/same', 'same')->whereNumber('id');
+    Route::post('/{id}/apart', 'apart')->whereNumber('id');
+    Route::put('/{id}/score', 'score')->whereNumber('id');
+    Route::post('/{id}/ship', 'ship')->whereNumber('id');
+    Route::put('/readers', 'readers');
     Route::post('/{id}/live', 'live')->whereNumber('id');
+});
+
+Route::middleware(['auth', 'staff:ideas'])->prefix('admin/ideas/pack')->controller(PacksController::class)->group(function (): void {
+    Route::get('/', 'create');
+    Route::post('/', 'store')->middleware('throttle:form');
+    Route::get('/{id}', 'download')->whereNumber('id');
 });
 
 Route::middleware('module:ideas.wall')->controller(WallController::class)->group(function (): void {

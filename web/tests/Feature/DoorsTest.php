@@ -138,6 +138,8 @@ const OPEN_DOORS = [
     'POST visit/{token}/cancel',
     'POST visit/{token}/change',
     'POST visit/{token}/feedback',
+    'POST watch',
+    'POST api/v1/watch',
 ];
 
 /** @return list<string> */

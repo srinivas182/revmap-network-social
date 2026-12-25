@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Modules\Access\AppDevice;
 use App\Modules\Access\CheckDevice;
 use App\Modules\Health\RecordRequest;
+use App\Modules\Watchover\Catcher;
 use App\Platform\Api\AppDoor;
 use App\Platform\Api\AppShape;
 use App\Platform\Http\Middleware\EnsureApproved;
@@ -41,6 +42,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo('/dashboard');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Watchover notes every fault that we would log.
+        $exceptions->report(function (Throwable $error): void {
+            app(Catcher::class)->thrown($error);
+        });
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || ($request->expectsJson() && ! $request->header('X-Inertia')),
         );

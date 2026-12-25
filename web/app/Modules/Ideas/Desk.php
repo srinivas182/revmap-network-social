@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Ideas;
 
+use App\Models\User;
 use App\Modules\Assistant\Contracts\CreditGifts;
 use App\Modules\Messages\Contracts\Alert;
 use App\Modules\Messages\Contracts\AlertKind;
@@ -19,20 +20,47 @@ use Illuminate\Support\Str;
 /** What happens to an idea: its steps, the same one twice, and the thank-you when it is live. */
 final readonly class Desk
 {
-    public const SIZES = ['small' => 10, 'medium' => 25, 'large' => 50];
+    /** Credits to start with, for each level. HQ can change them. */
+    public const PRIZES = ['critical' => 50, 'high' => 50, 'medium' => 25, 'low' => 10];
+
+    /** For the wall, where nobody may read what it was about. */
+    public const WORDS = ['You made Social Real Estate better for everyone. Thank you.', 'You looked closely, and now it works for everyone. Thank you.', 'People like you build this place with us. Thank you.'];
 
     public function __construct(private Settings $settings, private Notifier $notifier, private CreditGifts $gifts, private Audit $audit, private Features $features) {}
 
-    public function credits(string $size): int
+    public function credits(string $level): int
     {
-        return (int) $this->settings->get("ideas.credits-{$size}");
+        return (int) $this->settings->get("ideas.prize-{$level}");
+    }
+
+    /** What one person can still get this month. */
+    private function left(User $user): int
+    {
+        $most = (int) $this->settings->get('ideas.month-most');
+
+        return max(0, $most - (int) Thanks::query()->where('user_id', $user->id)->where('created_at', '>=', now('Australia/Melbourne')->startOfMonth()->utc())->sum('credits'));
+    }
+
+    public function score(Idea $idea, ?string $severity, ?int $helps, ?int $work): void
+    {
+        $idea->update(['severity' => $severity, 'helps' => $helps, 'work' => $work]);
+        $this->count($idea);
+        $this->audit->record('idea.scored', "idea:{$idea->id}", after: ['score' => $idea->score]);
+    }
+
+    /** More people told us the same, so it counts for more. */
+    private function count(Idea $idea): void
+    {
+        $people = $idea->same()->unique('user_id')->count();
+        $made = $idea->isIdea() ? ($idea->helps === null || $idea->work === null ? null : Score::idea($people, $idea->helps, $idea->work)) : ($idea->severity === null ? null : Score::issue($idea->severity, $people));
+        $idea->update(['score' => $made['score'] ?? null, 'score_why' => $made['why'] ?? null, 'level' => $made['level'] ?? null]);
     }
 
     /** Everyone who told us the same moves together. */
     public function move(Idea $idea, Step $step, ?string $answer): void
     {
         $all = $idea->same();
-        Idea::query()->whereKey($all->modelKeys())->update(['step' => $step->value, 'stepped_at' => now(), 'answer' => $answer]);
+        Idea::query()->whereKey($all->modelKeys())->update(['step' => $step->value, 'stepped_at' => now(), 'answer' => $answer, 'back_at' => null, 'back_why' => null]);
         $this->audit->record('idea.moved', "idea:{$all->firstOrFail()->id}", ['step' => $idea->step->value], ['step' => $step->value], $answer);
 
         if ($step->isNews()) {
@@ -54,17 +82,41 @@ final readonly class Desk
         // The one that is further along tells where they all are.
         $step = $idea->step === Step::New ? $other : $idea;
         Idea::query()->whereKey($keys)->update(['step' => $step->step->value, 'answer' => $step->answer]);
+        $this->count($lead->refresh());
         $this->audit->record('idea.joined', "idea:{$lead->id}", after: ['with' => $idea->id === $lead->id ? $other->id : $idea->id]);
     }
 
+    /** They wrote to us, and someone was earlier. That deserves an answer too. */
+    public function tellJoined(Idea $idea): void
+    {
+        $first = $idea->refresh()->first_id === null ? null : Idea::query()->find($idea->first_id);
+
+        if ($first === null || $idea->user === null || $first->user_id === $idea->user_id) {
+            return;
+        }
+
+        $about = $this->about($idea);
+        $this->notifier->tell($idea->user, new Alert(AlertKind::Idea, "idea.{$idea->id}.joined", 'Others told us the same', $about, '/ideas', new Letter('Others told us the same', 'You are not the only one', $idea->user->firstName(), ["You told us: {$about}. Someone else told us the same, so we look after both together. It counts for more now.", 'You hear from us again when it is live.'], button: 'See where it is', link: url('/ideas'))));
+    }
+
+    /** Joined by mistake. It stands alone again. */
+    public function apart(Idea $idea): void
+    {
+        $lead = $idea->first_id === null ? null : Idea::query()->find($idea->first_id);
+        $idea->update(['first_id' => null, 'like_id' => null]);
+        $lead === null || $this->count($lead);
+        $this->audit->record('idea.apart', "idea:{$idea->id}");
+    }
+
     /** It is live. The first person gets the credits, and everyone else who told us gets a thank-you. */
-    public function thank(Idea $idea, string $size, string $message, CarbonImmutable $on): int
+    public function thank(Idea $idea, string $message, CarbonImmutable $on): int
     {
         $all = $idea->same();
-        $made = DB::transaction(function () use ($all, $size, $message, $on): array {
+        $level = $idea->level ?? 'low';
+        $made = DB::transaction(function () use ($all, $level, $message, $on): array {
             // Two people at SRE who press at once thank only once.
             Idea::query()->whereKey($all->modelKeys())->lockForUpdate()->get();
-            Idea::query()->whereKey($all->modelKeys())->update(['step' => Step::Live->value, 'stepped_at' => now(), 'size' => $size, 'live_on' => $on->toDateString()]);
+            Idea::query()->whereKey($all->modelKeys())->update(['step' => Step::Live->value, 'stepped_at' => now(), 'level' => $level, 'live_on' => $on->toDateString()]);
             $made = [];
             $isFirst = true;
 
@@ -74,29 +126,30 @@ final readonly class Desk
                 }
 
                 // People of SRE help too. They get the thanks, and no credits.
-                $credits = $isFirst && ! $one->user->is_staff ? $this->credits($size) : 0;
+                $credits = $isFirst && ! $one->user->is_staff ? min($this->credits($level), $this->left($one->user)) : 0;
+                $atMost = $isFirst && ! $one->user->is_staff && $credits < $this->credits($level);
                 $isFirst = $isFirst && $one->user->is_staff;
                 $isNew = Thanks::query()->insertOrIgnore(['idea_id' => $all->firstOrFail()->id, 'user_id' => $one->user->id, 'token' => Str::lower(Str::random(10)), 'credits' => $credits, 'message' => $message, 'live_on' => $on->toDateString(), 'wall' => 'ask', 'created_at' => now()]) === 1;
 
                 if ($isNew) {
                     $credits > 0 && $this->gifts->give($one->user, $one->agency_id, $credits, $one->agency_id === null ? 'A thank-you for your idea' : "A thank-you for the idea of {$one->user->name}");
-                    $made[] = [$one, $credits];
+                    $made[] = [$one, $credits, $atMost];
                 }
             }
 
             return $made;
         });
-        $this->audit->record('idea.live', "idea:{$all->firstOrFail()->id}", after: ['size' => $size, 'people' => count($made)]);
+        $this->audit->record('idea.live', "idea:{$all->firstOrFail()->id}", after: ['level' => $level, 'people' => count($made)]);
 
-        foreach ($made as [$one, $credits]) {
-            $this->write($one, $credits, $message);
+        foreach ($made as [$one, $credits, $atMost]) {
+            $this->write($one, $credits, $message, $atMost);
         }
 
         return count($made);
     }
 
     /** Someone who works for free for a moment deserves more than a form letter. It names what they told us, and who thanks them. */
-    private function write(Idea $idea, int $credits, string $message): void
+    private function write(Idea $idea, int $credits, string $message, bool $atMost): void
     {
         $user = $idea->user;
 
@@ -112,7 +165,7 @@ final readonly class Desk
             $message,
             match (true) {
                 $credits > 0 && $idea->agency_id !== null => "We added {$credits} AI credits to those of your agency.", $credits > 0 => "We added {$credits} AI credits to your account.",
-                $user->is_staff => 'It is good to work with people who look this closely.', default => 'Someone told us the same a little earlier, so the credits went to them. That you wrote too showed us that it matters.',
+                $atMost => 'You already have the most credits that one person can get in a month. That says a lot about how much you helped.', $user->is_staff => 'It is good to work with people who look this closely.', default => 'Someone told us the same a little earlier, so the credits went to them. That you wrote too showed us that it matters.',
             },
             $this->signature(),
         ];

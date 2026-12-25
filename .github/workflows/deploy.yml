@@ -3,6 +3,7 @@ name: Deploy to the test server
 # Runs by itself after each merge to main. The checks have already passed on the
 # pull request. Does nothing until the server is set up: see docs/setup.md.
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths-ignore: ["**.md"]

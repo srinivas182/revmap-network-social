@@ -5,14 +5,14 @@ The module switch **Ideas and issues** (`module.ideas`) is Off at first. **Recog
 ## For every member, on the website and in the app
 
 - Send an idea, something that is wrong, or a security problem, with a picture. The page they came from is filled in.
-- See the step: New, Looking, Planned, Building, Live, or Not now with a reason.
+- See the step: New, Looking, Planned, Building, Last check, Live, or Not now with a reason.
 - An email comes with Planned, Not now and Live. The small steps are only shown.
 
 ## For SRE
 
 - **Ideas** in the menu, and each new one in **To decide**, with a time (72 hours, a setting).
 - **Is it one of these?** shows reports that look the same. AI suggests one when there is a key; a person decides. All of them then move together, and the oldest stays the first.
-- **It is live**: small, medium or large (10, 25, 50 credits, settings), a sentence for the wall, and the date.
+- **Score, work pack and closing by itself**: see `sprint-27.md`. The score decides the credits (50, 50, 25 or 10, settings).
 
 ## The thank-you
 
