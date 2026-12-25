@@ -22,6 +22,13 @@ interface PublicPeople
     /** @return list<int> agents whose name, or whose agency's name, has these words */
     public function findAgents(string $words, int $most): array;
 
+    /**
+     * Approved community groups with these words in their name.
+     *
+     * @return array<int, string> the person who looks after the group => its name
+     */
+    public function findGroups(string $words, int $most): array;
+
     /** @return list<int> the next agents, for a site map */
     public function agentsAfter(int $id, int $most): array;
 

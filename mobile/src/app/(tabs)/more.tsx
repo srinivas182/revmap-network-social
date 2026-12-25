@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { BotMessageSquare, Bell, Building2, CalendarDays, Check, CircleHelp, FileText, Fingerprint, HandCoins, Heart, LogOut, QrCode, Share2, Sparkles, UserX, Users } from 'lucide-react-native';
+import { BotMessageSquare, Lightbulb, Bell, Building2, CalendarDays, Check, CircleHelp, FileText, Fingerprint, HandCoins, Heart, LogOut, QrCode, Share2, Sparkles, UserX, Users } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, ScrollView, Share, Switch, View } from 'react-native';
 import { color } from '@/brand';
@@ -36,6 +36,7 @@ export default function More() {
                     {works && <><Line icon={Heart} title="Saved homes" href="/saved" /><Split />{start?.on.visits && <><Line icon={CalendarDays} title="My visits" href="/visits" /><Split /></>}</>}
                     {start?.on.visits && <><Line icon={QrCode} title="Check in at an open home" href="/scan" /><Split /></>}
                     {start?.on.assistant && <><Line icon={Sparkles} title="Ask SRE" detail="Finds homes and answers questions" href="/assistant" /><Split /></>}
+                    {signedIn && start?.on.ideas && <><Line icon={Lightbulb} title="Ideas" detail="Tell us what would help, or what is wrong" href="/ideas" /><Split /></>}
                     {signedIn && start?.on.calls && <><Line icon={BotMessageSquare} title="My assistant" detail="Calls and leads that Ask SRE brings you" href="/my-assistant" /><Split /></>}
                     {signedIn && (start?.on.wallet || start?.on.rewards) && <><Line icon={HandCoins} title={start.on.wallet ? 'My wallet' : 'My rewards'} detail="What you earned, and why" href={start.on.wallet ? '/wallet' : '/rewards'} /><Split /></>}
                     {me?.shareLink && <Line icon={Share2} title="Share your own link" detail="We remember who you introduced" onPress={() => void Share.share({ message: me.shareLink ?? '' })} />}

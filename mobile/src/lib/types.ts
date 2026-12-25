@@ -17,7 +17,7 @@ export type Saved = { folders: { id: number; name: string; mine: boolean; owner:
 export type Role = { id: string; key: string; label: string; agency: string | null; approved: boolean };
 export type Me = { id: number; name: string; email: string; phone: string | null; role: Role | null; roles: Role[]; mustProtect: boolean; mayLeads: boolean; shareLink: string | null };
 export type Start = {
-    open: boolean; mine: boolean; oldest: string; on: { words: boolean; map: boolean; searchAlerts: boolean; ask: boolean; visits: boolean; messages: boolean; assistant: boolean; reports: boolean; push: boolean; rewards: boolean; wallet: boolean; calls: boolean };
+    open: boolean; mine: boolean; oldest: string; on: { words: boolean; map: boolean; searchAlerts: boolean; ask: boolean; visits: boolean; messages: boolean; assistant: boolean; reports: boolean; push: boolean; rewards: boolean; wallet: boolean; calls: boolean; ideas: boolean };
     map: { style: string | object } | null; links: { join: string; protect: string; terms: string; privacy: string; help: string; site: string };
 };
 export type Message = { id: number; key: string; side: string; isOurs: boolean; isMine: boolean; who: string | null; words: string | null; isGone: boolean; at: string; warn: boolean; home: Card | null; files: { id: number; name: string; size: number; isPicture: boolean; link: string }[] };
@@ -50,3 +50,5 @@ export type Rewards = { sums: { key: string; label: string; money: number; total
 export type Movement = { number: string; at: string; title: string; words: string; cents: number; left: number };
 export type Wallet = { available: number; pending: number; check: number; paid: number; coming: { title: string; about: string; cents: number; on: string | null; isHeld: boolean }[]; rows: Movement[]; month: string; statements: { key: string; label: string; isOver: boolean }[] };
 export type Statement = { label: string; isOver: boolean; open: number; close: number; sums: Record<string, number>; rows: Movement[] };
+export type Thank = { id: number; token: string; credits: number; message: string; on: string; wall: 'ask' | 'yes' | 'no'; name: string | null; full: string; short: string };
+export type Ideas = { ideas: { id: number; kind: string; title: string; words: string; step: string; label: string; answer: string | null; picture: boolean; at: string }[]; thanks: Thank[]; steps: { key: string; label: string }[]; gift: number; wall: boolean };

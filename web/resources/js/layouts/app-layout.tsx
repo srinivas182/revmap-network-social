@@ -1,17 +1,18 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Bell, BotMessageSquare, CalendarDays, LifeBuoy, Mail, MessageCircle, ChartColumn, Inbox, GraduationCap, BookOpenCheck, HandCoins, Package, Wallet, Activity, ArchiveRestore, FileText, IdCard, Megaphone, Share2, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, type LucideIcon } from 'lucide-react';
+import { Bell, Lightbulb, BotMessageSquare, CalendarDays, LifeBuoy, Mail, MessageCircle, ChartColumn, Inbox, GraduationCap, BookOpenCheck, HandCoins, Package, Wallet, Activity, ArchiveRestore, FileText, IdCard, Megaphone, Share2, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNews, type News } from '@/lib/live';
 import { Button } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
 import { AskSre } from '@/ui/public/ask-sre';
 import { ReasonDialog } from '@/ui/reason-dialog';
+import { ThanksDialog, type Thank } from '@/pages/ideas/thanks';
 
 type Item = { label: string; href: string; icon: string };
 type Role = { id: string; key: string; label: string; agency: string | null; status: string; approved: boolean };
-type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null }; news: News | null; trial: string[] };
+type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null }; news: News | null; trial: string[]; thanked: Thank | null };
 
-const icons: Record<string, LucideIcon> = { messages: MessageCircle, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, money: Wallet, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, shares: Share2, rewards: HandCoins, ledger: BookOpenCheck, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, ai: Sparkles, assistant: BotMessageSquare, people: Users, team: UsersRound, security: ShieldCheck };
+const icons: Record<string, LucideIcon> = { messages: MessageCircle, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, money: Wallet, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, shares: Share2, rewards: HandCoins, ledger: BookOpenCheck, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, idea: Lightbulb, ideas: Lightbulb, ai: Sparkles, assistant: BotMessageSquare, people: Users, team: UsersRound, security: ShieldCheck };
 
 const isHere = (url: string, href: string) => {
     const path = url.split('?')[0] ?? '';
@@ -34,6 +35,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
         if (answer?.ok) setFresh({ page: props.news, ...((await answer.json()) as { alerts: number; chats: number }) });
     }, 60);
     const dot = (item: Item) => (item.icon === 'messages' && count.chats > 0 ? <span className="grid h-6 min-w-6 place-items-center rounded-pill bg-search px-1.5 text-sm font-semibold text-white">{count.chats}<span className="sr-only"> new</span></span> : null);
+    // An idea is often about the page someone was on.
+    const to = (item: Item) => (item.icon === 'idea' && !isHere(url, item.href) ? `${item.href}?from=${encodeURIComponent(url.split('?')[0] ?? '')}` : item.href);
     const here = props.menu.find((item) => isHere(url, item.href));
 
     return (
@@ -45,7 +48,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <ul className="space-y-1">{props.menu.map((item) => {
                     const Icon = icons[item.icon] ?? House;
                     const active = isHere(url, item.href);
-                    return <li key={item.href}><Link href={item.href} prefetch aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center gap-3 rounded-control px-3 ${active ? 'bg-action font-semibold' : 'hover:bg-side-active'}`}><Icon size={19} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link></li>;
+                    return <li key={item.href}><Link href={to(item)} prefetch={item.icon !== 'idea'} aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center gap-3 rounded-control px-3 ${active ? 'bg-action font-semibold' : 'hover:bg-side-active'}`}><Icon size={19} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link></li>;
                 })}</ul>
                 <button type="button" onClick={signOut} className="mt-1 flex min-h-11 w-full items-center gap-3 rounded-control px-3 hover:bg-side-active"><LogOut size={19} aria-hidden />Sign out</button>
             </nav>
@@ -75,7 +78,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <Dialog title="Menu" open={more} onClose={() => setMore(false)}>
                 <ul>{props.menu.map((item) => {
                     const Icon = icons[item.icon] ?? House;
-                    return <li key={item.href}><Link href={item.href} onClick={() => setMore(false)} className="flex min-h-13 items-center gap-3.5 border-b border-line text-lg"><Icon size={21} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link></li>;
+                    return <li key={item.href}><Link href={to(item)} onClick={() => setMore(false)} className="flex min-h-13 items-center gap-3.5 border-b border-line text-lg"><Icon size={21} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link></li>;
                 })}</ul>
                 <button type="button" onClick={signOut} className="flex min-h-13 w-full items-center gap-3.5 text-lg"><LogOut size={21} aria-hidden />Sign out</button>
             </Dialog>
@@ -90,6 +93,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <Link href="/roles" onClick={() => setSwitching(false)} className="mt-3 flex min-h-13 items-center gap-3 px-4 font-semibold text-action-dark hover:underline"><Plus size={20} aria-hidden />Add another role</Link>
             </Dialog>
 
+            <ThanksDialog fresh={props.thanked} />
             <Toast message={props.flash.message} visit={url} />
         </div>
     );
@@ -106,7 +110,7 @@ function Trial({ labels }: { labels: string[] }) {
     );
 }
 
-const shortName: Record<string, string> = { messages: 'Messages', support: 'Help desk', help: 'Help', mail: 'Emails', visits: 'Visits', leads: 'Leads', schools: 'Schools', money: 'Billing', packages: 'Packages', adverts: 'Adverts', pages: 'Pages', profile: 'My page', shares: 'Shares', rewards: 'Rewards', ledger: 'Ledger', home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health', team: 'Team', people: 'People', approvals: 'To decide', checks: 'Checks', listings: 'Listings', feeds: 'CRM', ai: 'AI', assistant: 'Assistant', search: 'Search', saved: 'Saved', security: 'Security' };
+const shortName: Record<string, string> = { messages: 'Messages', support: 'Help desk', help: 'Help', mail: 'Emails', visits: 'Visits', leads: 'Leads', schools: 'Schools', money: 'Billing', packages: 'Packages', adverts: 'Adverts', pages: 'Pages', profile: 'My page', shares: 'Shares', rewards: 'Rewards', ledger: 'Ledger', home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health', team: 'Team', people: 'People', approvals: 'To decide', checks: 'Checks', listings: 'Listings', feeds: 'CRM', idea: 'Ideas', ideas: 'Ideas', ai: 'AI', assistant: 'Assistant', search: 'Search', saved: 'Saved', security: 'Security' };
 
 function Toast({ message, visit }: { message: string | null; visit: string }) {
     const [text, setText] = useState<string | null>(null);

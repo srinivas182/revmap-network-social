@@ -34,3 +34,6 @@ export const formatClock = (iso: string) => clock.format(new Date(iso));
 export const formatDateTime = (iso: string) => dateTime.format(new Date(iso));
 export const formatDay = (date: string) => day.format(new Date(`${date}T00:00:00Z`));
 export const formatHour = (iso: string) => hour.format(new Date(iso)).replace(' ', '');
+
+/** "2027-02-06" as 6 February 2027. */
+export const formatDate = (date: string) => new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${date}T00:00:00Z`));

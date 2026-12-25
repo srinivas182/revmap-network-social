@@ -20,3 +20,6 @@ export function ago(iso: string, now = Date.now()): string {
     if (hours < 48) return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
     return `${Math.round(hours / 24)} days`;
 }
+
+/** "2027-02-06" as 6 February 2027. */
+export const fullDate = (date: string) => new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${date}T00:00:00Z`));

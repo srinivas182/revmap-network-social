@@ -7,6 +7,8 @@ use App\Modules\Access\Device;
 use App\Modules\Assistant\Call;
 use App\Modules\Billing\Bill;
 use App\Modules\Billing\Payer;
+use App\Modules\Ideas\Idea;
+use App\Modules\Ideas\Thanks;
 use App\Modules\Inspections\Booking;
 use App\Modules\Inspections\Door;
 use App\Modules\Inspections\Visits;
@@ -39,7 +41,7 @@ beforeEach(function (): void {
     config(['mail.server_mailer' => 'smtp']);
     $this->travelTo('2027-03-02 01:00:00');
 
-    foreach (['access.app', 'messages.push', 'search.site', 'search.plain-words', 'search.alerts', 'site.public', 'leads.on', 'inbox.on', 'inspections.on', 'assistant.ask', 'rewards.on', 'wallet.on', 'assistant.calls'] as $one) {
+    foreach (['access.app', 'messages.push', 'search.site', 'search.plain-words', 'search.alerts', 'site.public', 'leads.on', 'inbox.on', 'inspections.on', 'assistant.ask', 'rewards.on', 'wallet.on', 'assistant.calls', 'module.ideas', 'ideas.wall'] as $one) {
         app(Features::class)->change($one, Audience::Everyone, 'test');
     }
     DB::table('place_suburbs')->insert(['slug' => 'lara-vic-3212', 'name' => 'Lara', 'state' => 'VIC', 'postcode' => '3212', 'lat' => -38.02, 'lng' => 144.41, 'homes' => 900]);
@@ -251,6 +253,8 @@ it('never loses a field that an app in the shops may use', function (): void {
         Call::query()->create([...$who, 'token' => str_repeat((string) $at, 40), 'kind' => 'agent', 'caller' => 'Sam', 'about' => 'A question', 'name' => 'Jo', 'phone' => '0400 000 000', 'agreed' => 'Yes', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addMinutes(30), 'zone' => 'Australia/Melbourne']);
     }
     DB::table('ai_answers')->insert(['who' => 'visitors', 'question' => 'Rates?', 'answer' => 'No', 'state' => 'unknown', 'source' => 'agent', 'agent_id' => $this->buyer->id, 'is_gap' => true, 'created_at' => now()]);
+    $idea = Idea::query()->create(['user_id' => $this->buyer->id, 'role' => 'buyer', 'kind' => 'idea', 'title' => 'A map', 'words' => 'Please', 'stepped_at' => now()]);
+    Thanks::query()->create(['idea_id' => $idea->id, 'user_id' => $this->buyer->id, 'token' => 'abcdefghij', 'credits' => 10, 'message' => 'Thank you', 'live_on' => '2027-03-01', 'wall' => 'ask']);
     $fields = function (mixed $value, string $at = '') use (&$fields): array {
         if (! is_array($value)) {
             return [$at];
@@ -260,7 +264,7 @@ it('never loses a field that an app in the shops may use', function (): void {
     };
     $found = [];
 
-    foreach (['start' => '/start', 'me' => '/me', 'homes' => '/homes?market=buy', 'home' => "/homes/{$this->home->id}", 'saved' => '/saved', 'talks' => "/talks/{$talk}", 'visits' => '/visits', 'visit' => "/visits/{$visit}", 'book' => "/homes/{$this->home->id}/book", 'alerts' => '/alerts', 'rewards' => '/rewards', 'wallet' => '/wallet', 'statement' => '/wallet/2027-03', 'mine' => '/my-assistant', 'booked' => '/call/'.str_repeat('0', 40), 'caller' => "/assistant/who?home={$this->home->id}", 'callForm' => "/assistant/calls/home/{$this->home->id}"] as $name => $path) {
+    foreach (['start' => '/start', 'me' => '/me', 'homes' => '/homes?market=buy', 'home' => "/homes/{$this->home->id}", 'saved' => '/saved', 'talks' => "/talks/{$talk}", 'visits' => '/visits', 'visit' => "/visits/{$visit}", 'book' => "/homes/{$this->home->id}/book", 'alerts' => '/alerts', 'rewards' => '/rewards', 'wallet' => '/wallet', 'statement' => '/wallet/2027-03', 'mine' => '/my-assistant', 'ideas' => '/ideas', 'thanked' => '/ideas/thanks', 'booked' => '/call/'.str_repeat('0', 40), 'caller' => "/assistant/who?home={$this->home->id}", 'callForm' => "/assistant/calls/home/{$this->home->id}"] as $name => $path) {
         $found[$name] = $fields($me()->getJson("/api/v1{$path}")->assertOk()->json());
         sort($found[$name]);
     }

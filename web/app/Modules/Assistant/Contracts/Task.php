@@ -24,25 +24,26 @@ enum Task: string
     case Ask = 'ask';
     case AskAnything = 'ask-anything';
     case SupportReply = 'support-reply';
+    case SameIdea = 'same-idea';
 
     public function label(): string
     {
         return match ($this) {
-            self::ListingDraft => 'Draft a listing', self::ListingImprove => 'Improve a listing', self::ProfileDraft => 'Draft a public page', self::ProfileImprove => 'Improve a public page', self::AdvertDraft => 'Draft an advert', self::AdvertImprove => 'Improve an advert', self::LeadReply => 'Draft an answer', self::LeadSummary => 'Sum up a lead', self::TeamNotes => 'Draft notes for a team meeting', self::VisitNote => 'Draft a thank-you after a visit', self::CallPrep => 'Prepare a call', self::HomeSummary => 'Sum up a home', self::PostDraft => 'Draft a post', self::Search => 'Plain-word search', self::Ask => 'Ask SRE', self::AskAnything => 'Ask SRE, any question', self::SupportReply => 'Draft a help answer',
+            self::ListingDraft => 'Draft a listing', self::ListingImprove => 'Improve a listing', self::ProfileDraft => 'Draft a public page', self::ProfileImprove => 'Improve a public page', self::AdvertDraft => 'Draft an advert', self::AdvertImprove => 'Improve an advert', self::LeadReply => 'Draft an answer', self::LeadSummary => 'Sum up a lead', self::TeamNotes => 'Draft notes for a team meeting', self::VisitNote => 'Draft a thank-you after a visit', self::CallPrep => 'Prepare a call', self::HomeSummary => 'Sum up a home', self::PostDraft => 'Draft a post', self::Search => 'Plain-word search', self::Ask => 'Ask SRE', self::AskAnything => 'Ask SRE, any question', self::SupportReply => 'Draft a help answer', self::SameIdea => 'Find the same idea',
         };
     }
 
     public function usualCost(): int
     {
         return match ($this) {
-            self::ListingDraft, self::TeamNotes => 2, self::ListingImprove => 1, self::ProfileDraft, self::ProfileImprove, self::AdvertDraft, self::AdvertImprove, self::LeadReply, self::LeadSummary, self::VisitNote, self::CallPrep, self::HomeSummary, self::PostDraft => 1, self::Search, self::SupportReply, self::Ask, self::AskAnything => 0,
+            self::ListingDraft, self::TeamNotes => 2, self::ListingImprove => 1, self::ProfileDraft, self::ProfileImprove, self::AdvertDraft, self::AdvertImprove, self::LeadReply, self::LeadSummary, self::VisitNote, self::CallPrep, self::HomeSummary, self::PostDraft => 1, self::Search, self::SupportReply, self::Ask, self::AskAnything, self::SameIdea => 0,
         };
     }
 
     /** SRE pays for these, so they never appear on a credits page. */
     public function isFree(): bool
     {
-        return in_array($this, [self::Search, self::SupportReply, self::Ask, self::AskAnything], true);
+        return in_array($this, [self::Search, self::SupportReply, self::Ask, self::AskAnything, self::SameIdea], true);
     }
 
     /** @return list<self> */

@@ -47,7 +47,7 @@ final class CreditsController
             'tasks' => array_map(fn (Task $task): array => ['label' => $task->label(), 'cost' => $this->credits->costs()[$task->value], 'used' => (int) $spent()->where('task', $task->value)->count()], Task::paid()),
             'days' => array_map(fn (int $ago): array => ['at' => $day = now()->subDays($ago)->toDateString(), 'total' => (int) ($days[$day] ?? 0)], range(13, 0)),
             'people' => ! $this->isOwner() ? [] : collect($names)->map(fn (string $name, int $id): array => ['id' => $id, 'name' => $name, 'used' => (int) ($byPerson[$id] ?? 0), 'limit' => $limits[$id] ?? null])->values(),
-            'history' => $uses()->latest('id')->limit(25)->get()->map(fn (stdClass $one): array => ['id' => $one->id, 'at' => CarbonImmutable::parse($one->created_at)->toIso8601String(), 'what' => $one->task === 'added' ? 'Credits added' : (Task::tryFrom($one->task)?->label() ?? $one->task), 'who' => $one->task === 'added' ? ($one->note ?? '') : ($names[$one->user_id] ?? 'Someone who has left'), 'credits' => $one->free + $one->extra]),
+            'history' => $uses()->latest('id')->limit(25)->get()->map(fn (stdClass $one): array => ['id' => $one->id, 'at' => CarbonImmutable::parse($one->created_at)->toIso8601String(), 'what' => $one->task === 'added' ? ($one->extra < 0 ? 'Credits given' : 'Credits added') : (Task::tryFrom($one->task)?->label() ?? $one->task), 'who' => $one->task === 'added' ? ($one->note ?? '') : ($names[$one->user_id] ?? 'Someone who has left'), 'credits' => $one->free + $one->extra]),
         ]);
     }
 
