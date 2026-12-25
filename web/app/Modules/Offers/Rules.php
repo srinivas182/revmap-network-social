@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Offers;
+
+/** The rules of one home in plain words. Every buyer, the agent and the seller read the same lines. */
+final class Rules
+{
+    /** Late offers can move the end this many hours, and not more. */
+    public const MOST_LATE_HOURS = 2;
+
+    /** @return list<string> */
+    public static function of(Round $round, string $zone): array
+    {
+        $end = $round->ends_at->setTimezone($zone)->format('l j F Y, g:i a');
+
+        return array_values(array_filter([
+            "Offers close on {$end}, by the clock where the home is.",
+            $round->late_minutes > 0 ? "An offer in the last {$round->late_minutes} minutes gives everyone {$round->late_minutes} more minutes, for ".self::MOST_LATE_HOURS.' hours at most.' : 'It closes on time. An offer that comes later is not taken.',
+            $round->may_end_early ? 'The seller may say yes before that day. So give a good offer early.' : 'The seller says yes to nobody before that day.',
+            match ($round->shows) {
+                'best' => 'Everyone sees how many offers there are, and the highest price. Nobody sees names.', 'count' => 'Everyone sees how many offers there are. Nobody sees prices or names.', default => 'Nobody sees if there are other offers.',
+            },
+            $round->needs_id ? 'You show who you are with your offer. Only the agent and the seller can open it, and it is deleted later.' : null,
+            'You can make your offer better at any time until it closes. You cannot make the price lower.',
+            'You can take your offer back at any time. After that you cannot offer again for this home in this round.',
+            'The seller may choose any offer, also one that is not the highest, or none.',
+            'An offer here is not a contract. Nobody has to buy or sell until both have signed a contract. Ask a lawyer or conveyancer first.',
+        ]));
+    }
+
+    public static function agreement(string $host): string
+    {
+        return "I mean this offer. {$host} and the seller see my name, email, phone and offer. I read the rules, and I know that this is not a contract.";
+    }
+}

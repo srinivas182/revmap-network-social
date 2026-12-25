@@ -9,9 +9,11 @@ use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Billing\Contracts\Packages;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Listings\Contracts\Kind;
+use App\Modules\Offers\Contracts\HomeOffers;
 use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
+use App\Platform\Support\HomeTime;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -88,7 +90,7 @@ final class ListingsController
 
         return Inertia::render('listings/show', [
             'helper' => app(Features::class)->enabled('listings.helper', $user),
-            'listing' => $this->full($listing), 'needsPackage' => $this->listings->needsPackage($listing), 'package' => $listing->package === null ? null : ($packages->names([$listing->package])[$listing->package] ?? null),
+            'offers' => app(HomeOffers::class)->of($listing->id, null), 'zone' => HomeTime::zone($listing->state), 'listing' => $this->full($listing), 'needsPackage' => $this->listings->needsPackage($listing), 'package' => $listing->package === null ? null : ($packages->names([$listing->package])[$listing->package] ?? null),
             'moves' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label()], $this->moves($listing)),
             'history' => $listing->events()->with('user:id,name')->limit(40)->get()->map(fn (ListingEvent $event): array => [
                 'id' => $event->id, 'kind' => $event->kind, 'at' => $event->created_at->toIso8601String(), 'who' => $event->user->name ?? ($event->source === 'crm' ? 'Your CRM' : 'System'),

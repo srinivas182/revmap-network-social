@@ -5,6 +5,7 @@ import { formatMoney } from '@/lib/format';
 import type { MapSpec } from '@/lib/map';
 import { postJson } from '@/lib/post-json';
 import { helps } from '@/pages/groups/gift';
+import { leftWords, useLeft } from '@/pages/offers/parts';
 import { HomeGrid } from '@/pages/search/home-card';
 import { landSize, type Card } from '@/pages/search/types';
 import { Button } from '@/ui/button';
@@ -25,13 +26,14 @@ type Props = {
     page: { slug: string; ended: boolean; description: string | null; features: string[]; building: number | null; media: (Photo & { kind: string })[]; video: Player; tour: Player; visits: { id: number; start: string; end: string }[]; auction: string | null; bond: number | null; available: string | null; soldOn: string | null; byOwner: boolean; phone: string | null };
     agent: { name: string; slug: string; photo: string | null } | null; agency: { name: string; slug: string; logo: string | null; colour: string | null } | null; place: { lat: number; lng: number } | null; map: MapSpec | null;
     viewing: { open: boolean; private: boolean }; schools: SchoolsNear; suburb: { slug: string; name: string; state: string }; adverts: Record<string, Advert | undefined>; more: Card[]; similar: Card[]; alerts: boolean; saved: number[];
+    offers: { round: number; endsAt: string; now: string; takes: boolean; count: number | null; best: number | null; mine: string | null; isMine: boolean } | null;
     gift: { name: string; slug: string; raised: number | null; cents: number; status: string } | null;
 };
 const zones: Record<string, string> = { QLD: 'Australia/Brisbane', WA: 'Australia/Perth', SA: 'Australia/Adelaide', NT: 'Australia/Darwin', TAS: 'Australia/Hobart' };
 const words = { buy: 'Buy', rent: 'Rent', sold: 'Sold', let: 'Let' };
 
 export default function Property(props: Props) {
-    const { home, market, page, agent, agency, place, map, viewing, schools, suburb, adverts, more, similar, alerts, gift } = props;
+    const { home, market, page, agent, agency, place, map, viewing, schools, suburb, adverts, more, similar, alerts, gift, offers } = props;
     const signedIn = (usePage().props as unknown as { auth: { user: unknown } }).auth.user !== null;
     const [saved, setSaved] = useState(props.saved.includes(home.id));
     const [sharing, setSharing] = useState(false);
@@ -73,6 +75,7 @@ export default function Property(props: Props) {
                             <h1 className="mt-1 text-xl font-semibold">{home.address}</h1>
                             <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-lg">{home.kind && <li className="font-medium">{home.kind}</li>}{facts.map(([Icon, value, label]) => <li key={label} className="flex items-center gap-2"><Icon size={21} aria-hidden className="text-ink-soft" />{value} {label}</li>)}</ul>
                             {extra.length > 0 && <dl className="mt-4 flex flex-wrap gap-2.5">{extra.map(([label, value]) => <div key={label} className="rounded-control bg-canvas px-4 py-2"><dt className="text-sm text-ink-soft">{label}</dt><dd className="font-semibold">{value}</dd></div>)}</dl>}
+                            {offers && (offers.takes || offers.isMine) && <div className="mt-5 lg:hidden"><OfferLink offers={offers} /></div>}
                             {gift && <Link href={`/groups/${gift.slug}`} className="mt-5 flex min-h-14 items-center gap-3 rounded-card border border-line-strong px-4 py-3 hover:bg-canvas"><HeartHandshake size={26} aria-hidden className="shrink-0 text-good" /><span>{gift.status === 'given' ? `This home gave ${formatMoney(gift.cents)} to ${gift.name}.` : gift.status === 'pending' ? `Sold. ${formatMoney(gift.cents)} is on its way to ${gift.name}.` : helps(gift.name, gift.raised)}</span></Link>}
                             {!page.ended && <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-card border border-[#a9dcc2] bg-good-soft p-4"><p><strong className="block">Know someone who would love this home?</strong>{home.bonus ? <>Bonus on this home: <strong>${home.bonus.toLocaleString('en-AU')}</strong> (<abbr title="Socialiser Network Bonus" className="no-underline">SNB</abbr>).</> : 'Share it with them.'}</p><Button look="line" onClick={() => setSharing(true)}>Share this home</Button></div>}
                         </section>
@@ -87,7 +90,7 @@ export default function Property(props: Props) {
                         {reports && <div><ReportHome id={home.id} /></div>}
                     </div>
                     <aside id="agent" className="h-fit scroll-mt-20 space-y-5 lg:sticky lg:top-20">
-                        <div className="overflow-hidden rounded-2xl border border-line shadow-md"><div style={strip} className="grid h-16 place-items-center bg-strip px-3 font-semibold text-white">{agency?.logo ? <img src={agency.logo} alt="" className="h-10 w-auto" /> : home.agency}</div><div className="p-5 text-center">{page.byOwner ? <span className="mx-auto grid size-20 place-items-center rounded-pill bg-action-soft text-action-dark"><KeyRound size={34} aria-hidden /></span> : <Face name={agent?.name ?? home.agent ?? home.agency} photo={agent?.photo ?? null} />}<p className="mt-2.5 text-xl font-bold">{agent ? <Link href={`/agent/${agent.slug}`} className="inline-flex min-h-11 items-center hover:underline">{agent.name}</Link> : page.byOwner ? 'The owner' : (home.agent ?? home.agency)}</p><p className="text-ink-soft">{page.byOwner ? 'SRE checked that the home is theirs' : home.agency}</p><div className="mt-4 grid gap-2.5">{mayAsk && <Button className="min-h-12" onClick={() => setAsking(true)}>Send Enquiry</Button>}{phone && <a href={`tel:${phone}`} className={`flex min-h-12 items-center justify-center gap-2 rounded-control px-5 font-semibold ${mayAsk ? 'border border-line-strong hover:bg-canvas' : 'bg-action text-white hover:bg-action-dark'}`}><Phone size={18} aria-hidden />Call {page.phone}</a>}{agent && <Link href={`/agent/${agent.slug}`} className="flex min-h-12 items-center justify-center rounded-control border border-line-strong px-5 font-semibold hover:bg-canvas">See all their homes</Link>}</div></div></div>
+                        <div className="overflow-hidden rounded-2xl border border-line shadow-md"><div style={strip} className="grid h-16 place-items-center bg-strip px-3 font-semibold text-white">{agency?.logo ? <img src={agency.logo} alt="" className="h-10 w-auto" /> : home.agency}</div><div className="p-5 text-center">{page.byOwner ? <span className="mx-auto grid size-20 place-items-center rounded-pill bg-action-soft text-action-dark"><KeyRound size={34} aria-hidden /></span> : <Face name={agent?.name ?? home.agent ?? home.agency} photo={agent?.photo ?? null} />}<p className="mt-2.5 text-xl font-bold">{agent ? <Link href={`/agent/${agent.slug}`} className="inline-flex min-h-11 items-center hover:underline">{agent.name}</Link> : page.byOwner ? 'The owner' : (home.agent ?? home.agency)}</p><p className="text-ink-soft">{page.byOwner ? 'SRE checked that the home is theirs' : home.agency}</p><div className="mt-4 grid gap-2.5">{offers && (offers.takes || offers.isMine) && <OfferLink offers={offers} />}{mayAsk && <Button look={offers?.takes ? 'line' : 'action'} className="min-h-12" onClick={() => setAsking(true)}>Send Enquiry</Button>}{phone && <a href={`tel:${phone}`} className={`flex min-h-12 items-center justify-center gap-2 rounded-control px-5 font-semibold ${mayAsk ? 'border border-line-strong hover:bg-canvas' : 'bg-action text-white hover:bg-action-dark'}`}><Phone size={18} aria-hidden />Call {page.phone}</a>}{agent && <Link href={`/agent/${agent.slug}`} className="flex min-h-12 items-center justify-center rounded-control border border-line-strong px-5 font-semibold hover:bg-canvas">See all their homes</Link>}</div></div></div>
                         <AdvertBox advert={adverts[3]} /><AdvertBox advert={adverts[4]} />
                     </aside>
                 </div>
@@ -99,6 +102,11 @@ export default function Property(props: Props) {
             <ShareDialog open={sharing} onClose={() => setSharing(false)} path={`/property/${page.slug}`} title={home.address} />
         </SiteShell>
     );
+}
+
+function OfferLink({ offers }: { offers: NonNullable<Props['offers']> }) {
+    const left = useLeft(offers.endsAt, offers.now);
+    return <div className="grid gap-2 rounded-card border border-action bg-action-soft p-4 text-center"><p><strong className="block text-lg tabular-nums">{offers.takes ? `Offers close in ${leftWords(left)}` : 'Offers are closed'}</strong>{offers.count !== null && <span>{offers.count === 0 ? 'No offers yet' : offers.count === 1 ? '1 offer' : `${offers.count} offers`}{offers.best !== null && `, highest ${formatMoney(offers.best)}`}</span>}</p><Link href={`/offers/${offers.round}`} className="flex min-h-12 items-center justify-center rounded-control bg-action px-5 font-semibold text-white hover:bg-action-dark">{offers.isMine ? 'See my offer' : 'Make an offer'}</Link></div>;
 }
 
 function Part({ id, title, action, children }: { id?: string; title: string; action?: ReactNode; children: ReactNode }) {

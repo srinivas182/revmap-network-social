@@ -1,0 +1,52 @@
+import { Timer } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { clockShortDay, clockTime } from '@/lib/clock';
+import { formatMoney } from '@/lib/format';
+import { ButtonLink } from '@/ui/button';
+import { Card } from '@/ui/card';
+import type { Tone } from '@/ui/tone';
+
+export type Version = { price: number; deposit: number; depositCents: number; days: number; conditions: string[]; words: string | null; at: string };
+export type Stage = 'takes' | 'choosing' | 'agreed' | 'done' | 'stopped';
+export type Round = { id: number; stage: Stage; endsAt: string; late: number; early: boolean; shows: 'none' | 'count' | 'best'; needsId: boolean; terms: { deposit: number; days: number; conditions: string[]; note: string | null } };
+export type Home = { id: number; address: string; price: string; link: string; zone: string; host: string; phone: string | null; photo: string | null };
+export type Common = { round: Round; home: Home; now: string; rules: string[]; conditions: Record<string, string>; others: { count: number | null; best: number | null } };
+
+export const stages: Record<Stage, { label: string; tone: Tone }> = { takes: { label: 'Takes offers', tone: 'good' }, choosing: { label: 'Seller chooses', tone: 'warn' }, agreed: { label: 'Offer chosen', tone: 'info' }, done: { label: 'Contract signed', tone: 'good' }, stopped: { label: 'Stopped', tone: 'plain' } };
+export const when = (iso: string, zone: string) => `${clockShortDay(iso, zone)}, ${clockTime(iso, zone)}`;
+
+/** Milliseconds until the end, by the clock of the server and not of this device. */
+export function useLeft(end: string, now: string) {
+    const [start] = useState(() => performance.now());
+    const [past, setPast] = useState(0);
+    useEffect(() => { const timer = setInterval(() => setPast(performance.now() - start), 1000); return () => clearInterval(timer); }, [start]);
+    return Math.max(0, new Date(end).getTime() - new Date(now).getTime() - past);
+}
+
+export function leftWords(ms: number): string {
+    const seconds = Math.floor(ms / 1000);
+    const [days, hours, minutes] = [Math.floor(seconds / 86400), Math.floor((seconds % 86400) / 3600), Math.floor((seconds % 3600) / 60)];
+    const some = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+    if (seconds <= 0) return 'Closed';
+    if (days > 0) return `${some(days, 'day')} ${some(hours, 'hour')}`;
+    if (hours > 0) return `${some(hours, 'hour')} ${minutes} min`;
+    return `${minutes}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+/** The key makes it start again when the server gives a new time. */
+export const Countdown = (props: { end: string; now: string; zone: string }) => <Running key={props.end + props.now} {...props} />;
+
+function Running({ end, now, zone }: { end: string; now: string; zone: string }) {
+    const left = useLeft(end, now);
+    const soon = left > 0 && left < 3_600_000;
+    return <div className={`flex items-center gap-3 rounded-card border p-4 ${soon ? 'border-warn bg-warn-soft' : 'border-line bg-surface'}`}><Timer size={28} aria-hidden className={soon ? 'text-warn' : 'text-action-dark'} /><div><p role="timer" className="text-2xl leading-tight font-bold tabular-nums">{leftWords(left)}</p><p className="text-ink-soft">{left > 0 ? 'Closes' : 'Closed'} {when(end, zone)}</p></div></div>;
+}
+
+export const terms = (one: Version, names: Record<string, string>) => [`${one.deposit}% deposit (${formatMoney(one.depositCents)})`, `Settles in ${one.days} days`, one.conditions.length === 0 ? 'No conditions' : `Only if: ${one.conditions.map((key) => (names[key] ?? key).toLowerCase()).join(', ')}`];
+
+export const RuleList = ({ rules }: { rules: string[] }) => <ul className="grid gap-2.5">{rules.map((rule) => <li key={rule} className="flex gap-3"><span aria-hidden className="mt-2.5 size-1.5 shrink-0 rounded-pill bg-action" />{rule}</li>)}</ul>;
+
+export type OnPage = { round: number; endsAt: string; now: string; takes: boolean; count: number | null; best: number | null } | null;
+
+/** For the agent and the seller: one step from the home to its offers. */
+export const OffersCard = ({ home, offers, zone }: { home: number; offers: OnPage; zone: string }) => <Card title="Offers">{offers === null ? <><p>Choose a day, and buyers offer online. Everyone gets the same rules and the same time.</p><ButtonLink href={`/offers?home=${home}`} look="line" className="mt-4 w-full">Take offers</ButtonLink></> : <><p>{offers.takes ? 'Closes' : 'Closed'} {when(offers.endsAt, zone)}.</p><ButtonLink href={`/offers/${offers.round}`} className="mt-4 w-full">See the offers</ButtonLink></>}</Card>;

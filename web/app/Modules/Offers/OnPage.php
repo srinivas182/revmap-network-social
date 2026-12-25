@@ -1,0 +1,34 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Offers;
+
+use App\Models\User;
+use App\Modules\Offers\Contracts\HomeOffers;
+use App\Platform\Features\Features;
+use App\Platform\Settings\Settings;
+
+final readonly class OnPage implements HomeOffers
+{
+    public function __construct(private View $view, private Features $features, private Settings $settings) {}
+
+    /** Open only with the name of a lawyer. */
+    public function isOpen(?User $user = null): bool
+    {
+        return $this->features->enabled('module.offers', $user) && filled($this->settings->get('offers.advice'));
+    }
+
+    public function of(int $listingId, ?int $userId): ?array
+    {
+        $round = $this->isOpen() ? Round::query()->where('listing_id', $listingId)->whereIn('status', ['open', 'agreed'])->first() : null;
+
+        if ($round === null) {
+            return null;
+        }
+
+        $mine = $userId === null ? null : $round->offers()->where('user_id', $userId)->first();
+
+        return ['round' => $round->id, 'endsAt' => $round->ends_at->toIso8601String(), 'now' => now()->toIso8601String(), 'takes' => $round->takesOffers(), ...$this->view->others($round), 'mine' => $mine?->status, 'isMine' => $mine !== null];
+    }
+}

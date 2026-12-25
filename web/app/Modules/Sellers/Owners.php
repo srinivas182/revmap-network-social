@@ -17,6 +17,11 @@ final readonly class Owners implements HomeOwners
         return in_array($userId, $this->of($listingId), true);
     }
 
+    public function homes(int $userId): array
+    {
+        return array_values(Seller::query()->where(['user_id' => $userId, 'status' => 'active'])->pluck('listing_id')->map(fn (mixed $id): int => (int) $id)->all());
+    }
+
     public function of(int $listingId): array
     {
         return array_values(Seller::query()->where(['listing_id' => $listingId, 'status' => 'active'])->whereNotNull('user_id')->pluck('user_id')->map(fn (mixed $id): int => (int) $id)->all());

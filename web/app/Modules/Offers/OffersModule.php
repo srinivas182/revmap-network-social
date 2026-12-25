@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Offers;
+
+use App\Modules\Offers\Contracts\HomeOffers;
+use App\Platform\Modules\MenuItem;
+use App\Platform\Modules\Module;
+use App\Platform\Roles\Permission;
+use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
+use App\Platform\Roles\StaffArea;
+use App\Platform\Settings\SettingDefinition;
+use Illuminate\Console\Scheduling\Schedule;
+use Inertia\Inertia;
+
+final class OffersModule extends Module
+{
+    public function key(): string
+    {
+        return 'offers';
+    }
+
+    public function name(): string
+    {
+        return 'Make an offer';
+    }
+
+    public function description(): string
+    {
+        return 'Offers for a home with the same rules for every buyer, a countdown, a yes from the seller and a record that cannot be changed.';
+    }
+
+    public function settings(): array
+    {
+        return [
+            new SettingDefinition('offers.advice', 'Who approved the words and steps of offers', 'The lawyer and the date. Nobody can offer without it.', 'text', null, ['max:160'], isSensitive: true),
+            new SettingDefinition('offers.late-minutes', 'A late offer gives everyone this many minutes', 'For homes where the agent chooses this rule.', 'integer', 10, ['min:2', 'max:60'], normal: [5, 20]),
+            new SettingDefinition('offers.id-days', 'Delete the ID of buyers after this many days', 'Counted from the day the round ended.', 'integer', 90, ['min:7', 'max:365'], isSensitive: true, normal: [30, 120]),
+        ];
+    }
+
+    public function menuFor(RoleContext $role): array
+    {
+        $user = auth()->user();
+
+        return match (true) {
+            $role->role === Role::Admin => [new MenuItem('Offers', '/admin/offers', 'offers', 16, StaffArea::Listings)],
+            ! app(OnPage::class)->isOpen($user) => [],
+            in_array($role->role, [Role::Agent, Role::Agency, Role::Staff], true) => [new MenuItem('Offers', '/offers', 'offers', 14, permission: Permission::Offers)],
+            default => $role->role === Role::Seller || Offer::query()->where('user_id', $user?->id)->exists() ? [new MenuItem('Offers', '/offers', 'offers', 14)] : [],
+        };
+    }
+
+    public function boot(): void
+    {
+        Inertia::share('offering', fn (): bool => app(OnPage::class)->isOpen(auth()->user()));
+    }
+
+    public function bindings(): array
+    {
+        return [HomeOffers::class => OnPage::class];
+    }
+
+    public function listeners(): array
+    {
+        return ['account.erased' => [OnAccountErased::class], 'listing.changed' => [OnListingChanged::class]];
+    }
+
+    public function commands(): array
+    {
+        return [OffersClock::class];
+    }
+
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->command('offers:clock')->everyMinute()->withoutOverlapping(5)->onOneServer();
+        $schedule->call(fn () => app(Deal::class)->forget())->name('offers:forget')->dailyAt('03:50')->onOneServer();
+    }
+
+    public function today(): string
+    {
+        return OffersToday::class;
+    }
+
+    public function work(): string
+    {
+        return OffersWork::class;
+    }
+
+    public function answers(): string
+    {
+        return OfferAnswers::class;
+    }
+}
