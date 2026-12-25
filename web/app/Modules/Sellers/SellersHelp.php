@@ -68,7 +68,7 @@ final readonly class SellersHelp implements ProvidesHelp
         };
         $lines = [
             "{$home->address} has been on the site for {$some($now['days'], 'day', 'days')}.", "{$some($now['people'], 'person', 'people')} looked in the last 7 days.{$change}", "{$some($now['questions'], 'person', 'people')} asked in the last 7 days, and {$now['all']} since the start.",
-            ($now['booked'] + $now['came'] === 0 ? 'Nobody booked a visit yet.' : "{$now['booked']} booked a visit and {$now['came']} came.")." {$some($now['saves'], 'person', 'people')} saved it.",
+            ($now['booked'] + $now['came'] === 0 ? 'Nobody booked a visit yet.' : "{$now['booked']} booked a visit and {$now['came']} came.").' '.($now['saves'] === 0 ? 'Nobody saved it yet.' : "{$some($now['saves'], 'person', 'people')} saved it."),
         ];
         $next = Numbers::advice([...$now, 'shares' => max(1, $now['shares'])], $home->byOwner);
 
