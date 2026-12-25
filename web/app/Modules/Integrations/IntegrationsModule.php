@@ -48,4 +48,9 @@ final class IntegrationsModule extends Module
     {
         return [new MenuItem('Integrations', '/admin/integrations', 'plug', 20, StaffArea::Integrations)];
     }
+
+    public function launch(): string
+    {
+        return IntegrationsGates::class;
+    }
 }

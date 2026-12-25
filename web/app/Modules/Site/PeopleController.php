@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Site;
 
 use App\Modules\Adverts\Contracts\AdvertSpots;
+use App\Modules\Launch\Contracts\OldPages;
 use App\Modules\Market\Contracts\SuburbFacts;
 use App\Modules\People\Contracts\PublicPeople;
 use App\Modules\Places\Contracts\PlaceFinder;
@@ -20,10 +21,15 @@ use Inertia\Response;
 /** Public pages of agents, agencies and suburbs. */
 final class PeopleController
 {
-    public function __construct(private readonly PublicPeople $people, private readonly HomeLists $lists, private readonly PlaceFinder $places, private readonly Features $features) {}
+    public function __construct(private readonly PublicPeople $people, private readonly HomeLists $lists, private readonly PlaceFinder $places, private readonly Features $features, private readonly OldPages $old) {}
 
     public function agent(Request $request, string $slug): Response|RedirectResponse
     {
+        // A number alone is an address of the old website. The same number here is someone else.
+        if (ctype_digit($slug)) {
+            return redirect()->to($this->old->known("/agent/{$slug}") ?? '/agents', 301);
+        }
+
         $id = (int) Str::afterLast($slug, '-');
         $agent = $this->people->agents([$id])[$id] ?? abort(404);
 
@@ -41,6 +47,11 @@ final class PeopleController
 
     public function agency(Request $request, string $slug): Response|RedirectResponse
     {
+        // A number alone is an address of the old website. The same number here is someone else.
+        if (ctype_digit($slug)) {
+            return redirect()->to($this->old->known("/agency/{$slug}") ?? '/agents', 301);
+        }
+
         $id = (int) Str::afterLast($slug, '-');
         $agency = $this->people->agencies([$id])[$id] ?? abort(404);
 

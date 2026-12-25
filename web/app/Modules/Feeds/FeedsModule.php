@@ -113,4 +113,9 @@ final class FeedsModule extends Module
     {
         return FeedsRegion::class;
     }
+
+    public function launch(): string
+    {
+        return FeedsGates::class;
+    }
 }

@@ -81,4 +81,9 @@ final class ShieldModule extends Module
     {
         return ShieldWork::class;
     }
+
+    public function launch(): string
+    {
+        return ShieldGates::class;
+    }
 }
