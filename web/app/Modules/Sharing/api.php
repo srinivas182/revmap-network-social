@@ -14,6 +14,7 @@ Route::middleware(['module:access.app', 'auth'])->group(function (): void {
     Route::middleware('module:sharing.earn')->controller(EarnController::class)->group(function (): void {
         Route::get('/share', 'index')->middleware('shape:'.EarnShape::class);
         Route::post('/share/{id}', 'kit')->whereNumber('id')->middleware('throttle:places');
+        Route::post('/share/{id}/reel', 'reel')->whereNumber('id')->middleware('throttle:places');
         Route::post('/share/{id}/write', 'write')->whereNumber('id')->middleware('throttle:form');
     });
 });

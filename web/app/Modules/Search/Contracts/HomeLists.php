@@ -70,6 +70,9 @@ interface HomeLists
      */
     public function savedBy(int $userId, array $ids): array;
 
+    /** @return list<int> homes that at least this many people saved */
+    public function loved(int $least): array;
+
     /** How many people saved this home. */
     public function saves(int $listingId): int;
 

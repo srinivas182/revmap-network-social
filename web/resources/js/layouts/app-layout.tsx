@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Gauge, MapPinned, ChartNoAxesCombined, FileChartColumn, Rocket, Lock, Gavel, Bell, Lightbulb, BotMessageSquare, CalendarDays, LifeBuoy, Mail, MessageCircle, ChartColumn, Inbox, GraduationCap, BookOpenCheck, HandCoins, HeartHandshake, KeyRound, Landmark, Package, Wallet, Activity, ArchiveRestore, FileText, IdCard, Megaphone, Share2, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, type LucideIcon, ClipboardList, UserSearch, WandSparkles } from 'lucide-react';
+import { Gauge, MapPinned, ChartNoAxesCombined, FileChartColumn, Rocket, Lock, Gavel, Bell, Lightbulb, BotMessageSquare, CalendarDays, LifeBuoy, Mail, MessageCircle, ChartColumn, Inbox, GraduationCap, BookOpenCheck, HandCoins, HeartHandshake, KeyRound, Landmark, Package, Wallet, Activity, ArchiveRestore, FileText, IdCard, Megaphone, Share2, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, PartyPopper, type LucideIcon, ClipboardList, UserSearch, WandSparkles } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNews, type News } from '@/lib/live';
 import { Button } from '@/ui/button';
@@ -7,13 +7,14 @@ import { Dialog } from '@/ui/dialog';
 import { AskSre } from '@/ui/public/ask-sre';
 import { roleIcons } from '@/ui/role-tiles';
 import { ReasonDialog } from '@/ui/reason-dialog';
+import { MomentDialog, type Moment } from '@/pages/moments/moment';
 import { ThanksDialog, type Thank } from '@/pages/ideas/thanks';
 
 type Item = { label: string; href: string; icon: string };
 type Role = { id: string; key: string; label: string; agency: string | null; status: string; approved: boolean };
-type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null }; news: News | null; trial: string[]; thanked: Thank | null };
+type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null }; news: News | null; trial: string[]; thanked: Thank | null; moment: Moment | null };
 
-const icons: Record<string, LucideIcon> = { helper: WandSparkles, clients: UserSearch, applications: ClipboardList, market: ChartNoAxesCombined, reports: FileChartColumn, boosts: Rocket, early: Lock, offers: Gavel, messages: MessageCircle, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, money: Wallet, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, shares: Share2, rewards: HandCoins, earn: HandCoins, groups: HeartHandshake, sellers: KeyRound, ledger: BookOpenCheck, payouts: Landmark, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, speed: Gauge, regions: MapPinned, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, idea: Lightbulb, ideas: Lightbulb, ai: Sparkles, assistant: BotMessageSquare, people: Users, team: UsersRound, security: ShieldCheck };
+const icons: Record<string, LucideIcon> = { moments: PartyPopper, helper: WandSparkles, clients: UserSearch, applications: ClipboardList, market: ChartNoAxesCombined, reports: FileChartColumn, boosts: Rocket, early: Lock, offers: Gavel, messages: MessageCircle, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, money: Wallet, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, shares: Share2, rewards: HandCoins, earn: HandCoins, groups: HeartHandshake, sellers: KeyRound, ledger: BookOpenCheck, payouts: Landmark, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, speed: Gauge, regions: MapPinned, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, idea: Lightbulb, ideas: Lightbulb, ai: Sparkles, assistant: BotMessageSquare, people: Users, team: UsersRound, security: ShieldCheck };
 
 const isHere = (url: string, href: string) => {
     const path = url.split('?')[0] ?? '';
@@ -95,7 +96,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <Link href="/roles" onClick={() => setSwitching(false)} className="mt-3 flex min-h-13 items-center gap-3 px-4 font-semibold text-action-dark hover:underline"><Plus size={20} aria-hidden />My roles, or add one</Link>
             </Dialog>
 
-            <ThanksDialog fresh={props.thanked} />
+            {props.thanked ? <ThanksDialog fresh={props.thanked} /> : !url.startsWith('/moments') && <MomentDialog fresh={props.moment} />}
             <Toast message={props.flash.message} visit={url} />
         </div>
     );

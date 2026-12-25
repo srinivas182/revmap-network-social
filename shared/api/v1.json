@@ -18,6 +18,7 @@
         "on.ideas",
         "on.map",
         "on.messages",
+        "on.moments",
         "on.offers",
         "on.push",
         "on.reports",
@@ -399,7 +400,8 @@
         "steps.booked",
         "steps.bought",
         "steps.came",
-        "steps.opened"
+        "steps.opened",
+        "today"
     ],
     "group": [
         "asks[].at",
@@ -601,6 +603,8 @@
         "pictures.square",
         "pictures.story",
         "pictures.wide",
+        "reel",
+        "tag",
         "texts.facebook",
         "texts.instagram",
         "texts.text",
@@ -612,6 +616,21 @@
         "groups[].id",
         "groups[].name",
         "link"
+    ],
+    "moments": [
+        "kinds[].key",
+        "kinds[].label",
+        "kinds[].on",
+        "moments[].address",
+        "moments[].at",
+        "moments[].id",
+        "moments[].isShared",
+        "moments[].kind",
+        "moments[].path",
+        "moments[].photo",
+        "moments[].tag",
+        "moments[].title",
+        "moments[].words"
     ],
     "roles": [
         "mine[].agency",

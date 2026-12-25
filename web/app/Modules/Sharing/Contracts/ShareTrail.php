@@ -20,6 +20,9 @@ interface ShareTrail
      */
     public function named(array $links): array;
 
+    /** Someone joined. Remembers the link that brought them, when it is a link of the person who introduced them. */
+    public function joined(Request $request, User $user): void;
+
     /** The person on this page did something about a home. Nothing is kept when no shared link brought them. */
     public function step(int $listingId, string $step, string $person, ?User $user): void;
 

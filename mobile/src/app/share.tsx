@@ -19,11 +19,13 @@ function Inside() {
     const all = useQuery({ queryKey: ['earn'], queryFn: () => call<Earn>('/share') });
     if (all.isPending) return <Loading />;
     if (all.isError) return <Failed words={all.error.message} again={() => void all.refetch()} />;
-    const { homes, steps: far, money, groups, link, ad } = all.data;
+    const { today, homes, steps: far, money, groups, link, ad } = all.data;
     const most = Math.max(1, far.opened ?? 0);
     return (
         <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 50 }} refreshControl={<RefreshControl refreshing={all.isRefetching} onRefresh={() => void all.refetch()} tintColor={color.action} />}>
             <Row><Half><Card style={{ gap: 2 }}><Text kind="small" tone="inkSoft">People came</Text><Text kind="title">{String(far.opened ?? 0)}</Text></Card></Half><Half><Card style={{ gap: 2 }}><Text kind="small" tone="inkSoft">{money ? 'My wallet' : 'Asked an agent'}</Text><Text kind="title">{money ? cents(money.ready) : String(far.asked ?? 0)}</Text></Card></Half></Row>
+            {today.length > 0 && <Text kind="heading">Good to share today</Text>}
+            {today.map((one) => <ShareCard key={`${one.kind}${one.home.id}`} home={one.home} news={one} />)}
             <Text kind="heading">Good homes to share now</Text>
             {homes.length === 0 ? <Card><Empty icon={House} title="No homes with photos now" text="New homes come here as soon as they are listed." /></Card> : homes.map((one) => <ShareCard key={one.id} home={one} />)}
             <Card style={{ gap: 10 }}><Text kind="heading">How far people came</Text>{steps.map(([key, label]) => { const value = far[key] ?? 0; return <View key={key} accessible accessibilityLabel={`${label}: ${value}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Text style={{ width: 68 }}>{label}</Text><View style={{ flex: 1, height: 18, borderRadius: 9, backgroundColor: color.canvas }}><View style={{ height: 18, borderRadius: 9, backgroundColor: color.action, width: `${value === 0 ? 0 : Math.max(6, Math.min(100, (value / most) * 100))}%` }} /></View><Text weight={700} style={{ width: 34, textAlign: 'right' }}>{String(value)}</Text></View>; })}</Card>
@@ -33,12 +35,12 @@ function Inside() {
     );
 }
 
-function ShareCard({ home }: { home: Home }) {
+function ShareCard({ home, news }: { home: Home; news?: Earn['today'][number] }) {
     const router = useRouter();
     return (
         <View style={{ backgroundColor: color.surface, borderRadius: radius.card, borderWidth: 1, borderColor: color.line, overflow: 'hidden' }}>
-            <Pressable accessibilityRole="link" accessibilityLabel={`${home.address}, ${home.price}`} onPress={() => router.push(`/home/${home.id}`)}>{home.photos[0] && <Image source={{ uri: home.photos[0] }} style={{ width: '100%', aspectRatio: 1.8, backgroundColor: color.canvas }} contentFit="cover" />}<View style={{ padding: 14, paddingBottom: 4, gap: 3 }}><Text kind="heading">{home.price}</Text><Text tone="inkSoft">{home.address}</Text></View></Pressable>
-            <View style={{ padding: 14, paddingTop: 8, gap: 10 }}>{home.bonus ? <Badge tone="good">{`SNB: $${home.bonus.toLocaleString('en-AU')}`}</Badge> : null}<Button icon={Share2} label="Share" says={`Share ${home.address}`} onPress={() => router.push(`/post/${home.id}`)} /></View>
+            <Pressable accessibilityRole="link" accessibilityLabel={`${home.address}, ${home.price}`} onPress={() => router.push(`/home/${home.id}`)}>{home.photos[0] && <Image source={{ uri: home.photos[0] }} style={{ width: '100%', aspectRatio: 1.8, backgroundColor: color.canvas }} contentFit="cover" />}<View style={{ padding: 14, paddingBottom: 4, gap: 3 }}>{news && <Badge tone="info">{news.tag}</Badge>}<Text kind="heading">{news?.words ?? home.price}</Text><Text tone="inkSoft">{home.address}</Text></View></Pressable>
+            <View style={{ padding: 14, paddingTop: 8, gap: 10 }}>{home.bonus ? <Badge tone="good">{`SNB: $${home.bonus.toLocaleString('en-AU')}`}</Badge> : null}<Button icon={Share2} label="Share" says={`Share ${home.address}`} onPress={() => router.push(news ? `/post/${home.id}?why=${news.kind}` : `/post/${home.id}`)} /></View>
         </View>
     );
 }

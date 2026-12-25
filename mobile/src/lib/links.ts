@@ -20,7 +20,7 @@ export function toApp(address: string): string | null {
         [/^\/sell\/homes\/(\d+)$/, (id) => `/sell/${id}`],
         [/^\/visit\/([A-Za-z0-9]{40})$/, (token) => `/visit/${token}`],
         [/^\/in\/([A-Za-z0-9]{10})$/, (code) => `/in/${code}`],
-        [/^\/(messages|leads|saved|alerts|rewards|wallet|my-assistant|ideas|payout|share|group|sell|offers|early)$/, (name) => `/${name}`],
+        [/^\/(messages|leads|saved|alerts|rewards|wallet|my-assistant|ideas|payout|share|group|sell|offers|early|moments|roles)$/, (name) => `/${name}`],
         [/^\/payout\/details$/, () => '/payout-details'],
         [/^\/wallet\/(20\d\d(?:-\d\d)?)$/, (key) => `/statement/${key}`],
         [/^\/call\/([A-Za-z0-9]{40})$/, (token) => `/booked/${token}`],

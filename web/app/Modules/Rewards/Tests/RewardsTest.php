@@ -15,6 +15,9 @@ use App\Modules\Billing\Refunds;
 use App\Modules\Integrations\Contracts\Credentials;
 use App\Modules\Leads\Lead;
 use App\Modules\Leads\Stage;
+use App\Modules\Ledger\Contracts\Account;
+use App\Modules\Ledger\Contracts\Balance;
+use App\Modules\Ledger\Contracts\Ledger;
 use App\Modules\Listings\Listing;
 use App\Modules\Listings\Listings;
 use App\Modules\Listings\Status;
@@ -348,4 +351,36 @@ it('pays only in the states that the rule names', function (): void {
     $this->home->update(['state' => 'NSW', 'suburb' => 'Albury', 'postcode' => '2640']);
     ($this->pay)(110000, $this->home, 5000);
     expect(Source::query()->count())->toBe(1);
+});
+
+it('shows each link from opened to earned, and the sum is the wallet to the cent', function (): void {
+    ($this->rule)('listing', 'social', ['shares' => ['sre' => 2000, 'sharer' => 8000], 'release' => 'sold', 'days' => 0]);
+    ($this->rule)('listing', 'fee', ['shares' => ['sre' => 8000, 'introducer' => 1500, 'second' => 500], 'release' => 'ended', 'days' => 0]);
+    app(Features::class)->change('wallet.on', Audience::Everyone, 'test');
+    $ana = User::factory()->create(['name' => 'Ana']);
+    // The owner of the agency joined with a link of Ana.
+    $front = $this->actingAs($ana)->postJson('/shares', ['path' => '/', 'title' => 'Social Real Estate'])->json('link');
+    $this->owner->forceFill(['introduced_by' => $ana->id])->save();
+    DB::table('share_joins')->insert(['user_id' => $this->owner->id, 'link_id' => DB::table('share_links')->where('path', '/')->value('id'), 'created_at' => now()]);
+    ($this->visit)($ana, 'dan');
+    ($this->pay)(110033, $this->home, 4970);
+    $rows = fn () => collect($this->actingAs($ana)->get('/shares')->assertOk()->inertiaProps('rows'));
+    $ledger = app(Ledger::class);
+    expect($rows()->sum('pending'))->toBe($ledger->of($ana->id)['pending'])->toBeGreaterThan(0)->and($rows()->firstWhere('link', $front))->toMatchArray(['joined' => 1, 'earned' => 0]);
+
+    ($this->bought)(($this->ask)('dan'));
+    ($this->sold)();
+    ($this->later)(1);
+    $home = $rows()->firstWhere('path', "/property/1-bay-road-geelong-vic-3220-{$this->home->id}");
+    expect($home['steps'])->toBe(['asked' => 1, 'booked' => 0, 'came' => 0, 'bought' => 1])->and($home['people'])->toBe(1)->and($home['events'][0])->toContain('You shared Extended Sale')
+        ->and($rows()->sum('earned'))->toBe($ledger->earned($ana->id))->toBeGreaterThan($home['earned'])->and($rows()->sum('pending'))->toBe(0);
+
+    // A correction is in the wallet and in no link, so it has its own line.
+    $ledger->stand('fix:1', [new Balance(Account::Ready, 777, $ana->id, 'Put right'), new Balance(Account::Sre, -777)], 'fix', 'Put right');
+    $page = $this->actingAs($ana)->get('/shares');
+    expect(collect($page->inertiaProps('rows'))->sum('earned'))->toBe($page->inertiaProps('earned'))->toBe($ledger->earned($ana->id))->and(collect($page->inertiaProps('rows'))->firstWhere('title', 'Corrections and other entries in my wallet')['earned'])->toBe(777);
+    $table = $this->get('/shares/table')->assertOk()->streamedContent();
+    expect($table)->toContain('Page,Link,For')->toContain('1 Bay Road')->toContain('7.77');
+    // Ivy sees nothing of it.
+    expect(collect($this->actingAs($this->ivy)->get('/shares')->inertiaProps('rows'))->whereNotNull('id'))->toBeEmpty();
 });

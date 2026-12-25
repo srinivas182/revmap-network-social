@@ -6,6 +6,7 @@ namespace App\Modules\Groups;
 
 use App\Models\User;
 use App\Modules\Groups\Contracts\GroupAccounts;
+use App\Modules\Ledger\Contracts\Ledger;
 use App\Modules\People\Contracts\Memberships;
 use App\Platform\Audit\Audit;
 use App\Platform\Features\Features;
@@ -19,7 +20,7 @@ final readonly class Accounts implements GroupAccounts
     /** Mail to this address goes to the managers. Nobody owns it, and nobody can sign in with it. */
     public const DOMAIN = '@groups.invalid';
 
-    public function __construct(private Memberships $memberships, private Features $features, private Audit $audit) {}
+    public function __construct(private Memberships $memberships, private Features $features, private Audit $audit, private Ledger $ledger) {}
 
     /** The groups someone manages. The first time after SRE checked a group, its account is opened here. */
     public function open(User $user): void
@@ -63,6 +64,22 @@ final readonly class Accounts implements GroupAccounts
     public function managed(int $userId): array
     {
         return array_values(Group::query()->whereHas('people', fn (Builder $one) => $one->where(['user_id' => $userId, 'role' => 'manager', 'status' => 'active']))->pluck('account_id')->map(fn (mixed $id): int => (int) $id)->all());
+    }
+
+    public function reached(): array
+    {
+        $all = [];
+
+        foreach (Group::query()->with(['people' => fn ($one) => $one->where(['role' => 'manager', 'status' => 'active'])->whereNotNull('user_id')])->where('status', 'live')->whereNotNull('page')->lazyById(200) as $group) {
+            $goal = (int) ($group->page['goal'] ?? 0);
+
+            if ($goal > 0 && $this->ledger->earned($group->account_id) >= $goal) {
+                $picture = $group->page['picture'] ?? null;
+                $all[] = ['id' => $group->id, 'name' => $group->name, 'slug' => $group->slug(), 'goal' => $goal, 'picture' => $picture === null ? null : "/media/{$picture['place']}/{$picture['path']}-l.webp", 'managers' => array_values($group->people->pluck('user_id')->map(fn (mixed $id): int => (int) $id)->all())];
+            }
+        }
+
+        return $all;
     }
 
     public function needs(User $user): ?string

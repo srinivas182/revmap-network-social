@@ -8,14 +8,18 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/s/{token}', [ShareController::class, 'follow'])->where('token', '[A-Za-z0-9]{10}');
 Route::get('/shares/picture/{id}', [EarnController::class, 'picture'])->whereNumber('id')->middleware(['signed', 'throttle:places'])->name('share.picture');
+Route::get('/shares/reel/{token}', [EarnController::class, 'film'])->where('token', '[A-Za-z0-9]{40}')->middleware(['signed', 'throttle:places'])->name('share.reel');
 
 Route::middleware('auth')->group(function (): void {
     Route::post('/shares', [ShareController::class, 'store'])->middleware('throttle:places');
     Route::get('/shares', [ShareController::class, 'index']);
+    Route::get('/shares/table', [ShareController::class, 'table'])->middleware('throttle:form');
+    Route::get('/shares/{id}/print', [ShareController::class, 'print'])->whereNumber('id');
 
     Route::middleware('module:sharing.earn')->controller(EarnController::class)->group(function (): void {
         Route::get('/share', 'index');
         Route::post('/share/{id}', 'kit')->whereNumber('id')->middleware('throttle:places');
+        Route::post('/share/{id}/reel', 'reel')->whereNumber('id')->middleware('throttle:places');
         Route::post('/share/{id}/write', 'write')->whereNumber('id')->middleware('throttle:form');
     });
 });

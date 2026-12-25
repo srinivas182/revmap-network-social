@@ -28,20 +28,22 @@ export function Ways({ path, title, end = '' }: { path: string; title: string; e
     if (made === null) return <p className="py-6 text-center text-ink-soft">Making your link</p>;
     const { link, ad } = made;
     const words = [ad, title, link].filter(Boolean).join('\n');
-    const text = encodeURIComponent(words);
+    // One letter says where the link went, so the member sees what works. Without it the link counts just the same.
+    const from = (place: string) => `${link}${signedIn && own ? `${link.includes('?') ? '&' : '?'}p=${place}` : ''}`;
+    const text = (place: string) => encodeURIComponent([ad, title, from(place)].filter(Boolean).join('\n'));
     const copy = (what: string, said: string) => navigator.clipboard.writeText(what).then(() => { setDone(said); setTimeout(() => setDone(null), 6000); });
     const home = /^\/property\/.*?(\d+)$/.exec(path)?.[1];
     // Facebook takes only a link. So the words are copied first, and the person pastes them.
-    const facebook = () => { if (ad) void copy(words, 'We copied your words. Paste them on Facebook.'); window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}`, '_blank', 'noopener'); };
+    const facebook = () => { if (ad) void copy([ad, title, from('f')].join('\n'), 'We copied your words. Paste them on Facebook.'); window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(from('f'))}`, '_blank', 'noopener'); };
     return (
         <div className="space-y-4">
             <p className="text-lg font-semibold">{title}</p>
             <ForWhom made={made} choose={(id) => void get(id)} />
             <div className="grid grid-cols-2 gap-2.5">
-                <a className={way} href={`https://wa.me/?text=${text}`} target="_blank" rel="noopener"><MessageCircle size={20} aria-hidden />WhatsApp</a>
+                <a className={way} href={`https://wa.me/?text=${text('w')}`} target="_blank" rel="noopener"><MessageCircle size={20} aria-hidden />WhatsApp</a>
                 <button type="button" className={way} onClick={facebook}><ThumbsUp size={20} aria-hidden />Facebook</button>
-                <a className={way} href={`sms:?&body=${text}`}><MessageSquareText size={20} aria-hidden />Message</a>
-                <a className={way} href={`mailto:?subject=${encodeURIComponent(title)}&body=${text}`}><Mail size={20} aria-hidden />Email</a>
+                <a className={way} href={`sms:?&body=${text('m')}`}><MessageSquareText size={20} aria-hidden />Message</a>
+                <a className={way} href={`mailto:?subject=${encodeURIComponent(title)}&body=${text('e')}`}><Mail size={20} aria-hidden />Email</a>
             </div>
             <div className="grid gap-2.5">
                 <Button onClick={() => copy(words, 'Copied')}>{done === 'Copied' ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />}<span aria-live="polite">{done === 'Copied' ? 'Copied' : ad ? 'Copy words and link' : 'Copy the link'}</span></Button>

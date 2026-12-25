@@ -33,6 +33,13 @@ final class Trail implements ShareTrail
         return $link === null || ($link->by_user_id ?? $link->user_id) === $request->user()?->getAuthIdentifier() ? null : ['link' => (int) $link->id, 'user' => (int) $link->user_id];
     }
 
+    public function joined(Request $request, User $user): void
+    {
+        $token = $request->cookie(self::COOKIE);
+        $link = is_string($token) && $user->introduced_by !== null ? DB::table('share_links')->where(['token' => $token, 'user_id' => $user->introduced_by])->value('id') : null;
+        $link === null || DB::table('share_joins')->insertOrIgnore(['user_id' => $user->id, 'link_id' => $link, 'created_at' => now()]);
+    }
+
     public function named(array $links): array
     {
         return DB::table('share_links')->whereIn('id', $links)->get(['id', 'title', 'path'])->mapWithKeys(fn (stdClass $one): array => [(int) $one->id => ['title' => (string) $one->title, 'path' => (string) $one->path]])->all();

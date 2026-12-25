@@ -14,7 +14,7 @@ exec 9>"$state/lock"
 flock -n 9 || { echo "Another deploy is running."; exit 1; }
 
 start() {
-    SRE_VERSION="$1" docker compose up --detach --no-build --wait --wait-timeout "${SRE_WAIT:-120}" app worker worker-events worker-feeds worker-data scheduler live ssr
+    SRE_VERSION="$1" docker compose up --detach --no-build --wait --wait-timeout "${SRE_WAIT:-120}" app worker worker-events worker-feeds worker-reels worker-data scheduler live ssr
 }
 
 if [[ "${1:-}" == "--undo" ]]; then

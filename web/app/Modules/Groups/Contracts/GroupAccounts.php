@@ -25,6 +25,9 @@ interface GroupAccounts
     /** @return list<int> accounts of the groups this person manages */
     public function managed(int $userId): array;
 
+    /** @return list<array{id: int, name: string, slug: string, goal: int, picture: string|null, managers: list<int>}> live groups that raised what they aimed for; the goal in cents */
+    public function reached(): array;
+
     /** A group that would have fewer than two managers without this person. */
     public function needs(User $user): ?string;
 }
