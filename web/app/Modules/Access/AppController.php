@@ -34,7 +34,7 @@ final class AppController
 
         return response()->json([
             'open' => $this->features->audience('access.app') !== Audience::Off, 'mine' => $on('access.app'), 'oldest' => (string) $this->settings->get('access.app-oldest'),
-            'on' => ['words' => $on('search.plain-words'), 'map' => $map !== null, 'searchAlerts' => $on('search.alerts'), 'ask' => $on('leads.on'), 'visits' => $on('inspections.on'), 'messages' => $on('inbox.on') || $on('support.on'), 'assistant' => $on('assistant.ask'), 'reports' => $on('listings.reports'), 'push' => $on('messages.push'), 'rewards' => $on('rewards.on'), 'wallet' => $on('wallet.on'), 'ideas' => $on('module.ideas'), 'calls' => $on('assistant.ask') && $on('assistant.calls')],
+            'on' => ['words' => $on('search.plain-words'), 'map' => $map !== null, 'searchAlerts' => $on('search.alerts'), 'ask' => $on('leads.on'), 'visits' => $on('inspections.on'), 'messages' => $on('inbox.on') || $on('support.on'), 'assistant' => $on('assistant.ask'), 'reports' => $on('listings.reports'), 'push' => $on('messages.push'), 'rewards' => $on('rewards.on'), 'wallet' => $on('wallet.on'), 'ideas' => $on('module.ideas'), 'earn' => $on('module.sharing') && $on('sharing.earn'), 'groups' => $on('module.groups'), 'calls' => $on('assistant.ask') && $on('assistant.calls')],
             'map' => $map === null ? null : ['style' => $map['style']],
             'links' => ['join' => url('/join'), 'protect' => url('/account/protect'), 'terms' => url('/terms-and-conditions'), 'privacy' => url('/privacy-policy'), 'help' => $on('support.on') ? url('/help') : url('/contact'), 'site' => url('/')],
         ]);

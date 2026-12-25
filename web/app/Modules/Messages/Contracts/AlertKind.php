@@ -19,11 +19,12 @@ enum AlertKind: string
     case Work = 'work';
     case Reward = 'reward';
     case Idea = 'idea';
+    case Group = 'group';
 
     public function label(): string
     {
         return match ($this) {
-            self::Chat => 'Messages', self::Lead => 'Leads', self::Visit => 'Visits', self::Team => 'My team', self::Advert => 'My adverts', self::Support => 'Help from SRE', self::Home => 'My homes', self::Work => 'My work at SRE', self::Reward => 'My rewards', self::Idea => 'My ideas',
+            self::Chat => 'Messages', self::Lead => 'Leads', self::Visit => 'Visits', self::Team => 'My team', self::Advert => 'My adverts', self::Support => 'Help from SRE', self::Home => 'My homes', self::Work => 'My work at SRE', self::Reward => 'My rewards', self::Idea => 'My ideas', self::Group => 'My group',
         };
     }
 
@@ -31,7 +32,7 @@ enum AlertKind: string
     {
         return match ($this) {
             self::Chat => 'Someone writes to you, and you have not read it after ten minutes', self::Lead => 'Someone asks about a home or an advert, or waits too long', self::Visit => 'Someone asks for a visit, changes or cancels it',
-            self::Team => 'Someone leaves, or you take over their homes', self::Advert => 'Approved, ending soon, or a place is free', self::Support => 'We answered your question', self::Home => 'SRE takes a home off the site, or puts it back', self::Work => 'Something waits too long, or someone gives you a job', self::Reward => 'A reward is ready, or cancelled', self::Idea => 'We plan your idea, it is live, or we say not now',
+            self::Team => 'Someone leaves, or you take over their homes', self::Advert => 'Approved, ending soon, or a place is free', self::Support => 'We answered your question', self::Home => 'SRE takes a home off the site, or puts it back', self::Work => 'Something waits too long, or someone gives you a job', self::Reward => 'A reward is ready, or cancelled', self::Idea => 'We plan your idea, it is live, or we say not now', self::Group => 'Another manager asks for your yes, or your group page changes',
         };
     }
 
@@ -48,7 +49,7 @@ enum AlertKind: string
             Role::Agent, Role::PropertyManager, Role::Agency, Role::Staff => [self::Chat, self::Lead, self::Visit, self::Home, self::Team, self::Reward, self::Idea, self::Support],
             Role::Advertiser => [self::Chat, self::Lead, self::Advert, self::Reward, self::Idea, self::Support],
             Role::Admin => [self::Work, self::Idea, self::Support],
-            default => [self::Chat, self::Reward, self::Idea, self::Support],
+            default => [self::Chat, self::Group, self::Reward, self::Idea, self::Support],
         };
     }
 }

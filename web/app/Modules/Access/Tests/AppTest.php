@@ -7,6 +7,8 @@ use App\Modules\Access\Device;
 use App\Modules\Assistant\Call;
 use App\Modules\Billing\Bill;
 use App\Modules\Billing\Payer;
+use App\Modules\Groups\Ask;
+use App\Modules\Groups\Group;
 use App\Modules\Ideas\Idea;
 use App\Modules\Ideas\Thanks;
 use App\Modules\Inspections\Booking;
@@ -256,6 +258,15 @@ it('never loses a field that an app in the shops may use', function (): void {
     $me()->postJson('/api/v1/payout', ['amount' => 5000])->assertOk()->assertJson(['ok' => true]);
     $paid = Withdrawal::query()->sole();
     DB::transaction(fn () => app(Papers::class)->issue($paid, 'note'));
+    foreach (['module.groups', 'module.sharing', 'sharing.earn', 'rewards.on'] as $switch) {
+        app(Features::class)->change($switch, Audience::Everyone, 'test');
+    }
+    $account = User::factory()->create(['is_group' => true]);
+    $group = Group::query()->create(['account_id' => $account->id, 'legal_name' => 'Club', 'name' => 'Club', 'abn' => '51824753556', 'status' => 'live', 'page' => ['cause' => 'Boats', 'aim' => null, 'goal' => null, 'suburb' => null, 'picture' => null]]);
+    $group->people()->create(['user_id' => $this->buyer->id, 'role' => 'manager', 'status' => 'active', 'is_first' => true, 'since' => now()]);
+    $group->people()->create(['user_id' => $this->owner->id, 'role' => 'supporter', 'status' => 'active', 'since' => now()]);
+    Ask::query()->create(['group_id' => $group->id, 'kind' => 'pay', 'words' => 'Move $20', 'data' => [], 'status' => 'waiting', 'asked_by' => $this->buyer->id]);
+    app(Ledger::class)->stand('correction:club', [new Balance(Account::Ready, 5000, $account->id, 'Shared'), new Balance(Account::Sre, -5000)], 'correction', 'Shared');
     foreach ([['agent_id' => $this->buyer->id], ['link_user_id' => $this->buyer->id]] as $at => $who) {
         Call::query()->create([...$who, 'token' => str_repeat((string) $at, 40), 'kind' => 'agent', 'caller' => 'Sam', 'about' => 'A question', 'name' => 'Jo', 'phone' => '0400 000 000', 'agreed' => 'Yes', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addMinutes(30), 'zone' => 'Australia/Melbourne']);
     }
@@ -271,12 +282,16 @@ it('never loses a field that an app in the shops may use', function (): void {
     };
     $found = [];
 
-    foreach (['start' => '/start', 'me' => '/me', 'homes' => '/homes?market=buy', 'home' => "/homes/{$this->home->id}", 'saved' => '/saved', 'talks' => "/talks/{$talk}", 'visits' => '/visits', 'visit' => "/visits/{$visit}", 'book' => "/homes/{$this->home->id}/book", 'alerts' => '/alerts', 'rewards' => '/rewards', 'wallet' => '/wallet', 'payout' => '/payout', 'sum' => '/payout/sum?cents=5000', 'details' => '/payout/details', 'statement' => '/wallet/2027-03', 'mine' => '/my-assistant', 'ideas' => '/ideas', 'thanked' => '/ideas/thanks', 'booked' => '/call/'.str_repeat('0', 40), 'caller' => "/assistant/who?home={$this->home->id}", 'callForm' => "/assistant/calls/home/{$this->home->id}"] as $name => $path) {
+    foreach (['start' => '/start', 'me' => '/me', 'homes' => '/homes?market=buy', 'home' => "/homes/{$this->home->id}", 'saved' => '/saved', 'talks' => "/talks/{$talk}", 'visits' => '/visits', 'visit' => "/visits/{$visit}", 'book' => "/homes/{$this->home->id}/book", 'alerts' => '/alerts', 'rewards' => '/rewards', 'wallet' => '/wallet', 'payout' => '/payout', 'sum' => '/payout/sum?cents=5000', 'details' => '/payout/details', 'earn' => '/share', 'group' => '/group', 'statement' => '/wallet/2027-03', 'mine' => '/my-assistant', 'ideas' => '/ideas', 'thanked' => '/ideas/thanks', 'booked' => '/call/'.str_repeat('0', 40), 'caller' => "/assistant/who?home={$this->home->id}", 'callForm' => "/assistant/calls/home/{$this->home->id}"] as $name => $path) {
         $found[$name] = $fields($me()->getJson("/api/v1{$path}")->assertOk()->json());
         sort($found[$name]);
     }
     $found['answer'] = $fields($me()->postJson('/api/v1/assistant/ask', ['question' => 'Can someone call me?', 'home' => $this->home->id])->assertOk()->json());
     sort($found['answer']);
+    $found['kit'] = $fields($me()->postJson("/api/v1/share/{$this->home->id}", [])->assertOk()->json());
+    sort($found['kit']);
+    $found['shares'] = $fields($me()->postJson('/api/v1/shares', ['path' => '/', 'title' => 'Home'])->assertOk()->json());
+    sort($found['shares']);
     $file = base_path('../shared/api/v1.json');
 
     if (getenv('WRITE_SHAPES') === '1') {

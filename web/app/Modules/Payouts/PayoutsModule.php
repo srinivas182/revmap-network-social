@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Payouts;
 
+use App\Modules\Payouts\Contracts\OrganisationPayouts;
 use App\Platform\Features\Feature;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
@@ -58,6 +59,11 @@ final class PayoutsModule extends Module
     public function menuFor(RoleContext $role): array
     {
         return $role->role === Role::Admin ? [new MenuItem('Payments', '/admin/payouts', 'payouts', 20, StaffArea::Money)] : [];
+    }
+
+    public function bindings(): array
+    {
+        return [OrganisationPayouts::class => Organisation::class];
     }
 
     public function commands(): array

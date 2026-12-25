@@ -70,6 +70,13 @@ final class People implements Memberships, RoleSource
         return Agency::query()->where('owner_id', $user->id)->whereHas('memberships', fn (Builder $query) => $query->where('status', '<>', 'ended'))->value('name');
     }
 
+    public function group(User $user): ?array
+    {
+        $check = Check::query()->where('status', 'approved')->whereNotNull('business_name')->whereNotNull('abn')->whereHas('membership', fn (Builder $one) => $one->where(['user_id' => $user->id, 'role' => Role::Community->value, 'status' => 'active']))->latest('id')->first();
+
+        return $check === null ? null : ['name' => (string) $check->business_name, 'abn' => (string) $check->abn];
+    }
+
     public function endAll(User $user): void
     {
         foreach (Membership::query()->with(['user', 'agency'])->where('user_id', $user->id)->where('status', '<>', 'ended')->get() as $one) {

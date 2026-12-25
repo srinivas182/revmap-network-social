@@ -26,7 +26,7 @@ final class PeopleController
         $search = trim((string) $request->string('search')->limit(80, ''));
         $role = Role::tryFrom((string) $request->string('role'));
 
-        $people = User::query()
+        $people = User::query()->where('is_group', false)
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $like = '%'.addcslashes($search, '%_\\').'%';
                 $query->where(fn (Builder $inner) => $inner->whereLike('name', $like)->orWhereLike('email', $like));
@@ -44,7 +44,7 @@ final class PeopleController
                 'roles' => array_values($roles->get($user->id, collect())->map(fn (Membership $one): string => $one->role->label())->all()),
             ], $people->items()),
             'older' => $people->nextPageUrl(), 'newer' => $people->previousPageUrl(),
-            'total' => User::query()->count(), 'week' => User::query()->where('created_at', '>=', now()->subDays(7))->count(), 'active' => User::query()->where('last_seen_at', '>=', now()->subDays(30))->count(), 'paused' => User::query()->whereNotNull('suspended_at')->count(),
+            'total' => User::query()->where('is_group', false)->count(), 'week' => User::query()->where('is_group', false)->where('created_at', '>=', now()->subDays(7))->count(), 'active' => User::query()->where('last_seen_at', '>=', now()->subDays(30))->count(), 'paused' => User::query()->whereNotNull('suspended_at')->count(),
             'byRole' => array_map(fn (Role $one): array => ['key' => $one->value, 'label' => $one->label(), 'value' => (int) ($counts[$one->value] ?? 0)], [...Role::open(), Role::Staff]),
         ]);
     }

@@ -24,6 +24,7 @@ use Laravel\Passkeys\PasskeyAuthenticatable;
  * @property bool $two_step
  * @property bool $is_staff
  * @property bool $is_pilot
+ * @property bool $is_group an account of a community group; nobody signs in to it
  * @property string|null $last_role
  * @property list<string>|null $staff_areas
  * @property string|null $share_code
@@ -44,7 +45,7 @@ final class User extends Authenticatable implements FeatureSubject, PasskeyUser
     protected $hidden = ['password', 'remember_token'];
 
     protected $attributes = [
-        'is_staff' => false, 'is_pilot' => false, 'two_step' => false, 'phone' => null, 'phone_verified_at' => null, 'password' => null,
+        'is_staff' => false, 'is_pilot' => false, 'is_group' => false, 'two_step' => false, 'phone' => null, 'phone_verified_at' => null, 'password' => null,
         'last_role' => null, 'staff_areas' => null, 'share_code' => null, 'introduced_by' => null, 'last_seen_at' => null, 'suspended_at' => null, 'closes_at' => null,
     ];
 
@@ -67,6 +68,7 @@ final class User extends Authenticatable implements FeatureSubject, PasskeyUser
             'password' => 'hashed',
             'is_staff' => 'boolean',
             'is_pilot' => 'boolean',
+            'is_group' => 'boolean',
             'two_step' => 'boolean',
             'staff_areas' => 'array',
         ];

@@ -56,7 +56,8 @@ final class SignIn
 
         if ($way === 'email') {
             $this->codes->limit($state['email'], $this->request->ip());
-            $this->messenger->email($state['email'], $user === null
+            // The address of a group's account belongs to nobody who can sign in.
+            str_ends_with($state['email'], '@groups.invalid') || $this->messenger->email($state['email'], $user === null
                 ? $this->noAccount()
                 : $this->codeLetter($user, $this->codes->make('sign-in-email', $state['email'])));
         } elseif ($state['proved'] !== [] && $user !== null && in_array('text', $this->ways($user), true)) {
@@ -177,7 +178,7 @@ final class SignIn
 
     private function user(): ?User
     {
-        return User::query()->where('email', $this->state()['email'])->first();
+        return User::query()->where('email', $this->state()['email'])->where('is_group', false)->first();
     }
 
     /** @return array{email: string, proved: list<string>, step: string} */

@@ -6,6 +6,7 @@ namespace App\Modules\Access;
 
 use App\Models\User;
 use App\Modules\Billing\Contracts\Debts;
+use App\Modules\Groups\Contracts\GroupAccounts;
 use App\Modules\Ledger\Contracts\Ledger;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
@@ -25,7 +26,7 @@ final class CloseController
 {
     public const DAYS = 14;
 
-    public function __construct(private readonly Devices $devices, private readonly Memberships $memberships, private readonly Debts $debts, private readonly Ledger $ledger, private readonly Features $features, private readonly Messenger $messenger, private readonly Audit $audit) {}
+    public function __construct(private readonly Devices $devices, private readonly Memberships $memberships, private readonly Debts $debts, private readonly Ledger $ledger, private readonly Features $features, private readonly GroupAccounts $groups, private readonly Messenger $messenger, private readonly Audit $audit) {}
 
     /** Open to everyone, because Google and Apple ask for a page about it. */
     public function show(#[CurrentUser] ?User $user): Response
@@ -63,6 +64,7 @@ final class CloseController
         return match (true) {
             $user->is_staff => 'You work for SRE. Ask the person who runs the team to take away your access first.',
             $this->memberships->owns($user) !== null => "You run {$this->memberships->owns($user)}. Ask SRE to give it to someone else or to close it first.",
+            $this->groups->needs($user) !== null => "{$this->groups->needs($user)} needs two managers. Invite another one first, or ask SRE for help.",
             $this->debts->of($user) > 0 => 'You still have a bill to pay. Pay it first, or ask SRE for help.',
             $this->features->enabled('module.payouts', $user) && ($sums = $this->ledger->of($user->id))['leaving'] + max(0, $sums['ready']) >= 100 => 'There is still money in your wallet. Move it to your bank first, or ask SRE for help.',
             default => null,

@@ -34,7 +34,7 @@ function Frame({ title, labels, series, unit = '', height = 210, columns = false
     const count = labels.length;
     const top = niceMax(Math.max(0, ...series.flatMap((line) => line.values.map((value) => value ?? 0))));
     const left = 48;
-    const right = 14;
+    const right = columns ? 22 : 14;
     const base = height - 28;
     const inner = width - left - right;
     const slot = columns ? inner / count : inner / Math.max(1, count - 1);

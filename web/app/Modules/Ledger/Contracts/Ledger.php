@@ -15,6 +15,16 @@ interface Ledger
      */
     public function stand(string $topic, array $balances, string $code, string $words, ?int $by = null): bool;
 
+    /** Everything a member ever earned and kept, also what was paid out or held back for tax. In cents. */
+    public function earned(int $userId): int;
+
+    /**
+     * What moved in the wallet last, the newest first.
+     *
+     * @return list<array{number: string, at: string, title: string, words: string, cents: int, left: int}>
+     */
+    public function recent(int $userId): array;
+
     /** @return array<value-of<Account>, int> cents for one member */
     public function of(int $userId): array;
 }

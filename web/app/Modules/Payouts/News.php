@@ -48,8 +48,7 @@ final readonly class News
             return;
         }
 
-        $this->notifier->tell($user, new Alert(AlertKind::Reward, "payout.{$one->id}.{$what}", $title, $lines[0], '/payout'));
-        $this->notifier->seen($user->id, "payout.{$one->id}.{$what}");
+        $this->notifier->tell($user, new Alert(AlertKind::Reward, "payout.{$one->id}.{$what}", $title, $lines[0], '/payout', isEmailed: true));
         $this->messenger->email($user->email, new Letter($title, $title, $user->firstName(), $lines, button: $button, link: url($what === 'failed' ? '/payout/details' : '/payout')));
     }
 }

@@ -28,6 +28,27 @@ final class Lists implements HomeLists
         return $this->cards(DB::table('search_homes')->where($this->column($who), $id)->whereIn('market', $markets)->when($except !== null, fn (Builder $query) => $query->where('listing_id', '<>', $except))->orderByRaw("market in ('sold', 'let'), jsonb_array_length(card->'photos') = 0")->orderByDesc('since'), $most);
     }
 
+    public function toShare(array $like, array $not, int $most): array
+    {
+        $near = DB::table('search_homes')->whereIn('listing_id', $like)->distinct()->pluck('postcode')->all();
+
+        return $this->cards(DB::table('search_homes')->whereIn('market', ['buy', 'rent'])->whereNotIn('listing_id', $not)->whereRaw("jsonb_array_length(card->'photos') > 0")
+            ->when($near !== [], fn (Builder $query) => $query->orderByRaw('postcode in ('.implode(',', array_fill(0, count($near), '?')).') desc', $near))
+            ->orderByRaw("coalesce((card->>'bonus')::int, 0) > 0 desc")->orderByDesc('since')->orderByDesc('listing_id'), $most);
+    }
+
+    public function some(array $ids): array
+    {
+        $found = collect($this->cards(DB::table('search_homes')->whereIn('listing_id', $ids), count($ids)))->keyBy('id');
+
+        return array_values(array_filter(array_map(fn (int $id): ?array => $found->get($id), $ids)));
+    }
+
+    public function saved(int $userId): array
+    {
+        return array_values(DB::table('saved_homes')->join('saved_folders', 'saved_folders.id', '=', 'folder_id')->where('saved_folders.user_id', $userId)->orderByDesc('saved_homes.id')->limit(60)->pluck('listing_id')->map(fn (mixed $id): int => (int) $id)->unique()->values()->all());
+    }
+
     public function counts(string $who, int $id): array
     {
         $found = DB::table('search_homes')->where($this->column($who), $id)->where(fn (Builder $any) => $any->whereIn('market', ['buy', 'rent'])->orWhereRaw('coalesce(ended_on, since::date) >= ?', [now()->subYear()->toDateString()]))
