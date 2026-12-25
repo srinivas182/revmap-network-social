@@ -1,0 +1,154 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Boosts;
+
+use App\Models\User;
+use App\Modules\Listings\Contracts\HomeStages;
+use App\Modules\Listings\Contracts\OpenTimes;
+use App\Modules\Listings\Contracts\PublicHomes;
+use App\Modules\Messages\Contracts\Alert;
+use App\Modules\Messages\Contracts\AlertKind;
+use App\Modules\Messages\Contracts\Letter;
+use App\Modules\Messages\Contracts\Messenger;
+use App\Modules\Messages\Contracts\Notifier;
+use App\Modules\Places\Contracts\PlaceFinder;
+use App\Platform\Features\Features;
+use App\Platform\Settings\Settings;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/** Early Access: when each home opens, who hears of it, and who is let in. */
+final readonly class Early
+{
+    public function __construct(private HomeStages $stages, private PublicHomes $homes, private OpenTimes $times, private PlaceFinder $places, private Settings $settings, private Features $features, private Notifier $notifier, private Messenger $messenger) {}
+
+    public function isOn(?User $user = null): bool
+    {
+        return $this->features->enabled('early.on', $user);
+    }
+
+    /** The home changed. A home that starts in Early Access gets an end, so it can never stay hidden by mistake. */
+    public function follow(int $listingId, string $status): void
+    {
+        $phase = Phase::query()->find($listingId);
+
+        if ($status === 'early_access' && $phase === null) {
+            $early = now()->toImmutable()->addDays((int) $this->settings->get('early.days'));
+            Phase::query()->create(['listing_id' => $listingId, 'started_at' => now(), 'early_until' => $early, 'soon_until' => $early->addDays((int) $this->settings->get('early.soon-days'))]);
+        } elseif (! in_array($status, ['early_access', 'coming_soon'], true)) {
+            $phase?->delete();
+        }
+    }
+
+    /** The agent or the seller chooses the days, counted from the start. */
+    public function plan(int $listingId, int $days, int $soon): void
+    {
+        $phase = Phase::query()->findOrFail($listingId);
+        $early = $phase->started_at->addDays($days);
+
+        if ($early->lt(now()->addHour())) {
+            throw ValidationException::withMessages(['days' => 'That day is over. Choose more days, or open it now.']);
+        }
+
+        $phase->update(['early_until' => $early, 'soon_until' => $early->addDays($soon)]);
+    }
+
+    public function invite(int $listingId, string $email, User $by): void
+    {
+        $email = Str::lower($email);
+        $guest = Guest::query()->firstOrCreate(['listing_id' => $listingId, 'email' => $email], ['token' => Str::random(40), 'invited_by' => $by->id, 'user_id' => User::query()->where('email', $email)->whereNotNull('email_verified_at')->value('id')]);
+        $home = $this->times->home($listingId) ?? abort(404);
+        $this->messenger->email($email, new Letter("{$by->name} shows you a home first", 'See it before everyone else', 'there', ["{$by->name} invites you to see {$home->fullAddress} before it is open to everyone.", 'Please keep it to yourself until then. The invitation is only for you.'], button: 'See the home', link: url("/early/in/{$guest->token}"), note: 'Do you not know them? Then do nothing.'));
+    }
+
+    /** The invitation works for the person who got the email, and for nobody they send it to. */
+    public function enter(string $token, User $user): ?Guest
+    {
+        $guest = Guest::query()->where('token', $token)->first();
+
+        if ($guest === null || $user->email_verified_at === null || Str::lower($user->email) !== $guest->email) {
+            return null;
+        }
+
+        $guest->update(['user_id' => $user->id, 'opened_at' => $guest->opened_at ?? now()]);
+
+        return $guest;
+    }
+
+    public function paid(int $userId, int $days, int $billId): void
+    {
+        DB::transaction(function () use ($userId, $days, $billId): void {
+            $pass = Pass::query()->lockForUpdate()->firstOrNew(['user_id' => $userId], ['ends_at' => now()]);
+
+            // The same message can come twice. One bill counts once. More time comes on top of what is left.
+            if (! isset($pass->bills[$billId])) {
+                $pass->fill(['ends_at' => $pass->ends_at->max(now())->addDays($days), 'bills' => $pass->bills + [$billId => $days], 'told_end_at' => null])->save();
+            }
+        });
+    }
+
+    /** The money went back, so the days of that bill go, and other days stay. */
+    public function unpaid(int $userId, int $billId): void
+    {
+        DB::transaction(function () use ($userId, $billId): void {
+            $pass = Pass::query()->lockForUpdate()->where('user_id', $userId)->first();
+
+            if ($pass !== null && ($pass->bills[$billId] ?? 0) > 0) {
+                $pass->update(['ends_at' => $pass->ends_at->subDays($pass->bills[$billId])->max(now()), 'bills' => [$billId => 0] + $pass->bills]);
+            }
+        });
+    }
+
+    public function tick(): int
+    {
+        $done = 0;
+
+        foreach (Phase::query()->where('early_until', '<=', now())->orderBy('listing_id')->limit(500)->get() as $phase) {
+            $stage = $this->stages->stage($phase->listing_id);
+
+            if ($stage === 'early_access') {
+                $done += (int) $this->stages->next($phase->listing_id, 'early_access', $phase->soon_until->isFuture() ? 'coming_soon' : 'active');
+            } elseif ($stage === 'coming_soon' && ! $phase->soon_until->isFuture()) {
+                $done += (int) $this->stages->next($phase->listing_id, 'coming_soon', 'active');
+            } elseif ($stage !== 'coming_soon') {
+                $phase->delete();
+            }
+        }
+
+        $this->isOn() && $this->tellMembers();
+        $this->tellEnding();
+
+        return $done;
+    }
+
+    private function tellMembers(): void
+    {
+        foreach (Phase::query()->whereNull('told_at')->where('early_until', '>', now())->orderBy('listing_id')->limit(50)->get() as $phase) {
+            $phase->update(['told_at' => now()]);
+            $home = $this->homes->early($phase->listing_id);
+
+            if ($home === null) {
+                continue;
+            }
+
+            $suburb = $this->places->slug($home->suburb, $home->state, $home->postcode);
+            $facts = implode(', ', array_filter([$home->beds ? "{$home->beds} bed" : null, $home->category, (string) $home->card['price']]));
+
+            foreach (Pass::query()->with('user')->where('ends_at', '>', now())->lazyById(200) as $pass) {
+                $pass->user === null || ! $pass->wantsHome($home, $suburb) || $this->notifier->tell($pass->user, new Alert(AlertKind::Early, "early.{$home->id}", "New in {$home->suburb}, before everyone else", $facts, "/property/{$home->id}"));
+            }
+        }
+    }
+
+    private function tellEnding(): void
+    {
+        foreach (Pass::query()->with('user')->whereNull('told_end_at')->whereBetween('ends_at', [now(), now()->addDays(3)])->limit(500)->get() as $pass) {
+            $pass->update(['told_end_at' => now()]);
+            $day = $pass->ends_at->setTimezone('Australia/Melbourne')->format('l j F');
+            $pass->user === null || $this->notifier->tell($pass->user, new Alert(AlertKind::Early, "pass.{$pass->id}.{$pass->ends_at->getTimestamp()}", "Your Early Access ends on {$day}", 'Nothing is charged by itself. You can add more time.', '/early'));
+        }
+    }
+}

@@ -43,7 +43,7 @@ export const HomeCard = memo(function HomeCard({ home, saved }: { home: Card; sa
     const heart = useHeart(home.id);
     return (
         <View style={{ backgroundColor: color.surface, borderRadius: 16, borderWidth: 1, borderColor: color.line, overflow: 'hidden' }}>
-            <Pressable accessibilityRole="link" accessibilityLabel={`${home.address}, ${home.price}`} onPress={() => router.push(`/home/${home.id}`)} style={({ pressed }) => pressed && { opacity: 0.92 }}>
+            <Pressable accessibilityRole="link" accessibilityLabel={`${home.mark ? `${home.mark}. ` : ''}${home.address}, ${home.price}`} onPress={() => router.push(`/home/${home.id}`)} style={({ pressed }) => pressed && { opacity: 0.92 }}>
                 {home.photos[0] ? <Image source={{ uri: home.photos[0] }} recyclingKey={String(home.id)} style={{ width: '100%', aspectRatio: 1.6, backgroundColor: color.canvas }} contentFit="cover" transition={120} cachePolicy="memory-disk" /> : <View style={{ aspectRatio: 1.6, backgroundColor: color.canvas, alignItems: 'center', justifyContent: 'center' }}><House size={44} color={color.lineStrong} /></View>}
                 <View style={{ padding: 15, gap: 5 }}>
                     <Text kind="heading">{home.price}</Text><Text numberOfLines={2}>{home.address}</Text>
@@ -51,7 +51,7 @@ export const HomeCard = memo(function HomeCard({ home, saved }: { home: Card; sa
                     {home.visit && <Text kind="small" weight={600} tone="actionDark" style={{ marginTop: 2 }}>Open {day(home.visit, home.zone)}, {hour(home.visit, home.zone)}</Text>}
                 </View>
             </Pressable>
-            {home.status !== 'active' && <View style={{ position: 'absolute', top: 12, left: 12 }}><Badge tone="info">{home.statusLabel}</Badge></View>}
+            <View style={{ position: 'absolute', top: 12, left: 12, flexDirection: 'row', gap: 6 }}>{home.mark && <View style={{ backgroundColor: color.ink, borderRadius: radius.pill, paddingHorizontal: 11, paddingVertical: 3 }}><Text kind="small" weight={600} style={{ color: '#ffffff' }}>{home.mark}</Text></View>}{home.status !== 'active' && <Badge tone="info">{home.statusLabel}</Badge>}</View>
             <IconButton icon={Heart} says={saved ? 'Take out of saved' : 'Save this home'} onPress={() => heart(!saved)} ink={saved ? color.search : color.ink} fill={saved ? color.search : 'none'} style={{ position: 'absolute', top: 10, right: 10, backgroundColor: '#ffffff' }} />
         </View>
     );

@@ -79,6 +79,13 @@ final class Facts implements LeadFacts
         };
     }
 
+    public function days(int $listingId, int $days): array
+    {
+        $found = Lead::query()->toBase()->where(['kind' => 'home', 'subject_id' => $listingId])->where('created_at', '>=', today()->subDays($days - 1))->selectRaw('created_at::date as day, count(*) as total')->groupBy('day')->pluck('total', 'day');
+
+        return collect(range($days - 1, 0))->mapWithKeys(fn (int $ago): array => [$day = today()->subDays($ago)->toDateString() => (int) ($found[$day] ?? 0)])->all();
+    }
+
     public function ofHome(int $listingId): array
     {
         $leads = fn () => Lead::query()->toBase()->where(['leads.kind' => 'home', 'subject_id' => $listingId]);

@@ -6,6 +6,7 @@ namespace App\Modules\Listings;
 
 use App\Modules\Listings\Contracts\AgencyListings;
 use App\Modules\Listings\Contracts\HomeCounts;
+use App\Modules\Listings\Contracts\HomeStages;
 use App\Modules\Listings\Contracts\HomesToPublish;
 use App\Modules\Listings\Contracts\HomeViews;
 use App\Modules\Listings\Contracts\ListingIntake;
@@ -56,7 +57,7 @@ final class ListingsModule extends Module
 
     public function bindings(): array
     {
-        return [HomeCounts::class => PostcodeCounts::class, OpenTimes::class => Times::class, ListingIntake::class => Listings::class, AgencyListings::class => AgencyHomes::class, PublicHomes::class => OpenHomes::class, HomesToPublish::class => Waiting::class, OwnerHomes::class => SellerHomes::class, HomeViews::class => Views::class];
+        return [HomeCounts::class => PostcodeCounts::class, OpenTimes::class => Times::class, ListingIntake::class => Listings::class, AgencyListings::class => AgencyHomes::class, PublicHomes::class => OpenHomes::class, HomeStages::class => Stages::class, HomesToPublish::class => Waiting::class, OwnerHomes::class => SellerHomes::class, HomeViews::class => Views::class];
     }
 
     public function listeners(): array

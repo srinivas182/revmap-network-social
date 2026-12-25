@@ -6,7 +6,7 @@ import { ShareDialog } from '@/ui/public/share-dialog';
 import { landSize, type Card } from './types';
 
 /** One home from a search, on the approved property card. */
-export function HomeCard({ home, saved = false, onRemoved, compared, onCompare }: { home: Card; saved?: boolean; onRemoved?: () => void; compared?: boolean; onCompare?: () => void }) {
+export function HomeCard({ home, saved = false, onRemoved, compared, onCompare, secret = false }: { home: Card; secret?: boolean; saved?: boolean; onRemoved?: () => void; compared?: boolean; onCompare?: () => void }) {
     const signedIn = (usePage().props as unknown as { auth: { user: unknown } }).auth.user !== null;
     const [sharing, setSharing] = useState(false);
     const save = async (on: boolean) => {
@@ -16,8 +16,8 @@ export function HomeCard({ home, saved = false, onRemoved, compared, onCompare }
     };
     return (
         <>
-            <PropertyCard key={home.id} saved={saved} onSave={save} onShare={() => setSharing(true)} compared={compared} onCompare={onCompare} property={{
-                href: `/property/${home.slug}`, agency: { name: home.agency, logo: home.agencyLogo ?? undefined, colour: home.colour ?? undefined }, agent: { name: home.agent ?? home.agency, photo: home.agentPhoto ?? undefined }, photos: home.photos, badge: home.status === 'active' ? null : home.statusLabel, bonus: home.bonus ? `$${home.bonus.toLocaleString('en-AU')}` : null, price: home.price, address: home.address,
+            <PropertyCard key={home.id} saved={saved} onSave={save} onShare={secret ? undefined : () => setSharing(true)} compared={compared} onCompare={onCompare} property={{
+                href: `/property/${home.slug}`, agency: { name: home.agency, logo: home.agencyLogo ?? undefined, colour: home.colour ?? undefined }, agent: { name: home.agent ?? home.agency, photo: home.agentPhoto ?? undefined }, photos: home.photos, mark: home.mark ?? null, badge: home.status === 'active' ? null : home.statusLabel, bonus: home.bonus ? `$${home.bonus.toLocaleString('en-AU')}` : null, price: home.price, address: home.address,
                 beds: home.beds ?? undefined, baths: home.baths ?? undefined, cars: home.cars ?? undefined, land: home.land ? landSize(home.land) : undefined, kind: home.kind ?? undefined,
             }} />
             <ShareDialog open={sharing} onClose={() => setSharing(false)} path={`/property/${home.slug}`} title={home.address} />

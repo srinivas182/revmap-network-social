@@ -11,11 +11,17 @@ jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({}), useMutat
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@/ui/toast', () => ({ useToast: () => jest.fn() }));
 
-const home = { id: 4, slug: 'x-4', address: '3 Sand Road, Perth WA 6000', suburb: 'Perth', price: '$650,000', status: 'active', statusLabel: 'Active', headline: null, beds: 3, baths: 2, cars: 1, land: 500, kind: 'House', agency: 'A', agent: null, bonus: null, photos: [], photoCount: 0, visit: '2027-03-06T02:00:00Z', zone: 'Australia/Perth' } as Card;
+const home = { id: 4, slug: 'x-4', address: '3 Sand Road, Perth WA 6000', suburb: 'Perth', price: '$650,000', status: 'active', statusLabel: 'Active', headline: null, beds: 3, baths: 2, cars: 1, land: 500, kind: 'House', agency: 'A', agent: null, bonus: null, photos: [], photoCount: 0, visit: '2027-03-06T02:00:00Z', mark: null, zone: 'Australia/Perth' } as Card;
 
 it('gives an open home in the time of the home, not of the phone', async () => {
     await render(<HomeCard home={home} saved={false} />);
     expect(screen.getByText(/Sat, 6 Mar, 10:00/)).toBeTruthy();
+});
+
+it('says that someone paid for a place', async () => {
+    await render(<HomeCard home={{ ...home, mark: 'Boosted' }} saved={false} />);
+    expect(screen.getByText('Boosted')).toBeTruthy();
+    expect(screen.getByLabelText(/^Boosted\. 3 Sand Road/)).toBeTruthy();
 });
 
 it('sends someone without an account to sign in when they press the heart', async () => {

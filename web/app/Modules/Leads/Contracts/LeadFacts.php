@@ -57,6 +57,9 @@ interface LeadFacts
      */
     public function ofHome(int $listingId): array;
 
+    /** @return array<string, int> day => people who asked about this home */
+    public function days(int $listingId, int $days): array;
+
     /** @return array{name: string, email: string|null, phone: string|null, message: string|null}|null for the CRM that looks after the home, and nobody else */
     public function forCrm(int $leadId): ?array;
 }

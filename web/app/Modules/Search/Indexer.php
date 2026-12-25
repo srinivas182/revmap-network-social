@@ -22,7 +22,8 @@ final class Indexer
             DB::select('select pg_advisory_xact_lock(?, ?)', [5_001, $listingId % 2_000_000_000]);
             $home = $this->homes->find($listingId);
 
-            if ($home === null) {
+            // A person with a key may have caused this change. Their key never puts the home in search.
+            if ($home === null || $home->status === 'early_access') {
                 $this->engine->remove($listingId);
 
                 return false;

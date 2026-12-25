@@ -10,7 +10,9 @@ use App\Modules\Listings\Contracts\Kind;
 use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Places\Contracts\Schools;
 use App\Modules\Places\Contracts\Suburb;
+use App\Modules\Search\Contracts\HomeLists;
 use App\Modules\Search\Contracts\SearchEngine;
+use App\Modules\Search\Contracts\TopPlaces;
 use App\Platform\Features\Features;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -23,7 +25,7 @@ use Inertia\Response;
 /** The public search page, its map and plain-word search. */
 final class SearchController
 {
-    public function __construct(private readonly SearchEngine $engine, private readonly PlaceFinder $places, private readonly Features $features, private readonly MapSource $maps, private readonly Schools $schools) {}
+    public function __construct(private readonly SearchEngine $engine, private readonly PlaceFinder $places, private readonly Features $features, private readonly MapSource $maps, private readonly Schools $schools, private readonly TopPlaces $paid, private readonly HomeLists $lists) {}
 
     public function index(Request $request): Response
     {
@@ -38,10 +40,19 @@ final class SearchController
 
         // Homes with no price are counted apart, only when someone set a price.
         $unpriced = $filters->hasPrice() && ! $filters->unpriced ? $this->engine->count($filters->with(['unpriced' => true])) : 0;
-        $homes = $this->engine->find($filters);
+        // Paid places are only for the usual order, fit every filter, and are marked.
+        $tops = $filters->sort === 'new' ? array_slice($this->engine->among($filters, $this->paid->boosted()), 0, $this->paid->most()) : [];
+        $homes = $this->engine->find($filters, $tops);
+        $featured = null;
+
+        if ($filters->page === 1) {
+            $homes = [...array_map(fn (array $one): array => [...$one, 'mark' => 'Boosted'], $this->lists->some($tops)), ...$homes];
+            $featured = $this->engine->among($filters, $this->paid->featured())[0] ?? null;
+            preg_match('/bot|crawl|spider|slurp|preview|curl|wget|python|monitor/i', (string) $request->userAgent()) === 1 || $this->paid->shown($tops, $featured);
+        }
 
         return Inertia::render('search/index', [
-            'filters' => (object) $filters->toArray(), 'homes' => $homes, 'total' => $this->engine->count($filters), 'countTo' => SearchEngine::COUNT_TO, 'page' => $filters->page, 'perPage' => Filters::PAGE, 'unpriced' => $unpriced,
+            'filters' => (object) $filters->toArray(), 'homes' => $homes, 'featured' => $featured === null ? null : (($card = $this->lists->some([$featured])[0] ?? null) === null ? null : [...$card, 'mark' => 'Featured']), 'total' => $this->engine->count($filters), 'countTo' => SearchEngine::COUNT_TO, 'page' => $filters->page, 'perPage' => Filters::PAGE, 'unpriced' => $unpriced,
             'places' => array_map(fn (string $slug): array => ['slug' => $slug, 'label' => $names[$slug] ?? Str::upper($slug)], $filters->places),
             'name' => $filters->name(array_map(fn (string $slug): string => Str::before($names[$slug] ?? Str::upper($slug), ','), $filters->places), $school['name'] ?? null),
             'types' => ['residential' => Kind::Residential->categories(), 'land' => Kind::Land->categories(), 'rural' => Kind::Rural->categories(), 'commercial' => Kind::Commercial->categories(), 'business' => Kind::Business->categories(), 'holiday' => Kind::Holiday->categories()],

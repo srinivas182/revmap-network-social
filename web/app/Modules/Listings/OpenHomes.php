@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Listings;
 
 use App\Modules\Files\Contracts\FileStore;
+use App\Modules\Listings\Contracts\EarlyDoor;
 use App\Modules\Listings\Contracts\PublicHome;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\People\Contracts\PublicPeople;
@@ -14,13 +15,36 @@ final class OpenHomes implements PublicHomes
 {
     private const PHOTOS = 6;
 
-    public function __construct(private readonly PublicPeople $people, private readonly FileStore $files) {}
+    public function __construct(private readonly PublicPeople $people, private readonly FileStore $files, private readonly EarlyDoor $door) {}
+
+    /** People see it, or this signed-in person has a key. A job in the background is nobody, so it sees only what is public. */
+    private function mayShow(Listing $home): bool
+    {
+        return $home->isShown() || ($home->isEarly() && $this->door->mayOpen($home->id, is_numeric($me = auth()->id()) ? (int) $me : null));
+    }
 
     public function find(int $id): ?PublicHome
     {
         $home = Listing::query()->with(['media' => fn ($media) => $media->where('kind', 'photo')->where('status', 'ready'), 'agent:id,name'])->find($id);
 
-        if ($home === null || ! $home->isShown() || ! $home->suburb || ! $home->state || ! $home->postcode) {
+        return $home === null || ! $this->mayShow($home) ? null : $this->describe($home);
+    }
+
+    public function early(int $id): ?PublicHome
+    {
+        $home = Listing::query()->with(['media' => fn ($media) => $media->where('kind', 'photo')->where('status', 'ready'), 'agent:id,name'])->find($id);
+
+        return $home?->isEarly() ? $this->describe($home) : null;
+    }
+
+    public function allEarly(int $most): array
+    {
+        return array_values(array_filter(Listing::query()->with(['media' => fn ($media) => $media->where('kind', 'photo')->where('status', 'ready'), 'agent:id,name'])->where('status', Status::EarlyAccess->value)->whereNull('held_at')->orderByDesc('published_at')->limit($most)->get()->map($this->describe(...))->all()));
+    }
+
+    private function describe(Listing $home): ?PublicHome
+    {
+        if (! $home->suburb || ! $home->state || ! $home->postcode) {
             return null;
         }
 
@@ -53,7 +77,7 @@ final class OpenHomes implements PublicHomes
     {
         $home = Listing::query()->with(['media' => fn ($media) => $media->where('status', 'ready'), 'visits'])->find($id);
 
-        if ($home === null || ! $home->isShown() || ! $home->suburb || ! $home->state || ! $home->postcode) {
+        if ($home === null || ! $this->mayShow($home) || ! $home->suburb || ! $home->state || ! $home->postcode) {
             return null;
         }
 

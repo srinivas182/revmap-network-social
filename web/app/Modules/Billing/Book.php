@@ -117,7 +117,7 @@ final class Book
         $sales = $bill->lines()->with('product')->get();
         $sales->each(fn (BillLine $line) => $bill->kind === Kind::Listing ? $this->fees->start($line, $bill) : null);
         $this->events->record(new Paid($bill->id, $bill->kind, $bill->agency_id, $bill->payer->user_id, $bill->user_id, array_values($sales->map(fn (BillLine $line): array => [
-            'product' => $line->product_id, 'name' => (string) $line->product?->name, 'subject' => $line->subject_id, 'amount' => $line->amount, 'credits' => Rule::from($line->rule)->credits, 'early' => Rule::from($line->rule)->campaign === Campaign::PhasedRelease,
+            'product' => $line->product_id, 'name' => (string) $line->product?->name, 'subject' => $line->subject_id, 'amount' => $line->amount, 'credits' => Rule::from($line->rule)->credits, 'days' => Rule::from($line->rule)->days, 'early' => Rule::from($line->rule)->campaign === Campaign::PhasedRelease,
         ])->all())));
     }
 

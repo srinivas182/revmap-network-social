@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 /** Totals by month, in Australian time and in cents. A refund counts in the month it was given. */
 final class Money
 {
-    /** @return list<array{at: string, total: int, listing: int, credits: int, advert: int}> oldest first */
+    /** @return list<array{at: string, total: int, listing: int, credits: int, advert: int, seen: int}> oldest first */
     public static function months(int $count): array
     {
         $start = Product::today()->startOfMonth()->subMonths($count - 1);
@@ -21,7 +21,7 @@ final class Money
             $at = $start->addMonths($ahead)->format('Y-m');
             $sum = fn (?string $kind): int => (int) $all->where('month', $at)->when($kind !== null, fn ($rows) => $rows->where('kind', $kind))->sum('total');
 
-            return ['at' => $at, 'total' => $sum(null), 'listing' => $sum('listing'), 'credits' => $sum('credits'), 'advert' => $sum('advert')];
+            return ['at' => $at, 'total' => $sum(null), 'listing' => $sum('listing'), 'credits' => $sum('credits'), 'advert' => $sum('advert'), 'seen' => $sum('boost') + $sum('featured') + $sum('early')];
         }, range(0, $count - 1));
     }
 }

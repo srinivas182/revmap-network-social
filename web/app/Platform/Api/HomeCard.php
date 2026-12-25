@@ -16,7 +16,7 @@ final class HomeCard
     public static function of(?array $card): ?array
     {
         return $card === null ? null : [
-            ...array_map(fn (string $key): mixed => $card[$key] ?? null, array_combine($keys = ['id', 'slug', 'address', 'suburb', 'price', 'status', 'statusLabel', 'headline', 'beds', 'baths', 'cars', 'land', 'kind', 'agency', 'agent', 'bonus', 'photoCount', 'visit'], $keys)),
+            ...array_map(fn (string $key): mixed => $card[$key] ?? null, array_combine($keys = ['id', 'slug', 'address', 'suburb', 'price', 'status', 'statusLabel', 'headline', 'beds', 'baths', 'cars', 'land', 'kind', 'agency', 'agent', 'bonus', 'photoCount', 'visit', 'mark'], $keys)),
             'zone' => HomeTime::zone(preg_match('/\b([A-Z]{2,3}) \d{4}$/', (string) ($card['address'] ?? ''), $found) === 1 ? $found[1] : ''),
             'photos' => array_map(url(...), $card['photos'] ?? []),
         ];

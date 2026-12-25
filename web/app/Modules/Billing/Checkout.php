@@ -57,7 +57,7 @@ final class Checkout implements Packages, Till
         $price = $product?->price();
 
         return match ($product?->kind) {
-            Kind::Listing => $value === null ? null : $price?->forHome($value, $product->rules()->campaign), Kind::Advert, Kind::Credits => $price?->forPostcode($postcode), default => null,
+            Kind::Listing => $value === null ? null : $price?->forHome($value, $product->rules()->campaign), null => null, default => $price?->forPostcode($postcode),
         };
     }
 

@@ -7,6 +7,7 @@ import { Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { TextField, Toggle } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
+import { EarlyCard } from '@/pages/boosts/early-card';
 import { OffersCard, type OnPage } from '@/pages/offers/parts';
 import { ListingStatus } from '@/ui/listing-status';
 import { Helper } from './helper';
@@ -21,7 +22,7 @@ const name = (key: string) => names[key] ?? key.replace(/_/g, ' ').replace(/^./,
 export default function Show({ listing, moves, history, needsPackage, package: chosen, helper, offers, zone }: { offers: OnPage; zone: string; helper: boolean; needsPackage: boolean; package: string | null; listing: Listing; moves: { key: string; label: string }[]; history: Event[] }) {
     const [selling, setSelling] = useState(false);
     const errors = usePage().props.errors as Record<string, string>;
-    const { sellers, offering } = usePage().props as unknown as { sellers: boolean; offering: boolean };
+    const { sellers, offering, boosting } = usePage().props as unknown as { sellers: boolean; offering: boolean; boosting: boolean };
     const photos = listing.media.filter((one) => one.status === 'ready').length;
     const move = (key: string) => (key === 'sold' ? setSelling(true) : router.post(`/listings/${listing.id}/status`, { status: key }, { preserveScroll: true }));
     return (
@@ -47,6 +48,8 @@ export default function Show({ listing, moves, history, needsPackage, package: c
                 </div>
                 <div className="grid gap-4 lg:gap-5">
                     {(needsPackage || !listing.fromCrm || moves.length > 0) && <Card title="Next step"><div className="mb-3"><ListingStatus value={listing.status} label={listing.statusLabel} /></div>{listing.missing.length > 0 && listing.status === 'draft' && <div className="mb-3"><Notice tone="warn"><strong className="block">Still needed</strong><ul className="list-disc pl-5">{listing.missing.map((one) => <li key={one}>{one}</li>)}</ul></Notice></div>}<div className="grid gap-2.5">{needsPackage && <ButtonLink href={`/publish?homes=${listing.id}`}>Choose a package</ButtonLink>}{moves.filter((one) => !needsPackage || !['active', 'coming_soon', 'early_access', 'under_offer'].includes(one.key)).map((one, index) => <Button key={one.key} look={index === 0 && !needsPackage ? 'action' : 'line'} onClick={() => move(one.key)}>{listing.status === 'draft' && one.key === 'active' ? 'Publish now' : one.label}</Button>)}{moves.length === 0 && !needsPackage && <p className="text-ink-soft">This listing is finished.</p>}</div></Card>}
+                    {listing.status === 'early_access' && <EarlyCard key={listing.status} home={listing.id} zone={zone} />}
+                    {boosting && !listing.is_rental && ['active', 'coming_soon', 'under_offer'].includes(listing.status) && <Card title="Be seen first"><p>Show this home on top of search, and see each day what it did.</p><ButtonLink href={`/boosts?home=${listing.id}`} look="line" className="mt-4 w-full">Boost it</ButtonLink></Card>}
                     {offering && !listing.is_rental && listing.publishedAt !== null && !['sold', 'draft', 'withdrawn', 'off_market'].includes(listing.status) && <OffersCard home={listing.id} offers={offers} zone={zone} />}
                     {sellers && !listing.byOwner && !listing.is_rental && <Owner key={listing.id} id={listing.id} />}
                     {listing.visits.length > 0 && <Card title="Open times"><ul>{listing.visits.map((visit) => <li key={visit.start} className="border-t border-line py-2.5 font-medium first:border-0">{formatDateTime(visit.start)}</li>)}</ul></Card>}

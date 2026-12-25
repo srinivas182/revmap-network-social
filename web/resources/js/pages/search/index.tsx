@@ -11,18 +11,19 @@ import { PlaceBox } from '@/ui/place-box';
 import { SiteFooter } from '@/ui/public/site-footer';
 import { SiteHeader } from '@/ui/public/site-header';
 import { FilterPanel } from './filter-panel';
+import { FeaturedHome } from './featured';
 import { HomeCard } from './home-card';
 import { dollars, landSize, toQuery, type Card, type Filters } from './types';
 
 const HomeMap = lazy(() => import('./home-map'));
 type Place = { slug: string; label: string; school?: boolean };
 type Props = {
-    filters: Filters; homes: Card[]; total: number; countTo: number; page: number; perPage: number; unpriced: number; places: Place[]; name: string; types: Record<string, string[]>; features: string[];
+    filters: Filters; featured: Card | null; homes: Card[]; total: number; countTo: number; page: number; perPage: number; unpriced: number; places: Place[]; name: string; types: Record<string, string[]>; features: string[];
     saved: number[]; map: MapSpec | null; plain: boolean; alerts: boolean; often: Record<string, string>; school: { name: string; slug: string; zoned: boolean } | null; heard: { typed: string; left: string[]; ai: boolean } | null; auth: { user: unknown };
 };
 
 export default function SearchPage(props: Props) {
-    const { filters, homes, total, countTo, page, perPage, unpriced, places, name, map, plain, alerts, heard, school, auth } = props;
+    const { filters, featured, homes, total, countTo, page, perPage, unpriced, places, name, map, plain, alerts, heard, school, auth } = props;
     const [typed, setTyped] = useState('');
     const [open, setOpen] = useState<'filters' | 'save' | 'compare' | null>(null);
     const [view, setView] = useState<'list' | 'map'>('list');
@@ -69,6 +70,7 @@ export default function SearchPage(props: Props) {
                 {view === 'map' && map ? <div className="mt-5"><Suspense fallback={<div className="grid h-[70dvh] place-items-center rounded-2xl border border-line bg-surface text-lg text-ink-soft">Opening the map</div>}><HomeMap map={map} filters={filters} onArea={(area) => go({ area, places: area ? undefined : filters.places })} /></Suspense></div> : (
                     <>
                         {homes.length === 0 && <Nothing chips={chips} alerts={alerts} />}
+                        {featured && <section aria-label="Featured" className="mt-5"><FeaturedHome home={featured} /></section>}
                         <ul className="mt-5 grid gap-5 *:min-w-0 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">{homes.map((home) => <li key={home.id}><HomeCard home={home} saved={props.saved.includes(home.id)} compared={compared.some((one) => one.id === home.id)} onCompare={() => compare(home)} /></li>)}</ul>
                         {unpriced > 0 && <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 sm:p-5"><p><strong className="block text-lg">{unpriced > countTo ? `${formatNumber(countTo)}+` : unpriced} more {unpriced === 1 ? 'home gives' : 'homes give'} no price</strong><span className="text-ink-soft">They fit everything else. We keep them apart, so your price always holds.</span></p><ButtonLink look="line" href={`/search?${toQuery({ ...filters, unpriced: true })}`}>See them</ButtonLink></div>}
                         <Pages page={page} last={Math.min(100, Math.ceil(total / perPage))} more={total > countTo} go={(to) => go({}, { page: to })} />

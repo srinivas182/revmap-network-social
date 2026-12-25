@@ -32,15 +32,15 @@ final class PriceTable
 
             $rows[] = match (true) {
                 count($cells) === 1 => ['amount' => self::cents($cells[0], $index)],
-                $product->kind === Kind::Advert => ['postcode' => strlen($cells[0]) === 4 ? $cells[0] : self::refuse($index, 'A postcode has 4 numbers'), 'amount' => self::cents($cells[1], $index)],
-                $product->kind === Kind::Credits => self::refuse($index, 'A credit pack has one price'),
+                in_array($product->kind, [Kind::Advert, Kind::Featured], true) => ['postcode' => strlen($cells[0]) === 4 ? $cells[0] : self::refuse($index, 'A postcode has 4 numbers'), 'amount' => self::cents($cells[1], $index)],
+                $product->kind !== Kind::Listing => self::refuse($index, 'This has one price'),
                 count($cells) === 2 => ['upto' => (int) $cells[0], 'amount' => self::cents($cells[1], $index)],
                 default => (float) $cells[1] + (float) $cells[2] <= 100 && (float) $cells[1] + (float) $cells[2] > 0 ? ['upto' => (int) $cells[0], 'list' => (float) $cells[1], 'social' => (float) $cells[2]] : self::refuse($index, 'The percentages are not right'),
             };
         }
 
         $rows === [] && self::refuse(0, 'Type at least one price');
-        $key = $product->kind === Kind::Advert ? 'postcode' : 'upto';
+        $key = in_array($product->kind, [Kind::Advert, Kind::Featured], true) ? 'postcode' : 'upto';
         $marks = array_map(fn (array $row): string => (string) ($row[$key] ?? ''), $rows);
 
         if (count(array_unique($marks)) !== count($marks)) {

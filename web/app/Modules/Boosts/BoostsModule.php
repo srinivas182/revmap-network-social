@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Boosts;
+
+use App\Modules\Boosts\Contracts\EarlyHomes;
+use App\Modules\Listings\Contracts\EarlyDoor;
+use App\Modules\Search\Contracts\TopPlaces;
+use App\Platform\Features\Feature;
+use App\Platform\Features\Features;
+use App\Platform\Modules\MenuItem;
+use App\Platform\Modules\Module;
+use App\Platform\Roles\Permission;
+use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
+use App\Platform\Roles\StaffArea;
+use App\Platform\Settings\SettingDefinition;
+use Illuminate\Console\Scheduling\Schedule;
+use Inertia\Inertia;
+
+final class BoostsModule extends Module
+{
+    public function key(): string
+    {
+        return 'boosts';
+    }
+
+    public function name(): string
+    {
+        return 'Seen first';
+    }
+
+    public function description(): string
+    {
+        return 'Early Access for members, boosts and featured homes, and an honest page with what they did.';
+    }
+
+    /** The clock that opens homes always runs, so no home stays hidden. */
+    public function isCore(): bool
+    {
+        return true;
+    }
+
+    public function features(): array
+    {
+        return [
+            new Feature('boosts.on', 'Boost and Featured', 'Paid places in search, always marked. Needs prices under Packages.'),
+            new Feature('early.on', 'Early Access for members', 'People pay to see homes first, and agents invite guests. Needs a price under Packages.'),
+        ];
+    }
+
+    public function settings(): array
+    {
+        return [
+            new SettingDefinition('boosts.top', 'Boosted homes on top of the first page', 'More homes on top hides more new homes from buyers.', 'integer', 3, ['min:1', 'max:8'], normal: [2, 4]),
+            new SettingDefinition('boosts.featured-most', 'Featured homes in one postcode at the same time', 'They share the place equally, so 6 homes get a sixth each.', 'integer', 6, ['min:1', 'max:30'], normal: [3, 8]),
+            new SettingDefinition('boosts.helped', 'How many more people count as help, in %', 'Below this we say plainly that it did not help.', 'integer', 10, ['min:1', 'max:100'], normal: [5, 25]),
+            new SettingDefinition('boosts.again', 'Same days again for free when it did not bring more people', 'Once for each purchase.', 'boolean', true),
+            new SettingDefinition('early.days', 'Days in Early Access', 'The agent can change it for each home.', 'integer', 7, ['min:1', 'max:30'], normal: [3, 14]),
+            new SettingDefinition('early.soon-days', 'Days in Coming soon after that', 'Then the home is live. 0 skips it.', 'integer', 3, ['min:0', 'max:14']),
+        ];
+    }
+
+    public function menuFor(RoleContext $role): array
+    {
+        $on = fn (string $switch): bool => app(Features::class)->enabled($switch, auth()->user());
+
+        return match (true) {
+            $role->role === Role::Admin => [new MenuItem('Seen first', '/admin/boosts', 'boosts', 17, StaffArea::Listings)],
+            in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::Seller], true) => $on('boosts.on') ? [new MenuItem('Boost', '/boosts', 'boosts', 17, permission: Permission::Listings)] : [],
+            default => $on('early.on') ? [new MenuItem('Early Access', '/early', 'early', 12)] : [],
+        };
+    }
+
+    public function bindings(): array
+    {
+        return [EarlyDoor::class => Door::class, TopPlaces::class => Stage::class, EarlyHomes::class => Window::class];
+    }
+
+    public function listeners(): array
+    {
+        return ['billing.paid' => [OnPaid::class], 'billing.changed' => [OnMoneyBack::class], 'listing.changed' => [OnListingChanged::class]];
+    }
+
+    public function work(): string
+    {
+        return BoostsWork::class;
+    }
+
+    public function commands(): array
+    {
+        return [BoostsClock::class];
+    }
+
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->command('boosts:clock')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
+    }
+
+    public function boot(): void
+    {
+        Inertia::share('boosting', fn (): bool => app(Features::class)->enabled('boosts.on', auth()->user()));
+    }
+}

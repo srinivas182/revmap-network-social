@@ -6,8 +6,14 @@ namespace App\Modules\Listings\Contracts;
 
 interface PublicHomes
 {
-    /** Null when nobody may see it, such as a draft or a home that was withdrawn. */
+    /** Null when nobody may see it, such as a draft or a home that was withdrawn. A home in Early Access is there only for a signed-in person who may see it. */
     public function find(int $id): ?PublicHome;
+
+    /** A home in Early Access, whoever asks. The caller decides what to show, and to whom. */
+    public function early(int $id): ?PublicHome;
+
+    /** @return list<PublicHome> every home in Early Access, the newest first. The caller decides what to show, and to whom. */
+    public function allEarly(int $most): array;
 
     /**
      * Everything the property page shows. Null when nobody may see it.

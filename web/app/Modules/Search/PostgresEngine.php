@@ -41,11 +41,34 @@ final class PostgresEngine implements SearchEngine
         DB::table('search_homes')->where('listing_id', $listingId)->delete();
     }
 
-    public function find(Filters $filters): array
+    public function among(Filters $filters, array $ids): array
+    {
+        $fit = $ids === [] ? [] : $this->query($filters)->whereIn('listing_id', $ids)->pluck('listing_id')->all();
+
+        return array_values(array_intersect($ids, $fit));
+    }
+
+    public function place(int $listingId, array $boosted, int $most): ?array
+    {
+        $home = DB::table('search_homes')->where('listing_id', $listingId)->first(['market', 'suburb', 'since']);
+
+        if ($home === null) {
+            return null;
+        }
+
+        $near = fn (): Builder => DB::table('search_homes')->where(['market' => $home->market, 'suburb' => $home->suburb]);
+        $tops = $boosted === [] ? [] : array_slice(array_values(array_intersect($boosted, $near()->whereIn('listing_id', $boosted)->pluck('listing_id')->all())), 0, $most);
+        $at = array_search($listingId, $tops, true);
+
+        return ['place' => $at !== false ? $at + 1 : count($tops) + 1 + $near()->whereNotIn('listing_id', $tops)->whereRaw('(since, listing_id) > (?::timestamptz, ?)', [$home->since, $listingId])->count(), 'of' => $near()->count()];
+    }
+
+    public function find(Filters $filters, array $tops = []): array
     {
         // A small result is sorted from its own rows. A big one follows an index. Either way the page comes fast.
         $few = $this->query($filters)->limit(self::COUNT_TO + 1)->pluck('listing_id')->all();
         $query = count($few) <= self::COUNT_TO ? DB::table('search_homes')->whereIn('listing_id', $few) : $this->query($filters);
+        $tops === [] || $query->whereNotIn('listing_id', $tops);
         match ($filters->sort) {
             'low' => $query->orderByRaw('price asc nulls last')->orderBy('listing_id'),
             'high' => $query->orderByRaw('price desc nulls last')->orderByDesc('listing_id'),
@@ -53,7 +76,7 @@ final class PostgresEngine implements SearchEngine
             default => $query->orderByDesc('since')->orderByDesc('listing_id'),
         };
 
-        return array_values($query->forPage($filters->page, Filters::PAGE)->get(['card', 'next_visit'])->map(fn (stdClass $one): array => [...json_decode($one->card, true, flags: JSON_THROW_ON_ERROR), 'visit' => $one->next_visit === null ? null : CarbonImmutable::parse($one->next_visit)->toIso8601String()])->all());
+        return array_values($query->offset($filters->page === 1 ? 0 : ($filters->page - 1) * Filters::PAGE - count($tops))->limit($filters->page === 1 ? Filters::PAGE - count($tops) : Filters::PAGE)->get(['card', 'next_visit'])->map(fn (stdClass $one): array => [...json_decode($one->card, true, flags: JSON_THROW_ON_ERROR), 'visit' => $one->next_visit === null ? null : CarbonImmutable::parse($one->next_visit)->toIso8601String()])->all());
     }
 
     public function count(Filters $filters): int
