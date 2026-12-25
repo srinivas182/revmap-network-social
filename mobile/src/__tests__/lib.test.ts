@@ -1,3 +1,4 @@
+import { note } from '@/lib/watch';
 import { toFilters } from '@/lib/filters';
 import { isOlder, Problem, call, toQuery, useToken, whenSignedOut } from '@/lib/api';
 import { doorCode, toApp } from '@/lib/links';
@@ -73,4 +74,11 @@ describe('the server', () => {
         answers(500, { message: 'SQLSTATE[42P01] relation' });
         await expect(call('/homes')).rejects.toThrow('Something went wrong with us');
     });
+});
+
+it('notes a fault without the address, and leaves out no signal', () => {
+    const error = new TypeError('x is null');
+    error.stack = 'TypeError: x is null\n    at draw (https://sre.test/secret/index.bundle:12:9)';
+    expect(note(error)).toEqual({ words: 'TypeError: x is null', trace: [expect.stringContaining('app '), 'at draw (index.bundle:12:9)'] });
+    expect(note(new Error('No signal now. Check your internet and try again.'))).toBeNull();
 });

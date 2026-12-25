@@ -40,6 +40,13 @@ final readonly class Pictures
         return $bytes === null ? abort(404) : response(Crypt::decryptString($bytes), 200, ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, max-age=3600', 'Content-Disposition' => 'inline; filename="picture.webp"']);
     }
 
+    public function bytes(Idea $idea): ?string
+    {
+        $bytes = $idea->picture === null ? null : Storage::disk('local')->get($idea->picture['path']);
+
+        return $bytes === null ? null : Crypt::decryptString($bytes);
+    }
+
     public function drop(Idea $idea): void
     {
         $idea->picture === null || Storage::disk('local')->delete($idea->picture['path']);

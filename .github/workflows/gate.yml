@@ -1,0 +1,59 @@
+name: Gate
+
+# For fixes that come from a work pack. It says if a change is small, or if a person has to look.
+# A small one goes live by itself only when SRE switched that on: the repository variable SMALL_FIXES_GO_ALONE is "yes".
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    if: ${{ startsWith(github.head_ref, 'fix/idea-') && github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs: { kind: "${{ steps.look.outputs.kind }}" }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: What kind of change is this
+        id: look
+        env: { BASE: "${{ github.event.pull_request.base.sha }}" }
+        # The rules come from main, so a change can never loosen the rules for itself.
+        run: |
+          git show "$BASE:deploy/gate.mjs" > "$RUNNER_TEMP/gate.mjs"
+          kind=$(git diff --unified=0 "$BASE...HEAD" | node "$RUNNER_TEMP/gate.mjs" 2> why.txt)
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          { echo "This change is: $kind"; cat why.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  go:
+    needs: gate
+    if: ${{ needs.gate.outputs.kind == 'small' && vars.SMALL_FIXES_GO_ALONE == 'yes' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions: { contents: write, pull-requests: write, checks: read, actions: write }
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      LINK: ${{ github.event.pull_request.html_url }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Wait until both big checks are green, then merge this very version
+        run: |
+          for name in code deploy-proof; do
+            for _ in $(seq 1 120); do
+              state=$(gh api "repos/$GH_REPO/commits/$SHA/check-runs?check_name=$name" --jq '[.check_runs[] | .conclusion // "waiting"] | last // "waiting"')
+              [ "$state" = waiting ] || break
+              sleep 20
+            done
+            [ "$state" = success ] || { echo "$name is $state. A person looks at it."; exit 1; }
+          done
+          gh pr merge "$LINK" --squash --match-head-commit "$SHA"
+          # A merge by a workflow does not start other workflows, so we ask for the deploy.
+          gh workflow run deploy.yml --ref main

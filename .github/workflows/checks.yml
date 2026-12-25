@@ -39,7 +39,7 @@ jobs:
       - name: Code style and types (PHP)
         run: composer lint && composer analyse
       - name: Style, types and tests (screens)
-        run: npm run check
+        run: npm run check && node --test ../deploy/gate.test.mjs
       - run: npm run build
       - name: Tests, and proof that a module comes and goes cleanly
         run: ./prove-module.sh
