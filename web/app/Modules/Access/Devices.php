@@ -8,9 +8,14 @@ use App\Models\User;
 use App\Modules\Access\Contracts\AccountGuard;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
+use App\Modules\Shield\Contracts\Sign;
+use App\Modules\Shield\Contracts\Watch;
 use App\Platform\Audit\Audit;
+use App\Platform\Features\Features;
+use App\Platform\Settings\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** Keeps a list of signed-in devices, so a person can end any of them. */
@@ -20,20 +25,19 @@ final class Devices implements AccountGuard
 
     private const DAYS = 400;
 
-    public function __construct(private readonly Messenger $messenger, private readonly Audit $audit) {}
+    public function __construct(private readonly Messenger $messenger, private readonly Audit $audit, private readonly SecondProofs $proofs, private readonly Watch $watch, private readonly Features $features, private readonly Settings $settings) {}
 
     public function remember(User $user, Request $request): void
     {
-        $known = Device::query()->where('user_id', $user->id);
-        $isFirst = ! $known->clone()->exists();
-        $id = $request->cookie(self::COOKIE);
-        $device = is_string($id) ? $known->clone()->whereKey($id)->first() : null;
+        $isFirst = ! Device::query()->where('user_id', $user->id)->exists();
+        $device = Device::known($user, $request);
         $isNew = $device === null;
 
         $device ??= new Device(['user_id' => $user->id]);
         $device->fill([
             'name' => self::describe((string) $request->userAgent()),
             'ip_address' => $request->ip(),
+            'country' => $this->watch->country($request) ?? $device->country,
             'last_seen_at' => now(),
             'ended_at' => null,
         ])->save();
@@ -42,6 +46,7 @@ final class Devices implements AccountGuard
         Cookie::queue(Cookie::make(self::COOKIE, $device->id, self::DAYS * 1440, httpOnly: true, sameSite: 'lax'));
 
         if ($isNew && ! $isFirst) {
+            $this->watch->note($this->isNewPlace($user, $device) ? Sign::NewPlace : Sign::NewDevice, $user->email, $user, ['device' => $device->name, 'country' => $device->country]);
             $this->warn($user, $device);
         }
     }
@@ -53,7 +58,7 @@ final class Devices implements AccountGuard
         $token = Str::random(64);
         $device = Device::query()->create(['user_id' => $user->id, 'name' => "SRE app on {$name}", 'ip_address' => $address, 'last_seen_at' => now(), 'token_hash' => hash('sha256', $token)]);
         $isFirst || $this->warn($user, $device);
-        $user->forceFill(['last_seen_at' => now(), 'closes_at' => null])->saveQuietly();
+        $user->forceFill(['last_seen_at' => now(), 'closes_at' => null, 'locked_at' => null])->saveQuietly();
         $this->audit->record('person.signed-in', 'user:'.$user->id, after: ['with' => $device->name]);
 
         return $token;
@@ -64,8 +69,63 @@ final class Devices implements AccountGuard
         return array_values(Device::query()->whereKey($ids)->whereNull('ended_at')->pluck('id')->all());
     }
 
+    /** The person says that a sign-in was not theirs. Everything that the stranger may know or have added stops working. */
+    public function refuse(User $user, Device $device): void
+    {
+        DB::transaction(function () use ($user, $device): void {
+            $device->update(['answer' => 'no']);
+            $user->passkeys()->where('created_at', '>=', $device->created_at)->delete();
+
+            if ($this->proofs->appSince($user)?->gte($device->created_at)) {
+                $this->proofs->dropApp($user);
+                $this->proofs->dropCodes($user);
+            }
+
+            $user->forceFill(['password' => null, 'locked_at' => now()])->save();
+            $this->signOutEverywhere($user);
+            $this->audit->record('person.not-me', 'user:'.$user->id, after: ['device' => $device->name]);
+        });
+
+        $this->watch->note(Sign::NotMe, $user->email, $user, ['device' => $device->name, 'country' => $device->country]);
+        $this->messenger->email($user->email, new Letter(
+            subject: 'We locked your account to keep it safe', title: 'Your account is locked', firstName: $user->firstName(),
+            lines: ['You told us that a sign-in was not you. We signed out every device and removed your password.', 'Sign in again with a code by email, and set up a new way to sign in. If someone can read your email, change the password of your email first.'],
+            button: 'Sign in again', link: url('/login'),
+        ));
+    }
+
+    /** Tells the person that the way they sign in has changed. It cannot be switched off. */
+    public function changed(User $user, string $what): void
+    {
+        $this->messenger->email($user->email, new Letter(
+            subject: 'Your sign-in has changed', title: 'Your sign-in has changed', firstName: $user->firstName(),
+            lines: [$what, 'If this was you, there is nothing to do. If not, open Security now and sign out every device.'],
+            button: 'Open Security', link: url('/account/security'),
+        ));
+    }
+
+    private function isNewPlace(User $user, Device $device): bool
+    {
+        $before = $device->country === null ? collect() : Device::query()->where('user_id', $user->id)->whereKeyNot($device->id)->whereNotNull('country')->distinct()->pluck('country');
+
+        return $before->isNotEmpty() && ! $before->contains($device->country);
+    }
+
     private function warn(User $user, Device $device): void
     {
+        if ($this->features->enabled('access.was-this-you', $user)) {
+            $token = Str::random(48);
+            $device->update(['question_hash' => hash('sha256', $token), 'asked_at' => now()]);
+            $place = $device->country === null ? '' : ' in '.\Locale::getDisplayRegion('-'.$device->country, 'en');
+            $this->messenger->email($user->email, new Letter(
+                subject: 'Was this you?', title: 'Was this you?', firstName: $user->firstName(),
+                lines: ["Someone signed in to your account with {$device->name}{$place}, on ".now('Australia/Melbourne')->format('j F \a\t g:i a').' Melbourne time.', 'Press the button and choose Yes or No. If it was not you, we sign out every device and lock your account at once.'],
+                button: 'Yes or No', link: url("/was-this-you/{$token}"), note: 'The button works for 7 days. We will never ask you for a code or a password by email.',
+            ));
+
+            return;
+        }
+
         $this->messenger->email($user->email, new Letter(
             subject: 'New sign-in to your account',
             title: 'New sign-in',
@@ -78,16 +138,16 @@ final class Devices implements AccountGuard
     public function end(User $user, string $id): void
     {
         $device = Device::query()->where('user_id', $user->id)->findOrFail($id);
-        $device->update(['ended_at' => now()]);
+        $device->update(['ended_at' => now(), 'trusted_until' => null]);
         $this->rotate($user);
         $this->audit->record('device.ended', 'user:'.$user->id, after: ['device' => $device->name]);
     }
 
     public function signOutEverywhere(User $user, ?string $except = null): void
     {
-        Device::query()->where('user_id', $user->id)->whereNull('ended_at')
-            ->when($except !== null, fn ($query) => $query->whereKeyNot($except))
-            ->update(['ended_at' => now()]);
+        $others = fn () => Device::query()->where('user_id', $user->id)->when($except !== null, fn ($query) => $query->whereKeyNot($except));
+        $others()->whereNotNull('trusted_until')->update(['trusted_until' => null]);
+        $others()->whereNull('ended_at')->update(['ended_at' => now()]);
         $this->rotate($user);
         $this->audit->record('device.all-ended', 'user:'.$user->id);
     }
@@ -95,13 +155,21 @@ final class Devices implements AccountGuard
     public function resetSignIn(User $user): void
     {
         $user->passkeys()->delete();
+        $this->proofs->dropApp($user);
+        $this->proofs->dropCodes($user);
         $user->forceFill(['password' => null])->save();
         $this->signOutEverywhere($user);
     }
 
     public function hasStrongSignIn(User $user): bool
     {
-        return $user->password !== null || $user->hasPasskeysEnabled();
+        return $user->password !== null || $user->hasPasskeysEnabled() || $this->proofs->hasApp($user);
+    }
+
+    /** Staff can open every account, so a password is not enough for them once HQ asks for more. */
+    public function mustAdd(User $user): bool
+    {
+        return $user->is_staff && $this->features->enabled('access.authenticator', $user) && $this->settings->get('access.team-strong') === true && ! $user->hasPasskeysEnabled() && ! $this->proofs->hasApp($user);
     }
 
     /** An old "keep me signed in" cookie stops working on every device. */

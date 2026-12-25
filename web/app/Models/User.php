@@ -32,6 +32,7 @@ use Laravel\Passkeys\PasskeyAuthenticatable;
  * @property CarbonImmutable|null $last_seen_at
  * @property CarbonImmutable|null $suspended_at
  * @property CarbonImmutable|null $closes_at
+ * @property CarbonImmutable|null $locked_at after "No, not me", until a new sign-in with a code by email
  * @property CarbonImmutable $created_at
  */
 final class User extends Authenticatable implements FeatureSubject, PasskeyUser
@@ -46,7 +47,7 @@ final class User extends Authenticatable implements FeatureSubject, PasskeyUser
 
     protected $attributes = [
         'is_staff' => false, 'is_pilot' => false, 'is_group' => false, 'two_step' => false, 'phone' => null, 'phone_verified_at' => null, 'password' => null,
-        'last_role' => null, 'staff_areas' => null, 'share_code' => null, 'introduced_by' => null, 'last_seen_at' => null, 'suspended_at' => null, 'closes_at' => null,
+        'last_role' => null, 'staff_areas' => null, 'share_code' => null, 'introduced_by' => null, 'last_seen_at' => null, 'suspended_at' => null, 'closes_at' => null, 'locked_at' => null,
     ];
 
     protected static function booted(): void
@@ -64,6 +65,7 @@ final class User extends Authenticatable implements FeatureSubject, PasskeyUser
             'last_seen_at' => 'immutable_datetime',
             'suspended_at' => 'immutable_datetime',
             'closes_at' => 'immutable_datetime',
+            'locked_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'password' => 'hashed',
             'is_staff' => 'boolean',

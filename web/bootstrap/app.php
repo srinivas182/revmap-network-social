@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Modules\Access\AppDevice;
 use App\Modules\Access\CheckDevice;
 use App\Modules\Health\RecordRequest;
+use App\Modules\Shield\CheckFiles;
 use App\Modules\Watchover\Catcher;
 use App\Platform\Api\AppDoor;
 use App\Platform\Api\AppShape;
@@ -32,11 +33,11 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(
-            append: ['throttle:site', CheckDevice::class, HandleInertiaRequests::class, SecurityHeaders::class],
+            append: ['throttle:site', CheckDevice::class, CheckFiles::class, HandleInertiaRequests::class, SecurityHeaders::class],
             prepend: [RecordRequest::class],
         );
         // The phone app: no cookies, a token for each device.
-        $middleware->group('app', [RecordRequest::class, AppDoor::class, AppDevice::class, 'throttle:app', SubstituteBindings::class]);
+        $middleware->group('app', [RecordRequest::class, AppDoor::class, AppDevice::class, 'throttle:app', CheckFiles::class, SubstituteBindings::class]);
         $middleware->alias(['shape' => AppShape::class, 'module' => EnsureModuleIsOn::class, 'staff' => EnsureStaff::class, 'role' => EnsureRole::class, 'can-do' => EnsureCan::class, 'approved' => EnsureApproved::class, 'recent' => EnsureRecentSignIn::class]);
         $middleware->redirectGuestsTo(fn (): string => route('login'));
         $middleware->redirectUsersTo('/dashboard');

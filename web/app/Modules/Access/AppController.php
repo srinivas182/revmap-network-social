@@ -55,9 +55,14 @@ final class AppController
         return response()->json(['now' => $signIn->view()]);
     }
 
+    public function now(SignIn $signIn): JsonResponse
+    {
+        return response()->json(['now' => $signIn->view()]);
+    }
+
     public function way(Request $request, SignIn $signIn): JsonResponse
     {
-        $signIn->choose($request->validate(['way' => ['required', Rule::in(['email', 'text', 'password'])]])['way']);
+        $signIn->choose($request->validate(['way' => ['required', Rule::in(['email', 'text', 'password', 'app', 'backup'])]])['way']);
 
         return response()->json(['now' => $signIn->view()]);
     }

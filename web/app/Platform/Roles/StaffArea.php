@@ -21,6 +21,7 @@ enum StaffArea: string
     case Switches = 'switches';
     case Health = 'health';
     case Backups = 'backups';
+    case Security = 'security';
     case Activity = 'activity';
     case Team = 'team';
 
@@ -41,6 +42,7 @@ enum StaffArea: string
             self::Switches => 'Switches and settings',
             self::Health => 'Platform health',
             self::Backups => 'Backups',
+            self::Security => 'Security',
             self::Activity => 'Activity history',
             self::Team => 'SRE team',
         };

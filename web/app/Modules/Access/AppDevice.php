@@ -56,6 +56,6 @@ final readonly class AppDevice
 
     public static function mustProtect(User $user, Devices $devices, Memberships $memberships): bool
     {
-        return ! $devices->hasStrongSignIn($user) && ($user->is_staff || $memberships->needsTwoSteps($user));
+        return $devices->mustAdd($user) || (! $devices->hasStrongSignIn($user) && ($user->is_staff || $memberships->needsTwoSteps($user)));
     }
 }

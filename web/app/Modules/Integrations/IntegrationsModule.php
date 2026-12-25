@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Integrations;
 
 use App\Modules\Integrations\Contracts\Credentials;
+use App\Modules\Integrations\Contracts\KeyAges;
 use App\Modules\Integrations\Contracts\MapSource;
 use App\Modules\Integrations\Contracts\ServiceNotes;
 use App\Platform\Modules\MenuItem;
@@ -35,7 +36,7 @@ final class IntegrationsModule extends Module
 
     public function bindings(): array
     {
-        return [Credentials::class => Integrations::class, ServiceNotes::class => Integrations::class, MapSource::class => Maps::class];
+        return [Credentials::class => Integrations::class, ServiceNotes::class => Integrations::class, KeyAges::class => Integrations::class, MapSource::class => Maps::class];
     }
 
     public function overview(): string
