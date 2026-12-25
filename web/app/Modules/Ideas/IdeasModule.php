@@ -98,4 +98,9 @@ final class IdeasModule extends Module
             return $user instanceof User && app(Features::class)->enabled('module.ideas', $user) ? IdeasController::unseen($user) : null;
         });
     }
+
+    public function launch(): string
+    {
+        return IdeasGates::class;
+    }
 }

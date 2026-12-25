@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\People;
 
 use App\Models\User;
+use App\Modules\People\Contracts\Arrivals;
 use App\Modules\People\Contracts\Memberships;
 use App\Platform\Audit\Audit;
 use App\Platform\Events\EventRecorder;
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /** Adds, reads and ends roles. */
-final class People implements Memberships, RoleSource
+final class People implements Arrivals, Memberships, RoleSource
 {
     public function __construct(private readonly EventRecorder $events, private readonly Audit $audit) {}
 
@@ -26,6 +27,24 @@ final class People implements Memberships, RoleSource
             $member = $this->add($user, Role::Buyer);
             $chosen = $role === Role::Buyer ? $member : $this->add($user, $role);
             $user->forceFill(['last_role' => (string) $chosen->id])->save();
+        });
+    }
+
+    public function arrive(User $user, Role $role, ?int $agencyId = null, ?array $business = null): ?int
+    {
+        return DB::transaction(function () use ($user, $role, $agencyId, $business): ?int {
+            $member = $this->add($user, Role::Buyer);
+            $agency = $agencyId === null ? null : Agency::query()->find($agencyId);
+
+            if ($business !== null && $role === Role::Agency) {
+                $agency = Agency::query()->firstOrCreate(['owner_id' => $user->id], $business);
+            }
+
+            // SRE never takes over an approval. Whoever needs a licence sends it here, as everyone does.
+            $chosen = $role === Role::Buyer ? $member : $this->add($user, $role, in_array($role, [Role::Agency, Role::Agent, Role::Staff, Role::PropertyManager], true) ? $agency : null);
+            $user->last_role ?? $user->forceFill(['last_role' => (string) $chosen->id])->save();
+
+            return $role === Role::Agency ? $agency?->id : null;
         });
     }
 

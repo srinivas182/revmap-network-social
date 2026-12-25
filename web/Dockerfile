@@ -2,7 +2,7 @@
 # Build from the repository root: docker build -f web/Dockerfile .
 
 FROM dunglas/frankenphp:1-php8.4-bookworm AS php
-RUN install-php-extensions pdo_pgsql redis intl zip gd bcmath pcntl opcache \
+RUN install-php-extensions pdo_pgsql pdo_mysql redis intl zip gd bcmath pcntl opcache \
     && apt-get update \
     && apt-get install -y --no-install-recommends postgresql-common ca-certificates \
     && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \

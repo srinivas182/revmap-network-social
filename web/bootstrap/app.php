@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Modules\Access\AppDevice;
 use App\Modules\Access\CheckDevice;
 use App\Modules\Health\RecordRequest;
+use App\Modules\Launch\OldAddress;
 use App\Modules\Shield\CheckFiles;
 use App\Modules\Watchover\Catcher;
 use App\Platform\Api\AppDoor;
@@ -36,6 +37,7 @@ return Application::configure(basePath: dirname(__DIR__))
             append: ['throttle:site', CheckDevice::class, CheckFiles::class, HandleInertiaRequests::class, SecurityHeaders::class],
             prepend: [RecordRequest::class],
         );
+        $middleware->append(OldAddress::class);
         // The phone app: no cookies, a token for each device.
         $middleware->group('app', [RecordRequest::class, AppDoor::class, AppDevice::class, 'throttle:app', CheckFiles::class, SubstituteBindings::class]);
         $middleware->alias(['shape' => AppShape::class, 'module' => EnsureModuleIsOn::class, 'staff' => EnsureStaff::class, 'role' => EnsureRole::class, 'can-do' => EnsureCan::class, 'approved' => EnsureApproved::class, 'recent' => EnsureRecentSignIn::class]);

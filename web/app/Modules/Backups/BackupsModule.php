@@ -59,4 +59,9 @@ final class BackupsModule extends Module
     {
         return BackupsOverview::class;
     }
+
+    public function launch(): string
+    {
+        return BackupsGates::class;
+    }
 }

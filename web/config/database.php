@@ -64,6 +64,12 @@ return [
             ]) : [],
         ],
 
+        // The database of the old website, only to read from while its data is moved.
+        'old' => [
+            'driver' => 'mysql', 'host' => env('OLD_DB_HOST'), 'port' => env('OLD_DB_PORT', '3306'), 'database' => env('OLD_DB_DATABASE'), 'username' => env('OLD_DB_USERNAME'), 'password' => env('OLD_DB_PASSWORD', ''), 'unix_socket' => env('OLD_DB_SOCKET', ''),
+            'charset' => 'utf8mb4', 'collation' => 'utf8mb4_unicode_ci', 'prefix' => '', 'strict' => false, 'engine' => null,
+        ],
+
         'mariadb' => [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),

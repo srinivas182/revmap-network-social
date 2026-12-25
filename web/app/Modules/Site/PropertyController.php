@@ -9,6 +9,7 @@ use App\Modules\Boosts\Contracts\EarlyHomes;
 use App\Modules\Groups\Contracts\HomeGifts;
 use App\Modules\Inspections\Contracts\Viewing;
 use App\Modules\Integrations\Contracts\MapSource;
+use App\Modules\Launch\Contracts\OldPages;
 use App\Modules\Listings\Contracts\HomeViews;
 use App\Modules\Listings\Contracts\PublicHome;
 use App\Modules\Listings\Contracts\PublicHomes;
@@ -27,13 +28,18 @@ use Inertia\Response;
 
 final class PropertyController
 {
-    public function __construct(private readonly PublicHomes $homes, private readonly HomeLists $lists, private readonly PublicPeople $people, private readonly Features $features) {}
+    public function __construct(private readonly PublicHomes $homes, private readonly HomeLists $lists, private readonly PublicPeople $people, private readonly Features $features, private readonly OldPages $old) {}
 
     public function show(Request $request, MapSource $maps, AdvertSpots $adverts, Schools $schools, PlaceFinder $places, Viewing $viewing, HomeViews $views, HomeGifts $gifts, HomeOffers $offers, Renting $renting, EarlyHomes $early, string $slug): Response|RedirectResponse
     {
         $id = (int) Str::afterLast($slug, '-');
         $home = $this->homes->find($id);
         $page = $home === null ? null : $this->homes->page($id);
+
+        // The old website had addresses of this shape too, also ones that end in a number.
+        if (($page === null || $slug !== $page['slug']) && ($to = $this->old->known("/property/{$slug}")) !== null && $to !== "/property/{$slug}") {
+            return redirect()->to($to, 301);
+        }
 
         if ($home === null || $page === null) {
             $closed = $early->closed($id);

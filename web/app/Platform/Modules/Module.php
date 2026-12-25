@@ -8,6 +8,7 @@ use App\Platform\Answers\ProvidesAnswers;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Feature;
 use App\Platform\Helper\ProvidesHelp;
+use App\Platform\Launch\ProvidesGates;
 use App\Platform\Overview\ProvidesOverview;
 use App\Platform\Overview\ProvidesToday;
 use App\Platform\Regions\ProvidesRegion;
@@ -140,6 +141,12 @@ abstract class Module
 
     /** @return class-string<ProvidesHelp>|null what this module notices, explains and writes for a person */
     public function help(): ?string
+    {
+        return null;
+    }
+
+    /** @return class-string<ProvidesGates>|null what this module checks before the launch */
+    public function launch(): ?string
     {
         return null;
     }
