@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Payouts;
 
 use App\Models\User;
+use App\Modules\Groups\Contracts\GroupAccounts;
 use App\Modules\Integrations\Contracts\Credentials;
 use App\Modules\Ledger\Contracts\Account;
 use App\Modules\Ledger\Contracts\Balance;
@@ -21,24 +22,14 @@ use Illuminate\Validation\ValidationException;
 /** Moves money from a wallet to a bank, one careful step at a time. Every step can be tried again without paying twice. */
 final readonly class Cashier
 {
-    public function __construct(private Settings $settings, private Features $features, private Tax $tax, private Papers $papers, private Ledger $ledger, private BusinessRegister $register, private Credentials $credentials, private News $news, private Audit $audit) {}
+    public function __construct(private Settings $settings, private Features $features, private Tax $tax, private Papers $papers, private Ledger $ledger, private BusinessRegister $register, private Credentials $credentials, private News $news, private Audit $audit, private GroupAccounts $groups) {}
 
     public function ask(User $user, int $gross): Withdrawal
     {
         $made = DB::transaction(function () use ($user, $gross): Withdrawal {
             // Two presses at once wait for each other here, so the same money cannot leave twice.
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-            $profile = Profile::query()->where('user_id', $user->id)->first();
-            $this->refuseIf($profile === null, 'Tell us your tax and bank details first.');
-            $this->refuseIf($profile->status !== 'ok', 'We still check your details. You hear from us soon.');
-            $this->refuseIf(Withdrawal::query()->where('user_id', $user->id)->whereIn('status', ['asked', 'prepared'])->exists(), 'You already asked for a payment. Wait for it, or cancel it first.');
-            $ready = $this->ledger->of($user->id)[Account::Ready->value];
-            $this->refuseIf($gross > $ready, 'There is not that much in your wallet.');
-            $least = (int) $this->settings->get('payouts.least') * 100;
-            $this->refuseIf($gross < $least, 'The smallest payment is '.self::money($least).'.');
-            $most = (int) $this->settings->get('payouts.most') * 100;
-            $week = (int) Withdrawal::query()->where('user_id', $user->id)->whereNotIn('status', ['cancelled', 'failed'])->where('created_at', '>', now()->subWeek())->sum('gross');
-            $this->refuseIf($week + $gross > $most, 'You can move up to '.self::money($most).' in a week. Ask SRE if you need more.');
+            $profile = $this->mayAsk($user, $gross);
             $sum = $this->tax->of($profile, $gross);
             $made = Withdrawal::query()->create([
                 'user_id' => $user->id, 'request_id' => (string) Str::uuid(), 'status' => 'asked', 'gross' => $gross, 'gst' => $sum['gst'], 'gst_on_top' => $sum['onTop'], 'held' => $sum['held'], 'net' => $sum['net'], 'paper' => $sum['paper'], 'bank_mark' => $profile->bank_mark, 'from_at' => $this->from($profile),
@@ -51,6 +42,24 @@ final readonly class Cashier
         $this->audit->record('payout.asked', "user:{$user->id}", after: ['number' => $made->number(), 'money' => $gross / 100]);
 
         return $made;
+    }
+
+    /** Says no with a reason, or gives the details to pay to. */
+    public function mayAsk(User $user, int $gross): Profile
+    {
+        $profile = Profile::query()->where('user_id', $user->id)->first();
+        $this->refuseIf($profile === null, 'Tell us your tax and bank details first.');
+        $this->refuseIf($profile->status !== 'ok', 'We still check your details. You hear from us soon.');
+        $this->refuseIf(Withdrawal::query()->where('user_id', $user->id)->whereIn('status', ['asked', 'prepared'])->exists(), 'You already asked for a payment. Wait for it, or cancel it first.');
+        $ready = $this->ledger->of($user->id)[Account::Ready->value];
+        $this->refuseIf($gross > $ready, 'There is not that much in your wallet.');
+        $least = (int) $this->settings->get('payouts.least') * 100;
+        $this->refuseIf($gross < $least, 'The smallest payment is '.self::money($least).'.');
+        $most = (int) $this->settings->get('payouts.most') * 100;
+        $week = (int) Withdrawal::query()->where('user_id', $user->id)->whereNotIn('status', ['cancelled', 'failed'])->where('created_at', '>', now()->subWeek())->sum('gross');
+        $this->refuseIf($week + $gross > $most, 'You can move up to '.self::money($most).' in a week. Ask SRE if you need more.');
+
+        return $profile;
     }
 
     /** A new bank account waits a few days, so a thief who changed it gets nothing. */
@@ -83,7 +92,7 @@ final readonly class Cashier
         $batch = DB::transaction(function () use ($ids, $by): Batch {
             $all = Withdrawal::query()->with('user')->whereKey($ids)->where('status', 'asked')->where('from_at', '<=', now())->orderBy('id')->lockForUpdate()->get();
             $this->refuseIf($all->isEmpty(), 'Nothing is left to pay. Look at the list again.', 'ids');
-            $this->refuseIf($all->contains('user_id', $by->id), 'One of these payments is for you. Another person must prepare it.', 'ids');
+            $this->refuseIf($all->pluck('user_id')->intersect([$by->id, ...$this->groups->managed($by->id)])->isNotEmpty(), 'One of these payments is for you or a group you manage. Another person must prepare it.', 'ids');
             $cents = (int) $all->sum('net');
             $most = (int) $this->settings->get('payouts.batch-most') * 100;
             $this->refuseIf($cents > $most, 'Together this is '.self::money($cents).'. The most at once is '.self::money($most).'. Choose fewer.', 'ids');
@@ -107,7 +116,7 @@ final readonly class Cashier
             $this->refuseIf($now->status !== 'prepared', 'Someone has already decided this.');
             $this->refuseIf(in_array($by->id, $now->hands(), true), 'You already had a part in this. Another person must agree.');
             $people = Withdrawal::query()->where('batch_id', $now->id)->pluck('user_id');
-            $this->refuseIf($people->contains($by->id), 'One of these payments is for you. Another person must agree.');
+            $this->refuseIf($people->intersect([$by->id, ...$this->groups->managed($by->id)])->isNotEmpty(), 'One of these payments is for you or a group you manage. Another person must agree.');
 
             foreach ($people as $id) {
                 $this->refuseIf($this->ledger->of((int) $id)[Account::Ready->value] < 0, 'A customer got money back, and the wallet of one person is below zero now. Send this back, and leave that person out.');

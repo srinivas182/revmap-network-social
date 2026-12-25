@@ -6,7 +6,7 @@ import { Linking, RefreshControl, ScrollView, Share, View } from 'react-native';
 import { color } from '@/brand';
 import { call } from '@/lib/api';
 import { day, hour } from '@/lib/format';
-import type { Mine } from '@/lib/types';
+import type { Made, Mine } from '@/lib/types';
 import { Gate } from '@/ui/gate';
 import { Button, Card, Failed, Field, Half, Loading, Row, Split } from '@/ui/parts';
 import { errorsOf } from '@/ui/person-form';
@@ -22,7 +22,7 @@ function Inside() {
     const [open, setOpen] = useState<number | null>(null);
     const [words, setWords] = useState('');
     const save = useMutation({ mutationFn: (gap: number) => call<{ message: string }>('/my-assistant/answers', { method: 'POST', body: { gap, answer: words } }), onSuccess: (answer) => { toast(answer.message); setOpen(null); setWords(''); void all.refetch(); } });
-    const share = useMutation({ mutationFn: (mine: Mine) => call<{ link: string }>('/shares', { method: 'POST', body: { path: mine.path, title: mine.title } }), onSuccess: (answer, mine) => void Share.share({ message: `${mine.title}\n${answer.link}?ask=1` }) });
+    const share = useMutation({ mutationFn: (mine: Mine) => call<Made>('/shares', { method: 'POST', body: { path: mine.path, title: mine.title } }), onSuccess: (answer, mine) => void Share.share({ message: [answer.ad, mine.title, `${answer.link}?ask=1`].filter(Boolean).join('\n') }) });
     if (all.isPending) return <Loading />;
     if (all.isError) return <Failed words={all.error.message} again={() => void all.refetch()} />;
     const { numbers, coming, others, places, gaps } = all.data;

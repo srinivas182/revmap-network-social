@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Groups\Contracts;
+
+use App\Models\User;
+
+/** Who acts for a community group. The group's own account is a member without a person. */
+interface GroupAccounts
+{
+    /**
+     * Groups this person shares for, the one they chose first.
+     *
+     * @return list<array{id: int, account: int, name: string, isManager: bool, isFirst: bool}>
+     */
+    public function of(User $user): array;
+
+    /** Remembers for whom this person shares: a group, or themselves. */
+    public function choose(User $user, ?int $groupId): void;
+
+    /** @return list<User> the people who look after this account; none when it is not a group */
+    public function managers(int $accountId): array;
+
+    /** @return list<int> accounts of the groups this person manages */
+    public function managed(int $userId): array;
+
+    /** A group that would have fewer than two managers without this person. */
+    public function needs(User $user): ?string;
+}

@@ -17,7 +17,7 @@ export type Saved = { folders: { id: number; name: string; mine: boolean; owner:
 export type Role = { id: string; key: string; label: string; agency: string | null; approved: boolean };
 export type Me = { id: number; name: string; email: string; phone: string | null; role: Role | null; roles: Role[]; mustProtect: boolean; mayLeads: boolean; shareLink: string | null };
 export type Start = {
-    open: boolean; mine: boolean; oldest: string; on: { words: boolean; map: boolean; searchAlerts: boolean; ask: boolean; visits: boolean; messages: boolean; assistant: boolean; reports: boolean; push: boolean; rewards: boolean; wallet: boolean; calls: boolean; ideas: boolean };
+    open: boolean; mine: boolean; oldest: string; on: { words: boolean; map: boolean; searchAlerts: boolean; ask: boolean; visits: boolean; messages: boolean; assistant: boolean; reports: boolean; push: boolean; rewards: boolean; wallet: boolean; calls: boolean; ideas: boolean; earn: boolean; groups: boolean };
     map: { style: string | object } | null; links: { join: string; protect: string; terms: string; privacy: string; help: string; site: string };
 };
 export type Message = { id: number; key: string; side: string; isOurs: boolean; isMine: boolean; who: string | null; words: string | null; isGone: boolean; at: string; warn: boolean; home: Card | null; files: { id: number; name: string; size: number; isPicture: boolean; link: string }[] };
@@ -59,3 +59,13 @@ export type Wallet = { leaving?: number; canMove?: boolean; available: number; p
 export type Statement = { label: string; isOver: boolean; open: number; close: number; sums: Record<string, number>; rows: Movement[] };
 export type Thank = { id: number; token: string; credits: number; message: string; on: string; wall: 'ask' | 'yes' | 'no'; name: string | null; full: string; short: string };
 export type Ideas = { ideas: { id: number; kind: string; title: string; words: string; step: string; label: string; answer: string | null; picture: boolean; at: string }[]; thanks: Thank[]; steps: { key: string; label: string }[]; gift: number; wall: boolean };
+export type Made = { link: string; ad: string | null; for: number | null; groups: { id: number; name: string }[] };
+export type Earn = { homes: Card[]; steps: Record<string, number>; shared: number; days: { at: string; total: number }[]; money: { ready: number; pending: number } | null; joined: number; link: string; groups: { id: number; name: string; isManager: boolean; isFirst: boolean }[]; earns: boolean; ad: string | null };
+export type Place = 'facebook' | 'instagram' | 'text';
+export type Shape = 'square' | 'story' | 'wide';
+export type Kit = Made & { title: string; texts: Record<Place, string>; pictures: Record<Shape, string>; ai: { on: boolean; left: number; costs: Record<string, number> } };
+export type OrgPayout = { details: { status: string; reason: string | null; name: string; bankEnd: string; from: string | null } | null; least: number; most: number; days: number; payments: { id: number; number: string; label: string; status: string; net: number; at: string; reason: string | null }[] };
+export type MyGroup = {
+    group: { id: number; name: string; status: string; slug: string } | null; groups: { id: number; name: string }[]; raised: number; available: number; pending: number; leaving: number; steps: Record<string, number>; links: number;
+    supporters: { id: number; name: string; links: number; people: number }[]; asks: { id: number; kind: string; words: string; status: string; by: string; decider: string | null; reason: string | null; isMine: boolean; at: string }[]; payout: OrgPayout | null; rows: Movement[];
+};

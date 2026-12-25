@@ -38,6 +38,19 @@ interface ShareTrail
     /** @return list<int> other members who used the same browser */
     public function sharesDeviceWith(int $userId): array;
 
+    /**
+     * How far the people came that this member or group brought.
+     *
+     * @return array{links: int, people: int, days: array<string, int>, steps: array<string, int>}
+     */
+    public function numbers(int $userId): array;
+
+    /** @return list<int> homes this member or group shared, the newest first */
+    public function homes(int $userId, int $most): array;
+
+    /** @return array<int, array{links: int, people: int}> member => what they brought for this group, the most first */
+    public function helpers(int $accountId): array;
+
     /** How many different people did something from the same browser, at most, among those this member brought. */
     public function peoplePerDevice(int $userId): int;
 }

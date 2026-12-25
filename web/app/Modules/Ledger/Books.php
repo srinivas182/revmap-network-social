@@ -71,6 +71,18 @@ final class Books implements Ledger
         return array_map(fn (string $account): int => (int) ($sums[$account] ?? 0), array_combine($all = array_column(Account::cases(), 'value'), $all));
     }
 
+    public function earned(int $userId): int
+    {
+        $sums = $this->of($userId);
+
+        return $sums['ready'] + $sums['leaving'] + $sums['paid'] + $sums['withheld'] + $sums['gst'];
+    }
+
+    public function recent(int $userId): array
+    {
+        return array_slice(array_reverse(Statement::of($userId, Period::year())->rows), 0, 40);
+    }
+
     /** @return array{postings: int, problems: list<string>} reads every posting again */
     public function prove(): array
     {

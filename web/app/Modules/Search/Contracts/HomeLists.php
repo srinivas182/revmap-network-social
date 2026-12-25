@@ -17,6 +17,26 @@ interface HomeLists
      */
     public function of(string $who, int $id, array $markets, int $most, ?int $except = null): array;
 
+    /**
+     * Homes on the market with photos, for someone who wants to share. First those near homes they like, then those with money set aside for sharers, then new ones.
+     *
+     * @param  list<int>  $like  homes they saved or shared
+     * @param  list<int>  $not  homes to leave out
+     * @return list<array<string, mixed>>
+     */
+    public function toShare(array $like, array $not, int $most): array;
+
+    /**
+     * These homes, when people can still see them, in this order.
+     *
+     * @param  list<int>  $ids
+     * @return list<array<string, mixed>>
+     */
+    public function some(array $ids): array;
+
+    /** @return list<int> the homes this person saved, the newest first */
+    public function saved(int $userId): array;
+
     /** @return array<string, int> buy, rent, sold and let, for an agent or agency; sold and let are the last 12 months */
     public function counts(string $who, int $id): array;
 

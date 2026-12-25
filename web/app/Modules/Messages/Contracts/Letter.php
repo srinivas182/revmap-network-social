@@ -28,4 +28,10 @@ final readonly class Letter
         public ?string $replyTo = null,
         public ?array $calendar = null,
     ) {}
+
+    /** The same letter for one of several people, with a button that works for them. */
+    public function for(string $firstName, string $button, string $link): self
+    {
+        return new self($this->subject, $this->title, $firstName, $this->lines, $this->code, $button, $link, $this->note, $this->items, $this->stop, $this->replyTo, $this->calendar);
+    }
 }

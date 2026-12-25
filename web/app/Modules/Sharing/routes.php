@@ -7,8 +7,15 @@ namespace App\Modules\Sharing;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/s/{token}', [ShareController::class, 'follow'])->where('token', '[A-Za-z0-9]{10}');
+Route::get('/shares/picture/{id}', [EarnController::class, 'picture'])->whereNumber('id')->middleware(['signed', 'throttle:places'])->name('share.picture');
 
 Route::middleware('auth')->group(function (): void {
-    Route::post('/shares', [ShareController::class, 'store'])->middleware('throttle:form');
+    Route::post('/shares', [ShareController::class, 'store'])->middleware('throttle:places');
     Route::get('/shares', [ShareController::class, 'index']);
+
+    Route::middleware('module:sharing.earn')->controller(EarnController::class)->group(function (): void {
+        Route::get('/share', 'index');
+        Route::post('/share/{id}', 'kit')->whereNumber('id')->middleware('throttle:places');
+        Route::post('/share/{id}/write', 'write')->whereNumber('id')->middleware('throttle:form');
+    });
 });

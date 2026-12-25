@@ -51,7 +51,7 @@ final readonly class Registry
         $mark = Profile::mark($bank['bsb'], $bank['number']);
         $isNew = $old === null || $old->bank_mark !== $mark;
         $name = trim((string) $input['name']);
-        $doubts = $this->doubts($user, (string) $input['kind'], $name, $seen, $bank['name'], $mark);
+        $doubts = $this->doubts($user, (string) $input['kind'], $name, $seen, $bank['name'], $mark, trim((string) $input['signed']));
 
         $profile = DB::transaction(function () use ($user, $input, $seen, $bank, $mark, $isNew, $old, $name, $doubts): Profile {
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
@@ -87,7 +87,7 @@ final readonly class Registry
      * @param  array{abn: string|null, found: array{found: bool, active: bool, name: string|null, type: string|null, state: string|null, gst: bool}|null, statement: string|null, words: string}  $seen
      * @return list<string>
      */
-    private function doubts(User $user, string $kind, string $name, array $seen, string $holder, string $mark): array
+    private function doubts(User $user, string $kind, string $name, array $seen, string $holder, string $mark, string $signed): array
     {
         $found = $seen['found'];
         $isOnePerson = $found !== null && preg_match('/individual|sole trader/i', (string) $found['type']) === 1;
@@ -97,6 +97,7 @@ final readonly class Registry
             $found !== null && ! self::alike($name, (string) $found['name']) ? "The register has another name: {$found['name']}." : null,
             $found !== null && filled($found['type']) && $isOnePerson !== ($kind === 'person') ? "The register says: {$found['type']}. The member said: ".Profile::KINDS[$kind].'.' : null,
             ! self::alike($name, $holder) ? 'The bank account has another name.' : null,
+            $kind === 'person' && ! self::alike($name, $signed) ? "They signed with another name: {$signed}." : null,
             Profile::query()->where('bank_mark', $mark)->where('user_id', '<>', $user->id)->exists() ? 'Another member uses the same bank account.' : null,
             $kind === 'charity' ? 'Check that this person may receive money for the group.' : null,
         ]));

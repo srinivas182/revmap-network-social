@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Messages;
 
+use App\Models\User;
+use App\Modules\Groups\Contracts\GroupAccounts;
 use App\Modules\Integrations\Contracts\Credentials;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
@@ -11,10 +13,20 @@ use Illuminate\Support\Facades\Mail;
 
 final class Messages implements Messenger
 {
-    public function __construct(private readonly Credentials $credentials) {}
+    public function __construct(private readonly Credentials $credentials, private readonly GroupAccounts $groups) {}
 
     public function email(string $address, Letter $letter): void
     {
+        if (str_ends_with($address, '@groups.invalid')) {
+            $account = User::query()->where('email', $address)->first();
+
+            foreach ($account === null ? [] : $this->groups->managers($account->id) as $one) {
+                Mail::to($one->email)->queue(new LetterMail($letter->for($one->firstName(), 'Open your group', url('/group'))));
+            }
+
+            return;
+        }
+
         Mail::to($address)->queue(new LetterMail($letter));
     }
 

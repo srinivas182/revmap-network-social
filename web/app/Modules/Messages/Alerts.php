@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Messages;
 
 use App\Models\User;
+use App\Modules\Groups\Contracts\GroupAccounts;
 use App\Modules\Messages\Contracts\Alert;
 use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Letter;
@@ -20,12 +21,21 @@ use stdClass;
 
 final class Alerts implements Notifier
 {
-    public function __construct(private readonly Messenger $messenger, private readonly Live $live, private readonly Features $features, private readonly Push $push) {}
+    public function __construct(private readonly Messenger $messenger, private readonly Live $live, private readonly Features $features, private readonly Push $push, private readonly GroupAccounts $groups) {}
 
     public function tell(User $user, Alert $alert): void
     {
+        if ($user->is_group) {
+            foreach ($this->groups->managers($user->id) as $one) {
+                $title = "{$user->name}: {$alert->title}";
+                $this->tell($one, new Alert($alert->kind, "group.{$user->id}.{$alert->key}", $title, $alert->words, '/group', $alert->letter?->for($one->firstName(), 'Open your group', url('/group')), $alert->text, $alert->wait, $alert->isEmailed));
+            }
+
+            return;
+        }
+
         $choices = Choices::of($user->id);
-        $email = $choices->wantsEmail($alert->kind) && $this->messenger->canEmail();
+        $email = ! $alert->isEmailed && $choices->wantsEmail($alert->kind) && $this->messenger->canEmail();
         $text = $alert->text !== null && $choices->wantsText($alert->kind) && $user->phone !== null && $user->phone_verified_at !== null && $this->messenger->canText() && $this->features->enabled('messages.texts', $user);
         $now = CarbonImmutable::now();
         $soon = $alert->wait > 0 ? $now->addMinutes($alert->wait) : null;

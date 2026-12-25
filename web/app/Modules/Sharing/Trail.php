@@ -12,6 +12,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use stdClass;
 
 final class Trail implements ShareTrail
@@ -26,10 +27,10 @@ final class Trail implements ShareTrail
     public function of(Request $request): ?array
     {
         $token = $request->cookie(self::COOKIE);
-        $link = is_string($token) ? DB::table('share_links')->where('token', $token)->first(['id', 'user_id']) : null;
+        $link = is_string($token) ? DB::table('share_links')->where('token', $token)->first(['id', 'user_id', 'by_user_id']) : null;
 
         // Nobody earns from their own visit.
-        return $link === null || $link->user_id === $request->user()?->getAuthIdentifier() ? null : ['link' => (int) $link->id, 'user' => (int) $link->user_id];
+        return $link === null || ($link->by_user_id ?? $link->user_id) === $request->user()?->getAuthIdentifier() ? null : ['link' => (int) $link->id, 'user' => (int) $link->user_id];
     }
 
     public function named(array $links): array
@@ -98,6 +99,31 @@ final class Trail implements ShareTrail
         return array_values(DB::table('share_devices')->whereIn('visitor', DB::table('share_devices')->select('visitor')->where('user_id', $userId))->where('user_id', '<>', $userId)->distinct()->pluck('user_id')->map(fn (mixed $id): int => (int) $id)->all());
     }
 
+    public function numbers(int $userId): array
+    {
+        $mine = fn (): Builder => DB::table('share_visits')->join('share_links', 'share_links.id', '=', 'link_id')->where('user_id', $userId);
+        $steps = DB::table('share_steps')->whereIn('visitor', $mine()->select('visitor'))->whereIn('listing_id', array_slice($this->homes($userId, 1000), 0, 1000))->selectRaw('step, count(distinct person) as total')->groupBy('step')->pluck('total', 'step');
+        $people = $mine()->distinct()->count('visitor');
+
+        return [
+            'links' => DB::table('share_links')->where('user_id', $userId)->count(), 'people' => $people,
+            'days' => $mine()->where('day', '>=', today()->subDays(27)->toDateString())->selectRaw('day::text as day, count(*) as total')->groupBy('day')->pluck('total', 'day')->map(fn (mixed $one): int => (int) $one)->all(),
+            'steps' => ['opened' => $people, ...array_map(fn (string $step): int => (int) ($steps[$step] ?? 0), array_combine($more = ['asked', 'booked', 'came', 'bought'], $more))],
+        ];
+    }
+
+    public function homes(int $userId, int $most): array
+    {
+        return array_values(DB::table('share_links')->where('user_id', $userId)->whereLike('path', '/property/%')->orderByDesc('id')->limit($most * 3)->pluck('path')->map(fn (mixed $path): int => (int) Str::afterLast(Str::after((string) $path, '/property/'), '-'))->filter()->unique()->take($most)->all());
+    }
+
+    public function helpers(int $accountId): array
+    {
+        return DB::table('share_links')->leftJoin('share_visits', 'share_visits.link_id', '=', 'share_links.id')->where('user_id', $accountId)->whereNotNull('by_user_id')
+            ->selectRaw('by_user_id, count(distinct share_links.id) as links, count(distinct visitor) as people')->groupBy('by_user_id')->orderByDesc('people')->orderByDesc('links')->limit(200)->get()
+            ->mapWithKeys(fn (stdClass $one): array => [(int) $one->by_user_id => ['links' => (int) $one->links, 'people' => (int) $one->people]])->all();
+    }
+
     public function peoplePerDevice(int $userId): int
     {
         return (int) DB::query()->fromSub(DB::table('share_steps')->whereIn('visitor', DB::table('share_visits')->join('share_links', 'share_links.id', '=', 'link_id')->where('user_id', $userId)->select('visitor'))->selectRaw('count(distinct person) as people, visitor, listing_id')->groupBy('visitor', 'listing_id'), 'devices')->max('people');
@@ -112,12 +138,12 @@ final class Trail implements ShareTrail
     private function shares(int $listingId, array $visitors, CarbonImmutable $until): array
     {
         $found = DB::table('share_visits')->join('share_links', 'share_links.id', '=', 'link_id')->whereIn('visitor', $visitors)->whereBetween('share_visits.created_at', [$until->subDays(self::DAYS), $until])
-            ->orderBy('share_visits.created_at')->orderBy('share_visits.id')->get(['share_links.user_id', 'path', 'title', 'share_visits.created_at', 'visitor'])->unique('user_id');
+            ->orderBy('share_visits.created_at')->orderBy('share_visits.id')->get(['share_links.user_id', 'by_user_id', 'path', 'title', 'share_visits.created_at', 'visitor'])->unique('user_id');
         $home = $found->filter(fn (stdClass $one): bool => preg_match("#^/property/(.+-)?{$listingId}$#", $one->path) === 1);
         $some = $home->isEmpty() ? $found : $home;
         $own = DB::table('share_devices')->whereIn('visitor', $visitors)->pluck('user_id')->all();
 
-        return array_values($some->map(fn (stdClass $one): array => ['user' => (int) $one->user_id, 'title' => (string) $one->title, 'at' => CarbonImmutable::parse($one->created_at), 'own' => in_array($one->user_id, $own, true)])->all());
+        return array_values($some->map(fn (stdClass $one): array => ['user' => (int) $one->user_id, 'title' => (string) $one->title, 'at' => CarbonImmutable::parse($one->created_at), 'own' => in_array($one->by_user_id ?? $one->user_id, $own, true)])->all());
     }
 
     private function visits(int $listingId): Builder

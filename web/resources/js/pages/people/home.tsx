@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { Check, CircleAlert, CircleCheck, Clock3, Copy, Lightbulb, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { formatDay, formatNumber } from '@/lib/format';
@@ -65,15 +65,18 @@ function Today({ tasks }: { tasks: Task[] }) {
 
 function ShareLink({ link }: { link: string }) {
     const [copied, setCopied] = useState(false);
+    // Whoever may earn says so first. The law asks for it.
+    const { ad } = usePage().props as unknown as { ad: string | null };
+    const words = [ad, link].filter(Boolean).join('\n');
     const share = async () => {
-        if (navigator.share) { await navigator.share({ title: 'Social Real Estate', url: link }).catch(() => undefined); return; }
-        await navigator.clipboard.writeText(link);
+        if (navigator.share) { await navigator.share({ title: 'Social Real Estate', text: words }).catch(() => undefined); return; }
+        await navigator.clipboard.writeText(words);
         setCopied(true);
         setTimeout(() => setCopied(false), 3000);
     };
     return (
         <Card title="Your own link">
-            <p>Share it with people you know. We remember that you introduced them.</p>
+            <p>Share it with people you know. We remember that you introduced them.</p>{ad && <p className="mt-2">Your message starts with: <strong className="font-semibold">{ad}</strong></p>}
             <div className="mt-3 flex flex-col gap-2.5 sm:flex-row"><code className="flex min-h-11 min-w-0 flex-1 items-center rounded-control bg-canvas px-3.5 text-sm wrap-anywhere">{link}</code><Button onClick={share}><Copy size={18} aria-hidden /><span aria-live="polite">{copied ? 'Copied' : 'Share'}</span></Button></div>
         </Card>
     );

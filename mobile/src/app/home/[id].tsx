@@ -11,7 +11,7 @@ import { call } from '@/lib/api';
 import { addToCalendar } from '@/lib/calendar';
 import { day, formatNumber, hour, landSize, plainDay } from '@/lib/format';
 import { useSession } from '@/lib/session';
-import type { Gone, Home } from '@/lib/types';
+import type { Gone, Home, Made } from '@/lib/types';
 import { Gallery } from '@/ui/gallery';
 import { MiniHome, Rooms, useHeart } from '@/ui/home-card';
 import { Badge, Button, Empty, Face, Failed, Half, IconButton, Loading, Row } from '@/ui/parts';
@@ -44,9 +44,11 @@ function Found({ page }: { page: Home }) {
     const long = (page.description?.length ?? 0) > 500;
     // A member shares their own link, so SRE knows who brought the visitor.
     const share = async () => {
-        const mine = signedIn ? await call<{ link: string }>('/shares', { method: 'POST', body: { path: page.link.replace(/^https?:\/\/[^/]*/i, ''), title: home.address } }).catch(() => null) : null;
+        if (signedIn && start?.on.earn) { router.push(`/post/${home.id}`); return; }
+        const mine = signedIn ? await call<Made>('/shares', { method: 'POST', body: { path: page.link.replace(/^https?:\/\/[^/]*/i, ''), title: home.address } }).catch(() => null) : null;
         const link = mine?.link ?? page.link;
-        await Share.share(Platform.OS === 'ios' ? { url: link, message: home.address } : { message: `${home.address}\n${link}` });
+        const words = [mine?.ad, home.address].filter(Boolean).join('\n');
+        await Share.share(Platform.OS === 'ios' ? { url: link, message: words } : { message: `${words}\n${link}` });
     };
     const directions = () => { if (page.place) void Linking.openURL(Platform.OS === 'ios' ? `https://maps.apple.com/?daddr=${page.place.lat},${page.place.lng}` : `https://www.google.com/maps/dir/?api=1&destination=${page.place.lat},${page.place.lng}`); };
     /* Over the photo each button stands on its own white circle. Under it, the bar turns white and gives the price. */
