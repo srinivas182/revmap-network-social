@@ -12,6 +12,7 @@ use App\Modules\Assistant\Contracts\Writer;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -20,7 +21,7 @@ final class Credits implements AiDesk
 {
     public function __construct(private readonly Writer $writer, private readonly Settings $settings, private readonly Features $features) {}
 
-    public function ask(User $user, ?int $agencyId, Task $task, string $rules, string $facts, int $words): Reply
+    public function ask(User $user, ?int $agencyId, Task $task, string $rules, string $facts, int $words, ?Closure $isGood = null): Reply
     {
         if (! $this->isOn($user)) {
             return new Reply('off');
@@ -35,7 +36,7 @@ final class Credits implements AiDesk
         $answer = $this->writer->write($rules, $facts, $words);
 
         // A number that is not in the facts is made up. A buyer must never read it.
-        if ($answer === null || Numbers::madeUp($answer['text'], $facts) !== []) {
+        if ($answer === null || Numbers::madeUp($answer['text'], $facts) !== [] || ($isGood !== null && ! $isGood($answer['text']))) {
             $this->giveBack($use);
 
             return new Reply('failed', left: $this->purse($user, $agencyId)->left());
@@ -57,7 +58,7 @@ final class Credits implements AiDesk
 
         $answer = $this->writer->write($rules, $facts, $words);
 
-        if ($answer === null || ($task === Task::Ask && Numbers::madeUp($answer['text'], $facts) !== [])) {
+        if ($answer === null || (in_array($task, [Task::Ask, Task::DeskSummary], true) && Numbers::madeUp($answer['text'], $facts) !== [])) {
             $answer !== null && $this->spend($task, $answer);
 
             return null;

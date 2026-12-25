@@ -70,4 +70,9 @@ final class SharingModule extends Module
     {
         return [ShareTrail::class => Trail::class];
     }
+
+    public function help(): string
+    {
+        return SharingHelp::class;
+    }
 }

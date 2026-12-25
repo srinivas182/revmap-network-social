@@ -121,4 +121,9 @@ final class InboxModule extends Module
     {
         return InboxFigures::class;
     }
+
+    public function help(): string
+    {
+        return InboxHelp::class;
+    }
 }

@@ -69,4 +69,9 @@ final class RentalsModule extends Module
     {
         $schedule->command('rentals:clock')->dailyAt('02:40')->onOneServer();
     }
+
+    public function help(): string
+    {
+        return RentalsHelp::class;
+    }
 }

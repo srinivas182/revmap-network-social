@@ -62,4 +62,9 @@ final class ReportsModule extends Module
             ...($on('reports.on') ? [new MenuItem('Results', '/results', 'results', 22, permission: Permission::Reports)] : []), ...($on('reports.make') ? [new MenuItem('Reports', '/reports', 'reports', 23, permission: Permission::Reports)] : []),
         ];
     }
+
+    public function help(): string
+    {
+        return TeamHelp::class;
+    }
 }

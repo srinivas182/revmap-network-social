@@ -95,4 +95,9 @@ final class LeadsModule extends Module
     {
         return LeadsFigures::class;
     }
+
+    public function help(): string
+    {
+        return LeadsHelp::class;
+    }
 }

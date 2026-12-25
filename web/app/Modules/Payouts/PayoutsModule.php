@@ -52,6 +52,8 @@ final class PayoutsModule extends Module
             new SettingDefinition('payouts.large', 'A large payment starts at, in dollars', 'Then two people must agree, besides the one who prepared it.', 'integer', 5000, $money, isSensitive: true, normal: [500, 20000]),
             new SettingDefinition('payouts.hobby-look', 'Look twice at a hobby above, in dollars', 'Someone who signed that it is a hobby, and earns more than this in a tax year.', 'integer', 2000, $money, normal: [500, 10000]),
             new SettingDefinition('payouts.bank-days', 'Days before a new bank account is paid', 'It stops a thief who changed the account.', 'integer', 3, ['min:0', 'max:30'], isSensitive: true, normal: [2, 14]),
+            new SettingDefinition('payouts.odd-times', 'Look twice when a payment is this many times the usual', 'Compared with what this member was paid before.', 'integer', 3, ['min:2', 'max:50'], normal: [2, 5]),
+            new SettingDefinition('payouts.odd-first', 'Look twice at a first payment from, in dollars', 'For someone who was never paid before.', 'integer', 1000, $money, normal: [200, 3000]),
             new SettingDefinition('payouts.hours', 'Hours to prepare or agree', 'Then it is late in the list of SRE.', 'integer', 48, ['min:1', 'max:240']),
         ];
     }
@@ -90,5 +92,10 @@ final class PayoutsModule extends Module
     public function answers(): string
     {
         return PayoutAnswers::class;
+    }
+
+    public function help(): string
+    {
+        return PayoutsHelp::class;
     }
 }

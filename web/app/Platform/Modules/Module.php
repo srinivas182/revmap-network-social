@@ -7,6 +7,7 @@ namespace App\Platform\Modules;
 use App\Platform\Answers\ProvidesAnswers;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Feature;
+use App\Platform\Helper\ProvidesHelp;
 use App\Platform\Overview\ProvidesOverview;
 use App\Platform\Overview\ProvidesToday;
 use App\Platform\Reports\ProvidesFigures;
@@ -130,6 +131,12 @@ abstract class Module
 
     /** @return class-string<ProvidesAnswers>|null what this module can tell the assistant */
     public function answers(): ?string
+    {
+        return null;
+    }
+
+    /** @return class-string<ProvidesHelp>|null what this module notices, explains and writes for a person */
+    public function help(): ?string
     {
         return null;
     }
