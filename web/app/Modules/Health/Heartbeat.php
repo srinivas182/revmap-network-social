@@ -14,6 +14,9 @@ final class Heartbeat extends Command
 
     public const WORKER = 'heartbeat.worker';
 
+    /** @var array<string, string> */
+    public const OTHERS = ['search' => 'The worker for search and events', 'feeds' => 'The worker for CRM feeds'];
+
     protected $signature = 'platform:heartbeat';
 
     protected $description = 'Prove that timed jobs and background workers are running';
@@ -22,6 +25,12 @@ final class Heartbeat extends Command
     {
         self::beat(self::SCHEDULER);
         dispatch(static fn () => self::beat(self::WORKER));
+
+        // The other workers. A stopped one shows here before people notice.
+        foreach (self::OTHERS as $queue => $name) {
+            dispatch(static fn () => self::beat(self::WORKER.'.'.$queue))->onQueue($queue);
+        }
+
         $metrics->collect();
 
         return self::SUCCESS;

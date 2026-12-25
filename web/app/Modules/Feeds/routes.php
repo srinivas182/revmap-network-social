@@ -12,10 +12,10 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 
 // A CRM has no session. Its private address is what proves who it is.
-Route::post('/feeds/{token}', ReceiveController::class)->where('token', '[A-Za-z0-9]{48}')->withoutMiddleware(PreventRequestForgery::class);
+Route::post('/feeds/{token}', ReceiveController::class)->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:machines')->withoutMiddleware(PreventRequestForgery::class);
 
-Route::post('/feeds-door', DoorController::class)->withoutMiddleware(PreventRequestForgery::class);
-Route::post('/soldly/news', SoldlyNewsController::class)->withoutMiddleware(PreventRequestForgery::class);
+Route::post('/feeds-door', DoorController::class)->middleware('throttle:machines')->withoutMiddleware(PreventRequestForgery::class);
+Route::post('/soldly/news', SoldlyNewsController::class)->middleware('throttle:machines')->withoutMiddleware(PreventRequestForgery::class);
 
 Route::middleware(['auth', 'module:feeds.self-service', 'module:feeds.soldly-connect', 'role:agent,agency,staff,property-manager', 'can-do:crm'])->prefix('crm')->controller(SoldlyController::class)->group(function (): void {
     Route::post('/soldly', 'start')->middleware(['approved', 'throttle:form']);

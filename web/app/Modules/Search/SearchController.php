@@ -11,12 +11,14 @@ use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Places\Contracts\Schools;
 use App\Modules\Places\Contracts\Suburb;
 use App\Modules\Search\Contracts\HomeLists;
+use App\Modules\Search\Contracts\Marks;
 use App\Modules\Search\Contracts\SearchEngine;
 use App\Modules\Search\Contracts\TopPlaces;
 use App\Platform\Features\Features;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -39,10 +41,10 @@ final class SearchController
         $school = $filters->school === null ? null : $this->schools->find($filters->school);
 
         // Homes with no price are counted apart, only when someone set a price.
-        $unpriced = $filters->hasPrice() && ! $filters->unpriced ? $this->engine->count($filters->with(['unpriced' => true])) : 0;
+        $unpriced = $filters->hasPrice() && ! $filters->unpriced ? Cache::flexible('unpriced:'.hash('xxh128', json_encode($filters->with(['page' => 1, 'sort' => 'new'])->toArray(), JSON_THROW_ON_ERROR)), [300, 3600], fn (): int => $this->engine->count($filters->with(['unpriced' => true]))) : 0;
         // Paid places are only for the usual order, fit every filter, and are marked.
         $tops = $filters->sort === 'new' ? array_slice($this->engine->among($filters, $this->paid->boosted()), 0, $this->paid->most()) : [];
-        $homes = $this->engine->find($filters, $tops);
+        ['homes' => $homes, 'total' => $total] = $this->engine->page($filters, $tops);
         $featured = null;
 
         if ($filters->page === 1) {
@@ -52,11 +54,11 @@ final class SearchController
         }
 
         return Inertia::render('search/index', [
-            'filters' => (object) $filters->toArray(), 'homes' => $homes, 'featured' => $featured === null ? null : (($card = $this->lists->some([$featured])[0] ?? null) === null ? null : [...$card, 'mark' => 'Featured']), 'total' => $this->engine->count($filters), 'countTo' => SearchEngine::COUNT_TO, 'page' => $filters->page, 'perPage' => Filters::PAGE, 'unpriced' => $unpriced,
+            'filters' => (object) $filters->toArray(), 'homes' => $homes, 'featured' => $featured === null ? null : (($card = $this->lists->some([$featured])[0] ?? null) === null ? null : [...$card, 'mark' => 'Featured']), 'total' => $total, 'countTo' => SearchEngine::COUNT_TO, 'page' => $filters->page, 'perPage' => Filters::PAGE, 'unpriced' => $unpriced,
             'places' => array_map(fn (string $slug): array => ['slug' => $slug, 'label' => $names[$slug] ?? Str::upper($slug)], $filters->places),
             'name' => $filters->name(array_map(fn (string $slug): string => Str::before($names[$slug] ?? Str::upper($slug), ','), $filters->places), $school['name'] ?? null),
             'types' => ['residential' => Kind::Residential->categories(), 'land' => Kind::Land->categories(), 'rural' => Kind::Rural->categories(), 'commercial' => Kind::Commercial->categories(), 'business' => Kind::Business->categories(), 'holiday' => Kind::Holiday->categories()],
-            'features' => ['Air conditioning', 'Heating', 'Solar panels', 'Built-in robes', 'Dishwasher', 'Study', 'Second living area', 'Outdoor entertaining', 'Fenced yard', 'Pool', 'Shed', 'Garage', 'Balcony', 'Ensuite', 'Fireplace', 'Pets allowed'],
+            'features' => Marks::NAMES,
             'saved' => $user === null ? [] : DB::table('saved_homes')->join('saved_folders', 'saved_folders.id', '=', 'folder_id')->where('saved_folders.user_id', $user->id)->whereIn('listing_id', array_column($homes, 'id'))->distinct()->pluck('listing_id'),
             'map' => $map, 'plain' => $this->features->enabled('search.plain-words', $user), 'alerts' => $this->features->enabled('search.alerts', $user), 'often' => SavedSearch::OFTEN,
             'heard' => session('heard'), 'school' => $school === null ? null : ['name' => $school['name'], 'slug' => $school['slug'], 'zoned' => ($this->schools->reach($school['slug'])['zones'] ?? []) !== []],

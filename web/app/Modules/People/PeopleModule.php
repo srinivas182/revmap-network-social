@@ -111,4 +111,9 @@ final class PeopleModule extends Module
     {
         return PeopleFigures::class;
     }
+
+    public function region(): string
+    {
+        return PeopleRegion::class;
+    }
 }

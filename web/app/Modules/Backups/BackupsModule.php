@@ -24,7 +24,7 @@ final class BackupsModule extends Module
 
     public function description(): string
     {
-        return 'Encrypts a copy of the database every night and proves it can be restored.';
+        return 'Encrypts a copy of the database every few minutes and proves it can be restored.';
     }
 
     public function isCore(): bool
@@ -39,12 +39,15 @@ final class BackupsModule extends Module
 
     public function settings(): array
     {
-        return [new SettingDefinition('backups.keep-days', 'Keep backups for (days)', 'Older ones are deleted. The newest is always kept.', 'integer', 30, ['min:7', 'max:365'])];
+        return [
+            new SettingDefinition('backups.every', 'Make a backup every (minutes)', 'This is the most work that can be lost. A backup never takes more than a tenth of the time, so a big database makes fewer.', 'integer', 10, ['min:10', 'max:1440']),
+            new SettingDefinition('backups.keep-days', 'Keep backups for (days)', 'Every backup of the last day is kept, then one for each day. The newest always stays.', 'integer', 30, ['min:7', 'max:365']),
+        ];
     }
 
     public function commands(): array
     {
-        return [RunBackup::class, VerifyBackup::class, MakeBackupKey::class];
+        return [RunBackup::class, VerifyBackup::class, RestoreBackup::class, CopyFiles::class, MakeBackupKey::class];
     }
 
     public function bindings(): array

@@ -26,7 +26,11 @@ final class DeliverEvent implements ShouldQueue
         public readonly string $eventId,
         public readonly string $module,
         public readonly string $listener,
-    ) {}
+    ) {
+        // A busy CRM makes tens of thousands of these. On their own queue they never delay a sign-in code,
+        // and the search goes first, so a new home is found while the rest still catches up.
+        $this->onQueue($module === 'search' ? 'search' : 'events');
+    }
 
     public function handle(ModuleRegistry $modules, Features $features): void
     {

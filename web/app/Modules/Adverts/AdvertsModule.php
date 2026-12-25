@@ -92,4 +92,9 @@ final class AdvertsModule extends Module
     {
         return AdvertsHelp::class;
     }
+
+    public function region(): string
+    {
+        return AdvertsRegion::class;
+    }
 }

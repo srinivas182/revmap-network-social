@@ -28,6 +28,8 @@ const hour = new Intl.DateTimeFormat('en-AU', { timeZone: zone, hour: 'numeric' 
 
 const whole = new Intl.DateTimeFormat('en-AU', { timeZone: zone, weekday: 'long', day: 'numeric', month: 'long' });
 const clock = new Intl.DateTimeFormat('en-AU', { timeZone: zone, hour: 'numeric', minute: '2-digit' });
+/** Our own day of a moment, short enough for a table. */
+export const formatShortDay = (iso: string) => new Intl.DateTimeFormat('en-AU', { timeZone: zone, day: 'numeric', month: 'short' }).format(new Date(iso));
 export const formatWholeDay = (iso: string) => whole.format(new Date(iso));
 export const formatClock = (iso: string) => clock.format(new Date(iso));
 

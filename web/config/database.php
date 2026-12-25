@@ -97,6 +97,8 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Keeps the line to the database open between two pages. Opening one costs more than most questions.
+            'options' => [PDO::ATTR_PERSISTENT => (bool) env('DB_KEEP_OPEN', false)],
         ],
 
         'sqlsrv' => [

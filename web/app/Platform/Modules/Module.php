@@ -10,10 +10,12 @@ use App\Platform\Features\Feature;
 use App\Platform\Helper\ProvidesHelp;
 use App\Platform\Overview\ProvidesOverview;
 use App\Platform\Overview\ProvidesToday;
+use App\Platform\Regions\ProvidesRegion;
 use App\Platform\Reports\ProvidesFigures;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Settings\SettingDefinition;
+use App\Platform\Speed\ProvidesSpeed;
 use App\Platform\Work\ProvidesWork;
 use App\Platform\Work\SensitiveChange;
 use Illuminate\Console\Command;
@@ -137,6 +139,18 @@ abstract class Module
 
     /** @return class-string<ProvidesHelp>|null what this module notices, explains and writes for a person */
     public function help(): ?string
+    {
+        return null;
+    }
+
+    /** @return class-string<ProvidesRegion>|null what this module knows about a region that is about to open */
+    public function region(): ?string
+    {
+        return null;
+    }
+
+    /** @return class-string<ProvidesSpeed>|null how this module times its own work in a load test */
+    public function speed(): ?string
     {
         return null;
     }

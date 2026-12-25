@@ -41,6 +41,14 @@ interface SearchEngine
      */
     public function place(int $listingId, array $boosted, int $most): ?array;
 
+    /**
+     * One page and how many there are, in one go. The total stops at one more than COUNT_TO.
+     *
+     * @param  list<int>  $tops
+     * @return array{homes: list<array<string, mixed>>, total: int}
+     */
+    public function page(Filters $filters, array $tops = []): array;
+
     /** Counts up to a limit, because "1,000+" is as useful as 48,211 and much faster. */
     public function count(Filters $filters): int;
 

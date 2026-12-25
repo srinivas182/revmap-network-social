@@ -26,6 +26,6 @@ final class BackupCheck implements Check
             return new CheckResult(Status::Warn, 'No backup yet');
         }
 
-        return new CheckResult($last->lt(now()->subHours(26)) ? Status::Warn : Status::Ok, 'Last one '.$last->diffForHumans());
+        return new CheckResult($this->backups->isLate() ? Status::Warn : Status::Ok, 'Last one '.$last->diffForHumans());
     }
 }

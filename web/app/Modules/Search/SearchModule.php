@@ -89,4 +89,14 @@ final class SearchModule extends Module
         // A map asks again each time it moves.
         RateLimiter::for('map', fn (Request $request): Limit => Limit::perMinute(300)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
     }
+
+    public function speed(): string
+    {
+        return SearchSpeed::class;
+    }
+
+    public function region(): string
+    {
+        return SearchRegion::class;
+    }
 }

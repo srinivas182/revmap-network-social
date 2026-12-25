@@ -7,7 +7,7 @@ mkdir -p deploy/.state
 rm -f deploy/.state/current deploy/.state/previous
 
 sed -e "s#^APP_KEY=.*#APP_KEY=base64:$(openssl rand -base64 32)#" -e "s#^BACKUP_KEY=.*#BACKUP_KEY=$(openssl rand -base64 32)#" \
-    -e 's#^APP_ENV=.*#APP_ENV=production#' -e 's#^APP_DEBUG=.*#APP_DEBUG=false#' -e "s#^REVERB_APP_KEY=.*#REVERB_APP_KEY=proof-key#" -e "s#^REVERB_APP_SECRET=.*#REVERB_APP_SECRET=$(openssl rand -hex 20)#" web/.env.example > "$SRE_ENV_FILE"
+    -e 's#^BACKUP_FILES_DISK=.*#BACKUP_FILES_DISK=backups#' -e 's#^APP_ENV=.*#APP_ENV=production#' -e 's#^APP_DEBUG=.*#APP_DEBUG=false#' -e "s#^REVERB_APP_KEY=.*#REVERB_APP_KEY=proof-key#" -e "s#^REVERB_APP_SECRET=.*#REVERB_APP_SECRET=$(openssl rand -hex 20)#" web/.env.example > "$SRE_ENV_FILE"
 
 build() { docker build -q -f web/Dockerfile --target app --build-arg VERSION="$1" -t "sre-proof:$1" .; docker build -q -f web/Dockerfile --target ssr -t "sre-proof-ssr:$1" .; }
 live() { docker compose exec -T app printenv APP_VERSION; }
@@ -38,3 +38,25 @@ expect one "a broken version is refused and the last good one returns"
 docker compose exec -T app php artisan platform:backup
 docker compose exec -T app php artisan platform:verify-backup
 echo "PROVED: a backup is made and restored in the real image"
+
+# The first server is gone. All that is left is one backup file, the copied files and the two keys.
+docker compose exec -T app sh -c 'mkdir -p storage/app/private/proof && echo "a private file" > storage/app/private/proof/one'
+docker compose exec -T postgres psql -q -U sre -d sre -c "insert into users (name, email, created_at, updated_at) values ('Proof', 'proof@example.test', now(), now())"
+rm -rf deploy/.state/rescued && mkdir -p deploy/.state/rescued
+docker compose exec -T app php artisan platform:backup
+docker compose exec -T app php artisan platform:copy-files --full
+docker compose exec -T app chmod -R a+rX storage/app/backups
+docker compose cp app:/app/storage/app/backups/. deploy/.state/rescued
+docker compose --profile local down --volumes --timeout 20
+start=$SECONDS
+export COMPOSE_PROJECT_NAME=sre-second
+SRE_VERSION=one docker compose --profile local up --detach --no-build --wait postgres valkey mailpit
+SRE_VERSION=one docker compose run --rm -T --no-deps --entrypoint sh -v "$PWD/deploy/.state/rescued:/rescued:ro" app -c 'mkdir -p storage/app/backups && cp -R /rescued/. storage/app/backups/ && php artisan platform:restore --disk=backups && php artisan platform:copy-files --back'
+rm -f deploy/.state/current deploy/.state/previous
+deploy/deploy.sh one
+expect one "the whole platform comes back on an empty server from one backup file, in $((SECONDS - start)) seconds"
+[[ "$(docker compose exec -T postgres psql -U sre -d sre -Atc "select count(*) from users where email = 'proof@example.test'")" == 1 ]] || { echo "FAILED: a person is missing after the restore"; exit 1; }
+[[ "$(docker compose exec -T app cat storage/app/private/proof/one)" == "a private file" ]] || { echo "FAILED: a file is missing after the restore"; exit 1; }
+curl -fsS http://127.0.0.1:8000/ | grep -q 'data-server-rendered' || { echo "FAILED: the restored site gives no page"; exit 1; }
+if docker compose exec -T app php artisan platform:restore --disk=backups; then echo "FAILED: a restore went over a database with data"; exit 1; fi
+echo "PROVED: a restore never goes over data that is there"

@@ -15,7 +15,10 @@ final class MatchSearches implements ShouldQueue
 
     public int $timeout = 300;
 
-    public function __construct(public readonly int $listingId) {}
+    public function __construct(public readonly int $listingId)
+    {
+        $this->onQueue('events');
+    }
 
     public function handle(Alerts $alerts): void
     {

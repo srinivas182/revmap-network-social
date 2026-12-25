@@ -8,7 +8,7 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 
 // Stripe has no session. Its signature is what proves who it is.
-Route::post('/stripe/news', NewsController::class)->withoutMiddleware(PreventRequestForgery::class);
+Route::post('/stripe/news', NewsController::class)->middleware('throttle:machines')->withoutMiddleware(PreventRequestForgery::class);
 
 Route::get('/prices', PricesController::class)->middleware(['module:site.public', 'module:billing.on']);
 

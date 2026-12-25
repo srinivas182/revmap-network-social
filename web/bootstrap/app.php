@@ -31,7 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(
-            append: [CheckDevice::class, HandleInertiaRequests::class, SecurityHeaders::class],
+            append: ['throttle:site', CheckDevice::class, HandleInertiaRequests::class, SecurityHeaders::class],
             prepend: [RecordRequest::class],
         );
         // The phone app: no cookies, a token for each device.

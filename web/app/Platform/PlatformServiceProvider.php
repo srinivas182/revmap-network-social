@@ -22,6 +22,9 @@ use Illuminate\Support\ServiceProvider;
 
 final class PlatformServiceProvider extends ServiceProvider
 {
+    /** Doors for machines: CRMs, Stripe, the post and our FTP server. */
+    private const MACHINES = ['feeds/*', 'feeds-door', 'soldly/news', 'stripe/news', 'hooks/*'];
+
     public function register(): void
     {
         $this->app->singleton(ModuleRegistry::class, fn (): ModuleRegistry => new ModuleRegistry(app_path('Modules')));
@@ -44,6 +47,18 @@ final class PlatformServiceProvider extends ServiceProvider
         RateLimiter::for('form', fn (Request $request): Limit => $request->user() === null
             ? Limit::perMinute(90)->by($request->route()?->uri().'|'.$request->ip())
             : Limit::perMinute(30)->by($request->route()?->uri().'|'.$request->user()->getAuthIdentifier()));
+
+        // Every page of the website, so nobody can copy the whole site or press one button a thousand times.
+        // Machines that send news have their own limit.
+        RateLimiter::for('site', function (Request $request): array {
+            $who = (string) ($request->user()?->getAuthIdentifier() ?? $request->ip());
+
+            return [
+                Limit::perMinute(600)->by("site|{$who}"),
+                ...($request->isMethodSafe() || $request->is(self::MACHINES) ? [] : [Limit::perMinute(120)->by("press|{$who}")]),
+            ];
+        });
+        RateLimiter::for('machines', fn (Request $request): Limit => Limit::perMinute(600)->by('machine|'.$request->path().'|'.$request->ip()));
 
         // One phone, or one address for people who have not signed in.
         RateLimiter::for('app', fn (Request $request): Limit => Limit::perMinute(400)->by('app|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));

@@ -26,6 +26,14 @@ services:
     stop_grace_period: 2m
     healthcheck: { test: ["CMD-SHELL", "kill -0 1"], interval: 5s }
 
+  # What follows from a change: the search first, then everything else that listens. Two at once.
+  worker-events:
+    <<: *app
+    command: ["php", "artisan", "queue:work", "--queue=search,events", "--max-time=3600", "--timeout=300"]
+    deploy: { replicas: 2 }
+    stop_grace_period: 2m
+    healthcheck: { test: ["CMD-SHELL", "kill -0 1"], interval: 5s }
+
   # Feeds and photos have their own worker, so a busy CRM never delays a sign-in code.
   worker-feeds:
     <<: *app
