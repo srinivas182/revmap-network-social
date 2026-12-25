@@ -25,6 +25,9 @@ interface Ledger
      */
     public function recent(int $userId): array;
 
+    /** What one account holds for one topic, in cents. */
+    public function standing(string $topic, Account $account): int;
+
     /** @return array<value-of<Account>, int> cents for one member */
     public function of(int $userId): array;
 }

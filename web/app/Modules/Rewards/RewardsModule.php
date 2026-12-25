@@ -95,4 +95,9 @@ final class RewardsModule extends Module
     {
         return ['reward.live' => GoLive::class];
     }
+
+    public function figures(): string
+    {
+        return RewardsFigures::class;
+    }
 }

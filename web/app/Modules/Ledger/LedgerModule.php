@@ -71,4 +71,9 @@ final class LedgerModule extends Module
     {
         return ['ledger.correct' => Correct::class];
     }
+
+    public function figures(): string
+    {
+        return LedgerFigures::class;
+    }
 }

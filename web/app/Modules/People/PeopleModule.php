@@ -106,4 +106,9 @@ final class PeopleModule extends Module
     {
         return ['people.staff' => StaffDesk::class];
     }
+
+    public function figures(): string
+    {
+        return PeopleFigures::class;
+    }
 }

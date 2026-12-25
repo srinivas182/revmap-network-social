@@ -90,4 +90,9 @@ final class LeadsModule extends Module
     {
         return LeadsToday::class;
     }
+
+    public function figures(): string
+    {
+        return LeadsFigures::class;
+    }
 }

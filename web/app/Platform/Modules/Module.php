@@ -9,6 +9,7 @@ use App\Platform\Features\Audience;
 use App\Platform\Features\Feature;
 use App\Platform\Overview\ProvidesOverview;
 use App\Platform\Overview\ProvidesToday;
+use App\Platform\Reports\ProvidesFigures;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Settings\SettingDefinition;
@@ -99,6 +100,12 @@ abstract class Module
 
     /** @return class-string<ProvidesOverview>|null numbers and jobs for the Admin dashboard */
     public function overview(): ?string
+    {
+        return null;
+    }
+
+    /** @return class-string<ProvidesFigures>|null what this module adds to the reports of SRE */
+    public function figures(): ?string
     {
         return null;
     }

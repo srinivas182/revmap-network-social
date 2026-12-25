@@ -116,4 +116,9 @@ final class InboxModule extends Module
         RateLimiter::for('chat-news', fn (Request $request): Limit => Limit::perMinute(240)->by('news|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
         Inertia::share('help', fn (): bool => app(Features::class)->enabled('support.on', auth()->user()));
     }
+
+    public function figures(): string
+    {
+        return InboxFigures::class;
+    }
 }

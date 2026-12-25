@@ -23,6 +23,8 @@ export function Button({ look = 'action', busy = false, busyText = 'Please wait'
     );
 }
 
-export function ButtonLink({ href, look = 'action', className, children }: { href: string; look?: Look; className?: string; children: ReactNode }) {
+/** Plain is for a file, a phone number or another website: the browser follows the link itself. */
+export function ButtonLink({ href, look = 'action', className, plain = false, children }: { href: string; look?: Look; className?: string; plain?: boolean; children: ReactNode }) {
+    if (plain) return <a href={href} className={classes(look, className)}>{children}</a>;
     return <Link href={href} className={classes(look, className)}>{children}</Link>;
 }

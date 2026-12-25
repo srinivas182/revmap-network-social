@@ -98,4 +98,9 @@ final class FeedsModule extends Module
     {
         return FeedsOverview::class;
     }
+
+    public function figures(): string
+    {
+        return FeedsFigures::class;
+    }
 }
