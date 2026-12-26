@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en-AU" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
-<head><meta charset="utf-8"><meta name="format-detection" content="telephone=no,date=no,address=no"><!--[if mso]><style>*{font-family:Arial,sans-serif!important}</style><![endif]--><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light"><title>{{ $letter->subject }}</title></head>
+<head><meta charset="utf-8"><meta name="format-detection" content="telephone=no,date=no,address=no"><!--[if mso]><style>*{font-family:Arial,sans-serif!important}</style><![endif]--><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light"><title>{{ $subject }}</title></head>
 <body style="margin:0;background:#f4f7fb;font-family:Silka,Helvetica,Arial,sans-serif;color:#1f2937;font-size:16px;line-height:1.55">
-<div style="display:none;max-height:0;overflow:hidden">{{ $letter->lines[0] ?? $letter->title }}</div>
+<div style="display:none;max-height:0;overflow:hidden">{{ $glance }}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:28px 14px">
 <!--[if mso]><table role="presentation" width="580" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:580px;background:#ffffff;border-radius:16px;overflow:hidden">

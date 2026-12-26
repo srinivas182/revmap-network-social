@@ -83,7 +83,7 @@ final class Alerts implements Notifier
             $this->messenger->email($user->email, $rows->count() === 1 ? self::letter($user, $first->title, $first->words, $first->link) : new Letter(
                 "{$rows->count()} things for you", "{$rows->count()} things for you", $user->firstName(), ['This came while you were away.'],
                 items: array_values($rows->take(12)->map(fn (stdClass $one): array => ['title' => (string) $one->title, 'text' => (string) $one->words, 'link' => url((string) $one->link)])->all()), button: 'See all', link: url('/alerts'),
-    key: 'alerts.many',
+                key: 'alerts.many',
             ));
         }
 

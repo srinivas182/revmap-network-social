@@ -106,7 +106,7 @@ final class Guesses
                 subject: 'We stopped someone at your account', title: 'We stopped someone at your account', firstName: $user->firstName(),
                 lines: ['Someone typed the wrong code or password for your account many times. They did not get in.', 'You can still sign in with your face or fingerprint, or on a device that you used before.'],
                 button: 'Open Security', link: url('/account/security'),
-    key: 'access.stopped',
+                key: 'access.stopped',
             ));
         }
     }

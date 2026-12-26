@@ -26,6 +26,6 @@ final class Editions
     /** @return array<string, array{subject: string, blocks: list<array<string, mixed>>}> */
     private static function all(): array
     {
-        return Cache::remember(self::CACHE, 300, fn (): array => Edition::query()->whereNotNull('key')->where('is_on', true)->get()->mapWithKeys(fn (Edition $one): array => [(string) $one->key => ['subject' => $one->subject, 'blocks' => $one->blocks]])->all());
+        return Cache::remember(self::CACHE, 300, fn (): array => Edition::query()->get()->mapWithKeys(fn (Edition $one): array => [$one->name() => ['subject' => $one->subject, 'blocks' => $one->blocks]])->all());
     }
 }

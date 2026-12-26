@@ -36,6 +36,22 @@ final class Pictures implements PictureMaker
         return $this->webp($this->read($bytes), $widest);
     }
 
+    public function forEmail(string $folder, string $bytes): string
+    {
+        $photo = $this->read($bytes);
+        // Twice as wide as an email, so it is sharp on a phone.
+        $width = max(1, min(imagesx($photo), 1200));
+        $small = imagescale($photo, $width, -1, IMG_BICUBIC) ?: throw new BadPicture('This photo could not be resized.');
+        $sheet = imagecreatetruecolor($width, imagesy($small));
+        imagefill($sheet, 0, 0, (int) imagecolorallocate($sheet, 255, 255, 255));
+        imagecopy($sheet, $small, 0, 0, 0, 0, $width, imagesy($small));
+        ob_start();
+        imagejpeg($sheet, null, 84);
+        $path = "{$folder}/".Str::lower(Str::random(20)).'.jpg';
+
+        return $this->files->url($this->files->put($path, (string) ob_get_clean(), 'image/jpeg'), $path);
+    }
+
     /** A new picture carries no location or camera details from the old one. */
     private function webp(GdImage $photo, int $most): string
     {

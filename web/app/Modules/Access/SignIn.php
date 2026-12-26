@@ -238,7 +238,7 @@ final class SignIn
             subject: 'A backup code was used', title: 'A backup code was used', firstName: $user->firstName(),
             lines: ['Someone signed in to your account with one of your backup codes. '.($left === 0 ? 'It was the last one.' : "You have {$left} left."), 'If this was not you, open Security and sign out every device.'],
             button: 'Open Security', link: url('/account/security'),
-    key: 'access.backup-code',
+            key: 'access.backup-code',
         ));
     }
 
@@ -277,7 +277,7 @@ final class SignIn
             lines: ['Enter this code to sign in. It works once, for 10 minutes.'],
             code: $code,
             note: 'If you did not ask for this, you can ignore it. We will never ask you for this code.',
-    key: 'access.code',
+            key: 'access.code',
         );
     }
 
@@ -290,7 +290,7 @@ final class SignIn
             lines: ['Someone used this email to sign in, but it has no account. If it was you, you can join in about a minute.'],
             button: 'Join now', link: url('/join'),
             note: 'If it was not you, you can ignore this email.',
-    key: 'access.no-account',
+            key: 'access.no-account',
         );
     }
 }

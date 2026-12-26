@@ -57,7 +57,7 @@ final class Blocks
      */
     public static function tidy(array $blocks): array
     {
-        return array_values(array_map(fn (array $one): array => array_filter(array_intersect_key($one, array_flip(['type', 'text', 'label', 'link', 'src', 'alt'])), fn (mixed $value): bool => $value !== null && $value !== ''), $blocks));
+        return array_map(fn (array $one): array => array_filter(array_intersect_key($one, array_flip(['type', 'text', 'label', 'link', 'src', 'alt'])), fn (mixed $value): bool => $value !== null && $value !== ''), $blocks);
     }
 
     /** @return list<array<string, mixed>> how an email of the platform is without a change */

@@ -19,7 +19,6 @@ return new class extends Migration
             $table->jsonb('blocks');
             // The version before the last save, for one step back.
             $table->jsonb('was')->nullable();
-            $table->boolean('is_on')->default(true);
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
             $table->timestampsTz();
         });

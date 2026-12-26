@@ -20,6 +20,11 @@ final class People implements Arrivals, Memberships, RoleSource
 {
     public function __construct(private readonly EventRecorder $events, private readonly Audit $audit) {}
 
+    public function with(?Role $role): Builder
+    {
+        return User::query()->where('is_group', false)->whereNull('closes_at')->whereIn('id', Membership::query()->where('status', 'active')->where('role', '!=', Role::Admin->value)->when($role !== null, fn (Builder $query) => $query->where('role', $role?->value))->select('user_id'));
+    }
+
     public function join(User $user, Role $role): void
     {
         DB::transaction(function () use ($user, $role): void {

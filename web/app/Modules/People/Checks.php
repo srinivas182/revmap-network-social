@@ -101,7 +101,7 @@ final class Checks
                     "Your licence ends in {$days} days", 'Time to renew your licence', $membership->user->firstName(),
                     ["The licence for your {$membership->role->label()} role ends on {$membership->licence_expires_on?->format('j F Y')}. Send the new one and nothing stops."],
                     button: 'Send the new licence', link: url("/checks/{$membership->id}"),
-    key: 'people.licence-ends',
+                    key: 'people.licence-ends',
                 )));
         }
 
@@ -112,7 +112,7 @@ final class Checks
                     'Your role is paused', 'Your licence has ended', $membership->user->firstName(),
                     ["We paused your {$membership->role->label()} role because the licence date has passed. Nothing is deleted. Send the new licence to carry on."],
                     button: 'Send the new licence', link: url("/checks/{$membership->id}"),
-    key: 'people.paused',
+                    key: 'people.paused',
                 ));
             });
     }

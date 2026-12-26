@@ -23,4 +23,13 @@ interface PictureMaker
      * @throws BadPicture
      */
     public function clean(string $bytes, int $widest): string;
+
+    /**
+     * A JPEG on white, because Outlook does not show WebP. Saved as a public file.
+     *
+     * @return string its address
+     *
+     * @throws BadPicture
+     */
+    public function forEmail(string $folder, string $bytes): string;
 }

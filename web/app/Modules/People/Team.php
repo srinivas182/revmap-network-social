@@ -46,7 +46,7 @@ final class Team
             "{$by->name} invited you to {$agency->name}", "Join {$agency->name}", 'there',
             ["{$by->name} would like you to join {$agency->name} on Social Real Estate as {$role->label()}. It takes about a minute."],
             button: 'Join the team', link: url("/invite/{$token}"), note: 'This link works for 7 days, only for this email.',
-    key: 'people.invite',
+            key: 'people.invite',
         ));
     }
 

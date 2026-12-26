@@ -39,7 +39,7 @@ final class Post
             $payer->method === null ? "Your bill of {$money} comes on {$day}" : "We take {$money} on {$day}", $payer->method === null ? "{$money} on {$day}" : "We take {$money} on {$day}", Str::before($payer->name, ' '),
             [$payer->method === null ? 'We send you the bill on that day.' : "From: {$payer->method['label']}.", ...array_slice($for, 0, 5), ...($more > 0 ? ["And {$more} more."] : [])],
             button: 'See what is next', link: url('/billing'),
-    key: 'billing.coming',
+            key: 'billing.coming',
         ));
     }
 

@@ -43,6 +43,12 @@ enum AlertKind: string
         };
     }
 
+    /** Everything here follows from something the person did. News does not, so it needs their yes first (Spam Act 2003). */
+    public function isAskedFor(): bool
+    {
+        return $this !== self::News;
+    }
+
     /** A new lead is worth a text. The rest can wait for an email. */
     public function textByDefault(): bool
     {

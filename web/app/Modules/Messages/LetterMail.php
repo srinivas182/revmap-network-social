@@ -32,11 +32,16 @@ final class LetterMail extends Mailable implements ShouldBeEncrypted, ShouldQueu
 
     public function envelope(): Envelope
     {
+        return new Envelope(subject: $this->filledSubject(), replyTo: $this->letter->replyTo === null ? [] : [new Address($this->letter->replyTo)]);
+    }
+
+    private function filledSubject(): string
+    {
         $edition = $this->blocks === null ? Editions::for($this->letter) : ['subject' => $this->words ?? $this->letter->subject];
         $subject = $edition === null ? $this->letter->subject : Blocks::fill($edition['subject'], $this->letter, (string) app(Settings::class)->get('messages.company'));
 
         // One line only, whatever a name brings with it.
-        return new Envelope(subject: trim((string) preg_replace('/\s+/', ' ', $subject)), replyTo: $this->letter->replyTo === null ? [] : [new Address($this->letter->replyTo)]);
+        return trim((string) preg_replace('/\s+/', ' ', $subject));
     }
 
     /** @return list<Attachment> */
@@ -50,11 +55,18 @@ final class LetterMail extends Mailable implements ShouldBeEncrypted, ShouldQueu
     public function content(): Content
     {
         $settings = app(Settings::class);
+        $blocks = $this->blocks ?? (Editions::for($this->letter)['blocks'] ?? null);
+        $company = (string) $settings->get('messages.company');
+        // The line that a mailbox shows after the subject.
+        $words = array_values(array_filter($blocks ?? [], fn (array $one): bool => in_array($one['type'], ['text', 'box'], true) && ! str_starts_with((string) ($one['text'] ?? ''), 'Hi {first}')));
+        $glance = $this->letter->lines[0] ?? ($words === [] ? $this->letter->title : mb_substr(Blocks::plain(Blocks::fill((string) $words[0]['text'], $this->letter, $company)), 0, 140));
 
         return new Content(view: 'mail.letter', text: 'mail.letter-text', with: [
             'letter' => $this->letter,
-            'blocks' => $this->blocks ?? (Editions::for($this->letter)['blocks'] ?? null),
-            'company' => (string) $settings->get('messages.company'),
+            'blocks' => $blocks,
+            'subject' => $this->filledSubject(),
+            'glance' => $glance,
+            'company' => $company,
             'address' => (string) $settings->get('messages.address'),
             'support' => $settings->get('messages.support-email'),
         ]);
