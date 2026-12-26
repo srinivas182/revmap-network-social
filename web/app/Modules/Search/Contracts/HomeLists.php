@@ -27,6 +27,16 @@ interface HomeLists
     public function toShare(array $like, array $not, int $most): array;
 
     /**
+     * Homes to choose from: by address, suburb, postcode or property number, or simply the newest. Homes for sale and rent come before the ones that are gone.
+     *
+     * @param  int|null  $agentId  only the homes of this agent
+     * @param  int|null  $agencyId  only the homes of this agency
+     * @param  bool  $isOthers  turns that around: every home but theirs
+     * @return array{homes: list<array<string, mixed>>, more: bool}
+     */
+    public function pick(string $words, ?int $agentId, ?int $agencyId, int $skip, int $most, bool $isOthers = false): array;
+
+    /**
      * These homes, when people can still see them, in this order.
      *
      * @param  list<int>  $ids

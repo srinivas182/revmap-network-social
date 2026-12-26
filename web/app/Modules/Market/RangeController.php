@@ -89,6 +89,6 @@ final class RangeController
     /** @return array{seo: array<string, mixed>} */
     private static function seo(string $title, string $words, string $path): array
     {
-        return ['seo' => ['title' => $title, 'description' => $words, 'url' => url($path), 'picture' => url('/brand/logo.webp'), 'list' => true, 'data' => []]];
+        return ['seo' => ['title' => $title, 'description' => $words, 'url' => url($path), 'picture' => url('/share-picture.jpg'), 'list' => true, 'data' => []]];
     }
 }

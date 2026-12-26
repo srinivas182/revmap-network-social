@@ -37,6 +37,32 @@ final class Lists implements HomeLists
             ->orderByRaw("coalesce((card->>'bonus')::int, 0) > 0 desc")->orderByDesc('since')->orderByDesc('listing_id'), $most);
     }
 
+    public function pick(string $words, ?int $agentId, ?int $agencyId, int $skip, int $most, bool $isOthers = false): array
+    {
+        $words = trim((string) preg_replace('/\s+/', ' ', (string) preg_replace('/^(property )?(no\.?|number|#) ?(?=\d+$)/i', '', trim(str_replace(',', ' ', $words)))));
+        $isOwn = ! $isOthers && ($agentId !== null || $agencyId !== null);
+        // An agent shares a sale too. For everybody else a home that is gone is only noise.
+        $query = DB::table('search_homes')->when($agentId !== null, fn (Builder $some) => $isOthers ? $some->whereRaw('agent_id is distinct from ?', [$agentId]) : $some->where('agent_id', $agentId))->when($agencyId !== null, fn (Builder $some) => $isOthers ? $some->whereRaw('agency_id is distinct from ?', [$agencyId]) : $some->where('agency_id', $agencyId))->whereIn('market', $isOwn ? ['buy', 'rent', 'sold', 'let'] : ['buy', 'rent']);
+        $isNumber = preg_match('/^\d{1,9}$/', $words) === 1;
+
+        if ($words !== '') {
+            // The address on the card is what the public may see, so a hidden street is never found this way.
+            $query->where(function (Builder $any) use ($words, $isNumber): void {
+                $isNumber && $any->where('listing_id', (int) $words)->when(strlen($words) === 4, fn (Builder $code) => $code->orWhere('postcode', $words));
+                $any->orWhere(function (Builder $all) use ($words): void {
+                    foreach (array_slice(explode(' ', $words), 0, 6) as $word) {
+                        $all->whereRaw("(card->>'address') ilike ?", ['%'.addcslashes($word, '%_\\').'%']);
+                    }
+                });
+            });
+            $isNumber && $query->orderByRaw('listing_id = ? desc', [(int) $words]);
+        }
+
+        $found = $this->cards($query->orderByRaw("market in ('sold', 'let'), jsonb_array_length(card->'photos') = 0")->orderByDesc('since')->orderByDesc('listing_id')->offset($skip), $most + 1);
+
+        return ['homes' => array_slice($found, 0, $most), 'more' => count($found) > $most];
+    }
+
     public function some(array $ids): array
     {
         $found = collect($this->cards(DB::table('search_homes')->whereIn('listing_id', $ids), count($ids)))->keyBy('id');

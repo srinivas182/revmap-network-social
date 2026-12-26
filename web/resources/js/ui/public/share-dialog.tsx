@@ -33,8 +33,8 @@ export function Ways({ path, title, end = '' }: { path: string; title: string; e
     const text = (place: string) => encodeURIComponent([ad, title, from(place)].filter(Boolean).join('\n'));
     const copy = (what: string, said: string) => navigator.clipboard.writeText(what).then(() => { setDone(said); setTimeout(() => setDone(null), 6000); });
     const home = /^\/property\/.*?(\d+)$/.exec(path)?.[1];
-    // Facebook takes only a link. So the words are copied first, and the person pastes them.
-    const facebook = () => { if (ad) void copy([ad, title, from('f')].join('\n'), 'We copied your words. Paste them on Facebook.'); window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(from('f'))}`, '_blank', 'noopener'); };
+    // The link of a home brings its own picture and words to Facebook. For another page the words are copied.
+    const facebook = () => { if (ad && !home) void copy([ad, title, from('f')].join('\n'), 'We copied your words. Paste them on Facebook.'); window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(from('f'))}`, '_blank', 'noopener'); };
     return (
         <div className="space-y-4">
             <p className="text-lg font-semibold">{title}</p>
@@ -51,7 +51,7 @@ export function Ways({ path, title, end = '' }: { path: string; title: string; e
                 {'share' in navigator && <Button look="line" onClick={() => navigator.share({ title, text: words }).catch(() => undefined)}><Ellipsis size={18} aria-hidden />More ways</Button>}
             </div>
             {done && done !== 'Copied' && <p role="status" className="font-medium">{done}</p>}
-            {ad && <p className="rounded-control bg-canvas px-4 py-3">Your message starts with: <strong className="font-semibold">{ad}</strong></p>}
+            {ad && ad.length > 3 && <p className="rounded-control bg-canvas px-4 py-3">Your message starts with: <strong className="font-semibold">{ad}</strong></p>}
             <p className="text-ink-soft">{signedIn && !own ? 'Anyone with this link can see the page.' : signedIn ? <>This is your own link. See who opened it under <Link href="/shares" className="font-medium text-action-dark underline">My shares</Link>.</> : <><Link href="/login" className="font-medium text-action-dark underline">Sign in</Link> first, and we remember that you shared it.</>}</p>
         </div>
     );

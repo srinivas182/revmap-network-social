@@ -6,12 +6,14 @@ use App\Models\User;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Listings\Listing;
 use App\Modules\Listings\Listings;
+use App\Modules\People\Contracts\Memberships;
 use App\Modules\Sharing\Contracts\Post;
 use App\Modules\Sharing\MakeReel;
 use App\Modules\Sharing\Picture;
 use App\Modules\Sharing\Reel;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
+use App\Platform\Roles\Role;
 use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Process\PendingProcess;
@@ -89,6 +91,7 @@ it('counts the place a link was found, and a link without one just the same', fu
     $page = $this->actingAs($this->ana)->get('/shares');
     expect(array_column($page->inertiaProps('places'), 'people', 'label'))->toEqualCanonicalizing(['Copied or not known' => 3, 'WhatsApp' => 2, 'QR code' => 1])->and($page->inertiaProps('people'))->toBe(6);
     $id = $page->inertiaProps('rows.0.id');
+    payingRule();
     $this->get("/shares/{$id}/print")->assertInertia(fn ($page) => $page->where('ad', app(Settings::class)->get('sharing.ad'))->where('home.price', '$640,000')->where('link', $link));
     $this->actingAs($this->agent)->get("/shares/{$id}/print")->assertNotFound();
 });
@@ -156,3 +159,37 @@ test('the link on the last picture of a reel is never cut off', function (string
         }
     }
 })->with(['socialrealestate.ai/s/WWWWWWWWWW', 'www.socialrealestate.ai/s/WmWmWmWmWm', 'staging.socialrealestate.com.au/s/WWWWWWWWWW']);
+
+it('opens a home in each place, with its own picture in the card', function (): void {
+    $home = ($this->home)(['published_at' => now()->subHours(3)]);
+    $to = rawurldecode((string) $this->actingAs($this->ana)->get("/share/{$home->id}/to/whatsapp?why=new")->assertRedirect()->headers->get('Location'));
+    expect($to)->toContain('This just came up in Geelong')->toContain('c=new');
+    $link = parse_url($this->postJson("/share/{$home->id}")->json('link'), PHP_URL_PATH);
+    $this->app['auth']->forgetGuards();
+    $page = (string) $this->get("{$link}?p=f&c=new", ['User-Agent' => 'facebookexternalhit/1.1'])->assertOk()->assertSee('1 Bay Road')->content();
+    preg_match('/og:image" content="([^"]+)"/', $page, $found);
+    expect(getimagesizefromstring($this->get(html_entity_decode($found[1]))->assertOk()->content()))->toMatchArray([0 => 1200, 1 => 630]);
+});
+
+it('shows people who list homes their own first, and finds any other home by words or number', function (): void {
+    $mine = ($this->home)();
+    $sold = ($this->home)(['status' => 'sold', 'sold_on' => '2027-06-01', 'street' => 'Lake Street']);
+    $other = User::factory()->create();
+    $far = ($this->home)(['agent_id' => $other->id, 'street_number' => '27', 'street' => 'Hill Crescent', 'suburb' => 'Lara', 'postcode' => '3212']);
+    app(Memberships::class)->join($this->agent, Role::Agent);
+    DB::table('memberships')->where('user_id', $this->agent->id)->update(['status' => 'active']);
+    $this->artisan('search:rebuild');
+    $ids = fn (mixed $homes): array => array_column($homes, 'id');
+
+    $page = $this->actingAs($this->agent)->get('/share')->assertOk();
+    // Homes for sale come before the one that is sold.
+    expect($ids($page->inertiaProps('mine.homes')))->toBe([$mine->id, $sold->id])->and($ids($page->inertiaProps('fresh.homes')))->toBe([$far->id]);
+    $find = fn (string $words, string $more = ''): array => $ids($this->getJson('/share/find?q='.rawurlencode($words).$more)->assertOk()->json('homes'));
+    expect($find('hill'))->toBe([$far->id])->and($find('27 Hill Cres, Lara'))->toBe([$far->id])->and($find('3212'))->toBe([$far->id])->and($find("Property No. {$mine->id}")[0])->toBe($mine->id)
+        ->and($find('lake'))->toBe([])->and($find('lake', '&mine=1'))->toBe([$sold->id])->and($find('hill', '&mine=1'))->toBe([])->and($find('%'))->toBe([]);
+
+    // Everyone else starts with what is new.
+    $this->actingAs($this->ana)->get('/share')->assertInertia(fn ($page) => $page->where('mine', null)->has('fresh.homes', 2));
+    $this->getJson('/share/find?mine=1')->assertNotFound();
+    expect($this->getJson('/share/find?after=1')->json('homes'))->toHaveCount(1);
+});

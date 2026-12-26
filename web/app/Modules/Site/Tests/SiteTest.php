@@ -40,7 +40,7 @@ it('keeps the opening page and lets no robot in while the site is off', function
 
 it('lets no robot into a test server, also when the site is open', function (): void {
     config(['app.env' => 'staging']);
-    expect($this->get('/robots.txt')->getContent())->toBe("User-agent: *\nDisallow: /\n");
+    expect($this->get('/robots.txt')->getContent())->toEndWith("Allow: /\n\nUser-agent: *\nDisallow: /\n")->toContain('facebookexternalhit');
     $this->get('/llms.txt')->assertNotFound();
     $this->get('/sitemap.xml')->assertNotFound();
     $this->get('/')->assertOk();

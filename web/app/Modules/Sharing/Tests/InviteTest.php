@@ -48,10 +48,13 @@ it('gives the words, the link and the pictures of a post', function (): void {
     // The link leads to the page for buyers.
     $this->app['auth']->forgetGuards();
     $this->get((string) parse_url($kit['link'], PHP_URL_PATH), ['User-Agent' => 'Mozilla/5.0 Safari'])->assertRedirect('/for/buyers');
-    // While rewards are on, the picture and the words say that it is an ad.
+    // A mark only where money can come back: an agent or a seller pays, a buyer does not. And only while such a rule runs.
     app(Features::class)->change('rewards.on', Audience::Everyone, 'test');
-    $kit = $this->actingAs($this->ana)->postJson('/share/invite/buyers-1')->json();
-    expect($kit['ad'])->toStartWith('Ad')->and($kit['pictures']['wide'])->toContain('ad=1');
+    $mark = fn (string $post): ?string => $this->actingAs($this->ana)->postJson("/share/invite/{$post}")->json('ad');
+    expect($mark('agents-1'))->toBeNull();
+    payingRule('introducer');
+    expect([$mark('agents-1'), $mark('sellers-1'), $mark('buyers-1'), $mark('community-1'), $mark('socialisers-1')])->toBe(['Ad', 'Ad', null, null, null]);
+    expect($this->postJson('/share/invite/agents-1')->json('pictures.wide'))->toContain('ad=1')->and($this->postJson('/share/invite/buyers-1')->json('pictures.wide'))->not->toContain('ad=1');
     expect(strlen(app(InvitePicture::class)->make(Invites::find('socialisers-1'), 'square', true, 540)))->toBeGreaterThan(9000);
 });
 
@@ -91,4 +94,53 @@ it('ranks sharers by people who came, and shows an agent only their own homes', 
     $all = $this->actingAs($boss)->withSession(['auth.confirmed_at' => time()])->get('/admin/top-sharers')->assertOk();
     expect($all->inertiaProps('people.0'))->toMatchArray(['name' => 'Jo H.', 'people' => 14, 'homes' => 2])->and($all->inertiaProps('introducers.0'))->toMatchArray(['name' => 'Ana Bell', 'people' => 1]);
     expect(array_column($this->get('/admin/top-sharers?suburb=Geelong')->inertiaProps('people'), 'people'))->toBe([5, 3]);
+});
+
+it('opens each place with the post in it after one press', function (): void {
+    $to = fn (string $place): string => (string) $this->actingAs($this->ana)->get("/share/invite/agents-1/to/{$place}")->assertRedirect()->headers->get('Location');
+    parse_str((string) parse_url($to('facebook'), PHP_URL_QUERY), $facebook);
+    expect($to('facebook'))->toStartWith('https://www.facebook.com/sharer/')->and($facebook['u'])->toContain('/s/')->toContain('p=f')->toContain('c=agents-1');
+    expect(rawurldecode($to('whatsapp')))->toStartWith('https://wa.me/?text=What if the buyer for your next listing')->toContain('p=w')->not->toContain('#');
+    expect(rawurldecode($to('linkedin')))->toContain('#RealEstateAustralia')->and(rawurldecode($to('x')))->toContain('#RealEstateAustralia');
+    $this->get('/share/invite/agents-1/to/myspace')->assertNotFound();
+    $this->get('/share/invite/agents-99/to/x')->assertNotFound();
+});
+
+it('has a ready post for every place, short enough, with a letter for an email', function (): void {
+    foreach (Invites::all() as $one) {
+        $posts = Invites::posts($one['key'], 'Ad', 'Ana Bell');
+        // X counts a link as 23 letters.
+        expect(mb_strlen(str_replace('{link}', str_repeat('x', 23), $posts['x'])))->toBeLessThan(281)->and($posts['subject'])->toBe($one['title'])
+            ->and($posts['email'])->toStartWith('Hi,')->toContain("Kind regards,\nAna Bell")->toEndWith('Ad')->not->toContain('#')->and($posts['whatsapp'])->toStartWith('Ad · ')->not->toContain('#')
+            ->and(implode(' ', $posts))->not->toMatch('/\b(earn|income|profit|commission|get paid|guarantee|passive|reward)/i');
+    }
+
+    expect(Invites::posts('agents-1', null, 'Ana')['facebook'])->toStartWith('What if the buyer')->toContain('#RealEstateAustralia');
+});
+
+it('shows Facebook, WhatsApp and LinkedIn the picture and the words of that post, and sends people on', function (): void {
+    $link = parse_url($this->actingAs($this->ana)->postJson('/share/invite/sellers-2')->json('link'), PHP_URL_PATH);
+    $this->app['auth']->forgetGuards();
+
+    foreach (['facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)', 'WhatsApp/2.23.20.0', 'LinkedInBot/1.0 (compatible; Mozilla/5.0)', 'Twitterbot/1.0'] as $robot) {
+        $page = $this->get("{$link}?p=f&c=sellers-2", ['User-Agent' => $robot])->assertOk()->assertSee('og:title" content="See who looked at your home."', false)->assertSee('summary_large_image');
+        preg_match('/og:image" content="([^"]+)"/', (string) $page->content(), $found);
+        $this->get(html_entity_decode($found[1]))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    }
+
+    expect(DB::table('share_visits')->count())->toBe(0);
+    // A post of another page does not fit this link. The page speaks for itself.
+    $this->get("{$link}?c=agents-1", ['User-Agent' => 'facebookexternalhit/1.1'])->assertRedirect('/for/sellers');
+    // People inside the app of LinkedIn are people.
+    $this->get("{$link}?p=l&c=sellers-2", ['User-Agent' => 'Mozilla/5.0 (iPhone) [LinkedInApp]/9.30'])->assertRedirect('/for/sellers');
+    expect(DB::table('share_visits')->where('place', 'linkedin')->count())->toBe(1);
+    // While someone may earn, the card says Ad.
+    app(Features::class)->change('rewards.on', Audience::Everyone, 'test');
+    payingRule('introducer');
+    $this->get("{$link}?c=sellers-2", ['User-Agent' => 'WhatsApp/2.23.20.0'])->assertSee('Ad · See who looked');
+});
+
+it('gives a page without a photo the picture with our logo', function (): void {
+    $this->get('/for/agents', ['User-Agent' => 'WhatsApp/2.2'])->assertOk()->assertSee('og:image" content="'.url('/share-picture.jpg'), false);
+    expect(getimagesizefromstring($this->get('/share-picture.jpg')->assertOk()->content()))->toMatchArray([0 => 1200, 1 => 630]);
 });

@@ -108,7 +108,7 @@ final class MadeController
             Made::query()->whereKey($made->id)->update(['opened' => DB::raw('opened + 1'), 'opened_at' => now()]);
         }
 
-        return Inertia::render('reports/shared', ['sheet' => $made?->sheet, 'token' => $made?->token])->withViewData(['seo' => ['title' => $made->title ?? 'This report has ended', 'description' => 'A report on Social Real Estate.', 'url' => url('/'), 'picture' => url('/brand/logo.webp'), 'list' => false, 'data' => []]]);
+        return Inertia::render('reports/shared', ['sheet' => $made?->sheet, 'token' => $made?->token])->withViewData(['seo' => ['title' => $made->title ?? 'This report has ended', 'description' => 'A report on Social Real Estate.', 'url' => url('/'), 'picture' => url('/share-picture.jpg'), 'list' => false, 'data' => []]]);
     }
 
     public function openPdf(Printer $printer, string $token): HttpResponse

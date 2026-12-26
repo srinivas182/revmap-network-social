@@ -18,7 +18,7 @@ expect() { [[ "$1" == "$2" ]] || { echo "FAILED: $3, got $1"; sudo -u deploy bas
 expect "$(code https://localhost/)" 200 "every tester gets in"
 expect "$(code -A 'Mozilla/5.0 (compatible; Googlebot/2.1)' https://localhost/)" 403 "Google gets no page"
 expect "$(code -A 'GPTBot/1.2' https://localhost/)" 403 "an AI crawler gets no page"
-expect "$(curl -sk -A Googlebot https://localhost/robots.txt)" $'User-agent: *\nDisallow: /' "the file for robots says no to all"
+expect "$(curl -sk -A Googlebot https://localhost/robots.txt | tail -2)" $'User-agent: *\nDisallow: /' "the file for robots says no to all"
 expect "$(code -u "sre:$word" https://localhost/mailbox/)" 200 "the mailbox opens with its password"
 expect "$(code https://localhost/mailbox/)" 401 "and not without"
 expect "$(code https://localhost/up)" 200 "machines reach the site"

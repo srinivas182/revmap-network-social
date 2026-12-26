@@ -18,12 +18,15 @@ final class RobotsController
 
     public function robots(): Response
     {
+        // They fetch the picture of a link that somebody shares. They list nothing, so they may, also on a test server.
+        $previews = ['User-agent: facebookexternalhit', 'User-agent: LinkedInBot', 'User-agent: Twitterbot', 'User-agent: WhatsApp', 'User-agent: TelegramBot', 'User-agent: Pinterestbot', 'User-agent: Slackbot-LinkExpanding', 'User-agent: Discordbot', 'Allow: /', ''];
+
         // Until the site opens, nothing is listed. A test server never is.
         $lines = $this->features->enabled('site.public', null) && ! $this->isTest()
             ? ['User-agent: *', 'Disallow: /admin', 'Disallow: /dashboard', 'Disallow: /account', 'Disallow: /saved', 'Disallow: /s/', 'Disallow: /search', '', 'Sitemap: '.url('/sitemap.xml')]
             : ['User-agent: *', 'Disallow: /'];
 
-        return $this->text(implode("\n", $lines)."\n");
+        return $this->text(implode("\n", [...$previews, ...$lines])."\n");
     }
 
     private function isTest(): bool

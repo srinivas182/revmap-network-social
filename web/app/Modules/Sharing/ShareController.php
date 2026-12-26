@@ -12,6 +12,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -22,8 +23,8 @@ final class ShareController
 {
     public function __construct(private readonly Links $links) {}
 
-    /** Programs that open a link to draw a preview. They are not visitors. */
-    private const ROBOTS = '/bot|crawl|spider|slurp|preview|facebookexternalhit|facebot|whatsapp|telegram|twitter|linkedin|pinterest|slack|discord|skype|embed|curl|wget|python|headless|monitor/i';
+    /** Programs that open a link to draw a preview. They are not visitors. The apps of LinkedIn, X and Facebook themselves are people, so their names are not here. */
+    private const ROBOTS = '/(?<!cu)bot|crawl|spider|slurp|preview|facebookexternalhit|^whatsapp|telegram|pinterest\/|skypeuripreview|embedly|curl|wget|python|headless|monitor/i';
 
     /** Makes the member's own link, or one for a group they support, with the words that must stand first. */
     public function store(#[CurrentUser] User $user, Request $request): JsonResponse
@@ -39,9 +40,9 @@ final class ShareController
         return response()->json($link)->withCookie(cookie(Trail::VISITOR, $visitor, 365 * 1440, sameSite: 'lax'));
     }
 
-    public function follow(Request $request, string $token): RedirectResponse
+    public function follow(Request $request, LinkCard $cards, string $token): RedirectResponse|HttpResponse
     {
-        $link = DB::table('share_links')->join('users', 'users.id', '=', 'user_id')->where('token', $token)->first(['share_links.id', 'user_id', 'by_user_id', 'path', 'share_code']);
+        $link = DB::table('share_links')->join('users', 'users.id', '=', 'user_id')->where('token', $token)->first(['share_links.id', 'user_id', 'by_user_id', 'path', 'share_code', 'users.name']);
 
         if ($link === null) {
             return redirect()->to('/');
@@ -52,7 +53,14 @@ final class ShareController
         // The page's own address comes from our table, never from the visitor, so this cannot send anyone elsewhere.
         $response = redirect()->to($link->path.($request->boolean('ask') ? '?ask=1' : ''));
 
-        if (preg_match(self::ROBOTS, (string) $request->userAgent()) === 1 || $request->userAgent() === null || $request->user()?->getAuthIdentifier() === $sharer) {
+        if (preg_match(self::ROBOTS, (string) $request->userAgent()) === 1) {
+            $which = $request->query('c');
+            $card = $cards->of((int) $sharer, $link->by_user_id === null ? null : (string) $link->name, (string) $link->path, is_string($which) ? $which : null);
+
+            return $card === null ? $response : response()->view('share-card', ['card' => $card, 'address' => $request->fullUrl()])->header('Cache-Control', 'public, max-age=3600');
+        }
+
+        if ($request->userAgent() === null || $request->user()?->getAuthIdentifier() === $sharer) {
             return $response;
         }
 
@@ -109,7 +117,7 @@ final class ShareController
         $home = preg_match('#^/property/(?:.+-)?(\d+)$#', $link->path, $found) === 1 ? $homes->find((int) $found[1]) : null;
 
         return Inertia::render('sharing/print', [
-            'link' => url("/s/{$link->token}"), 'title' => $link->title, 'ad' => $this->links->ad($user, $link->by_user_id === null ? null : $link->owner),
+            'link' => url("/s/{$link->token}"), 'title' => $link->title, 'ad' => $this->links->ad($user, $link->by_user_id === null ? null : $link->owner, $link->path),
             'home' => $home === null ? null : ['photo' => $home->card['photos'][0] ?? null, 'price' => $home->card['price'], 'beds' => $home->beds, 'baths' => $home->baths, 'cars' => $home->cars],
         ]);
     }

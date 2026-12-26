@@ -70,7 +70,13 @@ trait Draws
     {
         $own = base_path('../mobile/assets/fonts/Silka-'.($isBold ? 'Bold' : 'Medium').'.ttf');
 
-        return is_file($own) ? $own : base_path('vendor/dompdf/dompdf/lib/fonts/DejaVuSans'.($isBold ? '-Bold' : '').'.ttf');
+        // The website has the same letters in another kind of file. Most servers can read that too.
+        $site = public_path('fonts/silka/silka-'.($isBold ? 'bold' : 'medium').'-webfont.woff2');
+
+        return match (true) {
+            is_file($own) => $own, is_file($site) && @imagettfbbox(12, 0, $site, 'a') !== false => $site,
+            default => base_path('vendor/dompdf/dompdf/lib/fonts/DejaVuSans'.($isBold ? '-Bold' : '').'.ttf'),
+        };
     }
 
     private function colour(GdImage $image, int $hex): int

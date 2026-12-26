@@ -12,7 +12,7 @@ final class InvitePicture
     use Draws;
 
     /** Changes when the drawing changes, so nobody gets an old picture from memory. */
-    public const VERSION = 2;
+    public const VERSION = 4;
 
     public const SHAPES = ['square' => [1080, 1080], 'story' => [1080, 1920], 'wide' => [1200, 630]];
 
@@ -32,28 +32,77 @@ final class InvitePicture
         [$back, $ink, $soft, $spot] = [[self::INK, 0xFFFFFF, 0xC9D2E0, $colour], [0xFFFFFF, self::INK, 0x4B5563, $colour], [0x0B5FD9, 0xFFFFFF, 0xDCE9FF, 0xFFFFFF]][$post['at'] % 3];
         $image = $this->sheet($w, $h);
         imagefill($image, 0, 0, $this->colour($image, $back));
+
+        if ($shape === 'wide') {
+            return $this->jpeg($this->card($image, $post, $isAd, $ink, $soft, $spot, $colour, $back), $width);
+        }
+
         [$artX, $artY, $artW, $left, $top, $room, $size] = match ($shape) {
             'square' => [90, 505, 900, 70, 205, 940, 60],
-            'story' => [70, 1010, 940, 80, 420, 920, 78],
-            default => [640, 110, 520, 56, 190, 560, 42],
+            default => [70, 1010, 940, 80, 420, 920, 78],
         };
-        $this->round($image, $shape === 'wide' ? $w + 20 : $w - 40, $shape === 'story' ? 80 : 10, $shape === 'wide' ? 330 : 430, $spot, 104);
-        $this->round($image, $shape === 'wide' ? 0 : 20, $h - 20, $shape === 'story' ? 520 : 340, $spot, 112);
-        $this->dots($image, $w - 200, $shape === 'story' ? 330 : ($shape === 'wide' ? 36 : 60), $ink);
+        $this->round($image, $w - 40, $shape === 'story' ? 80 : 10, 430, $spot, 104);
+        $this->round($image, 20, $h - 20, $shape === 'story' ? 520 : 340, $spot, 112);
+        $this->dots($image, $w - 200, $shape === 'story' ? 330 : 60, $ink);
         // The person of the website, the house, and the four faces of the home page take turns.
         match ($post['at'] % 3) {
             0 => $this->art($image, $post['who'], $artX, $artY, $artW, $shape !== 'square'),
             1 => $this->house($image, $artX, $artY, $artW, $shape === 'square' ? 440 : (int) ($artW * 0.8)),
-            default => $this->people($image, $artX, $artY + ($shape === 'square' ? 90 : ($shape === 'wide' ? 90 : 150)), $artW),
+            default => $this->people($image, $artX, $artY + ($shape === 'square' ? 90 : 150), $artW),
         };
-        $this->signs($image, self::SIGNS[$post['who']], $isAd, $left, $shape === 'story' ? 250 : ($shape === 'wide' ? 48 : 70), $shape === 'wide' ? 20 : 26, $colour, $back === 0xFFFFFF);
-        $y = $this->write($image, $post['title'], $left, $top + ($shape === 'wide' ? 10 : 30), $room, $size, $this->colour($image, $ink), true, 3);
-        $this->write($image, $post['about'], $left, $y + ($shape === 'wide' ? 4 : 6), $room, (int) ($size * 0.5), $this->colour($image, $soft), false, $shape === 'wide' ? 3 : 2);
-        $this->logo($image, $left, $h - ($shape === 'story' ? 200 : ($shape === 'wide' ? 98 : 104)), $shape === 'wide' ? 190 : 230, $back !== 0xFFFFFF);
-        $this->write($image, 'socialrealestate.ai', $shape === 'wide' ? $left + 220 : $w - 420, $h - ($shape === 'story' ? 145 : ($shape === 'wide' ? 58 : 52)), 400, $shape === 'wide' ? 20 : 26, $this->colour($image, $ink), true, 1);
+        $this->signs($image, self::SIGNS[$post['who']], $isAd, $left, $shape === 'story' ? 250 : 70, 26, $colour, $back === 0xFFFFFF);
+        $y = $this->write($image, $post['title'], $left, $top + 30, $room, $size, $this->colour($image, $ink), true, 3);
+        $this->write($image, $post['about'], $left, $y + 6, $room, (int) ($size * 0.5), $this->colour($image, $soft), false, 2);
+        $this->logo($image, $left, $h - ($shape === 'story' ? 200 : 104), 230, $back !== 0xFFFFFF);
+        $this->write($image, 'socialrealestate.ai', $w - 420, $h - ($shape === 'story' ? 145 : 52), 400, 26, $this->colour($image, $ink), true, 1);
 
-        if ($width !== null && $width < $w) {
-            $image = imagescale($image, $width, (int) ($h * $width / $w), IMG_BICUBIC) ?: $image;
+        return $this->jpeg($image, $width);
+    }
+
+    /**
+     * The picture of a link. WhatsApp cuts a square out of the middle, so the logo and the headline stand in that square,
+     * and only the faces are at the sides.
+     *
+     * @param  array{title: string, about: string, who: string}  $post
+     */
+    private function card(GdImage $image, array $post, bool $isAd, int $ink, int $soft, int $spot, int $colour, int $back): GdImage
+    {
+        $this->round($image, 40, 610, 330, $spot, 108);
+        $this->round($image, 1180, 20, 330, $spot, 104);
+
+        foreach ([[0, 34, 60, 200], [1, 70, 330, 210], [2, 966, 100, 200], [3, 930, 360, 210]] as [$who, $x, $y, $size]) {
+            $this->face($image, $who, $x, $y, $size);
+        }
+
+        $this->logo($image, 445, 40, 310, $back !== 0xFFFFFF);
+        $this->signs($image, self::SIGNS[$post['who']], $isAd, 600 - intdiv($this->signsLong(self::SIGNS[$post['who']], $isAd, 19), 2), 182, 19, $colour, $back === 0xFFFFFF);
+        $y = $this->write($image, $post['title'], 310, 310, 580, 44, $this->colour($image, $ink), true, 3, true);
+        $this->write($image, $post['about'], 310, $y + 2, 580, 22, $this->colour($image, $soft), false, 2, true);
+
+        return $image;
+    }
+
+    /** What any page without a photo shows when somebody shares it. */
+    public function plain(): string
+    {
+        $image = $this->sheet(1200, 630);
+        $this->round($image, 40, 610, 330, 0x2AA87F, 104);
+        $this->round($image, 1180, 20, 330, 0x0D6EFD, 104);
+
+        foreach ([[0, 34, 60, 200], [1, 70, 330, 210], [2, 966, 100, 200], [3, 930, 360, 210]] as [$who, $x, $y, $size]) {
+            $this->face($image, $who, $x, $y, $size);
+        }
+
+        $this->logo($image, 345, 160, 510);
+        $this->write($image, 'Real estate, by word of mouth.', 310, 440, 580, 26, $this->colour($image, 0x4B5563), true, 2, true);
+
+        return $this->jpeg($image);
+    }
+
+    private function jpeg(GdImage $image, ?int $width = null): string
+    {
+        if ($width !== null && $width < imagesx($image)) {
+            $image = imagescale($image, $width, (int) (imagesy($image) * $width / imagesx($image)), IMG_BICUBIC) ?: $image;
         }
 
         ob_start();
@@ -109,34 +158,44 @@ final class InvitePicture
     /** The four faces of the home page, in circles that touch, as friends on a photo. */
     private function people(GdImage $image, int $x, int $y, int $width): void
     {
-        $file = public_path('brand/hero.webp');
-        $hero = is_file($file) ? @imagecreatefromwebp($file) : false;
         // Four circles that lie a little over each other fill the width.
         $size = max(1, (int) ($width / 3.4));
+
+        foreach (range(0, 3) as $at) {
+            $this->face($image, $at, $x + (int) ($at * $size * 0.8), $y + ($at % 2 === 0 ? 0 : (int) ($size * 0.16)), $size);
+        }
+    }
+
+    private function face(GdImage $image, int $who, int $left, int $top, int $size): void
+    {
+        $file = public_path('brand/hero.webp');
+        $hero = is_file($file) ? @imagecreatefromwebp($file) : false;
 
         if ($hero === false) {
             return;
         }
 
-        foreach ([[221, 262, 132], [208, 556, 146], [1460, 416, 134], [1374, 745, 190]] as $at => [$cx, $cy, $r]) {
-            $big = $size * 2;
-            $face = imagecreatetruecolor($big, $big);
-            imagealphablending($face, false);
-            imagesavealpha($face, true);
-            imagefill($face, 0, 0, (int) imagecolorallocatealpha($face, 255, 255, 255, 127));
-            $photo = imagecreatetruecolor($big, $big);
-            imagecopyresampled($photo, $hero, 0, 0, $cx - $r, $cy - $r, $big, $big, $r * 2, $r * 2);
+        [$cx, $cy, $r] = [[221, 262, 132], [208, 556, 146], [1460, 416, 134], [1374, 745, 190]][$who];
+        $big = max(1, $size * 2);
+        $face = imagecreatetruecolor($big, $big);
+        imagealphablending($face, false);
+        imagesavealpha($face, true);
+        imagefill($face, 0, 0, (int) imagecolorallocatealpha($face, 255, 255, 255, 127));
+        $photo = imagecreatetruecolor($big, $big);
+        imagecopyresampled($photo, $hero, 0, 0, $cx - $r, $cy - $r, $big, $big, $r * 2, $r * 2);
 
-            for ($line = 0; $line < $big; $line++) {
-                $half = (int) sqrt(max(0, $size ** 2 - ($line - $size) ** 2));
-                $half > 0 && imagecopy($face, $photo, $size - $half, $line, $size - $half, $line, $half * 2, 1);
-            }
-
-            $left = $x + (int) ($at * $size * 0.8);
-            $top = $y + ($at % 2 === 0 ? 0 : (int) ($size * 0.16));
-            $this->round($image, $left + intdiv($size, 2), $top + intdiv($size, 2), $size + 16, 0xFFFFFF, 0);
-            imagecopyresampled($image, $face, $left, $top, 0, 0, $size, $size, $big, $big);
+        for ($line = 0; $line < $big; $line++) {
+            $half = (int) sqrt(max(0, $size ** 2 - ($line - $size) ** 2));
+            $half > 0 && imagecopy($face, $photo, $size - $half, $line, $size - $half, $line, $half * 2, 1);
         }
+
+        $this->round($image, $left + intdiv($size, 2), $top + intdiv($size, 2), $size + 16, 0xFFFFFF, 0);
+        imagecopyresampled($image, $face, $left, $top, 0, 0, $size, $size, $big, $big);
+    }
+
+    private function signsLong(string $words, bool $isAd, int $size): int
+    {
+        return $this->long($words, $size, true) + (int) ($size * 1.8) + ($isAd ? $this->long('Ad', $size, true) + (int) ($size * 1.8) + 14 : 0);
     }
 
     private function signs(GdImage $image, string $words, bool $isAd, int $x, int $y, int $size, int $colour, bool $isWhite): void

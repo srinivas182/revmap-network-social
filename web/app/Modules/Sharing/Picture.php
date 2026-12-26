@@ -27,21 +27,46 @@ final readonly class Picture
     public function make(Post $post, string $shape): string
     {
         [$width, $height, $part] = self::SHAPES[$shape];
-        $isWide = $shape === 'wide';
+
+        if ($shape === 'wide') {
+            return $this->card($post, $width, $height);
+        }
+
         $image = $this->sheet($width, $height);
-        $this->photo($image, $post->photos[0] ?? '', $isWide ? $part : $width, $isWide ? $height : $part);
+        $this->photo($image, $post->photos[0] ?? '', $width, $part);
         [$ink, $soft, $blue] = [$this->colour($image, self::INK), $this->colour($image, self::SOFT), $this->colour($image, self::BLUE)];
-        [$left, $top, $room, $scale] = $isWide ? [$part + 40, 96, $width - $part - 76, 0.62] : [60, $part + ($shape === 'story' ? 130 : 92), $width - 120, $shape === 'story' ? 1.25 : 1.0];
+        [$left, $top, $room, $scale] = [60, $part + ($shape === 'story' ? 130 : 92), $width - 120, $shape === 'story' ? 1.25 : 1.0];
         // A blue line between the photo and the words, as on the website.
-        $isWide ? imagefilledrectangle($image, $part, 0, $part + 9, $height, $blue) : imagefilledrectangle($image, 0, $part, $width, $part + 9, $blue);
+        imagefilledrectangle($image, 0, $part, $width, $part + 9, $blue);
 
         $y = $this->write($image, $post->title, $left, $top, $room, (int) (50 * $scale), $ink, true, 2);
-        $y = $this->write($image, $post->about, $left, $y + (int) (14 * $scale), $room, (int) (30 * $scale), $soft, false, $isWide ? 3 : 2);
+        $y = $this->write($image, $post->about, $left, $y + (int) (14 * $scale), $room, (int) (30 * $scale), $soft, false, 2);
         $this->write($image, $post->lines[0] ?? '', $left, $y + (int) (26 * $scale), $room, (int) (32 * $scale), $ink, true, 1);
-        $this->logo($image, $isWide ? $left : ($shape === 'square' ? $width - 270 : 60), $height - ($isWide ? 96 : ($shape === 'story' ? 230 : 110)), $isWide ? 190 : 210);
-        $this->signs($image, $post, $isWide ? $part : $width);
+        $this->logo($image, $shape === 'square' ? $width - 270 : 60, $height - ($shape === 'story' ? 230 : 110), 210);
+        $this->signs($image, $post, $width);
         ob_start();
         imagejpeg($image, null, 88);
+
+        return (string) ob_get_clean();
+    }
+
+    /** The picture of a link: the whole photo. WhatsApp cuts a square out of the middle, so the logo, the price and the place stand in it. */
+    private function card(Post $post, int $width, int $height): string
+    {
+        $image = $this->sheet($width, $height);
+        $this->photo($image, $post->photos[0] ?? '', $width, $height);
+        $panel = $height - 196;
+        imagefilledrectangle($image, 0, $panel, $width, $height, $this->colour($image, 0xFFFFFF));
+        imagefilledrectangle($image, 0, $panel, $width, $panel + 8, $this->colour($image, self::BLUE));
+        $y = $this->write($image, $post->title, 300, $panel + 76, 600, $this->fit($post->title, 40, 590), $this->colour($image, self::INK), true, 1, true);
+        $y = $this->write($image, $post->about, 300, $y - 6, 600, $this->fit($post->about, 22, 600), $this->colour($image, self::SOFT), false, 1, true);
+        $this->write($image, $post->lines[0] ?? '', 300, $y + 2, 600, 22, $this->colour($image, self::INK), true, 1, true);
+        // The logo on a white card, at the top of the square.
+        imagefilledrectangle($image, 455, 0, 745, 104, $this->colour($image, 0xFFFFFF));
+        $this->logo($image, 483, 14, 234);
+        $this->signs($image, $post, $width, $panel - 84, 300);
+        ob_start();
+        imagejpeg($image, null, 86);
 
         return (string) ob_get_clean();
     }
@@ -87,7 +112,7 @@ final readonly class Picture
         $y = $this->write($image, 'See it here', 60, 900, $width - 120, 66, $this->colour($image, self::INK), true, 1, true);
         imagefilledrectangle($image, 90, $y + 6, $width - 90, $y + 146, $this->colour($image, self::BLUE));
         $this->write($image, $link, 120, $y + 92, $width - 240, $this->fit($link, 36, $width - 240), $this->colour($image, 0xFFFFFF), true, 1, true);
-        $post->isAd && $this->write($image, 'Ad: whoever shares this may earn a reward.', 60, $y + 260, $width - 120, 30, $this->colour($image, self::SOFT), false, 2, true);
+        $post->isAd && $this->write($image, 'Ad', 60, $y + 260, $width - 120, 30, $this->colour($image, self::SOFT), false, 2, true);
         ob_start();
         imagejpeg($image, null, 92);
 
@@ -95,9 +120,8 @@ final readonly class Picture
     }
 
     /** "Just sold" on the photo, and "Ad" when someone may earn. The law asks that people see that at once. */
-    private function signs(GdImage $image, Post $post, int $width, int $top = 32): void
+    private function signs(GdImage $image, Post $post, int $width, int $top = 32, int $x = 32): void
     {
-        $x = 32;
 
         foreach ([[$post->isAd ? 'Ad' : null, 0xFFFFFF, self::INK], [$post->tag, self::BLUE, 0xFFFFFF]] as [$words, $back, $ink]) {
             if ($words !== null) {
