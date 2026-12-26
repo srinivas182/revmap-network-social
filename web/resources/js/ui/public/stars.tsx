@@ -28,7 +28,7 @@ export function PickStars({ value, onPick, error }: { value: number; onPick: (st
         <fieldset aria-describedby={error ? 'stars-wrong' : undefined}>
             <legend className="w-full text-center text-lg font-semibold">How was it?</legend>
             <div className="mt-2 flex justify-center gap-1.5">{[1, 2, 3, 4, 5].map((at) => (
-                <label key={at} className={`grid size-13 cursor-pointer place-items-center rounded-control transition hover:scale-110 has-focus-visible:outline-3 has-focus-visible:outline-action ${at <= value ? gold : grey}`}>
+                <label key={at} className={`grid size-13 cursor-pointer place-items-center rounded-control transition-transform hover:scale-110 has-focus-visible:outline-3 has-focus-visible:outline-action ${at <= value ? gold : grey}`}>
                     <input type="radio" name="stars" className="sr-only" checked={value === at} onChange={() => onPick(at)} aria-label={`${at} ${at === 1 ? 'star' : 'stars'}, ${said[at]?.toLowerCase()}`} /><StarFull size={44} aria-hidden />
                 </label>
             ))}</div>
