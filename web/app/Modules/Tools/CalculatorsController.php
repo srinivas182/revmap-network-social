@@ -30,7 +30,10 @@ final class CalculatorsController
     {
         $input = $request->validate(['state' => ['required', Rule::in(array_keys(Duty::NAMES))], 'price' => ['required', 'integer', 'between:1,100000000'], 'who' => ['required', Rule::in(['live', 'first', 'let'])], 'new' => ['nullable', 'boolean']]);
 
-        return response()->json($duty->of($input['state'], (int) $input['price'], $input['who'], (bool) ($input['new'] ?? false)));
+        $of = fn (string $state): array => $duty->of($state, (int) $input['price'], $input['who'], (bool) ($input['new'] ?? false));
+
+        // The same home in every state, so someone sees where they stand.
+        return response()->json([...$of($input['state']), 'states' => array_map(fn (string $state): array => ['state' => $state, 'sum' => ($one = $of($state))['sum'], 'isMost' => $one['isMost']], array_keys(Duty::NAMES))]);
     }
 
     public function fees(Request $request, SellingFees $fees): JsonResponse

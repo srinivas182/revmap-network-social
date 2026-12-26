@@ -28,7 +28,7 @@ it('opens the calculators for anyone, and lets HQ change a table', function (): 
     $this->get('/calculators')->assertNotFound();
     app(Features::class)->change('module.tools', Audience::Everyone, 'test');
     $this->get('/calculators?price=900000&state=QLD')->assertOk()->assertInertia(fn ($page) => $page->where('price', 900000)->where('state', 'QLD'));
-    $this->getJson('/calculators/duty?state=VIC&price=500000&who=let')->assertJson(['sum' => 25070, 'checked' => '2026-12-26']);
+    $this->getJson('/calculators/duty?state=VIC&price=500000&who=let')->assertJson(['sum' => 25070, 'checked' => '2026-12-26'])->assertJsonCount(8, 'states')->assertJsonPath('states.2.sum', 15925);
     $this->getJson('/calculators/duty?state=XX&price=1&who=let')->assertUnprocessable();
     $id = DB::table('duty_rates')->where(['state' => 'TAS', 'kind' => 'all'])->value('id');
     $this->actingAs(staff())->get('/admin/duty')->assertOk();
