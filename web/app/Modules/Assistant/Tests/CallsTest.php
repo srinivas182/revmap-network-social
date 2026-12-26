@@ -220,3 +220,23 @@ it('opens the chat from a personal link, and only then', function (): void {
     $this->get("/s/{$token}?ask=1")->assertRedirect('/?ask=1');
     $this->get("/s/{$token}")->assertRedirect('/');
 });
+
+it('books a call by video, with one link for both', function (): void {
+    app(Features::class)->change('module.meet', Audience::Everyone, 'test');
+    // Without a room there is no choice, and asking for one still books a call by phone.
+    $this->getJson("/assistant/calls/agent/{$this->sam->id}")->assertJson(['video' => false]);
+    ($this->book)('agent', $this->sam->id, 'sell', ['video' => true])->assertOk();
+    expect(Call::query()->sole()->by_video)->toBeFalse();
+
+    DB::table('meet_links')->insert(['user_id' => $this->sam->id, 'link' => 'https://meet.google.com/abc-defg-hij']);
+    $this->getJson("/assistant/calls/agent/{$this->sam->id}")->assertJson(['video' => true]);
+    $made = ($this->book)('agent', $this->sam->id, 'sell', ['video' => true, 'email' => 'other@example.com', 'phone' => '0499 111 222'])->assertOk()->json('link');
+    $call = Call::query()->latest('id')->first();
+    $room = $call->room();
+    expect($room)->toContain('/meet/')->and(Lead::query()->latest('id')->value('message'))->toContain("By video: {$room}")->and(str_replace("\r\n ", '', $call->invite()['text']))->toContain($room);
+    $this->get($made)->assertInertia(fn ($page) => $page->where('call.video', $room));
+    $this->actingAs($this->sam)->get('/my-assistant')->assertInertia(fn ($page) => $page->where('coming.1.video', $room)->where('coming.0.video', null));
+    auth()->logout();
+    $this->post("{$made}/cancel");
+    $this->get((string) parse_url($room, PHP_URL_PATH))->assertInertia(fn ($page) => $page->where('room.state', 'off'));
+});
