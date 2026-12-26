@@ -47,3 +47,12 @@ Until now our link to Brevo left out the address for answers, attachments (the c
 
 ## FTP
 `ftp-on.sh` keeps ports 50000 to 50100 free, so the server never gives one to a call of its own and FTP always starts.
+
+## Group rooms (`module.rooms`)
+- One room for each community group. A manager opens it, and every manager is a moderator: remove a message, keep one on top, ask someone to wait a day or a week, take someone out, let only managers write, close the room.
+- A supporter says yes to four short rules and joins. Nobody is put in. They can silence it or leave.
+- Words and homes from our site only. A supporter cannot post a link to another website, because that is how a payment trick spreads. No pictures in this first version.
+- Three reports hide a message until somebody looked. HQ sees reported messages with six lines around them under People, Group rooms, and in its work list. It can remove, stop a person from writing to anyone, or close a room. It cannot read along.
+- Someone whom you blocked in Messages is not heard here either.
+- One sign on the site and the phone until you look. No emails.
+- The words are encrypted in the database. They go after 12 months (`rooms.keep-months`), a removed message after 30 days, and everything of a person who closes the account.

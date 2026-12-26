@@ -22,6 +22,12 @@ interface GroupAccounts
     /** @return list<User> the people who look after this account; none when it is not a group */
     public function managers(int $accountId): array;
 
+    /**
+     * @param  list<int>  $groupIds
+     * @return array<int, string> group => its name
+     */
+    public function named(array $groupIds): array;
+
     /** @return array{name: string, abn: string}|null the name and ABN of the group behind this account */
     public function business(int $accountId): ?array;
 
