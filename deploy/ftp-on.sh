@@ -35,13 +35,15 @@ fi
 run() { sudo -u deploy env SRE_VERSION="$version" SRE_IMAGE="${SRE_IMAGE:-$(value SRE_IMAGE)}" SRE_ENV_FILE=.env docker compose --profile ftp "$@"; }
 # The app reads its new key only when it starts.
 run up --detach --no-build --wait app >/dev/null
-# It keeps the keys that prove who it is in a place of its own.
-run run --rm --no-deps --user 0 --entrypoint chown ftp -R 33:33 /var/lib/sftpgo
+# It keeps the keys that prove who it is in a place of its own. Docker gives an empty place back to
+# its first owner at every start, so a file goes in first.
+run run --rm --no-deps --user 0 --entrypoint sh ftp -c 'touch /var/lib/sftpgo/.kept && chown -R 33:33 /var/lib/sftpgo'
 run up --detach --no-deps ftp >/dev/null
 # Docker holds the port open for a program that already stopped, so only its greeting counts.
 for try in $(seq 20); do
     greeting=$(timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/$ftp && head -c 3 <&3" 2>/dev/null || true)
-    [[ "$greeting" == 220 ]] && break
+    # It must still stand a moment later: one that keeps falling over greets too.
+    if [[ "$greeting" == 220 ]]; then sleep 4; [[ "$(docker inspect -f '{{.RestartCount}}' "$(run ps -aq ftp)")" == 0 ]] && break; fi
     [[ $try != 20 ]] || { echo "The FTP server did not start:"; run logs --tail 20 ftp; exit 1; }
     sleep 1
 done

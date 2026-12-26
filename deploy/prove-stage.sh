@@ -77,6 +77,18 @@ echo "PROVED: every link on the page is https"
 as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose exec -T app php artisan platform:samples"
 expect "$(as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose exec -T postgres psql -U sre -d sre -tAc \"select count(*) from listing_media where status = 'ready'\"")" 264 "the sample homes have their photos"
 expect "$(status https://stage.test/search)" 200 "the search opens with homes"
+# An agency's CRM sends a file by FTP, to the real server, and only with its own password.
+sudo env FTP_ADDRESS=127.0.0.1 SRE_IMAGE=sre-proof SRE_HOME=/srv/sre bash deploy/ftp-on.sh stage.test
+tinker() { as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose exec -T app php artisan tinker --execute='$1'"; }
+login=$(tinker '$one = App\Modules\Feeds\Connection::query()->create(["agency_id" => App\Modules\People\Agency::query()->value("id"), "crm" => "eagle", "code" => "PROVE1", "is_on" => true]); echo "in:prove1:".app(App\Modules\Feeds\Box::class)->open($one);' | grep -o 'in:prove1:[A-Za-z0-9]*' | cut -d: -f2-)
+sleep 5
+as 'docker compose --profile ftp ps -a ftp; docker compose --profile ftp logs --tail 40 ftp' | cut -c1-400
+port=$(sudo sed -n 's/^FTP_PORT=//p' /srv/sre/.env)
+printf '<propertyList></propertyList>' > /tmp/home.xml
+if curl -sS --ftp-pasv -T /tmp/home.xml "ftp://prove1:wrong@127.0.0.1:$port/" 2>/dev/null; then echo "FAILED: a wrong password came in"; exit 1; fi
+echo "PROVED: FTP refuses a wrong password"
+curl -sS --ftp-pasv -T /tmp/home.xml "ftp://$login@127.0.0.1:$port/"
+expect "$(as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose exec -T app sh -c 'cat storage/app/feeds-in/box/*/home.xml'")" '<propertyList></propertyList>' "a file sent by FTP lands in the folder of its agency"
 as "SRE_IMAGE=sre-proof SRE_PULL=no deploy/deploy.sh two"
 docker image prune -af >/dev/null
 as "SRE_IMAGE=sre-proof SRE_PULL=no deploy/deploy.sh --undo"
