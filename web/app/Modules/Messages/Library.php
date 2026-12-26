@@ -81,6 +81,8 @@ final class Library
             'tasks.morning' => ['Your tasks today', 'At 7:30 in the morning', 'Your tasks: 2 for today', 'Good morning', 'You have 2 for today.', 'Open my tasks'],
             'ideas.step' => ['News about your idea', 'When an idea moves on', 'We plan your idea', 'We plan your idea', 'It is on our list now.', 'See my ideas'],
             'ideas.joined' => ['Others told us the same', 'When ideas are joined', 'Others told us the same', 'You are not the only one', 'It counts for more now.', 'See my ideas'],
+            'reviews.ask' => ['How was your agent?', 'After a sale or rental, and one reminder', 'How was Mia Chen?', 'How was Mia Chen?', 'It takes one minute.', 'Write a review'],
+            'reviews.new' => ['New review', 'To the agent, at once', 'Bella B. gave you 5 stars', 'Bella B. gave you 5 stars', 'She kept us informed every week.', 'Answer it'],
             'ideas.live' => ['Your idea is live', 'When it is built', 'Your idea is live', 'Your idea is live', 'Thank you for telling us.', 'See your thank-you'],
             'ideas.summary' => ['Best ideas', 'To HQ', '5 ideas to look at', '5 ideas to look at', 'The best ones are first.', 'Make the work pack'],
             'launch.moved' => ['We have moved', 'Once, to members of the old site', 'Your account at the new Social Real Estate', 'We have moved to a new website', 'Your account came with us.', 'Sign in'],

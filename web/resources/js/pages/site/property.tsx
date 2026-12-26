@@ -15,6 +15,7 @@ import { ReportHome } from '@/ui/public/report-home';
 import { AskDialog } from '@/ui/public/ask';
 import { ShareDialog } from '@/ui/public/share-dialog';
 import { Section, SiteShell } from '@/ui/public/site-shell';
+import { StarLine, type StarCount } from '@/ui/public/stars';
 import { Face } from './agent-card';
 import { Gallery, type Photo } from './gallery';
 import { SchoolsPart, type SchoolsNear } from './schools';
@@ -27,6 +28,7 @@ type Props = {
     agent: { name: string; slug: string; photo: string | null } | null; agency: { name: string; slug: string; logo: string | null; colour: string | null } | null; place: { lat: number; lng: number } | null; map: MapSpec | null;
     viewing: { open: boolean; private: boolean }; schools: SchoolsNear; suburb: { slug: string; name: string; state: string }; adverts: Record<string, Advert | undefined>; more: Card[]; similar: Card[]; alerts: boolean; saved: number[];
     early: string | null;
+    stars: { of: StarCount } | null;
     rent: boolean;
     offers: { round: number; endsAt: string; now: string; takes: boolean; count: number | null; best: number | null; mine: string | null; isMine: boolean } | null;
     gift: { name: string; slug: string; raised: number | null; cents: number; status: string } | null;
@@ -40,7 +42,7 @@ const finders: Record<string, [string, string] | undefined> = {
 const words = { buy: 'Buy', rent: 'Rent', sold: 'Sold', let: 'Let' };
 
 export default function Property(props: Props) {
-    const { home, market, page, agent, agency, place, map, viewing, schools, suburb, adverts, more, similar, alerts, gift, offers, early, rent } = props;
+    const { home, market, page, agent, agency, place, map, viewing, schools, suburb, adverts, more, similar, alerts, gift, offers, early, rent, stars } = props;
     const signedIn = (usePage().props as unknown as { auth: { user: unknown } }).auth.user !== null;
     const [saved, setSaved] = useState(props.saved.includes(home.id));
     const [sharing, setSharing] = useState(false);
@@ -111,7 +113,7 @@ export default function Property(props: Props) {
                         {reports && <div><ReportHome id={home.id} /></div>}
                     </div>
                     <aside id="agent" className="h-fit scroll-mt-20 space-y-5 lg:sticky lg:top-20">
-                        <div className="overflow-hidden rounded-2xl border border-line shadow-md"><div style={strip} className="grid h-16 place-items-center bg-strip px-3 font-semibold text-white">{agency?.logo ? <img src={agency.logo} alt="" className="h-10 w-auto" /> : home.agency}</div><div className="p-5 text-center">{page.byOwner ? <span className="mx-auto grid size-20 place-items-center rounded-pill bg-action-soft text-action-dark"><KeyRound size={34} aria-hidden /></span> : <Face name={agent?.name ?? home.agent ?? home.agency} photo={agent?.photo ?? null} />}<p className="mt-2.5 text-xl font-bold">{agent ? <Link href={`/agent/${agent.slug}`} className="inline-flex min-h-11 items-center hover:underline">{agent.name}</Link> : page.byOwner ? 'The owner' : (home.agent ?? home.agency)}</p><p className="text-ink-soft">{page.byOwner ? 'SRE checked that the home is theirs' : home.agency}</p><div className="mt-4 grid gap-2.5">{offers && (offers.takes || offers.isMine) && <OfferLink offers={offers} />}{rent && <ApplyLink id={home.id} />}{mayAsk && <Button look="line" className="min-h-12" onClick={() => setAsking(true)}><Send size={17} aria-hidden />Send Enquiry</Button>}
+                        <div className="overflow-hidden rounded-2xl border border-line shadow-md"><div style={strip} className="grid h-16 place-items-center bg-strip px-3 font-semibold text-white">{agency?.logo ? <img src={agency.logo} alt="" className="h-10 w-auto" /> : home.agency}</div><div className="p-5 text-center">{page.byOwner ? <span className="mx-auto grid size-20 place-items-center rounded-pill bg-action-soft text-action-dark"><KeyRound size={34} aria-hidden /></span> : <Face name={agent?.name ?? home.agent ?? home.agency} photo={agent?.photo ?? null} />}<p className="mt-2.5 text-xl font-bold">{agent ? <Link href={`/agent/${agent.slug}`} className="inline-flex min-h-11 items-center hover:underline">{agent.name}</Link> : page.byOwner ? 'The owner' : (home.agent ?? home.agency)}</p><p className="text-ink-soft">{page.byOwner ? 'SRE checked that the home is theirs' : home.agency}</p>{agent && stars && <Link href={`/agent/${agent.slug}#review`} className="inline-flex min-h-11 items-center hover:underline"><StarLine stars={stars.of} /></Link>}<div className="mt-4 grid gap-2.5">{offers && (offers.takes || offers.isMine) && <OfferLink offers={offers} />}{rent && <ApplyLink id={home.id} />}{mayAsk && <Button look="line" className="min-h-12" onClick={() => setAsking(true)}><Send size={17} aria-hidden />Send Enquiry</Button>}
                             <details className="group text-left"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-semibold [&::-webkit-details-marker]:hidden">Other ways to enquire<ChevronDown size={18} aria-hidden className="text-action transition-transform group-open:rotate-180" /></summary><div className="grid gap-2.5 pt-1.5">{phone && <a href={`tel:${phone}`} className={other}><Phone size={18} aria-hidden />Call {page.phone}</a>}{(page.visits.length > 0 || viewing.private) && <a href="#inspection" className={other}><CalendarPlus size={18} aria-hidden />View Inspections</a>}{agent && <Link href={`/agent/${agent.slug}`} className={other}><UserRound size={18} aria-hidden />See all their homes</Link>}</div></details></div></div></div>
                         <AdvertBox advert={adverts[3]} /><AdvertBox advert={adverts[4]} />
                     </aside>

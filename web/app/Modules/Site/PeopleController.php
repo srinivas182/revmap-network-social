@@ -10,6 +10,7 @@ use App\Modules\Market\Contracts\SuburbFacts;
 use App\Modules\People\Contracts\PublicPeople;
 use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Places\Contracts\Suburb;
+use App\Modules\Reviews\Contracts\AgentStars;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Platform\Features\Features;
 use Illuminate\Http\RedirectResponse;
@@ -21,7 +22,7 @@ use Inertia\Response;
 /** Public pages of agents, agencies and suburbs. */
 final class PeopleController
 {
-    public function __construct(private readonly PublicPeople $people, private readonly HomeLists $lists, private readonly PlaceFinder $places, private readonly Features $features, private readonly OldPages $old) {}
+    public function __construct(private readonly PublicPeople $people, private readonly HomeLists $lists, private readonly PlaceFinder $places, private readonly Features $features, private readonly OldPages $old, private readonly AgentStars $stars) {}
 
     public function agent(Request $request, string $slug): Response|RedirectResponse
     {
@@ -39,9 +40,12 @@ final class PeopleController
 
         $agency = $agent['agencyId'] === null ? null : ($this->people->agencies([$agent['agencyId']])[$agent['agencyId']] ?? null);
 
-        return Inertia::render('site/agent', ['agent' => $agent, 'agency' => $agency, ...$this->homes($request, 'agent', $id)])
+        $reviews = $this->stars->page($id, $request->user());
+
+        return Inertia::render('site/agent', ['agent' => $agent, 'agency' => $agency, 'reviews' => $reviews, ...$this->homes($request, 'agent', $id)])
             ->withViewData(Seo::view($agent['name'].($agency === null ? '' : ", {$agency['name']}"), $agent['about'] ?? $agent['headline'] ?? "{$agent['name']} on Social Real Estate: homes for sale, for rent and sold.", "/agent/{$slug}", $agent['photo'], [
                 ['@type' => 'ProfilePage', 'mainEntity' => ['@type' => 'Person', 'name' => $agent['name'], 'url' => url("/agent/{$slug}"), 'image' => $agent['photo'] === null ? null : url($agent['photo']), 'jobTitle' => 'Real estate agent', 'worksFor' => $agency === null ? null : ['@type' => 'RealEstateAgent', 'name' => $agency['name'], 'url' => url("/agency/{$agency['slug']}")]]],
+                ...$reviews === null || $reviews['average'] === null ? [] : [['@type' => 'RealEstateAgent', 'name' => $agent['name'], 'url' => url("/agent/{$slug}"), 'aggregateRating' => ['@type' => 'AggregateRating', 'ratingValue' => $reviews['average'], 'reviewCount' => $reviews['count'], 'bestRating' => 5, 'worstRating' => 1]]],
             ]));
     }
 
@@ -109,11 +113,13 @@ final class PeopleController
         $agents = $this->people->agents($ids);
         $agencies = $this->people->agencies(array_values(array_unique(array_filter(array_column($agents, 'agencyId')))));
         $found = [];
+        $isOn = $this->features->enabled('module.reviews', auth()->user());
+        $stars = $this->stars->of($ids);
 
         foreach ($ids as $id) {
             if (isset($agents[$id])) {
                 $one = $agents[$id];
-                $found[] = ['id' => $id, ...$this->work('agent', $id), 'name' => $one['name'], 'slug' => $one['slug'], 'photo' => $one['photo'], 'headline' => $one['headline'], 'agency' => $agencies[$one['agencyId'] ?? 0]['name'] ?? null, 'colour' => $agencies[$one['agencyId'] ?? 0]['colour'] ?? null, 'logo' => $agencies[$one['agencyId'] ?? 0]['logo'] ?? null];
+                $found[] = ['id' => $id, ...$isOn ? ['stars' => $stars[$id] ?? null] : [], ...$this->work('agent', $id), 'name' => $one['name'], 'slug' => $one['slug'], 'photo' => $one['photo'], 'headline' => $one['headline'], 'agency' => $agencies[$one['agencyId'] ?? 0]['name'] ?? null, 'colour' => $agencies[$one['agencyId'] ?? 0]['colour'] ?? null, 'logo' => $agencies[$one['agencyId'] ?? 0]['logo'] ?? null];
             }
         }
 
