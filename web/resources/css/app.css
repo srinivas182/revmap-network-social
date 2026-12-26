@@ -64,12 +64,6 @@
 }
 
 /* The network tree: lines from the photo of one person to the people they brought. */
-.net ul { display: flex; justify-content: center; position: relative; padding-top: 2.75rem; }
-.net li { display: flex; flex-direction: column; align-items: center; position: relative; padding: 0 0.6rem; }
-.net > li > ul::before, .net li > ul::before { content: ''; position: absolute; top: 0; left: 50%; height: 1.35rem; border-left: 2px solid #b9c8de; }
-.net ul > li { padding-top: 1.4rem; margin-top: -1.4rem; }
-.net ul > li::before, .net ul > li::after { content: ''; position: absolute; top: 0; width: 50%; height: 1.4rem; border-top: 2px solid #b9c8de; }
-.net ul > li::before { right: 50%; }
-.net ul > li::after { left: 50%; border-left: 2px solid #b9c8de; }
-.net ul > li:first-child::before, .net ul > li:last-child::after { border-top-color: transparent; }
-.net ul > li:only-child::before { display: none; }
+.net li { position: relative; padding: 0.6rem 0 0 var(--net-in); }
+.net li::before { content: ''; position: absolute; top: 0; left: 0; width: var(--net-in); height: 2.75rem; border-left: 2px solid #b9c8de; border-bottom: 2px solid #b9c8de; border-bottom-left-radius: 0.75rem; }
+.net li:not(:last-child)::after { content: ''; position: absolute; inset: 0 auto 0 0; border-left: 2px solid #b9c8de; }

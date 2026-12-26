@@ -7,14 +7,14 @@ import { MessageCircle, Send } from '@/ui/icons';
 import { TextArea } from '@/ui/text-area';
 
 /** The chat sign beside a person. The first time it opens a small window with a friendly text; after that it opens the conversation. */
-export function MessageButton({ person, thread, wide = false }: { person: Person; thread: number | null; wide?: boolean }) {
+export function MessageButton({ person, thread, wide = false, named = false }: { person: Person; thread: number | null; wide?: boolean; named?: boolean }) {
     const [open, setOpen] = useState(false);
     const first = person.name.split(' ')[0];
-    const look = `inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-line-strong bg-surface font-semibold text-action-dark transition hover:border-action hover:bg-action-soft ${wide ? 'w-full px-4' : 'size-11'}`;
-    if (thread !== null) return <Link href={`/messages/${thread}`} aria-label={`Open your chat with ${first}`} title={`Open your chat with ${first}`} className={look}><MessageCircle size={19} aria-hidden />{wide && 'Open chat'}</Link>;
+    const look = `inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-line-strong bg-surface font-semibold text-action-dark transition hover:border-action hover:bg-action-soft ${wide ? 'w-full px-4' : named ? 'w-11 shrink-0 md:w-32' : 'size-11'}`;
+    if (thread !== null) return <Link href={`/messages/${thread}`} aria-label={named ? `Open chat with ${first}` : `Open your chat with ${first}`} title={`Open your chat with ${first}`} className={look}><MessageCircle size={19} aria-hidden />{wide && 'Open chat'}{named && <span className="max-md:hidden">Open chat</span>}</Link>;
     return (
         <>
-            <button type="button" onClick={() => setOpen(true)} aria-label={`Write to ${first}`} title={`Write to ${first}`} className={look}><MessageCircle size={19} aria-hidden />{wide && `Write to ${first}`}</button>
+            <button type="button" onClick={() => setOpen(true)} aria-label={named ? `Message ${first}` : `Write to ${first}`} title={`Write to ${first}`} className={look}><MessageCircle size={19} aria-hidden />{wide && `Write to ${first}`}{named && <span className="max-md:hidden">Message</span>}</button>
             <Dialog title={`Write to ${first}`} open={open} onClose={() => setOpen(false)}><Hello person={person} first={first ?? ''} /></Dialog>
         </>
     );
