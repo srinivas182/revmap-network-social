@@ -122,4 +122,9 @@ final class BillingModule extends Module
     {
         return BillingFigures::class;
     }
+
+    public function samples(): string
+    {
+        return BillingSamples::class;
+    }
 }

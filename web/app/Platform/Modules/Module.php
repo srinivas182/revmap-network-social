@@ -16,6 +16,7 @@ use App\Platform\Reports\ProvidesFigures;
 use App\Platform\Roles\OpensPages;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
+use App\Platform\Samples\ProvidesSamples;
 use App\Platform\Settings\SettingDefinition;
 use App\Platform\Speed\ProvidesSpeed;
 use App\Platform\Work\ProvidesWork;
@@ -161,6 +162,12 @@ abstract class Module
     public function opens(): array
     {
         return [];
+    }
+
+    /** @return class-string<ProvidesSamples>|null made-up people and homes for a test server */
+    public function samples(): ?string
+    {
+        return null;
     }
 
     /** @return class-string<ProvidesSpeed>|null how this module times its own work in a load test */

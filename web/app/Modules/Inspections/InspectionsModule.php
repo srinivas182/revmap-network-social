@@ -88,4 +88,9 @@ final class InspectionsModule extends Module
     {
         return InspectionsToday::class;
     }
+
+    public function samples(): string
+    {
+        return InspectionsSamples::class;
+    }
 }

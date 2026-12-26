@@ -104,4 +104,9 @@ final class SearchModule extends Module
     {
         return SearchToday::class;
     }
+
+    public function samples(): string
+    {
+        return SearchSamples::class;
+    }
 }

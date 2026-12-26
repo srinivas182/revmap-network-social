@@ -111,4 +111,9 @@ final class ListingsModule extends Module
     {
         return ListingsRegion::class;
     }
+
+    public function samples(): string
+    {
+        return ListingsSamples::class;
+    }
 }

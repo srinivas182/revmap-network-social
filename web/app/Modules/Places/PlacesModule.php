@@ -65,4 +65,9 @@ final class PlacesModule extends Module
     {
         return PlacesRegion::class;
     }
+
+    public function samples(): string
+    {
+        return PlacesSamples::class;
+    }
 }

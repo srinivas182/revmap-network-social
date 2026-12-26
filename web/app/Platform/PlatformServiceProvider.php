@@ -8,6 +8,7 @@ use App\Platform\Console\MakeModule;
 use App\Platform\Features\Features;
 use App\Platform\Modules\ModuleRegistry;
 use App\Platform\Roles\CurrentRole;
+use App\Platform\Samples\MakeSamples;
 use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -63,7 +64,7 @@ final class PlatformServiceProvider extends ServiceProvider
         // One phone, or one address for people who have not signed in.
         RateLimiter::for('app', fn (Request $request): Limit => Limit::perMinute(400)->by('app|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
-        $this->commands([MakeModule::class]);
+        $this->commands([MakeModule::class, MakeSamples::class]);
 
         foreach ($modules->all() as $module) {
             $module->boot();
