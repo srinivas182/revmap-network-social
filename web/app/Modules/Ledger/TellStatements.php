@@ -31,7 +31,7 @@ final class TellStatements extends Command
                 $statement = Statement::of($user->id, $month);
                 $title = "Your statement for {$month->label}";
                 $words = 'You had $'.number_format($statement->close / 100, 2).' available at the end of the month.';
-                $notifier->tell($user, new Alert(AlertKind::Reward, "statement.{$month->key}", $title, $words, "/wallet/{$month->key}", new Letter($title, $title, $user->firstName(), [$words], button: 'See the statement', link: url("/wallet/{$month->key}"))));
+                $notifier->tell($user, new Alert(AlertKind::Reward, "statement.{$month->key}", $title, $words, "/wallet/{$month->key}", new Letter($title, $title, $user->firstName(), [$words], button: 'See the statement', link: url("/wallet/{$month->key}"), key: 'money.statement')));
             }
         }
 

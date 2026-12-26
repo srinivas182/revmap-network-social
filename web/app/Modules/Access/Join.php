@@ -57,6 +57,7 @@ final class Join
                 firstName: $first,
                 lines: ['This email already has a Social Real Estate account. Sign in, then add another role from Login As at the top right.'],
                 button: 'Sign in', link: url('/login'),
+    key: 'access.known',
             ));
 
             return;
@@ -70,6 +71,7 @@ final class Join
             lines: ['Enter this code to finish joining. It works once, for 10 minutes.'],
             code: $code,
             note: 'If you did not ask to join, you can ignore this email.',
+    key: 'access.join',
         ));
     }
 

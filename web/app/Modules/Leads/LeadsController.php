@@ -127,7 +127,7 @@ final class LeadsController
         }
 
         $lines = array_values(array_filter(array_map(trim(...), preg_split('/\R\s*\R/', $input['words']) ?: [])));
-        $messenger->email($lead->email, new Letter($input['subject'], $input['subject'], Str::before($lead->name, ' '), $lines, note: "{$user->name} wrote this. Answer this email to reach them.", replyTo: $user->email, signature: $signatures->of($user->id)));
+        $messenger->email($lead->email, new Letter($input['subject'], $input['subject'], Str::before($lead->name, ' '), $lines, note: "{$user->name} wrote this. Answer this email to reach them.", replyTo: $user->email, signature: $signatures->of($user->id), key: 'leads.own'));
         $lead->note('email', "{$input['subject']}\n\n{$input['words']}", $user->id);
         $lead->answered();
 

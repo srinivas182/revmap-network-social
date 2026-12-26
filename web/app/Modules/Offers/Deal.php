@@ -351,7 +351,7 @@ final readonly class Deal
     /** @param list<string>|null $lines */
     private function tell(User $user, Round $round, string $key, string $title, string $words, string $link, ?array $lines = null): void
     {
-        $this->notifier->tell($user, new Alert(AlertKind::Offer, "round.{$round->id}.{$key}", $title, $words, $link, $lines === null ? null : new Letter($title, $title, $user->firstName(), $lines, button: 'Open it', link: url($link))));
+        $this->notifier->tell($user, new Alert(AlertKind::Offer, "round.{$round->id}.{$key}", $title, $words, $link, $lines === null ? null : new Letter($title, $title, $user->firstName(), $lines, button: 'Open it', link: url($link), key: 'offers.news')));
     }
 
     private static function refuseIf(bool $when, string $words, string $field = 'offer'): void

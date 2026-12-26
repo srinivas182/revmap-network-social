@@ -102,7 +102,7 @@ final readonly class Desk
             }
 
             $reference = $one->references()->create(['kind' => $kind, 'who' => ['name' => $who['name'], 'email' => $who['email']], 'token' => Str::random(40)]);
-            $this->messenger->email((string) $who['email'], new Letter("{$one->name()} gave your name", 'Three quick questions', Str::before((string) $who['name'], ' '), ["{$one->name()} applied to rent a home and gave your name as someone who knows them.", 'It takes less than a minute, and you type nothing.'], button: 'Answer', link: url("/reference/{$reference->token}"), note: 'You do not have to answer. Do you not know this person? Then do nothing.'));
+            $this->messenger->email((string) $who['email'], new Letter("{$one->name()} gave your name", 'Three quick questions', Str::before((string) $who['name'], ' '), ["{$one->name()} applied to rent a home and gave your name as someone who knows them.", 'It takes less than a minute, and you type nothing.'], button: 'Answer', link: url("/reference/{$reference->token}"), note: 'You do not have to answer. Do you not know this person? Then do nothing.', key: 'rentals.reference'));
             $sent++;
         }
 
@@ -150,6 +150,6 @@ final readonly class Desk
     private function tell(Application $one, string $key, string $title, string $words): void
     {
         $user = $one->user;
-        $user !== null && $this->notifier->tell($user, new Alert(AlertKind::Rent, "rent.{$one->id}.{$key}", mb_substr($title, 0, 150), $words, '/renting', new Letter($title, $title, $user->firstName(), [$words], button: 'See my applications', link: url('/renting'))));
+        $user !== null && $this->notifier->tell($user, new Alert(AlertKind::Rent, "rent.{$one->id}.{$key}", mb_substr($title, 0, 150), $words, '/renting', new Letter($title, $title, $user->firstName(), [$words], button: 'See my applications', link: url('/renting'), key: 'rentals.news')));
     }
 }

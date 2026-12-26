@@ -94,6 +94,7 @@ final class Alerts
             $this->messenger->email($search->user->email, new Letter(
                 "{$what} for you: {$search->name}", "{$what} for you", $search->user->firstName(), ["For your search: {$search->name}."], button: 'See them all', link: url('/search?'.http_build_query($search->filters)),
                 items: array_values($items->all()), stop: URL::signedRoute('searches.stop', ['id' => $search->id]),
+    key: 'search.new',
             ));
             $search->update(['sent_at' => now()]);
 

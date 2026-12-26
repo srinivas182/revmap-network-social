@@ -61,7 +61,7 @@ final readonly class Early
         $email = Str::lower($email);
         $guest = Guest::query()->firstOrCreate(['listing_id' => $listingId, 'email' => $email], ['token' => Str::random(40), 'invited_by' => $by->id, 'user_id' => User::query()->where('email', $email)->whereNotNull('email_verified_at')->value('id')]);
         $home = $this->times->home($listingId) ?? abort(404);
-        $this->messenger->email($email, new Letter("{$by->name} shows you a home first", 'See it before everyone else', 'there', ["{$by->name} invites you to see {$home->fullAddress} before it is open to everyone.", 'Please keep it to yourself until then. The invitation is only for you.'], button: 'See the home', link: url("/early/in/{$guest->token}"), note: 'Do you not know them? Then do nothing.'));
+        $this->messenger->email($email, new Letter("{$by->name} shows you a home first", 'See it before everyone else', 'there', ["{$by->name} invites you to see {$home->fullAddress} before it is open to everyone.", 'Please keep it to yourself until then. The invitation is only for you.'], button: 'See the home', link: url("/early/in/{$guest->token}"), note: 'Do you not know them? Then do nothing.', key: 'early.invite'));
     }
 
     /** The invitation works for the person who got the email, and for nobody they send it to. */

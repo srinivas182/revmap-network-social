@@ -192,6 +192,7 @@ final class SecurityController
             subject: "{$code} is your code", title: 'Confirm it is you', firstName: $user->firstName(),
             lines: ['Enter this code to change your sign-in details. It works once, for 10 minutes.'], code: $code,
             note: 'If you did not ask for this, sign out your other devices from the Security page.',
+    key: 'access.confirm',
         ));
 
         return back()->with('message', 'We sent a code to your email.');

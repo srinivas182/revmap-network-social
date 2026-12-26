@@ -46,7 +46,7 @@ final class CloseController
         $user->forceFill(['closes_at' => now()->addDays(self::DAYS)])->save();
         $this->audit->record('account.closed', 'user:'.$user->id);
         $day = now('Australia/Melbourne')->addDays(self::DAYS)->format('j F');
-        $this->messenger->email($user->email, new Letter('Your account is closed', 'Your account is closed', $user->firstName(), ["We remove your details on {$day}.", 'If you change your mind, sign in before that day, and everything is as it was.'], button: 'Sign in', link: url('/login'), note: 'If you did not do this, sign in now and change how you sign in.'));
+        $this->messenger->email($user->email, new Letter('Your account is closed', 'Your account is closed', $user->firstName(), ["We remove your details on {$day}.", 'If you change your mind, sign in before that day, and everything is as it was.'], button: 'Sign in', link: url('/login'), note: 'If you did not do this, sign in now and change how you sign in.', key: 'access.closed'));
         $this->devices->signOutEverywhere($user);
 
         if (! $request->is('api/*')) {

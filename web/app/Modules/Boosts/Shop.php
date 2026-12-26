@@ -118,7 +118,7 @@ final readonly class Shop
             $address = $this->times->home($boost->listing_id)->fullAddress ?? 'Your home';
             $title = "What {$boost->name} did for {$address}";
             $lines = [$effect['words'], $again ? 'So you get the same days again, for free. They have started.' : 'You see each day on the page. Other things change too, such as the season and the price, so it is not proof.'];
-            $boost->user === null || $this->notifier->tell($boost->user, new Alert(AlertKind::Home, "boost.{$boost->id}", $title, $effect['words'], "/boosts/{$boost->id}", new Letter($title, 'Your results', $boost->user->firstName(), $lines, button: 'See each day', link: url("/boosts/{$boost->id}"))));
+            $boost->user === null || $this->notifier->tell($boost->user, new Alert(AlertKind::Home, "boost.{$boost->id}", $title, $effect['words'], "/boosts/{$boost->id}", new Letter($title, 'Your results', $boost->user->firstName(), $lines, button: 'See each day', link: url("/boosts/{$boost->id}"), key: 'boosts.results')));
             $done++;
         }
 

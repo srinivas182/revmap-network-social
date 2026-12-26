@@ -65,7 +65,7 @@ final class AgentController
         }
 
         $brief = Brief::query()->create(['agent_id' => $user->id, 'name' => $input['name'], 'email' => $email, 'phone' => $input['phone'] ?? null, 'wish' => $this->wish($input), 'words' => $input['words'] ?? null, 'token' => Str::random(40), 'looked_at' => now()]);
-        $this->messenger->email($email, new Letter("{$user->name} looks for a home for you", 'Your home search', Str::before($brief->name, ' '), ["{$user->name} made a page for you on Social Real Estate.", 'There you see what they look for, the homes they chose, and you say what you think of each one.'], button: 'Open your page', link: url("/my-search/in/{$brief->token}"), note: 'The page is only for you. Do you not know this agent? Then do nothing.'));
+        $this->messenger->email($email, new Letter("{$user->name} looks for a home for you", 'Your home search', Str::before($brief->name, ' '), ["{$user->name} made a page for you on Social Real Estate.", 'There you see what they look for, the homes they chose, and you say what you think of each one.'], button: 'Open your page', link: url("/my-search/in/{$brief->token}"), note: 'The page is only for you. Do you not know this agent? Then do nothing.', key: 'clients.page'));
 
         return redirect("/clients/{$brief->id}")->with('message', "We sent an invitation to {$email}.");
     }
@@ -131,7 +131,7 @@ final class AgentController
         $brief->paper !== null && $brief->agreed === null && $this->files->drop([$brief->paper]);
         $brief->update(['paper' => $this->files->store('authorities', [$input['paper']])[0], 'paper_mark' => hash('sha256', (string) $input['paper']->get()), 'paper_until' => $input['until'] ?? null, 'agreed' => null]);
         $audit->record('client.paper-added', "client:{$brief->id}", after: ['mark' => $brief->paper_mark]);
-        $letter = new Letter("{$user->name} sent you an agreement", 'Read it before you say yes', Str::before($brief->name, ' '), ["{$user->name} sent you their agreement. It says what they may do for you, what you pay and until when.", 'Take your time, and ask someone you trust when something is not clear.'], button: 'Read the agreement', link: url($brief->user_id === null ? "/my-search/in/{$brief->token}" : "/my-search/{$brief->id}"));
+        $letter = new Letter("{$user->name} sent you an agreement", 'Read it before you say yes', Str::before($brief->name, ' '), ["{$user->name} sent you their agreement. It says what they may do for you, what you pay and until when.", 'Take your time, and ask someone you trust when something is not clear.'], button: 'Read the agreement', link: url($brief->user_id === null ? "/my-search/in/{$brief->token}" : "/my-search/{$brief->id}"), key: 'clients.agreement');
         $client = $brief->user_id === null ? null : User::query()->whereKey($brief->user_id)->first();
         $client === null ? $this->messenger->email($brief->email, $letter) : $this->notifier->tell($client, new Alert(AlertKind::Client, "client.{$brief->id}.paper.{$brief->paper_mark}", $letter->subject, 'Read it before you say yes.', "/my-search/{$brief->id}", $letter));
 
@@ -158,7 +158,7 @@ final class AgentController
     {
         $brief = $this->mine($user, $id, true);
         abort_if($brief->user_id !== null, 409);
-        $this->messenger->email($brief->email, new Letter("{$user->name} looks for a home for you", 'Your home search', Str::before($brief->name, ' '), ["{$user->name} made a page for you on Social Real Estate."], button: 'Open your page', link: url("/my-search/in/{$brief->token}"), note: 'The page is only for you.'));
+        $this->messenger->email($brief->email, new Letter("{$user->name} looks for a home for you", 'Your home search', Str::before($brief->name, ' '), ["{$user->name} made a page for you on Social Real Estate."], button: 'Open your page', link: url("/my-search/in/{$brief->token}"), note: 'The page is only for you.', key: 'clients.page'));
 
         return back()->with('message', 'Sent again.');
     }

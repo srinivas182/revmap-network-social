@@ -98,7 +98,7 @@ final class AgentController
         $token = Str::random(40);
         $one = $here->first(fn (Seller $some): bool => $some->status === 'invited' && $some->email === $email) ?? new Seller(['listing_id' => $id, 'email' => $email, 'status' => 'invited']);
         $one->forceFill(['token' => $token, 'invited_by' => $user->id, 'created_at' => now()])->save();
-        $messenger->email($email, new Letter("Follow the sale of {$home->address}", 'Follow your home, live', 'there', ["{$user->name} sells {$home->address} and invites you to follow it on Social Real Estate.", 'You see how many people look, ask and visit, and you get a short report each Monday. It is free.'], button: 'See my home', link: url("/sell/join/{$token}"), note: "Do you not know {$user->name}? Then do nothing. The invitation ends after 30 days."));
+        $messenger->email($email, new Letter("Follow the sale of {$home->address}", 'Follow your home, live', 'there', ["{$user->name} sells {$home->address} and invites you to follow it on Social Real Estate.", 'You see how many people look, ask and visit, and you get a short report each Monday. It is free.'], button: 'See my home', link: url("/sell/join/{$token}"), note: "Do you not know {$user->name}? Then do nothing. The invitation ends after 30 days.", key: 'sellers.invite'));
         $audit->record('seller.invited', "listing:{$id}");
 
         return $this->owner($user, $times, $id);

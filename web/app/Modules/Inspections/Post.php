@@ -67,13 +67,13 @@ final class Post
     public function thanks(Booking $booking, VisitHome $home, string $subject, string $words, User $agent): void
     {
         $lines = array_values(array_filter(array_map(trim(...), preg_split('/\R\s*\R/', $words) ?: [])));
-        $this->messenger->email((string) $booking->email, new Letter($subject, $subject, Str::before($booking->name, ' '), ($card = $this->signatures->of($agent->id)) === null ? [...$lines, $agent->name] : $lines, button: 'Tell us what you think', link: $booking->link().'#after', note: "You visited {$home->address} and said {$home->host} may write to you.", replyTo: $agent->email, signature: $card));
+        $this->messenger->email((string) $booking->email, new Letter($subject, $subject, Str::before($booking->name, ' '), ($card = $this->signatures->of($agent->id)) === null ? [...$lines, $agent->name] : $lines, button: 'Tell us what you think', link: $booking->link().'#after', note: "You visited {$home->address} and said {$home->host} may write to you.", replyTo: $agent->email, signature: $card, key: 'visits.after'));
     }
 
     public function followUp(User $agent, int $people): void
     {
         $words = $people === 1 ? '1 visitor' : "{$people} visitors";
-        $this->notifier->tell($agent, new Alert(AlertKind::Visit, 'thanks.'.now('Australia/Melbourne')->toDateString(), "Thank {$words} today", 'The words are ready.', '/inspections/follow-up', new Letter("Thank {$words} today", "{$words} to thank", $agent->firstName(), ['The words are ready. Read them, change what you like, and send.'], button: 'Send the thank-you', link: url('/inspections/follow-up'))));
+        $this->notifier->tell($agent, new Alert(AlertKind::Visit, 'thanks.'.now('Australia/Melbourne')->toDateString(), "Thank {$words} today", 'The words are ready.', '/inspections/follow-up', new Letter("Thank {$words} today", "{$words} to thank", $agent->firstName(), ['The words are ready. Read them, change what you like, and send.'], button: 'Send the thank-you', link: url('/inspections/follow-up'), key: 'visits.thank')));
     }
 
     public function heard(Booking $booking, VisitHome $home, string $words): void
@@ -90,7 +90,7 @@ final class Post
     private function visitor(Booking $booking, string $subject, string $title, array $lines, VisitHome $home, bool $entry = true, ?string $note = null): void
     {
         if ($booking->email !== null && $booking->agreed !== null && $this->messenger->canEmail()) {
-            $this->messenger->email($booking->email, new Letter($subject, $title, Str::before($booking->name, ' '), $lines, button: $booking->status === 'cancelled' ? 'See the home' : 'Change or cancel', link: $booking->status === 'cancelled' ? url($home->link) : $booking->link(), note: $note, calendar: $entry ? Ics::invite($booking, $home) : null));
+            $this->messenger->email($booking->email, new Letter($subject, $title, Str::before($booking->name, ' '), $lines, button: $booking->status === 'cancelled' ? 'See the home' : 'Change or cancel', link: $booking->status === 'cancelled' ? url($home->link) : $booking->link(), note: $note, calendar: $entry ? Ics::invite($booking, $home) : null, key: 'visits.booked'));
         }
     }
 
@@ -100,6 +100,6 @@ final class Post
         $user = $home->agentId === null ? null : User::query()->whereKey($home->agentId)->first();
 
         // The same booking can be moved more than once, so the time is part of the key.
-        $user === null || $this->notifier->tell($user, new Alert(AlertKind::Visit, "visit.{$booking->id}.".substr(md5($subject.$booking->starts_at->timestamp.implode('', $lines)), 0, 12), $subject, $lines[0] ?? null, $link, new Letter($subject, $title, $user->firstName(), $lines, button: $button, link: url($link), replyTo: $booking->email), "{$subject}. ".url($link)));
+        $user === null || $this->notifier->tell($user, new Alert(AlertKind::Visit, "visit.{$booking->id}.".substr(md5($subject.$booking->starts_at->timestamp.implode('', $lines)), 0, 12), $subject, $lines[0] ?? null, $link, new Letter($subject, $title, $user->firstName(), $lines, button: $button, link: url($link), replyTo: $booking->email, key: 'visits.agent'), "{$subject}. ".url($link)));
     }
 }

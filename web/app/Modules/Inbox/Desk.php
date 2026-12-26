@@ -27,7 +27,7 @@ final class Desk implements HelpDesk
         $user === null || $thread->join($user->id, Side::Asker);
         $this->post->write($thread, Side::Asker, $user, $words, 'ask.'.Str::random(12), $files);
         $desk = $this->settings->get('messages.support-email');
-        is_string($desk) && $this->messenger->canEmail() && $this->messenger->email($desk, new Letter("Help request {$thread->id}: {$thread->about}", $thread->about, 'team', ["{$thread->name} asks about: {$topic->label()}.", ...($topic->isUrgent() ? ['This is about safety, so please look now.'] : [])], button: 'Open it', link: url("/admin/support/{$thread->id}")));
+        is_string($desk) && $this->messenger->canEmail() && $this->messenger->email($desk, new Letter("Help request {$thread->id}: {$thread->about}", $thread->about, 'team', ["{$thread->name} asks about: {$topic->label()}.", ...($topic->isUrgent() ? ['This is about safety, so please look now.'] : [])], button: 'Open it', link: url("/admin/support/{$thread->id}"), key: 'inbox.help'));
 
         return $thread;
     }

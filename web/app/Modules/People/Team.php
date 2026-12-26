@@ -46,6 +46,7 @@ final class Team
             "{$by->name} invited you to {$agency->name}", "Join {$agency->name}", 'there',
             ["{$by->name} would like you to join {$agency->name} on Social Real Estate as {$role->label()}. It takes about a minute."],
             button: 'Join the team', link: url("/invite/{$token}"), note: 'This link works for 7 days, only for this email.',
+    key: 'people.invite',
         ));
     }
 
@@ -90,8 +91,8 @@ final class Team
 
         if ($owner !== null) {
             $letter = $lastDay === null
-                ? new Letter("{$name} left your agency", "{$name} left", Str::before($owner->name, ' '), ["{$name} no longer has access.", 'Their homes and open leads are yours now. You can give them to someone else.'], button: 'See your team', link: url('/team'))
-                : new Letter("{$name} leaves on {$lastDay->format('j F')}", "{$name} leaves on {$lastDay->format('j F')}", Str::before($owner->name, ' '), ['Until then they work as usual.', 'Choose who takes over their homes and open leads. If you choose nobody, you get them.'], button: 'Choose who takes over', link: url('/team'));
+                ? new Letter("{$name} left your agency", "{$name} left", Str::before($owner->name, ' '), ["{$name} no longer has access.", 'Their homes and open leads are yours now. You can give them to someone else.'], button: 'See your team', link: url('/team'), key: 'people.left')
+                : new Letter("{$name} leaves on {$lastDay->format('j F')}", "{$name} leaves on {$lastDay->format('j F')}", Str::before($owner->name, ' '), ['Until then they work as usual.', 'Choose who takes over their homes and open leads. If you choose nobody, you get them.'], button: 'Choose who takes over', link: url('/team'), key: 'people.leaves');
             $this->notifier->tell($owner, new Alert(AlertKind::Team, "team.{$membership->id}.left.{$lastDay?->toDateString()}", $letter->subject, $letter->lines[0], '/team', $letter));
         }
     }
@@ -124,7 +125,7 @@ final class Team
         if ($new !== null) {
             $title = "You take over from {$membership->user->name}";
             $words = "The homes and open leads of {$membership->user->name} are yours now.";
-            $this->notifier->tell($new, new Alert(AlertKind::Team, "team.{$membership->id}.heir", $title, $words, '/listings', new Letter($title, $title, $new->firstName(), [$words], button: 'See your homes', link: url('/listings'))));
+            $this->notifier->tell($new, new Alert(AlertKind::Team, "team.{$membership->id}.heir", $title, $words, '/listings', new Letter($title, $title, $new->firstName(), [$words], button: 'See your homes', link: url('/listings'), key: 'people.heir')));
         }
     }
 

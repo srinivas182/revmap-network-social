@@ -247,7 +247,7 @@ final class AgencyCrmController
         $steps = array_map(fn (string $step, int $index): string => ($index + 1).'. '.$step, $steps = $connection->crm->steps($connection->code), array_keys($steps));
         $link = $connection->crm === Crm::Other && $connection->link() !== null ? ["Private link: {$connection->link()}"] : [];
 
-        $messenger->email($input['email'], new Letter("Connect {$agency} to Social Real Estate", "Connect {$connection->crm->label()}", 'there', ["{$user->name} at {$agency} asked us to send you these steps.", ...$steps, ...$link], note: 'Please keep the code and any link inside your agency.'));
+        $messenger->email($input['email'], new Letter("Connect {$agency} to Social Real Estate", "Connect {$connection->crm->label()}", 'there', ["{$user->name} at {$agency} asked us to send you these steps.", ...$steps, ...$link], note: 'Please keep the code and any link inside your agency.', key: 'feeds.steps'));
         $audit->record('feed.steps-emailed', 'agency:'.$this->desk->agency(), after: ['crm' => $connection->crm->value]);
 
         return back()->with('message', "We sent the steps to {$input['email']}.");

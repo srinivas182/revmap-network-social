@@ -31,7 +31,7 @@ final class StaffDesk implements SensitiveChange
             abort_if($user->is_staff, 409, 'They are already in the SRE team.');
             $user->forceFill(['is_staff' => true, 'staff_areas' => $areas, 'email_verified_at' => $user->email_verified_at])->save();
             $this->audit->record('staff.added', 'user:'.$user->id, after: ['areas' => $areas ?? 'all'], reason: $data['reason']);
-            $this->messenger->email($user->email, new Letter('You can now use SRE Admin', 'Welcome to the SRE team', $user->firstName(), ["{$asker->name} gave you access to Social Real Estate Admin. Sign in with this email and we will send you a code."], button: 'Sign in', link: url('/login')));
+            $this->messenger->email($user->email, new Letter('You can now use SRE Admin', 'Welcome to the SRE team', $user->firstName(), ["{$asker->name} gave you access to Social Real Estate Admin. Sign in with this email and we will send you a code."], button: 'Sign in', link: url('/login'), key: 'people.staff'));
 
             return "{$user->name} was added.";
         }

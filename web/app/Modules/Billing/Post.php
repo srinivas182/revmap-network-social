@@ -39,6 +39,7 @@ final class Post
             $payer->method === null ? "Your bill of {$money} comes on {$day}" : "We take {$money} on {$day}", $payer->method === null ? "{$money} on {$day}" : "We take {$money} on {$day}", Str::before($payer->name, ' '),
             [$payer->method === null ? 'We send you the bill on that day.' : "From: {$payer->method['label']}.", ...array_slice($for, 0, 5), ...($more > 0 ? ["And {$more} more."] : [])],
             button: 'See what is next', link: url('/billing'),
+    key: 'billing.coming',
         ));
     }
 
@@ -80,7 +81,7 @@ final class Post
     private function send(Bill $bill, string $subject, string $title, array $lines, string $button, string $note): void
     {
         if ($this->messenger->canEmail()) {
-            $this->messenger->email($bill->payer->email, new Letter($subject, $title, Str::before($bill->payer->name, ' '), array_values(array_filter($lines)), button: $button, link: url("/billing/{$bill->id}"), note: $note));
+            $this->messenger->email($bill->payer->email, new Letter($subject, $title, Str::before($bill->payer->name, ' '), array_values(array_filter($lines)), button: $button, link: url("/billing/{$bill->id}"), note: $note, key: 'billing.bill'));
         }
     }
 }

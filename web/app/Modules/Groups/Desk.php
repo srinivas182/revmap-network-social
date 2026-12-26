@@ -42,7 +42,7 @@ final readonly class Desk
 
         foreach ($others as $one) {
             $title = "{$group->name}: {$by->name} needs your yes";
-            $one->user === null || $this->notifier->tell($one->user, new Alert(AlertKind::Group, "group-ask.{$ask->id}", $title, $words, "/group?id={$group->id}", new Letter($title, 'We need your yes', $one->user->firstName(), ["{$by->name} asks: {$words}.", 'Nothing happens until another manager agrees. If you do not know about this, say no and call them.'], button: 'Look at it', link: url("/group?id={$group->id}"))));
+            $one->user === null || $this->notifier->tell($one->user, new Alert(AlertKind::Group, "group-ask.{$ask->id}", $title, $words, "/group?id={$group->id}", new Letter($title, 'We need your yes', $one->user->firstName(), ["{$by->name} asks: {$words}.", 'Nothing happens until another manager agrees. If you do not know about this, say no and call them.'], button: 'Look at it', link: url("/group?id={$group->id}"), key: 'groups.yes')));
         }
 
         return $ask;
@@ -92,7 +92,7 @@ final readonly class Desk
         $person = $group->people()->where(['email' => $email, 'status' => 'invited'])->first() ?? $group->people()->make(['email' => $email, 'role' => 'manager', 'status' => 'invited']);
         $person->fill(['token' => $token, 'invited_by' => $by])->save();
         $name = User::query()->whereKey($by)->value('name');
-        $this->messenger->email($email, new Letter("Help look after {$group->name}", "Help look after {$group->name}", 'there', ["{$name} asks you to be a manager of {$group->name} on Social Real Estate.", 'The group raises money when people share homes. Two managers must agree before any money moves, and it can only go to the bank account of the group.'], button: 'See the invitation', link: url("/group/join/{$token}"), note: 'Do you not know them? Then do nothing. The invitation ends after 14 days.'));
+        $this->messenger->email($email, new Letter("Help look after {$group->name}", "Help look after {$group->name}", 'there', ["{$name} asks you to be a manager of {$group->name} on Social Real Estate.", 'The group raises money when people share homes. Two managers must agree before any money moves, and it can only go to the bank account of the group.'], button: 'See the invitation', link: url("/group/join/{$token}"), note: 'Do you not know them? Then do nothing. The invitation ends after 14 days.', key: 'groups.invite'));
     }
 
     /** Everyone who manages it hears when someone new can. */

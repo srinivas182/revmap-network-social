@@ -107,7 +107,7 @@ final class AdminGroupsController
         }
 
         $this->audit->record($input['ok'] ? 'group.page-ok' : 'group.page-refused', "group:{$group->id}", reason: $input['reason'] ?? null);
-        $this->notifier->tell($group->account, new Alert(AlertKind::Group, 'page.'.now()->getTimestamp(), $input['ok'] ? 'Your page is live' : 'Please change your page', $input['ok'] ? 'Share it with your members, so they can help.' : $input['reason'], '/group', new Letter($input['ok'] ? "The page of {$group->name} is live" : "Please change the page of {$group->name}", $input['ok'] ? 'Your page is live' : 'Please change your page', 'there', [$input['ok'] ? 'Share it with your members. When they share homes for your group, what they earn goes to the group.' : (string) $input['reason']])));
+        $this->notifier->tell($group->account, new Alert(AlertKind::Group, 'page.'.now()->getTimestamp(), $input['ok'] ? 'Your page is live' : 'Please change your page', $input['ok'] ? 'Share it with your members, so they can help.' : $input['reason'], '/group', new Letter($input['ok'] ? "The page of {$group->name} is live" : "Please change the page of {$group->name}", $input['ok'] ? 'Your page is live' : 'Please change your page', 'there', [$input['ok'] ? 'Share it with your members. When they share homes for your group, what they earn goes to the group.' : (string) $input['reason']], key: 'groups.page')));
 
         return redirect('/admin/groups')->with('message', 'Saved. The managers hear from us.');
     }

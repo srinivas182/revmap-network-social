@@ -92,6 +92,7 @@ final class Devices implements AccountGuard
             subject: 'We locked your account to keep it safe', title: 'Your account is locked', firstName: $user->firstName(),
             lines: ['You told us that a sign-in was not you. We signed out every device and removed your password.', 'Sign in again with a code by email, and set up a new way to sign in. If someone can read your email, change the password of your email first.'],
             button: 'Sign in again', link: url('/login'),
+    key: 'access.locked',
         ));
     }
 
@@ -102,6 +103,7 @@ final class Devices implements AccountGuard
             subject: 'Your sign-in has changed', title: 'Your sign-in has changed', firstName: $user->firstName(),
             lines: [$what, 'If this was you, there is nothing to do. If not, open Security now and sign out every device.'],
             button: 'Open Security', link: url('/account/security'),
+    key: 'access.changed',
         ));
     }
 
@@ -122,6 +124,7 @@ final class Devices implements AccountGuard
                 subject: 'Was this you?', title: 'Was this you?', firstName: $user->firstName(),
                 lines: ["Someone signed in to your account with {$device->name}{$place}, on ".now('Australia/Melbourne')->format('j F \a\t g:i a').' Melbourne time.', 'Press the button and choose Yes or No. If it was not you, we sign out every device and lock your account at once.'],
                 button: 'Yes or No', link: url("/was-this-you/{$token}"), note: 'The button works for 7 days. We will never ask you for a code or a password by email.',
+    key: 'access.was-this-you',
             ));
 
             return;
@@ -133,6 +136,7 @@ final class Devices implements AccountGuard
             firstName: $user->firstName(),
             lines: ["Someone signed in with {$device->name}. If this was you, there is nothing to do."],
             button: 'This was not me', link: url('/account/security'),
+    key: 'access.new-device',
         ));
     }
 

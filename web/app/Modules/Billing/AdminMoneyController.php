@@ -86,7 +86,7 @@ final class AdminMoneyController
             return $ask;
         });
 
-        $messenger->canEmail() && $messenger->email($ask->user->email ?? $ask->bill->payer->email, new Letter("About your refund for {$ask->bill->number}", 'We cannot give this refund', $ask->user?->firstName() ?? 'there', [$reason, 'This does not take away your rights under Australian Consumer Law.'], button: 'See the invoice', link: url("/billing/{$ask->bill_id}"), note: 'Do you think this is not right? Answer this email.'));
+        $messenger->canEmail() && $messenger->email($ask->user->email ?? $ask->bill->payer->email, new Letter("About your refund for {$ask->bill->number}", 'We cannot give this refund', $ask->user?->firstName() ?? 'there', [$reason, 'This does not take away your rights under Australian Consumer Law.'], button: 'See the invoice', link: url("/billing/{$ask->bill_id}"), note: 'Do you think this is not right? Answer this email.', key: 'billing.no-refund'));
 
         return back()->with('message', 'We told them why.');
     }
