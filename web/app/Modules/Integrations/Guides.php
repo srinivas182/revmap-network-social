@@ -33,7 +33,7 @@ final class Guides
                 ],
                 ['A Stripe account of the business that sells', 'The ABN and the bank account of the business, before real payments'],
                 [
-                    ['words' => 'Type the business name and the ABN for invoices in the settings. Without them nobody can buy.', 'href' => '/admin/modules', 'label' => 'Open settings'],
+                    ['words' => 'Fill in the business name and the ABN under Settings on this page. Without them nobody can buy.'],
                     ['words' => 'Check that each package has a price and is on.', 'href' => '/admin/packages', 'label' => 'Open packages'],
                     ['words' => 'Buy something as an agent. In test mode use card 4242 4242 4242 4242, any later date and any three numbers. The invoice must say Paid.'],
                 ],
@@ -43,7 +43,7 @@ final class Guides
                     ['problem' => self::REFUSED, 'do' => 'All three must come from the same place: all from test mode, or all from live mode.'],
                 ],
                 'For real payments, switch Stripe to live mode and do every step again there: live mode has other keys, and its own webhook with its own signing secret.',
-                3, true,
+                3, true, ['billing.seller-name', 'billing.seller-abn', 'billing.seller-address', 'billing.seller-email', 'billing.gst', 'billing.payto', 'billing.debit'],
             ),
             'brevo' => new Guide(
                 'Every email: codes, alerts, visits and receipts.', 15, 'A free plan has a daily limit. Paid plans have none.',
@@ -57,7 +57,7 @@ final class Guides
                 ],
                 ['Access to the DNS of the domain'],
                 [
-                    ['words' => 'Type the sender address and the support address in the settings. The sender must be the one from step 3.', 'href' => '/admin/modules', 'label' => 'Open settings'],
+                    ['words' => 'Check the sender name and the sender email under Settings on this page. The email must be the one from step 3.'],
                     ['words' => 'Send yourself an example, and look at it on a phone too.', 'href' => '/admin/emails', 'label' => 'Open emails'],
                 ],
                 [
@@ -65,7 +65,7 @@ final class Guides
                     ['problem' => 'The test passes, and no email comes', 'do' => 'The sender in our settings is not a confirmed sender in Brevo. In Brevo, open Transactional, then Logs: it says why.'],
                     ['problem' => 'Emails land in spam', 'do' => 'One of the DNS records is missing. In Brevo the domain must say Authenticated.'],
                 ],
-                first: 2,
+                first: 2, settings: ['messages.company', 'messages.sender-email', 'messages.support-email', 'messages.address', 'inbox.reply-domain'],
             ),
             'anthropic' => new Guide(
                 'AI answers of Ask SRE, Draft with AI, Improve with AI and My helper. Without it, Ask SRE uses ready answers.', 10, 'You pay for what is used. Our settings stop free AI help at a sum each month.',
@@ -78,7 +78,7 @@ final class Guides
                 ],
                 ['A card of the business'],
                 [
-                    ['words' => 'Nothing to choose: a newer model is tested and used by itself. The free credits and the monthly limit are in the settings.', 'href' => '/admin/modules', 'label' => 'Open settings'],
+                    ['words' => 'Nothing to choose: a newer model is tested and used by itself. The free credits and the monthly limit are under Settings on this page.'],
                     ['words' => 'Press the round Ask SRE button and ask something general, such as "How do I get my home ready to sell?" Then, as an agent, press Draft with AI on a home.'],
                     ['words' => 'See what AI costs, and who used it.', 'href' => '/admin/ai', 'label' => 'Open AI and credits'],
                 ],
@@ -86,7 +86,7 @@ final class Guides
                     ['problem' => 'The test passes, and the answers have no AI', 'do' => 'The account has no credits, the monthly limit is reached, or the model name in our settings is not right. The Console shows the exact names.'],
                     ['problem' => self::REFUSED, 'do' => 'Make a new key. It starts with sk-ant-api. A key that starts with sk-ant-admin does not work here.'],
                 ],
-                first: 4,
+                first: 4, settings: ['assistant.follow-model', 'assistant.model', 'assistant.month-limit', 'assistant.free-daily', 'assistant.price-in', 'assistant.price-out'],
             ),
             'openstreetmap' => new Guide(
                 'The map in search and on each home.', 1, 'Free.',
@@ -163,11 +163,11 @@ final class Guides
                 ],
                 ['The accountant has approved the tax rules'],
                 [
-                    ['words' => 'Type the name of the accountant and the date in the settings. Without it no money leaves.', 'href' => '/admin/modules', 'label' => 'Open settings'],
+                    ['words' => 'Fill in the accountant under Settings on this page. Without it no money leaves.'],
                     ['words' => 'The Payments page says what is still missing.', 'href' => '/admin/payouts', 'label' => 'Open payments'],
                 ],
                 [['problem' => self::REFUSED, 'do' => 'A sandbox key works only with Demo, and a real key only with Live.']],
-                'For real money, make a new key in the real account and choose Live. Then switch on "Send money to the bank".',
+                'For real money, make a new key in the real account and choose Live. Then switch on "Send money to the bank".', settings: ['payouts.accountant', 'payouts.least', 'payouts.most'],
             ),
             'xero' => new Guide(
                 'Sends invoices, payments and refunds to your books, every 15 minutes.', 30, 'Xero charges a monthly fee for this connection.',
@@ -213,7 +213,7 @@ final class Guides
             'gnaf' => new Guide(
                 'Every address in Australia: finding an address, and each home at its place on the map.', 15, 'Free.',
                 [
-                    new Step('Open G-NAF Core at Geoscape and fill in the short form. Copy the address of the newest file.', ['Open G-NAF Core', 'https://geoscape.com.au/data/g-naf-core/']),
+                    new Step('Open G-NAF Core at Geoscape and fill in the short form. They send you the file or its address. Copy the address of the newest file.', ['Open G-NAF Core', 'https://geoscape.com.au/data/g-naf-core/']),
                     new Step('Paste it here and choose your states. Start with one: it loads faster.', copy: [['label' => 'To start', 'value' => 'VIC']]),
                     new Step('Press Save, then Test, then switch it on. Loading runs in the background and can take an hour. The result shows on this page.'),
                 ],
@@ -224,11 +224,11 @@ final class Guides
             'school-zones' => new Guide(
                 'The school zone of each home in Victoria, and search by school.', 10, 'Free.',
                 [
-                    new Step('Search for "Victorian Government School Zones" at the data site of Victoria, and open the year you need. The next year is often there too.', ['Open the data site', 'https://discover.data.vic.gov.au/dataset/?q=school+zones']),
+                    new Step('The address for 2027 is filled in already: press Save, then Test, then switch it on. The result shows on this page.'),
+                    new Step('For another year, search for "Victorian Government School Zones" at the data site of Victoria, and open that year.', ['Open the data site', 'https://discover.data.vic.gov.au/dataset/?q=school+zones']),
                     new Step('Copy the address of the zip file, not of the page, and paste it here with its year.'),
-                    new Step('Press Save, then Test, then switch it on. The result shows on this page.'),
                 ],
-                after: [['words' => 'Open a home in Victoria. It names its schools. Do this again each year.']],
+                after: [['words' => 'This page loads the zones. The list of schools is another file. If you gave us that list before, add it once here too.', 'href' => '/admin/schools', 'label' => 'Open Schools'], ['words' => 'Open a home in Victoria. It names its schools. Do this again each year.']],
                 trouble: [['problem' => 'It did not load', 'do' => 'The address must end in .zip.']],
             ),
             'eagle' => new Guide(
@@ -240,6 +240,7 @@ final class Guides
                 ],
                 ['A signed agreement with MRI. This can take weeks.'],
                 [['words' => 'Add the Eagle account number of each agency.', 'href' => '/admin/feeds', 'label' => 'Open CRM feeds']],
+                settings: ['feeds.alert-email'],
             ),
             'soldly' => new Guide(
                 'Agencies and agents connect Soldly with one button, and their homes come by themselves.', 15, 'Free.',

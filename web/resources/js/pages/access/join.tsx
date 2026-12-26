@@ -13,7 +13,7 @@ import { TextButton } from '@/ui/text-button';
 type Props = { open: boolean; test: boolean; waiting: { role: string; name: string; email: string } | null; chosen: string | null; roles: RoleChoice[] };
 
 const Steps = ({ now }: { now: 1 | 2 | 3 }) => (
-    <div className="mb-6"><p className="mb-2 font-medium text-ink-soft">Step {now} of 3</p><div aria-hidden className="grid grid-cols-3 gap-1.5">{[1, 2, 3].map((step) => <span key={step} className={`h-1.5 rounded-pill ${step <= now ? 'bg-action' : 'bg-line'}`} />)}</div></div>
+    <div className="mb-3"><p className="mb-1 text-sm font-medium text-ink-soft">Step {now} of 3</p><div aria-hidden className="grid grid-cols-3 gap-1.5">{[1, 2, 3].map((step) => <span key={step} className={`h-1.5 rounded-pill ${step <= now ? 'bg-action' : 'bg-line'}`} />)}</div></div>
 );
 
 export default function Join({ open, test, waiting, chosen, roles }: Props) {
@@ -24,12 +24,12 @@ export default function Join({ open, test, waiting, chosen, roles }: Props) {
     if (waiting) return <Code email={waiting.email} test={test} />;
     if (step === 1 || !role) {
         return (
-            <WelcomeFrame wide title="Join" heading="What brings you here?" text="Choose one to start. You can add more later on the same account.">
+            <WelcomeFrame wide title="Join" heading="Join Now" text="What brings you here? Choose one to start. You can add more later.">
                 <Steps now={1} />
-                <RoleTiles roles={roles} chosen={role} onChoose={setRole} />
-                <div data-dock className="sticky bottom-0 -mx-5 mt-5 flex items-center justify-between gap-4 border-t border-line bg-surface px-5 py-3.5 sm:static sm:mx-0 sm:border-0 sm:px-0">
+                <RoleTiles compact roles={roles} chosen={role} onChoose={setRole} />
+                <div data-dock className="sticky bottom-0 -mx-5 mt-3 flex items-center justify-between gap-4 border-t border-line bg-surface px-5 py-3 sm:static sm:mx-0 sm:border-0 sm:px-0 sm:pb-0 lg:pr-14">
                     <p className="max-sm:hidden">Already a member? <Link href="/login" className="inline-flex min-h-11 items-center font-semibold text-action-dark hover:underline">Sign in</Link></p>
-                    <Button disabled={!role} onClick={() => setStep(2)} className="min-h-13 px-9 text-lg max-sm:w-full">Continue</Button>
+                    <Button disabled={!role} onClick={() => setStep(2)} className="min-h-12 px-9 text-lg max-sm:w-full">Continue</Button>
                 </div>
                 <p className="sm:hidden">Already a member? <Link href="/login" className="inline-flex min-h-11 items-center font-semibold text-action-dark hover:underline">Sign in</Link></p>
             </WelcomeFrame>
@@ -45,14 +45,14 @@ function Details({ role, back, test }: { role: RoleChoice; back: () => void; tes
         <WelcomeFrame title="Join" heading={`Join as ${/^[aeiou]/i.test(role.label) ? 'an' : 'a'} ${role.label.toLowerCase()}`} text="It is free and takes about a minute.">
             {test && <TestServer />}
             <Steps now={2} />
-            <form onSubmit={submit} className="space-y-4">
+            <form onSubmit={submit} className="space-y-3">
                 <TextField label="Full name" name="name" autoComplete="name" required value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} error={form.errors.name} />
                 <TextField label="Email" type="email" name="email" autoComplete="email" required value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} error={form.errors.email ?? (form.errors as Record<string, string>).code} help="We send a code here. No password needed." />
                 {role.checked && <Notice>Next you add your ABN{['agent', 'agency', 'buyers-agent', 'property-manager'].includes(role.key) ? ' and licence' : ''}. You can look around while we check it.</Notice>}
-                <div><label className="flex min-h-11 items-start gap-3 pt-2"><input type="checkbox" checked={form.data.agree} onChange={(event) => form.setData('agree', event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-action" /><span>I agree to the <a href="/terms-and-conditions" target="_blank" className="font-medium text-action-dark underline">Terms of Use</a> and <a href="/privacy-policy" target="_blank" className="font-medium text-action-dark underline">Privacy Policy</a>.</span></label>{form.errors.agree && <p role="alert" className="font-medium text-bad">{form.errors.agree}</p>}</div>
-                <Button type="submit" busy={form.processing} busyText="Sending your code" className="min-h-13 w-full text-lg">Continue</Button>
+                <div><label className="flex min-h-11 items-start gap-3 pt-1"><input type="checkbox" checked={form.data.agree} onChange={(event) => form.setData('agree', event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-action" /><span>I agree to the <a href="/terms-and-conditions" target="_blank" className="font-medium text-action-dark underline">Terms of Use</a> and <a href="/privacy-policy" target="_blank" className="font-medium text-action-dark underline">Privacy Policy</a>.</span></label>{form.errors.agree && <p role="alert" className="font-medium text-bad">{form.errors.agree}</p>}</div>
+                <Button type="submit" busy={form.processing} busyText="Sending your code" className="min-h-12 w-full text-lg">Continue</Button>
             </form>
-            <TextButton onClick={back} className="mt-3"><ArrowLeft size={18} aria-hidden />Choose something else</TextButton>
+            <TextButton onClick={back} className="mt-1"><ArrowLeft size={18} aria-hidden />Choose something else</TextButton>
         </WelcomeFrame>
     );
 }
@@ -66,9 +66,9 @@ function Code({ email, test }: { email: string; test: boolean }) {
             <Steps now={3} />
             <form onSubmit={(event) => { event.preventDefault(); send(form.data.code); }} className="space-y-5">
                 <CodeField value={form.data.code} onChange={(code) => form.setData('code', code)} onDone={send} error={form.errors.code} />
-                <Button type="submit" busy={form.processing} busyText="Checking" className="min-h-13 w-full text-lg">Finish</Button>
+                <Button type="submit" busy={form.processing} busyText="Checking" className="min-h-12 w-full text-lg">Finish</Button>
             </form>
-            <div className="mt-4 flex flex-col items-start"><TextButton onClick={() => router.post('/join/again')}>Send a new code</TextButton><TextButton onClick={() => router.post('/join/change')}><ArrowLeft size={18} aria-hidden />Change my email</TextButton></div>
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-x-5"><TextButton onClick={() => router.post('/join/again')}>Send a new code</TextButton><TextButton onClick={() => router.post('/join/change')}><ArrowLeft size={18} aria-hidden />Change my email</TextButton></div>
         </WelcomeFrame>
     );
 }

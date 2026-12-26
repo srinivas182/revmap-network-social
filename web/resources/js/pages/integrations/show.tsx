@@ -5,12 +5,13 @@ import { formatDateTime } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Badge, Card, Notice, PageTitle } from '@/ui/card';
 import { SecretField, SelectField, TextField, Toggle } from '@/ui/field';
+import { SettingsCard, type Setting } from './settings';
 import { GuideCard, NextCard, type Guide } from './guide';
 import { state, type Service } from './service';
 
 type Field = { key: string; label: string; help: string; secret: boolean; options: string[]; value: string; hint: string | null };
 
-export default function Integration({ service }: { service: Service & { guide: Guide | null; fields: Field[] } }) {
+export default function Integration({ service }: { service: Service & { guide: Guide | null; fields: Field[]; settings: Setting[] } }) {
     const form = useForm<Record<string, string>>(Object.fromEntries(service.fields.map((field) => [field.key, field.value || (field.options[0] ?? '')])));
     const [testing, setTesting] = useState(false);
     const errors = usePage().props.errors as Record<string, string>;
@@ -43,6 +44,7 @@ export default function Integration({ service }: { service: Service & { guide: G
                             <Button type="submit" busy={form.processing} className="w-full">Save</Button>
                         </form>
                     </Card>}
+                    {service.settings.length > 0 && <SettingsCard base={base} settings={service.settings} />}
                     <Card title="Status">
                         <div className="flex items-center justify-between gap-3">
                             <div><Badge tone={tone}>{word}</Badge>{service.testedAt && <p className="mt-2 text-ink-soft">Tested {formatDateTime(service.testedAt)}</p>}</div>

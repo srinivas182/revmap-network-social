@@ -41,25 +41,25 @@ function Start({ now, test }: { now: Now; test: boolean }) {
             const done = await Passkeys.verify({ remember: true });
             window.location.href = done.redirect ?? '/dashboard';
         } catch {
-            setProblem('That did not work. Try again, or use your email below.');
+            setProblem('That did not work. Try again, or use your email above.');
             setTrying(false);
         }
     };
     return (
-        <WelcomeFrame title="Sign in" heading="Sign in" text="Welcome back.">
+        <WelcomeFrame title="Login" heading="Member Login" text="Welcome back! Please sign in to your account">
             {test && <TestServer />}
+            <form onSubmit={submit} className="space-y-3.5">
+                <TextField label="Email address" type="email" name="email" placeholder="Enter your email" autoComplete="username webauthn" required value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} error={form.errors.email ?? (form.errors as Record<string, string>).code} />
+                <Button type="submit" busy={form.processing || solving} className="min-h-12 w-full text-lg">Continue</Button>
+            </form>
             {passkeys && (
                 <>
-                    <Button onClick={usePasskey} busy={trying} busyText="Waiting for your device" className="min-h-14 w-full text-lg"><Fingerprint size={24} aria-hidden />Use face or fingerprint</Button>
+                    <p className="my-3 flex items-center gap-4 text-ink-soft before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</p>
+                    <Button look="line" onClick={usePasskey} busy={trying} busyText="Waiting for your device" className="min-h-12 w-full"><Fingerprint size={22} aria-hidden />Use face or fingerprint</Button>
                     {problem && <div className="mt-3"><Notice tone="warn">{problem}</Notice></div>}
-                    <p className="my-5 flex items-center gap-4 text-ink-soft before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</p>
                 </>
             )}
-            <form onSubmit={submit} className="space-y-4">
-                <TextField label="Email" type="email" name="email" autoComplete="username webauthn" required value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} error={form.errors.email ?? (form.errors as Record<string, string>).code} />
-                <Button type="submit" look={passkeys ? 'line' : 'action'} busy={form.processing || solving} className="min-h-13 w-full text-lg">Continue</Button>
-            </form>
-            <p className="mt-6 text-lg">New here? <Link href="/join" className="inline-flex min-h-11 items-center font-semibold text-action-dark hover:underline">Join free</Link></p>
+            <p className="mt-3 text-center text-ink-soft lg:border-t lg:border-line lg:pt-2">No account yet? <Link href="/join" className="inline-flex min-h-11 items-center font-semibold text-action-dark hover:underline">Join Now</Link></p>
         </WelcomeFrame>
     );
 }
@@ -98,7 +98,7 @@ function Answer({ now, test }: { now: Now; test: boolean }) {
             {now.passkey && supported && <Button onClick={usePasskey} look={now.step === 'passkey' ? 'action' : 'line'} className="mb-5 min-h-14 w-full text-lg"><Fingerprint size={24} aria-hidden />Use face or fingerprint</Button>}
             {problem && <div className="mb-4"><Notice tone="warn">That did not work. Try again, or use another way.</Notice></div>}
             {now.step === 'passkey' ? !supported && <Notice tone="warn">This device cannot do that. Sign in on the phone or computer where you set it up, then add an authenticator app or a password under Security.</Notice> : (
-                <form onSubmit={submit} className="space-y-5">
+                <form onSubmit={submit} className="space-y-3">
                     {now.step === 'password' ? <SecretField label="Password" name="password" autoComplete="current-password" required value={form.data.answer} onChange={(event) => form.setData('answer', event.target.value)} error={error} />
                         : now.step === 'backup' ? <TextField label="Backup code" name="backup" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="abcde-12345" required value={form.data.answer} onChange={(event) => form.setData('answer', event.target.value)} error={error} />
                             : <CodeField value={form.data.answer} onChange={(code) => form.setData('answer', code)} onDone={send} error={error} />}
@@ -109,7 +109,7 @@ function Answer({ now, test }: { now: Now; test: boolean }) {
                     <Button type="submit" busy={form.processing || solving} busyText="Checking" className="min-h-13 w-full text-lg">Continue</Button>
                 </form>
             )}
-            <div className="mt-4 flex flex-col items-start">
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-x-5">
                 {!typed && now.step !== 'app' && now.step !== 'passkey' && <TextButton onClick={() => router.post('/login/way', { way: now.step })}>Send a new code</TextButton>}
                 {now.others?.map((way) => <TextButton key={way} onClick={() => router.post('/login/way', { way })}>{other[way]}</TextButton>)}
                 <TextButton onClick={() => router.post('/login/restart')}><ArrowLeft size={18} aria-hidden />Use another email</TextButton>

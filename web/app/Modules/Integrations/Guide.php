@@ -13,6 +13,7 @@ final readonly class Guide
      * @param  list<Step>  $steps
      * @param  list<array{words: string, href?: string, label?: string}>  $after
      * @param  list<array{problem: string, do: string}>  $trouble
+     * @param  list<string>  $settings  what else to fill in for this service; shown and saved on the same page
      * @param  bool  $listens  the service must send news to us, so silence means that something is wrong
      */
     public function __construct(
@@ -26,5 +27,6 @@ final readonly class Guide
         public ?string $live = null,
         public int $first = 0,
         public bool $listens = false,
+        public array $settings = [],
     ) {}
 }

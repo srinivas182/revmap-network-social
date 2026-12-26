@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Modules\Integrations;
 
+use App\Platform\Settings\Settings;
 use Aws\Exception\AwsException;
 use Aws\S3\S3Client;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Number;
+use Illuminate\Support\Str;
 
 /**
  * Every outside service the platform knows. To add one, add an entry here.
@@ -53,10 +55,7 @@ final class Catalogue
             new Service(
                 'brevo', 'Brevo', 'Messages', 'Sends email, such as codes, alerts and receipts.',
                 [new Field('api_key', 'API key', 'Starts with xkeysib-', pattern: '/^xkeysib-\S+$/')],
-                fn (array $keys): TestResult => $this->read(
-                    $this->http()->withHeaders(['api-key' => $keys['api_key']])->get('https://api.brevo.com/v3/account'),
-                    'Brevo accepted the key.',
-                ),
+                $this->testBrevo(...),
             ),
             new Service(
                 'twilio', 'Twilio SMS', 'Messages', 'Sends codes and reminders by SMS.',
@@ -97,11 +96,7 @@ final class Catalogue
             new Service(
                 'anthropic', 'AI assistant (Anthropic)', 'AI', 'Powers Ask SRE and Draft with AI.',
                 [new Field('api_key', 'API key', 'Starts with sk-ant-', pattern: '/^sk-ant-\S+$/')],
-                fn (array $keys): TestResult => $this->read(
-                    $this->http()->withHeaders(['x-api-key' => $keys['api_key'], 'anthropic-version' => '2023-06-01'])
-                        ->get('https://api.anthropic.com/v1/models', ['limit' => 1]),
-                    'Anthropic accepted the key.',
-                ),
+                $this->testAnthropic(...),
             ),
             new Service(
                 'eagle', 'Eagle CRM (MRI)', 'Listings', 'Compares each agency\'s homes with Eagle every night. Listings come by file without it.',
@@ -132,12 +127,12 @@ final class Catalogue
             ),
             new Service(
                 'gnaf', 'Addresses (G-NAF Core)', 'Australian data', 'Every address in Australia with its place on the map, from the official file by Geoscape.',
-                [new Field('address', 'Download address', 'A .zip or .psv file', secret: false, pattern: self::OFFICIAL), new Field('states', 'States', 'Such as VIC, or VIC,NSW. Fewer states load faster.', secret: false, pattern: '/^(VIC|NSW|QLD|WA|SA|TAS|ACT|NT)(,(VIC|NSW|QLD|WA|SA|TAS|ACT|NT))*$/')],
+                [new Field('address', 'Download address', 'A .zip or .psv file', secret: false, pattern: self::OFFICIAL), new Field('states', 'States', 'Such as VIC, or VIC,NSW. Fewer states load faster.', secret: false, pattern: '/^(VIC|NSW|QLD|WA|SA|TAS|ACT|NT)(,(VIC|NSW|QLD|WA|SA|TAS|ACT|NT))*$/', suggested: 'VIC')],
                 fn (array $keys): TestResult => $this->file($keys['address']),
             ),
             new Service(
                 'school-zones', 'School zones (Victoria)', 'Australian data', 'The zones of Victorian government schools, from the Department of Education.',
-                [new Field('address', 'Download address', 'The .zip from data.vic.gov.au', secret: false, pattern: self::OFFICIAL), new Field('year', 'School year', 'Such as 2027', secret: false, pattern: '/^20\d\d$/')],
+                [new Field('address', 'Download address', 'The .zip from data.vic.gov.au', secret: false, pattern: self::OFFICIAL, suggested: 'https://content.vic.gov.au/sites/default/files/2026-10/dv419_DataVic_School_Zones_2027_MAR26_0.zip'), new Field('year', 'School year', 'Such as 2027', secret: false, pattern: '/^20\d\d$/', suggested: '2027')],
                 fn (array $keys): TestResult => $this->file($keys['address']),
             ),
             new Service('whatsapp', 'WhatsApp', 'Messages', 'Alerts and chat on WhatsApp.', planned: 'Sprint 11'),
@@ -185,6 +180,52 @@ final class Catalogue
             in_array($response->status(), [401, 403], true) => new TestResult(false, 'The service refused these details. Check them and try again.'),
             $response->status() === 429 => new TestResult(false, 'The service is busy. Try again in a minute.'),
             default => new TestResult(false, "The service answered with an error ({$response->status()}). Try again soon."),
+        };
+    }
+
+    /**
+     * A good key is not enough: Brevo also drops every email from a sender that it does not know.
+     *
+     * @param  array<string, string>  $keys
+     */
+    private function testBrevo(array $keys): TestResult
+    {
+        $ask = fn (string $path): Response => $this->http()->withHeaders(['api-key' => $keys['api_key']])->get("https://api.brevo.com/v3/{$path}");
+        $account = $this->read($ask('account'), 'Brevo accepted the key.');
+        $sender = Str::lower((string) app(Settings::class)->real('messages.sender-email'));
+
+        if (! $account->ok || $sender === '') {
+            return $account;
+        }
+
+        $senders = $ask('senders')->json('senders');
+        $domains = $ask('senders/domains')->json('domains');
+
+        // Not answered is not the same as not known.
+        if (! is_array($senders) || ! is_array($domains)) {
+            return $account;
+        }
+
+        $isKnown = collect($senders)->contains(fn (array $one): bool => Str::lower((string) ($one['email'] ?? '')) === $sender && ($one['active'] ?? false) === true)
+            || collect($domains)->contains(fn (array $one): bool => str_ends_with($sender, '@'.Str::lower((string) ($one['domain_name'] ?? '?'))) && ($one['authenticated'] ?? false) === true);
+
+        return $isKnown ? new TestResult(true, "Brevo accepted the key, and knows {$sender}.") : new TestResult(false, "The key works, but {$sender} is not a confirmed sender in Brevo. Confirm it there, or change the sender email under Settings below.");
+    }
+
+    /**
+     * The list of models answers without credits. Only a real question shows that the account can pay.
+     *
+     * @param  array<string, string>  $keys
+     */
+    private function testAnthropic(array $keys): TestResult
+    {
+        $answer = $this->http()->timeout(30)->withHeaders(['x-api-key' => $keys['api_key'], 'anthropic-version' => '2023-06-01'])
+            ->post('https://api.anthropic.com/v1/messages', ['model' => app(Settings::class)->real('assistant.model'), 'max_tokens' => 1, 'messages' => [['role' => 'user', 'content' => 'Hello']]]);
+
+        return match (true) {
+            str_contains(Str::lower((string) $answer->json('error.message')), 'credit') => new TestResult(false, 'The key works, but the account has no credits. Add some under Billing in the Claude Console.'),
+            $answer->status() === 404 => new TestResult(false, 'The key works, but there is no model with the name in Settings below.'),
+            default => $this->read($answer, 'Anthropic accepted the key and answered.'),
         };
     }
 
