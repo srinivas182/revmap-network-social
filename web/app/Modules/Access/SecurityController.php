@@ -38,6 +38,7 @@ final class SecurityController
         private readonly SecondProofs $proofs,
         private readonly Features $features,
         private readonly Watch $watch,
+        private readonly OtherAccounts $accounts,
     ) {}
 
     public function protect(#[CurrentUser] User $user): Response|RedirectResponse
@@ -53,7 +54,7 @@ final class SecurityController
             'passkeys' => $user->passkeys()->latest('id')->get()->map(fn (Passkey $passkey): array => [
                 'id' => $passkey->id, 'name' => $passkey->name, 'usedAt' => $passkey->last_used_at?->toIso8601String(), 'addedAt' => $passkey->created_at?->toIso8601String(),
             ]),
-            'hasPassword' => $user->password !== null,
+            'hasPassword' => $user->password !== null, 'others' => $this->accounts->of($user),
             'phone' => $user->phone, 'phoneVerified' => $user->phone_verified_at !== null, 'canText' => $this->messenger->canText(),
             'twoStep' => $user->two_step || $this->needed($user), 'twoStepNeeded' => $this->needed($user),
             'app' => ['open' => $this->features->enabled('access.authenticator', $user) || $this->proofs->hasApp($user), 'since' => $this->proofs->appSince($user)?->toIso8601String(), 'left' => $this->proofs->codesLeft($user), 'setup' => $this->setup($user, $request), 'codes' => $request->session()->get('backup_codes')],

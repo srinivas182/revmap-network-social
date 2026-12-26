@@ -75,6 +75,7 @@ final class Devices implements AccountGuard
         DB::transaction(function () use ($user, $device): void {
             $device->update(['answer' => 'no']);
             $user->passkeys()->where('created_at', '>=', $device->created_at)->delete();
+            OtherAccount::query()->where('user_id', $user->id)->delete();
 
             if ($this->proofs->appSince($user)?->gte($device->created_at)) {
                 $this->proofs->dropApp($user);

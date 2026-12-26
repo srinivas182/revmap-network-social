@@ -6,6 +6,7 @@ use App\Modules\Access\AppLinks;
 use App\Modules\Access\CloseController;
 use App\Modules\Access\IntroducerLink;
 use App\Modules\Access\JoinController;
+use App\Modules\Access\OtherAccountController;
 use App\Modules\Access\SecurityController;
 use App\Modules\Access\SignInController;
 use App\Modules\Access\WasItYouController;
@@ -27,6 +28,11 @@ Route::middleware('guest')->group(function (): void {
         Route::post('/change', 'change');
         Route::post('/code', 'finish')->middleware('throttle:form');
     });
+});
+
+Route::middleware(['guest', 'throttle:form'])->controller(OtherAccountController::class)->prefix('sign-in-with/{provider}')->group(function (): void {
+    Route::get('/', 'go');
+    Route::get('/back', 'back');
 });
 
 Route::redirect('/register', '/join');
@@ -57,6 +63,7 @@ Route::middleware('auth')->prefix('account')->controller(SecurityController::cla
         Route::post('/backup-codes', 'backupCodes')->middleware('throttle:form');
         Route::post('/close', [CloseController::class, 'close'])->middleware('throttle:form');
         Route::post('/phone', 'phone')->middleware('throttle:form');
+        Route::delete('/other-accounts/{provider}', [OtherAccountController::class, 'drop']);
         Route::delete('/devices', 'endOthers');
         Route::delete('/devices/{id}', 'endDevice');
     });

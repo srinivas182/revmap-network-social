@@ -25,6 +25,7 @@ final class EraseAccounts extends Command
                 $user->passkeys()->delete();
                 $proofs->dropApp($user);
                 $proofs->dropCodes($user);
+                OtherAccount::query()->where('user_id', $user->id)->delete();
                 Device::query()->where('user_id', $user->id)->delete();
                 // Bills and sales keep their number, as the tax rules ask. The person behind it is gone.
                 $user->forceFill(['name' => 'Someone who left', 'email' => "closed-{$user->id}@closed.invalid", 'phone' => null, 'phone_verified_at' => null, 'email_verified_at' => null, 'password' => null, 'remember_token' => null, 'share_code' => null, 'last_role' => null, 'suspended_at' => now(), 'closes_at' => null])->save();

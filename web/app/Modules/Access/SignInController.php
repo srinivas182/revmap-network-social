@@ -14,9 +14,9 @@ use Inertia\Response;
 /** Each action gets the sign-in of its own request, never one that was kept from an earlier request. */
 final class SignInController
 {
-    public function show(SignIn $signIn): Response
+    public function show(Request $request, SignIn $signIn, OtherAccounts $accounts): Response
     {
-        return Inertia::render('access/login', ['now' => $signIn->view(), 'test' => TestCode::isOn()]);
+        return Inertia::render('access/login', ['now' => $signIn->view(), 'test' => TestCode::isOn(), 'others' => $accounts->open(), 'problem' => $request->session()->get('problem')]);
     }
 
     public function start(Request $request, SignIn $signIn): RedirectResponse
@@ -33,7 +33,7 @@ final class SignInController
         return redirect('/login');
     }
 
-    public function answer(Request $request, SignIn $signIn): RedirectResponse
+    public function answer(Request $request, SignIn $signIn, OtherAccounts $accounts): RedirectResponse
     {
         $input = $request->validate(['answer' => ['required', 'string', 'max:200'], 'remember' => ['boolean'], 'trust' => ['boolean']]);
         $wasSecond = $signIn->isSecond();
@@ -44,6 +44,7 @@ final class SignInController
         }
 
         $wasLocked = $user->locked_at !== null;
+        $accounts->link($user);
         Auth::login($user, (bool) ($input['remember'] ?? false));
         $request->session()->regenerate();
 

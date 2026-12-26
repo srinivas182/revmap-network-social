@@ -29,6 +29,7 @@ final class Join
         private readonly Memberships $memberships,
         private readonly Audit $audit,
         private readonly ShareTrail $trail,
+        private readonly OtherAccounts $accounts,
     ) {}
 
     /** @param array{role: string, name: string, email: string} $input */
@@ -80,6 +81,25 @@ final class Join
             throw ValidationException::withMessages(['code' => 'That code is not right, or it is too old. Check it or send a new one.']);
         }
 
+        return $this->create($input);
+    }
+
+    /**
+     * Google looks after this address itself and says whose it is, so a code would prove nothing more.
+     *
+     * @param  array{role: string, name: string, email: string}  $input
+     */
+    public function vouched(array $input): ?User
+    {
+        $input['email'] = Str::lower($input['email']);
+        $found = $this->accounts->waiting();
+
+        return $found !== null && $found['sure'] && $found['email'] === $input['email'] && ! User::query()->where('email', $input['email'])->exists() ? $this->create($input) : null;
+    }
+
+    /** @param array{role: string, name: string, email: string} $input */
+    private function create(array $input): User
+    {
         $user = DB::transaction(function () use ($input): User {
             $user = new User(['name' => $input['name'], 'email' => $input['email']]);
             $user->forceFill(['email_verified_at' => now(), 'introduced_by' => $this->introducer()])->save();
@@ -90,6 +110,7 @@ final class Join
             return $user;
         });
 
+        $this->accounts->link($user, isNew: true);
         $this->request->session()->forget(self::SESSION);
 
         return $user;

@@ -7,16 +7,18 @@ import { Button } from '@/ui/button';
 import { Notice } from '@/ui/card';
 import { CodeField } from '@/ui/code-field';
 import { TextField } from '@/ui/field';
+import { OtherAccounts, type OtherAccount } from '@/ui/other-accounts';
 import { RoleTiles, type RoleChoice } from '@/ui/role-tiles';
 import { TextButton } from '@/ui/text-button';
 
-type Props = { open: boolean; test: boolean; waiting: { role: string; name: string; email: string } | null; chosen: string | null; roles: RoleChoice[] };
+type Props = { open: boolean; test: boolean; waiting: { role: string; name: string; email: string } | null; chosen: string | null; roles: RoleChoice[]; others: OtherAccount[]; with: With | null };
+type With = { label: string; name: string; email: string; sure: boolean };
 
 const Steps = ({ now }: { now: 1 | 2 | 3 }) => (
     <div className="mb-3"><p className="mb-1 text-sm font-medium text-ink-soft">Step {now} of 3</p><div aria-hidden className="grid grid-cols-3 gap-1.5">{[1, 2, 3].map((step) => <span key={step} className={`h-1.5 rounded-pill ${step <= now ? 'bg-action' : 'bg-line'}`} />)}</div></div>
 );
 
-export default function Join({ open, test, waiting, chosen, roles }: Props) {
+export default function Join({ open, test, waiting, chosen, roles, others, with: from }: Props) {
     const [role, setRole] = useState<string | null>(roles.some((one) => one.key === chosen) ? chosen : null);
     const [step, setStep] = useState<1 | 2>(role ? 2 : 1);
 
@@ -35,22 +37,23 @@ export default function Join({ open, test, waiting, chosen, roles }: Props) {
             </WelcomeFrame>
         );
     }
-    return <Details role={roles.find((one) => one.key === role) as RoleChoice} back={() => setStep(1)} test={test} />;
+    return <Details role={roles.find((one) => one.key === role) as RoleChoice} back={() => setStep(1)} test={test} others={others} from={from} />;
 }
 
-function Details({ role, back, test }: { role: RoleChoice; back: () => void; test: boolean }) {
-    const form = useForm({ role: role.key, name: '', email: '', agree: false });
+function Details({ role, back, test, others, from }: { role: RoleChoice; back: () => void; test: boolean; others: OtherAccount[]; from: With | null }) {
+    const form = useForm({ role: role.key, name: from?.name ?? '', email: from?.email ?? '', agree: false });
     const submit = (event: FormEvent) => { event.preventDefault(); form.post('/join'); };
     return (
         <WelcomeFrame title="Join" heading={`Join as ${/^[aeiou]/i.test(role.label) ? 'an' : 'a'} ${role.label.toLowerCase()}`} text="It is free and takes about a minute.">
             {test && <TestServer />}
             <Steps now={2} />
+            {from ? <p role="status" className="mb-3 rounded-control bg-good-soft px-4 py-2.5 font-medium">From your {from.label} account. Check it, then continue.</p> : others.length > 0 && <><OtherAccounts list={others} role={role.key} start="Join with" /><p className="my-2 flex items-center gap-4 text-ink-soft before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</p></>}
             <form onSubmit={submit} className="space-y-3">
                 <TextField label="Full name" name="name" autoComplete="name" required value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} error={form.errors.name} />
-                <TextField label="Email" type="email" name="email" autoComplete="email" required value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} error={form.errors.email ?? (form.errors as Record<string, string>).code} help="We send a code here. No password needed." />
+                <TextField label="Email" type="email" name="email" autoComplete="email" required value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} error={form.errors.email ?? (form.errors as Record<string, string>).code} help={from?.sure && form.data.email.toLowerCase() === from.email ? 'No code needed.' : 'We send a code here. No password needed.'} />
                 {role.checked && <Notice>Next you add your ABN{['agent', 'agency', 'buyers-agent', 'property-manager'].includes(role.key) ? ' and licence' : ''}. You can look around while we check it.</Notice>}
                 <div><label className="flex min-h-11 items-start gap-3 pt-1"><input type="checkbox" checked={form.data.agree} onChange={(event) => form.setData('agree', event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-action" /><span>I agree to the <a href="/terms-and-conditions" target="_blank" className="font-medium text-action-dark underline">Terms of Use</a> and <a href="/privacy-policy" target="_blank" className="font-medium text-action-dark underline">Privacy Policy</a>.</span></label>{form.errors.agree && <p role="alert" className="font-medium text-bad">{form.errors.agree}</p>}</div>
-                <Button type="submit" busy={form.processing} busyText="Sending your code" className="min-h-12 w-full text-lg">Continue</Button>
+                <Button type="submit" busy={form.processing} busyText="One moment" className="min-h-12 w-full text-lg">Continue</Button>
             </form>
             <TextButton onClick={back} className="mt-1"><ArrowLeft size={18} aria-hidden />Choose something else</TextButton>
         </WelcomeFrame>

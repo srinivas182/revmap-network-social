@@ -40,11 +40,16 @@ final class SignIn
         private readonly Settings $settings,
     ) {}
 
-    public function start(string $email): void
+    /** Whoever comes back from Google, Facebook or LinkedIn is no machine that guesses, so there is no small sum. */
+    public function start(string $email, bool $isPerson = false): void
     {
         $email = Str::lower(trim($email));
-        $this->puzzle->check(0);
-        $this->puzzle->count();
+
+        if (! $isPerson) {
+            $this->puzzle->check(0);
+            $this->puzzle->count();
+        }
+
         $this->put(['email' => $email, 'proved' => [], 'step' => $this->canEmail($email) ? 'email' : 'password']);
 
         if ($this->canEmail($email)) {
@@ -116,8 +121,28 @@ final class SignIn
             }]);
         }
 
+        return $this->pass($user, $state, $way);
+    }
+
+    /** Another company swears that this is the person. That counts as much as a code to their email. */
+    public function vouched(User $user): ?User
+    {
+        $state = ['email' => Str::lower($user->email), 'proved' => [], 'step' => 'email'];
+        $this->put($state);
+
+        return $this->pass($user, $state, 'email');
+    }
+
+    public function knows(string $email): bool
+    {
+        return User::query()->where('email', $email)->where('is_group', false)->exists();
+    }
+
+    /** @param array{email: string, proved: list<string>, step: string} $state */
+    private function pass(User $user, array $state, string $way): ?User
+    {
         if ($user->suspended_at !== null) {
-            throw ValidationException::withMessages(['answer' => 'This account is paused. Please contact support.']);
+            throw ValidationException::withMessages(['answer' => 'This account is paused. Please contact support.'])->redirectTo('/login');
         }
 
         $proved = array_values(array_unique([...$state['proved'], $way]));

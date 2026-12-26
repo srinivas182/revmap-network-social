@@ -12,13 +12,13 @@ import { KpiGrid } from '@/ui/kpi';
 import { AppSetup, BackupCodes, startApp, type Setup } from './authenticator';
 
 type Props = {
-    passkeys: { id: number; name: string; usedAt: string | null; addedAt: string | null }[]; hasPassword: boolean; phone: string | null; phoneVerified: boolean; canText: boolean;
+    passkeys: { id: number; name: string; usedAt: string | null; addedAt: string | null }[]; hasPassword: boolean; others: { key: string; label: string; since: string | null }[]; phone: string | null; phoneVerified: boolean; canText: boolean;
     twoStep: boolean; twoStepNeeded: boolean; phoneWaiting: string | null; devices: { id: string; name: string; seenAt: string; here: boolean; trusted: string | null; answer: 'yes' | 'no' | null }[];
     app: { open: boolean; since: string | null; left: number; setup: Setup | null; codes: string[] | null };
 };
 
 export default function Security(props: Props) {
-    const { passkeys, hasPassword, phone, phoneVerified, canText, twoStep, twoStepNeeded, phoneWaiting, devices, app } = props;
+    const { passkeys, hasPassword, others, phone, phoneVerified, canText, twoStep, twoStepNeeded, phoneWaiting, devices, app } = props;
     const [open, setOpen] = useState<'password' | 'phone' | 'app' | null>(null);
     const [codes, setCodes] = useState(app.codes);
     const [last, setLast] = useState(app.codes);
@@ -58,6 +58,7 @@ export default function Security(props: Props) {
                     <Card title="Other ways to sign in">
                         <ul>
                             <li className={line}><div><p className="font-semibold">Email code</p><p className="text-ink-soft">Always ready</p></div><Badge tone="good">On</Badge></li>
+                            {others.map((one) => <li key={one.key} className={line}><div><p className="font-semibold">{one.label}</p><p className="text-ink-soft">{one.since ? `Added ${formatDateTime(one.since)}` : 'On'}</p></div><Button look="line" aria-label={`Remove ${one.label}`} onClick={() => router.delete(`/account/other-accounts/${one.key}`, { preserveScroll: true })}>Remove</Button></li>)}
                             {app.open && <li className={line}><div><p className="font-semibold">Authenticator app</p><p className="text-ink-soft">{app.since ? `Added ${formatDateTime(app.since)}` : 'Works without a signal'}</p></div>{app.since ? <Button look="line" onClick={() => setRemove(true)}>Remove</Button> : <Button look="line" onClick={() => { startApp(); setOpen('app'); }}>Add</Button>}</li>}
                             {app.open && <li className={line}><div><p className="font-semibold">Backup codes</p><p className="text-ink-soft">For the day you lose your phone</p></div><Button look="line" onClick={() => router.post('/account/backup-codes', {}, { preserveScroll: true })}>{app.left > 0 ? 'New ones' : 'Make'}</Button></li>}
                             <li className={line}><div><p className="font-semibold">Password</p><p className="text-ink-soft">{hasPassword ? 'Saved' : 'Not set'}</p></div><Button look="line" onClick={() => setOpen('password')}>{hasPassword ? 'Change' : 'Add'}</Button></li>

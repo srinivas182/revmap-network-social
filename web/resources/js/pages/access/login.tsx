@@ -10,18 +10,19 @@ import { Button } from '@/ui/button';
 import { Notice } from '@/ui/card';
 import { CodeField } from '@/ui/code-field';
 import { SecretField, TextField } from '@/ui/field';
+import { OtherAccounts, type OtherAccount } from '@/ui/other-accounts';
 import { TextButton } from '@/ui/text-button';
 
 type Step = 'start' | 'email' | 'text' | 'password' | 'app' | 'backup' | 'passkey';
 type Now = { step: Step; email?: string; sentTo?: string; second?: boolean; others?: string[]; passkey?: boolean; trust?: number; puzzle: Puzzle | null };
 const other: Record<string, string> = { email: 'Send a code to my email', text: 'Send a code to my mobile', password: 'Use my password', app: 'Use my authenticator app', backup: 'Use a backup code' };
 
-export default function Login({ now, test }: { now: Now; test: boolean }) {
-    return now.step === 'start' ? <Start now={now} test={test} /> : <Answer key={now.step} now={now} test={test} />;
+export default function Login({ now, test, others, problem }: { now: Now; test: boolean; others: OtherAccount[]; problem: string | null }) {
+    return now.step === 'start' ? <Start now={now} test={test} others={others} wrong={problem} /> : <Answer key={now.step} now={now} test={test} />;
 }
 
 
-function Start({ now, test }: { now: Now; test: boolean }) {
+function Start({ now, test, others, wrong }: { now: Now; test: boolean; others: OtherAccount[]; wrong: string | null }) {
     const form = useForm({ email: '' });
     const [solving, setSolving] = useState(false);
     const passkeys = usePasskeySupport();
@@ -48,14 +49,16 @@ function Start({ now, test }: { now: Now; test: boolean }) {
     return (
         <WelcomeFrame title="Login" heading="Member Login" text="Welcome back! Please sign in to your account">
             {test && <TestServer />}
+            {wrong && <div className="mb-3"><Notice tone="warn">{wrong}</Notice></div>}
             <form onSubmit={submit} className="space-y-3.5">
                 <TextField label="Email address" type="email" name="email" placeholder="Enter your email" autoComplete="username webauthn" required value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} error={form.errors.email ?? (form.errors as Record<string, string>).code} />
                 <Button type="submit" busy={form.processing || solving} className="min-h-12 w-full text-lg">Continue</Button>
             </form>
-            {passkeys && (
+            {(passkeys || others.length > 0) && (
                 <>
                     <p className="my-3 flex items-center gap-4 text-ink-soft before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</p>
-                    <Button look="line" onClick={usePasskey} busy={trying} busyText="Waiting for your device" className="min-h-12 w-full"><Fingerprint size={22} aria-hidden />Use face or fingerprint</Button>
+                    <OtherAccounts list={others} start="Sign in with" />
+                    {passkeys && <Button look="line" onClick={usePasskey} busy={trying} busyText="Waiting for your device" className={`w-full ${others.length > 0 ? 'mt-2.5' : 'min-h-12'}`}><Fingerprint size={22} aria-hidden />Use face or fingerprint</Button>}
                     {problem && <div className="mt-3"><Notice tone="warn">{problem}</Notice></div>}
                 </>
             )}

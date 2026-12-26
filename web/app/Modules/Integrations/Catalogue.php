@@ -88,6 +88,15 @@ final class Catalogue
                 ],
                 $this->testR2(...),
             ),
+            ...array_map(fn (string $name): Service => new Service(
+                Str::lower($name).'-sign-in', "Sign in with {$name}", 'Sign-in', "Lets people join and sign in with their {$name} account.",
+                match ($name) {
+                    'Google' => [new Field('client_id', 'Client ID', 'Ends in .apps.googleusercontent.com', secret: false, pattern: '/^[\w-]+\.apps\.googleusercontent\.com$/'), new Field('client_secret', 'Client secret', 'Starts with GOCSPX-')],
+                    'Facebook' => [new Field('client_id', 'App ID', 'Only numbers', secret: false, pattern: '/^\d{8,20}$/'), new Field('client_secret', 'App secret', pattern: '/^[0-9a-f]{32}$/i')],
+                    default => [new Field('client_id', 'Client ID', secret: false, pattern: '/^\w{8,40}$/'), new Field('client_secret', 'Primary client secret')],
+                },
+                fn (array $keys): TestResult => $this->testSignIn($name, $keys),
+            ), ['Google', 'Facebook', 'LinkedIn']),
             new Service(
                 'abn-lookup', 'ABN Lookup', 'Checks', 'Checks a business with the government register.',
                 [new Field('guid', 'Your GUID', 'Sent to you by ABN Lookup', pattern: '/^[0-9a-f-]{36}$/i')],
@@ -246,6 +255,32 @@ final class Catalogue
 
         return ! $token->successful() ? new TestResult(false, 'Xero refused these details. Check them, the three scopes, and that the Xero owner has approved the connection.')
             : $this->read($this->http()->withToken((string) $token->json('access_token'))->get('https://api.xero.com/api.xro/2.0/Contacts', ['page' => 1, 'pageSize' => 1]), 'Xero accepted the connection.');
+    }
+
+    /**
+     * We ask with a made-up code. A right key gets "wrong code", a wrong key gets "unknown app".
+     *
+     * @param  array<string, string>  $keys
+     */
+    private function testSignIn(string $name, array $keys): TestResult
+    {
+        $app = ['client_id' => $keys['client_id'], 'client_secret' => $keys['client_secret']];
+
+        if ($name === 'Facebook') {
+            $answer = $this->http()->get('https://graph.facebook.com/v26.0/oauth/access_token', [...$app, 'grant_type' => 'client_credentials']);
+
+            return $answer->status() === 400 ? new TestResult(false, 'Facebook refused these details. Check them and try again.') : $this->read($answer, 'Facebook accepted the details.');
+        }
+
+        $back = url('/sign-in-with/'.Str::lower($name).'/back');
+        $answer = $this->http()->asForm()->post($name === 'Google' ? 'https://oauth2.googleapis.com/token' : 'https://www.linkedin.com/oauth/v2/accessToken', [...$app, 'grant_type' => 'authorization_code', 'code' => 'test', 'redirect_uri' => $back]);
+
+        return match (true) {
+            $answer->serverError(), $answer->status() === 429 => $this->read($answer, ''),
+            $answer->json('error') === 'redirect_uri_mismatch', $answer->json('error') === 'invalid_redirect_uri' => new TestResult(false, "{$name} knows the app, but not the return address. Add {$back} there."),
+            in_array($answer->json('error'), ['invalid_grant', 'invalid_request'], true) => new TestResult(true, "{$name} accepted the details."),
+            default => new TestResult(false, "{$name} refused these details. Check them and try again."),
+        };
     }
 
     /** @param array<string, string> $keys */
