@@ -73,6 +73,10 @@ echo "PROVED: beside it, http goes to https"
 page=$(at -u "sre:$word" https://stage.test/)
 if ! grep -q 'https://stage.test' <<<"$page" || grep -q 'http://stage.test' <<<"$page"; then echo "FAILED: the page has links without https"; exit 1; fi
 echo "PROVED: every link on the page is https"
+# The same command that a person runs, in the real image: it makes photos, so it needs every part of PHP.
+as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose exec -T app php artisan platform:samples"
+expect "$(as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose exec -T postgres psql -U sre -d sre -tAc \"select count(*) from listing_media where status = 'ready'\"")" 220 "the sample homes have their photos"
+expect "$(status https://stage.test/search)" 200 "the search opens with homes"
 as "SRE_IMAGE=sre-proof SRE_PULL=no deploy/deploy.sh two"
 docker image prune -af >/dev/null
 as "SRE_IMAGE=sre-proof SRE_PULL=no deploy/deploy.sh --undo"

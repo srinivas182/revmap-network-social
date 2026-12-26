@@ -13,9 +13,9 @@ type Props = { homes: Card[]; saved: number[]; art: boolean; search: boolean; pl
 const kinds: [string, string, LucideIcon, string][] = [['residential', 'Residential', House, 'bg-[#1f8f62]'], ['commercial', 'Commercial', Building2, 'bg-commercial'], ['rural', 'Rural', Tractor, 'bg-action']];
 const markets = [['buy', 'Buy'], ['sold', 'Sold'], ['rent', 'Rent'], ['let', 'Let'], ['agents', 'Agents']] as const;
 const apart: [LucideIcon, string, string, string][] = [
-    [UsersRound, 'bg-[#1a8f60]', 'Why Not Try Something Different?', 'Reach buyers through local networks and real social connections, alongside the tools agents already know.'],
-    [Megaphone, 'bg-[#b45f00]', 'Digital Billboards Don’t Have Friends Who Are Looking to Buy', 'Our Socialisers do. They know people who need houses, and share homes with them.'],
-    [House, 'bg-[#d92d3a]', 'Houses Have Features, Homes Have Feeling: Search for Both', 'Say what matters to you, such as a big garden or room for a pony, and we look for that too.'],
+    [UsersRound, 'bg-[#1a8f60]', 'Why Not Try Something Different?', 'Property marketing in Australia has looked much the same for a long time, and it works for many people. We just think there’s room for another option: one that reaches buyers through local networks and real social connections, alongside the tools agents already know, with more value staying close to home.'],
+    [Megaphone, 'bg-[#b45f00]', 'Digital Billboards Don’t Have Friends Who Are Looking to Buy', 'Digital billboards can’t recommend properties to your cousin who’s just got a promotion, but our socialisers can. We’ve tapped into the most powerful marketing force on earth: people who know people who need houses. So if you have internet access you too could profit from promoting property.'],
+    [House, 'bg-[#d92d3a]', 'Houses Have Features, Homes Have Feeling: Search for Both', 'Let’s face it, any portal will return a 3 bed / 2 bath result if that’s what you search. But what if you want to be close to a golf course and walking distance to the beach or public transport? Our search puts your lifestyle priorities front and centre, because a home is more than just walls and a roof.'],
 ];
 
 export default function Home({ homes, saved, art, search, plain, suburbs }: Props) {
