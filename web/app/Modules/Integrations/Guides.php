@@ -252,8 +252,51 @@ final class Guides
                 after: [['words' => 'Switch on "Connect Soldly with one button".', 'href' => '/admin/modules', 'label' => 'Open switches'], ['words' => 'As an agency, open Integrations and press Connect Soldly.']],
                 trouble: [['problem' => 'An agency comes back with an error', 'do' => 'The return address at Soldly must be exactly the one in step 1.'], ['problem' => 'New homes come only after 15 minutes', 'do' => 'The address for news, or the webhook secret, is not right at Soldly.']],
             ),
+            'google-sign-in' => self::signIn('Google', 15, [
+                new Step('Sign in to Google Cloud with the Google account of the business, and make a project.', ['Open Google Cloud', 'https://console.cloud.google.com/projectcreate'], [['label' => 'Project name', 'value' => 'Social Real Estate']]),
+                new Step('Open Google Auth Platform and press Get started. Give the app name and a support email, and choose External.', ['Open Google Auth Platform', 'https://console.cloud.google.com/auth/overview'], [['label' => 'App name', 'value' => 'Social Real Estate']]),
+                new Step('Open Clients and press Create client. Choose Web application, and paste this address under Authorised redirect URIs.', ['Open Clients', 'https://console.cloud.google.com/auth/clients'], self::back('google')),
+                new Step('Google shows the client ID and the client secret. Copy both into the boxes here now: the secret is shown only once.'),
+                new Step('Open Audience and press Publish app. Without this only your own test people can use it.', ['Open Audience', 'https://console.cloud.google.com/auth/audience']),
+            ], 'Google says "redirect_uri_mismatch"'),
+            'facebook-sign-in' => self::signIn('Facebook', 30, [
+                new Step('Sign in to Meta for Developers with the Facebook account of the business. Press Create app, and choose to let people sign in with Facebook.', ['Open my apps', 'https://developers.facebook.com/apps/'], [['label' => 'App name', 'value' => 'Social Real Estate']]),
+                new Step('In Facebook Login, open Settings and paste this under Valid OAuth Redirect URIs.', copy: self::back('facebook')),
+                new Step('In Permissions, add email. Without it Facebook gives only a name.'),
+                new Step('In App settings, open Basic. Fill in these two addresses, then copy the App ID and the App secret into the boxes here.', copy: [['label' => 'Privacy policy URL', 'value' => url('/privacy-policy')], ['label' => 'User data deletion (instructions URL)', 'value' => url('/close-account')]]),
+                new Step('Publish the app. Facebook can ask for papers of the business first, and that can take some days.'),
+            ], 'Facebook says that the address is blocked', 'People who are not testers see an error', 'The app is not published yet at Facebook.'),
+            'linkedin-sign-in' => self::signIn('LinkedIn', 15, [
+                new Step('Sign in to LinkedIn Developers and press Create app. It must belong to the LinkedIn page of the business.', ['Open LinkedIn apps', 'https://www.linkedin.com/developers/apps'], [['label' => 'App name', 'value' => 'Social Real Estate'], ['label' => 'Privacy policy URL', 'value' => url('/privacy-policy')]]),
+                new Step('In Settings press Verify, and let an admin of the page open the link.'),
+                new Step('In Products, ask for Sign In with LinkedIn using OpenID Connect. It comes at once.'),
+                new Step('In Auth, paste this under Authorized redirect URLs. Copy the client ID and the primary client secret into the boxes here.', copy: self::back('linkedin')),
+            ], 'LinkedIn says that the redirect_uri does not match', 'LinkedIn speaks of a scope', 'Step 3 is missing: Sign In with LinkedIn using OpenID Connect.'),
             default => null,
         };
+    }
+
+    /** @param list<Step> $steps */
+    private static function signIn(string $name, int $minutes, array $steps, string $wrong, string $problem = '', string $do = ''): Guide
+    {
+        return new Guide(
+            "The {$name} button on the pages Login and Join.", $minutes, 'Free.', [...$steps, new Step('Press Save, then Test, then switch it on.')], ["A {$name} account of the business, not of one person"],
+            [
+                ['words' => 'Switch on "Sign in with Google, Facebook or LinkedIn". It is one switch for all three.', 'href' => '/admin/modules', 'label' => 'Open switches'],
+                ['words' => "Sign out, open Login and press {$name}. An email that is new here goes to Join, with the name filled in."],
+            ],
+            [
+                ['problem' => $wrong, 'do' => 'The address there must be exactly the one above, with https:// and without a / at the end.'],
+                ...($problem === '' ? [] : [['problem' => $problem, 'do' => $do]]),
+                ['problem' => 'It still asks for a code', 'do' => $name === 'Google' ? 'That is right for the team and for people who work with details of others: they take a second step.' : "The first time we send a code to the email, because {$name} does not promise that it is theirs. After that one press is enough."],
+            ],
+        );
+    }
+
+    /** @return list<array{label: string, value: string}> */
+    private static function back(string $provider): array
+    {
+        return [['label' => 'Return address', 'value' => url("/sign-in-with/{$provider}/back")]];
     }
 
     /** @return list<array{label: string, value: string}> where our calls come from, when we know it */

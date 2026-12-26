@@ -63,6 +63,7 @@ final class AccessModule extends Module
             new Feature('access.trust', 'Trust this device', 'After both steps, a member can skip the second one on that device for some days. Money, bank details and access always ask again.'),
             new Feature('access.was-this-you', 'Was this you? Yes or No', 'A sign-in from a new device sends an email with that question. No signs out every device and locks the account.'),
             new Feature('access.leaked-passwords', 'Refuse leaked passwords', 'A new password is compared with the public list of stolen ones. Only a small part of its fingerprint leaves our server.'),
+            new Feature('access.other-accounts', 'Sign in with Google, Facebook or LinkedIn', 'Shows a button for each of the three that has its keys under Integrations. People whose role needs a second step still take it.'),
             new Feature('access.puzzle', 'Slow down machines that guess', 'After some wrong tries the browser solves a small sum before each new one. People do not notice it.'),
         ];
     }

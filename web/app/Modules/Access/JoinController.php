@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Access;
 
+use App\Models\User;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Platform\Roles\Role;
 use Illuminate\Http\RedirectResponse;
@@ -15,14 +16,18 @@ use Inertia\Response;
 
 final class JoinController
 {
-    public function __construct(private readonly Join $join, private readonly Messenger $messenger) {}
+    public function __construct(private readonly Join $join, private readonly Messenger $messenger, private readonly OtherAccounts $accounts) {}
 
     public function show(Request $request): Response
     {
+        $with = $this->accounts->waiting();
+
         return Inertia::render('access/join', [
             'open' => $this->messenger->canEmail(),
             'test' => TestCode::isOn(),
             'waiting' => $this->join->waiting(),
+            'others' => $this->accounts->open(),
+            'with' => $with === null ? null : ['label' => Provider::from($with['provider'])->label(), 'name' => $with['name'], 'email' => $with['email'] ?? '', 'sure' => $with['sure']],
             'chosen' => $request->string('role')->toString() ?: null,
             'roles' => array_map(fn (Role $role): array => [
                 'key' => $role->value, 'label' => $role->label(), 'purpose' => $role->purpose(), 'checked' => $role->needsAbn(),
@@ -41,6 +46,12 @@ final class JoinController
             'email' => ['required', 'string', 'email:rfc', 'max:255'],
             'agree' => ['accepted'],
         ], ['agree.accepted' => 'Please agree to join.', 'name.regex' => 'Please use letters only.']);
+        $user = $this->join->vouched($input);
+
+        if ($user !== null) {
+            return $this->enter($request, $user);
+        }
+
         $this->join->start($input);
 
         return redirect('/join');
@@ -62,7 +73,11 @@ final class JoinController
 
     public function finish(Request $request): RedirectResponse
     {
-        $user = $this->join->finish($request->validate(['code' => ['required', 'string', 'max:20']])['code']);
+        return $this->enter($request, $this->join->finish($request->validate(['code' => ['required', 'string', 'max:20']])['code']));
+    }
+
+    private function enter(Request $request, User $user): RedirectResponse
+    {
         Auth::login($user, true);
         $request->session()->regenerate();
 

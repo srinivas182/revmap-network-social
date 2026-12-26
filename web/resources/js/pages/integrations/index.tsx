@@ -5,10 +5,11 @@ import { Badge, Card, PageTitle } from '@/ui/card';
 import { Fold } from '@/ui/fold';
 import { state, type Service } from './service';
 
-/** Five parts that a person thinks in. The groups of the catalogue stay as they are, because maps switch each other off by group. */
+/** Six parts that a person thinks in. The groups of the catalogue stay as they are, because maps switch each other off by group. */
 const parts: [string, string[]][] = [
     ['Money', ['Payments']],
     ['Emails, texts and alerts', ['Messages']],
+    ['Sign in with another account', ['Sign-in']],
     ['Maps and addresses', ['Maps', 'Australian data']],
     ['Homes from CRMs', ['Listings', 'CRM']],
     ['AI, photos and checks', ['AI', 'Files', 'Checks']],
