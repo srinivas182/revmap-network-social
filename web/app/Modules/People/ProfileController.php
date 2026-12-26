@@ -27,7 +27,7 @@ use Inertia\Response;
 /** An agent and an agency owner write what the public sees of them. */
 final class ProfileController
 {
-    private const PHOTO = ['s' => 160, 'm' => 480];
+    public const PHOTO = ['s' => 160, 'm' => 480];
 
     private const LOGO = ['s' => 240, 'm' => 480];
 

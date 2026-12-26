@@ -12,3 +12,4 @@
 - A line at the bottom of every page after signing in: the year and "Powered by" with a name from Settings.
 - Boards that go to the side show a hair-thin bar, only while the mouse is on them.
 - The menu starts with what that role opens every day. The rest stands under titles that mean the same for every role: Homes, People, Share and earn, Money, My business, AI and automation, Website and emails, Data and connections, Platform, My account.
+- Network tree: the buttons to open and close all are gone. Eight people of the sample network have a photo now; who uploads one shows with it.
