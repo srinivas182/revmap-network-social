@@ -84,22 +84,26 @@ final class AgencyCrmController
         // A file made in the CRM always works, even before that company has added us.
         abort_unless($isOpen || $request->boolean('by_file'), 422, 'This CRM is not open yet.');
 
-        DB::transaction(function () use ($crm, $audit, $user, $isOpen): void {
+        $id = DB::transaction(function () use ($crm, $audit, $user, $isOpen): int {
             // Two presses must not make two links.
             DB::select('select pg_advisory_xact_lock(hashtext(?))', ["feeds.connect.{$this->desk->agency()}"]);
 
             $owner = $this->desk->owner($user);
 
-            if (Connection::query()->where(['agency_id' => $this->desk->agency(), 'crm' => $crm->value, 'user_id' => $owner])->doesntExist()) {
+            $connection = Connection::query()->where(['agency_id' => $this->desk->agency(), 'crm' => $crm->value, 'user_id' => $owner])->first();
+
+            if ($connection === null) {
                 $connection = Connection::query()->create(['agency_id' => $this->desk->agency(), 'user_id' => $owner, 'crm' => $crm, 'code' => Connection::newCode(), 'asked_at' => $crm->weAsk() && $isOpen ? now() : null]);
                 $connection->newLink();
                 $audit->record('feed.added', 'agency:'.$this->desk->agency(), after: ['crm' => $crm->value, 'code' => $connection->code, 'by' => $owner === null ? 'agency' : 'agent']);
                 // They hear from us when the real link opens.
                 $isOpen || Wish::query()->updateOrCreate(['agency_id' => $this->desk->agency(), 'crm' => $crm], ['user_id' => $user->id, 'told_at' => null]);
             }
+
+            return $connection->id;
         });
 
-        return redirect('/crm');
+        return redirect("/crm?step={$id}");
     }
 
     /** The agency gives us an address. We try it at once, so a wrong one is noticed now and not tomorrow. */

@@ -1,8 +1,8 @@
 import { Head, Link, router, useForm, usePage, usePoll } from '@inertiajs/react';
-import { Check, Copy, FolderSync, Link2, LogIn, Mail, Plus, RefreshCw, Unplug, Upload } from '@/ui/icons';
+import { Check, Copy, FolderSync, Link2, LogIn, Mail, Plus, RefreshCw, Unplug, Upload, ChevronLeft } from '@/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { formatDateTime, formatDay, formatNumber } from '@/lib/format';
-import { Button } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Notice, PageTitle } from '@/ui/card';
 import { ColumnChart } from '@/ui/charts';
 import { Dialog } from '@/ui/dialog';
@@ -28,8 +28,12 @@ const homes = (count: number) => `${formatNumber(count)} ${count === 1 ? 'home' 
 
 export default function Crm(props: Props) {
     const { connections } = props;
-    const waiting = connections.find((one) => one.firstAt === null && one.mine) ?? (connections.some((one) => one.firstAt !== null) ? undefined : connections[0]);
     const joined = connections.filter((one) => one.firstAt !== null);
+    const begun = connections.filter((one) => one.firstAt === null);
+    // The menu always opens the list. The steps of one CRM have their own address, so Back works too.
+    const step = Number(new URLSearchParams(usePage().url.split('?')[1] ?? '').get('step'));
+    const waiting = begun.find((one) => one.id === step) ?? begun.find((one) => one.soldly);
+    const isList = !waiting && joined.length === 0;
     const refused = (usePage().props.errors as Record<string, string>).soldly;
     // While waiting for the first listing, the page looks often and moves on by itself.
     const wasWaiting = useRef(joined.length === 0);
@@ -41,15 +45,27 @@ export default function Crm(props: Props) {
         <>
             <Head title="Integrations" />
             <LookAgain key={waiting ? 'often' : 'calm'} every={waiting ? 2500 : 20000} />
+            {waiting && !waiting.soldly && <Link href="/crm" className="mb-1 inline-flex min-h-11 items-center gap-1.5 font-semibold text-action-dark hover:underline"><ChevronLeft size={18} aria-hidden />All integrations</Link>}
             {refused && <div className="mb-4"><Notice tone="bad">{refused}</Notice></div>}
-            {joined.length > 0 ? <Joined {...props} joined={joined} /> : <PageTitle title={waiting ? `Connect ${waiting.crm}` : 'Integrations'}>{waiting ? 'Your listings then come by themselves, and every change follows.' : 'Connect your CRM and your calendar. Each takes a few minutes.'}</PageTitle>}
-            {joined.length === 0 && waiting && <Progress at={2} />}
+            {joined.length > 0 && (!waiting || waiting.soldly) ? <Joined {...props} joined={joined} /> : <PageTitle title={waiting ? `Connect ${waiting.crm}` : 'Integrations'}>{waiting ? 'Your listings then come by themselves, and every change follows.' : 'Connect your CRM and your calendar. Each takes a few minutes.'}</PageTitle>}
+            {waiting && (joined.length === 0 || !waiting.soldly) && <Progress at={2} />}
             {waiting?.soldly ? <Coming one={waiting} /> : waiting && <Waiting one={waiting} {...props} />}
-            <div className={connections.length === 0 ? 'grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5' : 'max-w-xl'}>
-                {connections.length === 0 && <Card title="Which CRM do you use?"><Choose {...props} /></Card>}
+            {!waiting && begun.length > 0 && <div className="mb-4 lg:mb-5"><Begun all={begun} /></div>}
+            {(!waiting || waiting.soldly) && <div className={isList ? 'grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5' : 'max-w-xl'}>
+                {isList && <Card title="Which CRM do you use?"><Choose {...props} /></Card>}
                 {props.calendar && <CalendarCard calendar={props.calendar} renew />}
-            </div>
+            </div>}
         </>
+    );
+}
+
+/** Chosen, and no home has come yet. Someone can go on, or take it away. */
+function Begun({ all }: { all: Connection[] }) {
+    const [leaving, setLeaving] = useState<Connection | null>(null);
+    return (
+        <Card title="Not finished yet"><ul>{all.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-3 border-t border-line py-3 first:border-0 first:pt-0 last:pb-0"><span aria-hidden className="size-3 shrink-0 animate-pulse rounded-pill bg-action" /><span className="min-w-0 flex-1 basis-48"><strong className="block text-lg">{one.crm}</strong><span className="text-ink-soft">{one.on ? 'Waiting for the first listing' : 'Paused'}</span></span>{one.mine && <span className="grid grid-cols-2 gap-2 max-sm:w-full sm:w-64"><Button look="line" className="px-3" aria-label={`Remove ${one.crm}`} onClick={() => setLeaving(one)}>Remove</Button><ButtonLink href={`/crm?step=${one.id}`} className="px-3">Continue</ButtonLink></span>}</li>)}</ul>
+            <Dialog title={`Remove ${leaving?.crm ?? ''}?`} open={leaving !== null} onClose={() => setLeaving(null)}><p className="mb-4">No home has come through it yet, so nothing is lost. You can choose it again.</p><div className="grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setLeaving(null)}>Keep it</Button><Button look="danger" onClick={() => leaving && router.delete(`/crm/${leaving.id}`, { onSuccess: () => setLeaving(null) })}>Remove</Button></div></Dialog>
+        </Card>
     );
 }
 
@@ -78,7 +94,7 @@ function Choose({ crms, wishes, mayManage, mayConnect }: Props) {
                 {crms.filter((one) => !one.had).map((one) => (
                     <li key={one.key} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-0 first:pt-0">
                         <span><span className="block text-lg font-semibold">{one.label}</span><span className="text-ink-soft">{one.button ? 'Sign in to Soldly and say yes. That is all' : one.open ? 'Homes come by themselves' : one.key === 'soldly' ? 'With a file for now' : 'By FTP, or with a file'}</span></span>
-                        <span className="flex flex-wrap items-center gap-2">
+                        <span className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:*:w-full">
                             {!one.open && one.key !== 'other' && (wishes.includes(one.key) ? <Badge tone="good"><Check size={16} aria-hidden />We will tell you</Badge> : <Button look="line" className="px-3.5" aria-label={`Tell me when ${one.label} is ready`} onClick={() => router.post('/crm/wish', { crm: one.key }, { preserveScroll: true })}>Tell me when it is direct</Button>)}
                             {one.button ? <><Button className="px-3.5" disabled={!mayConnect} onClick={connectSoldly}><LogIn size={18} aria-hidden />Connect Soldly</Button><Button look="line" className="px-3.5" disabled={!mayConnect} onClick={() => router.post('/crm', { crm: one.key, by_file: !one.open })}>By address</Button></> : <Button className="px-3.5" aria-label={`Connect ${one.label}`} disabled={!mayConnect} onClick={() => router.post('/crm', { crm: one.key, by_file: !one.open })}>Connect</Button>}
                         </span>
@@ -116,7 +132,7 @@ function Waiting({ one, canEmail, files, server, ports }: { one: Connection } & 
                 {one.message && <div className="mt-5"><pre className="rounded-control bg-canvas p-3.5 font-sans whitespace-pre-wrap wrap-anywhere">{one.message}</pre><div className="mt-2.5"><CopyButton text={one.message} label="Copy the message" /></div></div>}
                 {one.givesAddress && one.mine && <div className="mt-5 border-t border-line pt-5"><Address one={one} /></div>}
             </Card> : <Notice>{one.crm} works by FTP, or with a file. We email you when {one.crm} also connects directly.</Notice>}
-            {one.mine && one.takesFtp && <Card title={server ? 'Your FTP details' : 'By FTP'}><FtpWays one={one} server={server} ports={ports} /></Card>}
+            {one.mine && one.takesFtp && <Card title="By FTP"><FtpWays one={one} server={server} ports={ports} /></Card>}
             {one.mine && <Card title={one.open ? 'Have an XML file?' : 'Add your file'}><p className="mb-4 text-ink-soft">Bring in all your homes now, with their photos.</p><AddFile id={one.id} /><Files files={files} /></Card>}
             </div>
             <div className="grid gap-4 lg:gap-5">
@@ -250,12 +266,12 @@ function Address({ one, done }: { one: Connection; done?: () => void }) {
 
 /** Some CRMs leave files on their own server. Others send them to us. The agency says which one it has. */
 function FtpWays({ one, server, ports, done }: { one: Connection; server: string | null; ports: Props['ports']; done?: () => void }) {
-    const [way, setWay] = useState<'ours' | 'theirs'>(one.ftp || !server ? 'theirs' : 'ours');
-    if (!server) return <><p className="mb-4 text-ink-soft">Does your CRM leave its files on an FTP server? Enter the server here, and nothing has to change in your CRM.</p><Ftp one={one} done={done} /></>;
+    const [way, setWay] = useState<'ours' | 'theirs'>(one.ftp ? 'theirs' : 'ours');
+    const name = one.crm === 'Another CRM' ? 'your CRM' : one.crm;
     return (
         <>
-            <fieldset className="mb-5"><legend className="sr-only">Which way</legend><div className="grid gap-2.5 sm:grid-cols-2">{([['ours', 'My CRM sends files', 'We give you a server and a password for your CRM.'], ['theirs', 'My CRM has a server', 'You give us its details, and we collect.']] as const).map(([value, title, text]) => <label key={value} className="flex cursor-pointer flex-col rounded-card border-2 border-line p-3.5 has-checked:border-action has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action"><input type="radio" name={`way-${one.id}`} aria-label={title} className="sr-only" checked={way === value} onChange={() => setWay(value)} /><strong>{title}</strong><span className="text-sm text-ink-soft">{text}</span></label>)}</div></fieldset>
-            {way === 'ours' ? <Box one={one} server={server} ports={ports} /> : <Ftp one={one} done={done} />}
+            <fieldset className="mb-5"><legend className="sr-only">Which way</legend><div className="grid gap-2.5 sm:grid-cols-2">{([['ours', `Give ${name} your FTP details`, `We make a server login for you. ${name === 'your CRM' ? 'Your CRM' : name} sends your homes there.`], ['theirs', `Use the FTP server of ${name}`, 'You enter its details here, and we collect your homes.']] as const).map(([value, title, text]) => <label key={value} className="flex cursor-pointer flex-col rounded-card border-2 border-line p-3.5 has-checked:border-action has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action"><input type="radio" name={`way-${one.id}`} aria-label={title} className="sr-only" checked={way === value} onChange={() => setWay(value)} /><strong>{title}</strong><span className="text-sm text-ink-soft">{text}</span></label>)}</div></fieldset>
+            {way === 'ours' ? server ? <Box one={one} server={server} ports={ports} /> : <Notice tone="warn"><strong className="block">Our FTP server is not switched on yet</strong>Social Real Estate switches it on. Your login then shows here. Until then use the other way, or add a file below.</Notice> : <Ftp one={one} done={done} />}
         </>
     );
 }

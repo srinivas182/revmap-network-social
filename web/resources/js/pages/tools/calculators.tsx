@@ -6,9 +6,9 @@ import { LineChart } from '@/ui/charts';
 import { HeartHandshake, House, HouseHeart, KeyRound, Landmark } from '@/ui/icons';
 import { SiteShell, wide } from '@/ui/public/site-shell';
 import { Answer, BigSum, Box, dollars, Slide, Tiles } from './sum-parts';
+import { useAnswer, useBuyer, type Duty, type Who } from './buyer';
 
 type Tab = 'buy' | 'loan' | 'sell';
-type Duty = { sum: number; isMost: boolean; notes: string[]; source: string; checked: string; states: { state: string; sum: number; isMost: boolean }[] };
 type Fee = { name: string; now: number; full: number; shared: number | null };
 type Props = { tab: Tab; price: number; state: string; states: Record<string, string>; rate: number; fees: Fee[] };
 const tabs = [['buy', 'Buying', 'Stamp duty and deposit', House, 'bg-[#29a77f]'], ['loan', 'Loan', 'What you pay back', Landmark, 'bg-[#f0a020]'], ['sell', 'Selling', 'Our price and the bonus', HeartHandshake, 'bg-[#0d6efd]']] as const;
@@ -16,17 +16,6 @@ const green = '#2fc293';
 const amber = '#f7b13c';
 const blue = '#4d9bff';
 const picks: [number, string][] = [[500000, '$500k'], [750000, '$750k'], [1000000, '$1M'], [1500000, '$1.5M']];
-
-/** Asks the server once someone stops moving. */
-function useAnswer<Got>(address: string): Got | null {
-    const [answer, setAnswer] = useState<Got | null>(null);
-    useEffect(() => {
-        const stop = new AbortController();
-        const timer = setTimeout(() => { fetch(address, { headers: { Accept: 'application/json' }, signal: stop.signal }).then(async (got) => { if (got.ok) setAnswer((await got.json()) as Got); }).catch(() => undefined); }, 180);
-        return () => { clearTimeout(timer); stop.abort(); };
-    }, [address]);
-    return answer;
-}
 
 export default function Calculators(props: Props) {
     const [tab, setTab] = useState<Tab>(props.tab);
@@ -64,9 +53,10 @@ const Two = ({ left, right, mini }: { left: ReactNode; right: ReactNode; mini: [
 const Chips = <Key extends string>({ label, items, value, onPick, columns }: { label: string; items: [Key, string][]; value: Key; onPick: (key: Key) => void; columns: string }) => <div><p className="font-medium">{label}</p><div role="group" aria-label={label} className={`mt-2 grid gap-2 ${columns}`}>{items.map(([key, words]) => <button key={key} type="button" aria-pressed={key === value} onClick={() => onPick(key)} className={`min-h-11 rounded-control border px-1 font-semibold ${key === value ? 'border-action bg-action text-white' : 'border-line-strong hover:bg-canvas'}`}>{words}</button>)}</div></div>;
 
 function Buy({ price, state, setState, states, toLoan }: { price: number; state: string; setState: (state: string) => void; states: Record<string, string>; toLoan: (sum: number) => void }) {
-    const [who, setWho] = useState<'live' | 'first' | 'let'>('live');
+    const [{ who, part }, setBuyer] = useBuyer();
+    const setWho = (next: Who) => setBuyer({ who: next });
+    const setPart = (next: number) => setBuyer({ part: next });
     const [isNew, setNew] = useState(false);
-    const [part, setPart] = useState(20);
     const [other, setOther] = useState(3000);
     const duty = useAnswer<Duty>(`/calculators/duty?state=${state}&price=${Math.max(1, price)}&who=${who}&new=${isNew ? 1 : 0}`);
     const deposit = Math.round((price * part) / 100);

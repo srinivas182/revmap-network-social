@@ -73,7 +73,7 @@ final class PropertyController
         $request->attributes->set('frame-hosts', array_values(array_unique(array_filter(array_map(fn (?array $one): ?string => isset($one['frame']) ? 'https://'.parse_url($one['frame'], PHP_URL_HOST) : null, [$video, $tour])))));
 
         return Inertia::render('site/property', [
-            'home' => $home->card, 'market' => $home->market, 'page' => [...$page, 'video' => $video, 'tour' => $tour, 'phone' => $agent['phone'] ?? $page['phone'] ?? $agency['phone'] ?? null],
+            'home' => $home->card, 'market' => $home->market, 'costs' => $home->market === 'buy' && in_array($home->kind, ['residential', 'rural'], true), 'page' => [...$page, 'video' => $video, 'tour' => $tour, 'phone' => $agent['phone'] ?? $page['phone'] ?? $agency['phone'] ?? null],
             'agent' => $agent, 'agency' => $agency, 'place' => $place, 'map' => $map, 'schools' => $place === null ? ['zoned' => [], 'near' => []] : ['zoned' => $schools->zonedFor($place['lat'], $place['lng']), 'near' => $schools->near($place['lat'], $place['lng'])],
             'suburb' => ['slug' => $places->slug($home->suburb, $home->state, $home->postcode), 'name' => $home->suburb, 'state' => $home->state],
             'others' => array_values(array_map(fn (array $one): array => ['name' => $one['name'], 'slug' => $one['slug'], 'photo' => $one['photo'], 'stars' => $theirs[$one['id']] ?? null], $this->people->agents($home->withAgents))),

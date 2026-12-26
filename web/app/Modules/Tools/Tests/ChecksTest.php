@@ -81,6 +81,6 @@ it('puts homes beside each other, and nobody else sees them', function (): void 
     $this->actingAs($this->ben);
     ($this->keep)();
     ($this->keep)([], 1);
-    $this->get("/compare?homes={$this->homes[1]->id},{$this->homes[0]->id}")->assertInertia(fn ($page) => $page->has('rows', 2)->where('rows.0.home.id', $this->homes[1]->id)->where('rows.0.mine.score', 50)->where('rows.0.duty', 31190));
+    $this->get("/compare?homes={$this->homes[1]->id},{$this->homes[0]->id}")->assertInertia(fn ($page) => $page->has('rows', 2)->where('rows.0.home.id', $this->homes[1]->id)->where('rows.0.mine.score', 50));
     $this->actingAs($this->stranger)->get("/compare?homes={$this->homes[0]->id}")->assertInertia(fn ($page) => $page->has('rows', 0));
 });

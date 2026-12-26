@@ -12,6 +12,7 @@ use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
+use App\Platform\Settings\Settings;
 use Inertia\Inertia;
 
 final class ToolsModule extends Module
@@ -52,7 +53,7 @@ final class ToolsModule extends Module
 
     public function boot(): void
     {
-        Inertia::share('tools', fn (): array => ['sums' => app(Features::class)->enabled('module.tools', auth()->user()), 'checks' => auth()->user() !== null && app(Features::class)->enabled('tools.checks', auth()->user())]);
+        Inertia::share('tools', fn (): array => ['sums' => app(Features::class)->enabled('module.tools', auth()->user()), 'rate' => (float) app(Settings::class)->get('tools.rate'), 'checks' => auth()->user() !== null && app(Features::class)->enabled('tools.checks', auth()->user())]);
     }
 
     public function listeners(): array

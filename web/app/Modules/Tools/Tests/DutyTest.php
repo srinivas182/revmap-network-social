@@ -35,3 +35,11 @@ it('opens the calculators for anyone, and lets HQ change a table', function (): 
     $this->put("/admin/duty/{$id}", ['bands' => [['over' => 1000, 'base' => 10, 'per' => 5], ['over' => 0, 'base' => 10, 'per' => 0]], 'source' => 'https://www.sro.tas.gov.au/x'])->assertSessionHasNoErrors();
     $this->getJson('/calculators/duty?state=TAS&price=2000&who=let')->assertJson(['sum' => 60]);
 });
+
+it('counts many homes at once with the same tables', function (): void {
+    app(Features::class)->change('module.tools', Audience::Everyone, 'test');
+    $one = $this->getJson('/calculators/duty?state=VIC&price=613000&who=live')->json('sum');
+    $this->getJson('/calculators/homes?who=live&homes=VIC:613000,NSW:900000')->assertOk()->assertJsonPath('VIC:613000.sum', $one)->assertJsonCount(2);
+    $this->getJson('/calculators/homes?who=live&homes=XX:1')->assertUnprocessable();
+    $this->getJson('/calculators/homes?who=live&homes='.implode(',', array_map(fn (int $at): string => 'VIC:'.(600000 + $at), range(1, 41))))->assertUnprocessable();
+});

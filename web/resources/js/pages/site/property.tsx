@@ -2,12 +2,14 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { Calculator, FileText, SquarePen, Bath, BedDouble, Bell, Check, CalendarPlus, ChevronDown, CarFront, ChevronLeft, GraduationCap, Heart, HeartFull, HeartHandshake, House, KeyRound, GridNine, Lines, Lock, MapPin, Navigation, PanelsTopLeft, Phone, Send, Share2, SquareDashed, Tour3d, UserRound, VideoBox, type LucideIcon } from '@/ui/icons';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { formatMoney } from '@/lib/format';
+import { priceOf } from '@/lib/price';
 import type { MapSpec } from '@/lib/map';
 import { postJson } from '@/lib/post-json';
 import { helps } from '@/pages/groups/gift';
 import { leftWords, useLeft } from '@/pages/offers/parts';
 import { HomeGrid } from '@/pages/search/home-card';
 import { landSize, type Card } from '@/pages/search/types';
+import { CostToBuy } from '@/pages/tools/cost-to-buy';
 import { Button } from '@/ui/button';
 import { AdvertBox, AdvertStrip, type Advert } from '@/ui/public/advert';
 import { BookDialog } from '@/ui/public/book';
@@ -31,6 +33,8 @@ type Props = {
     stars: { of: StarCount } | null;
     others: { name: string; slug: string; photo: string | null; stars: StarCount }[];
     rent: boolean;
+    /** A home that people buy to live in or to rent out, not a shop or a piece of land. */
+    costs: boolean;
     offers: { round: number; endsAt: string; now: string; takes: boolean; count: number | null; best: number | null; mine: string | null; isMine: boolean } | null;
     gift: { name: string; slug: string; raised: number | null; cents: number; status: string } | null;
 };
@@ -43,7 +47,7 @@ const finders: Record<string, [string, string] | undefined> = {
 const words = { buy: 'Buy', rent: 'Rent', sold: 'Sold', let: 'Let' };
 
 export default function Property(props: Props) {
-    const { home, market, page, agent, agency, place, map, viewing, schools, suburb, adverts, more, similar, alerts, gift, offers, early, rent, stars, others } = props;
+    const { home, market, page, agent, agency, place, map, viewing, schools, suburb, adverts, more, similar, alerts, gift, offers, early, rent, stars, others, costs } = props;
     const signedIn = (usePage().props as unknown as { auth: { user: unknown } }).auth.user !== null;
     const [saved, setSaved] = useState(props.saved.includes(home.id));
     const [sharing, setSharing] = useState(false);
@@ -52,7 +56,7 @@ export default function Property(props: Props) {
     const mayBook = viewing.private || (viewing.open && page.visits.length > 0);
     const mayAsk = (usePage().props as unknown as { leads: boolean }).leads && (agent !== null || agency !== null || page.byOwner);
     const { tools } = usePage().props as unknown as { tools: { sums: boolean; checks: boolean } };
-    const amount = home.price?.match(/^\$([\d,]{6,})$/)?.[1]?.replace(/,/g, '');
+    const amount = priceOf(home.price);
     const reports = (usePage().props as unknown as { reports: boolean }).reports;
     const zone = zones[suburb.state] ?? 'Australia/Melbourne';
     const day = (iso: string) => new Intl.DateTimeFormat('en-AU', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso));
@@ -98,7 +102,7 @@ export default function Property(props: Props) {
                             <h1 className="mt-1 text-xl font-semibold">{home.address}</h1><p className="text-ink-soft lg:hidden">Property No. {home.id}</p>
                             <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-lg">{facts.map(([Icon, value, label]) => <li key={label} className="flex items-center gap-2"><Icon size={21} aria-hidden className="text-ink-soft" />{value} {label}</li>)}</ul>
                             {extra.length > 0 && <dl className="mt-4 flex flex-wrap gap-2.5">{extra.map(([label, value]) => <div key={label} className="rounded-control bg-canvas px-4 py-2"><dt className="text-sm text-ink-soft">{label}</dt><dd className="font-semibold">{value}</dd></div>)}</dl>}
-                            {tools.sums && market === 'buy' && !early && <Link href={`/calculators?state=${suburb.state}${amount ? `&price=${amount}` : ''}`} className="mt-3 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><Calculator size={18} aria-hidden />Stamp duty and loan for this home</Link>}
+                            {costs && tools.sums && !early && <a href="#cost" className="mt-3 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><Calculator size={18} aria-hidden />See the cost to buy this home</a>}
                             {offers && (offers.takes || offers.isMine) && <div className="mt-5 lg:hidden"><OfferLink offers={offers} /></div>}
                             {rent && <div className="mt-5 lg:hidden"><ApplyLink id={home.id} /></div>}
                             {gift && <Link href={`/groups/${gift.slug}`} className="mt-5 flex min-h-14 items-center gap-3 rounded-card border border-line-strong px-4 py-3 hover:bg-canvas"><HeartHandshake size={26} aria-hidden className="shrink-0 text-good" /><span>{gift.status === 'given' ? `This home gave ${formatMoney(gift.cents)} to ${gift.name}.` : gift.status === 'pending' ? `Sold. ${formatMoney(gift.cents)} is on its way to ${gift.name}.` : helps(gift.name, gift.raised)}</span></Link>}
@@ -107,6 +111,7 @@ export default function Property(props: Props) {
                         {page.features.length > 0 && <Part id="features" title="All Available Features">{sorted(page.features).map(([group, some]) => <div key={group} className="mt-3 first:mt-0"><h3 className="mb-1.5">{group}</h3><ul className="flex flex-wrap gap-2">{some.map((one) => <li key={one} className="flex items-center gap-2 rounded-control border border-line bg-canvas px-3 py-1.5 text-ink-soft"><Check size={16} aria-hidden className="text-ink" />{one}</li>)}</ul></div>)}</Part>}
                         {page.description && <Part id="description" title="Property Description"><Description title={home.headline} text={page.description} /></Part>}
                         {page.guide && <Part id="guide" title="Agent Price Guide"><a href={page.guide.link} target="_blank" rel="noopener" className="flex min-h-13 items-center justify-center gap-2.5 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas sm:w-fit"><FileText size={20} aria-hidden className="text-bad" />Property Price Statement PDF</a><p className="mt-2 text-ink-soft">From the agent, {date(page.guide.on)}. The final price can be different.</p></Part>}
+                        {costs && tools.sums && !early && <Part id="cost" title="Cost to Buy This Home"><CostToBuy state={suburb.state} price={amount?.sum ?? null} note={amount && !amount.isExact ? `Counted with $${amount.sum.toLocaleString('en-AU')}.` : undefined} /></Part>}
                         {(page.visits.length > 0 || viewing.private) && <Part id="inspection" title="Inspection"><ul className="flex flex-wrap gap-3">{page.visits.map((one) => <li key={one.start} className="flex items-center gap-3 rounded-control border border-line-strong py-2 pr-2 pl-4"><span><strong className="block">{day(one.start)}</strong>{hour(one.start)} to {hour(one.end)}</span><button type="button" onClick={() => calendar(home.address, one)} aria-label={`Put ${day(one.start)} in my calendar`} className="grid size-11 place-items-center rounded-control text-action-dark hover:bg-canvas"><CalendarPlus size={21} aria-hidden /></button>{viewing.open && <Button className="px-4" aria-label={`Book ${day(one.start)}, ${hour(one.start)}`} onClick={() => setBooking({ first: one.id })}>Book</Button>}</li>)}</ul>{viewing.private && <Button look="line" className="mt-3 max-sm:w-full" onClick={() => setBooking({ first: null })}>{page.visits.length > 0 ? 'Ask for another time' : 'Ask for a private visit'}</Button>}</Part>}
                         {adverts[2] && <div><AdvertStrip advert={adverts[2]} green /></div>}
                         <Part id="schools" title="Nearby Schools" action={finder && <Official href={finder[1]}>{finder[0]}</Official>}>{schools.zoned.length + schools.near.length > 0 ? <SchoolsPart {...schools} /> : <p className="text-ink-soft">No schools on file for this address yet.{finder && ' The official finder has them.'}</p>}</Part>
