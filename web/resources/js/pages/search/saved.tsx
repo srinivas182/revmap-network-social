@@ -1,5 +1,5 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Copy, FolderPlus, Search, Trash2, Users } from '@/ui/icons';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { ArrowLeftRight, Copy, FolderPlus, Search, Trash2, Users } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
@@ -15,6 +15,7 @@ type Folder = { id: number; name: string; mine: boolean; owner: string; people: 
 type Search = { id: number; name: string; often: string; link: string; new: number; sentAt: string | null };
 
 export default function SavedPage({ folders, searches, often }: { folders: Folder[]; searches: Search[]; often: Record<string, string> }) {
+    const { checks } = (usePage().props as unknown as { tools: { checks: boolean } }).tools;
     const [adding, setAdding] = useState(false);
     const [sharing, setSharing] = useState<Folder | null>(null);
     const [noting, setNoting] = useState<Saved | null>(null);
@@ -33,11 +34,11 @@ export default function SavedPage({ folders, searches, often }: { folders: Folde
                 {folders.length === 0 && <Card title="My homes"><Empty title="No homes yet">Press the heart on a home to keep it here.</Empty></Card>}
                 {folders.map((folder) => (
                     <Card key={folder.id} title={folder.name} note={folder.mine ? (folder.people.length > 0 ? `with ${folder.people.map((one) => one.name.split(' ')[0]).join(', ')}` : undefined) : `from ${folder.owner}`}>
-                        <div className="mb-4 flex flex-wrap gap-2.5">{folder.mine && <Button look="line" onClick={() => setSharing(folder)}><Users size={18} aria-hidden />Share</Button>}<Button look="line" onClick={() => { if (window.confirm(folder.mine ? `Remove ${folder.name} and the homes in it?` : `Leave ${folder.name}?`)) router.delete(`/saved/folders/${folder.id}`, { preserveScroll: true }); }}>{folder.mine ? 'Remove folder' : 'Leave'}</Button></div>
+                        <div className="mb-4 flex flex-wrap gap-2.5">{checks && folder.homes.filter((one) => one.card).length > 1 && <ButtonLink look="line" href={`/compare?homes=${folder.homes.filter((one) => one.card).slice(0, 4).map((one) => one.listing).join(',')}`}><ArrowLeftRight size={18} aria-hidden />Compare</ButtonLink>}{folder.mine && <Button look="line" onClick={() => setSharing(folder)}><Users size={18} aria-hidden />Share</Button>}<Button look="line" onClick={() => { if (window.confirm(folder.mine ? `Remove ${folder.name} and the homes in it?` : `Leave ${folder.name}?`)) router.delete(`/saved/folders/${folder.id}`, { preserveScroll: true }); }}>{folder.mine ? 'Remove folder' : 'Leave'}</Button></div>
                         {folder.homes.length === 0 ? <Empty title="Nothing here yet">Press the heart on a home, or move one here.</Empty> : <ul className="grid gap-5 *:min-w-0 sm:grid-cols-2 xl:grid-cols-3">{folder.homes.map((one) => <li key={one.id} className="flex flex-col">
                             {one.card ? <HomeCard home={one.card} saved onRemoved={() => router.reload()} /> : <div className="grid min-h-48 place-items-center rounded-2xl border border-line bg-canvas p-5 text-center"><p><strong className="block text-lg">This home is no longer listed</strong><span className="text-ink-soft">It was sold privately or taken down.</span></p></div>}
                             <div className="mt-2.5 flex-1">{one.note && <p className="rounded-control bg-canvas px-3.5 py-2.5">“{one.note}”</p>}{folder.people.length > 0 && one.by && <p className="mt-1 text-sm text-ink-soft">Added by {one.by}</p>}</div>
-                            <div className="mt-2 flex flex-wrap gap-2"><Button look="line" className="px-3.5" onClick={() => setNoting(one)}>{one.note ? 'Change note' : 'Add a note'}</Button>{folders.length > 1 && <select aria-label="Move to a folder" value="" onChange={(event) => router.put(`/saved/homes/${one.id}`, { folder: Number(event.target.value) }, { preserveScroll: true })} className="min-h-11 rounded-control border border-line-strong bg-surface px-3 font-semibold"><option value="">Move to</option>{folders.filter((other) => other.id !== folder.id).map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}</select>}{!one.card && <Button look="line" className="px-3.5" onClick={() => router.delete(`/saved/homes/${one.id}`, { preserveScroll: true })}>Remove</Button>}</div>
+                            <div className="mt-2 flex flex-wrap gap-2">{checks && one.card && <ButtonLink look="line" className="px-3.5" href={`/home-check/${one.listing}`}>My check</ButtonLink>}<Button look="line" className="px-3.5" onClick={() => setNoting(one)}>{one.note ? 'Change note' : 'Add a note'}</Button>{folders.length > 1 && <select aria-label="Move to a folder" value="" onChange={(event) => router.put(`/saved/homes/${one.id}`, { folder: Number(event.target.value) }, { preserveScroll: true })} className="min-h-11 rounded-control border border-line-strong bg-surface px-3 font-semibold"><option value="">Move to</option>{folders.filter((other) => other.id !== folder.id).map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}</select>}{!one.card && <Button look="line" className="px-3.5" onClick={() => router.delete(`/saved/homes/${one.id}`, { preserveScroll: true })}>Remove</Button>}</div>
                         </li>)}</ul>}
                     </Card>
                 ))}

@@ -7,6 +7,7 @@ namespace App\Modules\Search;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Modules\Search\Contracts\HomeMatcher;
 use App\Modules\Search\Contracts\SearchEngine;
+use App\Modules\Search\Contracts\SharedFolders;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
@@ -76,7 +77,7 @@ final class SearchModule extends Module
 
     public function bindings(): array
     {
-        return [HomeMatcher::class => Matcher::class, SearchEngine::class => PostgresEngine::class, HomeLists::class => Lists::class];
+        return [HomeMatcher::class => Matcher::class, SearchEngine::class => PostgresEngine::class, HomeLists::class => Lists::class, SharedFolders::class => OpenFolders::class];
     }
 
     public function answers(): string

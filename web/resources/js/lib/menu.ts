@@ -17,16 +17,16 @@ const daily: Record<string, string[]> = {
 
 /** The rest, by what someone wants to do. The same page is under the same title for every role. One that is not named goes under More, so nothing gets lost. */
 const parts: [string, string[]][] = [
-    ['Homes', ['/listings', '/inspections', '/offers', '/applications', '/sellers', '/boosts', '/publish', '/sell', '/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/admin/listings', '/admin/sellers', '/admin/offers', '/admin/boosts']],
+    ['Homes', ['/compare', '/listings', '/inspections', '/offers', '/applications', '/sellers', '/boosts', '/publish', '/sell', '/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/admin/listings', '/admin/sellers', '/admin/offers', '/admin/boosts']],
     ['People', ['/admin/people', '/admin/groups', '/admin/reviews', '/admin/top-sharers', '/admin/regions', '/admin/team']],
     ['Share and earn', ['/group', '/share', '/share/invite', '/shares', '/network', '/network/tree', '/wallet', '/rewards', '/moments', '/top-sharers']],
     ['Money', ['/admin/money', '/admin/packages', '/admin/adverts', '/admin/rewards', '/admin/ledger', '/admin/payouts', '/admin/reports']],
     ['My business', ['/team', '/reviews', '/my-adverts', '/results', '/reports', '/billing', '/crm']],
     ['AI and automation', ['/helper', '/my-assistant', '/workflows', '/admin/ai', '/ai-credits']],
     ['Website and emails', ['/admin/pages', '/admin/help', '/admin/emails', '/admin/ideas']],
-    ['Data and connections', ['/admin/integrations', '/admin/feeds', '/admin/schools', '/admin/market']],
+    ['Data and connections', ['/admin/integrations', '/admin/feeds', '/admin/schools', '/admin/market', '/admin/duty']],
     ['Platform', ['/admin/launch', '/admin/modules', '/admin/health', '/admin/trials', '/admin/security', '/admin/backups', '/admin/activity', '/admin/design-guide']],
-    ['My account', ['/profile', '/account/security', '/reviews', '/ideas', '/help']],
+    ['My account', ['/profile', '/account/security', '/reviews', '/calculators', '/ideas', '/help']],
 ];
 
 export function groupMenu(role: string, menu: Item[]): { title: string; items: Item[] }[] {
