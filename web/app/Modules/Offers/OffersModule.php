@@ -101,4 +101,9 @@ final class OffersModule extends Module
     {
         return OfferAnswers::class;
     }
+
+    public function samples(): string
+    {
+        return OffersSamples::class;
+    }
 }

@@ -9,7 +9,7 @@ use App\Platform\Features\Features;
 use App\Platform\Samples\Cast;
 use App\Platform\Samples\ProvidesSamples;
 
-/** Opens everything that works without another company or a legal yes, so testers see the site and not a closed door. */
+/** Opens everything that works without another company, so testers see the site and not a closed door. */
 final class LaunchSamples implements ProvidesSamples
 {
     public function __construct(private readonly Waves $waves, private readonly Features $features) {}
@@ -21,9 +21,12 @@ final class LaunchSamples implements ProvidesSamples
 
     public function samples(Cast $cast): void
     {
-        foreach (['first', 'more'] as $wave) {
+        // The words of selling, offers and rewards were agreed for testing. Sending money to a bank stays off: it needs the accountant.
+        foreach (['first', 'more', 'law'] as $wave) {
             $this->waves->open($wave, Audience::Everyone, 'Test server');
         }
+
+        $this->features->change('payouts.send', Audience::Off, 'Test server');
 
         foreach (['listings.reports', 'module.watchover', 'access.app'] as $switch) {
             $this->features->change($switch, Audience::Everyone, 'Test server');

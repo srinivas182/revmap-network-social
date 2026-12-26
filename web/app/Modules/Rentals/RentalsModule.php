@@ -79,4 +79,9 @@ final class RentalsModule extends Module
     {
         return RentalsToday::class;
     }
+
+    public function samples(): string
+    {
+        return RentalsSamples::class;
+    }
 }

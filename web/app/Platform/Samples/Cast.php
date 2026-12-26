@@ -18,7 +18,7 @@ final class Cast
     /** @var array<string, int> */
     public array $agencies = [];
 
-    /** @var list<array{id: int, agency: int, agent: int, live: bool, rental: bool, number: string, street: string, suburb: string, postcode: string}> */
+    /** @var list<array{id: int, agency: int, agent: int, live: bool, rental: bool, number: string, street: string, suburb: string, postcode: string, price: int|null}> */
     public array $homes = [];
 
     /** @var list<array{id: int, home: int, agency: int, agent: int, starts: string, ends: string}> */
@@ -26,6 +26,9 @@ final class Cast
 
     /** @var list<int> */
     public array $adverts = [];
+
+    /** Who said yes to the words, for the settings that ask for a name. */
+    public const APPROVED = 'Test site only, words agreed 26 December 2026';
 
     public function add(string $key, string $name): User
     {
@@ -38,6 +41,14 @@ final class Cast
     public function person(string $key): User
     {
         return $this->people[$key];
+    }
+
+    /** @return array{id: int, agency: int, agent: int, live: bool, rental: bool, number: string, street: string, suburb: string, postcode: string, price: int|null} a home for sale, or to rent, of one agent */
+    public function home(string $agent, int $at = 0, bool $rental = false): array
+    {
+        $id = $this->person($agent)->id;
+
+        return array_values(array_filter($this->homes, fn (array $home): bool => $home['live'] && $home['agent'] === $id && $home['rental'] === $rental))[$at];
     }
 
     /** @return array<string, string> the role to test => the email to sign in with */

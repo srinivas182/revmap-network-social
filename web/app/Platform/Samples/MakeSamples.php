@@ -29,10 +29,12 @@ final class MakeSamples extends Command
             $this->info('The samples are here already.');
         } else {
             $this->info('Making the samples. This takes a minute or two.');
+            StockPhoto::forget();
             $cast = new Cast;
             $makers = array_values(array_filter(array_map(fn (Module $module): ?ProvidesSamples => $module->samples() === null ? null : app($module->samples()), $modules->all())));
             usort($makers, fn (ProvidesSamples $a, ProvidesSamples $b): int => $a->order() <=> $b->order());
             DB::transaction(fn () => array_walk($makers, fn (ProvidesSamples $one) => $one->samples($cast)));
+            StockPhoto::forget();
         }
 
         $this->table(['Role', 'Email'], array_map(fn (string $role, string $email): array => [$role, $email], array_keys(Cast::logins()), Cast::logins()));

@@ -64,7 +64,7 @@ final class LaunchModule extends Module
 
     public function commands(): array
     {
-        return [MoveCommand::class, MorningCheck::class];
+        return [MoveCommand::class, MorningCheck::class, FreshStart::class];
     }
 
     public function schedule(Schedule $schedule): void
@@ -85,5 +85,10 @@ final class LaunchModule extends Module
     public function samples(): string
     {
         return LaunchSamples::class;
+    }
+
+    public function launch(): string
+    {
+        return LaunchGates::class;
     }
 }

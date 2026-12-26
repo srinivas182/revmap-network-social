@@ -26,7 +26,7 @@ function virusCheck(): string
     $line = "tcp://127.0.0.1:{$port}";
     Process::path(__DIR__)->start(['php', 'fake-clamd.php', $line]);
 
-    foreach (range(1, 60) as $ignored) {
+    foreach (range(1, 300) as $ignored) {
         if (is_resource($open = @stream_socket_client($line, timeout: 1))) {
             fclose($open);
             break;

@@ -97,4 +97,9 @@ final class GroupsModule extends Module
     {
         return GroupAnswers::class;
     }
+
+    public function samples(): string
+    {
+        return GroupsSamples::class;
+    }
 }

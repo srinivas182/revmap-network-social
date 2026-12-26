@@ -61,4 +61,9 @@ final class ClientsModule extends Module
     {
         return ClientsToday::class;
     }
+
+    public function samples(): string
+    {
+        return ClientsSamples::class;
+    }
 }
