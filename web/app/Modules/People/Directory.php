@@ -32,6 +32,13 @@ final class Directory implements AgencyDirectory
         return array_values(Membership::query()->where(['user_id' => $userId, 'status' => 'active'])->whereNotNull('agency_id')->distinct()->pluck('agency_id')->map(fn (mixed $id): int => (int) $id)->all());
     }
 
+    public function business(int $agencyId): ?array
+    {
+        $agency = Agency::query()->find($agencyId);
+
+        return $agency === null ? null : ['name' => $agency->name, 'abn' => $agency->abn];
+    }
+
     public function owner(int $agencyId): ?int
     {
         return Membership::query()->where(['agency_id' => $agencyId, 'status' => 'active', 'role' => Role::Agency->value])->orderBy('id')->value('user_id');

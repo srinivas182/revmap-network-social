@@ -22,6 +22,17 @@ it('sends through Brevo once Admin switches it on', function (): void {
     expect($row->sent_to)->toBe('m***@example.test')->and($row->status)->toBe('sent')->and(json_encode($row))->not->toContain('123456');
 });
 
+it('tells Brevo where an answer goes, what is attached, and how to stop', function (): void {
+    config(['mail.default' => 'platform']);
+    Http::fake(['api.brevo.com/*' => Http::response(['messageId' => 'x'], 201)]);
+    Integration::query()->create(['service' => 'brevo', 'credentials' => ['api_key' => 'xkeysib-test'], 'is_on' => true]);
+    $house = ['from' => 'Noah at Coast Realty', 'company' => 'Coast Realty', 'abn' => null, 'logo' => null, 'colour' => '#0d6efd', 'own' => null, 'stopNow' => 'https://sre.test/stop', 'pixel' => null];
+
+    app(Messenger::class)->email('mia@example.test', new Letter('Hello', 'Welcome', 'Mia', ['One.'], replyTo: 'noah@example.test', calendar: ['text' => 'BEGIN:VCALENDAR', 'method' => 'REQUEST'], house: $house));
+
+    Http::assertSent(fn ($request): bool => $request['replyTo']['email'] === 'noah@example.test' && $request['sender']['name'] === 'Noah at Coast Realty' && $request['headers']['List-Unsubscribe'] === '<https://sre.test/stop>' && base64_decode($request['attachment'][0]['content']) === 'BEGIN:VCALENDAR');
+});
+
 it('never sends to made-up people from a test server', function (): void {
     config(['mail.default' => 'platform', 'app.env' => 'staging']);
     Http::fake(['api.brevo.com/*' => Http::response(['messageId' => 'x'], 201)]);

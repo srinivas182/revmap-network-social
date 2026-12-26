@@ -15,3 +15,28 @@ A file that names other letters, such as UTF-7, could hide its own definitions f
 
 ## Ask SRE answers and does
 See `ask-sre.md`. Every role can ask about their own work from any page of the back office, and tell it what to do. Found on the way: an AI-built workflow was refused as soon as it held a number that the wish had in words ("two hours"), so with a real key almost none would have been built. It is right now.
+
+## Contacts (`module.contacts`)
+- For agents, agency owners, office staff, property managers, buyers agents and advertisers. Under Leads in the menu.
+- Three ways in: the file that every CRM can export (CSV or vCard), the people who already wrote as a lead, and by hand. There is no import from a private address book, such as Google: an agency works with the people in its CRM.
+- We read the names that CRMs give their columns: tags, birthday (without the year), settlement, sale, appraisal, last contact, agent, what a buyer looks for, and yes or no to emails. The page shows what is in the file before anyone is added.
+- The person who brings the file says who these people are: our clients, they said yes, or not sure. It is written down with the date. Someone who said no in the CRM stays a no.
+- An agent sees their own people. The owner and the office see everyone, by tag and by agent, and only they can download the list.
+- Someone from a lead goes by themselves after 24 months without a note. At most 50,000 in one agency.
+- The assistant can find a contact, add one and write a note.
+
+## Campaigns (`module.campaigns`)
+- Sixteen ready emails in four groups: Stay in touch, Buyers, Sellers, Win the next listing. One switch for each. A buyers agent has the first group.
+- The words are the same for everyone. The logo, colour, from name, address for answers and signature are of the agency and its agent, and there is place for one line of their own, without a link.
+- They go by themselves between 9 am and 7 pm by the clock of the reader, once for each moment. `campaigns:send` runs each hour.
+- One a day and three a week for one person in one agency. A birthday, thank you, visit and "your home is live" always go.
+- Nobody gets one who did not agree or is no client. The stop button works at once for the whole agency, also from the mailbox itself, and stays after the next file.
+- It stays shut until **Settings, Who approved the campaign emails** is filled and email is on. An agency needs its ABN, because the law asks who sends the email.
+- Another part of the platform can add moments: see `App\Platform\Moments\ProvidesMoments`.
+- Opened counts pictures that load. Some mailboxes load none, some load them all, so it is a guide and not a promise.
+
+## Brevo
+Until now our link to Brevo left out the address for answers, attachments (the calendar entry of a visit) and the sender's name. They go with it now, and a test checks it.
+
+## FTP
+`ftp-on.sh` keeps ports 50000 to 50100 free, so the server never gives one to a call of its own and FTP always starts.

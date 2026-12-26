@@ -18,6 +18,9 @@ interface AgencyDirectory
     /** @return list<int> the agencies where this person works now */
     public function of(int $userId): array;
 
+    /** @return array{name: string, abn: string|null}|null what must stand under an email that an agency sends */
+    public function business(int $agencyId): ?array;
+
     /** The person who runs the agency. */
     public function owner(int $agencyId): ?int;
 

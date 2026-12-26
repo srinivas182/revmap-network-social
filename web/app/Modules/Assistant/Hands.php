@@ -42,7 +42,7 @@ final class Hands
     /**
      * What common words mean, without AI. Null when nothing here fits.
      *
-     * @return array{about: string, found: Found, plans: list<array<string, mixed>>}|null
+     * @return array{about: string, found: Found, plans: list<array<string, mixed>>, missed: bool}|null
      */
     public function hear(string $words, Asker $asker, ?string $chat): ?array
     {
@@ -57,12 +57,22 @@ final class Hands
             return $this->follow(new Wish('office.never'), $asker, $chat);
         }
 
+        $missed = null;
+
         foreach ($this->providers($asker) as $one) {
             $wish = $one->hear($words, $asker);
+            $does = $wish === null ? null : $this->follow($wish, $asker, $chat);
 
-            if ($wish !== null && ($does = $this->follow($wish, $asker, $chat)) !== null) {
+            // Ben may be no lead, but someone in the address book.
+            if ($does !== null && ! $does['missed']) {
                 return $does;
             }
+
+            $missed ??= $does;
+        }
+
+        if ($missed !== null) {
+            return $missed;
         }
 
         $open = Cache::pull($this->waits($asker, $chat));
@@ -75,7 +85,7 @@ final class Hands
      * What the words mean to AI, when the rules do not know them.
      *
      * @param  list<array{q: string, a: string}>  $talk
-     * @return array{about: string, found: Found, plans: list<array<string, mixed>>}|null
+     * @return array{about: string, found: Found, plans: list<array<string, mixed>>, missed: bool}|null
      */
     public function guess(string $words, Asker $asker, ?string $chat, array $talk): ?array
     {
@@ -120,7 +130,7 @@ final class Hands
         return $done;
     }
 
-    /** @return array{about: string, found: Found, plans: list<array<string, mixed>>}|null */
+    /** @return array{about: string, found: Found, plans: list<array<string, mixed>>, missed: bool}|null */
     private function follow(Wish $wish, Asker $asker, ?string $chat): ?array
     {
         $skill = $this->skills($asker)[$wish->skill] ?? null;
@@ -135,17 +145,17 @@ final class Hands
 
         try {
             if (! $skill->changes) {
-                return ['about' => $about, 'found' => $source->look($wish->skill, $wish->said, $asker), 'plans' => []];
+                return ['about' => $about, 'found' => $source->look($wish->skill, $wish->said, $asker), 'plans' => [], 'missed' => false];
             }
 
             $plans = $source->plan($wish->skill, $wish->said, $asker);
         } catch (NotClear $problem) {
             $problem->field === null || Cache::put($this->waits($asker, $chat), ['skill' => $wish->skill, 'said' => $wish->said, 'field' => $problem->field], now()->addMinutes(self::MINUTES));
 
-            return ['about' => $about, 'found' => new Found($problem->getMessage(), 90), 'plans' => []];
+            return ['about' => $about, 'found' => new Found($problem->getMessage(), 90), 'plans' => [], 'missed' => $problem->field === null];
         }
 
-        return ['about' => $about, 'found' => new Found(count($plans) === 1 ? 'I will do this when you press the button.' : 'I found more than one. Which one?', 90), 'plans' => array_map(fn (Plan $one): array => $this->card($wish->skill, $one, $asker), $plans)];
+        return ['about' => $about, 'found' => new Found(count($plans) === 1 ? 'I will do this when you press the button.' : 'I found more than one. Which one?', 90), 'plans' => array_map(fn (Plan $one): array => $this->card($wish->skill, $one, $asker), $plans), 'missed' => false];
     }
 
     /** @return array{token: string, title: string, lines: list<array{label: string, value: string}>, button: string} */
@@ -206,6 +216,8 @@ final class Hands
                 }
             }
 
+            // A lead comes before a contact with the same name.
+            uksort($this->all, fn (string $a, string $b): int => str_contains($a, 'Contact') <=> str_contains($b, 'Contact'));
             $last = $this->all[OfficeSkills::class] ?? null;
             unset($this->all[OfficeSkills::class]);
             $last === null || $this->all[OfficeSkills::class] = $last;

@@ -83,6 +83,8 @@ const OPEN_DOORS = [
     'GET search/near',
     'GET search/pins',
     'GET news/{id}/stop',
+    // An email of a campaign: stop it, press its button, and see that it was opened. The key in the address is 40 letters long.
+    'GET campaigns/stop/{token}', 'POST campaigns/stop/{token}', 'GET campaigns/go/{token}', 'GET campaigns/seen/{token}.gif',
     'GET searches/{id}/stop',
     'GET sell/stop/{id}',
     'GET share-picture.jpg', 'GET shares/invite/{key}/{shape}',
@@ -215,6 +217,6 @@ it('takes changes only from our own pages', function (): void {
     $machines = collect(Route::getRoutes()->getRoutes())->filter(fn (Door $door): bool => array_diff($door->methods(), ['GET', 'HEAD']) !== [] && ! str_starts_with($door->uri(), 'api/'))
         ->reject(fn (Door $door): bool => array_filter(rules($door), fn (string $one): bool => str_contains($one, 'PreventRequestForgery') || str_contains($one, 'ValidateCsrfToken')) !== [])->map(named(...))->unique()->sort()->values()->all();
 
-    // The first asks who you are and changes nothing. The others prove themselves with their own secret or signature.
-    expect($machines)->toBe(['GET broadcasting/auth', 'POST feeds-door', 'POST feeds/{token}', 'POST hooks/email/{key}', 'POST soldly/news', 'POST stripe/news']);
+    // The first asks who you are and changes nothing. The others prove themselves with their own secret or signature. Stopping a campaign has 40 secret letters in its address, and can only stop emails.
+    expect($machines)->toBe(['GET broadcasting/auth', 'POST campaigns/stop/{token}', 'POST feeds-door', 'POST feeds/{token}', 'POST hooks/email/{key}', 'POST soldly/news', 'POST stripe/news']);
 });
