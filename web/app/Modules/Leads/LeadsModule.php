@@ -120,4 +120,9 @@ final class LeadsModule extends Module
     {
         return LeadsSamples::class;
     }
+
+    public function known(): string
+    {
+        return KnownLeads::class;
+    }
 }

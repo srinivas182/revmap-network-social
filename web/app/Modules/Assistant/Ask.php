@@ -142,7 +142,7 @@ final readonly class Ask
     }
 
     /**
-     * @param  array{about: string, found: Found, plans: list<array<string, mixed>>}  $does
+     * @param  array{about: string, found: Found, plans: list<array<string, mixed>>, missed: bool}  $does
      * @return array<string, mixed>
      */
     private function did(array $does, Asker $asker, Where $where, ?string $chat): array

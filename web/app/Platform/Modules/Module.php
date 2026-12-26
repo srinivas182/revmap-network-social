@@ -8,6 +8,7 @@ use App\Platform\Answers\ProvidesAnswers;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Feature;
 use App\Platform\Helper\ProvidesHelp;
+use App\Platform\Known\ProvidesKnown;
 use App\Platform\Launch\ProvidesGates;
 use App\Platform\Overview\ProvidesOverview;
 use App\Platform\Overview\ProvidesToday;
@@ -137,6 +138,12 @@ abstract class Module
 
     /** @return class-string<ProvidesAnswers>|null what this module can tell the assistant */
     public function answers(): ?string
+    {
+        return null;
+    }
+
+    /** @return class-string<ProvidesKnown>|null people whom a member knows from this part, for their address book */
+    public function known(): ?string
     {
         return null;
     }

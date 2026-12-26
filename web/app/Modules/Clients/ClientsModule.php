@@ -66,4 +66,9 @@ final class ClientsModule extends Module
     {
         return ClientsSamples::class;
     }
+
+    public function known(): string
+    {
+        return KnownClients::class;
+    }
 }
