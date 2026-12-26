@@ -32,7 +32,7 @@ final readonly class Waiting
 
                 if ($page !== null) {
                     // "5 people wait for an answer" is five; "Call Mia back" is one.
-                    $found[$page] = ($found[$page] ?? 0) + (preg_match('/^(\d{1,4})\b/', $task->title, $number) === 1 ? (int) $number[1] : 1);
+                    $found[$page] = ($found[$page] ?? 0) + ($task->count ?? (preg_match('/^(\d{1,4})\b/', $task->title, $number) === 1 ? (int) $number[1] : 1));
                 }
             }
 

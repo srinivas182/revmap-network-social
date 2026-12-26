@@ -18,6 +18,11 @@ final class Facts implements LeadFacts
             ->mapWithKeys(fn (stdClass $one): array => [(int) $one->subject_id => ['leads' => (int) $one->leads, 'answered' => (int) $one->answered, 'won' => (int) $one->won, 'value' => (int) $one->value]])->all();
     }
 
+    public function clients(int $agentId): array
+    {
+        return Lead::query()->where('agent_id', $agentId)->whereNotNull('person_id')->whereNull('ended_at')->whereNull('cleared_at')->orderBy('id')->limit(500)->get(['id', 'person_id', 'name', 'about'])->mapWithKeys(fn (Lead $one): array => [(int) $one->person_id => ['name' => $one->name, 'about' => $one->about]])->all();
+    }
+
     public function won(int $listingId): array
     {
         return array_values(Lead::query()->where(['kind' => 'home', 'subject_id' => $listingId])->whereHas('stage', fn ($one) => $one->where('kind', 'won'))->pluck('id')->map(fn (mixed $id): string => "lead:{$id}")->all());
