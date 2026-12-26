@@ -156,7 +156,7 @@ final readonly class Desk
     public function tell(int $userId, string $key, string $title, string $words, string $link, array $lines = [], string $button = 'Open'): void
     {
         $user = User::query()->find($userId);
-        $user === null || $this->notifier->tell($user, new Alert(AlertKind::Sale, $key, $title, $words, $link, $lines === [] ? null : new Letter($title, $title, $user->firstName(), $lines, button: $button, link: url($link))));
+        $user === null || $this->notifier->tell($user, new Alert(AlertKind::Sale, $key, $title, $words, $link, $lines === [] ? null : new Letter($title, $title, $user->firstName(), $lines, button: $button, link: url($link), key: 'sellers.news')));
     }
 
     private function refuseIf(bool $when, string $words): void

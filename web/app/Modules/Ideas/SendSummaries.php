@@ -57,6 +57,6 @@ final class SendSummaries extends Command
             $safe > 0 ? $many($safe, 'security report', 'security reports').' open. Only people who look after the platform can read them.' : null,
         ]));
         $title = 'Ideas and issues: '.($first->isEmpty() ? 'nothing waits' : $many($first->count(), 'thing', 'things').' to do first');
-        $notifier->tell($to->user, new Alert(AlertKind::Work, 'ideas.summary.'.now()->toDateString(), $title, $lines[0], '/admin/ideas', new Letter($title, $title, $to->user->firstName(), $lines, button: 'Make the work pack', link: url('/admin/ideas/pack?top=1'), items: array_values($first->map(fn (Idea $idea): array => ['title' => "{$idea->score}. {$idea->title}", 'text' => (string) $idea->score_why, 'link' => url("/admin/ideas/{$idea->id}")])->all()))));
+        $notifier->tell($to->user, new Alert(AlertKind::Work, 'ideas.summary.'.now()->toDateString(), $title, $lines[0], '/admin/ideas', new Letter($title, $title, $to->user->firstName(), $lines, button: 'Make the work pack', link: url('/admin/ideas/pack?top=1'), items: array_values($first->map(fn (Idea $idea): array => ['title' => "{$idea->score}. {$idea->title}", 'text' => (string) $idea->score_why, 'link' => url("/admin/ideas/{$idea->id}")])->all()), key: 'ideas.summary')));
     }
 }

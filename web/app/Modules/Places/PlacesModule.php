@@ -37,7 +37,7 @@ final class PlacesModule extends Module
 
     public function menu(): array
     {
-        return [new MenuItem('Schools', '/admin/schools', 'schools', 25, StaffArea::Pages)];
+        return [new MenuItem('Schools and zones', '/admin/schools', 'schools', 25, StaffArea::Integrations)];
     }
 
     public function commands(): array

@@ -19,7 +19,7 @@ function Row({ service, number }: { service: Service; number?: number }) {
     const [tone, word] = state(service);
     return (
         <li className="border-t border-line first:border-0">
-            <Link href={`/admin/integrations/${service.key}`} prefetch className="flex min-h-16 items-center gap-3 py-2 hover:text-action-dark">
+            <Link href={service.page ?? `/admin/integrations/${service.key}`} prefetch className="flex min-h-16 items-center gap-3 py-2 hover:text-action-dark">
                 {number && <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-pill bg-action-soft text-sm font-semibold text-action-dark">{number}</span>}
                 <span className="min-w-0 flex-1"><strong className="block font-semibold">{service.name}</strong><span className="block text-ink-soft">{service.purpose}</span></span>
                 <Badge tone={tone}>{word}</Badge><ChevronRight size={20} aria-hidden className="shrink-0 text-ink-soft" />

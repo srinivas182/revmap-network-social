@@ -34,7 +34,7 @@ final class Morning extends Command
             $late = $jobs->filter(fn (Job $one): bool => $one->when() === 'late')->count();
             $today = $jobs->count() - $late;
             $title = implode(' and ', array_filter([$today === 0 ? null : "{$today} for today", $late === 0 ? null : "{$late} late"]));
-            $notifier->tell($user, new Alert(AlertKind::Task, 'tasks.'.$day->toDateString(), "Your tasks: {$title}", $jobs->first()?->title, '/tasks', new Letter("Your tasks: {$title}", 'Good morning', $user->firstName(), ["You have {$title}."], button: 'Open my tasks', link: url('/tasks'), note: 'You can switch this email off under Alerts.', items: array_values($jobs->take(8)->map(fn (Job $one): array => ['title' => $one->title, 'text' => $one->when() === 'late' ? 'Late since '.$one->due_on?->format('j F') : ($one->due_at === null ? 'Today' : 'Today, '.date('g:i a', (int) strtotime($one->due_at))), 'link' => url("/tasks?open={$one->id}")])->all()))));
+            $notifier->tell($user, new Alert(AlertKind::Task, 'tasks.'.$day->toDateString(), "Your tasks: {$title}", $jobs->first()?->title, '/tasks', new Letter("Your tasks: {$title}", 'Good morning', $user->firstName(), ["You have {$title}."], button: 'Open my tasks', link: url('/tasks'), note: 'You can switch this email off under Alerts.', items: array_values($jobs->take(8)->map(fn (Job $one): array => ['title' => $one->title, 'text' => $one->when() === 'late' ? 'Late since '.$one->due_on?->format('j F') : ($one->due_at === null ? 'Today' : 'Today, '.date('g:i a', (int) strtotime($one->due_at))), 'link' => url("/tasks?open={$one->id}")])->all()), key: 'tasks.morning')));
         });
 
         return self::SUCCESS;

@@ -29,14 +29,14 @@ final readonly class News
 
     public function profile(Profile $profile, bool $isNewBank): void
     {
-        $isNewBank && $this->messenger->email($profile->user->email, new Letter('Your bank account was changed', 'Your bank account was changed', $profile->user->firstName(), ["Your money from Social Real Estate now goes to the account ending in {$profile->bank_end}."], button: 'See your details', link: url('/payout/details'), note: 'If you did not do this, sign in now, change how you sign in, and tell SRE. Nothing is paid to a new account in the first days.'));
+        $isNewBank && $this->messenger->email($profile->user->email, new Letter('Your bank account was changed', 'Your bank account was changed', $profile->user->firstName(), ["Your money from Social Real Estate now goes to the account ending in {$profile->bank_end}."], button: 'See your details', link: url('/payout/details'), note: 'If you did not do this, sign in now, change how you sign in, and tell SRE. Nothing is paid to a new account in the first days.', key: 'money.bank'));
     }
 
     public function decided(Profile $profile): void
     {
         $ok = $profile->status === 'ok';
         $title = $ok ? 'Your details are right' : 'Please look at your details again';
-        $this->notifier->tell($profile->user, new Alert(AlertKind::Reward, "tax.{$profile->id}.".$profile->updated_at->getTimestamp(), $title, $ok ? 'You can move your money to your bank.' : $profile->reason, $ok ? '/payout' : '/payout/details', new Letter($title, $title, $profile->user->firstName(), [$ok ? 'You can move your money to your bank now.' : (string) $profile->reason], button: $ok ? 'Move money' : 'Change your details', link: url($ok ? '/payout' : '/payout/details'))));
+        $this->notifier->tell($profile->user, new Alert(AlertKind::Reward, "tax.{$profile->id}.".$profile->updated_at->getTimestamp(), $title, $ok ? 'You can move your money to your bank.' : $profile->reason, $ok ? '/payout' : '/payout/details', new Letter($title, $title, $profile->user->firstName(), [$ok ? 'You can move your money to your bank now.' : (string) $profile->reason], button: $ok ? 'Move money' : 'Change your details', link: url($ok ? '/payout' : '/payout/details'), key: 'money.details')));
     }
 
     /** @param list<string> $lines */
@@ -49,6 +49,6 @@ final readonly class News
         }
 
         $this->notifier->tell($user, new Alert(AlertKind::Reward, "payout.{$one->id}.{$what}", $title, $lines[0], '/payout', isEmailed: true));
-        $this->messenger->email($user->email, new Letter($title, $title, $user->firstName(), $lines, button: $button, link: url($what === 'failed' ? '/payout/details' : '/payout')));
+        $this->messenger->email($user->email, new Letter($title, $title, $user->firstName(), $lines, button: $button, link: url($what === 'failed' ? '/payout/details' : '/payout'), key: 'money.payout'));
     }
 }

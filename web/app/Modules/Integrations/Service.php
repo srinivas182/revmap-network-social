@@ -12,6 +12,7 @@ final readonly class Service
     /**
      * @param  list<Field>  $fields
      * @param  (Closure(array<string, string>): TestResult)|null  $test
+     * @param  string|null  $page  a page of its own that does more than the usual one
      * @param  bool  $onlyOne  switching this on switches the others in its group off
      */
     public function __construct(
@@ -23,5 +24,6 @@ final readonly class Service
         public ?Closure $test = null,
         public ?string $planned = null,
         public bool $onlyOne = false,
+        public ?string $page = null,
     ) {}
 }

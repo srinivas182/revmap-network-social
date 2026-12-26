@@ -46,7 +46,7 @@ final class Choices extends Model
 
     public function wantsEmail(AlertKind $kind): bool
     {
-        return $this->email[$kind->value] ?? true;
+        return $this->email[$kind->value] ?? $kind->isAskedFor();
     }
 
     public function wantsText(AlertKind $kind): bool
@@ -56,7 +56,7 @@ final class Choices extends Model
 
     public function wantsPush(AlertKind $kind): bool
     {
-        return $this->push[$kind->value] ?? true;
+        return $this->push[$kind->value] ?? $kind->isAskedFor();
     }
 
     /** The end of the quiet hours, when this moment is inside them. */

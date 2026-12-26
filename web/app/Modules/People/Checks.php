@@ -86,9 +86,9 @@ final class Checks
         $user = $membership->user;
         $role = $membership->role->label();
         $this->messenger->email($user->email, match ($decision) {
-            'approved' => new Letter("You are approved as {$role}", 'You are approved', $user->firstName(), ["Your {$role} role is ready. Everything is open for you now."], button: 'Open your dashboard', link: url('/dashboard')),
-            'more' => new Letter('We need one more thing', 'Almost there', $user->firstName(), ["To approve you as {$role}, we need a little more:", (string) $reason], button: 'Add it now', link: url("/checks/{$membership->id}")),
-            default => new Letter("About your {$role} role", 'We could not approve this role', $user->firstName(), ["We could not approve you as {$role}.", (string) $reason, 'You can correct the details and send them again. Your member account still works.'], button: 'See your details', link: url("/checks/{$membership->id}")),
+            'approved' => new Letter("You are approved as {$role}", 'You are approved', $user->firstName(), ["Your {$role} role is ready. Everything is open for you now."], button: 'Open your dashboard', link: url('/dashboard'), key: 'people.approved'),
+            'more' => new Letter('We need one more thing', 'Almost there', $user->firstName(), ["To approve you as {$role}, we need a little more:", (string) $reason], button: 'Add it now', link: url("/checks/{$membership->id}"), key: 'people.more'),
+            default => new Letter("About your {$role} role", 'We could not approve this role', $user->firstName(), ["We could not approve you as {$role}.", (string) $reason, 'You can correct the details and send them again. Your member account still works.'], button: 'See your details', link: url("/checks/{$membership->id}"), key: 'people.refused'),
         });
     }
 
@@ -101,6 +101,7 @@ final class Checks
                     "Your licence ends in {$days} days", 'Time to renew your licence', $membership->user->firstName(),
                     ["The licence for your {$membership->role->label()} role ends on {$membership->licence_expires_on?->format('j F Y')}. Send the new one and nothing stops."],
                     button: 'Send the new licence', link: url("/checks/{$membership->id}"),
+                    key: 'people.licence-ends',
                 )));
         }
 
@@ -111,6 +112,7 @@ final class Checks
                     'Your role is paused', 'Your licence has ended', $membership->user->firstName(),
                     ["We paused your {$membership->role->label()} role because the licence date has passed. Nothing is deleted. Send the new licence to carry on."],
                     button: 'Send the new licence', link: url("/checks/{$membership->id}"),
+                    key: 'people.paused',
                 ));
             });
     }

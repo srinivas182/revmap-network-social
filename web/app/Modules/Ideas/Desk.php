@@ -66,7 +66,7 @@ final readonly class Desk
         if ($step->isNews()) {
             foreach ($all->unique('user_id') as $one) {
                 $title = $step === Step::Planned ? 'We will build this' : 'Not now, and why';
-                $one->user === null || $this->notifier->tell($one->user, new Alert(AlertKind::Idea, "idea.{$one->id}.{$step->value}", $title, $answer ?? $this->about($one), '/ideas', new Letter("{$title}: {$this->about($one)}", $title, $one->user->firstName(), [...array_filter([$step === Step::Planned ? "You told us: {$this->about($one)}. It is on our list now, and you hear from us when it is live." : "You told us: {$this->about($one)}. We looked at it, and we will not do it now.", $answer])], button: 'See your ideas', link: url('/ideas'))));
+                $one->user === null || $this->notifier->tell($one->user, new Alert(AlertKind::Idea, "idea.{$one->id}.{$step->value}", $title, $answer ?? $this->about($one), '/ideas', new Letter("{$title}: {$this->about($one)}", $title, $one->user->firstName(), [...array_filter([$step === Step::Planned ? "You told us: {$this->about($one)}. It is on our list now, and you hear from us when it is live." : "You told us: {$this->about($one)}. We looked at it, and we will not do it now.", $answer])], button: 'See your ideas', link: url('/ideas'), key: 'ideas.step')));
             }
         }
     }
@@ -96,7 +96,7 @@ final readonly class Desk
         }
 
         $about = $this->about($idea);
-        $this->notifier->tell($idea->user, new Alert(AlertKind::Idea, "idea.{$idea->id}.joined", 'Others told us the same', $about, '/ideas', new Letter('Others told us the same', 'You are not the only one', $idea->user->firstName(), ["You told us: {$about}. Someone else told us the same, so we look after both together. It counts for more now.", 'You hear from us again when it is live.'], button: 'See where it is', link: url('/ideas'))));
+        $this->notifier->tell($idea->user, new Alert(AlertKind::Idea, "idea.{$idea->id}.joined", 'Others told us the same', $about, '/ideas', new Letter('Others told us the same', 'You are not the only one', $idea->user->firstName(), ["You told us: {$about}. Someone else told us the same, so we look after both together. It counts for more now.", 'You hear from us again when it is live.'], button: 'See where it is', link: url('/ideas'), key: 'ideas.joined')));
     }
 
     /** Joined by mistake. It stands alone again. */
@@ -170,7 +170,7 @@ final readonly class Desk
             $this->signature(),
         ];
         $title = "Congratulations, {$user->firstName()}. ".($idea->kind === 'idea' ? 'Your idea is live' : 'What you found is fixed');
-        $this->notifier->tell($user, new Alert(AlertKind::Idea, "idea.{$idea->id}.live", $title, $message, '/ideas', new Letter($title, $title, $user->firstName(), $lines, button: 'See your thank-you', link: url('/ideas'), note: $this->features->enabled('ideas.wall', $user) ? 'May your name be on our Recognition wall? You choose on that page. We never show what it was about.' : null)));
+        $this->notifier->tell($user, new Alert(AlertKind::Idea, "idea.{$idea->id}.live", $title, $message, '/ideas', new Letter($title, $title, $user->firstName(), $lines, button: 'See your thank-you', link: url('/ideas'), note: $this->features->enabled('ideas.wall', $user) ? 'May your name be on our Recognition wall? You choose on that page. We never show what it was about.' : null, key: 'ideas.live')));
     }
 
     /** Until a name is set, the team signs. Nobody's name goes under a letter without their yes. */

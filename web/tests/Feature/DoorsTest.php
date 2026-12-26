@@ -79,6 +79,7 @@ const OPEN_DOORS = [
     'GET search/edges',
     'GET search/near',
     'GET search/pins',
+    'GET news/{id}/stop',
     'GET searches/{id}/stop',
     'GET sell/stop/{id}',
     'GET shares/invite/{key}/{shape}',

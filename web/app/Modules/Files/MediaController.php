@@ -10,7 +10,7 @@ use Illuminate\Http\Response;
 /** Sends a public file. Its name changes when it changes, so it may be kept for a year. */
 final class MediaController
 {
-    private const KINDS = ['webp' => 'image/webp', 'pdf' => 'application/pdf'];
+    private const KINDS = ['webp' => 'image/webp', 'jpg' => 'image/jpeg', 'pdf' => 'application/pdf'];
 
     public function __invoke(FileStore $files, string $place, string $path): Response
     {

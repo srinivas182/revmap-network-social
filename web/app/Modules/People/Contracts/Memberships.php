@@ -6,10 +6,14 @@ namespace App\Modules\People\Contracts;
 
 use App\Models\User;
 use App\Platform\Roles\Role;
+use Illuminate\Database\Eloquent\Builder;
 
 /** Lets other modules ask about, and add, a person's roles. */
 interface Memberships
 {
+    /** @return Builder<User> the people who use this role now; without a role, every member */
+    public function with(?Role $role): Builder;
+
     public function join(User $user, Role $role): void;
 
     public function needsTwoSteps(User $user): bool;

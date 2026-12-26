@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Integrations;
 
 use App\Modules\Integrations\Contracts\Credentials;
+use App\Modules\Integrations\Contracts\DataFiles;
 use App\Modules\Integrations\Contracts\KeyAges;
 use App\Modules\Integrations\Contracts\ServiceNotes;
 use App\Platform\Audit\Audit;
@@ -14,7 +15,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
-final class Integrations implements Credentials, KeyAges, ServiceNotes
+final class Integrations implements Credentials, DataFiles, KeyAges, ServiceNotes
 {
     public function __construct(
         private readonly Catalogue $catalogue,
@@ -120,6 +121,43 @@ final class Integrations implements Credentials, KeyAges, ServiceNotes
     public function write(string $service, string $note): void
     {
         Integration::query()->whereKey($service)->update(['note' => mb_substr($note, 0, 300)]);
+    }
+
+    public function state(string $service): array
+    {
+        $saved = Integration::query()->find($service);
+        $values = [];
+
+        foreach ($this->services()[$service]->fields as $field) {
+            // A secret never leaves its page.
+            $field->secret || $values[$field->key] = (string) ($saved->credentials[$field->key] ?? $field->suggested);
+        }
+
+        return ['on' => $saved->is_on ?? false, 'note' => $saved?->note, 'values' => $values];
+    }
+
+    public function start(string $service, array $values): ?string
+    {
+        $one = $this->services()[$service];
+
+        foreach ($one->fields as $field) {
+            if ($field->pattern !== null && preg_match($field->pattern, $values[$field->key] ?? '') !== 1) {
+                return "{$field->label}: this does not look right. {$field->help}.";
+            }
+        }
+
+        $this->save($one, $values);
+        $result = $this->test($one);
+
+        if (! $result->ok) {
+            return $result->message;
+        }
+
+        // Off and on again, so the same file can be fetched a second time.
+        $this->switch($one, false);
+        $this->switch($one, true);
+
+        return null;
     }
 
     public function ages(): array

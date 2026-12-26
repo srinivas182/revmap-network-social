@@ -163,6 +163,7 @@ final class IntegrationsController
             'onlyOne' => $service->onlyOne,
             'keyless' => $service->fields === [] && $service->planned === null,
             'saved' => $saved !== null,
+            'page' => $service->page,
             'testOk' => $saved?->test_ok,
             'testMessage' => $saved?->test_message,
             'testedAt' => $saved?->tested_at?->toIso8601String(),

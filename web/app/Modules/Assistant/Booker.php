@@ -141,7 +141,7 @@ final readonly class Booker
     {
         if ($call->email !== null && $this->messenger->canEmail()) {
             $isOff = $call->status === 'cancelled';
-            $this->messenger->email($call->email, new Letter($subject, $title, Str::before($call->name, ' '), $lines, button: $isOff ? 'Find an agent' : 'See or cancel', link: $isOff ? url('/agents') : $call->link(), note: $note, calendar: $entry ? $call->invite() : null));
+            $this->messenger->email($call->email, new Letter($subject, $title, Str::before($call->name, ' '), $lines, button: $isOff ? 'Find an agent' : 'See or cancel', link: $isOff ? url('/agents') : $call->link(), note: $note, calendar: $entry ? $call->invite() : null, key: 'calls.booked'));
         }
     }
 }

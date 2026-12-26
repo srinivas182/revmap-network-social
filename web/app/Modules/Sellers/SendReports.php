@@ -67,6 +67,7 @@ final class SendReports extends Command
                 "It was shared {$say($now['shares'], 'time', 'times')}, and {$say($now['savesAll'], 'person', 'people')} saved it.", $report->note === null ? null : "From your agent: {$report->note}", $report->advice === [] ? null : "What helps now: {$report->advice[0]}",
             ])),
             button: 'See the whole report', link: url("/sell/homes/{$home->id}"), stop: URL::signedRoute('sellers.stop', ['id' => $seller->id]),
+            key: 'sellers.week',
         );
     }
 }

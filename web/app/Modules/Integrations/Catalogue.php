@@ -140,9 +140,10 @@ final class Catalogue
                 fn (array $keys): TestResult => $this->file($keys['address']),
             ),
             new Service(
-                'school-zones', 'School zones (Victoria)', 'Australian data', 'The zones of Victorian government schools, from the Department of Education.',
+                'school-zones', 'Schools and school zones', 'Australian data', 'The list of all schools, and the zones of government schools in Victoria. Both on one page.',
                 [new Field('address', 'Download address', 'The .zip from data.vic.gov.au', secret: false, pattern: self::OFFICIAL, suggested: 'https://content.vic.gov.au/sites/default/files/2026-10/dv419_DataVic_School_Zones_2027_MAR26_0.zip'), new Field('year', 'School year', 'Such as 2027', secret: false, pattern: '/^20\d\d$/', suggested: '2027')],
                 fn (array $keys): TestResult => $this->file($keys['address']),
+                page: '/admin/schools',
             ),
             new Service('whatsapp', 'WhatsApp', 'Messages', 'Alerts and chat on WhatsApp.', planned: 'Sprint 11'),
             new Service(

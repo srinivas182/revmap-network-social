@@ -25,30 +25,30 @@ final class Alerts
             $wants = array_map(fn (string $one): string => AskController::label($one), $lead->wants);
             $lines = array_values(array_filter([$lead->about, implode(', ', array_filter([$lead->phone, $lead->email])), $wants === [] ? null : 'Wants: '.implode(', ', $wants), $lead->message]));
             $title = ($isNew ? 'New lead: ' : 'Asked again: ').$lead->name;
-            $letter = new Letter($title, $isNew ? "{$lead->name} is waiting for you" : "{$lead->name} asked again", $user->firstName(), $lines, button: 'Open the lead', link: url("/leads/{$lead->id}"), note: 'Whoever answers first is often the one who gets the job.', replyTo: $lead->email);
+            $letter = new Letter($title, $isNew ? "{$lead->name} is waiting for you" : "{$lead->name} asked again", $user->firstName(), $lines, button: 'Open the lead', link: url("/leads/{$lead->id}"), note: 'Whoever answers first is often the one who gets the job.', replyTo: $lead->email, key: 'leads.new');
             $this->notifier->tell($user, new Alert(AlertKind::Lead, "lead.{$lead->id}.".DB::table('lead_events')->where('lead_id', $lead->id)->max('id'), $title, $lead->about, "/leads/{$lead->id}", $letter, $lead->phone === null ? "{$title}. ".url("/leads/{$lead->id}") : "{$title}, {$lead->phone}. ".url("/leads/{$lead->id}")));
         }
 
         // The words they wrote are not repeated, so this form cannot be used to send someone else a message.
         // A booked call has its own email, with the time.
-        $isNew && ! $target->isCall && $lead->email !== null && $this->messenger->canEmail() && $this->messenger->email($lead->email, new Letter("We sent your details to {$target->to}", 'Your question is on its way', 'there', ["We sent it to {$target->to}, and to nobody else.", "It was about: {$lead->about}", 'They will answer you directly.'], note: 'Was this not you? Then you can ignore this email.'));
+        $isNew && ! $target->isCall && $lead->email !== null && $this->messenger->canEmail() && $this->messenger->email($lead->email, new Letter("We sent your details to {$target->to}", 'Your question is on its way', 'there', ["We sent it to {$target->to}, and to nobody else.", "It was about: {$lead->about}", 'They will answer you directly.'], note: 'Was this not you? Then you can ignore this email.', key: 'leads.sent'));
     }
 
     /** @param list<string> $names */
     public function late(User $user, int $total, array $names): void
     {
         $words = $total === 1 ? '1 person is' : "{$total} people are";
-        $this->write($user, 'late.'.now()->format('YmdHi'), '/leads?show=late', new Letter("{$words} still waiting for your answer", "{$words} waiting", $user->firstName(), [implode(', ', array_slice($names, 0, 5)).($total > 5 ? ' and '.($total - 5).' more' : '').'.', 'A call today can still make the difference.'], button: 'See who is waiting', link: url('/leads?show=late')));
+        $this->write($user, 'late.'.now()->format('YmdHi'), '/leads?show=late', new Letter("{$words} still waiting for your answer", "{$words} waiting", $user->firstName(), [implode(', ', array_slice($names, 0, 5)).($total > 5 ? ' and '.($total - 5).' more' : '').'.', 'A call today can still make the difference.'], button: 'See who is waiting', link: url('/leads?show=late'), key: 'leads.late'));
     }
 
     public function given(User $to, Lead $lead, User $by): void
     {
-        $this->write($to, "lead.{$lead->id}.given.".now()->timestamp, "/leads/{$lead->id}", new Letter("{$by->firstName()} gave you a lead: {$lead->name}", "{$lead->name} is yours now", $to->firstName(), [$lead->about], button: 'Open the lead', link: url("/leads/{$lead->id}")));
+        $this->write($to, "lead.{$lead->id}.given.".now()->timestamp, "/leads/{$lead->id}", new Letter("{$by->firstName()} gave you a lead: {$lead->name}", "{$lead->name} is yours now", $to->firstName(), [$lead->about], button: 'Open the lead', link: url("/leads/{$lead->id}"), key: 'leads.given'));
     }
 
     public function reminder(User $user, Lead $lead): void
     {
-        $this->write($user, "lead.{$lead->id}.reminder.{$lead->remind_at?->timestamp}", "/leads/{$lead->id}", new Letter("Reminder: {$lead->name}", $lead->remind_of ?? "Talk to {$lead->name}", $user->firstName(), [$lead->about], button: 'Open the lead', link: url("/leads/{$lead->id}")));
+        $this->write($user, "lead.{$lead->id}.reminder.{$lead->remind_at?->timestamp}", "/leads/{$lead->id}", new Letter("Reminder: {$lead->name}", $lead->remind_of ?? "Talk to {$lead->name}", $user->firstName(), [$lead->about], button: 'Open the lead', link: url("/leads/{$lead->id}"), key: 'leads.reminder'));
     }
 
     private function write(User $user, string $key, string $link, Letter $letter): void

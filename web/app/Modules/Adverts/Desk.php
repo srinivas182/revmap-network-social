@@ -24,6 +24,6 @@ final class Desk
     public function write(User $user, string $title, string $words, string $button, string $link): void
     {
         // The same words on the same day are the same news.
-        $this->notifier->tell($user, new Alert(AlertKind::Advert, 'advert.'.substr(md5($title.$words.$link), 0, 16).'.'.today()->format('ymd'), $title, $words, $link, new Letter($title, $title, $user->firstName(), [$words], button: $button, link: url($link))));
+        $this->notifier->tell($user, new Alert(AlertKind::Advert, 'advert.'.substr(md5($title.$words.$link), 0, 16).'.'.today()->format('ymd'), $title, $words, $link, new Letter($title, $title, $user->firstName(), [$words], button: $button, link: url($link), key: 'adverts.news')));
     }
 }

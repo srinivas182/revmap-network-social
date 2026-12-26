@@ -153,7 +153,7 @@ final readonly class Gifts implements HomeGifts
 
         foreach (User::query()->whereKey($this->owners->of($gift->listing_id))->get() as $seller) {
             $title = "Your home gave {$money} to {$gift->group->name}";
-            $this->notifier->tell($seller, new Alert(AlertKind::Sale, "gift.{$gift->listing_id}", $title, 'Thank you.', "/sell/homes/{$gift->listing_id}", new Letter($title, 'Your home did some good', $seller->firstName(), ["{$home} is sold, and SRE gave {$money} to {$gift->group->name}.", 'You paid nothing for it. Thank you for choosing them.'], button: 'See their page', link: url("/groups/{$gift->group->slug()}"))));
+            $this->notifier->tell($seller, new Alert(AlertKind::Sale, "gift.{$gift->listing_id}", $title, 'Thank you.', "/sell/homes/{$gift->listing_id}", new Letter($title, 'Your home did some good', $seller->firstName(), ["{$home} is sold, and SRE gave {$money} to {$gift->group->name}.", 'You paid nothing for it. Thank you for choosing them.'], button: 'See their page', link: url("/groups/{$gift->group->slug()}"), key: 'groups.gift')));
         }
 
         $this->notifier->tell($gift->group->account()->firstOrFail(), new Alert(AlertKind::Group, "gift.{$gift->listing_id}", "{$money} from a sold home", 'It is in the wallet of the group.', '/group'));

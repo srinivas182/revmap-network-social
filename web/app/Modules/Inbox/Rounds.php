@@ -44,7 +44,7 @@ final class Rounds extends Command
 
             $who = $thread->isSupport() ? 'SRE Support' : ($last->user->name ?? 'The agent');
             $address = Inbound::address($thread);
-            $messenger->email((string) $thread->guest_email, new Letter("{$who} answered: {$thread->about}", "{$who} answered you", Str::before($thread->name, ' '), $lines, button: 'Answer', link: $thread->guestLink(), note: ($address === null ? 'Press the button to answer.' : 'Press the button, or just reply to this email.').' The page is private: only people with this email can open it.', replyTo: $address ?? ($thread->isSupport() ? null : $last->user?->email), signature: $thread->isSupport() || $last->user === null ? null : $signatures->of($last->user->id)));
+            $messenger->email((string) $thread->guest_email, new Letter("{$who} answered: {$thread->about}", "{$who} answered you", Str::before($thread->name, ' '), $lines, button: 'Answer', link: $thread->guestLink(), note: ($address === null ? 'Press the button to answer.' : 'Press the button, or just reply to this email.').' The page is private: only people with this email can open it.', replyTo: $address ?? ($thread->isSupport() ? null : $last->user?->email), signature: $thread->isSupport() || $last->user === null ? null : $signatures->of($last->user->id), key: 'inbox.answer'));
             $thread->update(['guest_sent_to' => $last->id]);
         }
 

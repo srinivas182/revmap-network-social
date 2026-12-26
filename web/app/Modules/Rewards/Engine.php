@@ -315,6 +315,6 @@ final class Engine
 
         $money = Reward::money($what === 'ready' ? $reward->left() : $reward->amount);
         [$title, $words] = $what === 'stays' ? ["We looked again at your reward of {$money}", (string) $reward->reason] : ($what === 'ready' ? ["You earned {$money}", "From {$reward->source->about}. You can see why on your rewards page."] : ["A reward of {$money} is cancelled", (string) $reward->reason]);
-        $this->notifier->tell($user, new Alert(AlertKind::Reward, "reward.{$reward->id}.{$what}", $title, $words, '/rewards', new Letter($title, $title, $user->firstName(), [$words], button: 'See my rewards', link: url('/rewards'), note: $what === 'ready' ? null : 'Do you think this is not right? Answer this email.')));
+        $this->notifier->tell($user, new Alert(AlertKind::Reward, "reward.{$reward->id}.{$what}", $title, $words, '/rewards', new Letter($title, $title, $user->firstName(), [$words], button: 'See my rewards', link: url('/rewards'), note: $what === 'ready' ? null : 'Do you think this is not right? Answer this email.', key: 'money.reward')));
     }
 }

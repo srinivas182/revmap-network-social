@@ -1,79 +1,89 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Plus } from '@/ui/icons';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { formatDay, formatMoney, formatNumber } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
+import { RankBars } from '@/ui/charts';
 import { DataTable } from '@/ui/data-table';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField, Toggle } from '@/ui/field';
+import { BadgeCheck, Check, CircleDollarSign, Eye, Gift, House, Megaphone, PencilLine, Plus, Rocket, Sparkles, X, type LucideIcon } from '@/ui/icons';
+import { KpiGrid } from '@/ui/kpi';
 import { TextArea } from '@/ui/text-area';
+import { Chips } from '../sharing/tabs';
+import { empty, fee, isSeen, pasted, seenNames, shape, toLines, toTable, type Campaign, type Line, type Product, type Seen } from './packages';
 
-type PriceRow = { upto?: number | null; amount?: number; list?: number; social?: number; postcode?: string | null };
-type Rule = { campaign: string | null; first: number; days: number; kinds: string[]; credits: number; endsFree: boolean; gift: number | null };
-type Product = { id: number; kind: 'listing' | 'credits' | 'advert' | Seen; name: string; summary: string | null; points: string[]; rule: Rule; words: string; on: boolean; sold: number; now: number | null; prices: { id: number; from: string; rows: PriceRow[] }[] };
-type Seen = 'boost' | 'featured' | 'early';
-type Campaign = { value: string; label: string; rental: boolean; byDay: boolean };
 type Code = { id: number; code: string; percent: number | null; amount: number | null; product: number | null; ends: string | null; most: number | null; used: number; on: boolean };
 type Props = { campaigns: Campaign[]; kinds: { value: string; label: string }[]; products: Product[]; codesOn: boolean; codes: Code[] };
-type Open = { what: 'edit' | 'price'; product: Product } | { what: 'add'; kind: 'listing' | 'credits' | Seen } | { what: 'code' } | null;
+type Open = { what: 'edit' | 'price' | 'see'; product: Product } | { what: 'add'; kind: 'listing' | 'credits' | Seen } | { what: 'code' } | null;
+type Part = 'homes' | 'seen' | 'credits' | 'adverts' | 'codes';
 
-const seenNames: Record<Seen, string> = { boost: 'Boost', featured: 'Featured', early: 'Early Access' };
-const isSeen = (kind: string): kind is Seen => kind in seenNames;
-const line = (row: PriceRow, rental: boolean) => `${row.upto ? `Up to $${formatNumber(row.upto)}${rental ? ' a week' : ''}: ` : ''}${row.amount !== undefined ? formatMoney(row.amount) : `${row.list}% and ${row.social}%`}`;
-const table = (rows: PriceRow[]) => rows.map((row) => [row.postcode ?? row.upto, ...(row.amount !== undefined ? [row.amount / 100] : [row.list, row.social])].filter((cell) => cell !== undefined && cell !== null).join('\t')).join('\n');
+const part = (kind: Product['kind']): Part => (kind === 'listing' ? 'homes' : isSeen(kind) ? 'seen' : kind === 'credits' ? 'credits' : 'adverts');
+const about: Record<Part, { label: string; words: string; icon: LucideIcon; colour: string }> = {
+    homes: { label: 'Packages for homes', words: 'An agent or seller picks one of these for each home.', icon: House, colour: 'bg-[#e6f0ff] text-[#0b5fe0]' },
+    seen: { label: 'Be seen first', words: 'Extra for a home that is live already, and Early Access for buyers.', icon: Rocket, colour: 'bg-[#fff3dc] text-[#a86400]' },
+    credits: { label: 'AI credits', words: 'Everyone starts each month with free credits. These are for more.', icon: Sparkles, colour: 'bg-[#e3f5ec] text-[#12805c]' },
+    adverts: { label: 'Advert spots', words: 'Four places on each property page, for local businesses.', icon: Megaphone, colour: 'bg-[#fdeaec] text-[#c4283a]' },
+    codes: { label: 'Discount codes', words: 'Good for a launch, or for an agency that moves to you.', icon: Gift, colour: 'bg-[#e2f4fd] text-[#0277a8]' },
+};
+const nowOf = (one: Product) => one.prices.find((price) => price.id === one.now);
+
+/** The price in a few words, as on a price list. */
+function priceWords(one: Product): string | null {
+    const rows = nowOf(one)?.rows;
+    if (!rows || rows.length === 0) return null;
+    const sums = rows.map((row) => row.amount).filter((sum) => sum !== undefined);
+    if (sums.length === 0) return `${rows[0]?.list}% and ${rows[0]?.social}%`;
+    const [low, high] = [Math.min(...sums), Math.max(...sums)];
+    return low === high ? formatMoney(low) : `${formatMoney(low)} to ${formatMoney(high)}`;
+}
 
 export default function Packages(props: Props) {
     const { campaigns, kinds, products, codesOn, codes } = props;
     const errors = usePage().props.errors as Record<string, string>;
     const [open, setOpen] = useState<Open>(null);
+    const [seen, setSeen] = useState<Part>('homes');
     const close = () => setOpen(null);
-    const packages = products.filter((one) => one.kind === 'listing');
-    const spots = products.filter((one) => one.kind === 'advert');
-    const seen = products.filter((one) => isSeen(one.kind));
-    const packs = products.filter((one) => one.kind === 'credits');
+    const here = products.filter((one) => part(one.kind) === seen);
+    const on = products.filter((one) => one.on);
+    const bare = products.filter((one) => one.now === null);
+    const sold = products.filter((one) => one.sold > 0).sort((one, two) => two.sold - one.sold);
+    const taken = products.reduce((sum, one) => sum + one.taken, 0);
+    const { words, icon, colour } = about[seen];
+    const count = (key: Part) => products.filter((one) => part(one.kind) === key).length;
+    const add: ReactNode = seen === 'homes' ? <Button onClick={() => setOpen({ what: 'add', kind: 'listing' })}><Plus size={19} aria-hidden />Add a package</Button>
+        : seen === 'credits' ? <Button onClick={() => setOpen({ what: 'add', kind: 'credits' })}><Plus size={19} aria-hidden />Add a pack</Button>
+            : seen === 'codes' ? <Button onClick={() => setOpen({ what: 'code' })}><Plus size={19} aria-hidden />Add a code</Button>
+                : seen === 'seen' ? <Button onClick={() => setOpen({ what: 'add', kind: 'boost' })}><Plus size={19} aria-hidden />Add one</Button> : undefined;
     return (
         <>
             <Head title="Packages" />
-            <PageTitle title="Packages" actions={packages.length > 0 ? <Button onClick={() => setOpen({ what: 'add', kind: 'listing' })}><Plus size={19} aria-hidden />Add a package</Button> : undefined}>What people can buy, and for how much. Homes already sold keep the price and rules they had.</PageTitle>
+            <PageTitle title="Packages" actions={add}>What people can buy, and for how much. Homes already sold keep the price and rules they had.</PageTitle>
+            <KpiGrid items={[
+                { label: 'On sale', value: `${on.length} of ${products.length}`, note: products.length === 0 ? 'Start below' : 'Customers see only these', tone: on.length > 0 ? 'good' : 'warn' },
+                { label: 'Money taken, 30 days', value: formatMoney(taken), note: 'With GST', tone: taken > 0 ? 'good' : 'plain' },
+                { label: 'Sold in 30 days', value: formatNumber(products.reduce((sum, one) => sum + one.sold, 0)), note: sold[0] ? `Most: ${sold[0].name}` : 'Nothing yet', tone: 'plain' },
+                { label: 'Without a price', value: formatNumber(bare.length), note: bare.length === 0 ? 'All have one' : 'They cannot be sold', tone: bare.length === 0 ? 'good' : 'warn' },
+            ]} />
             {errors.on && <div className="mb-4"><Notice tone="bad">{errors.on}</Notice></div>}
-            {packages.length === 0 ? <Card><Empty title="Start with the four packages">Extended Sale, Accelerated, Phased Release and Extended Rent, with their usual rules. You set the prices.</Empty><div className="flex justify-center pb-4"><Button onClick={() => router.post('/admin/packages/starter')}>Add the four packages</Button></div></Card> : (
-                <section aria-label="Listing packages" className="mb-5 grid gap-4 md:grid-cols-2 lg:gap-5 2xl:grid-cols-4">{packages.map((one) => <Box key={one.id} one={one} campaigns={campaigns} kinds={kinds} open={setOpen} />)}</section>
-            )}
-            {packages.length > 0 && <div className="grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-5">
-                <Card title="AI credit packs">
-                    <DataTable caption="AI credit packs" rows={packs} rowKey={(one) => one.id} empty={<Empty title="No packs yet">Add one, so agencies can buy more credits.</Empty>} columns={[
-                        { key: 'name', label: 'Pack', cell: (one) => <span className="font-semibold">{one.name}</span> }, { key: 'price', label: 'Price', right: true, cell: (one) => { const now = one.prices.find((price) => price.id === one.now)?.rows[0]?.amount; return now === undefined ? 'Not set' : formatMoney(now); } }, { key: 'sold', label: 'Sold, 30 days', right: true, cell: (one) => formatNumber(one.sold) },
-                        { key: 'do', label: 'Change', cell: (one) => <span className="flex items-center gap-2"><Button look="line" className="px-3.5" aria-label={`Price of ${one.name}`} onClick={() => setOpen({ what: 'price', product: one })}>Price</Button><Toggle on={one.on} label={`${one.name} on sale`} onChange={(on) => turn(one.id, on)} /></span> },
-                    ]} />
-                    <Button look="line" className="mt-3" onClick={() => setOpen({ what: 'add', kind: 'credits' })}><Plus size={18} aria-hidden />Add a pack</Button>
-                </Card>
-                <Card title="Advert spots">
-                    <DataTable caption="Advert spots" rows={spots} rowKey={(one) => one.id} empty={<Empty title="No spots on sale">Four places on each property page, priced by postcode.</Empty>} columns={[
-                        { key: 'name', label: 'Spot', cell: (one) => <span className="font-semibold">{one.name}</span> }, { key: 'price', label: 'For 30 days', cell: (one) => { const rows = one.prices.find((price) => price.id === one.now)?.rows; const all = rows?.find((row) => !row.postcode)?.amount; return !rows ? 'Not set' : <>{all === undefined ? 'Only some postcodes' : formatMoney(all)}{rows.some((row) => row.postcode) && all !== undefined && <span className="block text-ink-soft">Own price in {rows.filter((row) => row.postcode).length} {rows.filter((row) => row.postcode).length === 1 ? 'postcode' : 'postcodes'}</span>}</>; } }, { key: 'sold', label: 'Sold, 30 days', right: true, cell: (one) => formatNumber(one.sold) },
-                        { key: 'do', label: 'Change', cell: (one) => <span className="flex items-center gap-2"><Button look="line" className="px-3.5" aria-label={`Price of ${one.name}`} onClick={() => setOpen({ what: 'price', product: one })}>Price</Button><Toggle on={one.on} label={`${one.name} on sale`} onChange={(on) => turn(one.id, on)} /></span> },
-                    ]} />
-                    {spots.length === 0 && <Button look="line" className="mt-3" onClick={() => router.post('/admin/packages/spots', {}, { preserveScroll: true })}><Plus size={18} aria-hidden />Add the four spots</Button>}
-                </Card>
-                <Card title="Seen first">
-                    <DataTable caption="Boost, Featured and Early Access" rows={seen} rowKey={(one) => one.id} empty={<Empty title="Nothing on sale yet">Boosts and featured homes for agents, and Early Access for buyers.</Empty>} columns={[
-                        { key: 'name', label: 'What', cell: (one) => <span className="font-semibold">{one.name}<span className="block text-sm font-normal text-ink-soft">{one.rule.days} days</span></span> }, { key: 'price', label: 'Price', right: true, cell: (one) => { const now = one.prices.find((price) => price.id === one.now)?.rows.find((row) => !row.postcode)?.amount; return now === undefined ? 'Not set' : formatMoney(now); } }, { key: 'sold', label: 'Sold, 30 days', right: true, cell: (one) => formatNumber(one.sold) },
-                        { key: 'do', label: 'Change', cell: (one) => <span className="flex items-center gap-2"><Button look="line" className="px-3.5" aria-label={`Price of ${one.name}`} onClick={() => setOpen({ what: 'price', product: one })}>Price</Button><Toggle on={one.on} label={`${one.name} on sale`} onChange={(on) => turn(one.id, on)} /></span> },
-                    ]} />
-                    {seen.length === 0 ? <Button look="line" className="mt-3" onClick={() => router.post('/admin/packages/seen', {}, { preserveScroll: true })}><Plus size={18} aria-hidden />Add the usual ones</Button> : <div className="mt-3 flex flex-wrap gap-2.5">{(Object.keys(seenNames) as Seen[]).map((kind) => <Button key={kind} look="line" onClick={() => setOpen({ what: 'add', kind })}><Plus size={18} aria-hidden />{seenNames[kind]}</Button>)}</div>}
-                </Card>
-                <Card title="Discount codes">
-                    {!codesOn && <div className="mb-3"><Notice>The box for a code is Off. Turn it on in Switches and settings.</Notice></div>}
-                    <DataTable caption="Discount codes" rows={codes} rowKey={(one) => one.id} empty={<Empty title="No codes yet">Good for a launch, or for an agency that moves to you.</Empty>} columns={[
-                        { key: 'code', label: 'Code', cell: (one) => <span><strong>{one.code}</strong><span className="block font-normal text-ink-soft">{products.find((some) => some.id === one.product)?.name ?? 'Everything'}</span></span> }, { key: 'off', label: 'Off', cell: (one) => (one.percent !== null ? `${one.percent}%` : formatMoney(one.amount ?? 0)) },
-                        { key: 'used', label: 'Used', right: true, cell: (one) => `${formatNumber(one.used)}${one.most ? ` of ${formatNumber(one.most)}` : ''}` }, { key: 'ends', label: 'Ends', cell: (one) => (one.on ? (one.ends ? formatDay(one.ends) : 'No end') : <Badge>Ended</Badge>) },
-                        { key: 'do', label: 'Change', cell: (one) => (one.on ? <Button look="line" className="px-3.5" aria-label={`End ${one.code}`} onClick={() => router.delete(`/admin/packages/codes/${one.id}`, { preserveScroll: true })}>End</Button> : null) },
-                    ]} />
-                    <Button look="line" className="mt-3" onClick={() => setOpen({ what: 'code' })}><Plus size={18} aria-hidden />Add a code</Button>
-                </Card>
-            </div>}
-            <Dialog title={open?.what === 'edit' ? open.product.name : open?.what === 'add' && open.kind !== 'listing' ? (isSeen(open.kind) ? `Add ${seenNames[open.kind]}` : 'Add a pack') : 'Add a package'} open={open?.what === 'edit' || open?.what === 'add'} onClose={close}>{(open?.what === 'edit' || open?.what === 'add') && <Edit {...props} product={'product' in open ? open.product : undefined} kind={'product' in open ? open.product.kind : open.kind} done={close} />}</Dialog>
+            <div className="mb-4"><Chips label="What to see" items={(Object.keys(about) as Part[]).map((key) => ({ key, label: about[key].label, total: key === 'codes' ? codes.filter((one) => one.on).length : count(key) }))} value={seen} onChange={setSeen} /></div>
+            <p className="mb-4 text-ink-soft">{words}</p>
+            {seen !== 'codes' && (here.length === 0 ? <Card><Start part={seen} /></Card> : <ul className={`grid gap-4 md:grid-cols-2 lg:gap-5 ${here.length > 4 || here.length === 3 ? 'xl:grid-cols-3' : here.length === 4 ? '2xl:grid-cols-4' : ''}`}>{here.map((one) => <Box key={one.id} one={one} campaigns={campaigns} kinds={kinds} icon={icon} colour={colour} open={setOpen} />)}</ul>)}
+            {seen === 'codes' && <Card>
+                {!codesOn && <div className="mb-3"><Notice>The box for a code is Off. Turn it on in Switches and settings.</Notice></div>}
+                <DataTable caption="Discount codes" rows={codes} rowKey={(one) => one.id} empty={<Empty title="No codes yet" icon={Gift}>Press Add a code. You choose how much, for what, and until when.</Empty>} columns={[
+                    { key: 'code', label: 'Code', cell: (one) => <span><strong>{one.code}</strong><span className="block font-normal text-ink-soft">{products.find((some) => some.id === one.product)?.name ?? 'Everything'}</span></span> }, { key: 'off', label: 'Takes off', cell: (one) => (one.percent !== null ? `${one.percent}%` : formatMoney(one.amount ?? 0)) },
+                    { key: 'used', label: 'Used', right: true, cell: (one) => `${formatNumber(one.used)}${one.most ? ` of ${formatNumber(one.most)}` : ''}` }, { key: 'ends', label: 'Ends', cell: (one) => (one.on ? (one.ends ? formatDay(one.ends) : 'No end') : <Badge>Ended</Badge>) },
+                    { key: 'do', label: 'Change', cell: (one) => (one.on ? <Button look="line" className="px-3.5" aria-label={`End ${one.code}`} onClick={() => router.delete(`/admin/packages/codes/${one.id}`, { preserveScroll: true })}>End</Button> : null) },
+                ]} />
+            </Card>}
+            {sold.length > 1 && <div className="mt-4 lg:mt-5"><Card title="Sold most" note="last 30 days"><RankBars items={sold.slice(0, 8).map((one) => ({ label: one.name, value: one.sold }))} /></Card></div>}
+            <Dialog title={open?.what === 'edit' ? open.product.name : open?.what === 'add' && open.kind !== 'listing' ? (isSeen(open.kind) ? 'Add one' : 'Add a pack') : 'Add a package'} open={open?.what === 'edit' || open?.what === 'add'} onClose={close} wide={open?.what === 'edit' ? open.product.kind === 'listing' : open?.what === 'add' && open.kind === 'listing'}>
+                {open?.what === 'add' && isSeen(open.kind) && <div className="mb-4"><Chips label="What kind" items={(Object.keys(seenNames) as Seen[]).map((key) => ({ key, label: seenNames[key] }))} value={open.kind} onChange={(kind) => setOpen({ what: 'add', kind })} /></div>}
+                {(open?.what === 'edit' || open?.what === 'add') && <Edit key={'kind' in open ? open.kind : open.product.id} campaigns={campaigns} kinds={kinds} product={'product' in open ? open.product : undefined} kind={'product' in open ? open.product.kind : open.kind} done={close} />}
+            </Dialog>
             <Dialog title={open?.what === 'price' ? `Price of ${open.product.name}` : ''} open={open?.what === 'price'} onClose={close}>{open?.what === 'price' && <SetPrice product={open.product} campaign={campaigns.find((one) => one.value === open.product.rule.campaign)} done={close} />}</Dialog>
+            <Dialog title="Customers see this" open={open?.what === 'see'} onClose={close}>{open?.what === 'see' && <><Sold name={open.product.name} summary={open.product.summary} points={open.product.points} credits={open.product.rule.credits} price={priceWords(open.product)} rental={campaigns.find((one) => one.value === open.product.rule.campaign)?.rental ?? false} words={open.product.words} />{!open.product.on && <p className="mt-4 text-ink-soft">It is not on sale, so nobody sees it yet.</p>}</>}</Dialog>
             <Dialog title="Add a code" open={open?.what === 'code'} onClose={close}><AddCode products={products} done={close} /></Dialog>
         </>
     );
@@ -81,28 +91,63 @@ export default function Packages(props: Props) {
 
 const turn = (id: number, on: boolean) => router.put(`/admin/packages/${id}/switch`, { on }, { preserveScroll: true });
 
-function Box({ one, campaigns, kinds, open }: { one: Product; campaigns: Campaign[]; kinds: Props['kinds']; open: (open: Open) => void }) {
+/** Nothing here yet: the usual ones come with one press. */
+function Start({ part: here }: { part: Exclude<Part, 'codes'> }) {
+    const [title, words, button, address] = ({
+        homes: ['Start with the four packages', 'Extended Sale, Accelerated, Phased Release and Extended Rent, with their usual rules. You set the prices.', 'Add the four packages', 'starter'],
+        seen: ['Nothing on sale yet', 'Boost, Featured and Early Access, with the usual number of days. You set the prices.', 'Add the usual ones', 'seen'],
+        adverts: ['No spots on sale', 'Four places on each property page. Each can have its own price by postcode.', 'Add the four spots', 'spots'],
+        credits: ['No packs yet', 'They come with the four packages, or press Add a pack.', null, ''],
+    } as const)[here];
+    return <><Empty title={title} icon={about[here].icon}>{words}</Empty>{button && <div className="flex justify-center pb-4"><Button onClick={() => router.post(`/admin/packages/${address}`, {}, { preserveScroll: true })}>{button}</Button></div>}</>;
+}
+
+/** Every product looks the same, so once you know one, you know all. */
+function Box({ one, campaigns, kinds, icon: Icon, colour, open }: { one: Product; campaigns: Campaign[]; kinds: Props['kinds']; icon: LucideIcon; colour: string; open: (open: Open) => void }) {
     const campaign = campaigns.find((some) => some.value === one.rule.campaign);
-    const now = one.prices.find((price) => price.id === one.now);
-    const planned = one.prices.filter((price) => price.id !== one.now && (!now || price.from > now.from));
+    const now = nowOf(one);
+    const next = one.prices.find((price) => price.id !== one.now && (!now || price.from > now.from));
+    const price = priceWords(one);
+    const own = now?.rows.filter((row) => row.postcode).length ?? 0;
+    const facts: [string, string][] = one.kind === 'listing' ? [['For', one.rule.kinds.length === 0 ? (campaign?.rental ? 'Every rental' : 'Every sale') : one.rule.kinds.map((kind) => kinds.find((some) => some.value === kind)?.label).join(', ')], ['AI credits with it', one.rule.credits ? formatNumber(one.rule.credits) : 'None']]
+        : one.kind === 'credits' ? [['Credits', formatNumber(one.rule.credits)]] : [['Shows for', `${one.rule.days} days`], ...(shape(one.kind) === 'postcodes' ? [['Own price in', own === 0 ? 'No postcode' : `${own} ${own === 1 ? 'postcode' : 'postcodes'}`] as [string, string]] : [])];
+    const base = 'flex min-h-11 items-center justify-center gap-1.5 rounded-control border px-2 font-semibold';
     return (
-        <Card className="flex flex-col">
-            <div className="flex items-start justify-between gap-3"><h2 className="text-xl font-bold">{one.name}{campaign && campaign.label !== one.name && <span className="block text-base font-normal text-ink-soft">{campaign.label}</span>}</h2><Toggle on={one.on} label={`${one.name} on sale`} onChange={(on) => turn(one.id, on)} /></div>
-            <p className="mt-2">{one.words}</p>
-            <dl className="my-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2"><dt className="text-ink-soft">For</dt><dd className="text-right">{one.rule.kinds.length === 0 ? (campaign?.rental ? 'Every rental' : 'Every sale') : one.rule.kinds.map((kind) => kinds.find((some) => some.value === kind)?.label).join(', ')}</dd><dt className="text-ink-soft">AI credits with it</dt><dd className="text-right">{one.rule.credits || 'None'}</dd><dt className="text-ink-soft">Sold, 30 days</dt><dd className="text-right">{formatNumber(one.sold)}</dd></dl>
-            <div className="mb-4 rounded-control bg-canvas p-3.5">{now ? <><p className="mb-1 font-semibold">Price since {formatDay(now.from)}</p>{now.rows.slice(0, 3).map((row, index) => <p key={index}>{line(row, campaign?.rental ?? false)}</p>)}{now.rows.length > 3 && <p className="text-ink-soft">And {now.rows.length - 3} more lines</p>}</> : <p className="font-semibold text-warn">No price yet</p>}{planned.map((price) => <p key={price.id} className="mt-1.5 text-action-dark">New price from {formatDay(price.from)}</p>)}</div>
-            <div className="mt-auto flex gap-2 *:flex-1"><Button look="line" aria-label={`Price of ${one.name}`} onClick={() => open({ what: 'price', product: one })}>Price</Button><Button look="line" aria-label={`Rules of ${one.name}`} onClick={() => open({ what: 'edit', product: one })}>Rules</Button></div>
-        </Card>
+        <li className="flex"><Card className="flex w-full flex-col">
+            <div className="flex items-start gap-3.5"><span aria-hidden className={`grid size-12 shrink-0 place-items-center rounded-xl ${colour}`}><Icon size={23} /></span><div className="min-w-0 flex-1"><h2 className="text-lg leading-tight font-bold">{one.name}</h2><p className="mt-1.5">{one.on ? <Badge tone="good"><BadgeCheck size={15} aria-hidden />On sale</Badge> : price === null ? <Badge tone="warn">Set a price first</Badge> : <Badge>Not on sale</Badge>}</p></div><Toggle on={one.on} label={`${one.name} on sale`} disabled={price === null && !one.on} onChange={(on) => turn(one.id, on)} /></div>
+            <p className="mt-4 text-2xl font-bold tracking-tight">{price ?? '–'}</p>
+            <p className="text-sm text-ink-soft">{price === null ? 'No price yet' : one.kind === 'listing' ? `By the ${campaign?.rental ? 'weekly rent' : 'price of the home'}, with GST` : 'With GST'}{next && <span className="block font-medium text-action-dark">New price from {formatDay(next.from)}</span>}</p>
+            {one.kind === 'listing' && <p className="mt-3">{one.words}</p>}
+            <dl className="mt-3 mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">{[...facts, ['Sold, 30 days', one.sold === 0 ? 'None' : `${formatNumber(one.sold)}, ${formatMoney(one.taken)}`]].map(([name, value]) => <div key={name} className="col-span-2 grid grid-cols-subgrid"><dt className="text-ink-soft">{name}</dt><dd className="text-right font-medium">{value}</dd></div>)}</dl>
+            <div className="mt-auto grid grid-cols-3 gap-2">
+                <button type="button" aria-label={`Price of ${one.name}`} onClick={() => open({ what: 'price', product: one })} className={`${base} ${price === null ? 'border-action bg-action text-white hover:bg-action-dark' : 'border-line-strong hover:bg-canvas'}`}><CircleDollarSign size={17} aria-hidden />Price</button>
+                {one.kind === 'advert' ? <span /> : <button type="button" aria-label={`Edit ${one.name}`} onClick={() => open({ what: 'edit', product: one })} className={`${base} border-line-strong hover:bg-canvas`}><PencilLine size={17} aria-hidden />Edit</button>}
+                <button type="button" aria-label={`View ${one.name}`} onClick={() => open({ what: 'see', product: one })} className={`${base} border-line-strong hover:bg-canvas`}><Eye size={17} aria-hidden />View</button>
+            </div>
+        </Card></li>
     );
 }
 
-function Edit({ campaigns, kinds, product, kind, done }: Props & { product?: Product; kind: Product['kind']; done: () => void }) {
+/** The card as customers get it when they choose. */
+function Sold({ name, summary, points, credits, price, rental, words }: { name: string; summary: string | null; points: string[]; credits: number; price: string | null; rental: boolean; words?: string }) {
+    return (
+        <div className="rounded-2xl border-2 border-action bg-surface p-5 shadow-[0_10px_30px_#0b6cf01f]">
+            <strong className="block text-xl font-bold">{name}</strong>{summary && <p className="text-ink-soft">{summary}</p>}
+            <p className="my-3 text-3xl font-bold tracking-tight">{price ?? 'Your price'}</p>
+            {words && <p className="mb-3 text-sm text-ink-soft">{words}</p>}
+            <ul className="grid gap-2">{[...points, ...(credits > 0 ? [`${formatNumber(credits)} AI credits`] : [])].map((one) => <li key={one} className="flex gap-2.5"><Check size={19} aria-hidden className="mt-0.5 shrink-0 text-good" />{one}</li>)}</ul>
+            <span aria-hidden className="mt-4 grid min-h-12 place-items-center rounded-control bg-action font-semibold text-white">{rental ? 'List this rental' : 'Choose this'}</span>
+        </div>
+    );
+}
+
+function Edit({ campaigns, kinds, product, kind, done }: Pick<Props, 'campaigns' | 'kinds'> & { product?: Product; kind: Product['kind']; done: () => void }) {
     const form = useForm({ kind, name: product?.name ?? '', summary: product?.summary ?? '', points: product?.points.join('\n') ?? '', campaign: product?.rule.campaign ?? campaigns[0]?.value ?? '', first: String(product?.rule.first ?? 50), days: String(product?.rule.days || 20), kinds: product?.rule.kinds ?? [], credits: String(product?.rule.credits ?? 0), endsFree: product?.rule.endsFree ?? false, gift: product?.rule.gift == null ? '' : String(product.rule.gift / 100) });
     const campaign = campaigns.find((one) => one.value === form.data.campaign);
     const text = (key: 'name' | 'summary' | 'first' | 'days' | 'credits' | 'gift') => ({ value: form.data[key], error: form.errors[key], onChange: (event: { target: { value: string } }) => form.setData(key, event.target.value) });
     const send = () => { form.transform((now) => ({ ...now, campaign: kind === 'listing' ? now.campaign : null })); if (product) form.put(`/admin/packages/${product.id}`, { preserveScroll: true, onSuccess: done }); else form.post('/admin/packages', { preserveScroll: true, onSuccess: done }); };
     return (
-        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); send(); }}>
+        <div className={kind === 'listing' ? 'grid gap-6 md:grid-cols-[1.2fr_1fr] md:items-start' : ''}><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); send(); }}>
             {kind === 'listing' && <SelectField label="Works like" options={campaigns.map((one) => ({ value: one.value, label: one.label }))} value={form.data.campaign} onChange={(event) => form.setData('campaign', event.target.value)} error={form.errors.campaign} />}
             <TextField label="Name" required maxLength={60} {...text('name')} />
             {kind === 'listing' && <>
@@ -117,18 +162,45 @@ function Edit({ campaigns, kinds, product, kind, done }: Props & { product?: Pro
             {!isSeen(kind) && <TextField label={kind === 'credits' ? 'How many credits' : 'AI credits that come with it'} required inputMode="numeric" {...text('credits')} />}
             <Button type="submit" busy={form.processing} className="w-full">{product ? 'Save' : 'Add'}</Button>
         </form>
+        {kind === 'listing' && <div className="md:sticky md:top-0"><p className="mb-2 font-semibold">Customers see</p><Sold name={form.data.name || 'Name'} summary={form.data.summary} points={form.data.points.split('\n').filter((one) => one.trim())} credits={Number(form.data.credits) || 0} price={null} rental={campaign?.rental ?? false} /></div>}</div>
     );
 }
 
+/** Prices in a table, line by line. A sum at the end shows what a customer pays before anything is saved. */
 function SetPrice({ product, campaign, done }: { product: Product; campaign?: Campaign; done: () => void }) {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Melbourne' }).format(new Date());
-    const form = useForm({ starts_on: today, table: table(product.prices.find((one) => one.id === product.now)?.rows ?? []) });
+    const how = shape(product.kind);
+    const was = nowOf(product)?.rows ?? [];
+    const [lines, setLines] = useState<Line[]>(() => (was.length > 0 ? toLines(was) : [empty]));
+    const [percent, setPercent] = useState(() => was.some((row) => row.list !== undefined));
+    const [paste, setPaste] = useState<string | null>(null);
+    const [home, setHome] = useState(campaign?.rental ? '600' : '650000');
+    const form = useForm({ starts_on: today, table: '' });
+    const set = (at: number, more: Partial<Line>) => setLines(lines.map((one, index) => (index === at ? { ...one, ...more } : one)));
+    const sum = how === 'homes' ? fee(lines, Number(home.replace(/[$,\s]/g, '')), percent, campaign?.byDay ?? false) : null;
+    const box = 'min-h-12 w-full min-w-0 rounded-control border border-line-strong bg-surface px-3 text-right tabular-nums';
+    const columns = how === 'one' ? 'grid-cols-1' : percent && how === 'homes' ? 'grid-cols-[1.3fr_1fr_1fr_2.75rem]' : 'grid-cols-[1.3fr_1fr_2.75rem]';
+    const wrong = form.errors.table;
+    const badLine = Number(/^Line (\d+):/.exec(wrong ?? '')?.[1] ?? 0) - 1;
     return (
-        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/admin/packages/${product.id}/prices`, { preserveScroll: true, onSuccess: done }); }}>
-            {product.kind === 'listing' ? <div className="space-y-2 rounded-control bg-canvas p-3.5"><p><strong>Copy it from Excel and paste it here.</strong> Each line: {campaign?.rental ? 'weekly rent' : 'property price'} up to, then the fee in dollars.</p><pre className="font-sans">300000   600{'\n'}350000   650</pre><p>Or two percentages: the listing fee and the marketing bonus{campaign?.byDay ? ', of the home’s own price' : ', of the amount on that line'}.</p><pre className="font-sans">500000   0.08   0.06</pre><p>Above the last line, the last line counts.</p></div> : product.kind === 'advert' || product.kind === 'featured' ? <div className="space-y-2 rounded-control bg-canvas p-3.5"><p>One amount for every postcode, then a line for each postcode with its own price. With GST, for {product.kind === 'advert' ? 30 : product.rule.days} days.</p><pre className="font-sans">90{'\n'}3220   120</pre></div> : <p>One amount in dollars, with GST.</p>}
-            {['listing', 'advert', 'featured'].includes(product.kind) ? <TextArea label="Prices, with GST" required rows={8} value={form.data.table} onChange={(event) => form.setData('table', event.target.value)} error={form.errors.table} className="font-mono" /> : <TextField label="Price ($)" required inputMode="decimal" value={form.data.table} onChange={(event) => form.setData('table', event.target.value)} error={form.errors.table} />}
-            <TextField label="Starts on" type="date" required min={today} value={form.data.starts_on} onChange={(event) => form.setData('starts_on', event.target.value)} error={form.errors.starts_on} />
-            <Button type="submit" busy={form.processing} className="w-full">Set the price</Button>
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.transform((now) => ({ ...now, table: toTable(lines, how, percent) })); form.post(`/admin/packages/${product.id}/prices`, { preserveScroll: true, onSuccess: done }); }}>
+            {how === 'homes' && <Chips label="How you charge" items={[{ key: 'fee', label: 'A fee in dollars' }, { key: 'percent', label: 'Two percentages' }]} value={percent ? 'percent' : 'fee'} onChange={(key) => setPercent(key === 'percent')} />}
+            {how === 'postcodes' && <p className="text-ink-soft">Leave the first postcode empty: that price is for all of Australia. Add a line for each postcode that costs more or less.</p>}
+            {paste === null ? <div>
+                {how !== 'one' && <div aria-hidden className={`mb-1.5 grid gap-2 text-sm font-medium text-ink-soft ${columns}`}><span>{how === 'postcodes' ? 'Postcode' : campaign?.rental ? 'Weekly rent up to ($)' : 'Home up to ($)'}</span><span>{percent && how === 'homes' ? 'Listing (%)' : 'Price ($)'}</span>{percent && how === 'homes' && <span>Bonus (%)</span>}</div>}
+                <ul className="grid gap-2">{lines.map((one, at) => <li key={at} className={`grid gap-2 ${columns}`}>
+                    {how !== 'one' && <input aria-label={`${how === 'postcodes' ? 'Postcode' : 'Up to'}, line ${at + 1}`} inputMode="numeric" value={one.mark} placeholder={how === 'postcodes' ? 'All' : '500000'} onChange={(event) => set(at, { mark: event.target.value })} className={`${box} ${badLine === at ? '!border-bad' : ''}`} />}
+                    <input aria-label={how === 'one' ? 'Price in dollars, with GST' : `Price, line ${at + 1}`} inputMode="decimal" value={one.fee} placeholder={how === 'one' ? 'Price in dollars' : ''} onChange={(event) => set(at, { fee: event.target.value })} className={`${box} ${badLine === at ? '!border-bad' : ''}`} />
+                    {percent && how === 'homes' && <input aria-label={`Bonus, line ${at + 1}`} inputMode="decimal" value={one.social} onChange={(event) => set(at, { social: event.target.value })} className={box} />}
+                    {how !== 'one' && <button type="button" aria-label={`Remove line ${at + 1}`} disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, index) => index !== at))} className="grid min-h-12 place-items-center rounded-control text-ink-soft hover:bg-canvas disabled:opacity-30"><X size={18} aria-hidden /></button>}
+                </li>)}</ul>
+                {how !== 'one' && <div className="mt-2.5 grid grid-cols-2 gap-2.5"><Button look="line" className="px-2" onClick={() => setLines([...lines, empty])}><Plus size={18} aria-hidden />Add a line</Button><Button look="line" className="px-2" onClick={() => setPaste('')}>Paste from Excel</Button></div>}
+            </div> : <div><TextArea label="Copy the lines in Excel and paste them here" help="They take the place of the lines you have now" rows={7} className="font-mono" value={paste} onChange={(event) => setPaste(event.target.value)} /><div className="mt-2.5 grid grid-cols-2 gap-2.5"><Button look="line" className="px-2" onClick={() => setPaste(null)}>Back</Button><Button className="px-2" disabled={pasted(paste).length === 0} onClick={() => { const all = pasted(paste); setLines(all); if (how === 'homes') setPercent(all.some((one) => one.social !== '')); setPaste(null); }}>Use {pasted(paste).length} {pasted(paste).length === 1 ? 'line' : 'lines'}</Button></div></div>}
+            {wrong && <p role="alert" className="font-medium text-bad">{wrong}</p>}
+            {how === 'homes' && <div className="rounded-2xl bg-canvas p-4"><label className="flex flex-wrap items-center justify-between gap-2 font-medium">{campaign?.rental ? 'Try a weekly rent of $' : 'Try a home of $'}<input inputMode="numeric" value={home} onChange={(event) => setHome(event.target.value)} className="min-h-11 w-32 rounded-control border border-line-strong bg-surface px-3 text-right tabular-nums" /></label><p className="mt-2 flex items-baseline justify-between gap-3"><span className="text-ink-soft">The customer pays</span><strong className="text-2xl">{sum === null ? '–' : formatMoney(Math.round(sum * 100))}</strong></p>{sum !== null && !campaign?.rental && product.rule.first < 100 && <p className="flex justify-between gap-3 text-sm text-ink-soft"><span>Now {formatMoney(Math.round(sum * product.rule.first))}</span><span>Later {formatMoney(Math.round(sum * (100 - product.rule.first)))}{campaign?.byDay ? ' at most' : ''}</span></p>}</div>}
+            <TextField label="Starts on" type="date" required min={today} value={form.data.starts_on} onChange={(event) => form.setData('starts_on', event.target.value)} error={form.errors.starts_on} help="Prices are with GST. Homes already sold keep the old price." />
+            <Button type="submit" busy={form.processing} disabled={paste !== null} className="w-full">Set the price</Button>
+            {product.prices.length > 1 && <details className="text-ink-soft"><summary className="min-h-11 cursor-pointer py-2.5 font-medium text-action-dark">Older and planned prices</summary><ul>{product.prices.map((one) => <li key={one.id} className="flex justify-between gap-3 border-t border-line py-2"><span>From {formatDay(one.from)}</span><span>{one.id === product.now ? 'In use now' : `${one.rows.length} ${one.rows.length === 1 ? 'line' : 'lines'}`}</span></li>)}</ul></details>}
         </form>
     );
 }

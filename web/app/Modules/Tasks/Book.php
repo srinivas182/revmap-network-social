@@ -119,7 +119,7 @@ final readonly class Book implements TaskBook
     {
         $who = $by === null ? 'You have a new task' : "{$by->firstName()} gave you a task";
         $day = $job->due_on === null ? null : 'Please do it by '.$job->due_on->format('l j F').($job->due_at === null ? '' : ', '.date('g:i a', (int) strtotime($job->due_at))).'.';
-        $this->notifier->tell($for, new Alert(AlertKind::Task, "task.{$job->id}.given.{$for->id}", "{$who}: {$job->title}", $job->about, "/tasks?open={$job->id}", new Letter("{$who}: {$job->title}", $job->title, $for->firstName(), array_values(array_filter([$by === null ? null : "{$by->name} asks you to do this.", $job->about, $day])), button: 'Open the task', link: url("/tasks?open={$job->id}"), note: 'You can mark it done or ask a question there.')));
+        $this->notifier->tell($for, new Alert(AlertKind::Task, "task.{$job->id}.given.{$for->id}", "{$who}: {$job->title}", $job->about, "/tasks?open={$job->id}", new Letter("{$who}: {$job->title}", $job->title, $for->firstName(), array_values(array_filter([$by === null ? null : "{$by->name} asks you to do this.", $job->about, $day])), button: 'Open the task', link: url("/tasks?open={$job->id}"), note: 'You can mark it done or ask a question there.', key: 'tasks.given')));
     }
 
     private function tell(User $to, Job $job, string $what, string $title, ?string $words): void

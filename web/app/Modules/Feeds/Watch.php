@@ -47,7 +47,7 @@ final class Watch extends Command
 
         if ($lines !== [] && is_string($email) && $messenger->canEmail()) {
             $more = count($lines) > 20 ? ['And '.(count($lines) - 20).' more.'] : [];
-            $messenger->email($email, new Letter('CRM feeds need a look', 'CRM feeds have changed', 'team', [...array_slice($lines, 0, 20), ...$more], button: 'Open CRM feeds', link: url('/admin/feeds')));
+            $messenger->email($email, new Letter('CRM feeds need a look', 'CRM feeds have changed', 'team', [...array_slice($lines, 0, 20), ...$more], button: 'Open CRM feeds', link: url('/admin/feeds'), key: 'feeds.watch'));
         }
 
         $this->tellWaiting($messenger, $features);
@@ -111,7 +111,7 @@ final class Watch extends Command
                 $wish->update(['told_at' => now()]);
                 // It sent files by hand until now. Now we can ask for the real link.
                 $wish->crm->weAsk() && Connection::query()->where(['agency_id' => $wish->agency_id, 'crm' => $wish->crm->value])->whereNull('asked_at')->update(['asked_at' => now()]);
-                $messenger->email($wish->user->email, new Letter("You can connect {$wish->crm->label()} now", "{$wish->crm->label()} is ready", $wish->user->firstName(), ['You asked us to tell you. It takes a few minutes, and your listings then come by themselves.'], button: 'Connect now', link: url('/crm')));
+                $messenger->email($wish->user->email, new Letter("You can connect {$wish->crm->label()} now", "{$wish->crm->label()} is ready", $wish->user->firstName(), ['You asked us to tell you. It takes a few minutes, and your listings then come by themselves.'], button: 'Connect now', link: url('/crm'), key: 'feeds.crm-ready'));
             }
         }
     }
