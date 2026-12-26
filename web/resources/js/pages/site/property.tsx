@@ -87,9 +87,9 @@ export default function Property(props: Props) {
                         {page.description && <Part title="Property Description"><Description title={home.headline} text={page.description} /></Part>}
                         {(page.visits.length > 0 || viewing.private) && <Part id="inspection" title="Inspection"><ul className="flex flex-wrap gap-3">{page.visits.map((one) => <li key={one.start} className="flex items-center gap-3 rounded-control border border-line-strong py-2 pr-2 pl-4"><span><strong className="block">{day(one.start)}</strong>{hour(one.start)} to {hour(one.end)}</span><button type="button" onClick={() => calendar(home.address, one)} aria-label={`Put ${day(one.start)} in my calendar`} className="grid size-11 place-items-center rounded-control text-action-dark hover:bg-canvas"><CalendarPlus size={21} aria-hidden /></button>{viewing.open && <Button className="px-4" aria-label={`Book ${day(one.start)}, ${hour(one.start)}`} onClick={() => setBooking({ first: one.id })}>Book</Button>}</li>)}</ul>{viewing.private && <Button look="line" className="mt-3 max-sm:w-full" onClick={() => setBooking({ first: null })}>{page.visits.length > 0 ? 'Ask for another time' : 'Ask for a private visit'}</Button>}</Part>}
                         {adverts[2] && <div><AdvertStrip advert={adverts[2]} green /></div>}
-                        {schools.zoned.length + schools.near.length > 0 && <Part id="schools" title="Nearby Schools"><SchoolsPart {...schools} /></Part>}
+                        {schools.zoned.length + schools.near.length > 0 && <Part id="schools" title="Nearby Schools" action={suburb.state === 'VIC' && <Official href="https://www.findmyschool.vic.gov.au/">Vic Gov - Find my School</Official>}><SchoolsPart {...schools} /></Part>}
                         {(page.video || page.tour) && <Part id="video" title={page.video ? 'Property Video' : 'Walk-through'}><div className="grid gap-4"><Watch player={page.video} label="Play the video" picture={photos[1]?.urls?.m ?? photos[0]?.urls?.m} /><Watch player={page.tour} label="Walk through the home" picture={photos[2]?.urls?.m ?? photos[0]?.urls?.m} /></div></Part>}
-                        {place && <Part id="map" title="Location Map" action={<a href={`https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}`} target="_blank" rel="noopener" className="flex min-h-11 items-center gap-2 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas"><Navigation size={18} aria-hidden />Directions</a>}>{map ? <PlaceMap map={map} place={place} name={home.address} /> : <p className="text-ink-soft">{home.address}</p>}</Part>}
+                        {place && <Part id="map" title="Location Map" action={<span className="flex flex-wrap justify-end gap-2">{suburb.state === 'VIC' && <Official href="https://mapshare.vic.gov.au/vicplan/">Vic Gov - VicPlan / Mapshare</Official>}<a href={`https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}`} target="_blank" rel="noopener" className="flex min-h-11 items-center gap-2 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas"><Navigation size={18} aria-hidden />Directions</a></span>}>{map ? <PlaceMap map={map} place={place} name={home.address} /> : <p className="text-ink-soft">{home.address}</p>}</Part>}
                         {plans.length > 0 && <Part id="plan" title="Floor Plan"><Plans plans={plans} /></Part>}
                         {reports && <div><ReportHome id={home.id} /></div>}
                     </div>
@@ -99,8 +99,8 @@ export default function Property(props: Props) {
                     </aside>
                 </div>
             </div>
-            {more.length > 0 && <Section grey title="More Properties by Agency"><HomeGrid homes={more.slice(0, 3)} saved={props.saved} /></Section>}
-            {similar.length > 0 && <Section title="Homes like this one"><HomeGrid homes={similar.slice(0, 3)} saved={props.saved} /></Section>}
+            {more.length > 0 && <Section grey title="More Properties by Agency"><HomeGrid large homes={more.slice(0, 2)} saved={props.saved} /></Section>}
+            {similar.length > 0 && <Section title="Homes like this one"><HomeGrid large homes={similar.slice(0, 2)} saved={props.saved} /></Section>}
             {mayAsk && <><div className="h-20 lg:hidden" /><div data-dock className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-[1fr_auto] gap-2.5 border-t border-line bg-surface p-3 lg:hidden"><Button className="min-h-12" onClick={() => setAsking(true)}>Send Enquiry</Button>{phone && <a href={`tel:${phone}`} aria-label={`Call ${page.phone}`} className="grid min-h-12 w-14 place-items-center rounded-control border border-line-strong"><Phone size={21} aria-hidden /></a>}</div><AskDialog open={asking} onClose={() => setAsking(false)} title={home.address} kind="home" id={home.id} rental={market === 'rent' || market === 'let'} /></>}
             {mayBook && <BookDialog home={home.id} address={home.address} first={booking?.first ?? null} open={booking !== null} onClose={() => setBooking(null)} />}
             <ShareDialog open={sharing} onClose={() => setSharing(false)} path={`/property/${page.slug}`} title={home.address} />
@@ -115,6 +115,9 @@ function OfferLink({ offers }: { offers: NonNullable<Props['offers']> }) {
     return <div className="grid gap-2 rounded-card border border-action bg-action-soft p-4 text-center"><p><strong className="block text-lg tabular-nums">{offers.takes ? `Offers close in ${leftWords(left)}` : 'Offers are closed'}</strong>{offers.count !== null && <span>{offers.count === 0 ? 'No offers yet' : offers.count === 1 ? '1 offer' : `${offers.count} offers`}{offers.best !== null && `, highest ${formatMoney(offers.best)}`}</span>}</p><Link href={`/offers/${offers.round}`} className="flex min-h-12 items-center justify-center rounded-control bg-action px-5 font-semibold text-white hover:bg-action-dark">{offers.isMine ? 'See my offer' : 'Make an offer'}</Link></div>;
 }
 
+/** The government's own page, in a new tab. */
+const Official = ({ href, children }: { href: string; children: string }) => <a href={href} target="_blank" rel="noopener" className="flex min-h-11 items-center rounded-control bg-action px-4 font-medium text-white hover:bg-action-dark lg:min-h-9">{children}</a>;
+
 function Part({ id, title, action, children }: { id?: string; title: string; action?: ReactNode; children: ReactNode }) {
     return <section id={id} className="scroll-mt-20"><div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-xl font-bold">{title}</h2>{action}</div>{children}</section>;
 }
@@ -122,7 +125,7 @@ function Part({ id, title, action, children }: { id?: string; title: string; act
 function Description({ title, text }: { title: string | null; text: string }) {
     const [all, setAll] = useState(false);
     const long = text.length > 700;
-    return <>{title && <h3 className="mb-1.5 text-lg font-semibold">{title}</h3>}<p className={`text-lg whitespace-pre-line ${long && !all ? 'line-clamp-8' : ''}`}>{text}</p>{long && <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="min-h-11 font-semibold text-action-dark hover:underline">{all ? 'Show less' : 'Read all'}</button>}</>;
+    return <>{title && <h3 className="mb-1.5 text-lg font-semibold">{title}</h3>}<p className={`text-lg whitespace-pre-line ${long && !all ? 'line-clamp-8' : ''}`}>{text}</p>{long && <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="min-h-11 font-semibold text-action-dark hover:underline">{all ? 'Show less' : 'Show more ..'}</button>}</>;
 }
 
 /** The other company's player loads only after a press, so it cannot follow people who do not watch. */

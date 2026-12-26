@@ -75,7 +75,10 @@ it('shows agents, agencies and suburbs, and only those who are active', function
     $this->get("/agent/olivia-owner-{$this->owner->id}")->assertInertia(fn ($page) => $page->where('counts.buy', 1)->has('homes', 1));
     $this->get("/agent/x-{$this->owner->id}")->assertStatus(301);
     $this->get("/agency/bay-realty-{$this->agency->id}")->assertInertia(fn ($page) => $page->has('team', 1)->has('homes', 1));
-    $this->get('/agents?q=olivia')->assertInertia(fn ($page) => $page->has('agents', 1));
+    $this->get('/agents?q=olivia')->assertInertia(fn ($page) => $page->has('agents', 1)->where('agents.0.live', 1)->where('agents.0.liveIn', 1)->where('kind', 'sales')->where('order', 'new'));
+    $this->get('/agents?show=buyers')->assertInertia(fn ($page) => $page->has('agents', 0)->where('kind', 'buyers'));
+    $this->get('/agents?show=agencies&order=a-z')->assertInertia(fn ($page) => $page->has('agents.0.people'));
+    $this->get('/agents?show=nothing&order=;')->assertOk();
     $this->get('/suburb/geelong-vic-3220')->assertInertia(fn ($page) => $page->where('numbers.buy', 1)->where('numbers.asking', null)->has('agents', 1));
     $this->get('/suburb/nowhere-vic-3999')->assertNotFound();
 

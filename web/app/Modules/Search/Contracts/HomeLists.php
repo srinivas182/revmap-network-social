@@ -40,6 +40,9 @@ interface HomeLists
     /** @return array<string, int> buy, rent, sold and let, for an agent or agency; sold and let are the last 12 months */
     public function counts(string $who, int $id): array;
 
+    /** @return array{now: int, done: int, all: int} in how many suburbs an agent or agency has homes now, or sold or let one in the last 12 months */
+    public function reach(string $who, int $id): array;
+
     /** @return list<array<string, mixed>> homes like this one, close to it */
     public function like(int $listingId, int $most): array;
 

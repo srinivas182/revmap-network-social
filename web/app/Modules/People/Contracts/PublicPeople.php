@@ -29,6 +29,21 @@ interface PublicPeople
      */
     public function findGroups(string $words, int $most): array;
 
+    /**
+     * People for the page with agents.
+     *
+     * @param  string  $kind  sales, buyers or managers
+     * @param  string  $order  new, old, a-z or z-a
+     * @return list<int>
+     */
+    public function browse(string $kind, string $order, string $words, int $most): array;
+
+    /**
+     * @param  string  $order  new, old, a-z or z-a
+     * @return list<int>
+     */
+    public function browseAgencies(string $order, string $words, int $most): array;
+
     /** @return list<int> the next agents, for a site map */
     public function agentsAfter(int $id, int $most): array;
 
