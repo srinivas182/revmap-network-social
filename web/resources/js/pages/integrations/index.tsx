@@ -11,7 +11,7 @@ const parts: [string, string[]][] = [
     ['Emails, texts and alerts', ['Messages']],
     ['Sign in with another account', ['Sign-in']],
     ['Maps and addresses', ['Maps', 'Australian data']],
-    ['Visitors', ['Visitors']],
+    ['Social places and visitors', ['Social', 'Visitors']],
     ['Homes from CRMs', ['Listings', 'CRM']],
     ['AI, photos and checks', ['AI', 'Files', 'Checks']],
 ];
