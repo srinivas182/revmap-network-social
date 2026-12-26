@@ -84,3 +84,11 @@ it('reads a file in their folder as theirs, whatever code is in it', function ()
     $this->artisan('feeds:clean-up');
     expect(array_map(basename(...), glob("{$place}/*") ?: []))->toBe(['new.xml']);
 });
+
+it('opens for agencies once our server is ready, and shows their calendar on the same page', function (): void {
+    app(Features::class)->change('inspections.on', Audience::Everyone, 'test');
+    $this->artisan('feeds:server', ['name' => 'not a name'])->assertFailed();
+    $this->actingAs($this->owner)->get('/crm')->assertInertia(fn ($page) => $page->where('server', null));
+    $this->artisan('feeds:server', ['name' => 'stage.example.test', 'ftp' => 2121, 'sftp' => 2022])->assertSuccessful();
+    $this->get('/crm')->assertInertia(fn ($page) => $page->where('server', 'stage.example.test')->where('ports', ['ftp' => 2121, 'sftp' => 2022])->where('calendar.link', fn (string $link): bool => str_ends_with($link, '.ics')));
+});

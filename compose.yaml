@@ -93,14 +93,14 @@ services:
     volumes: [virus-list:/var/lib/clamav]
     logging: *logging
 
-  # SRE's own FTP server, for CRMs that send files. Start it with: docker compose --profile ftp up -d
+  # SRE's own FTP server, for CRMs that send files. Start it with deploy/ftp-on.sh
   # It asks the app who may come in, and keeps no accounts of its own.
   ftp:
     image: drakkan/sftpgo:v2.6.6-alpine
     profiles: [ftp]
     restart: unless-stopped
     user: "33:33"
-    ports: ["21:2121", "22:2022", "50000-50100:50000-50100"]
+    ports: ["${FTP_PORT:-21}:2121", "${SFTP_PORT:-22}:2022", "50000-50100:50000-50100"]
     volumes: [storage:/app/storage/app, ./deploy/ftp.json:/etc/sftpgo/sftpgo.json:ro, ftp-keys:/var/lib/sftpgo]
     environment:
       SFTPGO_DATA_PROVIDER__EXTERNAL_AUTH_HOOK: "http://app:8080/feeds-door?key=${FEEDS_DOOR_KEY:-}"

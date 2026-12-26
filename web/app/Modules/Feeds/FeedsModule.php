@@ -70,6 +70,8 @@ final class FeedsModule extends Module
     {
         return [
             new SettingDefinition('feeds.alert-email', 'Send feed warnings to', 'We email this address when an agency\'s feed stops, and when it works again.', 'email', null),
+            new SettingDefinition('feeds.server-port', 'Port of our FTP server', 'Nearly always 21.', 'integer', 21, ['min:1', 'max:65535']),
+            new SettingDefinition('feeds.server-sftp-port', 'Port for SFTP', 'Another than 22 when people also sign in to that server itself.', 'integer', 22, ['min:1', 'max:65535']),
             new SettingDefinition('feeds.server', 'Name of our FTP server', 'Such as ftp.socialrealestate.ai. Agencies whose CRM sends files get an account on it. Leave empty until the server is ready.', 'string', null, ['regex:/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i']),
         ];
     }
@@ -81,7 +83,7 @@ final class FeedsModule extends Module
 
     public function commands(): array
     {
-        return [CollectFiles::class, CollectAll::class, LookAtSoldly::class, CleanUp::class, Watch::class, Nightly::class];
+        return [CollectFiles::class, CollectAll::class, LookAtSoldly::class, CleanUp::class, Watch::class, Nightly::class, ServerIsReady::class];
     }
 
     public function schedule(Schedule $schedule): void

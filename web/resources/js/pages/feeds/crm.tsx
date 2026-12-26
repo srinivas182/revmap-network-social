@@ -9,6 +9,7 @@ import { Dialog } from '@/ui/dialog';
 import { SecretField, SelectField, TextField } from '@/ui/field';
 import { FileField } from '@/ui/file-field';
 import { KpiGrid } from '@/ui/kpi';
+import { CalendarCard, type CalendarLink } from '@/pages/inspections/calendar-card';
 
 type Home = { id: string; address: string };
 type Soldly = { state: 'ok' | 'trouble' | 'paused' | 'ended'; name: string | null; goodAt: string | null; nextAt: string | null; canReconnect: boolean };
@@ -20,7 +21,7 @@ type Connection = {
 type Question = { id: number; words: string; answer: string | null; homes: number; choices: { value: string; label: string }[] };
 type Props = {
     crms: { key: string; label: string; open: boolean; had: boolean; button: boolean }[]; files: { id: string; name: string; at: string; status: string; homes: number; error: string | null }[]; runsAgency: boolean; wishes: string[]; connections: Connection[]; questions: Question[]; live: number;
-    needing: { id: number; address: string; missing: string[] }[]; days: { at: string; total: number }[]; mayManage: boolean; mayConnect: boolean; canEmail: boolean; server: string | null;
+    needing: { id: number; address: string; missing: string[] }[]; days: { at: string; total: number }[]; mayManage: boolean; mayConnect: boolean; canEmail: boolean; server: string | null; ports: { ftp: number; sftp: number }; calendar: CalendarLink | null;
 };
 const connectSoldly = () => router.post('/crm/soldly');
 const homes = (count: number) => `${formatNumber(count)} ${count === 1 ? 'home' : 'homes'}`;
@@ -41,10 +42,13 @@ export default function Crm(props: Props) {
             <Head title="Integrations" />
             <LookAgain key={waiting ? 'often' : 'calm'} every={waiting ? 2500 : 20000} />
             {refused && <div className="mb-4"><Notice tone="bad">{refused}</Notice></div>}
-            {joined.length > 0 ? <Joined {...props} joined={joined} /> : <PageTitle title={waiting ? `Connect ${waiting.crm}` : 'Connect your CRM'}>Your listings then come by themselves, and every change follows.</PageTitle>}
-            {joined.length === 0 && <Progress at={waiting ? 2 : 1} />}
+            {joined.length > 0 ? <Joined {...props} joined={joined} /> : <PageTitle title={waiting ? `Connect ${waiting.crm}` : 'Integrations'}>{waiting ? 'Your listings then come by themselves, and every change follows.' : 'Connect your CRM and your calendar. Each takes a few minutes.'}</PageTitle>}
+            {joined.length === 0 && waiting && <Progress at={2} />}
             {waiting?.soldly ? <Coming one={waiting} /> : waiting && <Waiting one={waiting} {...props} />}
-            {connections.length === 0 && <Card title="Which CRM do you use?"><Choose {...props} /></Card>}
+            <div className={connections.length === 0 ? 'grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5' : 'max-w-xl'}>
+                {connections.length === 0 && <Card title="Which CRM do you use?"><Choose {...props} /></Card>}
+                {props.calendar && <CalendarCard calendar={props.calendar} renew />}
+            </div>
         </>
     );
 }
@@ -73,10 +77,10 @@ function Choose({ crms, wishes, mayManage, mayConnect }: Props) {
             <ul>
                 {crms.filter((one) => !one.had).map((one) => (
                     <li key={one.key} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-0 first:pt-0">
-                        <span><span className="block text-lg font-semibold">{one.label}</span><span className="text-ink-soft">{one.button ? 'Sign in to Soldly and say yes. That is all' : one.open ? 'Homes come by themselves' : 'By file for now'}</span></span>
+                        <span><span className="block text-lg font-semibold">{one.label}</span><span className="text-ink-soft">{one.button ? 'Sign in to Soldly and say yes. That is all' : one.open ? 'Homes come by themselves' : one.key === 'soldly' ? 'With a file for now' : 'By FTP, or with a file'}</span></span>
                         <span className="flex flex-wrap items-center gap-2">
-                            {!one.open && (wishes.includes(one.key) ? <Badge tone="good"><Check size={16} aria-hidden />We will tell you</Badge> : <Button look="line" className="px-3.5" aria-label={`Tell me when ${one.label} is ready`} onClick={() => router.post('/crm/wish', { crm: one.key }, { preserveScroll: true })}>Tell me</Button>)}
-                            {one.button ? <><Button className="px-3.5" disabled={!mayConnect} onClick={connectSoldly}><LogIn size={18} aria-hidden />Connect Soldly</Button><Button look="line" className="px-3.5" disabled={!mayConnect} onClick={() => router.post('/crm', { crm: one.key, by_file: !one.open })}>By address</Button></> : <Button className="px-3.5" look={one.open ? 'action' : 'line'} aria-label={one.open ? `Connect ${one.label}` : `Add a file from ${one.label}`} disabled={!mayConnect} onClick={() => router.post('/crm', { crm: one.key, by_file: !one.open })}>{one.open ? 'Connect' : 'Add a file'}</Button>}
+                            {!one.open && one.key !== 'other' && (wishes.includes(one.key) ? <Badge tone="good"><Check size={16} aria-hidden />We will tell you</Badge> : <Button look="line" className="px-3.5" aria-label={`Tell me when ${one.label} is ready`} onClick={() => router.post('/crm/wish', { crm: one.key }, { preserveScroll: true })}>Tell me when it is direct</Button>)}
+                            {one.button ? <><Button className="px-3.5" disabled={!mayConnect} onClick={connectSoldly}><LogIn size={18} aria-hidden />Connect Soldly</Button><Button look="line" className="px-3.5" disabled={!mayConnect} onClick={() => router.post('/crm', { crm: one.key, by_file: !one.open })}>By address</Button></> : <Button className="px-3.5" aria-label={`Connect ${one.label}`} disabled={!mayConnect} onClick={() => router.post('/crm', { crm: one.key, by_file: !one.open })}>Connect</Button>}
                         </span>
                     </li>
                 ))}
@@ -99,7 +103,7 @@ function Coming({ one }: { one: Connection }) {
     );
 }
 
-function Waiting({ one, canEmail, files, server }: { one: Connection } & Props) {
+function Waiting({ one, canEmail, files, server, ports }: { one: Connection } & Props) {
     const [emailing, setEmailing] = useState(false);
     const [leaving, setLeaving] = useState(false);
     return (
@@ -111,8 +115,8 @@ function Waiting({ one, canEmail, files, server }: { one: Connection } & Props) 
                 </ol>
                 {one.message && <div className="mt-5"><pre className="rounded-control bg-canvas p-3.5 font-sans whitespace-pre-wrap wrap-anywhere">{one.message}</pre><div className="mt-2.5"><CopyButton text={one.message} label="Copy the message" /></div></div>}
                 {one.givesAddress && one.mine && <div className="mt-5 border-t border-line pt-5"><Address one={one} /></div>}
-            </Card> : <Notice>{one.crm} has not added Social Real Estate yet. Until then, use its FTP server, or save your homes in {one.crm} as a ReaXML file and add it here. We email you when the direct link opens.</Notice>}
-            {one.mine && one.takesFtp && <Card title="By FTP"><FtpWays one={one} server={server} /></Card>}
+            </Card> : <Notice>{one.crm} works by FTP, or with a file. We email you when {one.crm} also connects directly.</Notice>}
+            {one.mine && one.takesFtp && <Card title={server ? 'Your FTP details' : 'By FTP'}><FtpWays one={one} server={server} ports={ports} /></Card>}
             {one.mine && <Card title={one.open ? 'Have an XML file?' : 'Add your file'}><p className="mb-4 text-ink-soft">Bring in all your homes now, with their photos.</p><AddFile id={one.id} /><Files files={files} /></Card>}
             </div>
             <div className="grid gap-4 lg:gap-5">
@@ -153,7 +157,7 @@ function Joined(props: Props & { joined: Connection[] }) {
                 { label: 'Missing details', value: needing.length === 50 ? '50+' : String(needing.length), note: needing.length ? 'Homes to finish' : 'Every home is complete', tone: needing.length ? 'warn' : 'good' },
             ]} />
             {on.length > 1 && <div className="mb-4"><Notice>A home that is in two CRMs shows once. It follows the CRM it came from first. Moving to a new CRM? Pause the old one, and its homes follow the new one.</Notice></div>}
-            <section aria-label="Your CRMs" className="mb-5 grid gap-4 md:grid-cols-2 lg:gap-5 xl:grid-cols-3">{connections.map((one) => one.soldly ? <SoldlyCard key={one.id} one={one} soldly={one.soldly} /> : <Connected key={one.id} one={one} server={props.server} />)}</section>
+            <section aria-label="Your CRMs" className="mb-5 grid gap-4 md:grid-cols-2 lg:gap-5 xl:grid-cols-3">{connections.map((one) => one.soldly ? <SoldlyCard key={one.id} one={one} soldly={one.soldly} /> : <Connected key={one.id} one={one} server={props.server} ports={props.ports} />)}</section>
             <div className="mb-5 grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     {open.length > 0 && <Card title="Please answer" note="we remember it">{open.map((one) => <Ask key={one.id} one={one} />)}</Card>}
@@ -202,7 +206,7 @@ function SoldlyCard({ one, soldly }: { one: Connection; soldly: Soldly }) {
     );
 }
 
-function Connected({ one, server }: { one: Connection; server: string | null }) {
+function Connected({ one, server, ports }: { one: Connection; server: string | null; ports: Props['ports'] }) {
     const [open, setOpen] = useState<'file' | 'address' | 'ftp' | 'pause' | null>(null);
     const close = () => setOpen(null);
     const turn = (on: boolean) => router.put(`/crm/${one.id}`, { on }, { preserveScroll: true, onSuccess: close });
@@ -228,7 +232,7 @@ function Connected({ one, server }: { one: Connection; server: string | null }) 
             </div>
             <Dialog title={`Add a file from ${one.crm}`} open={open === 'file'} onClose={close}><AddFile id={one.id} done={close} /></Dialog>
             <Dialog title={`Address for ${one.crm}`} open={open === 'address'} onClose={close}><Address one={one} done={close} /></Dialog>
-            <Dialog title={`FTP for ${one.crm}`} open={open === 'ftp'} onClose={close}><FtpWays one={one} server={server} done={close} /></Dialog>
+            <Dialog title={`FTP for ${one.crm}`} open={open === 'ftp'} onClose={close}><FtpWays one={one} server={server} ports={ports} done={close} /></Dialog>
             <Dialog title={`Pause ${one.crm}?`} open={open === 'pause'} onClose={close}><p className="mb-4">Its {homes(one.homes)} stay on Social Real Estate. Homes that are also in another CRM you have here follow that one from now on.</p><Button className="w-full" onClick={() => turn(false)}>Yes, pause it</Button></Dialog>
         </Card>
     );
@@ -245,28 +249,29 @@ function Address({ one, done }: { one: Connection; done?: () => void }) {
 }
 
 /** Some CRMs leave files on their own server. Others send them to us. The agency says which one it has. */
-function FtpWays({ one, server, done }: { one: Connection; server: string | null; done?: () => void }) {
+function FtpWays({ one, server, ports, done }: { one: Connection; server: string | null; ports: Props['ports']; done?: () => void }) {
     const [way, setWay] = useState<'ours' | 'theirs'>(one.ftp || !server ? 'theirs' : 'ours');
     if (!server) return <><p className="mb-4 text-ink-soft">Does your CRM leave its files on an FTP server? Enter the server here, and nothing has to change in your CRM.</p><Ftp one={one} done={done} /></>;
     return (
         <>
             <fieldset className="mb-5"><legend className="sr-only">Which way</legend><div className="grid gap-2.5 sm:grid-cols-2">{([['ours', 'My CRM sends files', 'We give you a server and a password for your CRM.'], ['theirs', 'My CRM has a server', 'You give us its details, and we collect.']] as const).map(([value, title, text]) => <label key={value} className="flex cursor-pointer flex-col rounded-card border-2 border-line p-3.5 has-checked:border-action has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action"><input type="radio" name={`way-${one.id}`} aria-label={title} className="sr-only" checked={way === value} onChange={() => setWay(value)} /><strong>{title}</strong><span className="text-sm text-ink-soft">{text}</span></label>)}</div></fieldset>
-            {way === 'ours' ? <Box one={one} server={server} /> : <Ftp one={one} done={done} />}
+            {way === 'ours' ? <Box one={one} server={server} ports={ports} /> : <Ftp one={one} done={done} />}
         </>
     );
 }
 
-function Box({ one, server }: { one: Connection; server: string }) {
+function Box({ one, server, ports }: { one: Connection; server: string; ports: Props['ports'] }) {
     const [busy, setBusy] = useState(false);
     // The page looks for news by itself, and the password comes only once. So it is kept here until they leave.
     const [password, setPassword] = useState(one.box?.password ?? null);
     const make = () => router.post(`/crm/${one.id}/box`, {}, { preserveScroll: true, preserveState: true, onStart: () => setBusy(true), onSuccess: (page) => setPassword((page.props as unknown as Props).connections.find((now) => now.id === one.id)?.box?.password ?? null), onFinish: () => setBusy(false) });
     if (!one.box) return <><p className="mb-4 text-ink-soft">We make a folder that only your CRM can use.{one.ftp && ' It takes the place of the server we collect from now.'}</p><Button className="w-full" busy={busy} onClick={make}>Get my FTP details</Button></>;
-    const rows = [['Server', server], ['Port', '21, or 22 for SFTP'], ['User name', one.box.user], ['Password', password], ['Folder', '/']] as const;
+    const rows = [['Server', server], ['Port', `${ports.ftp} for FTP, or ${ports.sftp} for SFTP`], ['User name', one.box.user], ['Password', password], ['Folder', '/']] as const;
     return (
         <>
             {password && <div className="mb-4"><Notice tone="warn">Copy the password now. We cannot show it again.</Notice></div>}
             <dl className="divide-y divide-line rounded-card border border-line">{rows.map(([label, value]) => <div key={label} className="grid min-h-14 grid-cols-[1fr_auto] items-center gap-x-3 px-4 py-1.5"><dt className="self-end text-sm text-ink-soft">{label}</dt><dd className="col-start-1 self-start font-semibold wrap-anywhere">{value ?? 'Only you have it'}</dd>{value && ['Server', 'User name', 'Password'].includes(label) && <dd className="col-start-2 row-span-2 row-start-1"><CopyButton text={value} label="Copy" name={label} /></dd>}</div>)}</dl>
+            {password && <div className="mt-3"><CopyButton text={[...rows.map(([label, value]) => `${label}: ${value}`), 'Format: ReaXML'].join('\n')} label="Copy all, to send to your CRM" /></div>}
             <ol className="my-4 list-decimal space-y-1.5 pl-5"><li>In {one.crm === 'Another CRM' ? 'your CRM' : one.crm}, open the settings for sending listings, or ask its support team.</li><li>Enter these details, and choose ReaXML.</li><li>Send one listing. It shows here in a minute or two.</li></ol>
             <p role="status" className="mb-4 font-medium">{one.box.loginAt ? `Your CRM last signed in ${formatDateTime(one.box.loginAt)}.` : 'Your CRM has not signed in yet.'}</p>
             {!password && <Button look="line" className="w-full" busy={busy} onClick={make}>Make a new password</Button>}
