@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { Check } from '@/ui/icons';
 import { useEffect, useState, type FormEvent } from 'react';
+import { count } from '@/lib/measure';
 import { sendForm } from '@/lib/post-json';
 import { PickTime, type Choices, type Pick } from '@/pages/inspections/pick-time';
 import { Button } from '@/ui/button';
@@ -42,7 +43,7 @@ function Book({ home, address, first, done }: { home: number; address: string; f
         setBusy(true);
         const answer = await sendForm<{ asked: boolean; mine: boolean }>(`/book/${home}`, { ...form, ...pick, people: Number(form.people), video: video && isPrivate, phone: form.phone || null, agreement: offer.agreement });
         setBusy(false);
-        if (answer.ok) setSent(answer.answer); else setErrors(answer.errors);
+        if (answer.ok) { count('visit'); setSent(answer.answer); } else setErrors(answer.errors);
     };
     const text = (key: 'name' | 'email' | 'phone') => ({ value: form[key], error: errors[key], onChange: (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value }) });
     const wrong = errors.visit ?? errors.at ?? errors.form ?? errors.agreement;

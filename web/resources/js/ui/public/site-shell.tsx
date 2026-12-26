@@ -1,6 +1,7 @@
 import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { AskSre } from './ask-sre';
+import { CookieChoice } from './cookie-choice';
 import { SiteFooter } from './site-footer';
 import { SiteHeader } from './site-header';
 
@@ -16,6 +17,7 @@ export function SiteShell({ title, children, large = false }: { title: string; l
             <main id="main" tabIndex={-1} className="outline-none">{children}</main>
             <SiteFooter />
             <AskSre />
+            <CookieChoice />
         </div>
     );
 }

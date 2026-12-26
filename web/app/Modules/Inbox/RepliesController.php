@@ -25,7 +25,7 @@ final class RepliesController
 
     public function save(#[CurrentUser] User $user, Request $request, ?int $id = null): RedirectResponse
     {
-        $input = $request->validate(['title' => ['required', 'string', 'max:60'], 'words' => ['required', 'string', 'max:2000', function (string $field, string $value, Closure $fail): void {
+        $input = $request->validate(['title' => ['required', 'string', 'max:60'], 'words' => ['bail', 'required', 'string', 'max:2000', function (string $field, string $value, Closure $fail): void {
             preg_match_all('/\{([^}]*)\}/', $value, $found);
             $bad = array_diff($found[1], array_keys(Replies::BLANKS));
             $bad === [] || $fail('We do not know {'.reset($bad).'}. Use the buttons to add a blank.');

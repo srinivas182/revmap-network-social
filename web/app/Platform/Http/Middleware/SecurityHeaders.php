@@ -24,11 +24,19 @@ final class SecurityHeaders
         $frames = $request->attributes->get('frame-hosts');
         $frames = is_array($frames) && $frames !== [] ? implode(' ', $frames) : "'none'";
 
+        // Google and Meta may load on this one page, because this visitor said yes.
+        $hosts = $request->attributes->get('measure-hosts');
+        $count = fn (string $kind): string => is_array($hosts) && isset($hosts[$kind]) ? ' '.implode(' ', $hosts[$kind]) : '';
+
         $response->headers->add([
             'X-Content-Type-Options' => 'nosniff',
             'X-Frame-Options' => 'DENY',
             'Referrer-Policy' => 'strict-origin-when-cross-origin',
-            'Permissions-Policy' => 'camera=(self), microphone=(self), geolocation=(self)',
+            'Permissions-Policy' => 'camera=(self), microphone=(self), geolocation=(self), payment=(), usb=(), serial=(), bluetooth=(), display-capture=()',
+            // Another website cannot hold on to our window, or read our pages into its own.
+            'Cross-Origin-Opener-Policy' => 'same-origin-allow-popups',
+            'Cross-Origin-Resource-Policy' => $request->is('property/*', 's/*', 'share-picture.jpg', 'shares/*', 'media/*', 'brand/*') ? 'cross-origin' : 'same-origin',
+            'X-Permitted-Cross-Domain-Policies' => 'none',
         ]);
 
         // The live line is a socket on our own address.
@@ -38,11 +46,11 @@ final class SecurityHeaders
         if (! Vite::isRunningHot()) {
             $response->headers->set('Content-Security-Policy', implode('; ', [
                 "default-src 'self'",
-                "script-src 'self' 'nonce-{$nonce}'",
+                "script-src 'self' 'nonce-{$nonce}'{$count('script')}",
                 "style-src 'self' 'unsafe-inline'",
-                "img-src 'self' data: blob:{$map}",
+                "img-src 'self' data: blob:{$map}{$count('img')}",
                 "font-src 'self'",
-                "connect-src 'self'{$map}{$live}",
+                "connect-src 'self'{$map}{$live}{$count('connect')}",
                 "worker-src 'self' blob:",
                 "frame-src {$frames}",
                 "frame-ancestors 'none'",

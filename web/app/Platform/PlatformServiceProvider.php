@@ -29,6 +29,8 @@ final class PlatformServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(ModuleRegistry::class, fn (): ModuleRegistry => new ModuleRegistry(app_path('Modules')));
+        // The address of the passkey package has no rule of its own. Here, because the package adds it before we start.
+        Route::pattern('passkey', '[0-9]{1,18}');
         $this->app->scoped(Features::class);
         $this->app->scoped(Settings::class);
         $this->app->scoped(CurrentRole::class);

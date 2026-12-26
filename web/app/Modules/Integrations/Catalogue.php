@@ -151,6 +151,26 @@ final class Catalogue
                 fn (array $keys): TestResult => $this->file($keys['address']),
                 page: '/admin/schools',
             ),
+            new Service(
+                'meta-posts', 'Post to Facebook and Instagram', 'Social', 'Members connect their Page once and post with one press.',
+                [new Field('app_id', 'App ID', secret: false, pattern: '/^\d{8,20}$/'), new Field('app_secret', 'App secret')],
+                fn (array $keys): TestResult => $this->testSignIn('Facebook', ['client_id' => $keys['app_id'], 'client_secret' => $keys['app_secret']]),
+            ),
+            new Service(
+                'linkedin-posts', 'Post to LinkedIn', 'Social', 'Members connect their profile once and post with one press.',
+                [new Field('client_id', 'Client ID', secret: false), new Field('client_secret', 'Client secret')],
+                fn (array $keys): TestResult => $this->testSignIn('LinkedIn', $keys, '/social/back/linkedin'),
+            ),
+            new Service(
+                'google-analytics', 'Google Analytics', 'Visitors', 'Shows which pages people open and where they come from.',
+                [new Field('measurement_id', 'Measurement ID', 'Starts with G-', secret: false, pattern: '/^G-[A-Z0-9]{6,14}$/')],
+                fn (array $keys): TestResult => $this->read($this->http()->get('https://www.googletagmanager.com/gtag/js', ['id' => $keys['measurement_id']]), 'Google knows this ID.'),
+            ),
+            new Service(
+                'meta-pixel', 'Meta Pixel (Facebook)', 'Visitors', 'Shows which Facebook and Instagram adverts bring people.',
+                [new Field('pixel_id', 'Pixel ID', 'About 15 numbers', secret: false, pattern: '/^\d{10,20}$/')],
+                fn (array $keys): TestResult => $this->read($this->http()->get("https://connect.facebook.net/signals/config/{$keys['pixel_id']}"), 'Meta knows this ID.'),
+            ),
             new Service('whatsapp', 'WhatsApp', 'Messages', 'Alerts and chat on WhatsApp.', planned: 'Sprint 11'),
             new Service(
                 'xero', 'Xero', 'Payments', 'Sends invoices, payments and refunds to your books, every 15 minutes.',
@@ -304,7 +324,7 @@ final class Catalogue
      *
      * @param  array<string, string>  $keys
      */
-    private function testSignIn(string $name, array $keys): TestResult
+    private function testSignIn(string $name, array $keys, ?string $way = null): TestResult
     {
         $app = ['client_id' => $keys['client_id'], 'client_secret' => $keys['client_secret']];
 
@@ -314,7 +334,7 @@ final class Catalogue
             return $answer->status() === 400 ? new TestResult(false, 'Facebook refused these details. Check them and try again.') : $this->read($answer, 'Facebook accepted the details.');
         }
 
-        $back = url('/sign-in-with/'.Str::lower($name).'/back');
+        $back = url($way ?? '/sign-in-with/'.Str::lower($name).'/back');
         $answer = $this->http()->asForm()->post($name === 'Google' ? 'https://oauth2.googleapis.com/token' : 'https://www.linkedin.com/oauth/v2/accessToken', [...$app, 'grant_type' => 'authorization_code', 'code' => 'test', 'redirect_uri' => $back]);
 
         return match (true) {

@@ -7,6 +7,7 @@ namespace App\Modules\Sharing;
 use App\Models\User;
 use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Assistant\Contracts\Task;
+use App\Modules\Social\Contracts\SocialPosts;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -23,7 +24,7 @@ final class InviteController
 {
     private const RULES = 'You write one short post for a person in Australia who invites friends to Social Real Estate, a website for homes to buy, rent and share. Keep the meaning of the example and use only its facts. Never promise money, a reward, a price, a sale or a result, and never say that people earn by joining or by inviting others. No hashtags, no link, at most one emoji. Plain, warm English. Output only the post. ';
 
-    public function __construct(private readonly Links $links, private readonly AiDesk $desk) {}
+    public function __construct(private readonly Links $links, private readonly AiDesk $desk, private readonly SocialPosts $social) {}
 
     public function index(#[CurrentUser] User $user): Response
     {
@@ -44,7 +45,16 @@ final class InviteController
         $for = $request->validate(['for' => ['nullable', 'integer']])['for'] ?? null;
         $made = $this->links->make($user, "/for/{$post['who']}", 'Invitation for '.strtolower(Invites::WHO[$post['who']]), $for === null ? null : (int) $for);
 
-        return response()->json([...$made, 'card' => $key, 'title' => $post['title'], 'tag' => null, 'reel' => false, 'texts' => Invites::texts($key), 'posts' => Invites::posts($key, $made['ad'], $user->name), 'pictures' => array_map(fn (string $shape): string => Invites::picture($key, $shape, $made['ad'] !== null), array_combine($shapes = array_keys(InvitePicture::SHAPES), $shapes)), 'ai' => $this->desk->offer($user, null)]);
+        return response()->json([...$made, 'social' => $this->social->accounts($user), 'card' => $key, 'title' => $post['title'], 'tag' => null, 'reel' => false, 'texts' => Invites::texts($key), 'posts' => Invites::posts($key, $made['ad'], $user->name), 'pictures' => array_map(fn (string $shape): string => Invites::picture($key, $shape, $made['ad'] !== null), array_combine($shapes = array_keys(InvitePicture::SHAPES), $shapes)), 'ai' => $this->desk->offer($user, null)]);
+    }
+
+    public function now(#[CurrentUser] User $user, Request $request, string $key): JsonResponse
+    {
+        $post = Invites::find($key) ?? abort(404);
+        $input = $request->validate(EarnController::NOW, EarnController::NOW_WORDS);
+        $made = $this->links->make($user, "/for/{$post['who']}", 'Invitation for '.strtolower(Invites::WHO[$post['who']]), isset($input['for']) ? (int) $input['for'] : null);
+
+        return response()->json($this->social->post($user, array_values(array_map(intval(...), $input['accounts'])), EarnController::words(Invites::posts($key, $made['ad'], $user->name), $input['own'] ?? null, $made['ad']), fn (string $place): string => Networks::link($made['link'], $place, $key), $post['title'], Invites::picture($key, 'square', $made['ad'] !== null), $input['key']));
     }
 
     /** One press on a sign under a post: the link is made, and the place opens with the post in it. */

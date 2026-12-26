@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $tries
  * @property string|null $error
  * @property int|null $listing_id
+ * @property bool|null $is_risky
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable|null $done_at
  */
@@ -30,10 +31,10 @@ final class Item extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['tries' => 0, 'error' => null, 'listing_id' => null, 'done_at' => null];
+    protected $attributes = ['tries' => 0, 'error' => null, 'listing_id' => null, 'done_at' => null, 'is_risky' => null];
 
     protected function casts(): array
     {
-        return ['payload' => 'array', 'modified_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime', 'done_at' => 'immutable_datetime'];
+        return ['payload' => 'array', 'is_risky' => 'boolean', 'modified_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime', 'done_at' => 'immutable_datetime'];
     }
 }
