@@ -24,6 +24,21 @@ interface Conversations
     /** @return int|null the conversation of this lead, when there is one */
     public function ofLead(int $leadId): ?int;
 
+    /**
+     * One member writes to another. The first words start it; until the other one answers, no more can follow.
+     *
+     * @return int|null the conversation, or null when it may not start
+     */
+    public function between(User $from, User $to, string $words): ?int;
+
+    /**
+     * Conversations that this member already has with these members.
+     *
+     * @param  list<int>  $others
+     * @return array<int, int> member => conversation
+     */
+    public function with(int $userId, array $others): array;
+
     /** One of them blocked the other, so nothing may pass. */
     public function areApart(?int $person, ?int $other): bool;
 }

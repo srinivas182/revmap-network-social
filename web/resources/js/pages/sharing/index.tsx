@@ -7,6 +7,7 @@ import { Badge, Card, Empty, PageTitle } from '@/ui/card';
 import { ColumnChart, RankBars } from '@/ui/charts';
 import { KpiGrid } from '@/ui/kpi';
 import { ShareDialog } from '@/ui/public/share-dialog';
+import { ShareTabs } from './tabs';
 
 type Row = { id: number | null; link: string | null; path: string | null; title: string; for: string | null; visits: number; people: number; joined: number; steps: Record<'asked' | 'booked' | 'came' | 'bought', number>; pending: number | null; earned: number | null; events: string[]; last: string | null };
 type Props = { rows: Row[]; pending: number; earned: number; hasMoney: boolean; places: { place: string; label: string; people: number; opened: number }[]; shared: number; people: number; opened: number; joined: number; days: { at: string; total: number }[] };
@@ -21,6 +22,7 @@ export default function Shares({ rows, pending, earned, hasMoney, places, shared
         <>
             <Head title="My shares" />
             <PageTitle title="My shares" actions={<><a href="/shares/table" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-line-strong bg-surface px-5 font-semibold hover:bg-canvas"><Download size={18} aria-hidden />Download</a><ButtonLink href="/search">Find a home</ButtonLink></>}>Each link, from the first person who opened it to what you earned.</PageTitle>
+            <ShareTabs />
             <KpiGrid items={[
                 { label: 'People', value: formatNumber(people), note: `Opened ${formatNumber(opened)} times`, tone: people > 0 ? 'good' : 'plain', trend: days.map((one) => one.total) },
                 { label: 'Joined', value: formatNumber(joined), note: 'After your link', tone: joined > 0 ? 'good' : 'plain' },

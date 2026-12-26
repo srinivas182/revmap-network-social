@@ -10,11 +10,22 @@ Route::get('/s/{token}', [ShareController::class, 'follow'])->where('token', '[A
 Route::get('/shares/picture/{id}', [EarnController::class, 'picture'])->whereNumber('id')->middleware(['signed', 'throttle:places'])->name('share.picture');
 Route::get('/shares/reel/{token}', [EarnController::class, 'film'])->where('token', '[A-Za-z0-9]{40}')->middleware(['signed', 'throttle:places'])->name('share.reel');
 
+Route::get('/shares/invite/{key}/{shape}', [InviteController::class, 'picture'])->where(['key' => '[a-z]+-[0-9]{1,2}', 'shape' => '[a-z]+'])->middleware(['signed', 'throttle:places'])->name('share.invite');
+
 Route::middleware('auth')->group(function (): void {
     Route::post('/shares', [ShareController::class, 'store'])->middleware('throttle:places');
     Route::get('/shares', [ShareController::class, 'index']);
     Route::get('/shares/table', [ShareController::class, 'table'])->middleware('throttle:form');
     Route::get('/shares/{id}/print', [ShareController::class, 'print'])->whereNumber('id');
+
+    Route::middleware(['module:sharing.top', 'role:agent,agency,staff,property-manager'])->get('/top-sharers', [TopController::class, 'mine']);
+    Route::middleware(['module:sharing.top', 'staff:people'])->get('/admin/top-sharers', [TopController::class, 'all']);
+
+    Route::middleware('module:sharing.invites')->prefix('share/invite')->controller(InviteController::class)->group(function (): void {
+        Route::get('/', 'index');
+        Route::post('/{key}', 'kit')->where('key', '[a-z]+-[0-9]{1,2}')->middleware('throttle:places');
+        Route::post('/{key}/write', 'write')->where('key', '[a-z]+-[0-9]{1,2}')->middleware('throttle:form');
+    });
 
     Route::middleware('module:sharing.earn')->controller(EarnController::class)->group(function (): void {
         Route::get('/share', 'index');

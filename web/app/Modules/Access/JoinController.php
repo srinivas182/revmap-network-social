@@ -25,6 +25,7 @@ final class JoinController
         return Inertia::render('access/join', [
             'open' => $this->messenger->canEmail(),
             'test' => TestCode::isOn(),
+            'by' => $this->join->invitedBy(),
             'waiting' => $this->join->waiting(),
             'others' => $this->accounts->open(),
             'with' => $with === null ? null : ['label' => Provider::from($with['provider'])->label(), 'name' => $with['name'], 'email' => $with['email'] ?? '', 'sure' => $with['sure']],

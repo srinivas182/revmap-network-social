@@ -1,5 +1,6 @@
+import { formatMoney, formatNumber } from '@/lib/format';
 import { Link, router, usePage } from '@inertiajs/react';
-import { Gauge, MapPinned, ChartNoAxesCombined, FileChartColumn, Rocket, Lock, Gavel, Bell, Lightbulb, CalendarDays, LifeBuoy, Mail, MessageCircle, ChartColumn, Inbox, GraduationCap, BookOpenCheck, HandCoins, HeartHandshake, KeyRound, Landmark, Package, Wallet, Activity, ArchiveRestore, FileText, IdCard, Megaphone, Share2, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldAlert, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, PartyPopper, type LucideIcon, ClipboardList, UserSearch, WandSparkles } from '@/ui/icons';
+import { Gauge, MapPinned, ChartNoAxesCombined, FileChartColumn, Rocket, Lock, Gavel, Bell, Lightbulb, CalendarDays, LifeBuoy, Mail, MessageCircle, ChartColumn, Inbox, GraduationCap, BookOpenCheck, HandCoins, HeartHandshake, KeyRound, Landmark, Package, Wallet, Activity, ArchiveRestore, FileText, IdCard, Megaphone, Share2, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldAlert, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, PartyPopper, type LucideIcon, ClipboardList, UserSearch, WandSparkles, UserPlus, Tree, Trophy } from '@/ui/icons';
 import { ChatMark } from '@/ui/chat-mark';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useNews, type News } from '@/lib/live';
@@ -13,9 +14,10 @@ import { MomentDialog, type Moment } from '@/pages/moments/moment';
 import { ThanksDialog, type Thank } from '@/pages/ideas/thanks';
 
 type Role = { id: string; key: string; label: string; agency: string | null; status: string; approved: boolean };
-type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null }; photo: string | null; news: News | null; trial: string[]; thanked: Thank | null; moment: Moment | null; todo: Record<string, number>; credits: { left: number; used: number; all: number } | null };
+type Purse = { left: number; used: number; all: number; on: boolean; isMoney: boolean };
+type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null }; photo: string | null; news: News | null; trial: string[]; thanked: Thank | null; moment: Moment | null; todo: Record<string, number>; credits: Purse | null };
 
-const icons: Record<string, LucideIcon> = { launch: Rocket, moments: PartyPopper, helper: WandSparkles, clients: UserSearch, applications: ClipboardList, market: ChartNoAxesCombined, reports: FileChartColumn, boosts: Rocket, early: Lock, offers: Gavel, messages: MessageCircle, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, money: Wallet, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, shares: Share2, rewards: HandCoins, earn: HandCoins, groups: HeartHandshake, sellers: KeyRound, ledger: BookOpenCheck, payouts: Landmark, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, speed: Gauge, regions: MapPinned, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, idea: Lightbulb, ideas: Lightbulb, ai: Sparkles, assistant: ChatMark as LucideIcon, people: Users, team: UsersRound, security: ShieldCheck, shield: ShieldAlert };
+const icons: Record<string, LucideIcon> = { launch: Rocket, moments: PartyPopper, helper: WandSparkles, clients: UserSearch, applications: ClipboardList, market: ChartNoAxesCombined, reports: FileChartColumn, boosts: Rocket, early: Lock, offers: Gavel, messages: MessageCircle, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, money: Wallet, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, joined: UserPlus, tree: Tree, invite: Megaphone, top: Trophy, shares: Share2, rewards: HandCoins, earn: HandCoins, groups: HeartHandshake, sellers: KeyRound, ledger: BookOpenCheck, payouts: Landmark, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, speed: Gauge, regions: MapPinned, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, idea: Lightbulb, ideas: Lightbulb, ai: Sparkles, assistant: ChatMark as LucideIcon, people: Users, team: UsersRound, security: ShieldCheck, shield: ShieldAlert };
 
 const isHere = (url: string, href: string) => {
     const path = url.split('?')[0] ?? '';
@@ -41,7 +43,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
     const dot = (item: Item) => (waits(item) > 0 ? <span className="grid h-6 min-w-6 place-items-center rounded-pill bg-search px-1.5 text-sm font-semibold text-white">{waits(item) > 99 ? '99+' : waits(item)}<span className="sr-only"> to do</span></span> : null);
     // An idea is often about the page someone was on.
     const to = (item: Item) => (item.icon === 'idea' && !isHere(url, item.href) ? `${item.href}?from=${encodeURIComponent(url.split('?')[0] ?? '')}` : item.href);
-    const here = props.menu.find((item) => isHere(url, item.href));
+    // The network tree is under the network, so the longest address that fits is the page someone is on.
+    const here = props.menu.filter((item) => isHere(url, item.href)).sort((a, b) => b.href.length - a.href.length)[0];
 
     return (
         <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[262px_1fr]">
@@ -51,7 +54,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <Link href={home} className="flex h-18 shrink-0 items-center gap-3 px-5 text-lg font-semibold"><img src="/brand/mark.webp" alt="" width="36" height="32" className="h-8 w-auto" />Social Real Estate</Link>
                 <div data-menu className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-3"><MenuList key={url.split('?')[0]} menu={props.menu} here={here} waits={waits} draw={(item) => {
                     const Icon = icons[item.icon] ?? House;
-                    const active = isHere(url, item.href);
+                    const active = item.href === here?.href;
                     return <Link href={to(item)} ref={active ? show : undefined} prefetch={item.icon !== 'idea'} aria-current={active ? 'page' : undefined} className={`relative flex min-h-10 items-center gap-3 rounded-control px-3 transition-[padding,background-color] ${active ? 'bg-action font-semibold before:absolute before:left-0 before:h-3/5 before:w-[3px] before:rounded-r before:bg-white' : 'hover:bg-side-active hover:pl-4'}`}><Icon size={19} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link>;
                 }} dark /></div>
                 <div className="shrink-0 border-t border-white/10 p-2.5">{props.credits && <Credits {...props.credits} dark />}<button type="button" onClick={signOut} className="flex min-h-10 w-full items-center gap-3 rounded-control px-3 hover:bg-side-active"><LogOut size={19} aria-hidden />Sign out</button></div>
@@ -72,7 +75,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <nav aria-label="Short menu" className="fixed inset-x-0 bottom-0 z-20 flex border-t *:flex-1 border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
                 {tabs.map((item) => {
                     const Icon = icons[item.icon] ?? House;
-                    const active = isHere(url, item.href);
+                    const active = item.href === here?.href;
                     return <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} aria-label={item.label} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-sm ${active ? 'font-semibold text-action-dark' : 'text-ink-soft'}`}><span className="relative"><Icon size={22} aria-hidden /><span className="absolute -top-2.5 left-3.5">{dot(item)}</span></span>{shortName[item.icon] ?? item.label}</Link>;
                 })}
                 <button type="button" onClick={() => setMore(true)} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-sm ${here && !tabs.includes(here) ? 'font-semibold text-action-dark' : 'text-ink-soft'}`}><Menu size={22} aria-hidden />More</button>
@@ -84,7 +87,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 {props.credits && <Credits {...props.credits} />}
                 <MenuList menu={props.menu} here={here} waits={waits} draw={(item) => {
                     const Icon = icons[item.icon] ?? House;
-                    return <Link href={to(item)} onClick={() => setMore(false)} aria-current={isHere(url, item.href) ? 'page' : undefined} className="flex min-h-13 items-center gap-3 rounded-control border border-line px-3 leading-tight font-medium aria-[current]:border-action aria-[current]:bg-action-soft"><Icon size={20} aria-hidden className="shrink-0 text-action-dark" /><span className="min-w-0 flex-1">{item.label}</span>{dot(item)}</Link>;
+                    return <Link href={to(item)} onClick={() => setMore(false)} aria-current={item.href === here?.href ? 'page' : undefined} className="flex min-h-13 items-center gap-3 rounded-control border border-line px-3 leading-tight font-medium aria-[current]:border-action aria-[current]:bg-action-soft"><Icon size={20} aria-hidden className="shrink-0 text-action-dark" /><span className="min-w-0 flex-1">{item.label}</span>{dot(item)}</Link>;
                 }} />
                 <button type="button" onClick={signOut} className="flex min-h-13 w-full items-center justify-center gap-3 rounded-control border border-line-strong font-semibold"><LogOut size={21} aria-hidden />Sign out</button>
             </Dialog>
@@ -141,12 +144,14 @@ function MenuList({ menu, draw, here, waits, dark = false }: { menu: Item[]; her
 }
 
 /** How much AI is left this month. One press shows who used it, and how to get more. */
-function Credits({ left, used, all, dark = false }: { left: number; used: number; all: number; dark?: boolean }) {
+/** Always there, so everyone knows what they have. HQ sees what the free help costs this month. */
+function Credits({ left, used, all, on, isMoney, dark = false }: Purse & { dark?: boolean }) {
+    const part = all === 0 ? 0 : isMoney ? Math.min(100, (used / all) * 100) : Math.max(left > 0 ? 2 : 0, (left / all) * 100);
     return (
-        <Link href="/ai-credits" className={`mb-1.5 block rounded-xl p-3 ${dark ? 'bg-white/8 hover:bg-white/14' : 'border border-line bg-canvas'}`}>
-            <span className="flex items-center gap-2 text-sm font-semibold"><Sparkles size={16} aria-hidden className={dark ? 'text-[#ffc55c]' : 'text-action-dark'} /><span className="flex-1">AI credits</span><span>{left} left</span></span>
-            <span aria-hidden className={`mt-2 block h-1.5 overflow-hidden rounded-pill ${dark ? 'bg-white/20' : 'bg-line'}`}><span className="block h-full rounded-pill bg-linear-to-r from-[#0d6efd] to-[#38bdf8]" style={{ width: `${all === 0 ? 0 : Math.max(2, (left / all) * 100)}%` }} /></span>
-            <span className={`mt-1.5 block text-sm ${dark ? 'text-white/70' : 'text-ink-soft'}`}>{all} received, {used} used this month</span>
+        <Link href={isMoney ? '/admin/ai' : '/ai-credits'} className={`mb-1.5 block rounded-xl p-3 ${dark ? 'bg-white/8 hover:bg-white/14' : 'border border-line bg-canvas'}`}>
+            <span className="flex items-center gap-2 text-sm font-semibold"><Sparkles size={16} aria-hidden className={dark ? 'text-[#ffc55c]' : 'text-action-dark'} /><span className="flex-1">{isMoney ? 'AI this month' : 'AI credits'}</span><span>{isMoney ? `US${formatMoney(used)}` : `${formatNumber(left)} left`}</span></span>
+            <span aria-hidden className={`mt-2 block h-1.5 overflow-hidden rounded-pill ${dark ? 'bg-white/20' : 'bg-line'}`}><span className="block h-full rounded-pill bg-linear-to-r from-[#0d6efd] to-[#38bdf8]" style={{ width: `${part}%` }} /></span>
+            <span className={`mt-1.5 block text-sm ${dark ? 'text-white/70' : 'text-ink-soft'}`}>{!on ? (isMoney ? 'Add the Anthropic key to start' : 'AI starts soon. They wait for you') : isMoney ? `of US${formatMoney(all)} for free help` : `${formatNumber(all)} received, ${formatNumber(used)} used`}</span>
         </Link>
     );
 }

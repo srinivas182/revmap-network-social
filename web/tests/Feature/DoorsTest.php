@@ -81,6 +81,7 @@ const OPEN_DOORS = [
     'GET search/pins',
     'GET searches/{id}/stop',
     'GET sell/stop/{id}',
+    'GET shares/invite/{key}/{shape}',
     'GET shares/picture/{id}',
     'GET shares/reel/{token}',
     'GET sitemap.xml',

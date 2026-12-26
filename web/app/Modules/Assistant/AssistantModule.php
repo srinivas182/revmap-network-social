@@ -18,6 +18,7 @@ use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
+use App\Platform\Settings\Settings;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
@@ -84,7 +85,7 @@ final class AssistantModule extends Module
         $features = app(Features::class);
         $items = $features->enabled('assistant.calls', auth()->user()) ? [new MenuItem('My assistant', '/my-assistant', 'assistant', 14)] : [];
 
-        if (in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) && $features->enabled('assistant.tools', auth()->user())) {
+        if ($features->enabled('assistant.tools', auth()->user())) {
             $items[] = new MenuItem('AI credits', '/ai-credits', 'ai', 60);
         }
 
@@ -132,16 +133,23 @@ final class AssistantModule extends Module
             $role = app(CurrentRole::class)->get();
             $credits = app(Credits::class);
 
-            if (! $user instanceof User || $role === null || $role->role === Role::Admin || ! $credits->isOn($user)) {
+            // Everyone sees the strip, also before the key of the AI service is there: the credits wait for them.
+            if (! $user instanceof User || $role === null || ! app(Features::class)->enabled('assistant.tools', $user)) {
                 return null;
+            }
+
+            $on = $credits->isOn($user);
+
+            if ($role->role === Role::Admin) {
+                return $role->can(StaffArea::Assistant) ? ['left' => 0, 'used' => (int) ceil($credits->spentCents()), 'all' => (int) app(Settings::class)->get('assistant.month-limit') * 100, 'on' => $on, 'isMoney' => true] : null;
             }
 
             return Cache::remember("credits:{$user->id}:{$role->agencyId}", 30, function () use ($credits, $user, $role): array {
                 $purse = $credits->purse($user, $role->agencyId);
                 $used = $credits->used($purse);
 
-                return ['left' => $purse->free + $purse->extra, 'used' => $used, 'all' => $purse->free + $purse->extra + $used];
-            });
+                return ['left' => $purse->free + $purse->extra, 'used' => $used, 'all' => $purse->free + $purse->extra + $used, 'isMoney' => false];
+            }) + ['on' => $on];
         });
         Inertia::share('assistant', fn (): bool => app(Features::class)->enabled('assistant.ask', auth()->user()));
     }

@@ -64,6 +64,12 @@ final class Features
         return $this->audience($key)->includes($subject);
     }
 
+    /** Someone changed this switch at least once. */
+    public function isTouched(string $key): bool
+    {
+        return isset($this->saved()[$key]);
+    }
+
     public function change(string $key, Audience $audience, string $reason): void
     {
         $before = $this->audience($key);

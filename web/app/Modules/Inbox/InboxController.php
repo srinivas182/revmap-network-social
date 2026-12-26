@@ -45,16 +45,17 @@ final class InboxController
         $read = array_filter($thread->people(), fn (array $one): bool => ! in_array($one['side'], [$side->value, 'owner'], true));
         $post->seen($thread, $user);
         $agency = $this->current->get()?->agencyId;
-        $isAgent = $side === Side::Agent;
+        // Ready answers and AI drafts are for customers, not for two members who talk.
+        $isAgent = $side === Side::Agent && ! $thread->isPersonal();
 
         return Inertia::render('inbox/index', [
             ...$this->list($user, $request),
             'thread' => [
                 'id' => $thread->id, 'kind' => $thread->kind, 'side' => $side->value, 'name' => $this->title($thread, $side), 'about' => $thread->about, 'isClosed' => $thread->closed_at !== null, 'isBlocked' => $thread->is_blocked, 'dueAt' => $thread->isSupport() && $thread->waits_since !== null ? $thread->due_at?->toIso8601String() : null, 'helped' => $thread->helped,
-                'home' => $thread->topic === 'home' && $thread->subject_id !== null ? "/property/{$thread->subject_id}" : null, 'lead' => $isAgent && $thread->lead_id !== null && $features->enabled('leads.on', $user) ? "/leads/{$thread->lead_id}" : null, 'guest' => $isAgent ? $thread->guest_email : null, 'canBlock' => ! $thread->isSupport(),
+                'home' => $thread->topic === 'home' && $thread->subject_id !== null ? "/property/{$thread->subject_id}" : null, 'lead' => $isAgent && $thread->lead_id !== null && $features->enabled('leads.on', $user) ? "/leads/{$thread->lead_id}" : null, 'guest' => $isAgent ? $thread->guest_email : null, 'canBlock' => ! $thread->isSupport(), 'waitsForAnswer' => $thread->waitsForAnswer($side),
                 ...$this->bubbles->of($thread, $user, $side, $this->file(...)), 'seenTo' => $read === [] ? 0 : max(array_column($read, 'read')),
             ],
-            'replies' => $isAgent ? $replies->ready($user, $agency, $thread) : [], 'ai' => $isAgent ? $desk->offer($user, $agency) : null,
+            'isWork' => $isAgent, 'replies' => $isAgent ? $replies->ready($user, $agency, $thread) : [], 'ai' => $isAgent ? $desk->offer($user, $agency) : null,
         ]);
     }
 
@@ -76,6 +77,7 @@ final class InboxController
         abort_if($side === Side::Owner, 403, 'You can read this chat. Your agent answers.');
         $input = self::check($request);
         abort_if($thread->is_blocked, 422, 'This conversation is blocked.');
+        abort_if($thread->waitsForAnswer($side), 422, 'You sent your first message. You can write more when they answer.');
         abort_if(! $thread->isSupport() && DB::table('thread_stops')->where('user_id', $user->id)->exists(), 422, 'You cannot write to others now. Ask SRE Support why.');
         // The owner who answers takes part from now on.
         $side === Side::Agent && $thread->join($user->id, Side::Agent);
@@ -154,7 +156,7 @@ final class InboxController
     public function draft(#[CurrentUser] User $user, AiDesk $desk, PublicHomes $homes, OpenTimes $times, int $id): JsonResponse
     {
         [$thread, $side] = $this->door->open($user, $id);
-        abort_if($side !== Side::Agent, 404);
+        abort_if($side !== Side::Agent || $thread->isPersonal(), 404);
         $home = $thread->topic === 'home' && $thread->subject_id !== null ? $homes->find($thread->subject_id) : null;
         $next = $home === null ? [] : array_slice($times->next($home->id), 0, 3);
         $said = $thread->messages()->whereNotNull('words')->whereNull('removed_at')->whereIn('side', ['asker', 'agent'])->orderByDesc('id')->limit(10)->get()->reverse()->map(fn (Message $one): string => ($one->side === Side::Asker ? 'Customer: ' : 'You: ').self::safe((string) $one->words))->implode("\n");

@@ -13,7 +13,7 @@ import { ago } from '../leads/parts';
 import { Conversation, type Batch, type Draft } from './conversation';
 
 type Row = { id: number; kind: string; name: string; about: string; words: string | null; isOurs: boolean; at: string; isNew: boolean; waits: string | null; isGuest: boolean; with: string | null };
-type Thread = Batch & { id: number; kind: string; side: string; name: string; about: string; isClosed: boolean; isBlocked: boolean; dueAt: string | null; helped: boolean | null; home: string | null; lead: string | null; guest: string | null; canBlock: boolean; seenTo: number };
+type Thread = Batch & { id: number; kind: string; side: string; name: string; about: string; isClosed: boolean; isBlocked: boolean; dueAt: string | null; helped: boolean | null; home: string | null; lead: string | null; guest: string | null; canBlock: boolean; isWork: boolean; waitsForAnswer: boolean; seenTo: number };
 type Reply = { id: number; title: string; words: string };
 type Props = { show: string; search: string; hasMore: boolean; threads: Row[]; thread: Thread | null; replies?: Reply[]; ai?: AiOffer | null; role?: { key: string } | null; help?: boolean };
 const tabs = [['open', 'Open'], ['waiting', 'Needs an answer'], ['done', 'Done']] as const;
@@ -81,7 +81,7 @@ function Talk({ thread, replies, ai, back }: { thread: Thread; replies: Reply[];
             </header>
             {thread.dueAt && <p className="border-b border-line bg-action-soft px-4 py-2.5 text-center text-action-dark lg:px-5">We answer before {formatDateTime(thread.dueAt)}.</p>}
             {thread.guest && <p className="border-b border-line bg-canvas px-4 py-2.5 text-center text-ink-soft">{thread.name.split(' ')[0]} has no account, so your answer goes by email.</p>}
-            <Conversation address={`/messages/${thread.id}`} about={`thread.${thread.id}`} first={thread} seenTo={thread.seenTo} closed={thread.side === 'owner' ? 'You can read this chat. Your agent answers.' : thread.isBlocked ? 'This conversation is blocked.' : null} change={changed} tools={thread.side === 'agent' ? (set, words) => <Helpers id={thread.id} replies={replies} ai={ai} set={set} words={words} /> : undefined} />
+            <Conversation address={`/messages/${thread.id}`} about={`thread.${thread.id}`} first={thread} seenTo={thread.seenTo} closed={thread.side === 'owner' ? 'You can read this chat. Your agent answers.' : thread.isBlocked ? 'This conversation is blocked.' : thread.waitsForAnswer ? `You wrote to ${thread.name.split(' ')[0]}. You can write more when they answer.` : null} change={changed} tools={thread.isWork ? (set, words) => <Helpers id={thread.id} replies={replies} ai={ai} set={set} words={words} /> : undefined} />
             {isSupport && thread.isClosed && thread.helped === null && <div className="border-t border-line bg-surface p-3.5"><p className="mb-2 text-center font-semibold">Did this help you?</p><div className="grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => done(true, true)}><ThumbsUp size={19} aria-hidden />Yes</Button><Button look="line" onClick={() => done(false, false)}><ThumbsDown size={19} aria-hidden />Not yet</Button></div></div>}
             <Dialog title={thread.name} open={open === 'menu'} onClose={close('menu')}>
                 <ul>
