@@ -7,8 +7,8 @@ const parts: [string, string[]][] = [
     ['People', ['/admin/people', '/admin/top-sharers', '/admin/groups', '/admin/ideas', '/admin/team', '/team', '/results', '/reports', '/profile']],
     ['Share and earn', ['/group', '/share/invite', '/network', '/network/tree', '/shares', '/top-sharers', '/my-assistant', '/moments', '/rewards', '/wallet']],
     ['Money', ['/admin/money', '/admin/packages', '/admin/adverts', '/admin/rewards', '/admin/ledger', '/admin/payouts', '/admin/reports', '/my-adverts', '/billing']],
-    ['Website', ['/admin/pages', '/admin/schools', '/admin/help', '/admin/emails', '/admin/ai']],
-    ['Platform', ['/admin/integrations', '/admin/modules', '/admin/health', '/admin/trials', '/admin/security', '/admin/backups', '/admin/activity', '/admin/design-guide']],
+    ['Website', ['/admin/pages', '/admin/help', '/admin/emails', '/admin/ai']],
+    ['Platform', ['/admin/integrations', '/admin/schools', '/admin/modules', '/admin/health', '/admin/trials', '/admin/security', '/admin/backups', '/admin/activity', '/admin/design-guide']],
 ];
 
 export function groupMenu(menu: Item[]): { title: string; items: Item[] }[] {

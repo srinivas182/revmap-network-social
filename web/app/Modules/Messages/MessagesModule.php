@@ -79,6 +79,11 @@ final class MessagesModule extends Module
         return [Messenger::class => Messages::class, Notifier::class => Alerts::class, Live::class => LiveLine::class];
     }
 
+    public function samples(): string
+    {
+        return MessagesSamples::class;
+    }
+
     public function overview(): string
     {
         return MessagesOverview::class;

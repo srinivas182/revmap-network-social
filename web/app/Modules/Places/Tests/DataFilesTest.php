@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\User;
 use App\Modules\Integrations\Integration;
 use App\Modules\Places\Contracts\Schools;
 use Illuminate\Support\Facades\DB;
@@ -56,3 +57,18 @@ it('keeps the zones it has when a new file is wrong, and says why', function (st
     'metres' => ['{"features":[{"properties":{"school":"A"},"geometry":{"type":"Polygon","coordinates":[[[2500000,2400000],[2500001,2400000],[2500000,2400001],[2500000,2400000]]]}}]}', 'latitude and longitude'],
     'other columns' => ['{"features":[{"properties":{"code":"1"},"geometry":{"type":"Polygon","coordinates":[[[1,1],[2,1],[1,2],[1,1]]]}}]}', 'could not find the school name'],
 ]);
+
+it('loads the zones with one press on the page of the schools, and says what is wrong with an address', function (): void {
+    $file = (string) json_encode(['type' => 'FeatureCollection', 'features' => [['type' => 'Feature', 'properties' => ['Campus_Name' => 'Bay Primary School'], 'geometry' => ['type' => 'Polygon', 'coordinates' => [($this->square)(144.0, -38.5, 1.0)]]]]]);
+    Http::fake(fn () => Http::response(($this->zip)(['zones/Primary_2027.geojson' => $file])));
+    $this->get('/admin/schools')->assertInertia(fn ($page) => $page->where('file.on', false)->where('file.values.year', '2027'));
+    $this->post('/admin/schools/zones', ['address' => 'http://bad.test/x.zip', 'year' => '2027'])->assertSessionHasErrors('address');
+    $address = 'https://www.education.vic.gov.au/zones.zip';
+    $this->post('/admin/schools/zones', ['address' => $address, 'year' => '2027'])->assertSessionHasNoErrors();
+    expect(DB::table('place_school_zones')->pluck('school')->all())->toBe(['Bay Primary School']);
+    // The same file again, such as after the state put it right.
+    DB::table('place_school_zones')->delete();
+    $this->post('/admin/schools/zones', ['address' => $address, 'year' => '2027'])->assertSessionHasNoErrors();
+    expect(DB::table('place_school_zones')->count())->toBe(1);
+    $this->actingAs(User::factory()->create())->post('/admin/schools/zones', ['address' => $address, 'year' => '2027'])->assertNotFound();
+});

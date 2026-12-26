@@ -228,7 +228,7 @@ final class Guides
                     new Step('For another year, search for "Victorian Government School Zones" at the data site of Victoria, and open that year.', ['Open the data site', 'https://discover.data.vic.gov.au/dataset/?q=school+zones']),
                     new Step('Copy the address of the zip file, not of the page, and paste it here with its year.'),
                 ],
-                after: [['words' => 'This page loads the zones. The list of schools is another file. If you gave us that list before, add it once here too.', 'href' => '/admin/schools', 'label' => 'Open Schools'], ['words' => 'Open a home in Victoria. It names its schools. Do this again each year.']],
+                after: [['words' => 'The list of schools and the zones have one page together. It shows what each one does.', 'href' => '/admin/schools', 'label' => 'Open Schools'], ['words' => 'Open a home in Victoria. It names its schools. Do this again each year.']],
                 trouble: [['problem' => 'It did not load', 'do' => 'The address must end in .zip.']],
             ),
             'eagle' => new Guide(

@@ -22,7 +22,7 @@ final class Blocks
     {
         $check = Validator::make($input, [
             'subject' => ['required', 'string', 'max:160'], 'blocks' => ['required', 'array', 'min:1', 'max:40'], 'blocks.*.type' => ['required', 'in:'.implode(',', self::TYPES)], 'blocks.*.text' => ['nullable', 'string', 'max:3000'],
-            'blocks.*.label' => ['nullable', 'string', 'max:60'], 'blocks.*.link' => ['nullable', 'string', 'max:500', 'regex:#^(https://|/)[^\s"<>]*$#'], 'blocks.*.src' => ['nullable', 'string', 'max:300', 'regex:#^/media/[sr]/letters/[a-z0-9/_-]+\.jpg$#'], 'blocks.*.alt' => ['nullable', 'string', 'max:160'],
+            'blocks.*.label' => ['nullable', 'string', 'max:60'], 'blocks.*.link' => ['nullable', 'string', 'max:500', 'regex:#^(https://|/(?!/))[^\s"<>]*$#'], 'blocks.*.src' => ['nullable', 'string', 'max:300', 'regex:#^/media/[sr]/letters/[a-z0-9/_-]+\.jpg$#'], 'blocks.*.alt' => ['nullable', 'string', 'max:160'],
         ], ['subject.required' => 'Write a subject.', 'blocks.required' => 'Add at least one part.', 'blocks.*.link.regex' => 'A link starts with https:// or with / for a page of this site.']);
 
         return $check->after(function (Check $check) use ($input, $isSystem): void {
@@ -76,7 +76,7 @@ final class Blocks
     {
         $safe = e($words);
         $safe = (string) preg_replace('/\*\*(.+?)\*\*/s', '<strong>$1</strong>', $safe);
-        $safe = (string) preg_replace_callback('#\[([^\]\n]{1,200})\]\((https://[^\s)"<>]{1,400}|/[^\s)"<>]{0,300})\)#', fn (array $part): string => '<a href="'.(str_starts_with($part[2], '/') ? e(url('/')).$part[2] : $part[2]).'" style="color:#0a58ca;font-weight:600">'.$part[1].'</a>', $safe);
+        $safe = (string) preg_replace_callback('#\[([^\]\n]{1,200})\]\((https://[^\s)"<>]{1,400}|/(?!/)[^\s)"<>]{0,300})\)#', fn (array $part): string => '<a href="'.(str_starts_with($part[2], '/') ? e(url('/')).$part[2] : $part[2]).'" style="color:#0a58ca;font-weight:600">'.$part[1].'</a>', $safe);
 
         return new HtmlString(nl2br($safe));
     }

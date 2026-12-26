@@ -26,9 +26,9 @@ final class LetterMail extends Mailable implements ShouldBeEncrypted, ShouldQueu
     public array $backoff = [5, 30, 120];
 
     /**
-     * @param  list<array<string, mixed>>|null  $blocks  an email that HQ wrote or tries out; without it, the saved words or the usual ones
+     * @param  list<array<string, mixed>>|null  $tried  an email that HQ wrote or tries out; without it, the saved words or the usual ones
      */
-    public function __construct(public readonly Letter $letter, public readonly ?array $blocks = null, public readonly ?string $words = null) {}
+    public function __construct(public readonly Letter $letter, public readonly ?array $tried = null, public readonly ?string $words = null) {}
 
     public function envelope(): Envelope
     {
@@ -37,7 +37,7 @@ final class LetterMail extends Mailable implements ShouldBeEncrypted, ShouldQueu
 
     private function filledSubject(): string
     {
-        $edition = $this->blocks === null ? Editions::for($this->letter) : ['subject' => $this->words ?? $this->letter->subject];
+        $edition = $this->tried === null ? Editions::for($this->letter) : ['subject' => $this->words ?? $this->letter->subject];
         $subject = $edition === null ? $this->letter->subject : Blocks::fill($edition['subject'], $this->letter, (string) app(Settings::class)->get('messages.company'));
 
         // One line only, whatever a name brings with it.
@@ -55,7 +55,7 @@ final class LetterMail extends Mailable implements ShouldBeEncrypted, ShouldQueu
     public function content(): Content
     {
         $settings = app(Settings::class);
-        $blocks = $this->blocks ?? (Editions::for($this->letter)['blocks'] ?? null);
+        $blocks = $this->tried ?? (Editions::for($this->letter)['blocks'] ?? null);
         $company = (string) $settings->get('messages.company');
         // The line that a mailbox shows after the subject.
         $words = array_values(array_filter($blocks ?? [], fn (array $one): bool => in_array($one['type'], ['text', 'box'], true) && ! str_starts_with((string) ($one['text'] ?? ''), 'Hi {first}')));

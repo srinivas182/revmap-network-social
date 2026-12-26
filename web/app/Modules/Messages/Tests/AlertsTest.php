@@ -7,9 +7,10 @@ namespace App\Modules\Messages\Tests;
 use App\Models\User;
 use App\Modules\Messages\Contracts\Alert;
 use App\Modules\Messages\Contracts\AlertKind;
+use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\Messages\LetterMail;
-use App\Modules\Messages\Samples;
+use App\Modules\Messages\Library;
 use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
@@ -68,13 +69,14 @@ it('lets each person listen to their own line only', function (): void {
 it('shows every kind of email to SRE, and sends a test only to the person who asks', function (): void {
     $this->actingAs($this->user)->get('/admin/emails')->assertNotFound();
     $admin = User::factory()->create(['is_staff' => true]);
-    $this->actingAs($admin)->get('/admin/emails')->assertInertia(fn ($page) => $page->has('letters', count(Samples::all())));
-    foreach (array_keys(Samples::all()) as $key) {
+    $this->actingAs($admin)->get('/admin/emails')->assertInertia(fn ($page) => $page->has('letters', count(Library::all())));
+    foreach (array_keys(Library::all()) as $key) {
         $this->get("/admin/emails/{$key}")->assertOk()->assertSee('Social Real Estate');
     }
     config(['mail.server_mailer' => 'array']);
-    $this->post('/admin/emails/advert');
+    $this->post('/admin/emails/test', ['key' => 'adverts.news']);
     Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => $mail->hasTo($admin->email));
     // The plain text of an email is words, not code.
-    expect((string) view('mail.letter-text', ['letter' => Samples::all()['advert'][2], 'address' => 'x', 'support' => null, 'company' => 'y'])->render())->toContain("Raj's Removals");
+    expect((new LetterMail(new Letter('s', "Raj's Removals", 'Sam', [])))->render())->toContain('Raj')
+        ->and((string) view('mail.letter-text', ['letter' => new Letter('s', "Raj's Removals", 'Sam', []), 'blocks' => null, 'address' => 'x', 'support' => null, 'company' => 'y'])->render())->toContain("Raj's Removals");
 });

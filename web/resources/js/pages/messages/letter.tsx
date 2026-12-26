@@ -15,7 +15,7 @@ import { asWords, filled, kinds, type Block, type Example, type Kind, type Part 
 type Letter = { key: string; name: string; when: string | null; isOwn: boolean; subject: string; blocks: Block[]; changed: boolean; canGoBack: boolean };
 type Props = { letter: Letter; example: Example; marks: Record<string, string>; ai: boolean; canEmail: boolean; email: string; newsOn: boolean; roles: { value: string; label: string }[] };
 const numbered = (blocks: Block[]): Part[] => blocks.map((one, at) => ({ ...one, id: at + 1 }));
-const bare = (parts: Part[]): Block[] => parts.map(({ id: _, ...one }) => one);
+const bare = (parts: Part[]): Block[] => parts.map((one) => ({ type: one.type, text: one.text, label: one.label, link: one.link, src: one.src, alt: one.alt }));
 
 export default function EditLetter({ letter, example, marks, ai, canEmail, email, newsOn, roles }: Props) {
     const { url, props } = usePage();
@@ -29,7 +29,7 @@ export default function EditLetter({ letter, example, marks, ai, canEmail, email
     const [asking, setAsking] = useState(false);
     const [sending, setSending] = useState(() => letter.isOwn && url.includes('send=1'));
     const [busy, setBusy] = useState(false);
-    const saved = JSON.stringify([letter.name, letter.subject, letter.blocks]);
+    const saved = JSON.stringify([letter.name, letter.subject, bare(numbered(letter.blocks))]);
     const now = JSON.stringify([name, subject, bare(parts)]);
     const isNew = now !== saved;
     const keep = () => setBefore((all) => [...all.slice(-29), { subject, parts }]);
@@ -53,7 +53,7 @@ export default function EditLetter({ letter, example, marks, ai, canEmail, email
         <>
             <Head title={letter.name} />
             <Link href="/admin/emails" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />All emails</Link>
-            <PageTitle title={letter.name} actions={<><Button look="line" className="sm:min-w-32" onClick={() => setSeeing(true)}><Eye size={18} aria-hidden />Preview</Button><Button className="sm:min-w-32" busy={busy} busyText="Saving" disabled={!isNew && (letter.isOwn || letter.changed)} onClick={() => save()}>{isNew || (!letter.isOwn && !letter.changed) ? 'Save' : 'Saved'}</Button></>}>{letter.isOwn ? 'Written by you. Press any part to change it.' : `Goes out by itself: ${letter.when?.charAt(0).toLowerCase()}${letter.when?.slice(1)}.`}</PageTitle>
+            <PageTitle title={letter.name} actions={<><Button look="line" className="sm:min-w-32" onClick={() => setSeeing(true)}><Eye size={18} aria-hidden />Preview</Button><Button className="sm:min-w-32" busy={busy} busyText="Saving" disabled={!isNew} onClick={() => save()}>{isNew || (!letter.isOwn && !letter.changed) ? 'Save' : 'Saved'}</Button></>}>{letter.isOwn ? 'Written by you. Press any part to change it.' : `Goes out by itself: ${letter.when?.charAt(0).toLowerCase()}${letter.when?.slice(1)}.`}</PageTitle>
             {errors.key && <div className="mb-4"><Notice tone="bad">{errors.key}</Notice></div>}
             {errors.blocks && <div className="mb-4"><Notice tone="bad">{errors.blocks}</Notice></div>}
             <div className="grid gap-4 xl:grid-cols-[1.75fr_1fr] xl:items-start xl:gap-5">
@@ -81,7 +81,7 @@ export default function EditLetter({ letter, example, marks, ai, canEmail, email
                 </div>
             </div>
             <Dialog title="How it looks" open={seeing} onClose={() => setSeeing(false)} wide><Seen letter={letter} subject={subject} blocks={bare(parts)} /></Dialog>
-            <Dialog title="Let AI write it" open={asking} onClose={() => setAsking(false)}><Ask now={asWords(bare(parts))} use={(email) => { keep(); setSubject(email.subject); setParts(numbered(email.blocks)); setChosen(null); setAsking(false); }} /></Dialog>
+            <Dialog title="Let AI write it" open={asking} onClose={() => setAsking(false)}><Ask now={asWords(bare(parts))} take={(email) => { keep(); setSubject(email.subject); setParts(numbered(email.blocks)); setChosen(null); setAsking(false); }} /></Dialog>
             <Dialog title="Send to people" open={sending} onClose={() => setSending(false)}><SendTo base={base} roles={roles} newsOn={newsOn} done={() => setSending(false)} /></Dialog>
         </>
     );
@@ -153,7 +153,7 @@ function Seen({ letter, subject, blocks }: { letter: Letter; subject: string; bl
     );
 }
 
-function Ask({ now, use }: { now: string; use: (email: { subject: string; blocks: Block[] }) => void }) {
+function Ask({ now, take }: { now: string; take: (email: { subject: string; blocks: Block[] }) => void }) {
     const [about, setAbout] = useState('');
     const [way, setWay] = useState<'new' | 'better'>('new');
     const [busy, setBusy] = useState(false);
@@ -162,7 +162,7 @@ function Ask({ now, use }: { now: string; use: (email: { subject: string; blocks
         setBusy(true);
         const answer = await postJson<{ email: { subject: string; blocks: Block[] } | null; problem: string | null }>('/admin/emails/draft', { about, now: way === 'better' ? now : null });
         setBusy(false);
-        if (answer?.email) use(answer.email); else setProblem(answer?.problem ?? 'That did not work. Please try again.');
+        if (answer?.email) take(answer.email); else setProblem(answer?.problem ?? 'That did not work. Please try again.');
     };
     return (
         <div className="grid gap-4">

@@ -21,9 +21,14 @@ export function Canvas({ parts, example, chosen, choose, change, add, form, erro
         const box = event.currentTarget.getBoundingClientRect();
         setOver(event.clientY > box.top + box.height / 2 ? at + 1 : at);
     };
+    const dropAt = (at: number) => ({ onDragOver: (event: DragEvent) => hover(event, at), onDrop: (event: DragEvent) => drop(event, over ?? at) });
+    const whole = {
+        onDragOver: (event: DragEvent) => { event.preventDefault(); if (parts.length === 0) setOver(0); }, onDrop: (event: DragEvent) => drop(event, over ?? parts.length),
+        onDragLeave: (event: DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as globalThis.Node | null)) setOver(null); },
+    };
     const tool = 'grid size-11 place-items-center rounded-control text-ink-soft hover:bg-canvas hover:text-ink disabled:opacity-30';
     return (
-        <div className="mx-auto max-w-[620px] overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_#1018260a,0_10px_30px_#10182617]" onDragOver={(event) => { event.preventDefault(); if (parts.length === 0) setOver(0); }} onDrop={(event) => drop(event, over ?? parts.length)} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null); }}>
+        <div role="group" aria-label="The email" className="mx-auto max-w-[620px] overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_#1018260a,0_10px_30px_#10182617]" {...whole}>
             <div className="flex items-center justify-between gap-3 px-5 pt-6 sm:px-8"><img src="/brand/email-logo.png" width={166} height={46} alt="Social Real Estate" /><Fixed /></div>
             <ol className="px-2 py-4 sm:px-5">
                 {parts.map((part, at) => {
@@ -31,9 +36,9 @@ export function Canvas({ parts, example, chosen, choose, change, add, form, erro
                     const problem = Object.entries(errors).find(([key]) => key.startsWith(`blocks.${at}.`))?.[1];
                     const { label, icon: Icon } = kinds[part.type];
                     return (
-                        <li key={part.id} onDragOver={(event) => hover(event, at)} onDrop={(event) => drop(event, over ?? at)} className="relative">
+                        <li key={part.id} className="relative">
                             {over === at && <Mark />}
-                            <div className={`group relative rounded-xl border-2 transition ${problem ? 'border-bad' : open ? 'border-action' : 'border-transparent hover:border-line-strong'} ${dragged === at ? 'opacity-40' : ''}`}>
+                            <div role="group" aria-label={`${label} ${at + 1}`} {...dropAt(at)} className={`group relative rounded-xl border-2 transition ${problem ? 'border-bad' : open ? 'border-action' : 'border-transparent hover:border-line-strong'} ${dragged === at ? 'opacity-40' : ''}`}>
                                 <div className="relative"><button type="button" aria-expanded={open} aria-label={`Change ${label.toLowerCase()} ${at + 1}`} draggable onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', label); setDragged(at); }} onDragEnd={() => { setDragged(null); setOver(null); }} onClick={() => choose(open ? null : part.id)} className="block w-full cursor-grab rounded-xl p-2.5 text-left active:cursor-grabbing sm:p-3"><Look part={part} example={example} /></button>
                                     {!open && <span aria-hidden className="pointer-events-none absolute top-1 right-1 hidden items-center gap-1.5 rounded-pill bg-ink px-2.5 py-1 text-xs font-semibold text-white group-hover:flex"><Icon size={13} />{label}</span>}</div>
                                 {open && <div className="border-t border-line p-3 sm:p-4">

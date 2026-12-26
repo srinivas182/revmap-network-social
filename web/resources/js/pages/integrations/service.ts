@@ -3,7 +3,7 @@ import type { Tone } from '@/ui/tone';
 export type Service = {
     key: string; name: string; group: string; purpose: string; planned: string | null;
     on: boolean; saved: boolean; testOk: boolean | null; testMessage: string | null; testedAt: string | null;
-    note: string | null; onlyOne: boolean; first: number; keyless: boolean;
+    note: string | null; onlyOne: boolean; first: number; keyless: boolean; page: string | null;
 };
 
 export const state = (service: Service): [Tone, string] =>
