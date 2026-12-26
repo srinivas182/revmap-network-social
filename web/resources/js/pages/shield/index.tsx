@@ -15,16 +15,18 @@ type Props = {
     hours: { at: string; wrong: number; blocked: number }[]; alerts: Alarm[];
     addresses: { address: string; times: number; people: number; lastAt: string }[]; closed: { address: string; until: string; reason: string }[];
     people: { who: string; userId: number | null; name: string | null; times: number; places: number; lastAt: string }[];
+    brakes: { key: string; label: string; words: string; on: boolean }[];
     protections: { label: string; ok: boolean; words: string; href: string | null }[];
     team: { id: number; name: string; ways: string[]; strong: boolean; seenAt: string | null }[];
     case: { id: number; title: string; is_drill: boolean } | null;
 };
 
-export default function Security({ sums, hours, alerts, addresses, closed, people, protections, team, case: open }: Props) {
+export default function Security({ sums, hours, alerts, addresses, closed, people, brakes, protections, team, case: open }: Props) {
     usePoll(20000, { only: ['sums', 'hours', 'alerts', 'addresses', 'closed', 'people'] });
     const practice = useForm({});
     const [ending, setEnding] = useState<Alarm | null>(null);
     const [closing, setClosing] = useState<string | null>(null);
+    const [stopping, setStopping] = useState<string | null>(null);
     const waiting = alerts.filter((one) => one.state !== 'closed');
     const real = waiting.filter((one) => !one.practice);
     const done = alerts.filter((one) => one.state === 'closed');
@@ -94,6 +96,7 @@ export default function Security({ sums, hours, alerts, addresses, closed, peopl
                     </Card>
                 </div>
                 <div className="grid min-w-0 content-start gap-4 lg:gap-5">
+                    <Card title="Emergency stop"><p className="mb-2 text-ink-soft">During an attack, one press stops this part for everyone. People can still look at the site.</p><ul>{brakes.map((one) => <li key={one.key} className="flex items-center gap-3 border-t border-line py-2.5"><span className="min-w-0 flex-1"><strong className="block font-semibold">{one.label}</strong><span className="text-sm text-ink-soft">{one.words}</span></span><Button look={one.on ? 'action' : 'danger'} className="min-w-28" onClick={() => (one.on ? router.post('/admin/security/stop', { key: one.key, on: false }, { preserveScroll: true }) : setStopping(one.key))}>{one.on ? 'Go on' : 'Stop'}</Button></li>)}</ul></Card>
                     <Card title="What protects us" note={`${on} of ${protections.length}`}>
                         <ul>{protections.map((one) => (
                             <li key={one.label} className="flex items-start gap-3 border-t border-line py-3 first:border-0 first:pt-0 last:pb-0">
@@ -108,6 +111,7 @@ export default function Security({ sums, hours, alerts, addresses, closed, peopl
                     </Card>
                 </div>
             </div>
+            <ReasonDialog title={stopping === null ? null : `Stop: ${brakes.find((one) => one.key === stopping)?.label}`} text="It works at once, for everyone. The team sees who did it and why." action="/admin/security/stop" data={{ key: stopping ?? '', on: '1' }} danger onClose={() => setStopping(null)} />
             <ReasonDialog title={ending ? 'Close this alert' : null} text="Write in a few words what it was and what you did." action={`/admin/security/alerts/${ending?.id}`} data={{ state: 'closed' }} onClose={() => setEnding(null)} />
             <ReasonDialog title={closing ? 'Close sign-in for a day' : null} text={`Nobody at ${closing} can sign in for a day, except on a device that they used before.`} action="/admin/security/addresses" data={{ address: closing ?? '' }} danger onClose={() => setClosing(null)} />
         </>

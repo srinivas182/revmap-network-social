@@ -69,6 +69,8 @@ final class FeedsModule extends Module
     public function settings(): array
     {
         return [
+            new SettingDefinition('feeds.hold-homes', 'Homes that may leave the site in one day without a question', 'Through the CRM. More than this wait until the agency says yes.', 'integer', 5, ['min:2', 'max:500'], normal: [3, 20]),
+            new SettingDefinition('feeds.hold-part', 'And at least this percent of the homes of the agency', 'So a big agency is not asked for a normal day.', 'integer', 25, ['min:5', 'max:100'], normal: [10, 50]),
             new SettingDefinition('feeds.alert-email', 'Send feed warnings to', 'We email this address when an agency\'s feed stops, and when it works again.', 'email', null),
             new SettingDefinition('feeds.server-port', 'Port of our FTP server', 'Nearly always 21.', 'integer', 21, ['min:1', 'max:65535']),
             new SettingDefinition('feeds.server-sftp-port', 'Port for SFTP', 'Another than 22 when people also sign in to that server itself.', 'integer', 22, ['min:1', 'max:65535']),

@@ -1,0 +1,49 @@
+name: Security, every night
+
+# A fault can become known on a day when nobody changes anything here. GitHub emails the owner when this turns red.
+on:
+  schedule: [{ cron: "20 17 * * *" }]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: "8.4", coverage: none, tools: composer }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: Known faults in the parts we use
+        run: composer audit --locked && npm audit --audit-level=high
+
+  nasty-words:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    defaults: { run: { working-directory: web } }
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: sre, POSTGRES_PASSWORD: sre, POSTGRES_DB: sre_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U sre" --health-interval 5s --health-retries 10
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports: ["6379:6379"]
+    env: { DB_HOST: 127.0.0.1, REDIS_HOST: 127.0.0.1, NASTY_ALL: "1" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: "8.4", extensions: "redis, pdo_pgsql, intl, sodium", coverage: none, tools: composer }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: composer install --prefer-dist --no-progress --no-interaction
+      - run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
+      - run: cp .env.example .env && php artisan key:generate
+      - name: Every role types every harmful word in every form
+        run: php -d memory_limit=3G artisan test --compact tests/Feature/NastyInputTest.php

@@ -13,7 +13,7 @@ use App\Platform\Settings\Settings;
 /** What protects the platform now, and what is still open. */
 final readonly class Protections
 {
-    public function __construct(private Features $features, private Settings $settings, private Scanner $scanner, private KeyAges $keys, private TeamProtection $team) {}
+    public function __construct(private Features $features, private Settings $settings, private Scanner $scanner, private KeyAges $keys, private TeamProtection $team, private MailNames $mail) {}
 
     /** @return list<array{label: string, ok: bool, words: string, href: string|null}> what is open comes first */
     public function all(): array
@@ -28,6 +28,9 @@ final readonly class Protections
         $switch = '/admin/modules';
         $isLive = app()->isProduction();
 
+        $letters = $this->mail->look();
+        $stopped = array_filter(array_keys(Brakes::ALL), fn (string $key): bool => $this->settings->get("shield.stop-{$key}") === true);
+
         $all = [
             ['The team signs in with more than a password', $strong === count($team), "{$strong} of ".count($team).' people', null],
             ['Authenticator app and backup codes', $on('access.authenticator'), $on('access.authenticator') ? 'Members can use it' : 'Switched off', $switch],
@@ -39,6 +42,8 @@ final readonly class Protections
             ['The test code is off', ! config('access.test_code'), config('access.test_code') ? 'Test accounts sign in with 123456. Only for a test server' : 'Nobody can use 123456', null],
             ['Cloudflare stands in front', $this->settings->get('shield.cloudflare') === true, $this->settings->get('shield.cloudflare') === true ? 'Attacks stop before our server' : 'Not yet. Needs the real server', null],
             ['Every page is encrypted', str_starts_with((string) config('app.url'), 'https://'), str_starts_with((string) config('app.url'), 'https://') ? 'https only' : 'This address is not https', null],
+            ['Nobody can send emails in our name', $letters['spf'] && $letters['dkim'] && $letters['dmarc'] === 'refuse', $letters['spf'] && $letters['dkim'] && $letters['dmarc'] === 'refuse' ? "{$letters['domain']} is protected" : "For {$letters['domain']} we miss: ".implode(', ', array_filter([$letters['spf'] ? null : 'SPF', $letters['dkim'] ? null : 'DKIM', $letters['dmarc'] === 'refuse' ? null : 'DMARC that refuses'])), '/admin/integrations/brevo'],
+            ['No emergency stop is on', $stopped === [], $stopped === [] ? 'Everything runs' : count($stopped).' '.(count($stopped) === 1 ? 'part is' : 'parts are').' stopped for everyone', null],
             ['Errors show no details', ! config('app.debug'), config('app.debug') ? 'Debug is on. Never on a live server' : ($isLive ? 'Live server' : 'Debug is off'), null],
             ['Keys are changed on time', $old === [], $old === [] ? 'None is older than '.$this->settings->get('shield.key-days').' days' : implode(', ', array_column($old, 'name')).' '.(count($old) === 1 ? 'is' : 'are').' too old', '/admin/integrations'],
             ['The breach plan has names', $names === [], $names === [] ? '4 people know what to do' : count($names).' of 4 names are missing', '/admin/security/plan'],
