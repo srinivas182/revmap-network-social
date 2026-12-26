@@ -94,7 +94,7 @@ function Choose({ crms, wishes, mayManage, mayConnect }: Props) {
                 {crms.filter((one) => !one.had).map((one) => (
                     <li key={one.key} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-0 first:pt-0">
                         <span><span className="block text-lg font-semibold">{one.label}</span><span className="text-ink-soft">{one.button ? 'Sign in to Soldly and say yes. That is all' : one.open ? 'Homes come by themselves' : one.key === 'soldly' ? 'With a file for now' : 'By FTP, or with a file'}</span></span>
-                        <span className="flex flex-wrap items-center gap-2">
+                        <span className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:*:w-full">
                             {!one.open && one.key !== 'other' && (wishes.includes(one.key) ? <Badge tone="good"><Check size={16} aria-hidden />We will tell you</Badge> : <Button look="line" className="px-3.5" aria-label={`Tell me when ${one.label} is ready`} onClick={() => router.post('/crm/wish', { crm: one.key }, { preserveScroll: true })}>Tell me when it is direct</Button>)}
                             {one.button ? <><Button className="px-3.5" disabled={!mayConnect} onClick={connectSoldly}><LogIn size={18} aria-hidden />Connect Soldly</Button><Button look="line" className="px-3.5" disabled={!mayConnect} onClick={() => router.post('/crm', { crm: one.key, by_file: !one.open })}>By address</Button></> : <Button className="px-3.5" aria-label={`Connect ${one.label}`} disabled={!mayConnect} onClick={() => router.post('/crm', { crm: one.key, by_file: !one.open })}>Connect</Button>}
                         </span>
