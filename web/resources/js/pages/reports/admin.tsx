@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { CircleAlert, CircleCheck, Download } from 'lucide-react';
+import { CircleAlert, CircleCheck, Download } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime, formatMoney, formatMonth, formatNumber, shortNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';

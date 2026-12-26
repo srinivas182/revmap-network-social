@@ -57,6 +57,14 @@ final class Lists implements HomeLists
         return ['buy' => (int) ($found['buy'] ?? 0), 'rent' => (int) ($found['rent'] ?? 0), 'sold' => (int) ($found['sold'] ?? 0), 'let' => (int) ($found['let'] ?? 0)];
     }
 
+    public function reach(string $who, int $id): array
+    {
+        $found = DB::table('search_homes')->where($this->column($who), $id)->where(fn (Builder $any) => $any->whereIn('market', ['buy', 'rent'])->orWhereRaw('coalesce(ended_on, since::date) >= ?', [now()->subYear()->toDateString()]))
+            ->selectRaw("count(distinct suburb) filter (where market in ('buy', 'rent')) as now, count(distinct suburb) filter (where market in ('sold', 'let')) as done, count(distinct suburb) as total")->first();
+
+        return ['now' => (int) ($found->now ?? 0), 'done' => (int) ($found->done ?? 0), 'all' => (int) ($found->total ?? 0)];
+    }
+
     public function like(int $listingId, int $most): array
     {
         $home = DB::table('search_homes')->where('listing_id', $listingId)->first(['suburb', 'postcode', 'kind', 'market', 'price', 'beds']);

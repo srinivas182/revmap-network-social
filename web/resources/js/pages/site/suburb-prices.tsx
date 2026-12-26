@@ -1,4 +1,4 @@
-import { TrendingDown, TrendingUp } from 'lucide-react';
+import { TrendingDown, TrendingUp } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDate, formatNumber } from '@/lib/format';
 import { CreditLine, dollars, type Credit } from '@/pages/market/parts';

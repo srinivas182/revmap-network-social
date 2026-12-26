@@ -11,7 +11,7 @@ const groups: [string, [string, string, ('site' | 'prices' | 'help' | 'wall' | '
 export function SiteFooter() {
     const on = usePage().props as unknown as { site: boolean; prices: boolean; help: boolean; wall: boolean; clubs: boolean };
     return (
-        <footer className="bg-footer px-5 pt-9 pb-6 font-medium text-white md:px-[4%]">
+        <footer className="look-large bg-[#2aa87f] px-5 pt-9 pb-6 font-medium text-white md:px-[4%]">
             <div className="mx-auto grid max-w-[1500px] grid-cols-2 gap-x-6 gap-y-7 lg:grid-cols-[2fr_1fr_1.2fr_1fr_1fr]">
                 <div className="col-span-2 lg:col-span-1">
                     <img src="/brand/logo.webp" alt="Social Real Estate" width="480" height="133" loading="lazy" className="mb-3 h-15 w-auto brightness-0 invert" />

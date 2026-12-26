@@ -1,6 +1,6 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
-import { Megaphone, Plus } from 'lucide-react';
+import { Megaphone, Plus } from '@/ui/icons';
 import { formatDay, formatMoney, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';

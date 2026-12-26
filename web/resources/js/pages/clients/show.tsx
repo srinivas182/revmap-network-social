@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Check, FileCheck2, FileText, Plus } from 'lucide-react';
+import { ArrowLeft, Check, FileCheck2, FileText, Plus } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime, formatDay, formatNumber } from '@/lib/format';
 import type { Card as Home } from '@/pages/search/types';

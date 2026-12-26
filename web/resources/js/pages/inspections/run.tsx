@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, Check, CloudOff, Maximize2, UserPlus } from 'lucide-react';
+import { ArrowLeft, Check, CloudOff, Maximize2, UserPlus } from '@/ui/icons';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { renderSVG } from 'uqr';
 import { clockDay, clockSpan, clockTime } from '@/lib/clock';

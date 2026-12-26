@@ -1,4 +1,4 @@
-import { HeartHandshake, Search } from 'lucide-react';
+import { HeartHandshake, Search } from '@/ui/icons';
 import { useEffect, useState } from 'react';
 import { formatMoney } from '@/lib/format';
 import { sendForm } from '@/lib/post-json';

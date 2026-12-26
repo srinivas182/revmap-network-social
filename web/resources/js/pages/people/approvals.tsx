@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight } from '@/ui/icons';
 import { formatNumber } from '@/lib/format';
 import { Badge, Card, Empty, PageTitle } from '@/ui/card';
 import { KpiGrid } from '@/ui/kpi';

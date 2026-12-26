@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { Bath, BedDouble, CarFront } from 'lucide-react';
+import { Bath, BedDouble, CarFront } from '@/ui/icons';
 import type { Card } from './types';
 
 /** The paid place above the results. It always says Featured. */

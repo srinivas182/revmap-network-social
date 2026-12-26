@@ -1,4 +1,4 @@
-import { Building, HandHeart, KeyRound, Search, Share2, type LucideIcon } from 'lucide-react';
+import { Building, HandHeart, KeyRound, Search, Share2, type LucideIcon } from '@/ui/icons';
 
 export type Audience = { key: string; name: string; line: string; icon: LucideIcon; colour: string; heading: string; intro: string; points: [string, string][]; questions: [string, string][]; join: string };
 

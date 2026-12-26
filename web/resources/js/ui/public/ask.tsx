@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check } from '@/ui/icons';
 import { useEffect, useState, type FormEvent } from 'react';
 import { sendForm } from '@/lib/post-json';
 import { Button, ButtonLink } from '@/ui/button';

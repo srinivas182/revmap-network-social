@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, FileDown, Sheet } from 'lucide-react';
+import { ArrowLeft, FileDown, Sheet } from '@/ui/icons';
 import { formatMoney } from '@/lib/format';
 import { Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { Movements, type Movement } from './wallet';

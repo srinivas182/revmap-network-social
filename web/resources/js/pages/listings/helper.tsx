@@ -1,4 +1,4 @@
-import { Check, Copy, Share2, Sparkles } from 'lucide-react';
+import { Check, Copy, Share2, Sparkles } from '@/ui/icons';
 import { useEffect, useState } from 'react';
 import { formatDay, formatNumber } from '@/lib/format';
 import { postJson } from '@/lib/post-json';

@@ -1,4 +1,4 @@
-import { BriefcaseBusiness, Building2, Heart, House, KeyRound, Megaphone, Search, Share2, ShieldCheck, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
+import { BriefcaseBusiness, Building2, Heart, House, KeyRound, Megaphone, Search, Share2, ShieldCheck, UserRound, UsersRound, type LucideIcon } from '@/ui/icons';
 
 export type RoleChoice = { key: string; label: string; purpose: string; checked: boolean };
 

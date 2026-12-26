@@ -39,6 +39,11 @@ final class IntegrationsModule extends Module
         return [Credentials::class => Integrations::class, ServiceNotes::class => Integrations::class, KeyAges::class => Integrations::class, MapSource::class => Maps::class];
     }
 
+    public function samples(): string
+    {
+        return MapSamples::class;
+    }
+
     public function overview(): string
     {
         return IntegrationsOverview::class;

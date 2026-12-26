@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, CircleCheck } from 'lucide-react';
+import { ArrowLeft, CircleCheck } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { Button } from '@/ui/button';

@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { Search } from 'lucide-react';
+import { Search } from '@/ui/icons';
 import { useState } from 'react';
 import tokens from '../../../../../shared/brand/tokens.json';
 import { Button } from '@/ui/button';

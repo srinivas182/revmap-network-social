@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { Clock3, Navigation } from 'lucide-react';
+import { Clock3, Navigation } from '@/ui/icons';
 import { clockShortDay, clockSpan, clockTime, plainDay } from '@/lib/clock';
 import { ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, PageTitle } from '@/ui/card';

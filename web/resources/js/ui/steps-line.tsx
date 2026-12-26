@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check } from '@/ui/icons';
 
 /** Where you are, in one look. The first step that is not done is now. */
 export function StepsLine({ steps, label }: { steps: { label: string; done: boolean }[]; label: string }) {

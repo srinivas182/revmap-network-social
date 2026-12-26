@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { Check, Copy, HeartHandshake, Share2 } from 'lucide-react';
+import { Check, Copy, HeartHandshake, Share2 } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDay, formatMoney, formatNumber } from '@/lib/format';
 import type { Card as Home } from '@/pages/search/types';

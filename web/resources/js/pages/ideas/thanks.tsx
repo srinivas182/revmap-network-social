@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { Award } from 'lucide-react';
+import { Award } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDate } from '@/lib/format';
 import { postJson } from '@/lib/post-json';

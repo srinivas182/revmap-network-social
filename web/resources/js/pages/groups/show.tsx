@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { BadgeCheck, ExternalLink, Share2 } from 'lucide-react';
+import { BadgeCheck, ExternalLink, Share2 } from '@/ui/icons';
 import { useState } from 'react';
 import { formatNumber } from '@/lib/format';
 import { HomeGrid } from '@/pages/search/home-card';

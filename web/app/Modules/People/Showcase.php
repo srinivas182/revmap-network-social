@@ -69,6 +69,38 @@ final class Showcase implements PublicPeople
             ->orderBy('business_name')->orderByDesc('checks.id')->limit($most)->pluck('business_name', 'user_id')->map(fn (mixed $name): string => (string) $name)->all();
     }
 
+    public function browse(string $kind, string $order, string $words, int $most): array
+    {
+        $roles = ['buyers' => [Role::BuyersAgent], 'managers' => [Role::PropertyManager]][$kind] ?? [Role::Agent, Role::Agency];
+        $like = $this->like($words);
+        [$column, $way] = $this->order($order);
+
+        return array_values($this->active()->whereIn('memberships.role', array_column($roles, 'value'))->join('users', 'users.id', '=', 'user_id')
+            ->whereNotExists(fn ($hidden) => $hidden->from('agent_profiles')->whereColumn('agent_profiles.user_id', 'users.id')->where('is_shown', false))
+            ->when($words !== '', fn (Builder $some) => $some->where(fn (Builder $any) => $any->whereLike('users.name', $like)->orWhereHas('agency', fn (Builder $agency) => $agency->whereLike('name', $like))))
+            ->groupBy('users.id', 'users.name', 'users.created_at')->orderBy("users.{$column}", $way)->orderBy('users.id', $way)->limit($most)->pluck('users.id')->map(fn (mixed $id): int => (int) $id)->all());
+    }
+
+    public function browseAgencies(string $order, string $words, int $most): array
+    {
+        [$column, $way] = $this->order($order);
+
+        return array_values(Agency::query()->whereHas('memberships', fn (Builder $one) => $one->where(['role' => Role::Agency->value, 'status' => 'active']))
+            ->when($words !== '', fn (Builder $some) => $some->whereLike('name', $this->like($words)))
+            ->orderBy($column, $way)->orderBy('id', $way)->limit($most)->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
+    }
+
+    private function like(string $words): string
+    {
+        return '%'.addcslashes($words, '%_\\').'%';
+    }
+
+    /** @return array{'created_at'|'name', 'asc'|'desc'} */
+    private function order(string $order): array
+    {
+        return ['old' => ['created_at', 'asc'], 'a-z' => ['name', 'asc'], 'z-a' => ['name', 'desc']][$order] ?? ['created_at', 'desc'];
+    }
+
     public function agentsAfter(int $id, int $most): array
     {
         return array_values($this->active()->where('user_id', '>', $id)->orderBy('user_id')->distinct()->limit($most)->pluck('user_id')->all());

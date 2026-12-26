@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Phone, Sparkles } from 'lucide-react';
+import { ArrowLeft, Phone, Sparkles } from '@/ui/icons';
 import { useState } from 'react';
 import { clockShortDay, clockTime } from '@/lib/clock';
 import { postJson } from '@/lib/post-json';

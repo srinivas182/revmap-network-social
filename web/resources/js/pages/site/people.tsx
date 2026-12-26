@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check } from '@/ui/icons';
 import { ButtonLink } from '@/ui/button';
 import { Section, SiteShell, wide } from '@/ui/public/site-shell';
 import { audiences } from './audiences';

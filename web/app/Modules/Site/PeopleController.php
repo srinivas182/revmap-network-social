@@ -87,11 +87,16 @@ final class PeopleController
         $words = trim((string) $request->string('q')->limit(80, ''));
         $slug = (string) $request->string('suburb')->limit(120, '');
         $suburb = $slug === '' ? null : ($this->places->named([$slug])[$slug] ?? null);
-        $ids = match (true) {
-            $suburb !== null => $this->lists->agentsIn($slug, 24), $words !== '' => $this->people->findAgents($words, 24), default => $this->people->agentsAfter(0, 24),
+        $pick = fn (string $box, array $known): string => in_array($found = (string) $request->string($box), $known, true) ? $found : $known[0];
+        $kind = $pick('show', ['sales', 'buyers', 'managers', 'agencies']);
+        $order = $pick('order', ['new', 'old', 'a-z', 'z-a']);
+        $cards = match (true) {
+            $suburb !== null => $this->cards($this->lists->agentsIn($slug, 24)),
+            $kind === 'agencies' => $this->agencyCards($this->people->browseAgencies($order, $words, 24)),
+            default => $this->cards($this->people->browse($kind, $order, $words, 24)),
         };
 
-        return Inertia::render('site/agents', ['words' => $words, 'suburb' => $suburb?->label(), 'agents' => $this->cards($ids)])
+        return Inertia::render('site/agents', ['words' => $words, 'kind' => $kind, 'order' => $order, 'suburb' => $suburb?->label(), 'agents' => $cards])
             ->withViewData(Seo::view($suburb === null ? 'Find an agent' : "Agents in {$suburb->name}", 'Find a real estate agent by name, agency or suburb.', $suburb === null ? '/agents' : "/agents?suburb={$slug}", list: $words === ''));
     }
 
@@ -108,12 +113,34 @@ final class PeopleController
         foreach ($ids as $id) {
             if (isset($agents[$id])) {
                 $one = $agents[$id];
-                $counts = $this->lists->counts('agent', $id);
-                $found[] = ['name' => $one['name'], 'slug' => $one['slug'], 'photo' => $one['photo'], 'headline' => $one['headline'], 'agency' => $agencies[$one['agencyId'] ?? 0]['name'] ?? null, 'colour' => $agencies[$one['agencyId'] ?? 0]['colour'] ?? null, 'logo' => $agencies[$one['agencyId'] ?? 0]['logo'] ?? null, 'live' => $counts['buy'] + $counts['rent'], 'sold' => $counts['sold']];
+                $found[] = ['id' => $id, ...$this->work('agent', $id), 'name' => $one['name'], 'slug' => $one['slug'], 'photo' => $one['photo'], 'headline' => $one['headline'], 'agency' => $agencies[$one['agencyId'] ?? 0]['name'] ?? null, 'colour' => $agencies[$one['agencyId'] ?? 0]['colour'] ?? null, 'logo' => $agencies[$one['agencyId'] ?? 0]['logo'] ?? null];
             }
         }
 
         return $found;
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @return list<array<string, mixed>> in the order asked for
+     */
+    private function agencyCards(array $ids): array
+    {
+        $agencies = $this->people->agencies($ids);
+
+        return array_values(array_map(fn (int $id): array => [
+            'id' => $id, ...$this->work('agency', $id), 'name' => $agencies[$id]['name'], 'slug' => $agencies[$id]['slug'], 'photo' => $agencies[$id]['logo'], 'headline' => $agencies[$id]['address'],
+            'agency' => $agencies[$id]['name'], 'colour' => $agencies[$id]['colour'], 'logo' => $agencies[$id]['logo'], 'people' => count($agencies[$id]['people']),
+        ], array_filter($ids, fn (int $id): bool => isset($agencies[$id]))));
+    }
+
+    /** @return array{live: int, sold: int, liveIn: int, soldIn: int, suburbs: int} */
+    private function work(string $who, int $id): array
+    {
+        $counts = $this->lists->counts($who, $id);
+        $reach = $this->lists->reach($who, $id);
+
+        return ['live' => $counts['buy'] + $counts['rent'], 'sold' => $counts['sold'] + $counts['let'], 'liveIn' => $reach['now'], 'soldIn' => $reach['done'], 'suburbs' => $reach['all']];
     }
 
     /** @return array<string, mixed> */

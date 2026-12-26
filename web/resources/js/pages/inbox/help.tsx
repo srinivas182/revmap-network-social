@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { ChevronRight, LifeBuoy, Search } from 'lucide-react';
+import { ChevronRight, LifeBuoy, Search } from '@/ui/icons';
 import { useState } from 'react';
 import { Button } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';

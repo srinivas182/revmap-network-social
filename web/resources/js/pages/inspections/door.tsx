@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { Check } from 'lucide-react';
+import { Check } from '@/ui/icons';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { sendForm } from '@/lib/post-json';
 import { newKey } from '@/lib/waiting-list';

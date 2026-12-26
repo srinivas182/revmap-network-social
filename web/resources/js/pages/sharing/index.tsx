@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { Download, QrCode, Share2 } from 'lucide-react';
+import { Download, QrCode, Share2 } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime, formatDay, formatMoney, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';

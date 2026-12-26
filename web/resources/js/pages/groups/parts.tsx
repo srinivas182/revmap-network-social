@@ -1,4 +1,4 @@
-import { HeartHandshake } from 'lucide-react';
+import { HeartHandshake } from '@/ui/icons';
 import { formatMoney } from '@/lib/format';
 
 export type GroupCard = { id: number; name: string; slug: string; suburb: string | null; aim: string | null; goal: number | null; raised: number; picture: string | null; supporters: number };

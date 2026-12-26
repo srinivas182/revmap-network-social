@@ -1,4 +1,4 @@
-import { Check, Copy, Share2, Sparkles } from 'lucide-react';
+import { Check, Copy, Share2, Sparkles } from '@/ui/icons';
 import { useEffect, useState } from 'react';
 import { postJson } from '@/lib/post-json';
 import type { AiOffer } from '@/ui/ai-tools';

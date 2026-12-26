@@ -1,5 +1,5 @@
 import { Link, useForm, usePage } from '@inertiajs/react';
-import { Check } from 'lucide-react';
+import { Check } from '@/ui/icons';
 import { useEffect, useState } from 'react';
 import { Button } from '@/ui/button';
 import { SelectField, TextField } from '@/ui/field';

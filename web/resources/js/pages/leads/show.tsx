@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Bell, Mail, MessageCircle, Phone, PhoneCall, Sparkles, StickyNote } from 'lucide-react';
+import { ArrowLeft, Bell, Mail, MessageCircle, Phone, PhoneCall, Sparkles, StickyNote } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { postJson } from '@/lib/post-json';

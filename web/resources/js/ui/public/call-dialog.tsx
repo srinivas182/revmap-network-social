@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check } from '@/ui/icons';
 import { useEffect, useState, type FormEvent } from 'react';
 import { clockDay, clockTime } from '@/lib/clock';
 import { sendForm } from '@/lib/post-json';

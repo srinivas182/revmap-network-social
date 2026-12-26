@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Bath, BedDouble, CarFront, House, Plus, RefreshCw } from 'lucide-react';
+import { Bath, BedDouble, CarFront, House, Plus, RefreshCw } from '@/ui/icons';
 import { useState, type FormEvent } from 'react';
 import { formatDateTime, formatDay, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';

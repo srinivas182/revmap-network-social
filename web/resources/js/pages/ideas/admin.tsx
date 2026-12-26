@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Bug, ChevronRight, Lightbulb, Radar, ShieldAlert, type LucideIcon } from 'lucide-react';
+import { Bug, ChevronRight, Lightbulb, Radar, ShieldAlert, type LucideIcon } from '@/ui/icons';
 import { useState } from 'react';
 import { formatBytes, formatDateTime, formatDay, formatNumber } from '@/lib/format';
 import { ButtonLink } from '@/ui/button';

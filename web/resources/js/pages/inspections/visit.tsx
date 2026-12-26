@@ -1,5 +1,5 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { CalendarPlus, Meh, Navigation, Phone, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { CalendarPlus, Meh, Navigation, Phone, ThumbsDown, ThumbsUp } from '@/ui/icons';
 import { useState } from 'react';
 import { clockDay, clockSpan } from '@/lib/clock';
 import { Button } from '@/ui/button';

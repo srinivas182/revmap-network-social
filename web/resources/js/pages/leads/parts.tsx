@@ -1,5 +1,5 @@
 import { useForm } from '@inertiajs/react';
-import { Flame } from 'lucide-react';
+import { Flame } from '@/ui/icons';
 import { formatNumber } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Badge } from '@/ui/card';

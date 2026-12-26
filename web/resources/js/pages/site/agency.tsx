@@ -1,4 +1,4 @@
-import { Globe, MapPin, Phone, Share2 } from 'lucide-react';
+import { Globe, MapPin, Phone, Share2 } from '@/ui/icons';
 import { useState } from 'react';
 import { HomeGrid } from '@/pages/search/home-card';
 import type { Card } from '@/pages/search/types';

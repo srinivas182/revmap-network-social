@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { Laptop, ShieldCheck, Smartphone } from 'lucide-react';
+import { Laptop, ShieldCheck, Smartphone } from '@/ui/icons';
 import { useState } from 'react';
 import { WelcomeFrame } from '@/layouts/welcome-frame';
 import { formatDateTime } from '@/lib/format';

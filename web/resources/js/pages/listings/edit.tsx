@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { Check } from 'lucide-react';
+import { Check } from '@/ui/icons';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { postJson } from '@/lib/post-json';
 import { AiTools, type AiOffer } from '@/ui/ai-tools';

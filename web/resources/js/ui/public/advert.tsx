@@ -1,4 +1,4 @@
-import { ExternalLink, Phone } from 'lucide-react';
+import { ExternalLink, Phone } from '@/ui/icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatDay } from '@/lib/format';
 import { postJson } from '@/lib/post-json';

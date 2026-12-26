@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ExternalLink, Landmark, Share2, UserPlus, X } from 'lucide-react';
+import { ExternalLink, Landmark, Share2, UserPlus, X } from '@/ui/icons';
 import { useEffect, useState } from 'react';
 import { formatDateTime, formatDay, formatMoney, formatNumber, formatWholeDay } from '@/lib/format';
 import { postJson } from '@/lib/post-json';

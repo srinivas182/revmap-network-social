@@ -1,5 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { BadgeCheck, FileDown, PenLine, TriangleAlert } from 'lucide-react';
+import { BadgeCheck, FileDown, PenLine, TriangleAlert } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime, formatMoney, formatMonth, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';

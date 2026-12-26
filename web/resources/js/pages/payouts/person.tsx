@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, TriangleAlert } from '@/ui/icons';
 import { formatDateTime } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Card, PageTitle } from '@/ui/card';

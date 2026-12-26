@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { Check } from 'lucide-react';
+import { Check } from '@/ui/icons';
 import { useRef, useState } from 'react';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { ButtonLink } from '@/ui/button';

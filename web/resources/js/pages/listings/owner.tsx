@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { X } from '@/ui/icons';
 import { useEffect, useState } from 'react';
 import { sendForm } from '@/lib/post-json';
 import { Button } from '@/ui/button';

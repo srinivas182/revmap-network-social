@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ChevronRight, Plus } from 'lucide-react';
+import { ChevronRight, Plus } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDay, formatNumber, formatShortDay } from '@/lib/format';
 import { Button } from '@/ui/button';

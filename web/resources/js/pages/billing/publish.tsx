@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Check, House, Lock } from 'lucide-react';
+import { Check, House, Lock } from '@/ui/icons';
 import { useRef, useState } from 'react';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { useMayOpen } from '@/lib/may-open';
@@ -52,7 +52,7 @@ export default function Publish({ open, codes, mayPay, chosen, self, monthly, ca
             <fieldset className="mb-5"><legend className="sr-only">Package</legend><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {offers.map((one) => { const on = one.key === campaign?.key; return (
                     <label key={one.key} className={`flex cursor-pointer flex-col rounded-card border-2 bg-surface p-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-action sm:p-5 ${on ? 'border-action' : 'border-line hover:border-line-strong'}`}>
-                        <span className="flex items-center justify-between gap-3"><strong className="text-xl">{one.name}</strong><span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-pill border-2 ${on ? 'border-action bg-action text-white' : 'border-line-strong'}`}>{on && <Check size={17} strokeWidth={3} />}</span></span>
+                        <span className="flex items-center justify-between gap-3"><strong className="text-xl">{one.name}</strong><span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-pill border-2 ${on ? 'border-action bg-action text-white' : 'border-line-strong'}`}>{on && <Check size={17} />}</span></span>
                         <input type="radio" name="package" className="sr-only" checked={on} onChange={() => setPicked(one.key)} />
                         {one.summary && <span className="mt-0.5 text-ink-soft">{one.summary}</span>}
                         <span className="mt-3 grid gap-1.5">{one.points.map((point) => <span key={point} className="flex gap-2"><Check size={19} aria-hidden className="mt-0.5 shrink-0 text-good" />{point}</span>)}{one.credits > 0 && <span className="flex gap-2"><Check size={19} aria-hidden className="mt-0.5 shrink-0 text-good" />{one.credits} AI credits with each home</span>}</span>

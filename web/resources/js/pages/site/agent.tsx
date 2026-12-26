@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { House, Phone, Share2 } from 'lucide-react';
+import { House, Phone, Share2 } from '@/ui/icons';
 import { useState } from 'react';
 import { HomeGrid } from '@/pages/search/home-card';
 import type { Card } from '@/pages/search/types';

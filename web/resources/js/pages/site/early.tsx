@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { Lock } from 'lucide-react';
+import { Lock } from '@/ui/icons';
 import { clockDay, clockTime } from '@/lib/clock';
 import { ButtonLink } from '@/ui/button';
 import { SiteShell, wide } from '@/ui/public/site-shell';

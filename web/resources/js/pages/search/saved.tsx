@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Copy, FolderPlus, Search, Trash2, Users } from 'lucide-react';
+import { Copy, FolderPlus, Search, Trash2, Users } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';

@@ -25,6 +25,7 @@ export function HomeCard({ home, saved = false, onRemoved, compared, onCompare, 
     );
 }
 
-export function HomeGrid({ homes, saved }: { homes: Card[]; saved: number[] }) {
-    return <ul className="grid gap-5 *:min-w-0 sm:grid-cols-2 lg:grid-cols-4">{homes.map((home) => <li key={home.id}><HomeCard home={home} saved={saved.includes(home.id)} /></li>)}</ul>;
+/** Large shows two in a row, as on the home page. */
+export function HomeGrid({ homes, saved, large = false }: { homes: Card[]; saved: number[]; large?: boolean }) {
+    return <ul className={`grid gap-6 *:min-w-0 sm:grid-cols-2 ${large ? 'mx-auto max-w-[57rem]' : 'lg:grid-cols-3'}`}>{homes.map((home) => <li key={home.id}><HomeCard home={home} saved={saved.includes(home.id)} /></li>)}</ul>;
 }

@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from '@/ui/icons';
 import { formatDay, formatNumber } from '@/lib/format';
 import { Card, Empty, PageTitle } from '@/ui/card';
 import { DataTable } from '@/ui/data-table';

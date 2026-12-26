@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, Copy, Download, Link2, Trash2 } from 'lucide-react';
+import { ArrowLeft, Copy, Download, Link2, Trash2 } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime, formatWholeDay } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';

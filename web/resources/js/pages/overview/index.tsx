@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { CircleAlert, CircleCheck, Lightbulb, TriangleAlert } from 'lucide-react';
+import { CircleAlert, CircleCheck, Lightbulb, TriangleAlert } from '@/ui/icons';
 import { describeAction } from '@/lib/activity';
 import { formatDateTime, formatDay } from '@/lib/format';
 import { ButtonLink } from '@/ui/button';

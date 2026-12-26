@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage, usePoll } from '@inertiajs/react';
-import { ArrowLeft, Clock, Wallet } from 'lucide-react';
+import { ArrowLeft, Clock, Wallet } from '@/ui/icons';
 import { useState, type FormEvent } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { Button } from '@/ui/button';

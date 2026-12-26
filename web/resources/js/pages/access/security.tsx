@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Fingerprint, Laptop, Smartphone, Trash2 } from 'lucide-react';
+import { Fingerprint, Laptop, Smartphone, Trash2 } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { addPasskey } from '@/lib/passkey';

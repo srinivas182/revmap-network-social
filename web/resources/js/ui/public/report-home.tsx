@@ -1,4 +1,4 @@
-import { Flag } from 'lucide-react';
+import { Flag } from '@/ui/icons';
 import { useState, type FormEvent } from 'react';
 import { sendForm } from '@/lib/post-json';
 import { Button } from '@/ui/button';

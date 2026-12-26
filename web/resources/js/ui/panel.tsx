@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight } from '@/ui/icons';
 import { formatDay, formatMoney, formatNumber } from '@/lib/format';
 import type { Card as Home } from '@/pages/search/types';
 import { Card } from './card';

@@ -1,4 +1,4 @@
-import { FileCheck2, Upload } from 'lucide-react';
+import { FileCheck2, Upload } from '@/ui/icons';
 import { useId } from 'react';
 
 export function FileField({ label, help, error, file, onChange, accept = '.pdf,image/*' }: { label: string; help: string; accept?: string; error?: string; file: File | null; onChange: (file: File | null) => void }) {

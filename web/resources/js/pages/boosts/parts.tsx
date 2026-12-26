@@ -1,4 +1,4 @@
-import { TrendingDown, TrendingUp } from 'lucide-react';
+import { TrendingDown, TrendingUp } from '@/ui/icons';
 import { formatNumber } from '@/lib/format';
 
 export type Before = { place: number | null; of: number | null; people: number; asks: number; days: number };

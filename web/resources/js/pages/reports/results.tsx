@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { CircleCheck, Copy, Sparkles } from 'lucide-react';
+import { CircleCheck, Copy, Sparkles } from '@/ui/icons';
 import { useState } from 'react';
 import { formatMonth, formatNumber } from '@/lib/format';
 import { postJson } from '@/lib/post-json';

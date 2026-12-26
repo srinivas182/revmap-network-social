@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from '@/ui/icons';
 import { formatDay, formatMoney, formatNumber } from '@/lib/format';
 import { useMayOpen } from '@/lib/may-open';
 import { Badge, Card, Notice, PageTitle } from '@/ui/card';
