@@ -126,6 +126,16 @@ final class Talks implements Conversations
             ->where(['topic' => Thread::PERSON, 'me.user_id' => $userId])->whereIn('them.user_id', $others)->where('them.user_id', '<>', $userId)->orderBy('threads.id')->pluck('threads.id', 'them.user_id')->map(fn (mixed $id): int => (int) $id)->all();
     }
 
+    public function mayWrite(int $userId): bool
+    {
+        return DB::table('thread_stops')->where('user_id', $userId)->doesntExist();
+    }
+
+    public function stop(int $userId): void
+    {
+        DB::table('thread_stops')->insertOrIgnore(['user_id' => $userId, 'created_at' => now()]);
+    }
+
     public function areApart(?int $person, ?int $other): bool
     {
         return $person !== null && $other !== null && DB::table('thread_blocks')->where(fn ($pair) => $pair->where(['user_id' => $person, 'blocked_id' => $other]))->orWhere(fn ($pair) => $pair->where(['user_id' => $other, 'blocked_id' => $person]))->exists();
