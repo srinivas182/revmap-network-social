@@ -25,7 +25,7 @@ use Inertia\Response;
 
 final class WorkflowsController
 {
-    private const MOST = 25;
+    public const MOST = 25;
 
     public function __construct(private readonly CurrentRole $current, private readonly Triggers $triggers, private readonly Plan $plan, private readonly Audit $audit) {}
 

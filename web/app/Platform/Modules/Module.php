@@ -18,6 +18,7 @@ use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Samples\ProvidesSamples;
 use App\Platform\Settings\SettingDefinition;
+use App\Platform\Skills\ProvidesSkills;
 use App\Platform\Speed\ProvidesSpeed;
 use App\Platform\Work\ProvidesWork;
 use App\Platform\Work\SensitiveChange;
@@ -136,6 +137,12 @@ abstract class Module
 
     /** @return class-string<ProvidesAnswers>|null what this module can tell the assistant */
     public function answers(): ?string
+    {
+        return null;
+    }
+
+    /** @return class-string<ProvidesSkills>|null what the assistant can look up and do here for someone in the back office */
+    public function skills(): ?string
     {
         return null;
     }

@@ -55,6 +55,11 @@ final class LeadsModule extends Module
         ];
     }
 
+    public function skills(): string
+    {
+        return LeadSkills::class;
+    }
+
     public function menuFor(RoleContext $role): array
     {
         return in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) && app(Features::class)->enabled('leads.on', auth()->user()) ? [new MenuItem('Leads', '/leads', 'leads', 12, permission: Permission::Leads)] : [];

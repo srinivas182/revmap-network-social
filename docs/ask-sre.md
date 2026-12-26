@@ -53,3 +53,15 @@ Questions are kept 90 days, details of callers 24 months. Both are settings.
 ## Not tried
 
 A real Anthropic key. Read a few answers under **What people ask, General** in the first weeks.
+
+## In the back office it also does things
+Every signed-in role, from every page of the back office. On the public site it only answers.
+
+- **Look**: tasks, leads, inspections, own homes, messages, wallet, workflows, numbers, what waits, any page of the menu; for HQ what waits for a decision.
+- **Do**: make, finish or move a task, also for a colleague; write a note on a lead, move, remind, answer or give it to a colleague; add an open home; build a workflow and switch it on or off.
+- Before anything changes it shows line by line what will happen. The person presses one button, or "No, do nothing". A button works once, for 15 minutes, for that person in that role only. The rights are checked again at the press.
+- When a word is missing it asks for it, and takes the next words as the answer. When two people fit a name, it shows both.
+- It never deletes or cancels, never pays, and never publishes a home. It says so and names the page.
+- Plain rules understand the common words, free and without AI. Only when they do not, AI chooses which skill fits (`Task::Act`, paid by SRE). It gets what the person typed, the date and the list of skills, and nothing from our records. The code then finds the lead or the task.
+- HQ sees on "What people ask" only which kind of thing was asked, never the names or notes.
+- A module adds its own skills with `ProvidesSkills` and `Module::skills()`. The assistant has no list of them.

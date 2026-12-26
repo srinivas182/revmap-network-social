@@ -48,6 +48,11 @@ final class ListingsModule extends Module
         return true;
     }
 
+    public function skills(): string
+    {
+        return HomeSkills::class;
+    }
+
     public function menuFor(RoleContext $role): array
     {
         return match (true) {

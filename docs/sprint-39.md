@@ -12,3 +12,6 @@
 
 ## The XML reader
 A file that names other letters, such as UTF-7, could hide its own definitions from us. Nothing came out, and now every file is read in our letters only. Five attacks run in the tests.
+
+## Ask SRE answers and does
+See `ask-sre.md`. Every role can ask about their own work from any page of the back office, and tell it what to do. Found on the way: an AI-built workflow was refused as soon as it held a number that the wish had in words ("two hours"), so with a real key almost none would have been built. It is right now.

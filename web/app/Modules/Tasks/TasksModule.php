@@ -27,6 +27,11 @@ final class TasksModule extends Module
         return 'Own tasks for everyone. An agency gives tasks to its team, an agent to their sellers and buyers, and HQ to its staff.';
     }
 
+    public function skills(): string
+    {
+        return TaskSkills::class;
+    }
+
     public function menuFor(RoleContext $role): array
     {
         return [new MenuItem('My tasks', '/tasks', 'tasks', 12)];

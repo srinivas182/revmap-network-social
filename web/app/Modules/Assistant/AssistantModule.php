@@ -76,6 +76,11 @@ final class AssistantModule extends Module
         ];
     }
 
+    public function skills(): string
+    {
+        return OfficeSkills::class;
+    }
+
     public function menuFor(RoleContext $role): array
     {
         if ($role->role === Role::Admin) {
