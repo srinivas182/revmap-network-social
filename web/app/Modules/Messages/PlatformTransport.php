@@ -14,6 +14,7 @@ use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Message;
 use Symfony\Component\Mime\MessageConverter;
+use Symfony\Component\Mime\Part\DataPart;
 use Throwable;
 
 /**
@@ -50,8 +51,16 @@ final class PlatformTransport extends AbstractTransport
 
     private function sendByBrevo(Email $email, string $key): void
     {
+        $from = $email->getFrom()[0] ?? null;
+        // An answer goes to the person who wrote, a visit goes into the calendar, and one press in the mailbox stops a campaign.
+        $answers = array_map(fn ($to): array => ['email' => $to->getAddress()], $email->getReplyTo());
+        $files = array_values(array_map(fn (DataPart $file): array => ['name' => $file->getFilename() ?? 'file', 'content' => base64_encode($file->getBody())], array_filter($email->getAttachments(), fn (DataPart $file): bool => $file->getBody() !== '')));
+        $headers = array_filter(array_combine($names = ['List-Unsubscribe', 'List-Unsubscribe-Post', 'Auto-Submitted'], array_map(fn (string $name): ?string => $email->getHeaders()->get($name)?->getBodyAsString(), $names)));
+
         Http::timeout(15)->withHeaders(['api-key' => $key])->post('https://api.brevo.com/v3/smtp/email', [
-            'sender' => ['name' => $this->settings->get('messages.company'), 'email' => $this->settings->get('messages.sender-email')],
+            // The address stays ours, because only ours is proved to the mailboxes. The name may be of an agency.
+            'sender' => ['name' => $from !== null && $from->getName() !== '' && $from->getName() !== config('mail.from.name') ? $from->getName() : $this->settings->get('messages.company'), 'email' => $this->settings->get('messages.sender-email')],
+            ...($answers === [] ? [] : ['replyTo' => $answers[0]]), ...($files === [] ? [] : ['attachment' => $files]), ...($headers === [] ? [] : ['headers' => $headers]),
             'to' => array_map(fn ($to): array => ['email' => $to->getAddress()], $email->getTo()),
             'subject' => $email->getSubject(),
             'htmlContent' => $email->getHtmlBody(),

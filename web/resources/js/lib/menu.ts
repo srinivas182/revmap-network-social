@@ -3,16 +3,16 @@ export type Item = { label: string; href: string; icon: string };
 /** What a role opens every day. It stands on top, without a title. */
 const daily: Record<string, string[]> = {
     admin: ['/admin', '/admin/work', '/tasks', '/admin/support'],
-    agent: ['/dashboard', '/leads', '/listings', '/inspections', '/messages', '/tasks'],
-    agency: ['/dashboard', '/leads', '/listings', '/inspections', '/messages', '/tasks'],
-    staff: ['/dashboard', '/leads', '/listings', '/inspections', '/messages', '/tasks'],
-    'property-manager': ['/dashboard', '/applications', '/leads', '/listings', '/inspections', '/messages', '/tasks'],
-    'buyers-agent': ['/dashboard', '/clients', '/leads', '/search', '/messages', '/tasks'],
+    agent: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/tasks'],
+    agency: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/tasks'],
+    staff: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/tasks'],
+    'property-manager': ['/dashboard', '/applications', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/tasks'],
+    'buyers-agent': ['/dashboard', '/clients', '/contacts', '/leads', '/search', '/messages', '/tasks'],
     buyer: ['/dashboard', '/search', '/saved', '/my-visits', '/messages', '/tasks'],
     seller: ['/dashboard', '/sell', '/offers', '/leads', '/inspections', '/messages', '/tasks'],
     community: ['/dashboard', '/group', '/share', '/messages', '/tasks'],
     socialiser: ['/dashboard', '/share', '/shares', '/wallet', '/messages', '/tasks'],
-    advertiser: ['/dashboard', '/my-adverts', '/leads', '/messages', '/tasks'],
+    advertiser: ['/dashboard', '/my-adverts', '/leads', '/contacts', '/messages', '/tasks'],
 };
 
 /** The rest, by what someone wants to do. The same page is under the same title for every role. One that is not named goes under More, so nothing gets lost. */
@@ -22,7 +22,7 @@ const parts: [string, string[]][] = [
     ['Share and earn', ['/group', '/share', '/network', '/share/invite', '/network/tree', '/shares', '/wallet', '/rewards', '/moments', '/top-sharers']],
     ['Money', ['/admin/money', '/admin/packages', '/admin/adverts', '/admin/rewards', '/admin/ledger', '/admin/payouts', '/admin/reports']],
     ['My business', ['/team', '/reviews', '/my-adverts', '/results', '/reports', '/billing', '/crm']],
-    ['AI and automation', ['/helper', '/my-assistant', '/workflows', '/admin/ai', '/ai-credits']],
+    ['AI and automation', ['/campaigns', '/workflows', '/helper', '/my-assistant', '/admin/ai', '/ai-credits']],
     ['Website and emails', ['/admin/pages', '/admin/help', '/admin/emails', '/admin/ideas']],
     ['Data and connections', ['/admin/integrations', '/admin/feeds', '/admin/schools', '/admin/market', '/admin/duty']],
     ['Platform', ['/admin/launch', '/admin/modules', '/admin/health', '/admin/trials', '/admin/security', '/admin/backups', '/admin/activity', '/admin/design-guide']],

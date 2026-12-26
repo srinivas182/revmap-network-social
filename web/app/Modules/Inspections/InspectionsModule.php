@@ -100,4 +100,9 @@ final class InspectionsModule extends Module
     {
         return InspectionsSamples::class;
     }
+
+    public function moments(): string
+    {
+        return VisitMoments::class;
+    }
 }

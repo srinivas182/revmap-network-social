@@ -16,6 +16,5 @@ Route::middleware('auth')->prefix('contacts')->controller(ContactsController::cl
     Route::get('/{id}', 'show')->whereNumber('id');
     Route::put('/{id}', 'update')->whereNumber('id');
     Route::delete('/{id}', 'drop')->whereNumber('id');
-    Route::put('/{id}/star', 'star')->whereNumber('id');
     Route::post('/{id}/notes', 'note')->whereNumber('id')->middleware('throttle:places');
 });

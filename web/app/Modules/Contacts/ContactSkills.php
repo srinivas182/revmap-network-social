@@ -7,7 +7,6 @@ namespace App\Modules\Contacts;
 use App\Models\User;
 use App\Platform\Answers\Asker;
 use App\Platform\Answers\Found;
-use App\Platform\Roles\Role;
 use App\Platform\Skills\Done;
 use App\Platform\Skills\NotClear;
 use App\Platform\Skills\Plan;
@@ -23,9 +22,9 @@ final readonly class ContactSkills implements ProvidesSkills
 
     public function skills(Asker $asker): array
     {
-        return $asker->user === null || $asker->role === null || $asker->role->role === Role::Admin ? [] : [
+        return $asker->user === null || $asker->role === null || ! Book::mayUse($asker->role) ? [] : [
             new Skill('contacts.look', 'Find someone in their address book. "What is the phone number of Sam?"', ['name' => 'the name, company, email or number'], false),
-            new Skill('contacts.add', 'Put someone into their address book. "Add Sam Lee, plumber, to my contacts"', ['name' => 'the full name', 'phone' => 'the phone number, if they said it', 'email' => 'the email, if they said it', 'kind' => 'one of: '.implode(', ', array_keys(Contact::KINDS))]),
+            new Skill('contacts.add', 'Put someone into their address book. "Add Sam Lee, plumber, to my contacts"', ['name' => 'the full name', 'phone' => 'the phone number, if they said it', 'email' => 'the email, if they said it', 'tag' => 'one of: '.implode(', ', Contact::TAGS).'; only if they say it']),
             new Skill('contacts.note', 'Write a note on someone in their address book who is not a lead', ['name' => 'the name', 'words' => 'the note, in their own words']),
         ];
     }
@@ -62,7 +61,7 @@ final readonly class ContactSkills implements ProvidesSkills
         if ($name === '') {
             $total = $this->book->of($user, $asker->role)->count();
 
-            return new Found($total === 0 ? 'Your address book is empty.' : 'You have '.($total === 1 ? '1 person' : number_format($total).' people').' in your address book.', 90, steps: $steps);
+            return new Found($total === 0 ? 'Your list of contacts is empty.' : 'You have '.($total === 1 ? '1 person' : number_format($total).' people').' in your contacts.', 90, steps: $steps);
         }
 
         $some = $this->find($asker, $name);
@@ -87,9 +86,9 @@ final readonly class ContactSkills implements ProvidesSkills
         $email !== null || $phone !== null || throw new NotClear("What is the phone number of {$name}?", 'phone');
         $same = $this->book->same($user, $asker->role, $email, $phone);
         $same === null || throw new NotClear("{$same->name} is in your address book with this already.");
-        $kind = isset(Contact::KINDS[$said['kind'] ?? '']) ? $said['kind'] : 'other';
+        $tags = Book::tags([$said['tag'] ?? '']);
 
-        return [new Plan('New contact', array_filter(['Name' => $name, 'Phone' => $phone, 'Email' => $email, 'Kind' => $kind === 'other' ? null : Contact::KINDS[$kind]], fn (?string $one): bool => $one !== null), ['name' => $name, 'phone' => $phone, 'email' => $email, 'kind' => $kind], 'Add to my contacts')];
+        return [new Plan('New contact', array_filter(['Name' => $name, 'Phone' => $phone, 'Email' => $email, 'Tag' => $tags[0] ?? null], fn (?string $one): bool => $one !== null), ['name' => $name, 'phone' => $phone, 'email' => $email, 'tags' => $tags], 'Add to my contacts')];
     }
 
     public function do(string $skill, array $exact, Asker $asker): Done
@@ -105,7 +104,7 @@ final readonly class ContactSkills implements ProvidesSkills
 
         $this->book->same($user, $asker->role, $exact['email'], $exact['phone']) === null || throw new NotClear('They are in your address book already.');
         $this->book->of($user, $asker->role)->count() < Book::MOST || throw new NotClear('Your address book is full.');
-        $one = Contact::query()->create([...$exact, 'phone_key' => Contact::key($exact['phone']), 'user_id' => $user->id]);
+        $one = Contact::query()->create([...$exact, 'phone_key' => Contact::key($exact['phone']), ...Book::owner($user, $asker->role), 'agent_id' => $user->id]);
 
         return new Done("{$one->name} is in your address book.", 'Open', "/contacts?open={$one->id}");
     }
@@ -114,7 +113,7 @@ final readonly class ContactSkills implements ProvidesSkills
     private function find(Asker $asker, string $name): Collection
     {
         mb_strlen($name) >= 2 || throw new NotClear('Who? Say the name.', 'name');
-        $some = $this->book->search($this->user($asker), $asker->role, $name)->orderByDesc('is_star')->orderByRaw('lower(name)')->limit(5)->get();
+        $some = $this->book->search($this->user($asker), $asker->role, $name)->orderByRaw('lower(name)')->limit(5)->get();
 
         return $some->isEmpty() ? throw new NotClear("I found nobody called {$name} in your address book.") : $some;
     }

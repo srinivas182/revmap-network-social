@@ -6,13 +6,13 @@ namespace App\Modules\Contacts;
 
 use App\Platform\Events\RecordedEvent;
 
-/** Their own book goes with them. What they shared stays with the agency, without who added it. */
+/** The book of someone who worked alone goes with them. The people of an agency stay with the agency. */
 final class OnAccountErased
 {
     public function handle(RecordedEvent $event): void
     {
         $user = (int) $event->payload['user_id'];
-        Contact::query()->where('user_id', $user)->whereNull('agency_id')->toBase()->delete();
-        Contact::query()->where('user_id', $user)->toBase()->update(['user_id' => null]);
+        Contact::query()->where('user_id', $user)->toBase()->delete();
+        Contact::query()->where('agent_id', $user)->toBase()->update(['agent_id' => null]);
     }
 }

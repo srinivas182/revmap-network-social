@@ -14,6 +14,7 @@ use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Mail\Mailables\Headers;
 
 /** Kept encrypted in the queue, because it may hold a sign-in code. */
 final class LetterMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
@@ -32,7 +33,15 @@ final class LetterMail extends Mailable implements ShouldBeEncrypted, ShouldQueu
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: $this->filledSubject(), replyTo: $this->letter->replyTo === null ? [] : [new Address($this->letter->replyTo)]);
+        return new Envelope(from: $this->letter->house === null ? null : new Address((string) config('mail.from.address'), $this->letter->house['from']), subject: $this->filledSubject(), replyTo: $this->letter->replyTo === null ? [] : [new Address($this->letter->replyTo)]);
+    }
+
+    /** The mailbox shows its own button that stops these emails, and knows that no person typed this one. */
+    public function headers(): Headers
+    {
+        $stop = $this->letter->house['stopNow'] ?? null;
+
+        return new Headers(text: $stop === null ? [] : ['List-Unsubscribe' => "<{$stop}>", 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click', 'Auto-Submitted' => 'auto-generated']);
     }
 
     private function filledSubject(): string
@@ -61,7 +70,7 @@ final class LetterMail extends Mailable implements ShouldBeEncrypted, ShouldQueu
         $words = array_values(array_filter($blocks ?? [], fn (array $one): bool => in_array($one['type'], ['text', 'box'], true) && ! str_starts_with((string) ($one['text'] ?? ''), 'Hi {first}')));
         $glance = $this->letter->lines[0] ?? ($words === [] ? $this->letter->title : mb_substr(Blocks::plain(Blocks::fill((string) $words[0]['text'], $this->letter, $company)), 0, 140));
 
-        return new Content(view: 'mail.letter', text: 'mail.letter-text', with: [
+        return new Content(view: $this->letter->house === null ? 'mail.letter' : 'mail.house', text: 'mail.letter-text', with: [
             'letter' => $this->letter,
             'blocks' => $blocks,
             'subject' => $this->filledSubject(),

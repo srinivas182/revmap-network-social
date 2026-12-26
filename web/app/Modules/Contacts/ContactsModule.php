@@ -6,7 +6,6 @@ namespace App\Modules\Contacts;
 
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
-use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use Illuminate\Console\Scheduling\Schedule;
 
@@ -24,12 +23,12 @@ final class ContactsModule extends Module
 
     public function description(): string
     {
-        return 'An address book for every role: people from a file, from leads or typed in, with notes, private or shared with the agency.';
+        return 'The people of an agency or agent: from the file of their CRM, from leads or typed in, with tags, dates and notes. Campaigns write to them.';
     }
 
     public function menuFor(RoleContext $role): array
     {
-        return $role->role === Role::Admin ? [] : [new MenuItem('Contacts', '/contacts', 'contacts', 13)];
+        return Book::mayUse($role) ? [new MenuItem('Contacts', '/contacts', 'contacts', 12)] : [];
     }
 
     public function commands(): array
@@ -55,5 +54,10 @@ final class ContactsModule extends Module
     public function samples(): string
     {
         return ContactsSamples::class;
+    }
+
+    public function moments(): string
+    {
+        return ContactMoments::class;
     }
 }

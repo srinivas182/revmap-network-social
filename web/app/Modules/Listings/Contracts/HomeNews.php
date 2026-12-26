@@ -18,6 +18,9 @@ interface HomeNews
     /** @return array<string, string> kind => the words for it, such as "Saturday 10:00 am"; only what is true now */
     public function of(int $listingId): array;
 
+    /** When the price went down in the last days. Null when it did not, or when the price is not shown. */
+    public function cheaperSince(int $listingId): ?CarbonImmutable;
+
     /** @return list<int> homes with their very first open time today */
     public function firstOpen(): array;
 

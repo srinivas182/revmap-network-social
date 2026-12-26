@@ -79,6 +79,13 @@ final class News implements HomeNews
         return $words;
     }
 
+    public function cheaperSince(int $listingId): ?CarbonImmutable
+    {
+        $at = isset($this->of($listingId)['price']) ? DB::table('listing_events')->where('listing_id', $listingId)->whereRaw("jsonb_exists(changes::jsonb, 'price')")->max('created_at') : null;
+
+        return $at === null ? null : CarbonImmutable::parse((string) $at);
+    }
+
     public function firstOpen(): array
     {
         $rows = DB::table('listing_visits')->join('listings', 'listings.id', '=', 'listing_id')->where('status', Status::Active->value)->whereNull('held_at')->selectRaw('listing_id, state, min(starts_at) as first')->groupBy('listing_id', 'state')->havingRaw('min(starts_at) between ? and ?', [now()->subDay(), now()->addDay()])->limit(5000)->get();

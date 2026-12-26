@@ -32,6 +32,13 @@ if command -v ufw >/dev/null && ufw status | grep -q '^Status: active'; then
     ufw allow "$ftp/tcp" >/dev/null && ufw allow "$sftp/tcp" >/dev/null && ufw allow 50000:50100/tcp >/dev/null
 fi
 
+# The server may give any of these ports to one of its own calls out. Then FTP could not start. So we keep them free, beside what is kept already.
+kept=$(cat /proc/sys/net/ipv4/ip_local_reserved_ports 2>/dev/null || true)
+if [[ -e /proc/sys/net/ipv4/ip_local_reserved_ports && ",$kept," != *,50000-50100,* ]]; then
+    echo "net.ipv4.ip_local_reserved_ports = ${kept:+$kept,}50000-50100" > /etc/sysctl.d/60-sre-ftp.conf
+    sysctl -q -p /etc/sysctl.d/60-sre-ftp.conf || true
+fi
+
 run() { sudo -u deploy env SRE_VERSION="$version" SRE_IMAGE="${SRE_IMAGE:-$(value SRE_IMAGE)}" SRE_ENV_FILE=.env docker compose --profile ftp "$@"; }
 # The app reads its new key only when it starts.
 run up --detach --no-build --wait app >/dev/null
