@@ -6,12 +6,20 @@ use App\Models\User;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Samples\Cast;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 
 beforeEach(function (): void {
     Mail::fake();
     Storage::fake('public');
+    Sleep::fake();
+    ob_start();
+    imagejpeg(imagecreatetruecolor(60, 40));
+    $photo = (string) ob_get_clean();
+    // One photo is gone. A drawing takes its place.
+    Http::fake(['images.unsplash.com/photo-1616594039964*' => Http::response('', 404), 'images.unsplash.com/*' => Http::response($photo, 200, ['Content-Type' => 'image/jpeg'])]);
 });
 
 it('fills a test server once, and every login opens its first page', function (): void {
@@ -31,6 +39,7 @@ it('fills a test server once, and every login opens its first page', function ()
     }
 
     $this->get('/')->assertOk();
+    expect(DB::table('listing_media')->where('status', 'ready')->count())->toBe(44 * 5)->and(DB::table('agent_profiles')->whereNotNull('photo')->count())->toBe(6);
     // None of them can open HQ.
     expect(User::query()->where('is_staff', true)->count())->toBe(0);
 });

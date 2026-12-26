@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\People;
 
+use App\Models\User;
+use App\Modules\Files\Contracts\PictureMaker;
 use App\Platform\Roles\Permission;
 use App\Platform\Roles\Role;
 use App\Platform\Samples\Cast;
 use App\Platform\Samples\ProvidesSamples;
+use App\Platform\Samples\StockPhoto;
 
 /** Two agencies, one person for each role, and two people who wait for a yes from SRE. */
 final class PeopleSamples implements ProvidesSamples
@@ -15,7 +18,10 @@ final class PeopleSamples implements ProvidesSamples
     /** The number that the ABN register itself uses as its example. */
     private const ABN = '51824753556';
 
-    public function __construct(private readonly People $people) {}
+    /** Stock photos of models, not of the made-up people themselves. */
+    private const FACES = ['agent' => '1556157382-97eda2d62296', 'agent2' => '1573497019940-1c28c88b4f3e', 'agency' => '1594744803329-e58b31de8bf5', 'agency2' => '1560250097-0b93528c311a', 'manager' => '1580489944761-15a19d654956', 'buyersagent' => '1573496359142-b8d87734a5a2'];
+
+    public function __construct(private readonly People $people, private readonly PictureMaker $pictures) {}
 
     public function order(): int
     {
@@ -30,6 +36,7 @@ final class PeopleSamples implements ProvidesSamples
 
         foreach (['community' => ['Leo Marsh', Role::Community, 'Sample Surf Club'], 'buyersagent' => ['Zoe Page', Role::BuyersAgent, null], 'advertiser' => ['Sam Taylor', Role::Advertiser, 'Sample Bay Movers']] as $key => [$name, $role, $business]) {
             $this->approve($this->join($cast, $key, $name, $role), $business);
+            $role->needsLicence() && $this->page($key, $cast->person($key), 'I search, check and negotiate for buyers');
         }
 
         foreach (['agency' => ['Olivia Hart', 'Sample Coast Realty', '#1d3b53', '1 Sample Street, Geelong VIC 3220'], 'agency2' => ['Hugo Bell', 'Sample River Homes', '#7a3b2e', '8 Example Road, Lara VIC 3212']] as $key => [$name, $business, $colour, $address]) {
@@ -73,7 +80,13 @@ final class PeopleSamples implements ProvidesSamples
         });
         $user->forceFill(['last_role' => (string) $member->id])->save();
         $role->needsAbn() && $this->check($member, 'approved', $business);
-        $role->needsLicence() && AgentProfile::query()->create(['user_id' => $user->id, 'headline' => 'Homes around Geelong and the coast', 'about' => "I help people buy, sell and rent around Geelong, Lara and the coast.\n\nCall me for a plain answer about any street.", 'phone' => '0400 555 0'.str_pad((string) ($user->id % 100), 2, '0', STR_PAD_LEFT)]);
+        $role->needsLicence() && $this->page($key, $user, 'Homes around Geelong and the coast');
+    }
+
+    private function page(string $key, User $user, string $headline): void
+    {
+        $face = isset(self::FACES[$key]) ? StockPhoto::face(self::FACES[$key]) : null;
+        AgentProfile::query()->create(['user_id' => $user->id, 'headline' => $headline, 'photo' => $face === null ? null : $this->pictures->make("people/{$user->id}", $face, ['s' => 160, 'm' => 480]), 'about' => "I help people buy, sell and rent around Geelong, Lara and the coast.\n\nCall me for a plain answer about any street.", 'phone' => '0400 555 0'.str_pad((string) ($user->id % 100), 2, '0', STR_PAD_LEFT)]);
     }
 
     private function approve(Membership $member, ?string $business): void

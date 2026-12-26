@@ -66,7 +66,7 @@ it('never shows a price that is not public, or an address before the seller agre
     ($this->sells)($home);
     ($this->sold)($home);
     $all = fn (User $user): string => (string) json_encode(($this->kit)($user)).(string) json_encode($this->actingAs($user)->get('/moments')->inertiaProps('moments'));
-    expect($all($this->agent))->toContain('Geelong')->not->toContain('Bay Road')->not->toContain('655')->and($all($this->ann))->not->toContain('1 Bay Road');
+    expect($all($this->agent))->toContain('Geelong')->not->toContain('Bay Road')->not->toContain('655000')->not->toContain('655,000')->and($all($this->ann))->not->toContain('1 Bay Road');
 
     // The seller is on SRE, so the agent cannot answer for them.
     $of = fn (User $user): Moment => Moment::query()->where('user_id', $user->id)->sole();

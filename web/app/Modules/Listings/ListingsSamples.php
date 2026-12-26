@@ -8,7 +8,7 @@ use App\Platform\Samples\Cast;
 use App\Platform\Samples\ProvidesSamples;
 use Carbon\CarbonImmutable;
 
-/** Homes in every stage, with drawn pictures, and open times for the coming days. */
+/** Homes in every stage, with stock photos, and open times for the coming days. */
 final class ListingsSamples implements ProvidesSamples
 {
     private const PLACES = [['Geelong', '3220'], ['Lara', '3212'], ['Ocean Grove', '3226'], ['Torquay', '3228'], ['Leopold', '3224']];
@@ -54,13 +54,15 @@ final class ListingsSamples implements ProvidesSamples
             'street_number' => $number = (string) (3 + $at * 2), 'street' => $street = self::STREETS[$at % 4], 'suburb' => $suburb, 'state' => 'VIC', 'postcode' => $postcode,
             'beds' => 2 + $at % 4, 'baths' => 1 + $at % 3, 'cars' => 1 + $at % 2, 'land_m2' => 320 + ($at * 41) % 500,
             'price' => $isRental ? null : ($at % 9 === 4 ? null : $price), 'price_text' => ! $isRental && $at % 9 === 4 ? 'Contact agent' : null, 'rent_week' => $isRental ? 460 + $at % 10 * 35 : null,
-            'headline' => self::HEADLINES[$at % 6], 'description' => self::WORDS[$at % 3]."\n\nThis is a made-up home for testing. The pictures are drawings.", 'features' => self::FEATURES[$at % 4],
+            'headline' => self::HEADLINES[$at % 6], 'description' => self::WORDS[$at % 3]."\n\nThis is a made-up home for testing. The photos are stock photos of other homes.", 'features' => self::FEATURES[$at % 4],
             ...$status === Status::Sold ? ['sold_price' => $price + 12_000, 'sold_on' => now()->subDays(5 + $at)->toDateString()] : [],
         ], null, 'sample');
         $listing->forceFill(['published_at' => $isDraft ? null : now()->subDays(1 + $at % 40)])->save();
 
-        foreach (HomeDrawing::PARTS as $position => $part) {
-            $listing->media()->create([...$this->photos->make($listing->id, HomeDrawing::make($part, $at + $position)), 'kind' => 'photo', 'source' => 'sample', 'source_key' => hash('sha256', "{$listing->id}-{$part}"), 'position' => $position, 'status' => 'ready']);
+        $position = 0;
+
+        foreach (SamplePhotos::of($isRental ? $at - 85 : $at) as $part => $picture) {
+            $listing->media()->create([...$this->photos->make($listing->id, $picture), 'kind' => 'photo', 'source' => 'sample', 'source_key' => hash('sha256', "{$listing->id}-{$part}"), 'position' => $position++, 'status' => 'ready']);
         }
 
         $cast->homes[] = ['id' => $listing->id, 'agency' => $agency, 'agent' => $agent->id, 'live' => $status === Status::Active, 'rental' => $isRental, 'number' => $number, 'street' => $street, 'suburb' => $suburb, 'postcode' => $postcode];

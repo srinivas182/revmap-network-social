@@ -6,11 +6,9 @@ namespace App\Modules\Listings;
 
 use GdImage;
 
-/** Simple drawings of a home for the samples, so no photo of a real home is ever needed. */
+/** Simple drawings of a home, for a sample whose photo could not be fetched. */
 final class HomeDrawing
 {
-    public const PARTS = ['front', 'living', 'kitchen', 'garden'];
-
     private const WALLS = [[238, 226, 205], [214, 224, 230], [201, 216, 205], [235, 208, 190], [245, 243, 238], [190, 200, 214]];
 
     private const ROOFS = [[92, 74, 72], [58, 72, 88], [120, 66, 52], [74, 88, 78]];
@@ -28,7 +26,7 @@ final class HomeDrawing
     {
         $drawing = new self($seed);
         match ($part) {
-            'living' => $drawing->living(), 'kitchen' => $drawing->kitchen(), 'garden' => $drawing->garden(), default => $drawing->front(),
+            'living', 'bedroom' => $drawing->living(), 'kitchen' => $drawing->kitchen(), 'bathroom' => $drawing->garden(), default => $drawing->front(),
         };
         ob_start();
         imagepng($drawing->page, null, 1);
