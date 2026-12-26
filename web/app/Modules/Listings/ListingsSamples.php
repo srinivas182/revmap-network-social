@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\Listings;
 
+use App\Platform\Samples\AddsSamples;
 use App\Platform\Samples\Cast;
 use App\Platform\Samples\ProvidesSamples;
 use Carbon\CarbonImmutable;
 
 /** Homes in every stage, with stock photos, and open times for the coming days. */
-final class ListingsSamples implements ProvidesSamples
+final class ListingsSamples implements AddsSamples, ProvidesSamples
 {
     private const PLACES = [['Geelong', '3220'], ['Lara', '3212'], ['Ocean Grove', '3226'], ['Torquay', '3228'], ['Leopold', '3224']];
 
@@ -20,6 +21,15 @@ final class ListingsSamples implements ProvidesSamples
     private const WORDS = ['Morning sun fills the kitchen, two streets from the water.', 'A quiet street near a school, a park and the bus.', 'A garden with fruit trees, a shed with power and room for a trailer.'];
 
     private const FEATURES = [['Shed', 'Study'], ['Pool', 'Outdoor entertaining'], ['Solar panels', 'Ducted heating'], ['Fenced yard']];
+
+    /** So the page of a home shows every part it can have. */
+    private const MORE = [
+        ['Air conditioning', 'Built-in wardrobes', 'Dishwasher', 'Remote garage', 'Courtyard', 'Water tank'], ['Ducted heating', 'Alarm system', 'Spa', 'Deck', 'Secure parking', 'Garden shed'],
+        ['Solar panels', 'Floorboards', 'Open fireplace', 'Balcony', 'Outdoor entertaining', 'Fully fenced'], ['Ducted cooling', 'Study', 'Gas heating', 'Pool', 'Workshop', 'Side access'],
+    ];
+
+    /** "Big Buck Bunny" by the Blender Foundation, free for everyone to show. */
+    private const FILM = 'https://www.youtube.com/watch?v=aqz-KE-bpKQ';
 
     public function __construct(private readonly Listings $listings, private readonly PhotoMaker $photos) {}
 
@@ -79,6 +89,18 @@ final class ListingsSamples implements ProvidesSamples
             $starts = $day->setTime($hour, 0)->utc();
             $visit = $listing->visits()->create(['starts_at' => $starts, 'ends_at' => $starts->addMinutes(30)]);
             $cast->visits[] = ['id' => $visit->id, 'home' => $listing->id, 'agency' => (int) $listing->agency_id, 'agent' => (int) $listing->agent_id, 'starts' => $starts->toIso8601String(), 'ends' => $starts->addMinutes(30)->toIso8601String()];
+        }
+    }
+
+    public function add(): void
+    {
+        $homes = Listing::query()->where('description', 'like', '%made-up home for testing%')->whereNull('video_url')->orderBy('id')->get();
+
+        foreach ($homes as $home) {
+            $home->update(['video_url' => self::FILM, 'features' => array_values(array_unique([...$home->features ?? [], ...self::MORE[$home->id % 4]]))]);
+            $key = hash('sha256', "{$home->id}-plan");
+            $home->media()->where('source_key', $key)->exists() || $home->media()->create([...$this->photos->make($home->id, PlanDrawing::make((int) $home->beds)), 'kind' => 'floorplan', 'source' => 'sample', 'source_key' => $key, 'position' => 50, 'status' => 'ready']);
+            $this->listings->touched($home, ['media', 'features']);
         }
     }
 }

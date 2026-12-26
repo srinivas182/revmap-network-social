@@ -26,6 +26,13 @@ photo "$files/home_assets/img/community.png" brand/home/community.webp 640
 photo "$files/images/seller.jpg" brand/home/sellers.webp 640
 photo "$files/images/promoter.webp" brand/home/socialisers.webp 640
 
+# The picture beside the sign-in card is see-through, so it stays as it is.
+if [[ ! -f brand/login.webp ]]; then
+    for from in "$site" "$files"; do
+        get "$from/home_assets/img/loginimage.webp" && [[ "$(head -c 12 "$work/file" | tail -c 4)" == WEBP ]] && cp "$work/file" brand/login.webp && echo "Here: brand/login.webp" && break || true
+    done
+fi
+
 for weight in regular medium semibold bold; do
     font="fonts/silka/silka-$weight-webfont.woff2"
     [[ -f "$font" ]] && continue

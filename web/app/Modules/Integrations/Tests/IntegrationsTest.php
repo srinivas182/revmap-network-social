@@ -3,6 +3,12 @@
 declare(strict_types=1);
 
 use App\Modules\Integrations\Contracts\Credentials;
+use App\Modules\Integrations\Guides;
+use App\Modules\Integrations\Integrations;
+use App\Modules\Integrations\Service;
+use App\Platform\Features\Audience;
+use App\Platform\Features\Features;
+use App\Platform\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
@@ -57,4 +63,50 @@ it('explains a refused key', function (): void {
 it('refuses a key of the wrong kind and a service that comes later', function (): void {
     $this->put('/admin/integrations/brevo', ['api_key' => 'sk_live_wrong'])->assertSessionHasErrors('api_key');
     $this->get('/admin/integrations/whatsapp')->assertNotFound();
+});
+
+it('guides someone through every service, with links that open and pages that exist', function (): void {
+    foreach (['module.payouts', 'site.public', 'search.site'] as $switch) {
+        app(Features::class)->change((string) $switch, Audience::Everyone, 'test');
+    }
+
+    foreach (array_filter(app(Integrations::class)->services(), fn (Service $one): bool => $one->planned === null) as $key => $service) {
+        $guide = Guides::for((string) $key);
+        expect($guide)->not->toBeNull("{$key} has no guide");
+
+        $this->get("/admin/integrations/{$key}")->assertOk()->assertInertia(fn ($page) => $page->has('service.guide.steps.0.words')->where('service.guide.cost', $guide->cost));
+
+        foreach ($guide->steps as $step) {
+            expect($step->open[1] ?? 'https://')->toStartWith('https://');
+        }
+
+        foreach (array_filter(array_column($guide->after, 'href')) as $page) {
+            expect($this->get($page)->status())->toBeLessThan(400, "{$key} leads to {$page}");
+        }
+    }
+});
+
+it('gives Stripe our address and exactly the news that we read', function (): void {
+    $code = (string) file_get_contents(app_path('Modules/Billing/NewsController.php'));
+    preg_match_all("/'((?:checkout|payment_intent|refund|charge|mandate)\.[a-z_.]+)'/", $code, $read);
+
+    expect(collect($read[1])->unique()->sort()->values()->all())->toBe(collect(Guides::STRIPE_NEWS)->sort()->values()->all())
+        ->and(json_encode(Guides::for('stripe'), JSON_UNESCAPED_SLASHES))->toContain(url('/stripe/news'));
+});
+
+it('keeps the sender beside the key, and checks that Brevo knows it', function (): void {
+    $this->get('/admin/integrations/brevo')->assertInertia(fn ($page) => $page->where('service.settings.1.key', 'messages.sender-email'));
+    $this->put('/admin/integrations/brevo/settings', ['messages_sender-email' => 'not an address'])->assertSessionHasErrors('messages_sender-email');
+    $this->put('/admin/integrations/brevo/settings', ['messages_company' => 'SRE', 'messages_sender-email' => 'team@sre.test', 'messages_address' => 'SRE Pty Ltd'])->assertSessionHasNoErrors();
+    expect(app(Settings::class)->get('messages.sender-email'))->toBe('team@sre.test')->and(app(Settings::class)->get('messages.company'))->toBe('SRE');
+
+    Http::fake(['*/v3/account' => Http::response(['email' => 'x']), '*/v3/senders' => Http::response(['senders' => [['email' => 'other@sre.test', 'active' => true]]]), '*/v3/senders/domains' => Http::response(['domains' => []])]);
+    $this->put('/admin/integrations/brevo', ['api_key' => $this->secret]);
+    $this->post('/admin/integrations/brevo/test')->assertSessionHas('message', fn (string $said): bool => str_contains($said, 'team@sre.test is not a confirmed sender'));
+});
+
+it('says when the AI account has no credits', function (): void {
+    Http::fake(['api.anthropic.com/*' => Http::response(['error' => ['message' => 'Your credit balance is too low']], 400)]);
+    $this->put('/admin/integrations/anthropic', ['api_key' => 'sk-ant-api-x'])->assertSessionHasNoErrors();
+    $this->post('/admin/integrations/anthropic/test')->assertSessionHas('message', fn (string $said): bool => str_contains($said, 'no credits'));
 });

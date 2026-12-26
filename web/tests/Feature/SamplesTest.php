@@ -30,6 +30,11 @@ it('fills a test server once, and every login opens its first page', function ()
     $this->artisan('platform:samples')->expectsOutputToContain('here already')->assertSuccessful();
     expect(DB::table('listings')->count())->toBe($homes);
 
+    // A deploy runs this each time. It adds nothing twice.
+    $adverts = DB::table('adverts')->count();
+    $this->artisan('platform:samples --update')->assertSuccessful();
+    expect(DB::table('adverts')->count())->toBe($adverts);
+
     foreach (Cast::logins() as $email) {
         $this->post('/login', ['email' => $email]);
         $this->post('/login/answer', ['answer' => '123456'])->assertRedirect('/dashboard');
@@ -39,7 +44,7 @@ it('fills a test server once, and every login opens its first page', function ()
     }
 
     $this->get('/')->assertOk();
-    expect(DB::table('listing_media')->where('status', 'ready')->count())->toBe(44 * 5)->and(DB::table('agent_profiles')->whereNotNull('photo')->count())->toBe(6);
+    expect(DB::table('listing_media')->where('status', 'ready')->count())->toBe(44 * 6)->and(DB::table('adverts')->where('status', 'live')->distinct()->count(DB::raw('postcode || spot')))->toBe(20)->and(DB::table('agent_profiles')->whereNotNull('photo')->count())->toBe(6);
     // None of them can open HQ.
     expect(User::query()->where('is_staff', true)->count())->toBe(0);
 });
@@ -47,5 +52,6 @@ it('fills a test server once, and every login opens its first page', function ()
 it('never fills a live server', function (): void {
     config(['app.env' => 'production']);
     $this->artisan('platform:samples')->assertFailed();
+    $this->artisan('platform:samples --update')->assertSuccessful();
     expect(User::query()->count())->toBe(0);
 });

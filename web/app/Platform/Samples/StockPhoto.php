@@ -27,6 +27,12 @@ final class StockPhoto
         return self::fetch($id, ['w' => 1500, 'h' => 1000, 'fit' => 'crop']);
     }
 
+    /** A small picture for an advert. */
+    public static function advert(string $id): ?string
+    {
+        return self::fetch($id, ['w' => 960, 'h' => 540, 'fit' => 'crop']);
+    }
+
     /** The face of a person, square. */
     public static function face(string $id): ?string
     {

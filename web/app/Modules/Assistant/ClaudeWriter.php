@@ -20,7 +20,7 @@ final class ClaudeWriter implements Writer
         return $this->credentials->for('anthropic') !== null;
     }
 
-    public function write(string $rules, string $facts, int $words): ?array
+    public function write(string $rules, string $facts, int $words, ?string $model = null): ?array
     {
         $keys = $this->credentials->for('anthropic');
 
@@ -28,10 +28,10 @@ final class ClaudeWriter implements Writer
             return null;
         }
 
-        return rescue(function () use ($keys, $rules, $facts, $words): ?array {
+        return rescue(function () use ($keys, $rules, $facts, $words, $model): ?array {
             $answer = Http::timeout(40)->withHeaders(['x-api-key' => $keys['api_key'], 'anthropic-version' => '2023-06-01'])
                 ->post('https://api.anthropic.com/v1/messages', [
-                    'model' => $this->settings->get('assistant.model'),
+                    'model' => $model ?? $this->settings->get('assistant.model'),
                     // The model thinks first, and that counts too. Low effort keeps it short and cheap.
                     'max_tokens' => $words * 3 + self::THINKING,
                     'output_config' => ['effort' => 'low'],

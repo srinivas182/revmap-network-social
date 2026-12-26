@@ -14,5 +14,7 @@ final readonly class Field
         public bool $secret = true,
         public ?string $pattern = null,
         public array $options = [],
+        /** Stands in the box until someone saves another value. */
+        public string $suggested = '',
     ) {}
 }

@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace App\Modules\Integrations;
 
+use App\Models\User;
+use App\Platform\Roles\StaffArea;
+use App\Platform\Settings\Settings;
+use App\Platform\Work\SecondPerson;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -12,7 +17,7 @@ use Inertia\Response;
 
 final class IntegrationsController
 {
-    public function __construct(private readonly Integrations $integrations) {}
+    public function __construct(private readonly Integrations $integrations, private readonly Settings $settings) {}
 
     public function index(): Response
     {
@@ -34,7 +39,12 @@ final class IntegrationsController
         return Inertia::render('integrations/show', [
             'service' => [
                 ...$this->summary($service, $saved),
-                'steps' => $service->steps,
+                'guide' => Guides::for($key),
+                'settings' => array_map(function (string $one): array {
+                    $setting = $this->settings->definition($one);
+
+                    return ['key' => $one, 'label' => $setting->label, 'help' => $setting->help, 'type' => $setting->type, 'value' => $this->settings->real($one)];
+                }, Guides::for($key)->settings ?? []),
                 'fields' => array_map(fn (Field $field): array => [
                     'key' => $field->key,
                     'label' => $field->label,
@@ -68,6 +78,46 @@ final class IntegrationsController
         ));
 
         return back()->with('message', 'Saved. Press Test to check it works.');
+    }
+
+    /** The settings that belong to this service, so nobody has to look for them on another page. */
+    public function settings(#[CurrentUser] User $user, Request $request, SecondPerson $second, string $key): RedirectResponse
+    {
+        $service = $this->service($key);
+        $rules = [];
+
+        foreach (Guides::for($key)->settings ?? [] as $one) {
+            $rules[self::box($one)] = $this->settings->definition($one)->validationRules();
+        }
+
+        $input = $request->validate($rules, ['required' => 'Please fill this in.', 'regex' => 'This does not look right.']);
+        $reason = "Changed on the page of {$service->name}";
+        $asked = false;
+
+        foreach (Guides::for($key)->settings ?? [] as $one) {
+            $setting = $this->settings->definition($one);
+            $value = $setting->cast($input[self::box($one)] ?? null);
+            $now = $this->settings->real($one);
+
+            if ($value === $now) {
+                continue;
+            }
+
+            if ($setting->isSensitive && $second->isNeeded($user, StaffArea::Switches)) {
+                $second->ask($user, StaffArea::Switches, 'control.setting', ['key' => $one, 'value' => $value, 'reason' => $reason], "{$setting->label}: ".($value ?? 'empty'), 'Now: '.($now ?? 'empty').". {$setting->help}", $reason);
+                $asked = true;
+            } else {
+                $this->settings->set($one, $value, $reason);
+            }
+        }
+
+        return back()->with('message', $asked ? 'Saved. Another person must agree with some of it. It is in their list.' : 'Saved.');
+    }
+
+    /** A dot in the name of a box means something else to Laravel. */
+    private static function box(string $setting): string
+    {
+        return str_replace('.', '_', $setting);
     }
 
     public function test(string $key): RedirectResponse
@@ -106,6 +156,7 @@ final class IntegrationsController
             'name' => $service->name,
             'group' => $service->group,
             'purpose' => $service->purpose,
+            'first' => Guides::for($service->key)->first ?? 0,
             'planned' => $service->planned,
             'on' => $saved->is_on ?? false,
             'note' => $saved?->note,
@@ -126,7 +177,7 @@ final class IntegrationsController
     private function shown(Field $field, ?string $value): array
     {
         if ($value === null) {
-            return ['value' => '', 'hint' => null];
+            return ['value' => $field->suggested, 'hint' => null];
         }
 
         return $field->secret

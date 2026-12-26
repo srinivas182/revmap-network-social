@@ -1,6 +1,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Gauge, MapPinned, ChartNoAxesCombined, FileChartColumn, Rocket, Lock, Gavel, Bell, Lightbulb, BotMessageSquare, CalendarDays, LifeBuoy, Mail, MessageCircle, ChartColumn, Inbox, GraduationCap, BookOpenCheck, HandCoins, HeartHandshake, KeyRound, Landmark, Package, Wallet, Activity, ArchiveRestore, FileText, IdCard, Megaphone, Share2, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldAlert, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, PartyPopper, type LucideIcon, ClipboardList, UserSearch, WandSparkles } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Gauge, MapPinned, ChartNoAxesCombined, FileChartColumn, Rocket, Lock, Gavel, Bell, Lightbulb, CalendarDays, LifeBuoy, Mail, MessageCircle, ChartColumn, Inbox, GraduationCap, BookOpenCheck, HandCoins, HeartHandshake, KeyRound, Landmark, Package, Wallet, Activity, ArchiveRestore, FileText, IdCard, Megaphone, Share2, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldAlert, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, PartyPopper, type LucideIcon, ClipboardList, UserSearch, WandSparkles } from 'lucide-react';
+import { ChatMark } from '@/ui/chat-mark';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useNews, type News } from '@/lib/live';
 import { groupMenu, tabsFor, type Item } from '@/lib/menu';
 import { Button } from '@/ui/button';
@@ -14,7 +15,7 @@ import { ThanksDialog, type Thank } from '@/pages/ideas/thanks';
 type Role = { id: string; key: string; label: string; agency: string | null; status: string; approved: boolean };
 type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null }; news: News | null; trial: string[]; thanked: Thank | null; moment: Moment | null };
 
-const icons: Record<string, LucideIcon> = { launch: Rocket, moments: PartyPopper, helper: WandSparkles, clients: UserSearch, applications: ClipboardList, market: ChartNoAxesCombined, reports: FileChartColumn, boosts: Rocket, early: Lock, offers: Gavel, messages: MessageCircle, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, money: Wallet, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, shares: Share2, rewards: HandCoins, earn: HandCoins, groups: HeartHandshake, sellers: KeyRound, ledger: BookOpenCheck, payouts: Landmark, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, speed: Gauge, regions: MapPinned, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, idea: Lightbulb, ideas: Lightbulb, ai: Sparkles, assistant: BotMessageSquare, people: Users, team: UsersRound, security: ShieldCheck, shield: ShieldAlert };
+const icons: Record<string, LucideIcon> = { launch: Rocket, moments: PartyPopper, helper: WandSparkles, clients: UserSearch, applications: ClipboardList, market: ChartNoAxesCombined, reports: FileChartColumn, boosts: Rocket, early: Lock, offers: Gavel, messages: MessageCircle, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, money: Wallet, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, shares: Share2, rewards: HandCoins, earn: HandCoins, groups: HeartHandshake, sellers: KeyRound, ledger: BookOpenCheck, payouts: Landmark, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, speed: Gauge, regions: MapPinned, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, idea: Lightbulb, ideas: Lightbulb, ai: Sparkles, assistant: ChatMark as LucideIcon, people: Users, team: UsersRound, security: ShieldCheck, shield: ShieldAlert };
 
 const isHere = (url: string, href: string) => {
     const path = url.split('?')[0] ?? '';
@@ -45,9 +46,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
         <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[262px_1fr]">
             <a href="#main" className="sr-only z-50 rounded-control bg-surface p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to the page</a>
 
-            <nav aria-label="Main" className="hidden bg-side px-2.5 pb-6 text-white lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto">
+            <nav aria-label="Main" className="hidden bg-side px-2.5 pb-6 text-white lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto lg:overscroll-contain">
                 <Link href={home} className="flex h-18 items-center gap-3 px-3 text-lg font-semibold"><img src="/brand/mark.webp" alt="" width="36" height="32" className="h-8 w-auto" />Social Real Estate</Link>
-                <MenuList key={url.split('?')[0]} menu={props.menu} draw={(item) => {
+                <MenuList key={url.split('?')[0]} menu={props.menu} here={here} draw={(item) => {
                     const Icon = icons[item.icon] ?? House;
                     const active = isHere(url, item.href);
                     return <Link href={to(item)} ref={active ? show : undefined} prefetch={item.icon !== 'idea'} aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center gap-3 rounded-control px-3 ${active ? 'bg-action font-semibold' : 'hover:bg-side-active'}`}><Icon size={19} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link>;
@@ -79,7 +80,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <AskSre menu />
 
             <Dialog title="Menu" open={more} onClose={() => setMore(false)}>
-                <MenuList menu={props.menu} draw={(item) => {
+                <MenuList menu={props.menu} here={here} draw={(item) => {
                     const Icon = icons[item.icon] ?? House;
                     return <Link href={to(item)} onClick={() => setMore(false)} aria-current={isHere(url, item.href) ? 'page' : undefined} className="flex min-h-13 items-center gap-3 rounded-control border border-line px-3 leading-tight font-medium aria-[current]:border-action aria-[current]:bg-action-soft"><Icon size={20} aria-hidden className="shrink-0 text-action-dark" /><span className="min-w-0 flex-1">{item.label}</span>{dot(item)}</Link>;
                 }} />
@@ -109,20 +110,28 @@ const show = (line: HTMLAnchorElement | null) => {
     if (line && menu && (line.offsetTop < menu.scrollTop + 60 || line.offsetTop > menu.scrollTop + menu.clientHeight - 90)) menu.scrollTop = line.offsetTop - menu.clientHeight / 2;
 };
 
-function MenuList({ menu, draw, dark = false }: { menu: Item[]; draw: (item: Item) => ReactNode; dark?: boolean }) {
+function MenuList({ menu, draw, here, dark = false }: { menu: Item[]; here?: Item; draw: (item: Item) => ReactNode; dark?: boolean }) {
     const [find, setFind] = useState('');
+    const id = useId();
     const words = find.trim().toLowerCase();
+    // One part at a time is open, at first the one with this page. So the whole menu fits on the screen.
+    const [open, setOpen] = useState<string | null>(() => (here ? (groupMenu(menu).find((part) => part.items.includes(here))?.title ?? null) : null));
     const parts = groupMenu(words === '' ? menu : menu.filter((item) => item.label.toLowerCase().includes(words)));
     return (
         <>
             {menu.length > 14 && <div className="relative mb-2"><Search size={18} aria-hidden className={`pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 ${dark ? 'text-white/70' : 'text-ink-soft'}`} /><input type="search" aria-label="Find a page" placeholder="Find a page" value={find} onChange={(event) => setFind(event.target.value)} className={`min-h-11 w-full rounded-control pr-3 pl-10 ${dark ? 'bg-side-active text-white placeholder:text-white/70' : 'border border-line-strong bg-surface'}`} /></div>}
             {parts.length === 0 && <p className="px-3 py-2">No page has that name.</p>}
-            {parts.map((part) => (
-                <div key={part.title} className={dark ? 'mb-3' : 'mb-4'}>
-                    {part.title && <p className={`px-3 pb-1 text-sm font-medium ${dark ? 'text-white/65' : 'px-0 text-ink-soft'}`}>{part.title}</p>}
-                    <ul className={dark ? 'space-y-0.5' : 'grid grid-cols-2 gap-2'}>{part.items.map((item) => <li key={item.href} className="grid">{draw(item)}</li>)}</ul>
-                </div>
-            ))}
+            {parts.map((part) => {
+                const folds = part.title !== '' && words === '' && parts.length > 2;
+                const isOpen = !folds || open === part.title;
+                const list = `${id}-${part.title}`;
+                return (
+                    <div key={part.title} className={dark ? (part.title ? 'mb-1' : 'mb-3') : 'mb-3'}>
+                        {folds && <button type="button" aria-expanded={isOpen} aria-controls={list} onClick={() => setOpen(isOpen ? null : part.title)} className={`flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-left font-semibold ${dark ? 'hover:bg-side-active' : 'border border-line bg-canvas'}`}><span className="flex-1">{part.title}</span><span className={`text-sm font-normal ${dark ? 'text-white/65' : 'text-ink-soft'}`}>{part.items.length}<span className="sr-only"> pages</span></span><ChevronDown size={18} aria-hidden className={`transition ${isOpen ? 'rotate-180' : ''}`} /></button>}
+                        <ul id={list} hidden={!isOpen} className={dark ? `space-y-0.5 ${folds ? 'pt-0.5 pb-2 pl-2' : ''}` : `grid grid-cols-2 gap-2 ${folds ? 'pt-2' : ''}`}>{part.items.map((item) => <li key={item.href} className="grid">{draw(item)}</li>)}</ul>
+                    </div>
+                );
+            })}
         </>
     );
 }

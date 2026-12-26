@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Billing;
 
+use App\Modules\Integrations\Contracts\ServiceNotes;
 use App\Platform\Audit\Audit;
 use App\Platform\Events\EventRecorder;
 use Illuminate\Http\JsonResponse;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 /** Stripe tells us here how a payment went. We always ask Stripe itself again before we believe a payment. */
 final class NewsController
 {
-    public function __invoke(Request $request, Stripe $stripe, Book $book, Refunds $refunds, Audit $audit): JsonResponse
+    public function __invoke(Request $request, Stripe $stripe, Book $book, Refunds $refunds, Audit $audit, ServiceNotes $notes): JsonResponse
     {
         $news = $stripe->news($request->getContent(), (string) $request->header('Stripe-Signature'));
         abort_if($news === null || ! isset($news['id'], $news['type']), 400);
@@ -39,6 +40,9 @@ final class NewsController
                 default => null,
             };
         });
+
+        // Shown on the page of Stripe under Integrations, so HQ sees at once that the news arrives.
+        $notes->write('stripe', 'Stripe reaches us. Its last news came on '.now('Australia/Melbourne')->format('j F Y, g:i a').'.');
 
         return response()->json(['ok' => true]);
     }

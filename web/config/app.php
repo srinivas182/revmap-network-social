@@ -56,6 +56,9 @@ return [
     'version' => env('APP_VERSION', 'local'),
 
     // Addresses of the load balancer, separated by commas.
+    // The address that others see when this server calls them. Shown in the guides under Integrations.
+    'server_address' => env('SERVER_ADDRESS'),
+
     'trusted_proxies' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('TRUSTED_PROXIES', ''))))),
 
     'url' => env('APP_URL', 'http://localhost'),

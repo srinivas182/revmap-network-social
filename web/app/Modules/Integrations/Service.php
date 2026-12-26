@@ -11,7 +11,6 @@ final readonly class Service
 {
     /**
      * @param  list<Field>  $fields
-     * @param  list<string>  $steps
      * @param  (Closure(array<string, string>): TestResult)|null  $test
      * @param  bool  $onlyOne  switching this on switches the others in its group off
      */
@@ -21,7 +20,6 @@ final readonly class Service
         public string $group,
         public string $purpose,
         public array $fields = [],
-        public array $steps = [],
         public ?Closure $test = null,
         public ?string $planned = null,
         public bool $onlyOne = false,

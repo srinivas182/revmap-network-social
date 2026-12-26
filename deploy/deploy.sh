@@ -73,6 +73,8 @@ if migrate && start "$version"; then
     [[ "$current" == "$version" ]] || echo "$current" > "$state/previous"
     echo "$version" > "$state/current"
     echo "$version is live."
+    # On a test server, new parts of the pages get their sample content too. On a live server this does nothing.
+    SRE_VERSION="$version" docker compose exec -T app php artisan platform:samples --update || echo "The samples were not updated."
     keep || true
 else
     echo "$version did not start well."

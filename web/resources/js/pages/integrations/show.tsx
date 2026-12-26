@@ -1,15 +1,17 @@
 import { Head, Link, router, useForm, usePage, usePoll } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Clock, Wallet } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Badge, Card, Notice, PageTitle } from '@/ui/card';
 import { SecretField, SelectField, TextField, Toggle } from '@/ui/field';
+import { SettingsCard, type Setting } from './settings';
+import { GuideCard, NextCard, type Guide } from './guide';
 import { state, type Service } from './service';
 
 type Field = { key: string; label: string; help: string; secret: boolean; options: string[]; value: string; hint: string | null };
 
-export default function Integration({ service }: { service: Service & { steps: string[]; fields: Field[] } }) {
+export default function Integration({ service }: { service: Service & { guide: Guide | null; fields: Field[]; settings: Setting[] } }) {
     const form = useForm<Record<string, string>>(Object.fromEntries(service.fields.map((field) => [field.key, field.value || (field.options[0] ?? '')])));
     const [testing, setTesting] = useState(false);
     const errors = usePage().props.errors as Record<string, string>;
@@ -27,22 +29,10 @@ export default function Integration({ service }: { service: Service & { steps: s
             <Head title={service.name} />
             <Link href="/admin/integrations" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />All integrations</Link>
             <PageTitle title={service.name}>{service.purpose}</PageTitle>
-            <div className="grid gap-4 lg:grid-cols-[1fr_1.3fr] lg:gap-5">
-                <Card title="How to set it up" className="lg:order-2">
-                    <ol className="space-y-3">{service.steps.map((step, index) => <li key={step} className="flex gap-3"><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-pill bg-action-soft text-sm font-semibold text-action-dark">{index + 1}</span><span className="pt-0.5">{step}</span></li>)}</ol>
-                </Card>
+            {service.guide && <ul className="mb-4 flex flex-col gap-x-6 gap-y-1.5 text-ink-soft sm:flex-row sm:flex-wrap lg:mb-5"><li className="flex gap-2"><Clock size={18} aria-hidden className="mt-0.5 shrink-0" />About {service.guide.minutes} {service.guide.minutes === 1 ? 'minute' : 'minutes'}</li><li className="flex gap-2"><Wallet size={18} aria-hidden className="mt-0.5 shrink-0" />{service.guide.cost}</li></ul>}
+            <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] lg:gap-5">
+                <div className="grid content-start gap-4 lg:gap-5">{service.guide && <GuideCard guide={service.guide} />}</div>
                 <div className="grid content-start gap-4 lg:gap-5">
-                    <Card title="Status">
-                        <div className="flex items-center justify-between gap-3">
-                            <div><Badge tone={tone}>{word}</Badge>{service.testedAt && <p className="mt-2 text-ink-soft">Tested {formatDateTime(service.testedAt)}</p>}</div>
-                            <Toggle on={service.on} label={`Use ${service.name}`} disabled={!service.saved} onChange={(on) => router.put(`${base}/switch`, { on }, { preserveScroll: true })} />
-                        </div>
-                        {service.onlyOne && <p className="mt-2 text-ink-soft">One at a time: switching this on switches the others in {service.group} off.</p>}
-                        {service.note && <div className="mt-3"><Notice tone={service.note.startsWith('It did not load') ? 'bad' : service.note.startsWith('Loading') ? 'info' : 'good'}>{service.note}</Notice></div>}
-                        {errors.on && <p role="alert" className="mt-2 font-medium text-bad">{errors.on}</p>}
-                        {service.testMessage && <div className="mt-3"><Notice tone={service.testOk ? 'good' : 'bad'}>{service.testMessage}</Notice></div>}
-                        <Button look="line" onClick={test} busy={testing} busyText="Testing" disabled={!service.saved} className="mt-4 w-full">Test</Button>
-                    </Card>
                     {service.keyless ? !service.saved && <Card title="Nothing to enter"><Button onClick={() => router.put(base, {}, { preserveScroll: true })} className="w-full">Add {service.name}</Button></Card> : <Card title="Details">
                         <form onSubmit={save} className="space-y-4" autoComplete="off">
                             {service.fields.map((field) => {
@@ -54,6 +44,20 @@ export default function Integration({ service }: { service: Service & { steps: s
                             <Button type="submit" busy={form.processing} className="w-full">Save</Button>
                         </form>
                     </Card>}
+                    {service.settings.length > 0 && <SettingsCard base={base} settings={service.settings} />}
+                    <Card title="Status">
+                        <div className="flex items-center justify-between gap-3">
+                            <div><Badge tone={tone}>{word}</Badge>{service.testedAt && <p className="mt-2 text-ink-soft">Tested {formatDateTime(service.testedAt)}</p>}</div>
+                            <Toggle on={service.on} label={`Use ${service.name}`} disabled={!service.saved} onChange={(on) => router.put(`${base}/switch`, { on }, { preserveScroll: true })} />
+                        </div>
+                        {service.onlyOne && <p className="mt-2 text-ink-soft">One at a time: switching this on switches the others in {service.group} off.</p>}
+                        {service.note && <div className="mt-3"><Notice tone={service.note.startsWith('It did not load') ? 'bad' : service.note.startsWith('Loading') ? 'info' : 'good'}>{service.note}</Notice></div>}
+                        {service.guide?.listens && service.on && !service.note && <div className="mt-3"><Notice tone="warn">{service.name} has not sent us news yet. After the first payment this must change. If it does not, look at the webhook steps.</Notice></div>}
+                        {errors.on && <p role="alert" className="mt-2 font-medium text-bad">{errors.on}</p>}
+                        {service.testMessage && <div className="mt-3"><Notice tone={service.testOk ? 'good' : 'bad'}>{service.testMessage}</Notice></div>}
+                        <Button look="line" onClick={test} busy={testing} busyText="Testing" disabled={!service.saved} className="mt-4 w-full">Test</Button>
+                    </Card>
+                    {service.guide && <NextCard guide={service.guide} />}
                 </div>
             </div>
         </>
