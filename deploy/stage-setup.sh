@@ -102,6 +102,7 @@ SRE_IMAGE=ghcr.io/$repo
 SRE_ENV_FILE=.env
 STAGE_DOMAIN=${beside:+http://}$domain
 STAGE_BIND=${STAGE_BIND:-}
+SERVER_ADDRESS=$(curl -fsS --max-time 5 https://api.ipify.org || true)
 SETTINGS
     if [[ -n "$beside" ]]; then
         printf '%s\n' "COMPOSE_FILE=compose.yaml:deploy/beside.yaml" "SRE_NEIGHBOUR_NETWORK=$network" "SRE_EVENT_WORKERS=1" >> "$home/.env"

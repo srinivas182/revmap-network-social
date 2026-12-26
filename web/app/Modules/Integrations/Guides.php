@@ -1,0 +1,267 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Integrations;
+
+/** The guide of each service in the catalogue. Checked with the help pages of the services in December 2026. */
+final class Guides
+{
+    /** What Stripe must tell us. NewsController reads exactly these. */
+    public const STRIPE_NEWS = [
+        'checkout.session.completed', 'checkout.session.expired', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed',
+        'payment_intent.succeeded', 'payment_intent.payment_failed', 'refund.updated', 'refund.failed', 'charge.dispute.created', 'charge.dispute.closed', 'mandate.updated',
+    ];
+
+    private const REFUSED = 'The service refused these details';
+
+    public static function for(string $key): ?Guide
+    {
+        $site = (string) preg_replace('#^https?://#', '', url('/'));
+
+        return match ($key) {
+            'stripe' => new Guide(
+                'Paying for packages, adverts and AI credits.', 15, 'No monthly fee. Stripe takes a part of each payment.',
+                [
+                    new Step('Sign in to Stripe. To test, stay in a sandbox (test mode): the page says so at the top. No real money moves there.', ['Open Stripe', 'https://dashboard.stripe.com/']),
+                    new Step('Open the API keys. Copy the publishable key and the secret key into the boxes on this page.', ['Open API keys', 'https://dashboard.stripe.com/apikeys']),
+                    new Step('Open Webhooks and press Create new destination. Leave the API version as it is, and choose Events on your account.', ['Open Webhooks', 'https://dashboard.stripe.com/webhooks']),
+                    new Step('Choose these events, then press Continue. Search for each one by its name.', copy: [['label' => 'All events', 'value' => implode("\n", self::STRIPE_NEWS)]]),
+                    new Step('Choose Webhook, paste this address as the Endpoint URL, and press Create destination.', copy: [['label' => 'Endpoint URL', 'value' => url('/stripe/news')]]),
+                    new Step('On the page of the new destination, reveal the signing secret. It starts with whsec_. Copy it into the third box here.'),
+                    new Step('Press Save, then Test, then switch it on.'),
+                ],
+                ['A Stripe account of the business that sells', 'The ABN and the bank account of the business, before real payments'],
+                [
+                    ['words' => 'Type the business name and the ABN for invoices in the settings. Without them nobody can buy.', 'href' => '/admin/modules', 'label' => 'Open settings'],
+                    ['words' => 'Check that each package has a price and is on.', 'href' => '/admin/packages', 'label' => 'Open packages'],
+                    ['words' => 'Buy something as an agent. In test mode use card 4242 4242 4242 4242, any later date and any three numbers. The invoice must say Paid.'],
+                ],
+                [
+                    ['problem' => 'Someone paid, and the invoice still waits', 'do' => 'Stripe cannot reach us. In Stripe open Webhooks, your destination, then Event deliveries. A failed one shows why. Check the address and the signing secret, then send it again there.'],
+                    ['problem' => 'Buying says "opens soon"', 'do' => 'Stripe is off, or the business name or the ABN is missing in the settings.'],
+                    ['problem' => self::REFUSED, 'do' => 'All three must come from the same place: all from test mode, or all from live mode.'],
+                ],
+                'For real payments, switch Stripe to live mode and do every step again there: live mode has other keys, and its own webhook with its own signing secret.',
+                3, true,
+            ),
+            'brevo' => new Guide(
+                'Every email: codes, alerts, visits and receipts.', 15, 'A free plan has a daily limit. Paid plans have none.',
+                [
+                    new Step('Sign in to Brevo. In Settings, open Senders and domains, and add the domain that sends the emails.', ['Open senders and domains', 'https://app.brevo.com/senders/domain/list'], [['label' => 'Domain', 'value' => 'socialrealestate.ai']]),
+                    new Step('Brevo shows some DNS records. Add them where the domain is managed, such as Cloudflare. Then press Authenticate in Brevo. Without them, emails land in spam.'),
+                    new Step('Add the sender address and confirm it.', ['Open senders', 'https://app.brevo.com/senders/list']),
+                    new Step('Allow our server, so Brevo does not block it. Open Authorized IPs, press Authorize IP addresses and paste this. Brevo then refuses every address that is not on the list, so add your other systems too.', ['Open Authorized IPs', 'https://app.brevo.com/security/authorised_ips'], self::address()),
+                    new Step('Open SMTP and API, then API keys. Make a key and copy it into the box here. Brevo shows it only once.', ['Open API keys', 'https://app.brevo.com/settings/keys/api'], [['label' => 'Name of the key', 'value' => 'Social Real Estate']]),
+                    new Step('Press Save, then Test, then switch it on.'),
+                ],
+                ['Access to the DNS of the domain'],
+                [
+                    ['words' => 'Type the sender address and the support address in the settings. The sender must be the one from step 3.', 'href' => '/admin/modules', 'label' => 'Open settings'],
+                    ['words' => 'Send yourself an example, and look at it on a phone too.', 'href' => '/admin/emails', 'label' => 'Open emails'],
+                ],
+                [
+                    ['problem' => self::REFUSED, 'do' => 'Copy an API key that starts with xkeysib-, not an SMTP key. When the key is right, the address of our server is missing in Authorized IPs. Brevo sends you an email about that.'],
+                    ['problem' => 'The test passes, and no email comes', 'do' => 'The sender in our settings is not a confirmed sender in Brevo. In Brevo, open Transactional, then Logs: it says why.'],
+                    ['problem' => 'Emails land in spam', 'do' => 'One of the DNS records is missing. In Brevo the domain must say Authenticated.'],
+                ],
+                first: 2,
+            ),
+            'anthropic' => new Guide(
+                'AI answers of Ask SRE, Draft with AI, Improve with AI and My helper. Without it, Ask SRE uses ready answers.', 10, 'You pay for what is used. Our settings stop free AI help at a sum each month.',
+                [
+                    new Step('Sign in to the Claude Console with the account of the business. This is not the Claude chat app.', ['Open the Console', 'https://platform.claude.com/']),
+                    new Step('Add a payment method and buy the first credits. Without credits every answer fails.', ['Open billing', 'https://platform.claude.com/settings/billing']),
+                    new Step('Make a workspace for this platform. In it, open Spend limits and set the most it may cost each month.', ['Open workspaces', 'https://platform.claude.com/settings/workspaces'], [['label' => 'Name of the workspace', 'value' => 'Social Real Estate']]),
+                    new Step('Open API keys, choose that workspace and press Create key. Copy the key into the box here. It shows only once.', ['Open API keys', 'https://platform.claude.com/settings/keys'], [['label' => 'Name of the key', 'value' => $site]]),
+                    new Step('Press Save, then Test, then switch it on.'),
+                ],
+                ['A card of the business'],
+                [
+                    ['words' => 'Nothing to choose: a newer model is tested and used by itself. The free credits and the monthly limit are in the settings.', 'href' => '/admin/modules', 'label' => 'Open settings'],
+                    ['words' => 'Press the round Ask SRE button and ask something general, such as "How do I get my home ready to sell?" Then, as an agent, press Draft with AI on a home.'],
+                    ['words' => 'See what AI costs, and who used it.', 'href' => '/admin/ai', 'label' => 'Open AI and credits'],
+                ],
+                [
+                    ['problem' => 'The test passes, and the answers have no AI', 'do' => 'The account has no credits, the monthly limit is reached, or the model name in our settings is not right. The Console shows the exact names.'],
+                    ['problem' => self::REFUSED, 'do' => 'Make a new key. It starts with sk-ant-api. A key that starts with sk-ant-admin does not work here.'],
+                ],
+                first: 4,
+            ),
+            'openstreetmap' => new Guide(
+                'The map in search and on each home.', 1, 'Free.',
+                [new Step('There is nothing to enter. Press Add OpenStreetMap, then Test, then switch it on.')],
+                after: [['words' => 'Open the search and press Map.', 'href' => '/search', 'label' => 'Open the search']],
+                trouble: [['problem' => 'The map is grey', 'do' => 'The free service is down for a moment. Nobody promises that it is always up. For a busy launch use MapTiler or Google Maps.']],
+                first: 1,
+            ),
+            'google-maps' => new Guide(
+                'The map in search and on each home, as people know it from Google.', 20, 'Free up to an amount each month, then Google charges for the views.',
+                [
+                    new Step('Sign in to Google Cloud, make a project and add a billing account.', ['Open Google Cloud', 'https://console.cloud.google.com/projectcreate']),
+                    new Step('Turn on the Map Tiles API for that project.', ['Open the Map Tiles API', 'https://console.cloud.google.com/apis/library/tile.googleapis.com']),
+                    new Step('Open Credentials, press Create credentials, then API key.', ['Open credentials', 'https://console.cloud.google.com/google/maps-apis/credentials']),
+                    new Step('Restrict the key. Under Websites add our address. Under API restrictions choose only the Map Tiles API. Visitors can see this key, so this step protects your money.', copy: [['label' => 'Website', 'value' => url('/').'/*']]),
+                    new Step('Open Quotas and set a daily limit, so a mistake can never become a large bill.', ['Open quotas', 'https://console.cloud.google.com/google/maps-apis/quotas']),
+                    new Step('Copy the key into the box here. Press Save, then Test, then switch it on. The other maps switch off by themselves.'),
+                ],
+                ['A card of the business'],
+                [['words' => 'Open the search and press Map.', 'href' => '/search', 'label' => 'Open the search']],
+                [['problem' => self::REFUSED, 'do' => 'The Map Tiles API is not on, billing is missing, or our address is not in the list of websites. A change at Google can take five minutes.']],
+            ),
+            'maptiler' => new Guide(
+                'The map in search and on each home, with a paid promise of service.', 10, 'A free plan to try. A business needs a paid plan.',
+                [
+                    new Step('Sign in to MapTiler and open Keys.', ['Open keys', 'https://cloud.maptiler.com/account/keys/']),
+                    new Step('Make a key and allow only our address, because visitors can see the key.', copy: [['label' => 'Allowed website', 'value' => (string) parse_url(url('/'), PHP_URL_HOST)]]),
+                    new Step('Open Maps, choose a style and copy its name from the address of the page.', ['Open maps', 'https://cloud.maptiler.com/maps/'], [['label' => 'A style that fits', 'value' => 'streets-v2']]),
+                    new Step('Copy both into the boxes here. Press Save, then Test, then switch it on. The other maps switch off by themselves.'),
+                ],
+                after: [['words' => 'Open the search and press Map.', 'href' => '/search', 'label' => 'Open the search']],
+                trouble: [['problem' => self::REFUSED, 'do' => 'Our address is not in the list of allowed websites, or the name of the style is not right.']],
+            ),
+            'other-map' => new Guide(
+                'A map from any provider that gives a MapLibre style.', 5, 'Ask the provider.',
+                [new Step('Ask your map provider for the style address. It starts with https:// and ends in style.json.'), new Step('If they ask which website may use it, give this.', copy: [['label' => 'Website', 'value' => url('/')]]), new Step('Paste the style address here. Press Save, then Test, then switch it on.')],
+                trouble: [['problem' => 'This address does not give a map style', 'do' => 'It must be the address of the style, not of a page with a map.']],
+            ),
+            'twilio' => new Guide(
+                'Text messages: codes, visit reminders and alerts.', 30, 'Each text costs money, and more in Australia than in the US.',
+                [
+                    new Step('Sign in to the Twilio Console. Move from a trial to a paid account: a trial sends only to your own number.', ['Open Twilio', 'https://console.twilio.com/']),
+                    new Step('Choose who the text comes from. With a name, such as SRE, register the name first: since 1 July 2026 a name that is not in the Australian SMS Sender ID Register shows as "Unverified" or is blocked. Twilio asks for your ABN and sends it to the register. This can take some days. An Australian number needs no name.', ['Read the rules', 'https://www.acma.gov.au/sms-sender-id-register']),
+                    new Step('In Messaging, open Geo permissions and allow Australia. Leave other countries off, so nobody can make you pay for them.', ['Open Geo permissions', 'https://console.twilio.com/us1/develop/sms/settings/geo-permissions']),
+                    new Step('On the first page of the Console, copy the Account SID and the Auth token into the boxes here, and type the sender.'),
+                    new Step('Press Save, then Test, then switch it on.'),
+                ],
+                ['The ABN of the business', 'A card of the business'],
+                [['words' => 'Switch on the texts that you want. Each one has its own switch, because each one costs money.', 'href' => '/admin/modules', 'label' => 'Open switches']],
+                [
+                    ['problem' => 'The test passes, and no text comes', 'do' => 'The account is still a trial, the sender is not registered, or Australia is off in Geo permissions. In Twilio, open Monitor, then Logs: it says why.'],
+                    ['problem' => self::REFUSED, 'do' => 'Copy the Account SID that starts with AC, and the Auth token beside it. An API key that starts with SK does not work here.'],
+                ],
+            ),
+            'abn-lookup' => new Guide(
+                'Checks the ABN of each agent, agency, group and business by itself. Without it, a person at SRE looks it up.', 5, 'Free.',
+                [
+                    new Step('Open the registration of ABN Lookup, accept the agreement and fill in the form.', ['Open the registration', 'https://abr.business.gov.au/Tools/WebServicesAgreement'], [['label' => 'Website, if they ask', 'value' => url('/')]]),
+                    new Step('Wait for the email from the Australian Business Register. It has your GUID, a long code with dashes. It can take some days.'),
+                    new Step('Copy the GUID into the box here. Press Save, then Test, then switch it on.'),
+                ],
+                after: [['words' => 'Join as an agent with the ABN 51 824 753 556. It is the example of the register, so the name must come up.']],
+                trouble: [['problem' => 'ABN Lookup did not accept this GUID', 'do' => 'Copy it again without a space before or after. A new GUID may need a day before it works.']],
+                first: 5,
+            ),
+            'airwallex' => new Guide(
+                'Sends rewards from the wallet to the bank accounts of members and groups.', 30, 'Airwallex charges for some payments. See your plan there.',
+                [
+                    new Step('To test, make a sandbox account. For real money, use the account of the business.', ['Make a sandbox account', 'https://www.sandbox.airwallex.com/global/signup']),
+                    new Step('Open Settings, then Developer, then API keys. You must be an owner, an admin or a developer there.', ['Open Airwallex', 'https://www.airwallex.com/app/']),
+                    new Step('Press New scoped API key. Give it Write only for beneficiaries and transfers, and Read for balances. Nothing else.', copy: [['label' => 'Name of the key', 'value' => 'Social Real Estate payouts']]),
+                    new Step('If it asks which addresses may use the key, give the address of our server.', copy: self::address()),
+                    new Step('Choose Demo or Live here, and copy the Client ID and the API key into the boxes. Press Save, then Test, then switch it on.'),
+                ],
+                ['The accountant has approved the tax rules'],
+                [
+                    ['words' => 'Type the name of the accountant and the date in the settings. Without it no money leaves.', 'href' => '/admin/modules', 'label' => 'Open settings'],
+                    ['words' => 'The Payments page says what is still missing.', 'href' => '/admin/payouts', 'label' => 'Open payments'],
+                ],
+                [['problem' => self::REFUSED, 'do' => 'A sandbox key works only with Demo, and a real key only with Live.']],
+                'For real money, make a new key in the real account and choose Live. Then switch on "Send money to the bank".',
+            ),
+            'xero' => new Guide(
+                'Sends invoices, payments and refunds to your books, every 15 minutes.', 30, 'Xero charges a monthly fee for this connection.',
+                [
+                    new Step('The owner of the Xero organisation signs in to the Xero developer site and presses New app.', ['Open My apps', 'https://developer.xero.com/app/manage'], [['label' => 'App name', 'value' => 'Social Real Estate'], ['label' => 'Company or application URL', 'value' => url('/')]]),
+                    new Step('Choose Just my organisation, then the choice for workflow automation and data syncs. Choose a plan and buy it. The smallest plan is enough. A Custom connection that you made earlier works too.'),
+                    new Step('On the Configuration page choose these scopes.', copy: [['label' => 'Scopes', 'value' => "accounting.invoices\naccounting.payments\naccounting.contacts"]]),
+                    new Step('Xero sends an email to authorise the app. Open it, press Connect, choose your organisation and allow access.'),
+                    new Step('On the Configuration page generate a secret. Copy the client ID and the secret into the boxes here.'),
+                    new Step('In Xero, open the chart of accounts. Copy the code of your sales account. Add a bank account for Stripe money, allow payments to it, and copy its code.', ['Open the chart of accounts', 'https://go.xero.com/GeneralLedger/ChartOfAccounts.aspx']),
+                    new Step('Press Save, then Test, then switch it on.'),
+                ],
+                ['The owner of the Xero organisation', 'Your accountant, for the two account codes'],
+                [['words' => 'Pay a test invoice. It is in Xero within 15 minutes.', 'href' => '/admin/money', 'label' => 'Open money']],
+                [['problem' => 'Xero refused these details', 'do' => 'The app is not authorised yet, or a scope is missing. After a change of scopes, Xero asks to authorise it again.']],
+            ),
+            'cloudflare-r2' => new Guide(
+                'Keeps photos and videos apart from the server, so the server stays fast and never fills up.', 15, 'Free up to an amount, then a small price for the space.',
+                [
+                    new Step('Sign in to Cloudflare, open R2 and turn it on. Cloudflare asks for a card, also for the free amount.', ['Open R2', 'https://dash.cloudflare.com/?to=/:account/r2/overview']),
+                    new Step('Press Create bucket. For the location choose Asia-Pacific, or Oceania when it is there. Leave public access off: we hand out the photos ourselves.', copy: [['label' => 'Bucket name', 'value' => 'sre-photos']]),
+                    new Step('On the R2 page copy the Account ID. Then press Manage beside API tokens, and make a token.'),
+                    new Step('Choose Object Read & Write, and Apply to specific buckets only, with the bucket from step 2.'),
+                    new Step('Copy the Access Key ID and the Secret Access Key into the boxes here. The secret shows only once.'),
+                    new Step('Press Save, then Test, then switch it on. New photos go there. Older ones stay where they are and keep working.'),
+                ],
+                ['A card of the business'],
+                [['words' => 'Add a photo to a home, and look at the home.']],
+                [['problem' => 'Cloudflare could not open this bucket', 'do' => 'The name of the bucket is not the same, or the token is for another bucket.']],
+            ),
+            'expo' => new Guide(
+                'Alerts on iPhones and Android phones that have our app.', 10, 'Free for this use.',
+                [
+                    new Step('Sign in to Expo with the account of the business and open Access tokens.', ['Open access tokens', 'https://expo.dev/settings/access-tokens']),
+                    new Step('Make a token and copy it into the box here. It shows only once.', copy: [['label' => 'Name of the token', 'value' => 'Social Real Estate alerts']]),
+                    new Step('On the same page turn on Enhanced push security. Then nobody without this token can send alerts in our name.'),
+                    new Step('Press Save, then Test, then switch it on.'),
+                ],
+                ['The app is in the App Store or in Google Play'],
+                [['words' => 'Switch on alerts on phones.', 'href' => '/admin/modules', 'label' => 'Open switches']],
+                [['problem' => 'The test passes, and no alert comes', 'do' => 'The person said no to alerts on that phone, or it is quiet time. Alerts are quiet at night.']],
+            ),
+            'gnaf' => new Guide(
+                'Every address in Australia: finding an address, and each home at its place on the map.', 15, 'Free.',
+                [
+                    new Step('Open G-NAF Core at Geoscape and fill in the short form. Copy the address of the newest file.', ['Open G-NAF Core', 'https://geoscape.com.au/data/g-naf-core/']),
+                    new Step('Paste it here and choose your states. Start with one: it loads faster.', copy: [['label' => 'To start', 'value' => 'VIC']]),
+                    new Step('Press Save, then Test, then switch it on. Loading runs in the background and can take an hour. The result shows on this page.'),
+                ],
+                after: [['words' => 'Search for a street that you know.', 'href' => '/search', 'label' => 'Open the search'], ['words' => 'A few times a year there is a newer file. Paste its address and switch it on again.']],
+                trouble: [['problem' => 'It did not load', 'do' => 'The address at Geoscape changes with each new file. Copy it again.']],
+                live: 'The licence needs the credit line that we show, and does not allow using the addresses to send mail.',
+            ),
+            'school-zones' => new Guide(
+                'The school zone of each home in Victoria, and search by school.', 10, 'Free.',
+                [
+                    new Step('Search for "Victorian Government School Zones" at the data site of Victoria, and open the year you need. The next year is often there too.', ['Open the data site', 'https://discover.data.vic.gov.au/dataset/?q=school+zones']),
+                    new Step('Copy the address of the zip file, not of the page, and paste it here with its year.'),
+                    new Step('Press Save, then Test, then switch it on. The result shows on this page.'),
+                ],
+                after: [['words' => 'Open a home in Victoria. It names its schools. Do this again each year.']],
+                trouble: [['problem' => 'It did not load', 'do' => 'The address must end in .zip.']],
+            ),
+            'eagle' => new Guide(
+                'Compares the homes of each agency with Eagle every night. Homes come by file without it.', 30, 'Ask MRI, the owner of Eagle.',
+                [
+                    new Step('Ask MRI for access to the Eagle Partner API, and sign their data access agreement.'),
+                    new Step('If they ask where the answers go, give this.', copy: [['label' => 'Website', 'value' => url('/')], ...self::address()]),
+                    new Step('Copy the client ID and the client secret that they send into the boxes here. Press Save, then Test, then switch it on.'),
+                ],
+                ['A signed agreement with MRI. This can take weeks.'],
+                [['words' => 'Add the Eagle account number of each agency.', 'href' => '/admin/feeds', 'label' => 'Open CRM feeds']],
+            ),
+            'soldly' => new Guide(
+                'Agencies and agents connect Soldly with one button, and their homes come by themselves.', 15, 'Free.',
+                [
+                    new Step('Ask the Soldly team to add Social Real Estate as an app, and send them these two addresses.', copy: [['label' => 'Return address', 'value' => url('/crm/soldly/back')], ['label' => 'Address for news (webhook)', 'value' => url('/soldly/news')]]),
+                    new Step('They send you a client ID, a client secret and a webhook secret. Copy them into the boxes here, with the address of Soldly.', copy: [['label' => 'Address of Soldly', 'value' => 'https://soldsolo.com.au']]),
+                    new Step('Press Save, then Test, then switch it on.'),
+                ],
+                after: [['words' => 'Switch on "Connect Soldly with one button".', 'href' => '/admin/modules', 'label' => 'Open switches'], ['words' => 'As an agency, open Integrations and press Connect Soldly.']],
+                trouble: [['problem' => 'An agency comes back with an error', 'do' => 'The return address at Soldly must be exactly the one in step 1.'], ['problem' => 'New homes come only after 15 minutes', 'do' => 'The address for news, or the webhook secret, is not right at Soldly.']],
+            ),
+            default => null,
+        };
+    }
+
+    /** @return list<array{label: string, value: string}> where our calls come from, when we know it */
+    private static function address(): array
+    {
+        $known = config('app.server_address');
+        // On the test server the name leads straight to the server. On the live one Cloudflare stands between.
+        $address = is_string($known) && $known !== '' ? $known : (config('app.env') === 'staging' ? (gethostbyname((string) parse_url(url('/'), PHP_URL_HOST))) : '');
+
+        return filter_var($address, FILTER_VALIDATE_IP) === false ? [] : [['label' => 'Address of our server', 'value' => $address]];
+    }
+}

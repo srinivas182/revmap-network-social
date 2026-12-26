@@ -58,6 +58,7 @@ final class AssistantModule extends Module
     {
         return [
             new SettingDefinition('assistant.model', 'AI model', 'The exact model name from the Claude Console.', 'text', 'claude-sonnet-5-6'),
+            new SettingDefinition('assistant.follow-model', 'Move to a newer AI model by itself', 'Once a day we look for a newer one of the same kind, and use it after it passed a test question.', 'boolean', true),
             new SettingDefinition('assistant.free-agency', 'Free credits each month for an agency', 'Shared by everyone in the agency.', 'integer', 100, ['min:0', 'max:100000']),
             new SettingDefinition('assistant.free-person', 'Free credits each month for an agent alone', 'For agents who are not in an agency.', 'integer', 30, ['min:0', 'max:100000']),
             new SettingDefinition('assistant.free-daily', 'Free AI answers a day that SRE pays for', 'After this many, search and Ask SRE still work, without AI.', 'integer', 2000, ['min:0', 'max:10000000']),
@@ -94,13 +95,14 @@ final class AssistantModule extends Module
 
     public function commands(): array
     {
-        return [ReturnLost::class, ForgetAnswers::class, RemindCalls::class];
+        return [ReturnLost::class, ForgetAnswers::class, RemindCalls::class, FollowModel::class];
     }
 
     public function schedule(Schedule $schedule): void
     {
         $schedule->command('assistant:return-lost')->everyTenMinutes()->onOneServer();
         $schedule->command('assistant:calls')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
+        $schedule->command('assistant:model')->dailyAt('04:20')->timezone('Australia/Melbourne')->onOneServer();
         $schedule->command('assistant:forget')->dailyAt('03:40')->timezone('Australia/Melbourne')->onOneServer();
     }
 

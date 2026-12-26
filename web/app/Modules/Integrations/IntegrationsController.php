@@ -34,7 +34,7 @@ final class IntegrationsController
         return Inertia::render('integrations/show', [
             'service' => [
                 ...$this->summary($service, $saved),
-                'steps' => $service->steps,
+                'guide' => Guides::for($key),
                 'fields' => array_map(fn (Field $field): array => [
                     'key' => $field->key,
                     'label' => $field->label,
@@ -106,6 +106,7 @@ final class IntegrationsController
             'name' => $service->name,
             'group' => $service->group,
             'purpose' => $service->purpose,
+            'first' => Guides::for($service->key)->first ?? 0,
             'planned' => $service->planned,
             'on' => $saved->is_on ?? false,
             'note' => $saved?->note,

@@ -40,7 +40,7 @@ Homes already on the site when the switch goes on stay there. If SRE cannot take
 - A failed later payment is tried again after 1, 3, 5 and 7 days, with an email each time. Then it is overdue: homes stay, new ones wait.
 - No saved card: an invoice by email, 7 days to pay (a setting).
 - Invoices have numbers with no gaps, GST, the ABNs of the day, and a PDF. A refund has its own number. Admin has a file for the accountant.
-- Stripe should send its news to `/stripe/news`: checkout.session.completed, checkout.session.expired, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, payment_intent.succeeded, payment_intent.payment_failed, refund.updated, refund.failed, charge.dispute.created, mandate.updated.
+- Stripe should send its news to `/stripe/news`: checkout.session.completed, checkout.session.expired, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, payment_intent.succeeded, payment_intent.payment_failed, refund.updated, refund.failed, charge.dispute.created, charge.dispute.closed, mandate.updated.
 
 ## AI credits
 

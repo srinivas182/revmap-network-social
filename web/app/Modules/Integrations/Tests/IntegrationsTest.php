@@ -3,6 +3,11 @@
 declare(strict_types=1);
 
 use App\Modules\Integrations\Contracts\Credentials;
+use App\Modules\Integrations\Guides;
+use App\Modules\Integrations\Integrations;
+use App\Modules\Integrations\Service;
+use App\Platform\Features\Audience;
+use App\Platform\Features\Features;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
@@ -57,4 +62,33 @@ it('explains a refused key', function (): void {
 it('refuses a key of the wrong kind and a service that comes later', function (): void {
     $this->put('/admin/integrations/brevo', ['api_key' => 'sk_live_wrong'])->assertSessionHasErrors('api_key');
     $this->get('/admin/integrations/whatsapp')->assertNotFound();
+});
+
+it('guides someone through every service, with links that open and pages that exist', function (): void {
+    foreach (['module.payouts', 'site.public', 'search.site'] as $switch) {
+        app(Features::class)->change((string) $switch, Audience::Everyone, 'test');
+    }
+
+    foreach (array_filter(app(Integrations::class)->services(), fn (Service $one): bool => $one->planned === null) as $key => $service) {
+        $guide = Guides::for((string) $key);
+        expect($guide)->not->toBeNull("{$key} has no guide");
+
+        $this->get("/admin/integrations/{$key}")->assertOk()->assertInertia(fn ($page) => $page->has('service.guide.steps.0.words')->where('service.guide.cost', $guide->cost));
+
+        foreach ($guide->steps as $step) {
+            expect($step->open[1] ?? 'https://')->toStartWith('https://');
+        }
+
+        foreach (array_filter(array_column($guide->after, 'href')) as $page) {
+            expect($this->get($page)->status())->toBeLessThan(400, "{$key} leads to {$page}");
+        }
+    }
+});
+
+it('gives Stripe our address and exactly the news that we read', function (): void {
+    $code = (string) file_get_contents(app_path('Modules/Billing/NewsController.php'));
+    preg_match_all("/'((?:checkout|payment_intent|refund|charge|mandate)\.[a-z_.]+)'/", $code, $read);
+
+    expect(collect($read[1])->unique()->sort()->values()->all())->toBe(collect(Guides::STRIPE_NEWS)->sort()->values()->all())
+        ->and(json_encode(Guides::for('stripe'), JSON_UNESCAPED_SLASHES))->toContain(url('/stripe/news'));
 });
