@@ -84,7 +84,8 @@ final class SearchController
 
     public function edges(Request $request): JsonResponse
     {
-        return response()->json($this->engine->edges(Filters::from($request->query())));
+        // An empty answer from Laravel is an object, so "nowhere" is said with an empty list.
+        return response()->json($this->engine->edges(Filters::from($request->query())) ?? []);
     }
 
     /** The few homes behind one marker. */

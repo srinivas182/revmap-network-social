@@ -12,16 +12,18 @@ use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Live;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\Messages\Contracts\Notifier;
+use App\Platform\Events\EventRecorder;
 use App\Platform\Features\Features;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use stdClass;
 
 final class Alerts implements Notifier
 {
-    public function __construct(private readonly Messenger $messenger, private readonly Live $live, private readonly Features $features, private readonly Push $push, private readonly GroupAccounts $groups) {}
+    public function __construct(private readonly Messenger $messenger, private readonly Live $live, private readonly Features $features, private readonly Push $push, private readonly GroupAccounts $groups, private readonly EventRecorder $events) {}
 
     public function tell(User $user, Alert $alert): void
     {
@@ -61,10 +63,20 @@ final class Alerts implements Notifier
             return;
         }
 
+        // What a workflow does never starts another one, so nothing goes round in a circle.
+        if (! Context::has('workflow') && $alert->kind->isAskedFor() && $alert->kind !== AlertKind::Flow) {
+            $this->events->record(new Told($user->id, $alert->kind->value, $alert->key, Str::limit($alert->title, 155), $alert->link));
+        }
+
         $email && $emailAt === null && $this->messenger->email($user->email, $alert->letter ?? self::letter($user, $alert->title, $alert->words, $alert->link));
         $text && $textAt === null && $this->messenger->text((string) $user->phone, (string) $alert->text);
         $push && $pushAt === null && $this->push->send($user->id, $alert->title, $alert->link, $alert->kind->value);
         $this->live->nudge([$user->id], 'alerts');
+    }
+
+    public function isUnread(int $userId, string $key): bool
+    {
+        return DB::table('alerts')->where(['user_id' => $userId, 'key' => $key])->whereNull('read_at')->exists();
     }
 
     public function seen(int $userId, string $key): void

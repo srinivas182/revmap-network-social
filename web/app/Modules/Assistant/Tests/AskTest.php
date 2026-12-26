@@ -83,6 +83,8 @@ it('lets AI write only from found pages, and shows the page', function (): void 
     $this->written = 'Look in your spam folder first [1]. Then ask for a new code.';
     $answer = ($this->ask)('I did not get my sign in code');
     expect($answer['state'])->toBe('answered')->and($answer['text'])->toBe('Look in your spam folder first. Then ask for a new code.')->and($answer['sources'])->toHaveCount(1)->and($answer['sources'][0]['href'])->toStartWith('/help/');
+    // What to ask next is short, and never what was just answered.
+    expect($answer['next'])->each->toBeString()->and(count($answer['next']))->toBeLessThanOrEqual(3)->and($answer['next'])->not->toContain($answer['sources'][0]['title']);
     expect(DB::table('ai_free_days')->value('tokens_in'))->toBe(1000);
     ($this->ask)('I did not get my sign in code');
     expect($this->facts)->toHaveCount(1);
@@ -153,6 +155,12 @@ it('stops free AI at the monthly limit, and still answers', function (): void {
     $answer = ($this->ask)('I did not get my sign in code');
     expect($answer['ai'])->toBeFalse()->and($answer['sources'])->not->toBe([])->and($this->facts)->toBe([]);
     $this->actingAs(staff())->get('/admin')->assertInertia(fn ($page) => $page->where('tasks.0.title', 'Free AI help has stopped until next month'));
+});
+
+it('names a page of questions by its question, and never by the whole page', function (): void {
+    foreach (['Does it cost anything to search?', 'Why do some homes show no price?'] as $question) {
+        expect(($this->ask)($question)['sources'][0]['title'])->toBe($question);
+    }
 });
 
 it('does only what Admin allows for each kind of person', function (): void {

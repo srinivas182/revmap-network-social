@@ -35,7 +35,7 @@ final class Bubbles
 
             return [
                 'id' => $one->id, 'key' => $one->key, 'side' => $one->side->value, 'isOurs' => $isOurs, 'isMine' => $reader !== null && $one->user_id === $reader->id, 'who' => $one->side === Side::Support && $side !== Side::Support ? ($one->user === null ? 'SRE Support' : "{$one->user->firstName()} from SRE") : $one->user?->name,
-                'words' => $isGone ? null : $one->words, 'isGone' => $isGone, 'byEmail' => $one->by_email, 'at' => $one->created_at->toIso8601String(), 'warn' => ! $isGone && ! $isOurs && $one->side !== Side::Event && $one->asksForMoney(),
+                'words' => $isGone ? null : $one->words, 'isGone' => $isGone, 'byEmail' => $one->by_email, 'isAuto' => $one->is_auto, 'at' => $one->created_at->toIso8601String(), 'warn' => ! $isGone && ! $isOurs && $one->side !== Side::Event && $one->asksForMoney(),
                 'home' => $isGone || $one->home_id === null ? null : ($homes[$one->home_id] ?? null),
                 'files' => $isGone ? [] : $one->files->map(fn (MessageFile $one): array => ['id' => $one->id, 'name' => $one->name, 'size' => $one->size, 'isPicture' => $one->mime === 'image/webp', 'link' => $file($one->id)])->values()->all(),
             ];

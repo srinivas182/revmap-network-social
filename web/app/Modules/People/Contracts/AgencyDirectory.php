@@ -15,6 +15,9 @@ interface AgencyDirectory
     /** @return array<int, string> every active person in the agency, by name */
     public function everyone(int $agencyId): array;
 
+    /** @return list<int> the agencies where this person works now */
+    public function of(int $userId): array;
+
     /** The person who runs the agency. */
     public function owner(int $agencyId): ?int;
 

@@ -15,6 +15,16 @@ interface Conversations
     /** The agent writes to the person of this lead. The person hears of it in the way that fits them. */
     public function answer(int $threadId, User $by, string $words): void;
 
+    /**
+     * An answer that a workflow sends in the name of this person. At most one a day in one conversation, and it says that it is automatic.
+     *
+     * @return bool false when there is nothing to answer, or it was answered already
+     */
+    public function auto(int $threadId, User $by, string $words): bool;
+
+    /** @return array{first: string, home: string}|null who asks, and about what; null when this person does not answer there */
+    public function asker(int $threadId, int $userId): ?array;
+
     /** Someone else looks after this lead now. */
     public function hand(int $leadId, int $agentId): void;
 

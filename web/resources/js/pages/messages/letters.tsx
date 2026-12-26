@@ -1,6 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
-import { formatDay, formatNumber } from '@/lib/format';
+import { formatDay, formatNumber, formatShortDay } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { ColumnChart } from '@/ui/charts';
@@ -45,7 +45,7 @@ export default function Letters({ letters, own, counts, days, starts, canEmail, 
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     <Card title="Written by you">
                         {mine.length === 0 ? <Empty title={own.length === 0 ? 'No emails of your own yet' : 'Nothing found'} icon={Mail}>{own.length === 0 ? 'Write news, tips or an invitation, and send it to everyone with one role.' : 'Try another word.'}</Empty>
-                            : <ul>{mine.map((one) => <Row key={one.key} at={one.key} name={one.name} subject={one.subject} about={one.sent ? `Sent to ${formatNumber(one.sent.total)} on ${formatDay(one.sent.at)}` : 'Not sent yet'} sign={[Megaphone, 'bg-action-soft text-action-dark']} badge={one.sent ? null : <Badge tone="warn">Draft</Badge>} canEmail={canEmail} isOwn />)}</ul>}
+                            : <ul>{mine.map((one) => <Row key={one.key} at={one.key} name={one.name} subject={one.subject} about={one.sent ? `Sent to ${formatNumber(one.sent.total)} on ${formatShortDay(one.sent.at)}` : 'Not sent yet'} sign={[Megaphone, 'bg-action-soft text-action-dark']} badge={one.sent ? null : <Badge tone="warn">Draft</Badge>} canEmail={canEmail} isOwn />)}</ul>}
                     </Card>
                     <Card title="Sent by the platform" note={`${letters.length} emails`}>
                         <label className="relative mb-3 block"><span className="sr-only">Find an email</span><Search size={19} aria-hidden className="absolute top-3.5 left-3.5 text-ink-soft" /><input type="search" value={words} onChange={(event) => setWords(event.target.value)} placeholder="Find an email, such as lead or bill" className="block min-h-12 w-full rounded-control border border-line-strong bg-surface pr-3.5 pl-11 placeholder:text-ink-soft" /></label>

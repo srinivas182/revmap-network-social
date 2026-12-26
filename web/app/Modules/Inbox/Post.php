@@ -24,13 +24,14 @@ final class Post
 
     /**
      * @param  list<array{bytes: string, name: string, mime: string}>  $files
+     * @param  bool  $isAuto  a workflow wrote it, in the name of this person
      * @param  bool  $isTold  they hear of it in another way, so no second alert follows
      */
-    public function write(Thread $thread, Side $side, ?User $by, ?string $words, string $key, array $files = [], bool $byEmail = false, bool $isTold = false): Message
+    public function write(Thread $thread, Side $side, ?User $by, ?string $words, string $key, array $files = [], bool $byEmail = false, bool $isTold = false, bool $isAuto = false): Message
     {
         $words = $words === null || trim($words) === '' ? null : trim($words);
 
-        [$message, $isNew] = DB::transaction(function () use ($thread, $side, $by, $words, $key, $files, $byEmail): array {
+        [$message, $isNew] = DB::transaction(function () use ($thread, $side, $by, $words, $key, $files, $byEmail, $isAuto): array {
             $thread->setRawAttributes(Thread::query()->whereKey($thread->id)->lockForUpdate()->firstOrFail()->getAttributes(), true);
             $old = $thread->messages()->where('key', $key)->first();
 
@@ -38,7 +39,7 @@ final class Post
                 return [$old, false];
             }
 
-            $message = Message::query()->create(['thread_id' => $thread->id, 'user_id' => $by?->id, 'side' => $side, 'words' => $words, 'home_id' => self::homeIn($words), 'key' => $key, 'by_email' => $byEmail]);
+            $message = Message::query()->create(['thread_id' => $thread->id, 'user_id' => $by?->id, 'side' => $side, 'words' => $words, 'home_id' => self::homeIn($words), 'key' => $key, 'by_email' => $byEmail, 'is_auto' => $isAuto]);
             $this->files->keep($message, $files);
 
             if ($side === Side::Note) {
@@ -48,7 +49,10 @@ final class Post
             $thread->fill(['last_id' => $message->id, 'last_at' => $message->created_at, 'last_side' => $side->value, 'last_words' => Str::limit($words === null ? ($files === [] ? '' : 'Sent a file') : (string) preg_replace('/\s+/', ' ', $words), 150)]);
             $side === Side::Asker && $this->waits($thread);
 
-            if ($side === Side::Agent || $side === Side::Support) {
+            // An automatic answer is polite, but the person still waits for a real one. So it never counts as the first answer.
+            if ($isAuto) {
+                $thread->guest_email === null || $thread->fill(['guest_due_at' => $thread->guest_due_at ?? now()->addMinute()]);
+            } elseif ($side === Side::Agent || $side === Side::Support) {
                 $thread->fill(['first_answer' => $thread->first_answer ?? ($thread->waits_since === null ? null : (int) $thread->waits_since->diffInSeconds(now(), true)), 'waits_since' => null, 'due_at' => null]);
                 // A few messages in a row are one email.
                 $thread->guest_email === null || $thread->fill(['guest_due_at' => $thread->guest_due_at ?? now()->addMinute()]);
@@ -56,7 +60,7 @@ final class Post
             }
 
             $thread->save();
-            $by === null || DB::table('thread_people')->where(['thread_id' => $thread->id, 'user_id' => $by->id])->update(['read_to' => $message->id]);
+            $by === null || $isAuto || DB::table('thread_people')->where(['thread_id' => $thread->id, 'user_id' => $by->id])->update(['read_to' => $message->id]);
 
             return [$message, true];
         });

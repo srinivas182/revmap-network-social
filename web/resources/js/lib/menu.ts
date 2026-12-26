@@ -2,7 +2,7 @@ export type Item = { label: string; href: string; icon: string };
 
 /** The menu in parts, so twenty lines read as five short lists. A page that is not named here goes under More, so nothing gets lost. */
 const parts: [string, string[]][] = [
-    ['', ['/admin', '/dashboard', '/admin/launch', '/admin/work', '/helper', '/tasks', '/messages', '/leads', '/admin/support', '/crm', '/share']],
+    ['', ['/admin', '/dashboard', '/admin/launch', '/admin/work', '/helper', '/tasks', '/workflows', '/messages', '/leads', '/admin/support', '/crm', '/share']],
     ['Homes', ['/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/sell', '/listings', '/inspections', '/offers', '/applications', '/sellers', '/boosts', '/publish', '/admin/listings', '/admin/offers', '/admin/sellers', '/admin/boosts', '/admin/feeds', '/admin/market', '/admin/regions']],
     ['People', ['/admin/people', '/admin/top-sharers', '/admin/groups', '/admin/ideas', '/admin/team', '/team', '/results', '/reports', '/profile']],
     ['Share and earn', ['/group', '/share/invite', '/network', '/network/tree', '/shares', '/top-sharers', '/my-assistant', '/moments', '/rewards', '/wallet']],
