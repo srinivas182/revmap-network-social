@@ -1,5 +1,5 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { CalendarPlus, Meh, Navigation, Phone, ThumbsDown, ThumbsUp } from '@/ui/icons';
+import { CalendarPlus, Meh, Navigation, Phone, ThumbsDown, ThumbsUp, Webcam } from '@/ui/icons';
 import { useState } from 'react';
 import { clockDay, clockSpan } from '@/lib/clock';
 import { Button } from '@/ui/button';
@@ -10,13 +10,13 @@ import { TextArea } from '@/ui/text-area';
 import { PickTime, type Choices, type Pick } from './pick-time';
 
 type Feedback = { like: string; price: string | null; next: string[]; words: string | null };
-type Props = { visit: { token: string; name: string; address: string; home: string; host: string; phone: string | null; start: string; end: string; zone: string; status: 'asked' | 'booked' | 'cancelled'; private: boolean; came: boolean; over: boolean; reason: string | null; directions: string; feedback: Feedback | null }; choices: Choices | null };
+type Props = { visit: { token: string; name: string; address: string; home: string; host: string; phone: string | null; start: string; end: string; zone: string; status: 'asked' | 'booked' | 'cancelled'; private: boolean; byVideo: boolean; video: string | null; came: boolean; over: boolean; reason: string | null; directions: string; feedback: Feedback | null }; choices: Choices | null };
 const line = 'flex min-h-12 items-center justify-center gap-2 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas';
 
 export default function Visit({ visit, choices }: Props) {
     const [changing, setChanging] = useState(false);
     const [stopping, setStopping] = useState(false);
-    const title = visit.status === 'cancelled' ? 'This visit is cancelled' : visit.over ? `Thank you, ${visit.name}` : visit.status === 'asked' ? 'Waiting for a yes' : `See you there, ${visit.name}`;
+    const title = visit.status === 'cancelled' ? 'This visit is cancelled' : visit.over ? `Thank you, ${visit.name}` : visit.status === 'asked' ? 'Waiting for a yes' : visit.byVideo ? `See you by video, ${visit.name}` : `See you there, ${visit.name}`;
     return (
         <SiteShell title={title}>
             <div className="mx-auto w-full max-w-xl px-4 py-8">
@@ -26,9 +26,10 @@ export default function Visit({ visit, choices }: Props) {
                     <p className="mt-3 text-2xl font-bold">{clockDay(visit.start, visit.zone)}</p>
                     <p className="text-xl">{clockSpan(visit.start, visit.end, visit.zone)}</p>
                     <p className="mt-3 font-semibold"><Link href={visit.home} className="inline-flex min-h-11 items-center text-action-dark hover:underline">{visit.address}</Link></p>
-                    <p className="text-ink-soft">With {visit.host}</p>
+                    <p className="text-ink-soft">With {visit.host}{visit.byVideo && ', by video'}</p>
+                    {visit.video && !visit.over && <a href={visit.video} className="mt-4 flex min-h-13 items-center justify-center gap-2 rounded-control bg-action font-semibold text-white hover:bg-action-dark"><Webcam size={20} aria-hidden />Open the video visit</a>}
                     {visit.reason && <div className="mt-3"><Notice tone="warn">{visit.reason}</Notice></div>}
-                    {visit.status !== 'cancelled' && <><div className="mt-5 grid gap-2.5 sm:grid-cols-2"><a href={visit.directions} target="_blank" rel="noopener" className={line}><Navigation size={18} aria-hidden />Directions</a>{visit.status === 'booked' && <a href={`/visit/${visit.token}/calendar.ics`} className={line}><CalendarPlus size={18} aria-hidden />My calendar</a>}{visit.phone && <a href={`tel:${visit.phone.replace(/[^\d+]/g, '')}`} className={line}><Phone size={18} aria-hidden />Call the agent</a>}</div>
+                    {visit.status !== 'cancelled' && <><div className="mt-5 grid gap-2.5 sm:grid-cols-2">{!visit.byVideo && <a href={visit.directions} target="_blank" rel="noopener" className={line}><Navigation size={18} aria-hidden />Directions</a>}{visit.status === 'booked' && <a href={`/visit/${visit.token}/calendar.ics`} className={line}><CalendarPlus size={18} aria-hidden />My calendar</a>}{visit.phone && <a href={`tel:${visit.phone.replace(/[^\d+]/g, '')}`} className={line}><Phone size={18} aria-hidden />Call the agent</a>}</div>
                         {!visit.over && <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-line pt-5"><Button disabled={!choices || choices.times.length + choices.slots.length === 0} onClick={() => setChanging(true)}>Change time</Button><Button look="line" onClick={() => setStopping(true)}>Cancel</Button></div>}</>}
                 </Card>}
                 {visit.over && visit.status === 'booked' && <After visit={visit} />}

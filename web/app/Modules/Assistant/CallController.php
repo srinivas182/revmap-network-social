@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Assistant;
 
 use App\Models\User;
+use App\Modules\Meet\Contracts\VideoRooms;
 use App\Modules\People\Contracts\PublicPeople;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Platform\Answers\Asker;
@@ -25,7 +26,7 @@ final class CallController
 {
     private const SAY = ['name.regex' => 'Write your name with letters only.', 'phone.required' => 'We need a number to call you.', 'phone.regex' => 'This does not look like a phone number.', 'at.required' => 'Choose a time.', 'agree.accepted' => 'Tick the box, so we may send it.', 'agreement.in' => 'Something changed on this page. Please open the form again.'];
 
-    public function __construct(private readonly Booker $booker, private readonly PublicPeople $people) {}
+    public function __construct(private readonly Booker $booker, private readonly PublicPeople $people, private readonly VideoRooms $rooms) {}
 
     /** The face beside the assistant: who gets the call from this page. */
     public function who(#[CurrentUser] ?User $user, Request $request): JsonResponse
@@ -67,7 +68,7 @@ final class CallController
     {
         $to = $this->booker->to($kind, $id) ?? abort(404);
 
-        return response()->json([...$this->booker->times($to['agent']), 'to' => $to['to'], 'agreement' => $to['agreement'], 'name' => $user?->name, 'email' => $user?->email, 'phone' => $user?->phone]);
+        return response()->json([...$this->booker->times($to['agent']), 'to' => $to['to'], 'agreement' => $to['agreement'], 'video' => $this->rooms->offers($to['agent']), 'name' => $user?->name, 'email' => $user?->email, 'phone' => $user?->phone]);
     }
 
     public function book(#[CurrentUser] ?User $user, Request $request, string $kind, int $id): JsonResponse
@@ -75,7 +76,7 @@ final class CallController
         $to = $this->booker->to($kind, $id) ?? abort(404);
         $input = $request->validate([
             'name' => ['required', 'string', 'max:80', 'regex:/^[\pL\pM \'’.-]+$/u'], 'phone' => ['required', 'string', 'regex:/^[0-9+() -]{8,20}$/'], 'email' => ['nullable', 'email:rfc', 'max:190'], 'words' => ['nullable', 'string', 'max:500'],
-            'about' => ['required', Rule::in(array_keys(Wish::ABOUT))], 'at' => ['required', 'date'], 'chat' => ['nullable', 'string', 'regex:/^[A-Za-z0-9-]{8,40}$/'], 'agree' => ['accepted'], 'agreement' => ['required', Rule::in([$to['agreement']])],
+            'about' => ['required', Rule::in(array_keys(Wish::ABOUT))], 'at' => ['required', 'date'], 'chat' => ['nullable', 'string', 'regex:/^[A-Za-z0-9-]{8,40}$/'], 'agree' => ['accepted'], 'agreement' => ['required', Rule::in([$to['agreement']])], 'video' => ['nullable', 'boolean'],
         ], self::SAY);
 
         // People never see this box. A program that fills in every box does.
@@ -85,7 +86,7 @@ final class CallController
 
         $place = $this->place($request);
         $person = ['name' => $input['name'], 'email' => $input['email'] ?? null, 'phone' => $input['phone'], 'words' => $input['words'] ?? null];
-        $call = $this->booker->book($kind, $id, $to, $person, $input['about'], CarbonImmutable::parse($input['at'])->utc(), $user, Where::find($request, $user, $place['home'], $place['agent']), $input['chat'] ?? null);
+        $call = $this->booker->book($kind, $id, $to, $person, $input['about'], CarbonImmutable::parse($input['at'])->utc(), $user, Where::find($request, $user, $place['home'], $place['agent']), $input['chat'] ?? null, $request->boolean('video') && $this->rooms->offers($to['agent']));
 
         // Someone who is blocked gets the same answer as everyone, and nothing is sent.
         return response()->json(['ok' => true, 'link' => $call === null ? null : "/call/{$call->token}"]);
@@ -95,7 +96,7 @@ final class CallController
     {
         $call = $this->find($token);
 
-        return Inertia::render('assistant/call', ['call' => ['token' => $call->token, 'name' => Str::before($call->name, ' '), 'with' => $call->caller, 'about' => $call->about, 'phone' => $call->phone, 'start' => $call->starts_at->toIso8601String(), 'end' => $call->ends_at->toIso8601String(), 'zone' => $call->zone, 'isOff' => $call->status === 'cancelled', 'isOver' => $call->ends_at->isPast(), 'reason' => $call->reason]]);
+        return Inertia::render('assistant/call', ['call' => ['token' => $call->token, 'name' => Str::before($call->name, ' '), 'with' => $call->caller, 'about' => $call->about, 'phone' => $call->phone, 'video' => $call->status === 'booked' ? $call->room() : null, 'start' => $call->starts_at->toIso8601String(), 'end' => $call->ends_at->toIso8601String(), 'zone' => $call->zone, 'isOff' => $call->status === 'cancelled', 'isOver' => $call->ends_at->isPast(), 'reason' => $call->reason]]);
     }
 
     public function cancel(string $token): RedirectResponse

@@ -16,7 +16,7 @@ final class Ics
         $method = $booking->status === 'cancelled' ? 'CANCEL' : 'REQUEST';
         $host = 'mailto:'.config('mail.from.address');
 
-        return ['method' => $method, 'text' => CalendarFile::file($method, [CalendarFile::event("visit-{$booking->id}", $booking->starts_at, $booking->ends_at, 'Visit: '.$home->address, $home->address, "With {$home->host}. Change or cancel: {$booking->link()}", $booking->sequence, $method === 'CANCEL' ? 'CANCELLED' : 'CONFIRMED', [
+        return ['method' => $method, 'text' => CalendarFile::file($method, [CalendarFile::event("visit-{$booking->id}", $booking->starts_at, $booking->ends_at, 'Visit: '.$home->address, $booking->room() ?? $home->address, "With {$home->host}. Change or cancel: {$booking->link()}", $booking->sequence, $method === 'CANCEL' ? 'CANCELLED' : 'CONFIRMED', [
             "ORGANIZER;CN=Social Real Estate:{$host}", "ATTENDEE;PARTSTAT=ACCEPTED;RSVP=FALSE:mailto:{$booking->email}",
         ])])];
     }

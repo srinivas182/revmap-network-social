@@ -66,7 +66,7 @@ final class IntegrationsController
         foreach ($service->fields as $field) {
             $rules[$field->key] = array_values(array_filter([
                 isset($saved[$field->key]) ? 'nullable' : 'required',
-                'string', 'max:500',
+                'string', 'max:'.$field->max,
                 $field->pattern === null ? null : 'regex:'.$field->pattern,
                 $field->options === [] ? null : Rule::in($field->options),
             ]));

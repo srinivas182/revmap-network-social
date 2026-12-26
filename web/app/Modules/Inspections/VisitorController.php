@@ -9,6 +9,7 @@ use App\Modules\Listings\Contracts\EarlyDoor;
 use App\Modules\Listings\Contracts\OpenTime;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\VisitHome;
+use App\Modules\Meet\Contracts\VideoRooms;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,21 +28,21 @@ final class VisitorController
 {
     private const SAY = ['email.required' => 'We send the time to your email.', 'phone.regex' => 'This does not look like a phone number.', 'name.regex' => 'Write your name with letters only.', 'agree.accepted' => 'Tick the box, so we may tell the agent.', 'agreement.in' => 'Something changed on this page. Please open the form again.', 'visit.required_without' => 'Choose a time.', 'email.required_without' => 'Give a phone number or an email.'];
 
-    public function __construct(private readonly OpenTimes $times, private readonly Visits $visits) {}
+    public function __construct(private readonly OpenTimes $times, private readonly Visits $visits, private readonly VideoRooms $rooms) {}
 
     public function show(#[CurrentUser] ?User $user, int $id): JsonResponse
     {
         $home = $this->home($id);
         abort_if($home->isEarly && ! app(EarlyDoor::class)->mayOpen($id, $user?->id), 404);
 
-        return response()->json([...$this->choices($home), 'to' => $home->host, 'agreement' => Visits::agreement($home), 'name' => $user?->name, 'email' => $user?->email, 'phone' => $user?->phone]);
+        return response()->json([...$this->choices($home), 'to' => $home->host, 'agreement' => Visits::agreement($home), 'video' => $this->rooms->offers($home->agentId), 'name' => $user?->name, 'email' => $user?->email, 'phone' => $user?->phone]);
     }
 
     public function book(#[CurrentUser] ?User $user, Request $request, int $id): JsonResponse
     {
         $home = $this->home($id);
         abort_if($home->isEarly && ! app(EarlyDoor::class)->mayOpen($id, $user?->id), 404);
-        $input = $request->validate(['visit' => ['nullable', 'required_without:at', 'integer'], 'at' => ['nullable', 'date'], ...self::person($home), 'email' => ['required', 'email:rfc', 'max:190'], 'people' => ['nullable', 'integer', 'min:1', 'max:20']], self::SAY);
+        $input = $request->validate(['visit' => ['nullable', 'required_without:at', 'integer'], 'at' => ['nullable', 'date'], ...self::person($home), 'email' => ['required', 'email:rfc', 'max:190'], 'people' => ['nullable', 'integer', 'min:1', 'max:20'], 'video' => ['nullable', 'boolean']], self::SAY);
 
         // People never see this box. A program that fills in every box does.
         if (filled($request->input('company_url'))) {
@@ -49,7 +50,7 @@ final class VisitorController
         }
 
         $person = self::who($input);
-        $booking = isset($input['visit']) ? $this->visits->book($this->time($home, (int) $input['visit']), $person, $user) : $this->visits->ask($home, CarbonImmutable::parse($input['at'])->utc(), $person, $user);
+        $booking = isset($input['visit']) ? $this->visits->book($this->time($home, (int) $input['visit']), $person, $user) : $this->visits->ask($home, CarbonImmutable::parse($input['at'])->utc(), $person, $user, $request->boolean('video') && $this->rooms->offers($home->agentId));
 
         // The link itself goes only to the email, so nobody can open another person's visit by typing their address.
         return response()->json(['ok' => true, 'asked' => $booking->status === 'asked', 'mine' => $user !== null]);
@@ -179,7 +180,7 @@ final class VisitorController
     /** @return array<string, mixed> */
     private function card(Booking $one, ?VisitHome $home): array
     {
-        return ['id' => $one->id, 'listing' => $one->listing_id, 'address' => $home?->address, 'home' => $home?->link, 'host' => $home?->host, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String(), 'zone' => $home->zone ?? 'Australia/Melbourne', 'status' => $one->status, 'private' => $one->is_private, 'people' => $one->people, 'came' => $one->came_at !== null, 'feedback' => $one->feedback, 'over' => $one->starts_at->isPast()];
+        return ['id' => $one->id, 'listing' => $one->listing_id, 'address' => $home?->address, 'home' => $home?->link, 'host' => $home?->host, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String(), 'zone' => $home->zone ?? 'Australia/Melbourne', 'status' => $one->status, 'private' => $one->is_private, 'byVideo' => $one->by_video, 'video' => $one->room(), 'people' => $one->people, 'came' => $one->came_at !== null, 'feedback' => $one->feedback, 'over' => $one->starts_at->isPast()];
     }
 
     private function home(int $id): VisitHome

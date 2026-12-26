@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Inbox\Contracts\HelpDesk;
 use App\Modules\Inspections\Contracts\Viewing;
 use App\Modules\Leads\Contracts\CallLeads;
+use App\Modules\Meet\Contracts\VideoRooms;
 use App\Modules\Messages\Contracts\Alert;
 use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Letter;
@@ -32,7 +33,7 @@ final readonly class Booker
     /** The clock of the office of SRE. */
     private const OFFICE = [1 => ['09:00', '17:00'], 2 => ['09:00', '17:00'], 3 => ['09:00', '17:00'], 4 => ['09:00', '17:00'], 5 => ['09:00', '17:00']];
 
-    public function __construct(private CallLeads $leads, private Viewing $viewing, private HelpDesk $desk, private Messenger $messenger, private Notifier $notifier, private PublicPeople $people) {}
+    public function __construct(private CallLeads $leads, private Viewing $viewing, private HelpDesk $desk, private Messenger $messenger, private Notifier $notifier, private PublicPeople $people, private VideoRooms $rooms) {}
 
     /** @return array{to: string, agreement: string, agent: int|null, agency: int|null, about: string}|null */
     public function to(string $kind, int $id): ?array
@@ -78,7 +79,7 @@ final readonly class Booker
      * @param  string  $wish  one of Wish::ABOUT
      * @return Call|null null when one of the two blocked the other
      */
-    public function book(string $kind, int $id, array $to, array $person, string $wish, CarbonImmutable $at, ?User $user, Where $where, ?string $chat): ?Call
+    public function book(string $kind, int $id, array $to, array $person, string $wish, CarbonImmutable $at, ?User $user, Where $where, ?string $chat, bool $byVideo = false): ?Call
     {
         $times = $this->times($to['agent']);
         in_array($at->toIso8601String(), array_map(fn (string $one): string => CarbonImmutable::parse($one)->utc()->toIso8601String(), $times['slots']), true) || throw ValidationException::withMessages(['at' => 'This time is gone. Please choose another one.']);
@@ -88,13 +89,15 @@ final readonly class Booker
             $call = DB::transaction(fn (): Call => Call::query()->create([
                 'token' => Str::random(40), 'kind' => $kind, 'agent_id' => $to['agent'], 'agency_id' => $to['agency'], 'home_id' => $kind === 'home' ? $id : $where->home, 'person_id' => $user?->id, 'caller' => mb_substr($to['to'], 0, 160), 'about' => mb_substr($about, 0, 200),
                 'name' => $person['name'], 'email' => $person['email'], 'phone' => $person['phone'], 'agreed' => $to['agreement'], 'chat' => $chat, 'source' => $where->source, 'link_id' => $where->link, 'link_user_id' => $where->linkUser,
-                'starts_at' => $at, 'ends_at' => $at->addMinutes(self::MINUTES), 'zone' => $times['zone'],
+                'starts_at' => $at, 'ends_at' => $at->addMinutes(self::MINUTES), 'zone' => $times['zone'], 'by_video' => $byVideo,
             ]));
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['at' => 'Someone just took this time. Please choose another one.']);
         }
 
-        $words = "Call booked: {$call->when()}.".($person['words'] === null ? '' : "\n\n{$person['words']}");
+        // The room is the same link for both, in the email and in the lead.
+        $room = $byVideo ? $this->rooms->open("call.{$call->id}", $to['agent'], $kind === 'home' ? "Call about {$about}" : "Call: {$about}", Str::before($person['name'], ' '), $call->starts_at, $call->ends_at, $call->zone) : null;
+        $words = "Call booked: {$call->when()}.".($room === null ? '' : "\nBy video: {$room}").($person['words'] === null ? '' : "\n\n{$person['words']}");
 
         if ($kind === 'sre') {
             $call->update(['ticket_id' => $this->desk->open($user, $person['name'], $person['email'], $wish === 'join' ? 'start' : 'other', "Call {$person['name']}: {$about}", "{$words}\n\nPhone: {$person['phone']}")]);
@@ -102,6 +105,7 @@ final readonly class Booker
             $lead = $this->leads->take($kind, $id, ['name' => $person['name'], 'email' => $person['email'], 'phone' => $person['phone']], $user, $about, $words, $at);
 
             if ($lead === null) {
+                $this->rooms->close("call.{$call->id}");
                 $call->delete();
 
                 return null;
@@ -110,7 +114,7 @@ final readonly class Booker
             $call->update(['lead_id' => $lead]);
         }
 
-        $this->write($call, "Your call with {$call->caller}", 'Your call is booked', [$call->when(), "{$call->caller} calls you on {$call->phone}.", "It is about: {$call->about}"], 'The time is in this email for your calendar too.');
+        $this->write($call, "Your call with {$call->caller}", 'Your call is booked', [$call->when(), ...$this->how($call), "It is about: {$call->about}"], 'The time is in this email for your calendar too.');
 
         return $call;
     }
@@ -118,6 +122,7 @@ final readonly class Booker
     public function cancel(Call $call, bool $byVisitor, ?string $reason): void
     {
         $call->update(['status' => 'cancelled', 'reason' => $reason, 'sequence' => $call->sequence + 1]);
+        $call->by_video && $this->rooms->close("call.{$call->id}");
         $call->lead_id === null || $this->leads->off($call->lead_id, $byVisitor ? 'They cancelled the call.' : 'You cancelled the call.'.($reason === null ? '' : " {$reason}"));
 
         if (! $byVisitor) {
@@ -133,7 +138,15 @@ final readonly class Booker
 
     public function remind(Call $call): void
     {
-        $this->write($call, "Soon: your call with {$call->caller}", 'Your call is soon', [$call->when(), "{$call->caller} calls you on {$call->phone}.", 'You do not have time? Please say so with one press.'], null, false);
+        $this->write($call, "Soon: your call with {$call->caller}", 'Your call is soon', [$call->when(), ...$this->how($call), 'You do not have time? Please say so with one press.'], null, false);
+    }
+
+    /** @return list<string> how the two meet */
+    private function how(Call $call): array
+    {
+        $room = $call->by_video ? $this->rooms->link("call.{$call->id}") : null;
+
+        return $room === null ? ["{$call->caller} calls you on {$call->phone}."] : ["By video with {$call->caller}. Open this link at the time, on a phone or a computer: {$room}", "If the video does not work, {$call->caller} can call you on {$call->phone}."];
     }
 
     /** @param list<string> $lines */

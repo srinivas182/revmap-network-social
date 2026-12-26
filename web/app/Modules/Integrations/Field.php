@@ -16,5 +16,6 @@ final readonly class Field
         public array $options = [],
         /** Stands in the box until someone saves another value. */
         public string $suggested = '',
+        public int $max = 500,
     ) {}
 }

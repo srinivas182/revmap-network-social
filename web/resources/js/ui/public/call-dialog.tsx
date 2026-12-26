@@ -9,11 +9,12 @@ import { TextField } from '@/ui/field';
 import { PlaceBox } from '@/ui/place-box';
 import { TextArea } from '@/ui/text-area';
 import { AskForm } from './ask';
+import { ByVideo } from './by-video';
 
 /** Who gets the call. Without a kind, the visitor chooses an agent first. */
 export type CallTo = { kind: string | null; id: number | null; about: string };
 type Place = { home?: number | null; page?: number | null; chat?: string };
-type Offer = Choices & { to: string; agreement: string; name: string | null; email: string | null; phone: string | null };
+type Offer = Choices & { to: string; video?: boolean; agreement: string; name: string | null; email: string | null; phone: string | null };
 type Agent = { id: number; name: string; photo: string | null; agency: string | null; live: number; sold: number };
 type Suburb = { slug: string; label: string };
 
@@ -44,6 +45,7 @@ export function Face({ name, photo }: { name: string; photo: string | null }) {
 function CallForm({ kind, id, about, words, place, done }: { kind: string; id: number; about: string; words: string; place: Place; done: () => void }) {
     const [offer, setOffer] = useState<Offer | null | false>(null);
     const [pick, setPick] = useState<Pick>(null);
+    const [video, setVideo] = useState(false);
     const [form, setForm] = useState({ name: '', phone: '', email: '', words, agree: false, company_url: '' });
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
@@ -64,12 +66,12 @@ function CallForm({ kind, id, about, words, place, done }: { kind: string; id: n
     // No free time is no dead end: a message goes to the same person.
     if (offer.slots.length === 0 && (kind === 'home' || kind === 'agent')) return <><p className="mb-4 text-ink-soft">{offer.to} has no free time for a call this week. Send a message.</p><AskForm kind={kind} id={id} words={words} done={done} /></>;
     const at = pick !== null && 'at' in pick ? pick.at : null;
-    if (sent) return <div role="status" className="py-4 text-center"><span aria-hidden className="mx-auto grid size-14 place-items-center rounded-pill bg-good-soft text-good"><Check size={30} /></span><p className="mt-3 text-xl font-bold">Your call is booked</p>{at && <p className="mt-1 text-lg">{clockDay(at, offer.zone)}, {clockTime(at, offer.zone)}</p>}<p className="mt-1 text-ink-soft">{offer.to} calls you on {form.phone}.</p><div className={`mt-5 grid gap-2.5 ${sent.link ? 'grid-cols-2' : ''}`}>{sent.link && <ButtonLink href={sent.link} look="line">See or cancel</ButtonLink>}<Button onClick={done}>Done</Button></div></div>;
+    if (sent) return <div role="status" className="py-4 text-center"><span aria-hidden className="mx-auto grid size-14 place-items-center rounded-pill bg-good-soft text-good"><Check size={30} /></span><p className="mt-3 text-xl font-bold">Your call is booked</p>{at && <p className="mt-1 text-lg">{clockDay(at, offer.zone)}, {clockTime(at, offer.zone)}</p>}<p className="mt-1 text-ink-soft">{video ? `By video with ${offer.to}. The link is on the page of your call${form.email ? ' and in your email' : ''}.` : `${offer.to} calls you on ${form.phone}.`}</p><div className={`mt-5 grid gap-2.5 ${sent.link ? 'grid-cols-2' : ''}`}>{sent.link && <ButtonLink href={sent.link} look="line">See or cancel</ButtonLink>}<Button onClick={done}>Done</Button></div></div>;
     const send = async (event: FormEvent) => {
         event.preventDefault();
         if (at === null) { setErrors({ at: 'Choose a time first.' }); return; }
         setBusy(true);
-        const answer = await sendForm<{ link: string | null }>(address, { ...form, email: form.email || null, words: form.words || null, at, about, ...place, agreement: offer.agreement });
+        const answer = await sendForm<{ link: string | null }>(address, { ...form, email: form.email || null, words: form.words || null, at, about, video, ...place, agreement: offer.agreement });
         setBusy(false);
         if (answer.ok) setSent(answer.answer); else setErrors(answer.errors);
     };
@@ -77,15 +79,16 @@ function CallForm({ kind, id, about, words, place, done }: { kind: string; id: n
     return (
         <form onSubmit={send} className="space-y-4" noValidate>
             <p className="-mt-2 text-ink-soft">With {offer.to}</p>
-            <PickTime choices={offer} pick={pick} onPick={setPick} note={`They call you. ${offer.zone.split('/')[1]?.replace('_', ' ')} time.`} />
+            {offer.video && <ByVideo first="phone" value={video} onChange={setVideo} />}
+            <PickTime choices={offer} pick={pick} onPick={setPick} note={`${video ? 'By video.' : 'They call you.'} ${offer.zone.split('/')[1]?.replace('_', ' ')} time.`} />
             {errors.at && <p role="alert" className="font-medium text-bad">{errors.at}</p>}
             <TextField label="Name" required autoComplete="name" maxLength={80} {...text('name')} />
-            <div className="grid gap-4 sm:grid-cols-2"><TextField label="Phone" type="tel" required autoComplete="tel" {...text('phone')} /><TextField label="Email" type="email" autoComplete="email" help="For your calendar." {...text('email')} /></div>
+            <div className="grid gap-4 sm:grid-cols-2"><TextField label="Phone" type="tel" required autoComplete="tel" {...text('phone')} /><TextField label="Email" type="email" autoComplete="email" help={video ? 'We send the link there.' : 'For your calendar.'} {...text('email')} /></div>
             <TextArea label="What is it about?" rows={2} maxLength={500} value={form.words} onChange={(event) => setForm({ ...form, words: event.target.value })} error={errors.words} />
             <div aria-hidden className="absolute -left-[9999px]"><label>Leave this empty<input tabIndex={-1} autoComplete="off" value={form.company_url} onChange={(event) => setForm({ ...form, company_url: event.target.value })} /></label></div>
             <div><label className="flex cursor-pointer items-start gap-3"><input type="checkbox" checked={form.agree} onChange={(event) => setForm({ ...form, agree: event.target.checked })} aria-invalid={!!errors.agree} className="mt-0.5 size-6 shrink-0 accent-action" /><span>{offer.agreement}</span></label>{errors.agree && <p role="alert" className="mt-1.5 text-sm font-medium text-bad">{errors.agree}</p>}</div>
             {(errors.form ?? errors.agreement) && <p role="alert" className="font-medium text-bad">{errors.form ?? errors.agreement}</p>}
-            <Button type="submit" busy={busy} busyText="Booking" className="min-h-13 w-full">Book the call</Button>
+            <Button type="submit" busy={busy} busyText="Booking" className="min-h-13 w-full">{video ? 'Book the video call' : 'Book the call'}</Button>
         </form>
     );
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Integrations;
 
 use App\Platform\Settings\Settings;
+use App\Platform\Support\ServiceTokens;
 use Aws\Exception\AwsException;
 use Aws\S3\S3Client;
 use Illuminate\Http\Client\PendingRequest;
@@ -164,7 +165,33 @@ final class Catalogue
                 $this->testSoldly(...),
             ),
             new Service('calendars', 'Google, Outlook and Apple calendars', 'Visits', 'Adds visits to calendars.', planned: 'Sprint 10'),
-            new Service('zoom', 'Zoom', 'Visits', 'Video visits and meetings.', planned: 'Sprint 11'),
+            new Service(
+                'google-meet', 'Google Meet', 'Video calls', 'Makes a new video room for each booked call or visit. Many rooms can run together.',
+                [new Field('key_file', 'Key file', 'Open the .json file and paste all of it', max: 5000), new Field('person', 'Person in Google Workspace', 'The email that the rooms belong to', secret: false, pattern: '/^[^\s@]+@[^\s@]+\.[^\s@]+$/')],
+                function (array $keys): TestResult {
+                    $answer = ServiceTokens::google($keys);
+
+                    return match (true) {
+                        $answer === null => new TestResult(false, 'This is not a whole key file. Open the .json file, copy all of it and paste it again.'),
+                        in_array($answer->json('error'), ['unauthorized_client', 'access_denied'], true) => new TestResult(false, 'Google knows the key, but nobody allowed it for your Workspace yet. That is step 4.'),
+                        in_array($answer->json('error'), ['invalid_grant', 'invalid_client'], true) => new TestResult(false, 'Google refused this key or this person. Check the email, and that the key was not removed.'),
+                        default => $this->read($answer, 'Google accepted the key.'),
+                    };
+                },
+            ),
+            new Service(
+                'zoom', 'Zoom', 'Video calls', 'Makes a new video room for each booked call or visit. Each host can run one call at a time.',
+                [
+                    new Field('account_id', 'Account ID', secret: false), new Field('client_id', 'Client ID', secret: false), new Field('client_secret', 'Client secret'),
+                    new Field('hosts', 'Hosts', 'Emails of people in your Zoom account, with commas. Two hosts can run two calls together.', secret: false, pattern: '/^\s*[^\s@,]+@[^\s@,]+\.[^\s@,]+(\s*,\s*[^\s@,]+@[^\s@,]+\.[^\s@,]+)*\s*$/'),
+                ],
+                function (array $keys): TestResult {
+                    $answer = ServiceTokens::zoom($keys);
+
+                    return $answer->successful() && ! str_contains((string) $answer->json('scope'), 'meeting:write') ? new TestResult(false, 'Zoom accepted the details, but the app may not make meetings yet. Add the scope meeting:write:meeting:admin.')
+                        : ($answer->status() === 400 ? new TestResult(false, 'Zoom refused these details. Check them, and that the app is activated.') : $this->read($answer, 'Zoom accepted the details.'));
+                },
+            ),
         ];
 
         return array_combine(array_column($services, 'key'), $services);
