@@ -45,7 +45,7 @@ beforeEach(function (): void {
 
 it('connects an agency by itself, and moves on when the first listing arrives', function (): void {
     $this->actingAs($this->owner)->get('/crm')->assertOk()->assertInertia(fn ($page) => $page->component('feeds/crm')->has('connections', 0)->where('mayConnect', true));
-    $this->post('/crm', ['crm' => 'eagle'])->assertRedirect('/crm');
+    $this->post('/crm', ['crm' => 'eagle'])->assertRedirect('/crm?step='.Connection::query()->latest('id')->value('id'));
     $this->post('/crm', ['crm' => 'eagle']);
     $connection = Connection::query()->sole();
     expect($connection->code)->toMatch('/^SRE[A-Z2-9]{5}$/')->and(DB::table('feed_connections')->value('token'))->not->toContain((string) $connection->token);
@@ -327,7 +327,7 @@ it('lets an agent connect a CRM of their own, and only their own', function (): 
     $this->actingAs($mia)->post('/crm', ['crm' => 'eagle'])->assertForbidden();
     app(Features::class)->change('feeds.agents', Audience::Everyone, 'test');
 
-    $this->post('/crm', ['crm' => 'eagle'])->assertRedirect('/crm');
+    $this->post('/crm', ['crm' => 'eagle'])->assertRedirect('/crm?step='.Connection::query()->latest('id')->value('id'));
     $own = Connection::query()->where('user_id', $mia->id)->sole();
     $this->post("/crm/{$own->id}/upload", ['file' => UploadedFile::fake()->createWithContent('eagle.xml', ($this->home)('7', code: 'WHATEVER'))])->assertSessionHasNoErrors();
     expect(Listing::query()->sole()->agent_id)->toBe($mia->id);
@@ -345,7 +345,7 @@ it('lets an agent connect a CRM of their own, and only their own', function (): 
 });
 
 it('takes a file from a CRM that is not open yet, and tells the agency when it opens', function (): void {
-    $this->actingAs($this->owner)->post('/crm', ['crm' => 'rex', 'by_file' => true])->assertRedirect('/crm');
+    $this->actingAs($this->owner)->post('/crm', ['crm' => 'rex', 'by_file' => true])->assertRedirect('/crm?step='.Connection::query()->latest('id')->value('id'));
     $link = Connection::query()->sole();
     $this->post("/crm/{$link->id}/upload", ['file' => UploadedFile::fake()->createWithContent('rex.xml', ($this->home)('7'))]);
     $this->post("/crm/{$link->id}/upload", ['file' => UploadedFile::fake()->createWithContent('rex.txt', 'x')])->assertSessionHasErrors('file');

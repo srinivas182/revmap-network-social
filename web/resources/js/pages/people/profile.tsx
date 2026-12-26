@@ -1,11 +1,11 @@
 import { Head, useForm } from '@inertiajs/react';
 import { useState } from 'react';
-import { Lock, Sparkles } from '@/ui/icons';
+import { CircleCheck, Lock, Sparkles } from '@/ui/icons';
 import { Ring } from '@/ui/ring';
 import { postJson } from '@/lib/post-json';
 import { AiTools, type AiOffer, type AiWay } from '@/ui/ai-tools';
 import { Button, ButtonLink } from '@/ui/button';
-import { Card, Notice, PageTitle } from '@/ui/card';
+import { Badge, Card, Notice, PageTitle } from '@/ui/card';
 import { TextField, Toggle } from '@/ui/field';
 import { FileField } from '@/ui/file-field';
 import { TextArea } from '@/ui/text-area';
@@ -36,10 +36,15 @@ const looks = [['photo', 'With my photo'], ['brand', 'With the logo'], ['plain',
 function SignatureCard({ on, card, kinds }: { on: boolean; card: Signature; kinds: Record<string, string> }) {
     const form = useForm({ on, look: card.look, closing: card.closing });
     const { data } = form;
+    // One look is in use. Pressing another one only shows it, until it is saved.
+    const inUse = looks.find(([key]) => key === card.look)?.[1] ?? looks[0][1];
+    const isOther = data.look !== card.look;
+    const isChanged = isOther || data.closing !== card.closing || data.on !== on;
     const under = [card.title, card.agency].filter(Boolean).join(', ');
     return (
         <Card title="My email signature" note="made from your profile">
             <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.put('/profile/signature', { preserveScroll: true }); }}>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">{!on && !isOther ? <Badge>Not in your emails</Badge> : isOther ? <Badge tone="warn">Preview</Badge> : <Badge tone="good">In use</Badge>}<p className="text-ink-soft">{!on && !isOther ? 'Your emails end with your name only.' : isOther ? `Your emails still use “${inUse}”.` : 'Every email you send ends like this.'}</p></div>
                 <div className={`rounded-2xl border border-line bg-canvas p-4 sm:p-5 ${data.on ? '' : 'opacity-45'}`}>
                     <p>{data.closing || 'Kind regards'},</p>
                     <div className="mt-3 flex items-start gap-4 border-t-3 pt-4" style={{ borderColor: data.look === 'plain' ? '#dbe4f0' : card.colour }}>
@@ -48,10 +53,10 @@ function SignatureCard({ on, card, kinds }: { on: boolean; card: Signature; kind
                         <div className="min-w-0 wrap-anywhere"><p className="text-lg font-bold">{card.name}</p><p className="text-ink-soft">{under}</p>{card.line && <p className="text-ink-soft italic">{card.line}</p>}<p className="mt-1">{card.phone && <>{card.phone} | </>}<span className="text-action-dark">{card.email}</span></p>{card.address && <p className="text-ink-soft">{card.address}</p>}{(Object.keys(card.links).length > 0 || card.calendar) && <p className="mt-1 font-semibold text-action-dark">{[...Object.keys(card.links).map((key) => kinds[key] ?? key), ...(card.calendar ? ['Book a time with me'] : [])].join(' · ')}</p>}</div>
                     </div>
                 </div>
-                <fieldset><legend className="mb-1.5 font-medium">Look</legend><div className="grid grid-cols-3 gap-2">{looks.map(([key, label]) => <button key={key} type="button" aria-pressed={data.look === key} onClick={() => form.setData('look', key)} className={`min-h-11 rounded-control border px-2 font-medium ${data.look === key ? 'border-action bg-action-soft text-action-dark' : 'border-line hover:bg-canvas'}`}>{label}</button>)}</div></fieldset>
+                <fieldset><legend className="mb-1.5 font-medium">Look <span className="font-normal text-ink-soft">(one at a time)</span></legend><div className="grid grid-cols-3 gap-2">{looks.map(([key, label]) => <button key={key} type="button" aria-pressed={data.look === key} aria-label={key === card.look ? `${label}, in use` : label} onClick={() => form.setData('look', key)} className={`flex min-h-15 flex-col items-center justify-center rounded-control border px-1.5 leading-tight font-medium ${data.look === key ? 'border-action bg-action-soft text-action-dark' : 'border-line hover:bg-canvas'}`}>{label}{key === card.look && <span className="mt-0.5 flex items-center gap-1 text-sm font-semibold text-good"><CircleCheck size={14} aria-hidden />In use</span>}</button>)}</div></fieldset>
                 <TextField label="How you end an email" maxLength={60} required placeholder="Kind regards" value={data.closing} onChange={(event) => form.setData('closing', event.target.value)} error={form.errors.closing} />
                 <div className="flex items-center justify-between gap-4 rounded-control border border-line p-3"><span><strong className="block">Use it in my emails</strong><span className="text-ink-soft">Leads, answers and thank-you notes.</span></span><Toggle on={data.on} label="Use it in my emails" onChange={(next) => form.setData('on', next)} /></div>
-                <Button type="submit" busy={form.processing} className="w-full">Save the signature</Button>
+                {isChanged ? <div className="grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => form.setData({ on, look: card.look, closing: card.closing })}>Undo</Button><Button type="submit" busy={form.processing}>{isOther ? 'Use this one' : 'Save'}</Button></div> : <p className="flex min-h-11 items-center justify-center gap-2 rounded-control bg-good-soft font-semibold text-good"><CircleCheck size={18} aria-hidden />Saved</p>}
             </form>
         </Card>
     );

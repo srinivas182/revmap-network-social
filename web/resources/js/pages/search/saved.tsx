@@ -7,6 +7,7 @@ import { Badge, Card, Empty, PageTitle } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
+import { CostTable } from '@/pages/tools/cost-table';
 import { HomeCard } from './home-card';
 import type { Card as Home } from './types';
 
@@ -15,11 +16,13 @@ type Folder = { id: number; name: string; mine: boolean; owner: string; people: 
 type Search = { id: number; name: string; often: string; link: string; new: number; sentAt: string | null };
 
 export default function SavedPage({ folders, searches, often }: { folders: Folder[]; searches: Search[]; often: Record<string, string> }) {
-    const { checks } = (usePage().props as unknown as { tools: { checks: boolean } }).tools;
+    const { checks, sums } = (usePage().props as unknown as { tools: { checks: boolean; sums: boolean } }).tools;
     const [adding, setAdding] = useState(false);
     const [sharing, setSharing] = useState<Folder | null>(null);
     const [noting, setNoting] = useState<Saved | null>(null);
     const homes = folders.flatMap((folder) => folder.homes);
+    // The same home can lie in two folders.
+    const cards = [...new Map(homes.flatMap((one) => (one.card ? [[one.card.id, one.card] as const] : []))).values()];
     const shared = sharing ? folders.find((one) => one.id === sharing.id) ?? null : null;
     return (
         <>
@@ -31,6 +34,7 @@ export default function SavedPage({ folders, searches, often }: { folders: Folde
             ]} />
             <div className="grid gap-4 lg:gap-5">
                 <Card title="My searches">{searches.length === 0 ? <Empty title="No searches yet">Search for a home, then press Alert me.</Empty> : <ul>{searches.map((one) => <li key={one.id} className="grid gap-x-4 gap-y-2 border-t border-line py-3 first:border-0 first:pt-0 sm:grid-cols-[1fr_190px_auto] sm:items-end"><div><Link href={one.link} className="inline-flex min-h-11 items-center gap-2 text-lg font-semibold text-action-dark hover:underline">{one.name}{one.new > 0 && <Badge tone="good">{one.new} new</Badge>}</Link><p className="text-ink-soft">{one.sentAt ? `Last email ${formatDateTime(one.sentAt)}` : 'No email yet'}</p></div><SelectField label="Email me" aria-label={`Email me about ${one.name}`} options={Object.entries(often).map(([value, label]) => ({ value, label }))} value={one.often} onChange={(event) => router.put(`/saved/searches/${one.id}`, { often: event.target.value }, { preserveScroll: true })} /><Button look="line" aria-label={`Remove ${one.name}`} onClick={() => router.delete(`/saved/searches/${one.id}`, { preserveScroll: true })}><Trash2 size={18} aria-hidden />Remove</Button></li>)}</ul>}</Card>
+                {sums && <CostTable homes={cards} />}
                 {folders.length === 0 && <Card title="My homes"><Empty title="No homes yet">Press the heart on a home to keep it here.</Empty></Card>}
                 {folders.map((folder) => (
                     <Card key={folder.id} title={folder.name} note={folder.mine ? (folder.people.length > 0 ? `with ${folder.people.map((one) => one.name.split(' ')[0]).join(', ')}` : undefined) : `from ${folder.owner}`}>
