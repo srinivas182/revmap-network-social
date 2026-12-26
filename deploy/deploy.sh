@@ -17,28 +17,49 @@ start() {
     SRE_VERSION="$1" docker compose up --detach --no-build --wait --wait-timeout "${SRE_WAIT:-120}" app worker worker-events worker-feeds worker-reels worker-data scheduler live ssr
 }
 
+# Another project on this server may clear images, or the names of them. Containers that never run hold
+# the version that is live and the one before. Everything older goes, so the disk does not fill.
+parts() {
+    local image
+    image=$(SRE_VERSION=any docker compose config --images app | head -1)
+    echo "${image%:*}" "${image%:*}-ssr"
+}
+
+keep() {
+    local part held versions
+    versions=$(cat "$state/current" "$state/previous" 2>/dev/null | sort -u | grep . || true)
+    for part in $(parts); do
+        for held in $versions; do
+            docker inspect "sre-keep-${part##*/}-$held" >/dev/null 2>&1 || docker create --name "sre-keep-${part##*/}-$held" "$part:$held" true >/dev/null
+        done
+        docker ps -a --filter "name=^sre-keep-${part##*/}-" --format '{{.Image}} {{.Names}}' | while read -r _ held; do
+            grep -qxF "${held#"sre-keep-${part##*/}-"}" <<<"$versions" || [[ "$held" == *-ssr-* && "$part" != *-ssr ]] || docker rm "$held" >/dev/null
+        done
+        # Versions that were built here, not fetched, stay.
+        [[ "${SRE_PULL:-yes}" == "no" ]] || docker images "$part" --format '{{.Tag}}' | grep -vxF "$versions" | sed "s|^|$part:|" | xargs -r docker rmi >/dev/null 2>&1 || true
+    done
+}
+
+# Gives a held version its name back, when someone cleared it.
+bring_back() {
+    local part held
+    for part in $(parts); do
+        docker image inspect "$part:$1" >/dev/null 2>&1 && continue
+        held=$(docker inspect -f '{{.Image}}' "sre-keep-${part##*/}-$1" 2>/dev/null || true)
+        [[ -z "$held" ]] || docker tag "$held" "$part:$1"
+    done
+}
+
 if [[ "${1:-}" == "--undo" ]]; then
     [[ -n "$previous" ]] || { echo "There is no earlier version."; exit 1; }
+    bring_back "$previous"
     start "$previous"
     echo "$current" > "$state/previous"
     echo "$previous" > "$state/current"
+    keep || true
     echo "Back on $previous."
     exit 0
 fi
-
-# Another project on this server may clear images that nothing uses. A container that never runs keeps
-# the earlier version here for --undo. Everything older goes, so the disk does not fill.
-keep() {
-    local image part old
-    image=$(SRE_VERSION="$version" docker compose config --images app | head -1)
-    old=$(cat "$state/previous" 2>/dev/null || true)
-    for part in "${image%:*}" "${image%:*}-ssr"; do
-        docker rm "sre-keep-${part##*/}" >/dev/null 2>&1 || true
-        [[ -z "$old" ]] || docker create --name "sre-keep-${part##*/}" "$part:$old" true >/dev/null
-        # Versions that were built here, not fetched, stay.
-        [[ "${SRE_PULL:-yes}" == "no" ]] || docker images "$part" --format '{{.Tag}}' | grep -vxF -e "$version" -e "${old:-$version}" | sed "s|^|$part:|" | xargs -r docker rmi >/dev/null 2>&1 || true
-    done
-}
 
 version="${1:?Give a version, such as deploy/deploy.sh abc1234}"
 [[ "$version" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "That version name is not valid."; exit 1; }
@@ -57,6 +78,7 @@ else
     echo "$version did not start well."
     SRE_VERSION="$version" docker compose logs --tail 40 app || true
     if [[ -n "$current" ]]; then
+        bring_back "$current"
         start "$current"
         echo "Back on $current. Nothing was lost."
     fi
