@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Campaigns;
 
 use App\Models\User;
+use App\Modules\Groups\Contracts\GroupAccounts;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\People\Contracts\AgencyDirectory;
@@ -37,7 +38,7 @@ final class Sender
     /** @var array<string, ProvidesMoments>|null */
     private ?array $sources = null;
 
-    public function __construct(private readonly ModuleRegistry $modules, private readonly Container $container, private readonly Features $features, private readonly Settings $settings, private readonly Messenger $messenger, private readonly Signatures $signatures, private readonly AgencyDirectory $directory, private readonly PublicPeople $people, private readonly HomeLists $homes) {}
+    public function __construct(private readonly ModuleRegistry $modules, private readonly Container $container, private readonly Features $features, private readonly Settings $settings, private readonly Messenger $messenger, private readonly Signatures $signatures, private readonly AgencyDirectory $directory, private readonly PublicPeople $people, private readonly HomeLists $homes, private readonly GroupAccounts $groups) {}
 
     /** @return string|null why nothing can go out, in words for the page */
     public function problem(Owner $owner): ?string
@@ -126,6 +127,25 @@ final class Sender
         return $campaign->isFirst || ($sent->count() < self::A_WEEK && ! $sent->contains(fn (CarbonImmutable $at): bool => $at->gt(now()->subHours(20))));
     }
 
+    /**
+     * @param  array<string, ProvidesMoments>  $sources
+     * @return list<ProvidesMoments>
+     */
+    private static function each(array $sources): array
+    {
+        return array_values(array_combine(array_map(fn (ProvidesMoments $one): string => $one::class, $sources), $sources));
+    }
+
+    /** Tells every part, so their own lists say no too. */
+    public function stopped(Owner $owner, string $person): void
+    {
+        $this->source('');
+
+        foreach (self::each($this->sources ?? []) as $source) {
+            rescue(fn () => $source->stopped($owner, fn (string $email): bool => hash_equals($person, self::person($email))));
+        }
+    }
+
     public static function person(string $email): string
     {
         return hash_hmac('sha256', Str::lower(trim($email)), (string) config('app.key'));
@@ -135,11 +155,13 @@ final class Sender
     public function letter(Campaign $campaign, Moment $one, Owner $owner, ?string $own, ?string $token): Letter
     {
         $signer = $one->agentId ?? $owner->userId ?? ($owner->agencyId === null ? null : $this->directory->owner($owner->agencyId));
-        $signature = $signer === null ? null : $this->signatures->of($signer);
+        $group = $owner->agencyId === null && $signer !== null ? $this->groups->business($signer) : null;
+        // A group is no person, so it signs with its name only.
+        $signature = $signer === null || $group !== null ? null : $this->signatures->of($signer);
         $names = $this->names($owner, $signer);
         $fill = fn (string $words): string => (string) preg_replace('/\{[a-z]+\}/', '', strtr($words, ['{first}' => $one->firstName, '{agency}' => $names['company'], ...array_combine(array_map(fn (string $key): string => "{{$key}}", array_keys($one->marks)), array_values($one->marks))]));
         $brand = $owner->agencyId === null ? null : ($this->people->agencies([$owner->agencyId])[$owner->agencyId] ?? null);
-        $logo = $brand['logo'] ?? $signature['logo'] ?? null;
+        $logo = $owner->isSre() ? '/brand/email-logo.png' : ($brand['logo'] ?? $signature['logo'] ?? null);
 
         return new Letter(
             $fill($campaign->subject), $fill($campaign->title), $one->firstName, array_map($fill, $campaign->lines),
@@ -153,11 +175,12 @@ final class Sender
     public function names(Owner $owner, ?int $signer): array
     {
         $person = $signer === null ? null : User::query()->find($signer);
-        $business = $owner->agencyId === null ? null : $this->directory->business($owner->agencyId);
-        $company = $business['name'] ?? $person->name ?? 'Social Real Estate';
+        $group = $owner->agencyId === null && $signer !== null ? $this->groups->business($signer) : null;
+        $business = $owner->agencyId === null ? $group : $this->directory->business($owner->agencyId);
+        $company = $business['name'] ?? $person->name ?? (string) $this->settings->get('messages.company');
         $own = DB::table('campaign_names')->where(['agency_id' => $owner->agencyId, 'user_id' => $signer])->first() ?? DB::table('campaign_names')->where(['agency_id' => $owner->agencyId, 'user_id' => null])->first();
 
-        return ['from' => $own->from_name ?? ($person === null || $business === null ? $company : "{$person->firstName()} at {$company}"), 'reply' => $own->reply_to ?? $person?->email, 'company' => $company, 'abn' => ($abn = $business['abn'] ?? null) === null ? null : (string) preg_replace('/^(\d{2})(\d{3})(\d{3})(\d{3})$/', '$1 $2 $3 $4', $abn)];
+        return ['from' => $own->from_name ?? ($person === null || $business === null || $group !== null ? $company : "{$person->firstName()} at {$company}"), 'reply' => $own->reply_to ?? ($owner->isSre() ? (string) $this->settings->get('messages.support-email') : ($group === null ? $person?->email : ($this->groups->managers((int) $signer)[0]->email ?? null))), 'company' => $company, 'abn' => ($abn = $business['abn'] ?? null) === null ? null : (string) preg_replace('/^(\d{2})(\d{3})(\d{3})(\d{3})$/', '$1 $2 $3 $4', $abn)];
     }
 
     /**

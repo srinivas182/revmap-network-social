@@ -10,6 +10,7 @@ use App\Platform\Samples\AddsSamples;
 use App\Platform\Samples\Cast;
 use App\Platform\Samples\ProvidesSamples;
 use App\Platform\Settings\Settings;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -31,6 +32,39 @@ final readonly class CampaignsSamples implements AddsSamples, ProvidesSamples
     }
 
     public function add(): void
+    {
+        $this->agency();
+        $this->others();
+    }
+
+    /** Friends of the made-up seller and buyer, and members who said yes to news. */
+    private function others(): void
+    {
+        $at = fn (string $key): ?User => User::query()->where('email', $key.Cast::DOMAIN)->first();
+
+        foreach (['seller' => ['sale-live' => true, 'sale-sold' => true], 'buyer' => ['move-soon' => true, 'move-day' => true], 'socialiser' => ['joined' => true, 'first-share' => true], 'manager' => ['moved-in' => true, 'lease-soon' => true, 'birthday' => true]] as $key => $campaigns) {
+            $user = $at($key);
+
+            if ($user === null || Runs::query()->where('user_id', $user->id)->exists()) {
+                continue;
+            }
+
+            $agency = $key === 'manager' ? ($this->directory->of($user->id)[0] ?? null) : null;
+
+            foreach (array_keys($campaigns) as $campaign) {
+                Runs::query()->create(['agency_id' => $agency, 'user_id' => $user->id, 'campaign' => $campaign, 'is_on' => true, 'by_user_id' => $user->id, 'turned_on_at' => now()->subDays(9)]);
+            }
+
+            foreach (in_array($key, ['seller', 'buyer'], true) ? ['Grandma Rose' => 'yes', 'Uncle Pete' => 'yes', 'Zoe Hall' => 'yes', 'Sam Bird' => 'asked', 'Kim Fox' => 'no'] : [] as $name => $said) {
+                $email = Str::slug($name, '.').".{$key}@example.test";
+                Friend::query()->create(['user_id' => $user->id, 'name' => $name, 'email' => $email, 'person' => Sender::person($email), 'token' => Str::random(40), 'said_yes_at' => $said === 'yes' ? now()->subDays(8) : null, 'said_no_at' => $said === 'no' ? now()->subDays(8) : null]);
+            }
+
+            $key === 'buyer' && DB::table('campaign_moves')->insert(['user_id' => $user->id, 'moves_on' => today()->addDays(12)->toDateString(), 'address' => Crypt::encryptString('9 Example Court, Torquay VIC 3228'), 'created_at' => now(), 'updated_at' => now()]);
+        }
+    }
+
+    private function agency(): void
     {
         $owner = User::query()->where('email', 'agency'.Cast::DOMAIN)->first();
         $agency = $owner === null ? null : ($this->directory->of($owner->id)[0] ?? null);

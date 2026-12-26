@@ -12,7 +12,7 @@ final class OnAccountErased
 {
     public function handle(RecordedEvent $event): void
     {
-        foreach (['campaign_switches', 'campaign_names'] as $table) {
+        foreach (['campaign_switches', 'campaign_names', 'campaign_friends', 'campaign_moves'] as $table) {
             DB::table($table)->where('user_id', (int) $event->payload['user_id'])->delete();
         }
     }

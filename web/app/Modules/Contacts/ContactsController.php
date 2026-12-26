@@ -48,12 +48,12 @@ final readonly class ContactsController
         $missing = $this->book->missing($user, $role);
 
         return Inertia::render('contacts/index', [
-            'search' => $search, 'tag' => $tag, 'agent' => $agent, 'team' => $team, 'tagWords' => Contact::TAGS, 'agree' => Contact::AGREE, 'homes' => $this->homes->sales($user, $role), 'hasAgency' => $role->agencyId !== null,
+            'search' => $search, 'tag' => $tag, 'agent' => $agent, 'team' => $team, 'tagWords' => Contact::TAGS, 'agree' => Contact::AGREE, 'homes' => $this->homes->sales($user, $role), 'rents' => $role->role === Role::PropertyManager || $all()->whereNotNull('lease_until')->exists(), 'hasAgency' => $role->agencyId !== null,
             'people' => array_map(fn (Contact $one): array => $this->card($one, $team), $page->items()), 'found' => $page->total(), 'older' => $page->nextPageUrl(), 'newer' => $page->previousPageUrl(),
             'counts' => array_map(intval(...), (array) $sum), 'tags' => $tags->map(fn (stdClass $one): array => ['label' => $one->tag, 'value' => (int) $one->total]),
             'byAgent' => $team === [] ? [] : $all()->toBase()->whereNotNull('agent_id')->selectRaw('agent_id, count(*) as total')->groupBy('agent_id')->orderByDesc('total')->limit(10)->get()->map(fn (stdClass $one): array => ['label' => $team[$one->agent_id] ?? 'Someone who left', 'value' => (int) $one->total]),
             'missing' => ['total' => count($missing), 'some' => array_map(fn (Known $one): array => ['name' => $one->name, 'from' => $one->from], array_slice($missing, 0, 5))],
-            'hasCampaigns' => $this->features->enabled('module.campaigns', $user) && $role->role !== Role::PropertyManager && $role->role !== Role::Advertiser, 'hasTasks' => $this->features->enabled('module.tasks', $user), 'mayExport' => Book::runs($role),
+            'hasCampaigns' => $this->features->enabled('module.campaigns', $user), 'hasTasks' => $this->features->enabled('module.tasks', $user), 'mayExport' => Book::runs($role),
             'opened' => $request->integer('open') > 0 && ($one = $all()->find($request->integer('open'))) !== null ? $this->whole($one, $team) : null,
         ]);
     }
@@ -182,10 +182,10 @@ final readonly class ContactsController
     private function read(User $user, Request $request, ?Contact $one): array
     {
         $role = $this->role();
-        $day = ['nullable', 'date_format:Y-m-d', 'after:1950-01-01', 'before:+2 years'];
+        $day = ['nullable', 'date_format:Y-m-d', 'after:1950-01-01', 'before:+6 years'];
         $input = $request->validate([
             'name' => ['required', 'string', 'max:120'], 'email' => ['nullable', 'required_without:phone', 'email:rfc', 'max:190'], 'phone' => ['nullable', 'string', 'regex:/^[0-9+() -]{6,25}$/'], 'suburb' => ['nullable', 'string', 'max:80'],
-            'tags' => ['nullable', 'array', 'max:20'], 'tags.*' => ['string', 'max:40'], 'birthday' => ['nullable', 'string', 'max:20'], 'bought_on' => $day, 'sold_on' => $day, 'appraised_on' => $day, 'agree' => ['required', Rule::in(array_keys(Contact::AGREE))],
+            'tags' => ['nullable', 'array', 'max:20'], 'tags.*' => ['string', 'max:40'], 'birthday' => ['nullable', 'string', 'max:20'], 'bought_on' => $day, 'sold_on' => $day, 'appraised_on' => $day, 'lease_from' => $day, 'lease_until' => $day, 'agree' => ['required', Rule::in(array_keys(Contact::AGREE))],
             'agent_id' => ['nullable', Rule::in(array_keys($this->team()))], 'listing_id' => ['nullable', Rule::in(array_keys($this->homes->sales($user, $role)))],
         ], ['name.required' => 'Write a name.', 'email.required_without' => 'Give an email or a phone number.', 'email.email' => 'This does not look like an email.', 'phone.regex' => 'This does not look like a phone number.', '*.date_format' => 'Choose a date.']);
         $input['email'] = Contact::mail($input['email'] ?? null);
@@ -199,7 +199,7 @@ final readonly class ContactsController
         $same = $this->book->same($user, $role, $input['email'], $input['phone'] ?? null, $one?->id);
         $same === null || throw ValidationException::withMessages([$same->email !== null && $same->email === $input['email'] ? 'email' : 'phone' => Book::runs($role) || $same->agent_id === $user->id ? "{$same->name} is in your contacts with this already." : 'A colleague has this contact already.']);
 
-        return [...array_fill_keys(['phone', 'suburb', 'birthday', 'bought_on', 'sold_on', 'appraised_on', 'listing_id'], null), ...$input];
+        return [...array_fill_keys(['phone', 'suburb', 'birthday', 'bought_on', 'sold_on', 'appraised_on', 'lease_from', 'lease_until', 'listing_id'], null), ...$input];
     }
 
     /**
@@ -220,7 +220,7 @@ final readonly class ContactsController
         $notes = DB::table('contact_notes')->leftJoin('users', 'users.id', '=', 'contact_notes.user_id')->where('contact_id', $one->id)->orderByDesc('contact_notes.id')->limit(50)->get(['contact_notes.id', 'words', 'contact_notes.created_at', 'users.name']);
 
         return [...$this->card($one, $team), 'address' => $one->address, 'agentId' => $one->agent_id, 'listingId' => $one->listing_id, 'birthday' => $one->birthday === null ? null : date('j F', (int) mktime(12, 0, 0, (int) substr($one->birthday, 0, 2), (int) substr($one->birthday, 2), 2000)),
-            'boughtOn' => $one->bought_on?->toDateString(), 'soldOn' => $one->sold_on?->toDateString(), 'appraisedOn' => $one->appraised_on?->toDateString(), 'wish' => $one->wish, 'until' => $one->until?->toIso8601String(),
+            'boughtOn' => $one->bought_on?->toDateString(), 'soldOn' => $one->sold_on?->toDateString(), 'appraisedOn' => $one->appraised_on?->toDateString(), 'leaseFrom' => $one->lease_from?->toDateString(), 'leaseUntil' => $one->lease_until?->toDateString(), 'wish' => $one->wish, 'until' => $one->until?->toIso8601String(),
             'notes' => $notes->map(fn (stdClass $note): array => ['id' => $note->id, 'words' => $note->words, 'by' => $note->name, 'at' => (string) $note->created_at])->all()];
     }
 }

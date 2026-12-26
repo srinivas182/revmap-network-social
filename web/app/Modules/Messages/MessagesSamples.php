@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Messages;
 
+use App\Models\User;
+use App\Modules\Messages\Contracts\AlertKind;
 use App\Platform\Samples\AddsSamples;
 use App\Platform\Samples\Cast;
 use App\Platform\Samples\ProvidesSamples;
@@ -20,6 +22,11 @@ final class MessagesSamples implements AddsSamples, ProvidesSamples
 
     public function add(): void
     {
+        // Two of three made-up members said yes to news, so campaigns have someone to write to.
+        foreach (User::query()->where('email', 'like', '%'.Cast::DOMAIN)->where('is_group', false)->whereNotIn('id', Choices::query()->select('user_id'))->orderBy('id')->pluck('id') as $at => $id) {
+            Choices::query()->create(['user_id' => $id, 'email' => [AlertKind::News->value => $at % 3 !== 2]]);
+        }
+
         if (Edition::query()->whereNull('key')->exists()) {
             return;
         }

@@ -36,6 +36,31 @@ final readonly class ContactsSamples implements AddsSamples, ProvidesSamples
 
     public function add(): void
     {
+        $this->people();
+        $this->leases();
+    }
+
+    /** Renters and landlords of the made-up property manager. */
+    private function leases(): void
+    {
+        $manager = User::query()->where('email', 'manager'.Cast::DOMAIN)->first();
+        $agency = $manager === null ? null : ($this->directory->of($manager->id)[0] ?? null);
+
+        if ($manager === null || $agency === null || Contact::query()->where('agent_id', $manager->id)->whereNotNull('lease_until')->exists()) {
+            return;
+        }
+
+        for ($at = 0; $at < 36; $at++) {
+            $from = today()->subDays([1, 30, 275, 190, 365, 80][$at % 6] + intdiv($at, 6));
+            $isLandlord = $at % 3 === 2;
+            $name = self::FIRST[($at * 3 + 1) % 20].' '.self::LAST[($at * 2) % 9];
+            Contact::query()->create(['agency_id' => $agency, 'agent_id' => $manager->id, 'external_id' => 'L-'.(500 + $at), 'name' => $name, 'email' => strtolower(str_replace(' ', '.', $name)).".l{$at}@example.test", 'phone' => $phone = sprintf('0491 571 %03d', 500 + $at), 'phone_key' => Contact::key($phone), 'suburb' => self::SUBURBS[$at % 5][0], 'state' => 'VIC', 'postcode' => self::SUBURBS[$at % 5][1],
+                'tags' => [$isLandlord ? 'Landlord' : 'Renter'], 'birthday' => $at % 2 === 0 ? today()->addDays($at * 7 % 365)->format('md') : null, 'lease_from' => $from->toDateString(), 'lease_until' => $from->addYear()->toDateString(), 'last_on' => today()->subDays($at * 6)->toDateString(), 'agree' => 'client', 'source' => 'crm']);
+        }
+    }
+
+    private function people(): void
+    {
         $owner = User::query()->where('email', 'agency'.Cast::DOMAIN)->first();
         $agency = $owner === null ? null : ($this->directory->of($owner->id)[0] ?? null);
 

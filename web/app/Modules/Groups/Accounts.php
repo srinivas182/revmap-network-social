@@ -61,6 +61,13 @@ final readonly class Accounts implements GroupAccounts
         return array_values(User::query()->whereNull('suspended_at')->whereIn('id', Person::query()->select('user_id')->where(['role' => 'manager', 'status' => 'active'])->whereHas('group', fn (Builder $one) => $one->where('account_id', $accountId)))->orderBy('id')->get()->all());
     }
 
+    public function business(int $accountId): ?array
+    {
+        $group = Group::query()->where('account_id', $accountId)->first();
+
+        return $group === null ? null : ['name' => $group->name, 'abn' => $group->abn];
+    }
+
     public function managed(int $userId): array
     {
         return array_values(Group::query()->whereHas('people', fn (Builder $one) => $one->where(['user_id' => $userId, 'role' => 'manager', 'status' => 'active']))->pluck('account_id')->map(fn (mixed $id): int => (int) $id)->all());

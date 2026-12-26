@@ -37,6 +37,9 @@ interface HomeNews
     /** @return list<int> homes this agent sold or let in these days, the last one first */
     public function done(int $agentId, CarbonImmutable $from, CarbonImmutable $to): array;
 
+    /** @return list<int> homes of this seller that were sold in these days */
+    public function soldBy(int $sellerId, CarbonImmutable $from, CarbonImmutable $to): array;
+
     /** @return array{agent: int|null, isRental: bool, publishedAt: CarbonImmutable|null}|null the person who looks after a home */
     public function who(int $listingId): ?array;
 }

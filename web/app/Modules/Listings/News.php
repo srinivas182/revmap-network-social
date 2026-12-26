@@ -112,6 +112,11 @@ final class News implements HomeNews
         return $all;
     }
 
+    public function soldBy(int $sellerId, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        return array_values(Listing::query()->whereNull('held_at')->where('by_owner', true)->where('agent_id', $sellerId)->where('status', Status::Sold->value)->whereBetween('sold_on', [$from->toDateString(), $to->toDateString()])->orderByDesc('sold_on')->limit(4)->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
+    }
+
     public function done(int $agentId, CarbonImmutable $from, CarbonImmutable $to): array
     {
         return array_values(Listing::query()->whereNull('held_at')->where('by_owner', false)->where('agent_id', $agentId)->whereIn('status', [Status::Sold->value, Status::Let->value])->whereBetween('sold_on', [$from->toDateString(), $to->toDateString()])->orderByDesc('sold_on')->limit(4)->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());

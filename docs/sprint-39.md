@@ -26,7 +26,14 @@ See `ask-sre.md`. Every role can ask about their own work from any page of the b
 - The assistant can find a contact, add one and write a note.
 
 ## Campaigns (`module.campaigns`)
-- Sixteen ready emails in four groups: Stay in touch, Buyers, Sellers, Win the next listing. One switch for each. A buyers agent has the first group.
+- Ready emails in groups, one switch for each:
+  - Agent, agency owner and office: Stay in touch, Buyers, Sellers, Win the next listing (16 emails). A buyers agent has the first group.
+  - Property manager: Renters, Landlords, Everyone. The lease dates come with the CRM file.
+  - Advertiser: My customers, from the jobs won in Leads and from Contacts.
+  - Community group: My supporters. Two managers share the switches. Socialiser: My network, only the first level.
+  - Seller: My sale. Buyer: My move. They choose up to 25 people. We ask each person once, and nothing goes before a yes. A no counts for every member who asks later.
+  - HQ: Members.
+- To members (supporters, network, HQ) it goes only when they said yes to emails with news.
 - The words are the same for everyone. The logo, colour, from name, address for answers and signature are of the agency and its agent, and there is place for one line of their own, without a link.
 - They go by themselves between 9 am and 7 pm by the clock of the reader, once for each moment. `campaigns:send` runs each hour.
 - One a day and three a week for one person in one agency. A birthday, thank you, visit and "your home is live" always go.

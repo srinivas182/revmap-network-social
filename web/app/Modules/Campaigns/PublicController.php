@@ -30,6 +30,7 @@ final readonly class PublicController
     {
         $send = $this->find($token);
         DB::table('campaign_stops')->insertOrIgnore(['scope' => $send->scope, 'person' => $send->person, 'created_at' => now()]);
+        $sender->stopped(self::owner($send), (string) $send->person);
 
         return $request->has('List-Unsubscribe') ? response('', 200) : redirect("/campaigns/stop/{$token}");
     }
@@ -57,8 +58,15 @@ final readonly class PublicController
 
     private function company(stdClass $send): string
     {
-        [$kind, $id] = explode(':', (string) $send->scope);
+        $owner = self::owner($send);
 
-        return app(Sender::class)->names($kind === 'a' ? new Owner((int) $id, null) : new Owner(null, (int) $id), $kind === 'a' ? null : (int) $id)['company'];
+        return app(Sender::class)->names($owner, $owner->userId)['company'];
+    }
+
+    private static function owner(stdClass $send): Owner
+    {
+        [$kind, $id] = [...explode(':', (string) $send->scope), null];
+
+        return new Owner($kind === 'a' ? (int) $id : null, $kind === 'u' ? (int) $id : null);
     }
 }

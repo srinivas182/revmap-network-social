@@ -7,6 +7,7 @@ namespace App\Modules\Messages;
 use App\Models\User;
 use App\Modules\Messages\Contracts\Live;
 use App\Modules\Messages\Contracts\Messenger;
+use App\Modules\Messages\Contracts\NewsReaders;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\Messages\Contracts\OwnLetters;
 use App\Platform\Features\Feature;
@@ -77,7 +78,7 @@ final class MessagesModule extends Module
 
     public function bindings(): array
     {
-        return [Messenger::class => Messages::class, Notifier::class => Alerts::class, OwnLetters::class => HqLetters::class, Live::class => LiveLine::class];
+        return [Messenger::class => Messages::class, Notifier::class => Alerts::class, OwnLetters::class => HqLetters::class, NewsReaders::class => Readers::class, Live::class => LiveLine::class];
     }
 
     public function samples(): string

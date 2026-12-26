@@ -24,13 +24,14 @@ final class CardFile
         'tags' => ['tags', 'tag', 'categories', 'category', 'groups', 'contacttype', 'contacttypes', 'type', 'classification', 'labels', 'lists'],
         'birthday' => ['birthday', 'dateofbirth', 'dob', 'birthdate'], 'bought_on' => ['settlementdate', 'purchasesettlementdate', 'purchasedate', 'boughton', 'datebought', 'datepurchased', 'lastpurchasedate', 'homeanniversary', 'purchased'], 'sold_on' => ['solddate', 'saledate', 'datesold', 'soldon', 'lastsaledate', 'salesettlementdate', 'sold'],
         'appraised_on' => ['appraisaldate', 'lastappraisal', 'lastappraisaldate', 'dateappraised', 'appraised', 'appraisal'], 'last_on' => ['lastcontacted', 'lastcontact', 'lastcontactdate', 'lastactivity', 'lastactivitydate', 'datelastcontacted', 'lastcontacteddate'],
+        'lease_from' => ['leasestart', 'leasestartdate', 'leasefrom', 'moveindate', 'movein', 'tenancystart', 'tenancystartdate'], 'lease_until' => ['leaseend', 'leaseenddate', 'leaseexpiry', 'leaseexpirydate', 'leaseto', 'leaseexpires', 'tenancyend', 'tenancyenddate'],
         'agent' => ['agentemail', 'assignedtoemail', 'owneremail', 'agent', 'assignedto', 'assignedagent', 'contactowner', 'owner', 'primaryagent', 'salesperson', 'consultant', 'recordowner'], 'external_id' => ['contactid', 'recordid', 'crmid', 'id', 'uniqueid'],
         'in' => ['emailoptin', 'optin', 'subscribed', 'marketingconsent', 'emailconsent', 'consent', 'marketingoptin', 'receiveemails', 'emailsubscribed'], 'out' => ['unsubscribed', 'optout', 'emailoptout', 'donotemail', 'donotcontact', 'dnm', 'emailunsubscribed', 'marketingoptout', 'nomarketing'],
         'suburbs' => ['preferredsuburbs', 'suburbs', 'buyersuburbs', 'requirementsuburbs', 'suburbsofinterest', 'searchsuburbs'], 'most' => ['pricemax', 'maxprice', 'priceto', 'budget', 'maximumprice', 'buyerpricemax'], 'beds' => ['minbeds', 'bedsmin', 'bedrooms', 'beds', 'minbedrooms'],
     ];
 
     /** In the words that a person reads. */
-    public const WORDS = ['email' => 'Email', 'phone' => 'Phone', 'tags' => 'Tags', 'birthday' => 'Birthday', 'bought_on' => 'Bought or settled on', 'sold_on' => 'Sold on', 'appraised_on' => 'Appraisal', 'last_on' => 'Last contact', 'suburb' => 'Suburb', 'agree' => 'Yes or no to emails', 'wish' => 'What a buyer looks for', 'agent' => 'Agent'];
+    public const WORDS = ['email' => 'Email', 'phone' => 'Phone', 'tags' => 'Tags', 'birthday' => 'Birthday', 'bought_on' => 'Bought or settled on', 'sold_on' => 'Sold on', 'appraised_on' => 'Appraisal', 'lease_from' => 'Lease from', 'lease_until' => 'Lease until', 'last_on' => 'Last contact', 'suburb' => 'Suburb', 'agree' => 'Yes or no to emails', 'wish' => 'What a buyer looks for', 'agent' => 'Agent'];
 
     /** @return array{people: list<array<string, mixed>>, skipped: int, has: array<string, int>} */
     public static function read(string $bytes): array
@@ -96,6 +97,7 @@ final class CardFile
             'name' => $name, 'email' => $email, 'phone' => $phone, 'company' => $company === $name ? null : $company, 'note' => $note === '' ? null : $note,
             'address' => $clean('address', 160), 'suburb' => ($suburb = $clean('suburb', 80)) === null ? null : Str::title(Str::lower($suburb)), 'state' => in_array($state, ['VIC', 'NSW', 'QLD', 'SA', 'WA', 'TAS', 'NT', 'ACT'], true) ? $state : null, 'postcode' => preg_match('/^\d{4}$/', (string) $clean('postcode', 4)) === 1 ? $clean('postcode', 4) : null,
             'tags' => $list('tags'), 'birthday' => $day?->format('md'), 'bought_on' => self::day($row['bought_on'] ?? '')?->toDateString(), 'sold_on' => self::day($row['sold_on'] ?? '')?->toDateString(), 'appraised_on' => self::day($row['appraised_on'] ?? '')?->toDateString(), 'last_on' => self::day($row['last_on'] ?? '')?->toDateString(),
+            'lease_from' => self::day($row['lease_from'] ?? '')?->toDateString(), 'lease_until' => self::day($row['lease_until'] ?? '')?->toDateString(),
             'agent' => $clean('agent', 120), 'external_id' => $clean('external_id', 80), 'wish' => $wish === [] ? null : $wish,
             'agree' => match (true) {
                 self::yes($row['out'] ?? '') === true, self::yes($row['in'] ?? '') === false => 'no', self::yes($row['in'] ?? '') === true => 'yes', default => null,
@@ -129,7 +131,7 @@ final class CardFile
             return null;
         }
 
-        return $day === null || ! checkdate($day[1], $day[2], $day[0]) || $day[0] < 1900 || ($needsYear && $day[0] > (int) date('Y') + 2) ? null : CarbonImmutable::create($day[0], $day[1], $day[2]);
+        return $day === null || ! checkdate($day[1], $day[2], $day[0]) || $day[0] < 1900 || ($needsYear && $day[0] > (int) date('Y') + 6) ? null : CarbonImmutable::create($day[0], $day[1], $day[2]);
     }
 
     /**

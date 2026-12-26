@@ -102,4 +102,9 @@ final class GroupsModule extends Module
     {
         return GroupsSamples::class;
     }
+
+    public function moments(): string
+    {
+        return SupporterMoments::class;
+    }
 }
