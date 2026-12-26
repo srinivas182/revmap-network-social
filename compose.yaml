@@ -142,7 +142,7 @@ services:
     image: caddy:2-alpine
     profiles: [stage]
     restart: unless-stopped
-    ports: ["80:80", "443:443"]
+    ports: ["${STAGE_BIND:-}80:80", "${STAGE_BIND:-}443:443"]
     environment: { STAGE_DOMAIN: "${STAGE_DOMAIN:-localhost}" }
     volumes: [./deploy/stage.Caddyfile:/etc/caddy/Caddyfile:ro, ./deploy/.state/door:/etc/caddy/lock:ro, front:/data]
     logging: *logging

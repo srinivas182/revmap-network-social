@@ -6,8 +6,9 @@ cd "$(dirname "$0")/.."
 export COMPOSE_PROJECT_NAME=sre-second
 docker compose --profile local down --volumes --timeout 20
 unset COMPOSE_PROJECT_NAME
-sudo env SRE_FIREWALL=no SRE_HOME=/srv/sre deploy/stage-setup.sh localhost tester@example.test
-sudo env SRE_FIREWALL=no SRE_HOME=/srv/sre deploy/stage-setup.sh localhost tester@example.test >/dev/null
+# GitHub's own computers keep a program on 127.0.0.2:443, so this proof uses one address only.
+sudo env STAGE_BIND=127.0.0.1: SRE_FIREWALL=no SRE_HOME=/srv/sre deploy/stage-setup.sh localhost tester@example.test
+sudo env STAGE_BIND=127.0.0.1: SRE_FIREWALL=no SRE_HOME=/srv/sre deploy/stage-setup.sh localhost tester@example.test >/dev/null
 echo "PROVED: it can run twice"
 as() { sudo -u deploy bash -c "cd /srv/sre && $1"; }
 as "SRE_IMAGE=sre-proof SRE_ENV_FILE=.env SRE_PULL=no deploy/deploy.sh one"
@@ -35,7 +36,7 @@ name: neighbour
 services:
   edge:
     image: caddy:2.8-alpine
-    ports: ["80:80", "443:443"]
+    ports: ["127.0.0.1:80:80", "127.0.0.1:443:443"]
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "./sites:/etc/caddy/sites:ro"]
     networks: [soldly]
   app:
