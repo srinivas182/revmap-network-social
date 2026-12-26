@@ -25,9 +25,9 @@ export default function HomeMap({ map: spec, filters, onArea }: { map: MapSpec; 
         let gone = false;
         let asked = 0;
         const start = async () => {
-            const edges = await json<[number, number, number, number]>(`/search/edges?${query}`);
+            const edges = await json<number[]>(`/search/edges?${query}`);
             if (gone || !box.current) return;
-            const { view, Pin: Pinned } = await openMap(box.current, spec, { bounds: edges ?? australia, fitBoundsOptions: { padding: { top: 110, bottom: 50, left: 45, right: 60 }, maxZoom: 15 } });
+            const { view, Pin: Pinned } = await openMap(box.current, spec, { bounds: Array.isArray(edges) && edges.length === 4 ? (edges as [number, number, number, number]) : australia, fitBoundsOptions: { padding: { top: 110, bottom: 50, left: 45, right: 60 }, maxZoom: 15 } });
             if (gone) { view.remove(); return; }
             map.current = view;
             view.on('error', () => { if (!view.isStyleLoaded()) setProblem('The map background did not load. The homes are still in the right places.'); });

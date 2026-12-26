@@ -1,8 +1,8 @@
 import { Link, usePage } from '@inertiajs/react';
-import { ArrowRight, ArrowUp, ThumbsDown, ThumbsUp, X } from '@/ui/icons';
+import { ArrowUp, RotateCcw, ThumbsDown, ThumbsUp, X } from '@/ui/icons';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { postJson, sendForm } from '@/lib/post-json';
-import { Button, ButtonLink } from '@/ui/button';
+import { Button } from '@/ui/button';
 import { ChatMark } from '@/ui/chat-mark';
 import { Dialog } from '@/ui/dialog';
 import { AskDialog } from './ask';
@@ -12,7 +12,7 @@ import { CallDialog, Face, type CallTo } from './call-dialog';
 
 type Step = { kind: 'link' | 'book' | 'ask'; label: string; href?: string };
 type Home = { id: number; slug: string; address: string; price: string; beds: number | null; baths: number | null; cars: number | null; photo: string | null };
-type Answer = { id: number; state: 'found' | 'answered' | 'unknown' | 'refused'; text: string; ai: boolean; sources: { title: string; href: string }[]; points: string[]; items: { title: string; detail: string; action: string; href: string }[]; homes: Home[]; steps: Step[]; search: Record<string, unknown>; note?: string | null; call?: (CallTo & { label: string }) | null; invite?: { text: string; label: string; href: string } | null };
+type Answer = { id: number; state: 'found' | 'answered' | 'unknown' | 'refused'; text: string; ai: boolean; sources: { title: string; href: string }[]; points: string[]; items: { title: string; detail: string; action: string; href: string }[]; homes: Home[]; steps: Step[]; search: Record<string, unknown>; note?: string | null; call?: (CallTo & { label: string }) | null; invite?: { text: string; label: string; href: string } | null; next?: string[] };
 type Person = CallTo & { name: string; photo: string | null };
 type Turn = { question: string; answer: Answer | null; problem?: string; vote?: boolean; home: number | null };
 type Shared = { assistant: boolean; assistantCalls: boolean; agent?: { id: number; name: string }; help: boolean; auth: { user: { email: string } | null }; role: { key: string } | null; home?: { id: number; address: string }; market?: string };
@@ -134,17 +134,21 @@ function Panel({ home, page, rental, close }: { home: { id: number; address: str
     const vote = (id: number, helped: boolean) => { setTurns((now) => now.map((one) => (one.answer?.id === id ? { ...one, vote: helped } : one))); void postJson(`/assistant/answers/${id}`, { helped }); };
     const hand = (turn: Turn, kind: 'book' | 'ask' | 'desk') => { if (turn.answer) void postJson(`/assistant/answers/${turn.answer.id}`, kind === 'book' ? { visit: true } : { handed: true }); setForm({ kind, words: turn.question }); };
     const ideas = home ? ['When can I see it?', 'What is the price?', 'How big is the land?'] : page ? [`What homes does ${page.name.split(' ')[0]} have?`, 'I want to sell my home', 'Can someone call me?'] : works.includes(role?.key ?? '') ? ['Who should I call first?', 'What do I do today?', 'How do I connect my CRM?'] : role?.key === 'admin' ? ['How do refunds work?', 'What does it cost to list a home?'] : assistantCalls ? ['3 bed homes under $800k', 'I want to sell my home', 'How do I join?'] : ['3 bed homes under $800k', 'What does it cost to list a home?', 'How do I book a visit?'];
+    // What fits after the last answer; otherwise what they did not ask yet.
+    const asked = turns.map((one) => one.question.toLowerCase());
+    const more = turns.at(-1)?.answer?.next ?? [];
+    const next = (more.length > 0 ? more : ideas).filter((one) => !asked.includes(one.toLowerCase())).slice(0, 3);
     return (
         <>
-            <dialog ref={box} aria-label="Ask SRE" onClose={(event) => { if (event.target === box.current) close(); }} className="m-0 mt-auto flex h-[92dvh] max-h-none w-full max-w-none flex-col overflow-hidden rounded-t-2xl bg-surface text-ink shadow-2xl backdrop:bg-black/50 sm:mr-6 sm:mb-6 sm:ml-auto sm:h-[min(46rem,calc(100dvh-3rem))] sm:w-[27rem] sm:rounded-2xl sm:backdrop:bg-black/25">
-                <div className="flex items-center gap-3 bg-action px-5 py-3.5 text-white"><span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-pill bg-white text-action"><ChatMark size={26} /></span><div className="min-w-0 flex-1"><h2 className="text-lg leading-tight font-bold">Ask SRE</h2><p className="truncate text-sm">{home ? `About ${home.address}` : 'AI helper. People help too.'}</p></div><button type="button" onClick={() => box.current?.close()} aria-label="Close" className="-mr-2 grid size-11 place-items-center rounded-control hover:bg-white/15"><X size={22} aria-hidden /></button></div>
-                <div ref={last} className="min-h-0 flex-1 scroll-py-4 overflow-y-auto px-5 py-4" role="log" aria-live="polite" aria-busy={busy}>
-                    {turns.length === 0 && <div className="mb-5"><Bubble><p className="text-lg">{home ? 'Hi. Ask me anything about this home.' : page ? `Hi. Ask me about ${page.name} and the homes they sell.` : works.includes(role?.key ?? '') || role?.key === 'admin' ? 'Hi. Ask me about your work, or how something here works.' : 'Hi. Ask me about homes, prices, or how something here works.'}</p></Bubble></div>}
+            <dialog ref={box} aria-label="Ask SRE" onClose={(event) => { if (event.target === box.current) close(); }} className="m-0 mt-auto flex h-[92dvh] max-h-none w-full max-w-none flex-col overflow-hidden rounded-t-2xl bg-surface text-ink shadow-2xl backdrop:bg-black/50 sm:mr-6 sm:mb-6 sm:ml-auto sm:h-[min(41rem,calc(100dvh-3rem))] sm:w-[24.5rem] sm:rounded-2xl sm:backdrop:bg-black/25">
+                <div className="flex items-center gap-3 bg-[linear-gradient(115deg,#0b4fc4,#0d6efd)] px-4 py-3 text-white"><span aria-hidden className="relative grid size-10 shrink-0 place-items-center rounded-pill bg-white text-action"><ChatMark size={23} /><span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-pill border-2 border-[#0b5bd6] bg-[#35c98a]" /></span><div className="min-w-0 flex-1"><h2 className="text-[1.0625rem] leading-tight font-bold">Ask SRE</h2><p className="truncate text-[0.8125rem] text-white/90">{home ? `About ${home.address}` : 'AI assistant, with people behind it'}</p></div>{turns.length > 0 && <button type="button" onClick={() => setKept(fresh(who))} aria-label="Start again" title="Start again" className="grid size-11 place-items-center rounded-control hover:bg-white/15"><RotateCcw size={19} aria-hidden /></button>}<button type="button" onClick={() => box.current?.close()} aria-label="Close" className="-mr-2 grid size-11 place-items-center rounded-control hover:bg-white/15"><X size={22} aria-hidden /></button></div>
+                <div ref={last} className="min-h-0 flex-1 scroll-py-4 overflow-y-auto overscroll-contain px-4 py-4 text-[0.9375rem] leading-normal [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]" role="log" aria-live="polite" aria-busy={busy}>
+                    {turns.length === 0 && <div className="mb-4 flex items-end gap-2"><Speaker /><Bubble><p>{home ? 'Hi. Ask me anything about this home.' : page ? `Hi. Ask me about ${page.name} and the homes they sell.` : works.includes(role?.key ?? '') || role?.key === 'admin' ? 'Hi. Ask me about your work, or how something here works.' : 'Hi. Ask me about homes, prices, or how something here works.'}</p></Bubble></div>}
                     {turns.map((turn, index) => <Said key={index} turn={turn} here={home?.id ?? null} help={help} vote={vote} person={hand} call={(to) => setCalling({ ...to, words: turn.question })} />)}
-                    {(turns.length === 0 || (home !== null && !turns.some((one) => one.home === home.id))) && !busy && <ul className="grid gap-2" aria-label="Questions to start with">{ideas.map((one) => <li key={one}><button type="button" onClick={() => void ask(one)} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-pill border border-action bg-surface px-5 text-left font-medium text-action-dark hover:bg-action-soft">{one}<ArrowRight size={18} aria-hidden className="shrink-0" /></button></li>)}</ul>}
+                    {!busy && (turns.length === 0 || next.length > 0) && <ul className="flex flex-wrap justify-end gap-2" aria-label={turns.length === 0 ? 'Questions to start with' : 'Ask next'}>{next.map((one) => <li key={one}><button type="button" onClick={() => void ask(one)} className="min-h-11 rounded-2xl border border-action bg-surface px-3.5 py-1.5 text-left text-sm font-medium text-action-dark transition hover:bg-action hover:text-white">{one}</button></li>)}</ul>}
                 </div>
                 {person && <div className="flex items-center gap-3 border-t border-line bg-canvas px-4 py-2.5"><Face name={person.name} photo={person.photo} /><p className="min-w-0 flex-1 leading-tight"><strong className="block truncate">{person.name}</strong><span className="text-sm text-ink-soft">can call you</span></p><Button className="shrink-0 px-4" onClick={() => setCalling({ kind: person.kind, id: person.id, about: person.about, words: turns.at(-1)?.question ?? '' })}>Book a call</Button></div>}
-                <form onSubmit={send} className="border-t border-line px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"><div className="relative"><input aria-label="Your question" maxLength={500} autoComplete="off" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="Type your question" className="min-h-13 w-full rounded-pill border border-line-strong bg-surface pr-14 pl-5 placeholder:text-ink-soft" /><button type="submit" disabled={busy || typed.trim().length < 2} aria-label="Send" className="absolute inset-y-1 right-1 grid w-11 place-items-center rounded-pill bg-action text-white disabled:opacity-40"><ArrowUp size={21} aria-hidden /></button></div><div className="mt-1.5 flex min-h-6 items-center justify-between gap-3 text-sm text-ink-soft"><p>{home || page ? 'The agent may see questions, without your name.' : 'Never type a password or a card number.'}</p>{turns.length > 0 && <button type="button" onClick={() => setKept(fresh(who))} className="-my-2.5 min-h-11 shrink-0 font-medium text-action-dark hover:underline">Start again</button>}</div></form>
+                <form onSubmit={send} className="border-t border-line px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"><div className="relative"><input aria-label="Your question" maxLength={500} autoComplete="off" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="Ask anything" className="min-h-12 w-full rounded-pill border border-line-strong bg-canvas pr-14 pl-4.5 text-base placeholder:text-ink-soft focus:bg-surface sm:text-[0.9375rem]" /><button type="submit" disabled={busy || typed.trim().length < 2} aria-label="Send" className="absolute inset-y-1 right-1 grid w-10 place-items-center rounded-pill bg-action text-white disabled:opacity-40"><ArrowUp size={20} aria-hidden /></button></div><p className="mt-1.5 text-center text-xs text-ink-soft">{home || page ? 'AI can be wrong. The agent may see questions, without your name.' : 'AI can be wrong. Never type a password or a card number.'}</p></form>
             </dialog>
             {home && <><BookDialog home={home.id} address={home.address} first={null} open={form?.kind === 'book'} onClose={() => setForm(null)} /><AskDialog open={form?.kind === 'ask'} onClose={() => setForm(null)} title={home.address} kind="home" id={home.id} rental={rental} words={form?.words} /></>}
             <CallDialog to={calling} words={calling?.words} onClose={() => setCalling(null)} {...place} chat={chat} />
@@ -157,37 +161,56 @@ function Said({ turn, here, help, vote, person, call }: { turn: Turn; here: numb
     const { answer } = turn;
     // A button for another home would open the wrong form, so it goes when that page goes.
     const steps = answer?.steps.filter((one) => one.kind === 'link' || turn.home === here) ?? [];
-    const sources = answer?.sources.filter((one) => here === null || !one.href.startsWith('/property/')) ?? [];
+    // One page to read more, and only when it says more than the answer did. No list of links.
+    const read = answer?.sources.find((one) => one.href.startsWith('/help/') || (answer.state === 'found' && answer.homes.length === 0 && one.href.startsWith('/faqs'))) ?? null;
     const wish = answer?.call ?? null;
     const desk = help && wish?.kind !== 'sre' && answer?.state !== 'found' && !answer?.note && !steps.some((one) => one.kind === 'ask');
     return (
-        <div data-turn className="mb-6">
-            <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-action px-4 py-2.5 text-white wrap-anywhere">{turn.question}</p>
-            {!answer && <div className="mt-3"><Speaker /><Bubble>{turn.problem ?? <Typing />}</Bubble></div>}
+        <div data-turn className="mb-4">
+            <p className="ml-auto w-fit max-w-[82%] rounded-2xl rounded-br-md bg-action px-3.5 py-2 text-white wrap-anywhere">{turn.question}</p>
+            {!answer && <div className="mt-3 flex items-end gap-2"><Speaker /><Bubble>{turn.problem ?? <Typing />}</Bubble></div>}
             {answer && <div className="mt-3">
-                <Speaker /><Bubble><Words text={answer.text} /></Bubble>
-                {answer.note && <p className="mt-2 border-l-4 border-line-strong pl-3 text-ink-soft">{answer.note}</p>}
-                {answer.points.length > 0 && <ul className="mt-2 grid gap-1.5">{answer.points.map((one) => <li key={one} className="rounded-control bg-canvas px-3.5 py-2">{one}</li>)}</ul>}
-                {answer.homes.length > 0 && <ul className="mt-3 grid gap-2.5">{answer.homes.map((one) => <li key={one.id}><Link href={`/property/${one.slug}`} className="flex gap-3 rounded-card border border-line p-2 hover:border-action">{one.photo ? <img src={one.photo} alt="" loading="lazy" className="h-20 w-26 shrink-0 rounded-control object-cover" /> : <span aria-hidden className="h-20 w-26 shrink-0 rounded-control bg-canvas" />}<span className="min-w-0 self-center"><strong className="block">{one.price}</strong><span className="line-clamp-2 leading-snug">{one.address}</span><span className="block text-sm text-ink-soft">{[one.beds && `${one.beds} bed`, one.baths && `${one.baths} bath`, one.cars && `${one.cars} car`].filter(Boolean).join(', ')}</span></span></Link></li>)}</ul>}
-                {answer.items.length > 0 && <ol className="mt-2">{answer.items.map((one) => <li key={one.href + one.title} className="flex items-center gap-3 border-t border-line py-2.5 first:border-0"><span className="min-w-0 flex-1"><strong className="block font-semibold wrap-anywhere">{one.title}</strong><span className="block text-ink-soft">{one.detail}</span></span><ButtonLink href={one.href} look="line" className="w-24 shrink-0 px-2">{one.action}</ButtonLink></li>)}</ol>}
-                {(steps.length > 0 || desk || wish) && <div className="mt-3 grid gap-2">{wish && <Button onClick={() => call(wish)}>{wish.label}</Button>}{steps.map((one, index) => (one.kind !== 'link' ? <Button key={one.label} look={index === 0 && !wish ? 'action' : 'line'} onClick={() => person(turn, one.kind as 'book' | 'ask')}>{one.label}</Button> : one.href?.startsWith('http') ? <a key={one.label} href={one.href} target="_blank" rel="noopener" className="flex min-h-11 items-center justify-center rounded-control border border-line-strong px-5 font-semibold hover:bg-canvas">{one.label}</a> : <ButtonLink key={one.label} href={one.href ?? '/'} look={index === 0 && !wish ? 'action' : 'line'}>{one.label}</ButtonLink>))}{desk && <Button look="line" onClick={() => person(turn, 'desk')}>Ask a person</Button>}</div>}
-                {sources.length > 0 && <p className="mt-1 flex flex-wrap items-center gap-x-3 text-ink-soft">From{sources.map((one) => <Link key={one.href + one.title} href={one.href} className="inline-flex min-h-11 items-center font-medium text-action-dark underline">{one.title}</Link>)}</p>}
-                {answer.invite && <div className="mt-3 rounded-card bg-action-soft p-4"><p>{answer.invite.text}</p><ButtonLink href={answer.invite.href} look="line" className="mt-2.5 w-full bg-surface">{answer.invite.label}</ButtonLink></div>}
-                <div className="mt-1 flex min-h-11 items-center gap-1 text-sm text-ink-soft">{turn.vote === undefined ? <><span className="mr-1">Did this help?</span><button type="button" aria-label="Yes, it helped" onClick={() => vote(answer.id, true)} className="grid size-11 place-items-center rounded-control hover:bg-canvas"><ThumbsUp size={18} aria-hidden /></button><button type="button" aria-label="No, it did not help" onClick={() => vote(answer.id, false)} className="grid size-11 place-items-center rounded-control hover:bg-canvas"><ThumbsDown size={18} aria-hidden /></button></> : <span>Thank you.</span>}{answer.ai && <span className="ml-auto">{answer.note ? 'Written by AI.' : 'Written by AI. Check the page.'}</span>}</div>
+                <div className="flex items-end gap-2"><Speaker /><Bubble>
+                    <Words text={answer.text} />
+                    {answer.points.length > 0 && <ul className="mt-2 grid gap-1.5">{answer.points.map((one) => <li key={one} className="rounded-xl bg-surface px-3 py-1.5">{one}</li>)}</ul>}
+                    {answer.note && <p className="mt-2 text-[0.8125rem] text-ink-soft">{answer.note}</p>}
+                </Bubble></div>
+                <div className="ml-9">
+                    {answer.homes.length > 0 && <ul className="mt-2.5 grid gap-2">{answer.homes.map((one) => <li key={one.id}><Link href={`/property/${one.slug}`} className="flex gap-3 rounded-2xl border border-line p-1.5 transition hover:border-action">{one.photo ? <img src={one.photo} alt="" loading="lazy" className="h-17 w-22 shrink-0 rounded-xl object-cover" /> : <span aria-hidden className="h-17 w-22 shrink-0 rounded-xl bg-canvas" />}<span className="min-w-0 self-center"><strong className="block">{one.price}</strong><span className="line-clamp-1 text-sm leading-snug">{one.address}</span><span className="block text-[0.8125rem] text-ink-soft">{[one.beds && `${one.beds} bed`, one.baths && `${one.baths} bath`, one.cars && `${one.cars} car`].filter(Boolean).join(', ')}</span></span></Link></li>)}</ul>}
+                    {answer.items.length > 0 && <ol className="mt-2">{answer.items.map((one) => <li key={one.href + one.title}><Link href={one.href} className="flex min-h-12 items-center gap-3 border-t border-line py-2 first:border-0 hover:text-action-dark"><span className="min-w-0 flex-1"><strong className="block font-semibold wrap-anywhere">{one.title}</strong><span className="block text-sm text-ink-soft">{one.detail}</span></span><span className="shrink-0 text-sm font-semibold text-action-dark">{one.action}</span></Link></li>)}</ol>}
+                    {(steps.length > 0 || desk || wish || read) && <div className="mt-2.5 flex flex-wrap gap-2">
+                        {wish && <button type="button" onClick={() => call(wish)} className={`${pill} border-action bg-action text-white hover:bg-action-dark`}>{wish.label}</button>}
+                        {steps.map((one, index) => { const look = `${pill} ${index === 0 && !wish ? 'border-action bg-action text-white hover:bg-action-dark' : quiet}`; return one.kind !== 'link' ? <button key={one.label} type="button" onClick={() => person(turn, one.kind as 'book' | 'ask')} className={look}>{one.label}</button> : one.href?.startsWith('http') ? <a key={one.label} href={one.href} target="_blank" rel="noopener" className={look}>{one.label}</a> : <Link key={one.label} href={one.href ?? '/'} className={look}>{one.label}</Link>; })}
+                        {read && <Link href={read.href} className={`${pill} ${quiet}`}>Read more</Link>}
+                        {desk && <button type="button" onClick={() => person(turn, 'desk')} className={`${pill} ${quiet}`}>Ask a person</button>}
+                    </div>}
+                    {answer.invite && <div className="mt-2.5 rounded-2xl bg-action-soft p-3.5"><p>{answer.invite.text}</p><Link href={answer.invite.href} className={`${pill} mt-2 border-action bg-surface text-action-dark hover:bg-canvas`}>{answer.invite.label}</Link></div>}
+                    <div className="mt-0.5 flex min-h-9 items-center text-[0.8125rem] text-ink-soft">{turn.vote === undefined ? <span className="-ml-2.5 flex"><button type="button" aria-label="Yes, it helped" title="This helped" onClick={() => vote(answer.id, true)} className="grid size-11 place-items-center rounded-control hover:text-good"><ThumbsUp size={16} aria-hidden /></button><button type="button" aria-label="No, it did not help" title="This did not help" onClick={() => vote(answer.id, false)} className="-ml-1 grid size-11 place-items-center rounded-control hover:text-bad"><ThumbsDown size={16} aria-hidden /></button></span> : <span>{turn.vote ? 'Good to know, thank you.' : 'Thank you. We look at it.'}</span>}</div>
+                </div>
             </div>}
         </div>
     );
 }
 
-/** Lines that start with a dash are steps. */
+const pill = 'inline-flex min-h-11 items-center rounded-pill border px-4 text-sm font-semibold transition';
+const quiet = 'border-line-strong bg-surface hover:border-action hover:text-action-dark';
+
+/** Lines that start with a dash are steps. They stay where they stand, and have a number when there are more than one. */
 function Words({ text }: { text: string }) {
-    const lines = text.split('\n').map((one) => one.trim()).filter(Boolean);
-    const steps = lines.filter((one) => one.startsWith('- '));
-    return <div className="space-y-2 text-lg wrap-anywhere">{lines.filter((one) => !one.startsWith('- ')).map((one) => <p key={one}>{one}</p>)}{steps.length > 0 && <ul className="list-disc space-y-1.5 pl-5">{steps.map((one) => <li key={one}>{one.slice(2)}</li>)}</ul>}</div>;
+    const parts: { steps: boolean; lines: string[] }[] = [];
+    for (const line of text.split('\n').map((one) => one.trim()).filter(Boolean)) {
+        const isStep = /^(?:-|\d+[.)])\s/.test(line);
+        const words = isStep ? line.replace(/^(?:-|\d+[.)])\s+/, '') : line;
+        const last = parts.at(-1);
+        if (last && last.steps && isStep) last.lines.push(words); else parts.push({ steps: isStep, lines: [words] });
+    }
+    return <div className="space-y-2 wrap-anywhere">{parts.map((part, at) => (part.steps && part.lines.length > 1
+        ? <ol key={at} className="grid gap-2">{part.lines.map((one, index) => <li key={index} className="flex gap-2.5"><span aria-hidden className="mt-px grid size-5.5 shrink-0 place-items-center rounded-pill bg-action text-xs font-semibold text-white">{index + 1}</span><span className="min-w-0">{one}</span></li>)}</ol>
+        : part.lines.map((one) => <p key={`${at}${one}`}>{one}</p>)))}</div>;
 }
 
-const Speaker = () => <p className="mb-1.5 flex items-center gap-2 text-sm font-semibold"><span aria-hidden className="grid size-7 place-items-center rounded-pill bg-action text-white"><ChatMark size={16} /></span>Ask SRE</p>;
+const Speaker = () => <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-pill bg-action text-white"><ChatMark size={16} /></span>;
 
-const Bubble = ({ children }: { children: ReactNode }) => <div className="w-fit max-w-full rounded-2xl rounded-tl-sm bg-canvas px-4 py-3">{children}</div>;
+const Bubble = ({ children }: { children: ReactNode }) => <div className="w-fit max-w-[calc(100%-2.25rem)] min-w-0 rounded-2xl rounded-bl-md bg-canvas px-3.5 py-2.5"><span className="sr-only">Ask SRE: </span>{children}</div>;
 
 const Typing = () => <><span className="sr-only">One moment</span><span aria-hidden className="flex h-6 items-center gap-1.5">{[0, 150, 300].map((wait) => <span key={wait} style={{ animationDelay: `${wait}ms` }} className="size-2 animate-bounce rounded-pill bg-ink-soft" />)}</span></>;

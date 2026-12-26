@@ -27,11 +27,11 @@ use Illuminate\Support\Str;
  */
 final readonly class Ask
 {
-    private const RULES = 'You are the help assistant of Social Real Estate, an Australian property website. Answer the question only from the numbered sources. At most 70 words, in plain friendly English. No greeting, no list, no link, no emoji. '
+    private const RULES = 'You are the help assistant of Social Real Estate, an Australian property website. Answer the question only from the numbered sources. At most 50 words, in plain friendly English, the answer itself first. No greeting, no list, no link, no emoji. '
         .'After each statement put the number of its source in square brackets, such as [1]. If the sources do not answer the question, write only the word UNKNOWN. '
         .self::NEVER;
 
-    private const ANY = 'You are Ask SRE, the AI assistant of Social Real Estate (SRE), an Australian property website. Answer the question fully and directly, in plain friendly English. At most 150 words. No greeting, no heading, no link, no emoji, no bold. Steps may be short lines that start with "- ". '
+    private const ANY = 'You are Ask SRE, the AI assistant of Social Real Estate (SRE), an Australian property website. You are in a small chat window, so write as a helpful person chats: the answer itself first, then only what they need next. At most 60 words; up to 90 when they ask how to do something with several steps. Short sentences, plain friendly English. No greeting, no heading, no link, no emoji, no bold. Put steps in the order in which people do them, at most 5 short lines that start with "- ", after one short opening sentence. '
         .'Use the numbered sources first, and put the number of the source in square brackets after what you took from it, such as [1]. What the sources do not answer, answer from general knowledge about Australia, and end that part with [G]. '
         .'Only the sources may tell you anything about SRE, its prices, rules and features, about the home on the screen, or about a named person, business or address. If the question is about one of these and the sources do not answer it, write only the word UNKNOWN. '
         .'On tax, loans, money and law, explain how it usually works, what to ask and whom to ask. Never say what this person must do, owes, may borrow or has a right to. '
@@ -107,7 +107,7 @@ final readonly class Ask
         $written = $facts === [] && ! $any ? null : $this->write($question, $asker, $facts, $talk, $any);
 
         if (is_array($written)) {
-            return $this->keep($asked, 'answered', $written['text'], $written['used'], null, $steps, true, $written['isGeneral'], $written['isGeneral'] ? 'General information. Check it before you decide.' : null);
+            return [...$this->keep($asked, 'answered', $written['text'], $written['used'], null, $steps, true, $written['isGeneral'], $written['isGeneral'] ? 'General information. Check it before you decide.' : null), 'next' => self::next($question, $facts, $written['used'])];
         }
 
         // Without AI, the page that fits is still a good answer. The home on the screen is not: they are looking at it.
@@ -116,6 +116,21 @@ final readonly class Ask
         return $pages === [] || $written === false
             ? $this->keep($asked, 'unknown', $where->home === null && $asker->home === null ? 'I do not know that. A person can help you.' : 'The listing does not say. The agent can tell you.', [], null, $steps)
             : $this->keep($asked, 'found', count($pages) === 1 ? 'This page answers it.' : 'These pages may answer it.', $pages, new Found(facts: $pages, points: [Str::limit($pages[0]->words, 220)]));
+    }
+
+    /**
+     * What people often ask after this: other pages that came close.
+     *
+     * @param  list<Fact>  $facts
+     * @param  list<Fact>  $used
+     * @return list<string>
+     */
+    private static function next(string $question, array $facts, array $used): array
+    {
+        $known = [Str::lower($question), ...array_map(fn (Fact $one): string => Str::lower($one->title), $used)];
+        $titles = array_map(fn (Fact $one): string => $one->title, array_filter($facts, fn (Fact $one): bool => str_starts_with($one->href, '/help/') || $one->href === '/faqs'));
+
+        return array_slice(array_values(array_unique(array_filter($titles, fn (string $title): bool => mb_strlen($title) <= 48 && ! in_array(Str::lower($title), $known, true)))), 0, 3);
     }
 
     /** @return 'visitors'|'members'|'workers' */
@@ -157,7 +172,7 @@ final readonly class Ask
         $text = Cache::get($key);
 
         if (! is_string($text)) {
-            $text = $this->desk->free($any ? Task::AskAnything : Task::Ask, $rules, $input, $any ? 200 : 90);
+            $text = $this->desk->free($any ? Task::AskAnything : Task::Ask, $rules, $input, $any ? 150 : 80);
 
             if ($text === null) {
                 return null;

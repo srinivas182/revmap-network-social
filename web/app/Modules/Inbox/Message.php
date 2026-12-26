@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $home_id
  * @property string $key
  * @property bool $by_email
+ * @property bool $is_auto a workflow sent it
  * @property CarbonImmutable|null $removed_at
  * @property CarbonImmutable $created_at
  * @property-read Collection<int, MessageFile> $files
@@ -34,11 +35,11 @@ final class Message extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['user_id' => null, 'words' => null, 'home_id' => null, 'by_email' => false, 'removed_at' => null];
+    protected $attributes = ['user_id' => null, 'words' => null, 'home_id' => null, 'by_email' => false, 'is_auto' => false, 'removed_at' => null];
 
     protected function casts(): array
     {
-        return ['side' => Side::class, 'by_email' => 'boolean', 'removed_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime'];
+        return ['side' => Side::class, 'by_email' => 'boolean', 'is_auto' => 'boolean', 'removed_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime'];
     }
 
     /** @return HasMany<MessageFile, $this> */

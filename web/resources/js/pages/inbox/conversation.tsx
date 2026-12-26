@@ -4,7 +4,7 @@ import { formatBytes, formatClock, formatWholeDay } from '@/lib/format';
 import { useNews } from '@/lib/live';
 import type { Card as HomeCard } from '../search/types';
 
-export type Bubble = { id: number; key: string; side: string; isOurs: boolean; isMine: boolean; who: string | null; words: string | null; isGone: boolean; byEmail: boolean; at: string; warn: boolean; home: HomeCard | null; files: { id: number; name: string; size: number; isPicture: boolean; link: string }[] };
+export type Bubble = { id: number; key: string; side: string; isOurs: boolean; isMine: boolean; who: string | null; words: string | null; isGone: boolean; byEmail: boolean; isAuto: boolean; at: string; warn: boolean; home: HomeCard | null; files: { id: number; name: string; size: number; isPicture: boolean; link: string }[] };
 export type Batch = { messages: Bubble[]; hasOlder: boolean; seenTo?: number; isClosed?: boolean; isBlocked?: boolean };
 type Waiting = { key: string; words: string; files: File[]; note: boolean; problem: string | null };
 export type Draft = { words: string; reply: number | null };
@@ -158,7 +158,7 @@ function Line({ one, named }: { one: Bubble; named: boolean }) {
                 ? <a key={file.id} href={file.link} target="_blank" rel="noreferrer" className="mt-1.5 block max-w-[86%] overflow-hidden rounded-card border border-line sm:max-w-[60%]"><img src={file.link} alt={file.name.replace(/\.webp$/, '')} loading="lazy" className="max-h-72 w-auto" /></a>
                 : <a key={file.id} href={file.link} className="mt-1.5 flex min-h-13 max-w-[86%] items-center gap-3 rounded-card border border-line bg-surface px-4 py-2 hover:border-action"><FileText size={22} aria-hidden className="shrink-0 text-action-dark" /><span className="min-w-0"><span className="block truncate font-medium">{file.name}</span><span className="text-sm text-ink-soft">{formatBytes(file.size)}</span></span></a>)}
             {one.warn && <p role="note" className="mt-1.5 flex max-w-[86%] gap-2.5 rounded-control bg-warn-soft px-3.5 py-2.5 text-warn sm:max-w-[72%]"><TriangleAlert size={20} aria-hidden className="mt-0.5 shrink-0" /><span><strong>Check before you pay.</strong> Call them on the number on their page, not one from a message.</span></p>}
-            <p className="mt-1 text-sm text-ink-soft">{formatClock(one.at)}</p>
+            <p className="mt-1 text-sm text-ink-soft">{formatClock(one.at)}{one.isAuto && ', sent automatically'}</p>
         </div>
     );
 }

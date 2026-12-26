@@ -57,6 +57,11 @@ function Page(props: Props) {
         ...(filters.land ? [[`${landSize(filters.land)} or more`, () => go({ land: undefined })] as [string, () => void]] : []), ...(filters.words ?? []).map((one): [string, () => void] => [`Mentions “${one}”`, () => without('words', one)]),
         ...(filters.visits ? [['Open in 7 days', () => go({ visits: undefined })] as [string, () => void]] : []), ...(filters.area ? [['My drawn area', () => go({ area: undefined })] as [string, () => void]] : []),
     ];
+    // When nothing fits, the pills of the bar can be taken off too, the narrowest first.
+    const bar: [string, () => void][] = [
+        ...(filters.features ?? []).map((one): [string, () => void] => [one, () => without('features', one)]), ...(filters.beds ? [[`${filters.beds}+ beds`, () => go({ beds: undefined })] as [string, () => void]] : []),
+        ...(filters.max ? [[`up to $${formatNumber(filters.max)}`, () => go({ max: undefined })] as [string, () => void]] : []), ...(filters.types ?? []).map((one): [string, () => void] => [one, () => without('types', one)]),
+    ];
     const compare = (home: Card) => setCompared((all) => (all.some((one) => one.id === home.id) ? all.filter((one) => one.id !== home.id) : [...all, home].slice(-3)));
     const isSplit = map !== null && view === 'split';
     const trail = [families.find(([key]) => key === familyOf(filters.kinds))?.[1] ?? '', markets.find(([key]) => key === filters.market)?.[1] ?? '', ...props.places.slice(0, 2).map((one) => one.label.split(',')[0] ?? one.label), ...(school ? [school.name] : [])];
@@ -81,7 +86,7 @@ function Page(props: Props) {
                         </div>
                         {chips.length > 0 && <ul aria-label="Chosen filters" className="mb-3 flex flex-wrap gap-2">{chips.map(([label, off]) => <li key={label}><button type="button" onClick={off} aria-label={`Take off ${label}`} className="flex min-h-11 items-center gap-2 rounded-pill bg-[#eaf1fe] px-4 font-semibold text-[#1b66e0] lg:min-h-8 lg:text-[0.8rem]">{label}<X size={14} aria-hidden /></button></li>)}</ul>}
                         <div className={view === 'map' ? 'max-lg:hidden' : ''}>
-                            {homes.length === 0 && <Nothing chips={chips} alerts={alerts} />}
+                            {homes.length === 0 && <Nothing chips={[...bar, ...chips]} alerts={alerts} all={() => visit({ market: filters.market })} />}
                             {featured && <section aria-label="Featured" className="mb-4"><FeaturedHome home={featured} /></section>}
                             <ul className={`grid gap-4 *:min-w-0 sm:grid-cols-2 ${isSplit ? '' : 'lg:grid-cols-3'}`}>{homes.map((home) => <li key={home.id}><HomeCard home={home} saved={props.saved.includes(home.id)} compared={compared.some((one) => one.id === home.id)} onCompare={() => compare(home)} /></li>)}</ul>
                             {unpriced > 0 && <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 sm:p-5"><p><strong className="block text-lg">{unpriced > countTo ? `${formatNumber(countTo)}+` : unpriced} more {unpriced === 1 ? 'home gives' : 'homes give'} no price</strong><span className="text-ink-soft">They fit everything else. We keep them apart, so your price always holds.</span></p><ButtonLink look="line" href={`/search?${toQuery({ ...filters, unpriced: true })}`}>See them</ButtonLink></div>}
@@ -104,8 +109,8 @@ function Page(props: Props) {
     );
 }
 
-function Nothing({ chips, alerts }: { chips: [string, () => void][]; alerts: boolean }) {
-    return <div className="mt-6 rounded-card border border-line bg-surface p-6 text-center"><p className="text-xl font-semibold">No home fits all of this today</p><p className="mx-auto mt-1 max-w-md text-ink-soft">{chips.length > 0 ? 'Take one filter off, and see what changes.' : 'New homes come every day.'}{alerts && ' Or press Alert me, and we email you when one comes.'}</p>{chips.length > 0 && <div className="mt-4 flex flex-wrap justify-center gap-2">{chips.slice(-3).map(([label, off]) => <Button key={label} look="line" onClick={off}>Without {label}</Button>)}</div>}</div>;
+function Nothing({ chips, alerts, all }: { chips: [string, () => void][]; alerts: boolean; all: () => void }) {
+    return <div className="mt-6 rounded-card border border-line bg-surface p-6 text-center"><p className="text-xl font-semibold">No home fits all of this today</p><p className="mx-auto mt-1 max-w-md text-ink-soft">{chips.length > 0 ? 'Take one filter off, and see what changes.' : 'New homes come every day.'}{alerts && ' Or press Alert me, and we email you when one comes.'}</p><div className="mt-4 flex flex-wrap justify-center gap-2">{chips.slice(0, 4).map(([label, off]) => <Button key={label} look="line" onClick={off}><X size={16} aria-hidden />{label}</Button>)}<Button onClick={all}>See all homes</Button></div></div>;
 }
 
 function Pages({ page, last, more, go }: { page: number; last: number; more: boolean; go: (page: number) => void }) {

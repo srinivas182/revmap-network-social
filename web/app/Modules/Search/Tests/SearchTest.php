@@ -231,3 +231,7 @@ it('shows the newest first, and filters by day, bonus and best match only when a
         ->and(($this->find)(['days' => 7]))->toBe([$new->id])->and(($this->find)(['snb' => 1]))->toBe([$old->id])
         ->and(($this->find)(['features' => 'Pool,Study']))->toBe([$old->id])->and(($this->find)(['features' => 'Pool,Study', 'sort' => 'match']))->toBe([$old->id, $new->id]);
 });
+
+it('says nowhere with an empty list when no home fits, so the map shows Australia', function (): void {
+    expect($this->getJson('/search/edges?beds=5&max=1')->assertOk()->getContent())->toBe('[]');
+});

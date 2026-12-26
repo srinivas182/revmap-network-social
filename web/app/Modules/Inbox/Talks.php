@@ -49,6 +49,33 @@ final class Talks implements Conversations
         $this->post->write($thread, Side::Agent, $by, $words, 'answer.'.Str::random(12));
     }
 
+    public function auto(int $threadId, User $by, string $words): bool
+    {
+        $thread = Thread::query()->find($threadId);
+
+        if ($thread === null || $this->asker($threadId, $by->id) === null || $thread->closed_at !== null || $thread->waits_since === null) {
+            return false;
+        }
+
+        // Their own answer, or an automatic one of today, is enough.
+        $since = $thread->waits_since->max(now()->subDay());
+
+        if ($thread->messages()->where('side', Side::Agent->value)->where(fn ($some) => $some->where('created_at', '>=', $since)->orWhere(fn ($auto) => $auto->where('is_auto', true)->where('created_at', '>=', now()->subDay())))->exists()) {
+            return false;
+        }
+
+        $this->post->write($thread, Side::Agent, $by, $words, "auto.{$thread->last_id}", isAuto: true);
+
+        return true;
+    }
+
+    public function asker(int $threadId, int $userId): ?array
+    {
+        $thread = Thread::query()->find($threadId);
+
+        return $thread === null || $thread->isSupport() || ($thread->people()[$userId]['side'] ?? null) !== Side::Agent->value ? null : ['first' => Str::before($thread->name, ' '), 'home' => $thread->about];
+    }
+
     public function hand(int $leadId, int $agentId): void
     {
         $thread = Thread::query()->where('lead_id', $leadId)->first();

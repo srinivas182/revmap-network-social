@@ -32,7 +32,7 @@ final class AlertsController
         $choices = Choices::of($user->id);
         $kinds = AlertKind::for($this->current->get()->role ?? Role::Buyer);
         // Nobody chooses about news that cannot come.
-        $needs = [AlertKind::Reward->value => 'rewards.on', AlertKind::Idea->value => 'module.ideas', AlertKind::Group->value => 'module.groups', AlertKind::Sale->value => 'module.sellers', AlertKind::Offer->value => 'module.offers', AlertKind::Early->value => 'early.on', AlertKind::Client->value => 'module.clients', AlertKind::Rent->value => 'module.rentals', AlertKind::News->value => 'messages.news'];
+        $needs = [AlertKind::Reward->value => 'rewards.on', AlertKind::Idea->value => 'module.ideas', AlertKind::Group->value => 'module.groups', AlertKind::Sale->value => 'module.sellers', AlertKind::Offer->value => 'module.offers', AlertKind::Early->value => 'early.on', AlertKind::Client->value => 'module.clients', AlertKind::Rent->value => 'module.rentals', AlertKind::News->value => 'messages.news', AlertKind::Flow->value => 'module.workflows'];
         $kinds = array_values(array_filter($kinds, fn (AlertKind $one): bool => ! isset($needs[$one->value]) || $features->enabled($needs[$one->value], $user)));
         $page = DB::table('alerts')->where('user_id', $user->id)->orderByDesc('id')->cursorPaginate(30);
 

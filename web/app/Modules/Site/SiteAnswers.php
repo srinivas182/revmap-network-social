@@ -42,7 +42,7 @@ final readonly class SiteAnswers implements ProvidesAnswers
             return $suburb;
         }
 
-        preg_match_all('/^### (.+)\R+(.+?)(?=^#{2,3} |\z)/ms', $this->pages->get(SitePage::Faqs)['body'], $parts, PREG_SET_ORDER);
+        preg_match_all('/^### ([^\r\n]+)\R+(.+?)(?=^#{2,3} |\z)/ms', $this->pages->get(SitePage::Faqs)['body'], $parts, PREG_SET_ORDER);
         $best = Best::of($question, array_map(fn (array $one): Fact => new Fact(trim($one[1]), trim($one[2]), '/faqs'), $parts), 2);
 
         return $best === [] && $agent === null ? null : new Found(facts: [...($agent->facts ?? []), ...$best]);
