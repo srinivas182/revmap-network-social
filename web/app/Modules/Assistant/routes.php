@@ -15,6 +15,7 @@ Route::middleware(['auth', 'module:assistant.tools', 'role:buyer,seller,socialis
 
 Route::prefix('assistant')->controller(AskController::class)->group(function (): void {
     Route::post('/ask', 'ask')->middleware(['module:assistant.ask', 'throttle:ask']);
+    Route::post('/hear', VoiceController::class)->middleware(['module:assistant.ask', 'throttle:voice']);
     Route::post('/do', 'do')->middleware(['auth', 'module:assistant.ask', 'throttle:form']);
     Route::post('/answers/{id}', 'vote')->whereNumber('id')->middleware(['module:assistant.ask', 'throttle:form']);
     Route::post('/saved-time', 'savedTime')->middleware(['auth', 'throttle:form']);

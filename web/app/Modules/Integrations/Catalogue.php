@@ -109,6 +109,11 @@ final class Catalogue
                 $this->testAnthropic(...),
             ),
             new Service(
+                'openai', 'Voice (OpenAI)', 'AI', 'Turns speech into words, so people can speak to Ask SRE.',
+                [new Field('api_key', 'API key', 'Starts with sk-', pattern: '/^sk-(?!ant-)\S+$/')],
+                $this->testOpenAi(...),
+            ),
+            new Service(
                 'eagle', 'Eagle CRM (MRI)', 'Listings', 'Compares each agency\'s homes with Eagle every night. Listings come by file without it.',
                 [new Field('client_id', 'Client ID', secret: false), new Field('client_secret', 'Client secret')],
                 fn (array $keys): TestResult => $this->read(
@@ -264,6 +269,15 @@ final class Catalogue
             $answer->status() === 404 => new TestResult(false, 'The key works, but there is no model with the name in Settings below.'),
             default => $this->read($answer, 'Anthropic accepted the key and answered.'),
         };
+    }
+
+    /** @param array<string, string> $keys */
+    private function testOpenAi(array $keys): TestResult
+    {
+        $settings = app(Settings::class);
+        $answer = $this->http()->timeout(20)->withToken($keys['api_key'])->get(($settings->real('assistant.voice-australia') === true ? 'https://au.api.openai.com' : 'https://api.openai.com').'/v1/models/'.rawurlencode((string) $settings->real('assistant.voice-model')));
+
+        return $answer->status() === 404 ? new TestResult(false, 'The key works, but there is no model with the name in Settings below.') : $this->read($answer, 'OpenAI accepted the key and knows the model.');
     }
 
     /** @param array<string, string> $keys */

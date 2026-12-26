@@ -23,7 +23,7 @@ final class AdminAnswersController
 
     public const GROUPS = ['visitors' => 'Visitors', 'members' => 'Members', 'workers' => 'Agents and businesses'];
 
-    public function index(Request $request, Credits $credits, Settings $settings, Features $features, Writer $writer): Response
+    public function index(Request $request, Credits $credits, Voice $voice, Settings $settings, Features $features, Writer $writer): Response
     {
         $month = fn () => DB::table('ai_answers')->where('created_at', '>=', now()->subDays(30));
         $sum = $month()->selectRaw("count(*) as total, count(*) filter (where state in ('found', 'answered')) as good, count(*) filter (where helped) as helped, count(helped) as voted, count(*) filter (where handed) as handed, count(*) filter (where is_general) as general")->first();
@@ -38,6 +38,7 @@ final class AdminAnswersController
         return Inertia::render('assistant/answers', [
             'ready' => $writer->isReady(), 'audience' => $features->audience('assistant.ask')->label(), 'total' => (int) ($sum->total ?? 0), 'good' => (int) ($sum->good ?? 0), 'helped' => (int) ($sum->helped ?? 0), 'voted' => (int) ($sum->voted ?? 0), 'handed' => (int) ($sum->handed ?? 0),
             'general' => (int) ($sum->general ?? 0), 'calls' => Call::query()->where('created_at', '>=', now()->subDays(30))->where('status', 'booked')->count(), 'callsSre' => Call::query()->where('created_at', '>=', now()->subDays(30))->where(['status' => 'booked', 'kind' => 'sre'])->count(),
+            'voice' => $voice->month(), 'voiceLimit' => (int) $settings->get('assistant.voice-limit'),
             'spent' => round($credits->spentCents() / 100, 2), 'limit' => (int) $settings->get('assistant.month-limit'), 'savesTime' => ['good' => (int) ($votes->good ?? 0), 'total' => (int) ($votes->total ?? 0)],
             'days' => array_map(fn (int $ago): array => ['at' => $day = now()->subDays($ago)->toDateString(), 'total' => (int) ($days[$day] ?? 0)], range(13, 0)),
             'show' => $show, 'rows' => $rows->map(fn (stdClass $one): array => ['id' => $one->id, 'question' => $one->question, 'answer' => $one->answer, 'who' => self::GROUPS[$one->who] ?? $one->who, 'handed' => (int) $one->handed, 'times' => (int) $one->times, 'ai' => (bool) $one->by_ai, 'at' => CarbonImmutable::parse($one->created_at)->toIso8601String(), 'sources' => json_decode($one->sources, true)]),

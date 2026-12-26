@@ -27,6 +27,8 @@ We use cookies that the site needs: one that keeps you signed in, one that prote
 
 If you press an AI button, the words and home details needed for that task go to our AI provider, which may handle them outside Australia. We do not send more than the task needs. You always see the result before it is used.
 
+If you press the microphone in Ask SRE, your speech goes to OpenAI, which turns it into words and may do this outside Australia. We do not keep the sound. You read the words before you send them.
+
 ## Who else sees it
 
 - **An agent or agency,** when you contact them about a home.
