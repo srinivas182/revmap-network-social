@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, Printer } from '@/ui/icons';
 import { renderSVG } from 'uqr';
 import { Button } from '@/ui/button';
 

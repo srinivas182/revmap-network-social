@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { ArrowRight, ArrowUp, ThumbsDown, ThumbsUp, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, ThumbsDown, ThumbsUp, X } from '@/ui/icons';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { postJson, sendForm } from '@/lib/post-json';
 import { Button, ButtonLink } from '@/ui/button';

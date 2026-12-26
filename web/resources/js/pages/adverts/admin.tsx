@@ -1,5 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { MapPin, Pause, Play, Plus } from 'lucide-react';
+import { MapPin, Pause, Play, Plus } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime, formatDay, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';

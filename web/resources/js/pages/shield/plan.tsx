@@ -1,5 +1,5 @@
 import { Head, useForm } from '@inertiajs/react';
-import { Check, Printer } from 'lucide-react';
+import { Check, Printer } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';

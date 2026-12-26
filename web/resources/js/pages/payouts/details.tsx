@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Building2, Check, HeartHandshake, Scale, User, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Building2, Check, HeartHandshake, Scale, User, type LucideIcon } from '@/ui/icons';
 import { useRef, useState } from 'react';
 import { Button } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';

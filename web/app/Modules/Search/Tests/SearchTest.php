@@ -220,3 +220,14 @@ it('does not exist while its switch is off', function (): void {
     $this->get('/search')->assertNotFound();
     $this->getJson('/search/pins?box=1,1,2,2')->assertNotFound();
 });
+
+it('shows the newest first, and filters by day, bonus and best match only when asked', function (): void {
+    $old = ($this->home)(['street_number' => '1', 'published_at' => now()->subDays(20), 'features' => ['Pool', 'Study']]);
+    $new = ($this->home)(['street_number' => '2', 'published_at' => now()->subDay(), 'features' => ['Study']]);
+    $old->forceFill(['bonus' => 2000])->save();
+    app(Listings::class)->touched($old, ['bonus']);
+
+    expect(($this->find)([]))->toBe([$new->id, $old->id])->and(($this->find)(['sort' => 'old']))->toBe([$old->id, $new->id])
+        ->and(($this->find)(['days' => 7]))->toBe([$new->id])->and(($this->find)(['snb' => 1]))->toBe([$old->id])
+        ->and(($this->find)(['features' => 'Pool,Study']))->toBe([$old->id])->and(($this->find)(['features' => 'Pool,Study', 'sort' => 'match']))->toBe([$old->id, $new->id]);
+});

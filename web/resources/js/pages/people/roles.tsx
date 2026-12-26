@@ -1,5 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Check, CircleDashed, Clock3, UserRound } from 'lucide-react';
+import { Check, CircleDashed, Clock3, UserRound } from '@/ui/icons';
 import { useState } from 'react';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, PageTitle } from '@/ui/card';

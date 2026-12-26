@@ -1,5 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { UserPlus } from 'lucide-react';
+import { UserPlus } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { Button } from '@/ui/button';

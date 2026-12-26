@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { CalendarPlus } from 'lucide-react';
+import { CalendarPlus } from '@/ui/icons';
 import { useState } from 'react';
 import { clockDay, clockSpan } from '@/lib/clock';
 import { Button, ButtonLink } from '@/ui/button';

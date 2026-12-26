@@ -1,6 +1,6 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import { Passkeys } from '@laravel/passkeys';
-import { ArrowLeft, Fingerprint } from 'lucide-react';
+import { ArrowLeft, Fingerprint } from '@/ui/icons';
 import { useState, type FormEvent } from 'react';
 import { TestServer } from '@/layouts/test-server';
 import { WelcomeFrame } from '@/layouts/welcome-frame';

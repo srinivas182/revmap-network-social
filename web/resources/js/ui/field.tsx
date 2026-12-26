@@ -1,4 +1,4 @@
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from '@/ui/icons';
 import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 
 const control = 'mt-1.5 block min-h-12 w-full rounded-control border bg-surface px-3.5 text-ink placeholder:text-ink-soft';

@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { House, Lock, Plus } from 'lucide-react';
+import { House, Lock, Plus } from '@/ui/icons';
 import type { ReactNode } from 'react';
 import { formatNumber } from '@/lib/format';
 import { ButtonLink } from '@/ui/button';

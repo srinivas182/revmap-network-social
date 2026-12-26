@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { Sprout, type LucideIcon } from 'lucide-react';
+import { Sprout, type LucideIcon } from '@/ui/icons';
 import type { ReactNode } from 'react';
 import type { Tone } from './tone';
 import { toneSoft } from './tone';

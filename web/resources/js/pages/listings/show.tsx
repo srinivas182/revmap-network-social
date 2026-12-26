@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, Pencil } from 'lucide-react';
+import { ArrowLeft, Pencil } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';

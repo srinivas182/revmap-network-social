@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { CalendarDays, CheckCheck, Inbox, LifeBuoy, Megaphone, MessageCircle, SlidersHorizontal, UsersRound, type LucideIcon } from 'lucide-react';
+import { CalendarDays, CheckCheck, Inbox, LifeBuoy, Megaphone, MessageCircle, SlidersHorizontal, UsersRound, type LucideIcon } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { useNews } from '@/lib/live';

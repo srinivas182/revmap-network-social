@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, BadgeCheck, CircleDollarSign, Clock, House, Wallet } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, CircleDollarSign, Clock, House, Wallet } from '@/ui/icons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { formatDateTime, formatMoney, formatNumber } from '@/lib/format';
 import { sendForm } from '@/lib/post-json';

@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Check, Copy, Ellipsis, ImageDown, Mail, MessageCircle, MessageSquareText, ThumbsUp } from 'lucide-react';
+import { Check, Copy, Ellipsis, ImageDown, Mail, MessageCircle, MessageSquareText, ThumbsUp } from '@/ui/icons';
 import { useEffect, useState } from 'react';
 import { postJson } from '@/lib/post-json';
 import { Button, ButtonLink } from '@/ui/button';

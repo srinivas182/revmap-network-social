@@ -1,5 +1,5 @@
 import { Head, useForm } from '@inertiajs/react';
-import { ChevronRight, Copy, Plus } from 'lucide-react';
+import { ChevronRight, Copy, Plus } from '@/ui/icons';
 import { useState } from 'react';
 import { postJson } from '@/lib/post-json';
 import { Button } from '@/ui/button';

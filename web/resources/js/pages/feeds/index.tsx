@@ -1,5 +1,5 @@
 import { Head, router, useForm, usePoll } from '@inertiajs/react';
-import { Copy, Plus, Upload } from 'lucide-react';
+import { Copy, Plus, Upload } from '@/ui/icons';
 import { useState } from 'react';
 import { formatBytes, formatDateTime, formatHour, formatNumber } from '@/lib/format';
 import { Button } from '@/ui/button';

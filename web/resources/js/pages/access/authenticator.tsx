@@ -1,5 +1,5 @@
 import { router, useForm } from '@inertiajs/react';
-import { Copy, Download, Printer } from 'lucide-react';
+import { Copy, Download, Printer } from '@/ui/icons';
 import { useState } from 'react';
 import { renderSVG } from 'uqr';
 import { Button } from '@/ui/button';

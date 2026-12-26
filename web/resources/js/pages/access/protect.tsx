@@ -1,5 +1,5 @@
 import { router, useForm } from '@inertiajs/react';
-import { Fingerprint, Smartphone } from 'lucide-react';
+import { Fingerprint, Smartphone } from '@/ui/icons';
 import { useState } from 'react';
 import { WelcomeFrame } from '@/layouts/welcome-frame';
 import { addPasskey, usePasskeySupport } from '@/lib/passkey';

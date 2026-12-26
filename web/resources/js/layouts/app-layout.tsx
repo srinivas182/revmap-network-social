@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Gauge, MapPinned, ChartNoAxesCombined, FileChartColumn, Rocket, Lock, Gavel, Bell, Lightbulb, CalendarDays, LifeBuoy, Mail, MessageCircle, ChartColumn, Inbox, GraduationCap, BookOpenCheck, HandCoins, HeartHandshake, KeyRound, Landmark, Package, Wallet, Activity, ArchiveRestore, FileText, IdCard, Megaphone, Share2, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldAlert, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, PartyPopper, type LucideIcon, ClipboardList, UserSearch, WandSparkles } from 'lucide-react';
+import { Gauge, MapPinned, ChartNoAxesCombined, FileChartColumn, Rocket, Lock, Gavel, Bell, Lightbulb, CalendarDays, LifeBuoy, Mail, MessageCircle, ChartColumn, Inbox, GraduationCap, BookOpenCheck, HandCoins, HeartHandshake, KeyRound, Landmark, Package, Wallet, Activity, ArchiveRestore, FileText, IdCard, Megaphone, Share2, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldAlert, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, PartyPopper, type LucideIcon, ClipboardList, UserSearch, WandSparkles } from '@/ui/icons';
 import { ChatMark } from '@/ui/chat-mark';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useNews, type News } from '@/lib/live';
@@ -51,7 +51,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <MenuList key={url.split('?')[0]} menu={props.menu} here={here} draw={(item) => {
                     const Icon = icons[item.icon] ?? House;
                     const active = isHere(url, item.href);
-                    return <Link href={to(item)} ref={active ? show : undefined} prefetch={item.icon !== 'idea'} aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center gap-3 rounded-control px-3 ${active ? 'bg-action font-semibold' : 'hover:bg-side-active'}`}><Icon size={19} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link>;
+                    return <Link href={to(item)} ref={active ? show : undefined} prefetch={item.icon !== 'idea'} aria-current={active ? 'page' : undefined} className={`relative flex min-h-10 items-center gap-3 rounded-control px-3 transition-[padding,background-color] ${active ? 'bg-action font-semibold before:absolute before:left-0 before:h-3/5 before:w-[3px] before:rounded-r before:bg-white' : 'hover:bg-side-active hover:pl-4'}`}><Icon size={19} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link>;
                 }} dark />
                 <button type="button" onClick={signOut} className="mt-1 flex min-h-11 w-full items-center gap-3 rounded-control px-3 hover:bg-side-active"><LogOut size={19} aria-hidden />Sign out</button>
             </nav>

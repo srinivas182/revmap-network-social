@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { Check } from 'lucide-react';
+import { Check } from '@/ui/icons';
 import { useEffect, useState, type FormEvent } from 'react';
 import { sendForm } from '@/lib/post-json';
 import { PickTime, type Choices, type Pick } from '@/pages/inspections/pick-time';

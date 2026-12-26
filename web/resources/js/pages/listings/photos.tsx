@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { ArrowLeft, ArrowRight, ImagePlus, RotateCw, Star, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ImagePlus, RotateCw, Star, Trash2 } from '@/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/ui/card';
 import type { Photo } from './types';

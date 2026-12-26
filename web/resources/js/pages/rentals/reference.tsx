@@ -1,5 +1,5 @@
 import { useForm, usePage } from '@inertiajs/react';
-import { CircleCheck } from 'lucide-react';
+import { CircleCheck } from '@/ui/icons';
 import { Button } from '@/ui/button';
 import { SiteShell, wide } from '@/ui/public/site-shell';
 import { monthWords } from './parts';

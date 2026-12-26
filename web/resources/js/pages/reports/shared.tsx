@@ -1,4 +1,4 @@
-import { Download, Phone } from 'lucide-react';
+import { Download, Phone } from '@/ui/icons';
 import { ButtonLink } from '@/ui/button';
 import { SiteShell, wide } from '@/ui/public/site-shell';
 import { Sheet, type SheetData } from './sheet';

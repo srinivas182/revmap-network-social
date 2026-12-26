@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Images, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Images, X } from '@/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 
 export type Photo = { id: number; caption: string | null; urls: { s: string; m: string; l: string } | null };

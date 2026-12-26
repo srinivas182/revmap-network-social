@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from '@/ui/icons';
 import { useState } from 'react';
 import { describeAction } from '@/lib/activity';
 import { formatDateTime, formatNumber } from '@/lib/format';

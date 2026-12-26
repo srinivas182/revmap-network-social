@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown } from '@/ui/icons';
 import { useId, type ReactNode } from 'react';
 
 /** One part of a long list that opens and closes. The page decides which part is open. */

@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Share2 } from 'lucide-react';
+import { Share2 } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDay } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';

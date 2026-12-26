@@ -1,4 +1,4 @@
-import { Timer } from 'lucide-react';
+import { Timer } from '@/ui/icons';
 import { useEffect, useState } from 'react';
 import { clockShortDay, clockTime } from '@/lib/clock';
 import { formatMoney } from '@/lib/format';

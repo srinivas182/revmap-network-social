@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { Flag, House, X } from 'lucide-react';
+import { Flag, House, X } from '@/ui/icons';
 import { useState } from 'react';
 import { postJson, sendForm } from '@/lib/post-json';
 import { Button, ButtonLink } from '@/ui/button';

@@ -1,4 +1,4 @@
-import { FileText, Paperclip, RotateCcw, Send, TriangleAlert, X } from 'lucide-react';
+import { FileText, Paperclip, RotateCcw, Send, TriangleAlert, X } from '@/ui/icons';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { formatBytes, formatClock, formatWholeDay } from '@/lib/format';
 import { useNews } from '@/lib/live';

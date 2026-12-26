@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { CalendarClock, ChevronRight, Hourglass, SearchCheck } from 'lucide-react';
+import { CalendarClock, ChevronRight, Hourglass, SearchCheck } from '@/ui/icons';
 import { formatDateTime, formatMoney, formatMonth, formatWholeDay } from '@/lib/format';
 import { ButtonLink } from '@/ui/button';
 import { Card, Empty, PageTitle } from '@/ui/card';

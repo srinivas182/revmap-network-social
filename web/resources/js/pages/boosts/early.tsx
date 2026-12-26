@@ -1,5 +1,5 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { BellRing, CalendarClock, Lock, X } from 'lucide-react';
+import { BellRing, CalendarClock, Lock, X } from '@/ui/icons';
 import { useState } from 'react';
 import { clockDay, clockShortDay } from '@/lib/clock';
 import { formatMoney, formatNumber } from '@/lib/format';

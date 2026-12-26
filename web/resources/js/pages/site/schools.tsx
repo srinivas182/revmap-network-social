@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { Check } from 'lucide-react';
+import { Check } from '@/ui/icons';
 
 export type NearSchool = { slug: string; name: string; type: string; sector: string; km: number };
 export type SchoolsNear = { zoned: { school: string; stage: string; year: number; slug: string | null }[]; near: NearSchool[] };

@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Check, Lock, X } from 'lucide-react';
+import { ArrowLeft, Check, Lock, X } from '@/ui/icons';
 import { useEffect, useMemo, useState } from 'react';
 import { formatDay, formatMoney } from '@/lib/format';
 import { postJson, sendForm } from '@/lib/post-json';

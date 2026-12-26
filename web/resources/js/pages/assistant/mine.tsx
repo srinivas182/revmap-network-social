@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Phone } from 'lucide-react';
+import { Phone } from '@/ui/icons';
 import { useState } from 'react';
 import { clockShortDay, clockTime } from '@/lib/clock';
 import { formatDateTime, formatDay, formatNumber } from '@/lib/format';

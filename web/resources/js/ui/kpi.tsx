@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight } from '@/ui/icons';
 import { partOf } from '@/lib/scale';
 import type { Tone } from './tone';
 import { toneText } from './tone';

@@ -1,4 +1,4 @@
-import { Frown, Meh, Smile } from 'lucide-react';
+import { Frown, Meh, Smile } from '@/ui/icons';
 
 export const moods = [{ value: 3, label: 'Good', Icon: Smile, look: 'text-good', soft: 'bg-good-soft text-good' }, { value: 2, label: 'Fine', Icon: Meh, look: 'text-warn', soft: 'bg-warn-soft text-warn' }, { value: 1, label: 'Bad', Icon: Frown, look: 'text-bad', soft: 'bg-bad-soft text-bad' }] as const;
 

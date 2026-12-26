@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, ExternalLink, Lightbulb, MessageCircle, Phone, Share2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Lightbulb, MessageCircle, Phone, Share2 } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDate, formatDay, formatNumber } from '@/lib/format';
 import { GiftCard } from '@/pages/groups/gift';

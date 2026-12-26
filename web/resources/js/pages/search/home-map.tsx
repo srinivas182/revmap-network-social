@@ -1,6 +1,6 @@
 import type { Map as MapView, Marker } from 'maplibre-gl';
 import { openMap, type MapSpec } from '@/lib/map';
-import { Check, LocateFixed, PencilLine, X } from 'lucide-react';
+import { Check, LocateFixed, PencilLine, X } from '@/ui/icons';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Button } from '@/ui/button';
 import { HomeCard } from './home-card';
@@ -80,7 +80,7 @@ export default function HomeMap({ map: spec, filters, onArea }: { map: MapSpec; 
     const locate = () => navigator.geolocation.getCurrentPosition(({ coords }) => map.current?.flyTo({ center: [coords.longitude, coords.latitude], zoom: 13 }), () => setProblem('We could not see where you are. Allow location in your browser, or type a suburb.'), { maximumAge: 60_000, timeout: 10_000 });
 
     return (
-        <section aria-label="Map of homes" className="relative h-[70dvh] overflow-hidden rounded-2xl border border-line bg-canvas">
+        <section aria-label="Map of homes" className="relative h-full overflow-hidden rounded-card border border-line bg-canvas">
             <div ref={box} className="size-full" />
             {line && (
                 <div className="absolute inset-0 z-10 cursor-crosshair touch-none bg-black/10" onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); setLine([point(event)]); }} onPointerMove={(event) => { if (event.buttons > 0 && line.length > 0) setLine([...line, point(event)]); }} onPointerUp={finish}>

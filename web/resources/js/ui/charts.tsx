@@ -1,4 +1,4 @@
-import { ChartNoAxesColumn } from 'lucide-react';
+import { ChartNoAxesColumn } from '@/ui/icons';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { niceMax, showLabel } from '@/lib/scale';
 import { formatNumber, shortNumber } from '@/lib/format';

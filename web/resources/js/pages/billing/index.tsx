@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { CreditCard } from 'lucide-react';
+import { CreditCard } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDay, formatMoney, formatMonth } from '@/lib/format';
 import { useMayOpen } from '@/lib/may-open';

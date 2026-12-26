@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { Flag } from 'lucide-react';
+import { Flag } from '@/ui/icons';
 import { formatDateTime, formatDay, formatNumber } from '@/lib/format';
 import { ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, PageTitle } from '@/ui/card';

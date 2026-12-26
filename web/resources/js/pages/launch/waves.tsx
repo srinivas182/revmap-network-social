@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown } from '@/ui/icons';
 import { useState } from 'react';
 import { Button } from '@/ui/button';
 import { Badge, Card, Notice, PageTitle } from '@/ui/card';

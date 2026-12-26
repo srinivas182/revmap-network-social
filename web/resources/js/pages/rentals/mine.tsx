@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Check, Circle, Copy, ShieldCheck } from 'lucide-react';
+import { Check, Circle, Copy, ShieldCheck } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime, formatDay } from '@/lib/format';
 import type { Card as Home } from '@/pages/search/types';

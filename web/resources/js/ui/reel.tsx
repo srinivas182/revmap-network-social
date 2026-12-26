@@ -1,4 +1,4 @@
-import { Clapperboard } from 'lucide-react';
+import { Clapperboard } from '@/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { postJson } from '@/lib/post-json';
 import { Button } from './button';

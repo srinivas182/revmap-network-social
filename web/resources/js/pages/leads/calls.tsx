@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, Phone, PhoneCall, Sparkles } from 'lucide-react';
+import { ArrowLeft, Phone, PhoneCall, Sparkles } from '@/ui/icons';
 import { useState } from 'react';
 import { postJson } from '@/lib/post-json';
 import type { AiOffer } from '@/ui/ai-tools';

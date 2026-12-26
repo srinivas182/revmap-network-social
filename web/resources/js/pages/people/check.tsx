@@ -1,5 +1,5 @@
 import { Head, useForm } from '@inertiajs/react';
-import { CircleCheck, FileText } from 'lucide-react';
+import { CircleCheck, FileText } from '@/ui/icons';
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { Button } from '@/ui/button';

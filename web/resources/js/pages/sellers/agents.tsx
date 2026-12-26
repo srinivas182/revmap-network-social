@@ -1,5 +1,5 @@
 import { useForm } from '@inertiajs/react';
-import { Search } from 'lucide-react';
+import { Search } from '@/ui/icons';
 import { useEffect, useState } from 'react';
 import { Button } from '@/ui/button';
 import { Notice } from '@/ui/card';

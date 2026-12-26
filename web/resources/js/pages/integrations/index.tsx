@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight } from '@/ui/icons';
 import { useState } from 'react';
 import { Badge, Card, PageTitle } from '@/ui/card';
 import { Fold } from '@/ui/fold';

@@ -1,5 +1,5 @@
 import { Head, usePage } from '@inertiajs/react';
-import { Activity, House, UsersRound, type LucideIcon } from 'lucide-react';
+import { Activity, House, UsersRound, type LucideIcon } from '@/ui/icons';
 import type { CSSProperties, ReactNode } from 'react';
 import { Notice } from '@/ui/card';
 import { AskSre } from '@/ui/public/ask-sre';

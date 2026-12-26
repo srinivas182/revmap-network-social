@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { Search } from 'lucide-react';
+import { Search } from '@/ui/icons';
 import { useState } from 'react';
 import { Button } from '@/ui/button';
 import { PlaceBox } from '@/ui/place-box';

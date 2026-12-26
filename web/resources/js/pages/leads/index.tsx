@@ -1,7 +1,7 @@
 /* Dragging is an extra for a mouse. Everyone can also move a lead with the list on its card. */
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions */
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowDown, ArrowUp, BellRing, Phone, Plus, Settings2, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, BellRing, Phone, Plus, Settings2, Trash2 } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime, formatDay, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';

@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import { Award, Share2 } from 'lucide-react';
+import { Award, Share2 } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDate } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';

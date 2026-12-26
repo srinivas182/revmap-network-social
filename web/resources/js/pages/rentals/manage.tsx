@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { FileText } from 'lucide-react';
+import { FileText } from '@/ui/icons';
 import { formatDateTime, formatDay } from '@/lib/format';
 import { Badge, Card, Empty, PageTitle } from '@/ui/card';
 import { RankBars } from '@/ui/charts';

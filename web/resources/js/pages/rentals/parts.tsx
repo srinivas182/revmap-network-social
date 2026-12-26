@@ -1,5 +1,5 @@
 import { router, useForm } from '@inertiajs/react';
-import { CircleCheck, FileText, Plus, Trash2 } from 'lucide-react';
+import { CircleCheck, FileText, Plus, Trash2 } from '@/ui/icons';
 import { useState } from 'react';
 import { Button, ButtonLink } from '@/ui/button';
 import { Card, Notice } from '@/ui/card';

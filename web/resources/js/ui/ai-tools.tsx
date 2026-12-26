@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { Sparkles, Undo2 } from 'lucide-react';
+import { Sparkles, Undo2 } from '@/ui/icons';
 import { useState } from 'react';
 import { Button } from './button';
 

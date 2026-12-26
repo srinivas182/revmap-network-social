@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Plus } from '@/ui/icons';
 import { useState } from 'react';
 import { clockDate } from '@/lib/clock';
 import { formatMoney, formatNumber } from '@/lib/format';

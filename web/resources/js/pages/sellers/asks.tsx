@@ -1,5 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Mail, Phone } from 'lucide-react';
+import { Mail, Phone } from '@/ui/icons';
 import { useState, type ReactNode } from 'react';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';

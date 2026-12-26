@@ -1,5 +1,5 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Check, CircleAlert, CircleCheck, Clock3, Copy, Lightbulb, TriangleAlert, UserRound } from 'lucide-react';
+import { Check, CircleAlert, CircleCheck, Clock3, Copy, Lightbulb, TriangleAlert, UserRound } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDay, formatNumber } from '@/lib/format';
 import { useMayOpen } from '@/lib/may-open';

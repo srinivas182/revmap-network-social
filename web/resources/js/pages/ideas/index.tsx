@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { Bug, Gift, Lightbulb, ShieldAlert } from 'lucide-react';
+import { Bug, Gift, Lightbulb, ShieldAlert } from '@/ui/icons';
 import { useEffect, useState } from 'react';
 import { formatDateTime, formatNumber, formatDate } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';

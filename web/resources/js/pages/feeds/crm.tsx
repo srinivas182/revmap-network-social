@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage, usePoll } from '@inertiajs/react';
-import { Check, Copy, FolderSync, Link2, LogIn, Mail, Plus, RefreshCw, Unplug, Upload } from 'lucide-react';
+import { Check, Copy, FolderSync, Link2, LogIn, Mail, Plus, RefreshCw, Unplug, Upload } from '@/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { formatDateTime, formatDay, formatNumber } from '@/lib/format';
 import { Button } from '@/ui/button';

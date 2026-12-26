@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { CalendarSync, Copy } from 'lucide-react';
+import { CalendarSync, Copy } from '@/ui/icons';
 import { useState } from 'react';
 import { Button } from '@/ui/button';
 import { Card } from '@/ui/card';

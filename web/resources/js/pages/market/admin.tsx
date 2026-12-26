@@ -1,5 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Trash2 } from 'lucide-react';
+import { Trash2 } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDate, formatDateTime, formatDay, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';

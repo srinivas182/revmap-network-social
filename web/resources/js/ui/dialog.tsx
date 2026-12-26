@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { X } from '@/ui/icons';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 /** Uses the browser's own dialog: focus stays inside, Escape closes, focus returns. */

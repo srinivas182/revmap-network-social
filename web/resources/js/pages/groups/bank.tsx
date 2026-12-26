@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from '@/ui/icons';
 import { Button } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';
 import { SelectField, TextField } from '@/ui/field';

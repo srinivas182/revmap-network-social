@@ -15,7 +15,10 @@ final readonly class Filters
 {
     public const MARKETS = ['buy', 'rent', 'sold', 'let'];
 
-    public const SORTS = ['new', 'low', 'high', 'visit'];
+    public const SORTS = ['new', 'old', 'low', 'high', 'visit', 'match'];
+
+    /** Listed in the last so many days. */
+    public const DAYS = [7, 30, 60];
 
     public const PAGE = 24;
 
@@ -28,12 +31,14 @@ final readonly class Filters
      * @param  list<string>  $words  the listing must mention every one
      * @param  list<array{0: float, 1: float}>  $area  corners of a drawn area, longitude first
      * @param  string|null  $school  inside the zone of this school, or close to it
+     * @param  int|null  $days  listed in the last so many days
+     * @param  bool  $snb  only homes with a Socialiser Network Bonus
      * @param  bool  $unpriced  only homes that show no price
      */
     private function __construct(
         public string $market, public array $places, public array $kinds, public array $types, public array $not,
         public ?int $min, public ?int $max, public ?int $beds, public ?int $baths, public ?int $cars, public ?int $land,
-        public array $features, public array $words, public array $area, public ?string $school, public bool $visits, public bool $unpriced, public string $sort, public int $page,
+        public array $features, public array $words, public array $area, public ?string $school, public bool $visits, public bool $unpriced, public string $sort, public int $page, public ?int $days, public bool $snb,
     ) {}
 
     /** @param array<string, mixed> $input anything that makes no sense is left out */
@@ -56,6 +61,7 @@ final readonly class Filters
             array_slice(array_values(array_filter(array_map(fn (string $word): string => trim((string) preg_replace('/[^\p{L}\p{N} -]+/u', ' ', mb_substr($word, 0, 40))), self::strings($input['words'] ?? [])))), 0, 6),
             self::corners($input['area'] ?? null), is_string($input['school'] ?? null) && preg_match('/^[a-z0-9-]{1,210}-\d{1,9}$/', $input['school']) === 1 ? $input['school'] : null, filter_var($input['visits'] ?? false, FILTER_VALIDATE_BOOL), filter_var($input['unpriced'] ?? false, FILTER_VALIDATE_BOOL),
             $one('sort', self::SORTS, 'new'), min(100, $number('page', 100) ?? 1),
+            in_array($number('days', 60), self::DAYS, true) ? $number('days', 60) : null, filter_var($input['snb'] ?? false, FILTER_VALIDATE_BOOL),
         );
     }
 
@@ -65,7 +71,7 @@ final readonly class Filters
         return array_filter([
             'market' => $this->market, 'places' => $this->places, 'kinds' => $this->kinds, 'types' => $this->types, 'not' => $this->not, 'min' => $this->min, 'max' => $this->max,
             'beds' => $this->beds, 'baths' => $this->baths, 'cars' => $this->cars, 'land' => $this->land, 'features' => $this->features, 'words' => $this->words,
-            'area' => implode('~', array_map(fn (array $one): string => "{$one[0]},{$one[1]}", $this->area)), 'school' => $this->school, 'visits' => $this->visits, 'unpriced' => $this->unpriced, 'sort' => $this->sort === 'new' ? null : $this->sort,
+            'area' => implode('~', array_map(fn (array $one): string => "{$one[0]},{$one[1]}", $this->area)), 'school' => $this->school, 'visits' => $this->visits, 'days' => $this->days, 'snb' => $this->snb, 'unpriced' => $this->unpriced, 'sort' => $this->sort === 'new' ? null : $this->sort,
         ], fn (mixed $value): bool => ! in_array($value, [null, [], '', false], true));
     }
 

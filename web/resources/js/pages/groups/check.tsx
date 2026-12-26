@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from '@/ui/icons';
 import { useState } from 'react';
 import { formatMoney, formatWholeDay } from '@/lib/format';
 import { Pair } from '@/pages/payouts/parts';

@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { CircleAlert, CircleCheck, Lightbulb, TriangleAlert } from 'lucide-react';
+import { CircleAlert, CircleCheck, Lightbulb, TriangleAlert } from '@/ui/icons';
 import { Button, ButtonLink } from './button';
 import { Card } from './card';
 import { toneSoft, type Tone } from './tone';

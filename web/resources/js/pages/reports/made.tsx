@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ChartColumn, FileText, House } from 'lucide-react';
+import { ChartColumn, FileText, House } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { sendForm } from '@/lib/post-json';

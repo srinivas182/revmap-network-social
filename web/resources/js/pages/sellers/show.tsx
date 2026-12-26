@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, BadgeCheck, Clock3, ExternalLink, FileText, Pencil, UserRoundSearch, X } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Clock3, ExternalLink, FileText, Pencil, UserRoundSearch, X } from '@/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { formatDate, formatMoney } from '@/lib/format';
 import { postJson } from '@/lib/post-json';

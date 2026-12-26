@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Ban, Check, EllipsisVertical, Flag, House, Inbox, LifeBuoy, MessageSquareText, PencilLine, Search, Sparkles, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { ArrowLeft, Ban, Check, EllipsisVertical, Flag, House, Inbox, LifeBuoy, MessageSquareText, PencilLine, Search, Sparkles, ThumbsDown, ThumbsUp } from '@/ui/icons';
 import { useCallback, useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { useNews } from '@/lib/live';

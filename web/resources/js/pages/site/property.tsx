@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Bath, BedDouble, Bell, CalendarDays, CalendarPlus, CarFront, ChevronLeft, CirclePlay, GraduationCap, Heart, HeartHandshake, House, KeyRound, LayoutGrid, List, Lock, MapPin, Navigation, PanelsTopLeft, Phone, Share2, SquareDashed, UserRound, type LucideIcon } from 'lucide-react';
+import { Bath, BedDouble, Bell, CalendarDays, CalendarPlus, CarFront, ChevronLeft, CirclePlay, GraduationCap, Heart, HeartHandshake, House, KeyRound, LayoutGrid, List, Lock, MapPin, Navigation, PanelsTopLeft, Phone, Share2, SquareDashed, UserRound, type LucideIcon } from '@/ui/icons';
 import { useState, type ReactNode } from 'react';
 import { formatMoney } from '@/lib/format';
 import type { MapSpec } from '@/lib/map';
@@ -63,7 +63,7 @@ export default function Property(props: Props) {
             <div className="mx-auto w-full max-w-[1240px] px-4">
                 <div className="flex flex-wrap items-center justify-between gap-x-4 py-2">
                     <nav aria-label="Where you are" className="max-md:hidden"><ol className="flex flex-wrap items-center gap-1.5 text-ink-soft"><li><Link href={`/search?market=${market}`} className="hover:underline">{words[market]}</Link> &gt;</li><li><Link href={`/suburb/${suburb.slug}`} className="hover:underline">{suburb.name}</Link> &gt;</li><li aria-current="page" className="font-medium text-ink">{home.address}</li></ol></nav>
-                    <div className="flex max-md:w-full max-md:justify-between">{!early && <button type="button" onClick={() => setSharing(true)} className={act}><Share2 size={19} aria-hidden />Share</button>}<button type="button" aria-pressed={saved} onClick={save} className={act}><Heart size={19} aria-hidden className={saved ? 'fill-search text-search' : ''} />{saved ? 'Saved' : 'Save'}</button>{alerts && <Link href={`/search?market=${market === 'sold' ? 'buy' : market === 'let' ? 'rent' : market}&places=${suburb.slug}`} className={act}><Bell size={19} aria-hidden />Alerts</Link>}</div>
+                    <div className="flex max-md:w-full max-md:justify-between">{!early && <button type="button" onClick={() => setSharing(true)} className={act}><Share2 size={19} aria-hidden />Share</button>}<button type="button" aria-pressed={saved} onClick={save} className={act}><Heart size={19} aria-hidden className={saved ? 'text-search' : ''} />{saved ? 'Saved' : 'Save'}</button>{alerts && <Link href={`/search?market=${market === 'sold' ? 'buy' : market === 'let' ? 'rent' : market}&places=${suburb.slug}`} className={act}><Bell size={19} aria-hidden />Alerts</Link>}</div>
                 </div>
                 {early && <p className="mb-3 flex items-center gap-3 rounded-card bg-action-soft px-4 py-3 font-medium text-action-dark"><Lock size={20} aria-hidden className="shrink-0" />Early Access. Everyone sees this home from {day(early)}. Please keep it to yourself until then.</p>}
                 <Gallery photos={photos} name={home.address} />
@@ -99,8 +99,8 @@ export default function Property(props: Props) {
                     </aside>
                 </div>
             </div>
-            {more.length > 0 && <Section grey title="More Properties by Agency"><HomeGrid homes={more} saved={props.saved} /></Section>}
-            {similar.length > 0 && <Section title="Homes like this one"><HomeGrid homes={similar} saved={props.saved} /></Section>}
+            {more.length > 0 && <Section grey title="More Properties by Agency"><HomeGrid homes={more.slice(0, 3)} saved={props.saved} /></Section>}
+            {similar.length > 0 && <Section title="Homes like this one"><HomeGrid homes={similar.slice(0, 3)} saved={props.saved} /></Section>}
             {mayAsk && <><div className="h-20 lg:hidden" /><div data-dock className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-[1fr_auto] gap-2.5 border-t border-line bg-surface p-3 lg:hidden"><Button className="min-h-12" onClick={() => setAsking(true)}>Send Enquiry</Button>{phone && <a href={`tel:${phone}`} aria-label={`Call ${page.phone}`} className="grid min-h-12 w-14 place-items-center rounded-control border border-line-strong"><Phone size={21} aria-hidden /></a>}</div><AskDialog open={asking} onClose={() => setAsking(false)} title={home.address} kind="home" id={home.id} rental={market === 'rent' || market === 'let'} /></>}
             {mayBook && <BookDialog home={home.id} address={home.address} first={booking?.first ?? null} open={booking !== null} onClose={() => setBooking(null)} />}
             <ShareDialog open={sharing} onClose={() => setSharing(false)} path={`/property/${page.slug}`} title={home.address} />

@@ -1,5 +1,5 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Rocket, Star } from 'lucide-react';
+import { Rocket, Star } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDay, formatMoney, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
