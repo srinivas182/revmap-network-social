@@ -106,11 +106,12 @@ it('gives nobody a way into the account of a group', function (): void {
 
 it('counts what a supporter shares for the group, and says that it is an ad', function (): void {
     $group = ($this->live)();
+    payingRule();
     $mine = ($this->ad)($this->sam);
-    expect($mine['ad'])->toStartWith('Ad: I may earn')->and($mine['groups'])->toBe([]);
+    expect($mine['ad'])->toBe('Ad')->and($mine['groups'])->toBe([]);
     $this->post("/groups/{$group->id}/support", ['on' => true, 'shown' => true])->assertSessionHasNoErrors();
     $link = ($this->ad)($this->sam);
-    expect($link['for'])->toBe($group->id)->and($link['ad'])->toBe('Ad: Bay Surf Club may raise money if you join or buy through this link.')->and($link['link'])->not->toBe($mine['link']);
+    expect($link['for'])->toBe($group->id)->and($link['ad'])->toBe('Ad. Supports Bay Surf Club')->and($link['link'])->not->toBe($mine['link']);
     // Another member of the same group has a link of their own.
     $this->actingAs($this->bob)->post("/groups/{$group->id}/support", ['on' => true]);
     expect(($this->ad)($this->bob)['link'])->not->toBe($link['link']);
@@ -135,6 +136,7 @@ it('counts what a supporter shares for the group, and says that it is an ad', fu
 it('puts the ad line and the right link in every post, whatever the words', function (): void {
     $group = ($this->live)();
     $this->actingAs($this->sam)->post("/groups/{$group->id}/support", ['on' => true]);
+    payingRule();
     $kit = $this->postJson("/share/{$this->home->id}", [])->assertOk()->json();
     expect($kit['ad'])->toContain('Bay Surf Club')->and($kit['texts'])->toHaveKeys(['facebook', 'instagram', 'text'])->and(json_encode($kit['texts']))->not->toMatch('/earn|reward/i');
     foreach ($kit['pictures'] as $shape => $address) {

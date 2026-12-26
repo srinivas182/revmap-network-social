@@ -89,6 +89,7 @@ it('counts the place a link was found, and a link without one just the same', fu
     $page = $this->actingAs($this->ana)->get('/shares');
     expect(array_column($page->inertiaProps('places'), 'people', 'label'))->toEqualCanonicalizing(['Copied or not known' => 3, 'WhatsApp' => 2, 'QR code' => 1])->and($page->inertiaProps('people'))->toBe(6);
     $id = $page->inertiaProps('rows.0.id');
+    payingRule();
     $this->get("/shares/{$id}/print")->assertInertia(fn ($page) => $page->where('ad', app(Settings::class)->get('sharing.ad'))->where('home.price', '$640,000')->where('link', $link));
     $this->actingAs($this->agent)->get("/shares/{$id}/print")->assertNotFound();
 });
@@ -156,3 +157,14 @@ test('the link on the last picture of a reel is never cut off', function (string
         }
     }
 })->with(['socialrealestate.ai/s/WWWWWWWWWW', 'www.socialrealestate.ai/s/WmWmWmWmWm', 'staging.socialrealestate.com.au/s/WWWWWWWWWW']);
+
+it('opens a home in each place, with its own picture in the card', function (): void {
+    $home = ($this->home)(['published_at' => now()->subHours(3)]);
+    $to = rawurldecode((string) $this->actingAs($this->ana)->get("/share/{$home->id}/to/whatsapp?why=new")->assertRedirect()->headers->get('Location'));
+    expect($to)->toContain('This just came up in Geelong')->toContain('c=new');
+    $link = parse_url($this->postJson("/share/{$home->id}")->json('link'), PHP_URL_PATH);
+    $this->app['auth']->forgetGuards();
+    $page = (string) $this->get("{$link}?p=f&c=new", ['User-Agent' => 'facebookexternalhit/1.1'])->assertOk()->assertSee('1 Bay Road')->content();
+    preg_match('/og:image" content="([^"]+)"/', $page, $found);
+    expect(getimagesizefromstring($this->get(html_entity_decode($found[1]))->assertOk()->content()))->toMatchArray([0 => 1200, 1 => 630]);
+});

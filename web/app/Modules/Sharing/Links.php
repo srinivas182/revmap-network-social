@@ -6,6 +6,7 @@ namespace App\Modules\Sharing;
 
 use App\Models\User;
 use App\Modules\Groups\Contracts\GroupAccounts;
+use App\Modules\Rewards\Contracts\MayEarn;
 use App\Modules\Sharing\Contracts\ShareLinks;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
@@ -15,7 +16,7 @@ use Illuminate\Support\Str;
 /** Makes share links, and the words that say that someone may earn. */
 final readonly class Links implements ShareLinks
 {
-    public function __construct(private GroupAccounts $groups, private Features $features, private Settings $settings) {}
+    public function __construct(private GroupAccounts $groups, private Features $features, private Settings $settings, private MayEarn $earns) {}
 
     /**
      * @param  int|null  $for  a group, 0 for themselves, or null for what they chose last
@@ -33,13 +34,13 @@ final readonly class Links implements ShareLinks
         $key = ['user_id' => $group['account'] ?? $user->id, 'by_user_id' => $group === null ? null : $user->id, 'path' => $path];
         DB::table('share_links')->insertOrIgnore([...$key, 'token' => Str::random(10), 'title' => $title, 'created_at' => now()]);
 
-        return ['link' => url('/s/'.DB::table('share_links')->where($key)->value('token')), 'ad' => $this->ad($user, $group['name'] ?? null), 'for' => $group['id'] ?? null, 'groups' => array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name']], $groups)];
+        return ['link' => url('/s/'.DB::table('share_links')->where($key)->value('token')), 'ad' => $this->ad($user, $group['name'] ?? null, $path), 'for' => $group['id'] ?? null, 'groups' => array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name']], $groups)];
     }
 
-    /** Nobody earns while rewards are off, so then there is nothing to say. */
-    public function ad(User $user, ?string $group): ?string
+    /** Only who can get money from this page has something to say. */
+    public function ad(User $user, ?string $group, ?string $path = null): ?string
     {
-        if (! $this->features->enabled('rewards.on', $user)) {
+        if (! $this->features->enabled('rewards.on', $user) || ! $this->earns->by($path)) {
             return null;
         }
 

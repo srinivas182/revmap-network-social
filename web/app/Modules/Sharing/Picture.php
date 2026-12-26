@@ -87,7 +87,7 @@ final readonly class Picture
         $y = $this->write($image, 'See it here', 60, 900, $width - 120, 66, $this->colour($image, self::INK), true, 1, true);
         imagefilledrectangle($image, 90, $y + 6, $width - 90, $y + 146, $this->colour($image, self::BLUE));
         $this->write($image, $link, 120, $y + 92, $width - 240, $this->fit($link, 36, $width - 240), $this->colour($image, 0xFFFFFF), true, 1, true);
-        $post->isAd && $this->write($image, 'Ad: whoever shares this may earn a reward.', 60, $y + 260, $width - 120, 30, $this->colour($image, self::SOFT), false, 2, true);
+        $post->isAd && $this->write($image, 'Ad', 60, $y + 260, $width - 120, 30, $this->colour($image, self::SOFT), false, 2, true);
         ob_start();
         imagejpeg($image, null, 92);
 

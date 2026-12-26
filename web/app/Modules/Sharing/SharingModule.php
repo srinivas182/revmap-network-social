@@ -45,8 +45,8 @@ final class SharingModule extends Module
         return [
             new SettingDefinition('sharing.reels-day', 'Reels one member can make in a day', 'Each one takes the server about 15 seconds.', 'integer', 10, ['min:1', 'max:100'], normal: [3, 30]),
             new SettingDefinition('sharing.reels-keep', 'Delete a reel after this many days', 'The member saved it by then. It can be made again.', 'integer', 7, ['min:1', 'max:60'], normal: [2, 30]),
-            new SettingDefinition('sharing.ad', 'First line of a post, for a person', 'It must start with "Ad", so people see at once that someone may earn. Ask the lawyer.', 'text', 'Ad: I may earn a reward if you join or buy through this link.', ['required', 'regex:/^(Ad|Advertisement|Paid partnership)\b/', 'max:160'], isSensitive: true),
-            new SettingDefinition('sharing.ad-group', 'First line of a post, for a group', 'Write {group} where the name goes.', 'text', 'Ad: {group} may raise money if you join or buy through this link.', ['required', 'regex:/^(Ad|Advertisement|Paid partnership)\b.*\{group\}/', 'max:160'], isSensitive: true),
+            new SettingDefinition('sharing.ad', 'The mark on a post, for a person', 'It must start with "Ad", because someone may earn. One word is enough to be seen. Ask the lawyer before you change it.', 'text', 'Ad', ['required', 'regex:/^(Ad|Advertisement|Paid partnership)\b/', 'max:160'], isSensitive: true),
+            new SettingDefinition('sharing.ad-group', 'The mark on a post, for a group', 'Write {group} where the name goes.', 'text', 'Ad. Supports {group}', ['required', 'regex:/^(Ad|Advertisement|Paid partnership)\b.*\{group\}/', 'max:160'], isSensitive: true),
         ];
     }
 

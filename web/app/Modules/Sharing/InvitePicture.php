@@ -12,7 +12,7 @@ final class InvitePicture
     use Draws;
 
     /** Changes when the drawing changes, so nobody gets an old picture from memory. */
-    public const VERSION = 2;
+    public const VERSION = 3;
 
     public const SHAPES = ['square' => [1080, 1080], 'story' => [1080, 1920], 'wide' => [1200, 630]];
 

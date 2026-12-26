@@ -1,10 +1,10 @@
 import { Head } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatNumber } from '@/lib/format';
-import { Button } from '@/ui/button';
 import { Badge, Notice, PageTitle } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
-import { Megaphone, Share2, Trophy, Users } from '@/ui/icons';
+import { Megaphone, Trophy, Users } from '@/ui/icons';
+import { QuickShare } from './networks';
 import { PostKit } from './post-kit';
 import { Chips, ShareTabs } from './tabs';
 
@@ -13,13 +13,16 @@ type Who = { key: string; label: string; came: number; joined: number };
 
 /** Fifty posts to invite people. Choose who it is for, choose one, and it opens ready to post. */
 export default function Invite({ who, posts }: { who: Who[]; posts: Post[] }) {
-    const [kind, setKind] = useState(who[0]?.key ?? '');
+    // A code on the computer brings the same post to the phone.
     const [open, setOpen] = useState<Post | null>(null);
+    const [kind, setKind] = useState(who[0]?.key ?? '');
+    const wanted = useRef(posts);
+    useEffect(() => { const one = wanted.current.find((post) => post.key === new URLSearchParams(window.location.search).get('post')); if (one) { setOpen(one); setKind(one.who); } }, []);
     const now = who.find((one) => one.key === kind);
     return (
         <>
             <Head title="Invite people" />
-            <PageTitle title="Invite people">Choose who you invite, pick a post, and share it. Your own link is in it.</PageTitle>
+            <PageTitle title="Invite people">Press Facebook, WhatsApp or another sign under a post. It opens with the picture, the words and your own link.</PageTitle>
             <ShareTabs />
             <div className="mb-5 grid gap-4 rounded-2xl border border-[#edf0f5] bg-surface p-4 shadow-[0_1px_2px_#1018260a,0_6px_20px_#1018260d] sm:p-5 lg:grid-cols-[1fr_auto] lg:items-center">
                 <Chips label="Who do you invite?" items={who.map((one) => ({ key: one.key, label: one.label }))} value={kind} onChange={setKind} />
@@ -28,7 +31,7 @@ export default function Invite({ who, posts }: { who: Who[]; posts: Post[] }) {
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">{posts.filter((one) => one.who === kind).map((one, at) => (
                 <li key={one.key} className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_6px_20px_#1018260d] transition hover:-translate-y-0.5 hover:shadow-xl">
                     <button type="button" onClick={() => setOpen(one)} aria-label={`Open: ${one.title}`} className="relative block"><img src={one.picture} alt={`${one.title} ${one.about}`} width={540} height={540} loading={at < 5 ? 'eager' : 'lazy'} className="aspect-square w-full bg-canvas object-cover" />{at === 0 && <span className="absolute right-3 bottom-3"><Badge tone="good">A good first one</Badge></span>}</button>
-                    <div className="p-3.5"><Button className="w-full" aria-label={`Share ${one.title}`} onClick={() => setOpen(one)}><Share2 size={18} aria-hidden />Share</Button></div>
+                    <div className="p-3"><QuickShare src={`/share/invite/${one.key}`} title={one.title} name={`social-real-estate-${one.key}`} onMore={() => setOpen(one)} /></div>
                 </li>
             ))}</ul>
             <div className="mt-5"><Notice><span className="flex gap-3"><Megaphone size={20} aria-hidden className="mt-0.5 shrink-0" /><span>These posts say what Social Real Estate does. Please never promise money for joining or for inviting others: the law in Australia does not allow it.</span></span></Notice></div>

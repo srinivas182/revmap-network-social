@@ -23,12 +23,14 @@ Route::middleware('auth')->group(function (): void {
 
     Route::middleware('module:sharing.invites')->prefix('share/invite')->controller(InviteController::class)->group(function (): void {
         Route::get('/', 'index');
+        Route::get('/{key}/to/{place}', 'to')->where('key', '[a-z]+-[0-9]{1,2}')->whereIn('place', Networks::ALL)->middleware('throttle:places');
         Route::post('/{key}', 'kit')->where('key', '[a-z]+-[0-9]{1,2}')->middleware('throttle:places');
         Route::post('/{key}/write', 'write')->where('key', '[a-z]+-[0-9]{1,2}')->middleware('throttle:form');
     });
 
     Route::middleware('module:sharing.earn')->controller(EarnController::class)->group(function (): void {
         Route::get('/share', 'index');
+        Route::get('/share/{id}/to/{place}', 'to')->whereNumber('id')->whereIn('place', Networks::ALL)->middleware('throttle:places');
         Route::post('/share/{id}', 'kit')->whereNumber('id')->middleware('throttle:places');
         Route::post('/share/{id}/reel', 'reel')->whereNumber('id')->middleware('throttle:places');
         Route::post('/share/{id}/write', 'write')->whereNumber('id')->middleware('throttle:form');

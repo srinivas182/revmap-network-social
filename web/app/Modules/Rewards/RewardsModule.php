@@ -8,6 +8,7 @@ use App\Modules\Ledger\Contracts\ComingMoney;
 use App\Modules\Rewards\Contracts\BonusPlan;
 use App\Modules\Rewards\Contracts\Earnings;
 use App\Modules\Rewards\Contracts\GivenAway;
+use App\Modules\Rewards\Contracts\MayEarn;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
@@ -68,7 +69,7 @@ final class RewardsModule extends Module
 
     public function bindings(): array
     {
-        return [ComingMoney::class => Coming::class, GivenAway::class => Shares::class, BonusPlan::class => Raise::class, Earnings::class => Earned::class];
+        return [ComingMoney::class => Coming::class, GivenAway::class => Shares::class, BonusPlan::class => Raise::class, Earnings::class => Earned::class, MayEarn::class => Payable::class];
     }
 
     public function commands(): array

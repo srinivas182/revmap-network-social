@@ -4,11 +4,91 @@ declare(strict_types=1);
 
 namespace App\Modules\Sharing;
 
+use Illuminate\Support\Facades\URL;
+
 /** Ten posts for each kind of member, to invite people. They say what Social Real Estate does, and never that anyone earns money by joining. */
 final class Invites
 {
     /** Who the post is for, and the page it leads to. */
     public const WHO = ['agents' => 'Agents', 'buyers' => 'Buyers', 'community' => 'Community groups', 'sellers' => 'Sellers', 'socialisers' => 'Socialisers'];
+
+    /** What each kind of reader gets. Every line is true of the site today. */
+    private const POINTS = [
+        'agents' => ['Your homes come in from your CRM by themselves', 'All leads on one board, the most urgent on top', 'Local people share your homes, and you see who came'],
+        'buyers' => ['Search in your own words', 'Get a message when the right home comes', 'Share a folder of homes with your family'],
+        'community' => ['Free to join for clubs, schools and charities', 'Ready posts for your members', 'A page with your goal, for all to see'],
+        'sellers' => ['See who looked, asked and came', 'Compare agents side by side', 'Sell with an agent or on your own'],
+        'socialisers' => ['Ready pictures and words for every home', 'Your own link, so you see who came', 'Share for yourself or for a local group'],
+    ];
+
+    /** How a person would say it on their own wall: something to be curious about, and never the whole answer. */
+    private const HOOKS = [
+        'agents' => [
+            "What if the buyer for your next listing is a friend of a friend?\nAgents, have a look at who does the talking here.",
+            "Agents, quick one: how many times did you type the same listing this month?\nThere is a place where the answer is zero.",
+            "Five people want to hear from you. Who do you call first?\nThis answers it before your coffee is ready.",
+            "“So how many people looked at my home?”\nEvery agent knows that question. Here is a nice way to answer it.",
+            "Saturday open home. Forty names on a clipboard. Three you can read.\nThere is a better way, and it is already on every phone.",
+            "Name one place where you see what a listing costs before you ask.\nI found one.",
+            "If a neighbour looks you up tonight, what do they see?\nAgents, this is worth two minutes.",
+            "Imagine your local footy club cheering because you sold a house.\nIt can work like that.",
+            "The slowest part of a new listing is the empty page.\nWatch what happens to it here.",
+            "Real estate always ran on word of mouth. Somebody finally built a home for it.\nAgents in my network, tell me what you think.",
+        ],
+        'buyers' => [
+            "“3 bed with a shed under \$900k.”\nYou can type exactly that, and it understands. Try your own.",
+            "You know those evenings of scrolling through homes you already saw?\nThere is a way to stop.",
+            "He wants the shed. She wants the kitchen. The kids want the pool.\nHere is how you find out who wins.",
+            "Before you fall in love with the kitchen, look at this one thing.\nParents will know why.",
+            "Five open homes, one Saturday, and nobody gets lost.\nHere is how.",
+            "Was it the first house or the third one that had the big garage?\nThis settles the argument.",
+            "The one question everybody forgets to ask the agent. What is yours?\nAsk it here, and the answer stays put.",
+            "Everyone has that one street they would move to tomorrow.\nDraw a circle around yours and see what is in it.",
+            "You check the reviews of a restaurant. What do you check about an agent?\nHave a look at this.",
+            "You are thinking of someone who is house hunting right now. I know you are.\nSend them this.",
+        ],
+        'community' => [
+            "What if your club could raise money without selling one more raffle ticket?\nHave a look, then tell your committee.",
+            "One club, a hundred phones, one goal.\nI like where this is going.",
+            "“Did we make it yet?”\nImagine everybody in the club can see the answer.",
+            "Nobody ever said: great, I get to knock on doors again.\nThis is for that person in your club.",
+            "Schools, surf clubs, footy teams, charities. Which one comes to mind first?\nThis could be for them.",
+            "You know the talk at the side of the field: who is moving, who is selling?\nThat talk can help the club now.",
+            "New shirts, a new roof or a trip away. What would your club pick?\nAsk them, then show them this.",
+            "Every group has one person who is always on their phone.\nTime to put them to good use.",
+            "I wonder how many clubs around here know about this.\nDoes yours?",
+            'The next time somebody says “we need a new idea for fundraising”, show them this.',
+        ],
+        'sellers' => [
+            "If your house was for sale, who is the first person you would tell?\nThat is how homes find people here.",
+            "Would you like to know how many people looked at your home last night?\nSome sellers do.",
+            "How do most people choose an agent? They call the one from the fridge magnet.\nHere is another way.",
+            "With an agent, or on your own? Most people think they have to choose at the start.\nYou do not.",
+            "What does a buyer see in the first ten seconds at your door?\nThis list starts there.",
+            "Someone makes an offer. Then what?\nHere you can follow every step.",
+            "Picture this: you sell your home, and your old school gets a new playground.\nHave a look at how.",
+            "What does it really cost to list a home? Take a guess.\nThen look.",
+            "“Must be seen.” “Rare find.” “Will not last.”\nWhat if an ad just told you about the house?",
+            "Not selling. Just curious what is happening in your street?\nMe too. Look here.",
+        ],
+        'socialisers' => [
+            "You know somebody who is looking for a home. Who came to mind just now?\nThat is the whole idea.",
+            "You already send your friends houses you will never buy.\nTurns out there is a place for people like us.",
+            "I did not write this post. It was ready, picture and all.\nCurious where it came from?",
+            "Something new comes up in our area nearly every day.\nToday’s are here. Which one would you walk into?",
+            "Do you ever wonder who opens the things you share?\nHere you can see how many did.",
+            "Five minutes on your phone, and your club is better off.\nWhich club would you pick?",
+            "I am not selling anything, I promise. I just like looking at houses.\nIf you do too, this is fun.",
+            "Which street is quiet? Who makes the best coffee? You know that better than any website.\nThat is worth something to a new neighbour.",
+            "Be honest: how many houses did you look at this week, just for fun?\nYou are among friends here.",
+            "There is one friend who always knows which house is for sale.\nTag them. They need this.",
+        ],
+    ];
+
+    private const TAGS = [
+        'agents' => ['RealEstateAustralia', 'RealEstateAgents', 'PropertyMarketing', 'ListingAgent', 'WordOfMouth'], 'buyers' => ['HouseHunting', 'AustralianProperty', 'HomeBuyers', 'DreamHome', 'NewHome'],
+        'community' => ['CommunityFundraising', 'LocalClubs', 'GiveBack', 'SchoolFundraising', 'CommunityFirst'], 'sellers' => ['SellingYourHome', 'AustralianProperty', 'HomeSellers', 'RealEstateAustralia', 'MovingHouse'], 'socialisers' => ['LoveWhereYouLive', 'HomeLovers', 'RealEstateAustralia', 'WordOfMouth', 'HouseGoals'],
+    ];
 
     /** @var array<string, list<array{string, string, string, string}>> the words on the picture, the line under them, and two short paragraphs */
     private const POSTS = [
@@ -88,12 +168,25 @@ final class Invites
         return $found;
     }
 
-    /** @return array{key: string, who: string, at: int, title: string, about: string, words: string, ask: string}|null */
+    /** @return array{key: string, who: string, at: int, title: string, about: string, words: string, ask: string, hook: string}|null */
     public static function find(string $key): ?array
     {
         $post = preg_match('/^([a-z]+)-(\d{1,2})$/', $key, $part) === 1 ? (self::POSTS[$part[1]][(int) $part[2] - 1] ?? null) : null;
 
-        return $post === null ? null : ['key' => $key, 'who' => $part[1], 'at' => (int) $part[2] - 1, 'title' => $post[0], 'about' => $post[1], 'words' => $post[2], 'ask' => $post[3]];
+        return $post === null ? null : ['key' => $key, 'who' => $part[1], 'at' => (int) $part[2] - 1, 'title' => $post[0], 'about' => $post[1], 'words' => $post[2], 'ask' => $post[3], 'hook' => self::HOOKS[$part[1]][(int) $part[2] - 1]];
+    }
+
+    /** @return array<string, string> */
+    public static function posts(string $key, ?string $ad, string $name): array
+    {
+        $post = self::find($key);
+
+        return $post === null ? [] : ReadyPost::make($post['title'], $post['hook'], $post['words'], $post['ask'], self::POINTS[$post['who']], self::TAGS[$post['who']], $ad, $name);
+    }
+
+    public static function picture(string $key, string $shape, bool $isAd, bool $isSmall = false): string
+    {
+        return URL::signedRoute('share.invite', array_filter(['key' => $key, 'shape' => $shape, 'v' => InvitePicture::VERSION, 'ad' => $isAd ? 1 : null, 'small' => $isSmall ? 1 : null]));
     }
 
     /** @return array<string, string> words for each place */

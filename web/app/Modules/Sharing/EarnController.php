@@ -19,6 +19,7 @@ use App\Modules\Sharing\Contracts\Studio;
 use App\Platform\Features\Features;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
@@ -65,8 +66,20 @@ final class EarnController
         [$post, $words] = $this->today->post($home, $input['why'] ?? null, $made['ad'] !== null);
         $why = $words === null ? null : ($input['why'] ?? null);
 
-        return response()->json([...$made, 'title' => $home->card['address'], 'tag' => $post->tag, 'reel' => $features->enabled('sharing.reels', $user) && $post->photos !== [], 'texts' => array_map(fn (string $where): string => $this->plain($home, $where, $why, $words), array_combine($keys = array_keys(self::PLACES), $keys)),
+        return response()->json([...$made, 'card' => $why, 'title' => $home->card['address'], 'tag' => $post->tag, 'reel' => $features->enabled('sharing.reels', $user) && $post->photos !== [], 'texts' => array_map(fn (string $where): string => $this->plain($home, $where, $why, $words), array_combine($keys = array_keys(self::PLACES), $keys)), 'posts' => $this->posts($home, $why, $words, $made['ad'], $user->name),
             'pictures' => array_map(fn (string $shape): string => URL::temporarySignedRoute('share.picture', now()->addDay(), array_filter(['id' => $id, 'shape' => $shape, 'group' => $group, 'why' => $why, 'ad' => $made['ad'] === null ? null : 1])), array_combine($shapes = array_keys(Picture::SHAPES), $shapes)), 'ai' => $this->desk->offer($user, null)]);
+    }
+
+    /** One press on a sign: the link is made, and the place opens with the home in it. */
+    public function to(#[CurrentUser] User $user, Request $request, int $id, string $place): RedirectResponse
+    {
+        $home = $this->homes->find($id) ?? abort(404);
+        $why = $request->validate(['why' => ['nullable', Rule::in(HomeNews::KINDS)]])['why'] ?? null;
+        $made = $this->links->make($user, "/property/{$home->card['slug']}", (string) $home->card['address'], null);
+        [, $words] = $this->today->post($home, $why, $made['ad'] !== null);
+        $why = $words === null ? null : $why;
+
+        return redirect()->away(Networks::address($place, Networks::link($made['link'], $place, $why), $this->posts($home, $why, $words, $made['ad'], $user->name)));
     }
 
     /** Asks for the film, and later asks again if it is there. */
@@ -118,6 +131,31 @@ final class EarnController
         [$post] = $this->today->post($home, is_string($why) ? $why : null, $request->boolean('ad'));
 
         return response($studio->picture($post, $shape), 200, ['Content-Type' => 'image/jpeg', 'Content-Disposition' => "inline; filename=\"home-{$id}-{$shape}.jpg\"", 'Cache-Control' => 'private, max-age=3600']);
+    }
+
+    /** @return array<string, string> the home in the words of each place, from its facts only */
+    private function posts(PublicHome $home, ?string $why, ?string $words, ?string $ad, string $name): array
+    {
+        $card = $home->card;
+        $place = $this->today->address($home);
+        $isGone = in_array($home->market, ['sold', 'let'], true);
+        $rooms = implode(', ', array_filter([$home->beds ? "{$home->beds} bed" : null, $home->baths ? "{$home->baths} bath" : null, $home->cars ? "{$home->cars} car" : null]));
+        $what = $rooms === '' ? 'A home' : $rooms;
+        // The price of a sold home is not always public, so the words never tell it.
+        $hook = match (true) {
+            $why === 'new' => "This just came up in {$home->suburb}: {$what}.\nSomeone here knows the right person for it.",
+            $why === 'open' => "{$words}, in {$home->suburb}.\nWho is coming to have a look?",
+            $why === 'price' => "The price of this one in {$home->suburb} just changed.\nHave a look at what it is now.",
+            $why === 'auction' => "{$words}, in {$home->suburb}.\nWhat do you think it will go for?",
+            $isGone => "This one in {$home->suburb} is gone.\nIt makes you wonder about your own street, doesn’t it?",
+            $home->market === 'rent' => "Somebody here is looking for a place in {$home->suburb}, right?\n{$what}. Have a look before it is gone.",
+            default => "{$what} in {$home->suburb}.\nLook through the photos and tell me: would you live here?",
+        };
+        $first = $words !== null ? ($why === 'new' ? 'New on the market' : $words) : ['buy' => 'For sale', 'rent' => 'For rent', 'sold' => 'Sold', 'let' => 'Leased'][$home->market];
+        $tag = (string) preg_replace('/[^A-Za-z]/', '', ucwords($home->suburb));
+
+        return ReadyPost::make("{$first}: {$place}", $hook, (string) ($card['headline'] ?? "A home in {$home->suburb}."), $isGone ? 'Do you know someone who thinks about selling?' : 'Do you know someone who is looking?',
+            array_values(array_filter([$rooms === '' ? null : $rooms, (string) $card['price'], ...array_slice($home->features, 0, 3)])), array_values(array_filter([$tag === '' ? null : $tag, $tag === '' ? null : "{$tag}RealEstate", ['buy' => 'ForSale', 'rent' => 'ForRent', 'sold' => 'JustSold', 'let' => 'JustLeased'][$home->market], 'AustralianProperty', 'HouseHunting'])), $ad, $name);
     }
 
     private function plain(PublicHome $home, string $where, ?string $why = null, ?string $words = null): string
