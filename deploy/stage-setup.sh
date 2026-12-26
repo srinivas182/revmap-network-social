@@ -151,6 +151,6 @@ Ready. Now in GitHub: Settings, Secrets and variables, Actions.
   Secret    TEST_SERVER_KEY          show it with: cat /root/github-key
                                      then remove it: rm /root/github-key
 
-The lock in front of https://$domain: user sre, password in /root/lock-password
+Everyone can open https://$domain. Its emails are at /mailbox/: user sre, password in /root/lock-password
 Keep that password, APP_KEY and BACKUP_KEY (both in $home/.env) in a password manager. Never send them in a chat.
 DONE

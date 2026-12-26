@@ -1,4 +1,4 @@
-# The door of the test server. Only our team gets in, and search engines never list it.
+# The door of the test server. Everyone may come in and test. Search engines and AI crawlers may not.
 {
 	servers {
 		# Only when another web server stands in front: believe what it says about the visitor.
@@ -8,16 +8,23 @@
 
 {$STAGE_DOMAIN} {
 	encode zstd gzip
-	header X-Robots-Tag "noindex, nofollow, noarchive"
+	header X-Robots-Tag "noindex, nofollow, noarchive, nosnippet, noai"
 
-	# Machines cannot type a password: the phone app, CRMs, Stripe, and the live line. Each has its own check.
-	@people not path /api/* /media/* /feeds/* /stripe/news /hooks/* /app/* /up
-	basic_auth @people {
-		import /etc/caddy/lock
+	# robots.txt already says no to all of them. These get no page either. They may read that file.
+	@crawlers {
+		not path /robots.txt
+		header_regexp User-Agent (?i)(googlebot|google-extended|googleother|google-inspectiontool|storebot-google|bingbot|bingpreview|slurp|duckduckbot|duckassistbot|baiduspider|yandex|sogou|petalbot|applebot|amazonbot|bytespider|ccbot|gptbot|oai-searchbot|chatgpt-user|claudebot|claude-web|claude-user|claude-searchbot|anthropic-ai|perplexity|meta-externalagent|meta-externalfetcher|mistralai|cohere|diffbot|youbot|ahrefsbot|semrushbot|mj12bot|dotbot|dataforseobot|archive.org_bot|ia_archiver)
+	}
+	handle @crawlers {
+		respond "This is a test server." 403
 	}
 
-	# Every email of the test server stops here, so nobody real ever gets one.
+	# Every email of the test server stops here, so nobody real ever gets one. Links to set a new
+	# password are in them, so this part stays behind a password.
 	handle /mailbox* {
+		basic_auth {
+			import /etc/caddy/lock
+		}
 		reverse_proxy sre-mailpit:8025
 	}
 

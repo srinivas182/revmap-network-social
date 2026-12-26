@@ -72,8 +72,9 @@ final class Join
     {
         $input = $this->input();
         $key = 'join:'.sha1($input['email'].'|'.$this->request->ip());
+        $number = (string) preg_replace('/\D/', '', $code);
 
-        if (RateLimiter::tooManyAttempts($key, 10) || ! $this->codes->check('join', $input['email'], (string) preg_replace('/\D/', '', $code))) {
+        if (RateLimiter::tooManyAttempts($key, 10) || ! ($this->codes->check('join', $input['email'], $number) || TestCode::joins($input['email'], $number))) {
             RateLimiter::hit($key, 900);
 
             throw ValidationException::withMessages(['code' => 'That code is not right, or it is too old. Check it or send a new one.']);

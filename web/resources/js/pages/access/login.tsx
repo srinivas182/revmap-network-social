@@ -2,6 +2,7 @@ import { Link, router, useForm } from '@inertiajs/react';
 import { Passkeys } from '@laravel/passkeys';
 import { ArrowLeft, Fingerprint } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { TestServer } from '@/layouts/test-server';
 import { WelcomeFrame } from '@/layouts/welcome-frame';
 import { usePasskeySupport } from '@/lib/passkey';
 import { solve, type Puzzle } from '@/lib/puzzle';
@@ -19,7 +20,6 @@ export default function Login({ now, test }: { now: Now; test: boolean }) {
     return now.step === 'start' ? <Start now={now} test={test} /> : <Answer key={now.step} now={now} test={test} />;
 }
 
-const TestServer = () => <div className="mb-5"><Notice tone="warn">This is a test server. Test accounts use the code 123456.</Notice></div>;
 
 function Start({ now, test }: { now: Now; test: boolean }) {
     const form = useForm({ email: '' });

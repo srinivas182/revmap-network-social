@@ -27,6 +27,11 @@ final class Messages implements Messenger
             return;
         }
 
+        // Sample people on a test server have a made-up address. A real email service would count each as a failure.
+        if (config('app.env') === 'staging' && $this->credentials->for('brevo') !== null && preg_match('/[@.](test|example|invalid)$/i', $address) === 1) {
+            return;
+        }
+
         Mail::to($address)->queue(new LetterMail($letter));
     }
 

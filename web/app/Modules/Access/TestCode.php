@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\Access;
 
+use App\Models\User;
 use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * The code 123456, so testers do not wait for an email. Only on a test server, and only for accounts on its list.
+ * The code 123456, so testers do not wait for an email. Only on a test server. Every account has it there,
+ * except the SRE team: their accounts need to be on the list in the server settings.
  * It stands for a code by email or text. It is never a password, and never a code from an authenticator app.
  */
 final class TestCode
@@ -22,7 +24,15 @@ final class TestCode
 
     public static function knows(string $email): bool
     {
-        return self::isOn() && in_array(Str::lower($email), (array) config('access.test_accounts'), true);
+        $email = Str::lower($email);
+
+        return self::isOn() && (in_array($email, (array) config('access.test_accounts'), true) || User::query()->where('email', $email)->where('is_staff', true)->doesntExist());
+    }
+
+    /** Someone who joins types it too. Not for an email that has an account already. */
+    public static function joins(string $email, string $number): bool
+    {
+        return self::isOn() && hash_equals(self::CODE, $number) && User::query()->where('email', Str::lower($email))->doesntExist();
     }
 
     /** Runs when the server starts. A live server with a code that everyone knows must not open at all. */

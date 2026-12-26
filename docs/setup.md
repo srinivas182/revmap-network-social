@@ -37,7 +37,7 @@ One DigitalOcean droplet runs everything: the site, the database, a mailbox and 
    It prints two variables and one secret for GitHub. The emails are test accounts.
 4. **GitHub**, Settings, Secrets and variables, Actions: put them in. Then Actions, Deploy to the test server, Run workflow.
 5. **First person of HQ**, as root: `cd /srv/sre && docker compose exec app php artisan platform:staff you@example.com`
-6. Open the address. User `sre`, password in `/root/lock-password`. Emails of this server are at `/mailbox/`, and never go to real people until Brevo is switched on.
+6. Open the address. Everyone can test, and every account signs in or joins with the code 123456. Search engines and AI crawlers get no page. Emails of this server are at `/mailbox/` (user `sre`, password in `/root/lock-password`), and never go to real people until Brevo is switched on.
 
 After that, every change merged to `main` goes to the test server by itself. To undo: `cd /srv/sre && deploy/deploy.sh --undo`. `deploy/prove-stage.sh` proves these steps on a clean computer with each change.
 
@@ -54,7 +54,7 @@ For testing, both can share a server. Soldly's web server keeps ports 80 and 443
 
 **The live server** is another one, with a managed database, Cloudflare and no test code: [launch.md](launch.md) and [security.md](security.md).
 
-**Test accounts.** With `SRE_TEST_CODE=true` and `SRE_TEST_ACCOUNTS=one@example.com,two@example.com`, those accounts sign in with 123456 instead of a code by email or text. Staff still type their password or the code from their app. Everyone knows this code, so put real details of nobody on that server. A server with `APP_ENV=production`, or with the address of the live site, does not start while it is on.
+**Test accounts.** With `SRE_TEST_CODE=true` every account signs in and joins with 123456 instead of a code by email or text. An account of the SRE team only when it is in `SRE_TEST_ACCOUNTS=one@example.com,two@example.com`. Staff still type their password or the code from their app. Everyone knows this code, so put real details of nobody on that server. A server with `APP_ENV=production`, or with the address of the live site, does not start while it is on.
 
 Security of the live server: [security.md](security.md).
 
