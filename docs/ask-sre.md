@@ -67,7 +67,7 @@ Every signed-in role, from every page of the back office. On the public site it 
 - A module adds its own skills with `ProvidesSkills` and `Module::skills()`. The assistant has no list of them.
 
 ## Speaking (`assistant.voice`, Off at first)
-- A microphone stands in the empty box, in the back office and on the public site. The first time it says where the sound goes.
+- A microphone stands beside Send, in the back office and on the public site. One tap, and it listens (Srini, 26 December). The line under the box says where the sound goes, before and while someone speaks.
 - The browser records at most 30 seconds, and stops by itself after a pause. The sound goes through our server to OpenAI, which gives the words back. We keep neither the sound nor who spoke, only how many seconds a day.
 - The words come into the box. The person reads and changes them, then sends them. From there everything is the same as typing, so a button still stands before every change.
 - Hints for the hearing are real estate words and the suburbs where we have homes. Never the name of a person.
