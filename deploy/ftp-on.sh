@@ -41,7 +41,8 @@ run up --detach --no-deps ftp >/dev/null
 # Docker holds the port open for a program that already stopped, so only its greeting counts.
 for try in $(seq 20); do
     greeting=$(timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/$ftp && head -c 3 <&3" 2>/dev/null || true)
-    [[ "$greeting" == 220 ]] && break
+    # It must still stand a moment later: one that keeps falling over greets too.
+    if [[ "$greeting" == 220 ]]; then sleep 4; [[ "$(docker inspect -f '{{.RestartCount}}' "$(run ps -aq ftp)")" == 0 ]] && break; fi
     [[ $try != 20 ]] || { echo "The FTP server did not start:"; run logs --tail 20 ftp; exit 1; }
     sleep 1
 done
