@@ -26,6 +26,11 @@ final class WorkflowsModule extends Module
         return 'When this happens, do that. Everyone builds their own, by hand or in plain words, inside what their role may do.';
     }
 
+    public function skills(): string
+    {
+        return WorkflowSkills::class;
+    }
+
     public function menuFor(RoleContext $role): array
     {
         return [new MenuItem('Workflows', '/workflows', 'workflows', 13)];

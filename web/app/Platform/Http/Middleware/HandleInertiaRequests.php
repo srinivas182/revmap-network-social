@@ -6,7 +6,7 @@ namespace App\Platform\Http\Middleware;
 
 use App\Models\User;
 use App\Platform\Features\Features;
-use App\Platform\Modules\ModuleRegistry;
+use App\Platform\Modules\Menu;
 use App\Platform\Overview\Waiting;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\RoleContext;
@@ -18,7 +18,7 @@ final class HandleInertiaRequests extends Middleware
     protected $rootView = 'app';
 
     public function __construct(
-        private readonly ModuleRegistry $modules,
+        private readonly Menu $pages,
         private readonly Features $features,
         private readonly CurrentRole $current,
         private readonly Waiting $waiting,
@@ -62,27 +62,8 @@ final class HandleInertiaRequests extends Middleware
     /** @return list<array{label: string, href: string, icon: string}> */
     private function menu(User $user): array
     {
-        $role = $this->current->get();
-        $items = [];
-
-        if ($role === null) {
-            return [];
-        }
-
-        foreach ($this->modules->all() as $module) {
-            if ($module->isCore() || $this->features->enabled($module->switchKey(), $user)) {
-                foreach ($module->menuFor($role) as $item) {
-                    if (($item->area === null || $role->can($item->area)) && ($item->permission === null || $role->can($item->permission))) {
-                        $items[] = $item;
-                    }
-                }
-            }
-        }
-
-        usort($items, fn ($a, $b): int => $a->order <=> $b->order);
-
         return array_map(fn ($item): array => [
             'label' => $item->label, 'href' => $item->href, 'icon' => $item->icon,
-        ], $items);
+        ], $this->pages->of($user, $this->current->get()));
     }
 }

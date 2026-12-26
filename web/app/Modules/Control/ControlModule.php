@@ -91,4 +91,9 @@ final class ControlModule extends Module
     {
         return ControlHelp::class;
     }
+
+    public function skills(): string
+    {
+        return DeskSkills::class;
+    }
 }

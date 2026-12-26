@@ -35,8 +35,10 @@ final class Credits implements AiDesk
 
         $answer = $this->writer->write($rules, $facts, $words);
 
-        // A number that is not in the facts is made up. A buyer must never read it.
-        if ($answer === null || Numbers::madeUp($answer['text'], $facts) !== [] || ($isGood !== null && ! $isGood($answer['text']))) {
+        // A number that is not in the facts is made up. A buyer must never read it. In a workflow "two hours" becomes 2, and the person reads every step first, so there only money counts.
+        $madeUp = $answer === null ? [] : ($task === Task::FlowDraft ? Numbers::madeUpMoney($answer['text'], $facts) : Numbers::madeUp($answer['text'], $facts));
+
+        if ($answer === null || $madeUp !== [] || ($isGood !== null && ! $isGood($answer['text']))) {
             $this->giveBack($use);
 
             return new Reply('failed', left: $this->purse($user, $agencyId)->left());

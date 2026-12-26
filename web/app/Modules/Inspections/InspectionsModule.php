@@ -52,6 +52,11 @@ final class InspectionsModule extends Module
         return [new SettingDefinition('inspections.keep-months', 'Keep personal details of visitors for this many months', 'After that, only the numbers stay.', 'integer', 24, ['min:3', 'max:84'])];
     }
 
+    public function skills(): string
+    {
+        return VisitSkills::class;
+    }
+
     public function menuFor(RoleContext $role): array
     {
         if (! app(Features::class)->enabled('inspections.on', auth()->user())) {

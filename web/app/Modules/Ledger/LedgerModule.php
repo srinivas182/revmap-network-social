@@ -41,6 +41,11 @@ final class LedgerModule extends Module
         return [new Feature('wallet.on', 'Wallet', 'Members see what is available, what comes, and their statements. The ledger itself always works.')];
     }
 
+    public function skills(): string
+    {
+        return WalletSkills::class;
+    }
+
     public function menuFor(RoleContext $role): array
     {
         return $role->role === Role::Admin ? [new MenuItem('Ledger', '/admin/ledger', 'ledger', 19, StaffArea::Money)] : (app(Features::class)->enabled('wallet.on', auth()->user()) ? [new MenuItem('My wallet', '/wallet', 'money', 14)] : []);

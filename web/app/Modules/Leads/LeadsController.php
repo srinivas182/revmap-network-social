@@ -8,14 +8,10 @@ use App\Models\User;
 use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Assistant\Contracts\Task;
 use App\Modules\Inbox\Contracts\Conversations;
-use App\Modules\Inbox\Contracts\Question;
 use App\Modules\Listings\Contracts\PublicHomes;
-use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\AgencyDirectory;
-use App\Modules\People\Contracts\Signatures;
-use App\Platform\Events\EventRecorder;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
@@ -24,7 +20,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -74,28 +69,12 @@ final class LeadsController
         ]);
     }
 
-    public function move(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    public function move(#[CurrentUser] User $user, Request $request, LeadWork $work, int $id): RedirectResponse
     {
         $lead = $this->board->find($user, $id);
         $input = $request->validate(['stage' => ['required', 'integer', Rule::in(Board::stages($lead->board)->modelKeys())], 'value' => ['nullable', 'integer', 'min:0', 'max:999999999'], 'why' => ['nullable', 'string', 'max:60']]);
         $stage = Stage::query()->findOrFail((int) $input['stage']);
-        $isEnd = $stage->kind !== 'open';
-
-        DB::transaction(function () use ($lead, $stage, $isEnd, $input, $user): void {
-            $moved = $lead->stage_id !== $stage->id;
-            $was = $lead->stage->kind === 'won';
-            $lead->update([
-                'stage_id' => $stage->id, 'moved_at' => $moved ? now() : $lead->moved_at, 'ended_at' => $isEnd ? ($lead->ended_at ?? now()) : null,
-                'value' => $stage->kind === 'won' ? ($input['value'] ?? $lead->value) : null, 'lost_why' => $stage->kind === 'lost' ? ($input['why'] ?? $lead->lost_why) : null,
-            ]);
-            // Moving someone on means they were spoken to.
-            $moved && $lead->answered();
-            $words = $stage->name.match (true) {
-                $stage->kind === 'won' && isset($input['value']) => ', $'.number_format((int) $input['value']), $stage->kind === 'lost' && isset($input['why']) => ": {$input['why']}", default => '',
-            };
-            $was !== ($stage->kind === 'won') && app(EventRecorder::class)->record(new LeadWon($lead->id, $lead->kind, $lead->subject_id, ! $was));
-            ($moved || $isEnd) && $lead->note('moved', $words, $user->id);
-        });
+        $work->move($lead, $stage, $user, isset($input['value']) ? (int) $input['value'] : null, $input['why'] ?? null);
 
         return back()->with('message', "{$lead->name} is now in {$stage->name}.");
     }
@@ -111,25 +90,17 @@ final class LeadsController
     }
 
     /** Their answer comes straight to the person who wrote. */
-    public function email(#[CurrentUser] User $user, Request $request, Messenger $messenger, Conversations $talks, Signatures $signatures, int $id): RedirectResponse
+    public function email(#[CurrentUser] User $user, Request $request, Messenger $messenger, LeadWork $work, int $id): RedirectResponse
     {
         $lead = $this->board->find($user, $id);
         abort_if($lead->email === null || ! $messenger->canEmail(), 422);
         $input = $request->validate(['subject' => ['required', 'string', 'max:120'], 'words' => ['required', 'string', 'max:4000']]);
-        $talk = $talks->ofLead($lead->id) ?? $talks->open(new Question($lead->id, $lead->kind, $lead->subject_id, $lead->about, $this->board->agency(), $lead->agent_id ?? $user->id, $lead->person_id, $lead->name, $lead->email, null), false);
+        $talk = $work->write($lead, $user, $this->board->agency(), $input['subject'], $input['words']);
 
         // One conversation, whichever page the agent writes from.
         if ($talk !== null) {
-            $talks->answer($talk, $user, $input['words']);
-            $lead->answered();
-
             return redirect()->to("/messages/{$talk}")->with('message', "Sent to {$lead->name}.");
         }
-
-        $lines = array_values(array_filter(array_map(trim(...), preg_split('/\R\s*\R/', $input['words']) ?: [])));
-        $messenger->email($lead->email, new Letter($input['subject'], $input['subject'], Str::before($lead->name, ' '), $lines, note: "{$user->name} wrote this. Answer this email to reach them.", replyTo: $user->email, signature: $signatures->of($user->id), key: 'leads.own'));
-        $lead->note('email', "{$input['subject']}\n\n{$input['words']}", $user->id);
-        $lead->answered();
 
         return back()->with('message', "Sent to {$lead->name}. The answer comes to your own email.");
     }
@@ -145,20 +116,14 @@ final class LeadsController
         return back()->with('message', $at === null ? 'The reminder is off.' : 'We will remind you.');
     }
 
-    public function assign(#[CurrentUser] User $user, Request $request, AgencyDirectory $directory, Alerts $alerts, Conversations $talks, int $id): RedirectResponse
+    public function assign(#[CurrentUser] User $user, Request $request, AgencyDirectory $directory, LeadWork $work, int $id): RedirectResponse
     {
         abort_unless($this->board->seesAll() && $this->board->agency() !== null, 403);
         $lead = $this->board->find($user, $id);
         $team = $directory->team((int) $this->board->agency());
         $to = (int) $request->validate(['agent' => ['required', 'integer', Rule::in(array_keys($team))]])['agent'];
 
-        if ($lead->agent_id !== $to) {
-            $lead->update(['agent_id' => $to, 'late_told_at' => null]);
-            $lead->note('given', $team[$to], $user->id);
-            $talks->hand($lead->id, $to);
-            $person = User::query()->whereKey($to)->first();
-            $person === null || $person->id === $user->id || $alerts->given($person, $lead, $user);
-        }
+        $work->give($lead, $to, $team[$to], $user);
 
         return back()->with('message', "{$team[$to]} looks after {$lead->name} now.");
     }

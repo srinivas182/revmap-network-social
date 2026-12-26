@@ -13,10 +13,10 @@ use App\Modules\People\People as Roles;
 use App\Modules\Tasks\Contracts\NewTask;
 use App\Modules\Tasks\Contracts\TaskBook;
 use App\Modules\Tasks\Job;
-use App\Modules\Tasks\Reader;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Roles\Role;
+use App\Platform\Support\PlainTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -48,7 +48,7 @@ beforeEach(function (): void {
 });
 
 it('reads a day and a time from plain words', function (string $words, string $title, ?string $day, ?string $time, bool $isUrgent = false, ?string $repeats = null): void {
-    expect(Reader::read($words, CarbonImmutable::parse('2027-06-02')))->toBe(['title' => $title, 'due_on' => $day, 'due_at' => $time, 'is_urgent' => $isUrgent, 'repeats' => $repeats]);
+    expect(PlainTime::read($words, CarbonImmutable::parse('2027-06-02')))->toBe(['title' => $title, 'due_on' => $day, 'due_at' => $time, 'is_urgent' => $isUrgent, 'repeats' => $repeats]);
 })->with([
     ['call Mia tomorrow 3pm', 'Call Mia', '2027-06-03', '15:00'], ['Call Mia tomorrow at 3:30 pm, urgent', 'Call Mia', '2027-06-03', '15:30', true], ['Send report on Friday', 'Send report', '2027-06-04', null], ['Ring Tom wed', 'Ring Tom', '2027-06-09', null],
     ['Show the 3 bed home', 'Show the 3 bed home', null, null], ['Clean the sun room', 'Clean the sun room', null, null], ['Open home on sat at 10am', 'Open home', '2027-06-05', '10:00'], ['Pay the bill 14 March', 'Pay the bill', '2028-03-14', null], ['Settle on 15/06', 'Settle', '2027-06-15', null], ['Meet 31/02', 'Meet', null, null],

@@ -12,6 +12,7 @@ use App\Platform\Overview\Task;
 use App\Platform\Overview\Today;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
+use App\Platform\Support\PlainTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
@@ -74,7 +75,7 @@ final class TasksController
     public function quick(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
         $words = $request->validate(['words' => ['required', 'string', 'max:300']], ['words.required' => 'Write what you want to do.'])['words'];
-        $read = Reader::read($words, Job::today());
+        $read = PlainTime::read($words, Job::today());
 
         if (mb_strlen($read['title']) < 2) {
             throw ValidationException::withMessages(['words' => 'Write what you want to do, not only when.']);

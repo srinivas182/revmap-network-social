@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace App\Modules\Tasks;
+namespace App\Platform\Support;
 
 use Carbon\CarbonImmutable;
 
 /** Reads "Call Mia tomorrow 3pm, urgent" as a title, a day, a time and a mark. Plain rules, so it is free, at once, and the same every time. */
-final class Reader
+final class PlainTime
 {
     private const DAYS = ['monday' => 1, 'tuesday' => 2, 'wednesday' => 3, 'thursday' => 4, 'friday' => 5, 'saturday' => 6, 'sunday' => 7];
 

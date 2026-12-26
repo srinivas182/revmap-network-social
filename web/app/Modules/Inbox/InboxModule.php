@@ -66,6 +66,11 @@ final class InboxModule extends Module
         return [Conversations::class => Talks::class, HelpDesk::class => Desk::class];
     }
 
+    public function skills(): string
+    {
+        return InboxSkills::class;
+    }
+
     public function menuFor(RoleContext $role): array
     {
         $features = app(Features::class);

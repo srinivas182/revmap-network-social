@@ -27,6 +27,7 @@ enum Task: string
     case Search = 'search';
     case Ask = 'ask';
     case AskAnything = 'ask-anything';
+    case Act = 'act';
     case SupportReply = 'support-reply';
     case SameIdea = 'same-idea';
     case EmailDraft = 'email-draft';
@@ -35,21 +36,21 @@ enum Task: string
     public function label(): string
     {
         return match ($this) {
-            self::ListingDraft => 'Draft a listing', self::ListingImprove => 'Improve a listing', self::ProfileDraft => 'Draft a public page', self::ProfileImprove => 'Improve a public page', self::AdvertDraft => 'Draft an advert', self::AdvertImprove => 'Improve an advert', self::LeadReply => 'Draft an answer', self::LeadSummary => 'Sum up a lead', self::TeamNotes => 'Draft notes for a team meeting', self::VisitNote => 'Draft a thank-you after a visit', self::CallPrep => 'Prepare a call', self::HomeSummary => 'Sum up a home', self::PostDraft => 'Draft a post', self::Helper => 'My helper', self::TaskSteps => 'Split a task into steps', self::AdvertSite => 'Draft an advert from a website', self::DeskSummary => 'Summary for SRE', self::Search => 'Plain-word search', self::Ask => 'Ask SRE', self::AskAnything => 'Ask SRE, any question', self::SupportReply => 'Draft a help answer', self::SameIdea => 'Find the same idea', self::EmailDraft => 'Draft an email for SRE', self::FlowDraft => 'Build a workflow',
+            self::ListingDraft => 'Draft a listing', self::ListingImprove => 'Improve a listing', self::ProfileDraft => 'Draft a public page', self::ProfileImprove => 'Improve a public page', self::AdvertDraft => 'Draft an advert', self::AdvertImprove => 'Improve an advert', self::LeadReply => 'Draft an answer', self::LeadSummary => 'Sum up a lead', self::TeamNotes => 'Draft notes for a team meeting', self::VisitNote => 'Draft a thank-you after a visit', self::CallPrep => 'Prepare a call', self::HomeSummary => 'Sum up a home', self::PostDraft => 'Draft a post', self::Helper => 'My helper', self::TaskSteps => 'Split a task into steps', self::AdvertSite => 'Draft an advert from a website', self::DeskSummary => 'Summary for SRE', self::Search => 'Plain-word search', self::Ask => 'Ask SRE', self::AskAnything => 'Ask SRE, any question', self::Act => 'Ask SRE does tasks', self::SupportReply => 'Draft a help answer', self::SameIdea => 'Find the same idea', self::EmailDraft => 'Draft an email for SRE', self::FlowDraft => 'Build a workflow',
         };
     }
 
     public function usualCost(): int
     {
         return match ($this) {
-            self::ListingDraft, self::TeamNotes => 2, self::ListingImprove => 1, self::ProfileDraft, self::ProfileImprove, self::AdvertDraft, self::AdvertImprove, self::LeadReply, self::LeadSummary, self::VisitNote, self::CallPrep, self::HomeSummary, self::PostDraft, self::Helper, self::TaskSteps, self::FlowDraft, self::AdvertSite => 1, self::DeskSummary, self::Search, self::SupportReply, self::Ask, self::AskAnything, self::SameIdea, self::EmailDraft => 0,
+            self::ListingDraft, self::TeamNotes => 2, self::ListingImprove => 1, self::ProfileDraft, self::ProfileImprove, self::AdvertDraft, self::AdvertImprove, self::LeadReply, self::LeadSummary, self::VisitNote, self::CallPrep, self::HomeSummary, self::PostDraft, self::Helper, self::TaskSteps, self::FlowDraft, self::AdvertSite => 1, self::DeskSummary, self::Search, self::SupportReply, self::Ask, self::AskAnything, self::Act, self::SameIdea, self::EmailDraft => 0,
         };
     }
 
     /** SRE pays for these, so they never appear on a credits page. */
     public function isFree(): bool
     {
-        return in_array($this, [self::DeskSummary, self::Search, self::SupportReply, self::Ask, self::AskAnything, self::SameIdea, self::EmailDraft], true);
+        return in_array($this, [self::DeskSummary, self::Search, self::SupportReply, self::Ask, self::AskAnything, self::Act, self::SameIdea, self::EmailDraft], true);
     }
 
     /** @return list<self> */
