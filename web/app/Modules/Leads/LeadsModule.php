@@ -125,4 +125,9 @@ final class LeadsModule extends Module
     {
         return KnownLeads::class;
     }
+
+    public function moments(): string
+    {
+        return JobMoments::class;
+    }
 }

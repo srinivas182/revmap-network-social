@@ -13,7 +13,9 @@ use App\Modules\Listings\Contracts\PublicHomes;
 use App\Platform\Moments\Moment;
 use App\Platform\Moments\Owner;
 use App\Platform\Moments\ProvidesMoments;
+use App\Platform\Moments\Season;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -29,7 +31,7 @@ final readonly class ContactMoments implements ProvidesMoments
 
     public function campaigns(): array
     {
-        return ['birthday', 'bought', 'sold', 'anniversary', 'new-home', 'review', 'price-update', 'fit', 'season', 'quiet', 'live', 'week', 'appraisal', 'near'];
+        return ['birthday', 'bought', 'sold', 'anniversary', 'new-home', 'review', 'price-update', 'fit', 'season', 'quiet', 'live', 'week', 'appraisal', 'near', 'moved-in', 'settled', 'lease-soon', 'landlord-lease', 'landlord-year', 'yearly'];
     }
 
     public function reach(string $campaign, Owner $owner): int
@@ -48,7 +50,8 @@ final readonly class ContactMoments implements ProvidesMoments
         return match ($campaign) {
             'birthday' => $people->whereNotNull('birthday'), 'bought', 'anniversary', 'new-home', 'price-update' => $people->whereNotNull('bought_on'), 'sold' => $people->whereNotNull('sold_on'),
             'review' => $people->where(fn (Builder $any) => $any->whereNotNull('bought_on')->orWhereNotNull('sold_on')), 'fit' => $people->whereJsonContains('tags', 'Buyer')->whereNotNull('wish'), 'quiet' => $people->whereNotNull('last_on'),
-            'live', 'week' => $people->whereNotNull('listing_id'), 'appraisal' => $people->whereNotNull('appraised_on')->whereNull('sold_on'),
+            'yearly' => $people->whereNotNull('last_on'), 'moved-in', 'settled' => $people->whereJsonContains('tags', 'Renter')->whereNotNull('lease_from'), 'lease-soon' => $people->whereJsonContains('tags', 'Renter')->whereNotNull('lease_until'),
+            'landlord-lease' => $people->whereJsonContains('tags', 'Landlord')->whereNotNull('lease_until'), 'landlord-year' => $people->whereJsonContains('tags', 'Landlord')->whereNotNull('lease_from'), 'live', 'week' => $people->whereNotNull('listing_id'), 'appraisal' => $people->whereNotNull('appraised_on')->whereNull('sold_on'),
             'near' => $people->whereNotNull('suburb')->where(fn (Builder $any) => $any->whereJsonContains('tags', 'Owner')->orWhereJsonContains('tags', 'Past buyer')->orWhereJsonContains('tags', 'Landlord')->orWhereJsonContains('tags', 'Seller')), default => $people,
         };
     }
@@ -65,7 +68,9 @@ final readonly class ContactMoments implements ProvidesMoments
             'bought' => $this->all($people->where('bought_on', $ago(1)), "bought:{$ago(1)}"), 'sold' => $this->all($people->where('sold_on', $ago(1)), "sold:{$ago(1)}"), 'new-home' => $this->all($people->where('bought_on', $ago(30)), "bought:{$ago(30)}"),
             'review' => $this->all($people->where(fn (Builder $any) => $any->where('bought_on', $ago(14))->orWhere('sold_on', $ago(14))), "done:{$ago(14)}"),
             'anniversary' => $this->years($people, $day, 0), 'price-update' => $this->years($people, $day, 6),
-            'season' => ($season = self::season($day)) === null ? [] : $this->all($people, "{$season}:{$day->year}", ['season' => $season]),
+            'season' => ($season = Season::on($day)) === null ? [] : $this->all($people, "{$season}:{$day->year}", ['season' => $season]),
+            'moved-in' => $this->all($people->where('lease_from', $ago(1)), "lease:{$ago(1)}"), 'settled' => $this->all($people->where('lease_from', $ago(30)), "lease:{$ago(30)}"), 'yearly' => $this->all($people->where('last_on', $ago(365)), "year:{$on}"),
+            'lease-soon' => $this->leases($people, $day, 90), 'landlord-lease' => $this->leases($people, $day, 120), 'landlord-year' => $this->years($people, $day, 0, 'lease_from'),
             'quiet' => $this->all($people->where('last_on', $ago(180)), "quiet:{$on}"),
             'appraisal' => $this->appraisals($people, $day), 'fit' => $this->fitting($people, $owner, $day), 'live' => $this->live($people, $day), 'week' => $this->week($people, $day), 'near' => $this->near($people, $owner, $day), default => [],
         };
@@ -73,9 +78,13 @@ final readonly class ContactMoments implements ProvidesMoments
 
     public function sent(string $campaign, Moment $moment): void {}
 
-    public function stopped(Owner $owner, string $email): void
+    public function stopped(Owner $owner, Closure $isThem): void
     {
-        Contact::query()->where($owner->agencyId !== null ? ['agency_id' => $owner->agencyId] : ['user_id' => $owner->userId])->where('email', $email)->update(['agree' => 'no']);
+        $mine = Contact::query()->where($owner->agencyId !== null ? ['agency_id' => $owner->agencyId] : ['user_id' => $owner->userId]);
+
+        foreach ((clone $mine)->toBase()->whereNotNull('email')->where('agree', '<>', 'no')->select('id', 'email')->lazyById(2000) as $one) {
+            $isThem((string) $one->email) && (clone $mine)->whereKey($one->id)->update(['agree' => 'no']);
+        }
     }
 
     /** @return Builder<Contact> only who may get campaigns */
@@ -111,15 +120,29 @@ final readonly class ContactMoments implements ProvidesMoments
      * @param  Builder<Contact>  $people
      * @return iterable<Moment>
      */
-    private function years(Builder $people, CarbonImmutable $day, int $months): iterable
+    private function years(Builder $people, CarbonImmutable $day, int $months, string $since = 'bought_on'): iterable
     {
-        foreach ($people->whereRaw("to_char(bought_on + make_interval(months => ?::int), 'MMDD') = ?", [$months, $day->format('md')])->lazyById(500) as $one) {
-            $years = $day->year - (int) $one->bought_on?->addMonths($months)->year;
+        foreach ($people->whereRaw($since === 'lease_from' ? "to_char(lease_from + make_interval(months => ?::int), 'MMDD') = ?" : "to_char(bought_on + make_interval(months => ?::int), 'MMDD') = ?", [$months, $day->format('md')])->lazyById(500) as $one) {
+            $from = $since === 'lease_from' ? $one->lease_from : $one->bought_on;
+            $years = $day->year - (int) $from?->addMonths($months)->year;
 
             // After six months nobody needs a new price yet.
             if ($years >= 1) {
-                yield self::moment($one, "{$one->bought_on?->toDateString()}:{$day->year}", ['years' => $years === 1 ? '1 year' : "{$years} years"]);
+                yield self::moment($one, "{$from?->toDateString()}:{$day->year}", ['years' => $years === 1 ? '1 year' : "{$years} years"]);
             }
+        }
+    }
+
+    /**
+     * So many days before a lease ends.
+     *
+     * @param  Builder<Contact>  $people
+     * @return iterable<Moment>
+     */
+    private function leases(Builder $people, CarbonImmutable $day, int $before): iterable
+    {
+        foreach ($people->where('lease_until', $day->addDays($before)->toDateString())->lazyById(500) as $one) {
+            yield self::moment($one, "lease:{$one->lease_until?->toDateString()}", ['until' => (string) $one->lease_until?->format('j F Y')]);
         }
     }
 
@@ -212,23 +235,5 @@ final readonly class ContactMoments implements ProvidesMoments
                 yield self::moment($one, "near:{$sold['id']}", ['suburb' => $home->suburb], [$sold['id']]);
             }
         }
-    }
-
-    /** Easter Sunday, as month and day such as 405. The usual sum of the church calendar. */
-    private static function easter(int $year): string
-    {
-        [$a, $b, $c] = [$year % 19, intdiv($year, 100), $year % 100];
-        $h = (19 * $a + $b - intdiv($b, 4) - intdiv($b - intdiv($b + 8, 25) + 1, 3) + 15) % 30;
-        $l = (32 + 2 * ($b % 4) + 2 * intdiv($c, 4) - $h - $c % 4) % 7;
-        $sum = $h + $l - 7 * intdiv($a + 11 * $h + 22 * $l, 451) + 114;
-
-        return intdiv($sum, 31).sprintf('%02d', $sum % 31 + 1);
-    }
-
-    private static function season(CarbonImmutable $day): ?string
-    {
-        return match (true) {
-            $day->format('md') === '0101' => 'Happy New Year', $day->format('md') === '1224' => 'Merry Christmas', $day->format('nd') === self::easter($day->year) => 'Happy Easter', default => null,
-        };
     }
 }

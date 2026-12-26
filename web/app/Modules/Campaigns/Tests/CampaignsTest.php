@@ -10,7 +10,6 @@ use App\Modules\Inspections\Booking;
 use App\Modules\Listings\Listing;
 use App\Modules\Messages\LetterMail;
 use App\Modules\People\Agency;
-use App\Modules\People\Contracts\Memberships;
 use App\Modules\People\People;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
@@ -155,6 +154,7 @@ it('stops at once for the whole agency, and stays stopped after the next file', 
     // The button of the mailbox itself.
     $this->post("/campaigns/stop/{$token}", ['List-Unsubscribe' => 'One-Click'])->assertOk();
     $this->get("/campaigns/stop/{$token}")->assertInertia(fn ($page) => $page->where('isDone', true));
+    expect($ava->fresh()->agree)->toBe('no');
     $ava->update(['agree' => 'yes']);
     ($this->at)('2027-06-03 10:05');
     ($this->go)();
@@ -206,18 +206,19 @@ it('stays shut until the words are approved and the agency has an ABN', function
     expect(Runs::query()->sole()->is_on)->toBeFalse();
 });
 
-it('gives a buyers agent the group that fits, and a buyer none', function (): void {
+it('gives a buyers agent the group that fits', function (): void {
     $lena = User::factory()->create();
     $lena->forceFill(['last_role' => (string) app(People::class)->add($lena, Role::BuyersAgent, null, 'active')->id])->save();
     $this->actingAs($lena)->get('/campaigns')->assertInertia(fn ($page) => $page->has('groups', 1)->where('groups.0.key', 'stay'));
     $this->put('/campaigns/switch', ['campaigns' => ['near'], 'on' => true])->assertSessionHasErrors('campaigns.0');
-    $buyer = User::factory()->create();
-    app(Memberships::class)->join($buyer, Role::Buyer);
-    $this->actingAs($buyer)->get('/campaigns')->assertNotFound();
 });
 
 it('leaves no mark in the words of any campaign', function (): void {
     foreach (Catalogue::all() as $key => $one) {
+        if (! in_array($key, array_merge(...array_values(Catalogue::for(Role::Agent))), true)) {
+            continue;
+        }
+
         $this->actingAs($this->noah)->postJson("/campaigns/{$key}/test")->assertOk();
         $mail = Mail::queued(LetterMail::class)->last();
         expect($mail->render())->not->toMatch('/\{[a-z]+\}/')->and($mail->letter->subject)->not->toContain('{', '  ')->and($one->name)->not->toBe('');

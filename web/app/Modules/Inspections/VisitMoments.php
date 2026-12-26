@@ -11,6 +11,7 @@ use App\Platform\Moments\Moment;
 use App\Platform\Moments\Owner;
 use App\Platform\Moments\ProvidesMoments;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -66,7 +67,7 @@ final readonly class VisitMoments implements ProvidesMoments
         $campaign === 'visit' && Booking::query()->whereKey((int) Str::after($moment->occasion, ':'))->whereNull('thanked_at')->update(['thanked_at' => now()]);
     }
 
-    public function stopped(Owner $owner, string $email): void {}
+    public function stopped(Owner $owner, Closure $isThem): void {}
 
     /** @return Builder<Booking> who came in the last 60 days */
     private function visitors(Owner $owner): Builder

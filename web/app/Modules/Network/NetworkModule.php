@@ -35,4 +35,9 @@ final class NetworkModule extends Module
     {
         return NetworkSamples::class;
     }
+
+    public function moments(): string
+    {
+        return NetworkMoments::class;
+    }
 }

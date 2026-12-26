@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Platform\Moments;
 
 use Carbon\CarbonImmutable;
+use Closure;
 
 /** A part of the platform that knows when a campaign fits someone. It gives only people who may get such an email. */
 interface ProvidesMoments
@@ -21,6 +22,10 @@ interface ProvidesMoments
     /** It went out. */
     public function sent(string $campaign, Moment $moment): void;
 
-    /** This person wants no campaigns from them any more. */
-    public function stopped(Owner $owner, string $email): void;
+    /**
+     * Someone wants no campaigns from them any more. We keep only a mark of the address, so this tells who it is.
+     *
+     * @param  Closure(string): bool  $isThem  for an email address
+     */
+    public function stopped(Owner $owner, Closure $isThem): void;
 }

@@ -30,6 +30,8 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $sold_on
  * @property CarbonImmutable|null $appraised_on
  * @property CarbonImmutable|null $last_on
+ * @property CarbonImmutable|null $lease_from
+ * @property CarbonImmutable|null $lease_until
  * @property array{suburbs?: list<string>, most?: int|null, beds?: int|null}|null $wish
  * @property int|null $listing_id
  * @property string $agree
@@ -45,11 +47,11 @@ final class Contact extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['tags' => '[]', 'agree' => 'ask', 'source' => 'hand', 'email' => null, 'phone' => null, 'phone_key' => null, 'company' => null, 'address' => null, 'suburb' => null, 'state' => null, 'postcode' => null, 'birthday' => null, 'bought_on' => null, 'sold_on' => null, 'appraised_on' => null, 'last_on' => null, 'wish' => null, 'listing_id' => null, 'until' => null, 'external_id' => null, 'agent_id' => null, 'agency_id' => null, 'user_id' => null];
+    protected $attributes = ['tags' => '[]', 'agree' => 'ask', 'source' => 'hand', 'email' => null, 'phone' => null, 'phone_key' => null, 'company' => null, 'address' => null, 'suburb' => null, 'state' => null, 'postcode' => null, 'birthday' => null, 'bought_on' => null, 'sold_on' => null, 'appraised_on' => null, 'last_on' => null, 'lease_from' => null, 'lease_until' => null, 'wish' => null, 'listing_id' => null, 'until' => null, 'external_id' => null, 'agent_id' => null, 'agency_id' => null, 'user_id' => null];
 
     protected function casts(): array
     {
-        return ['tags' => 'array', 'wish' => 'array', ...array_fill_keys(['bought_on', 'sold_on', 'appraised_on', 'last_on'], 'immutable_date'), 'until' => 'immutable_datetime', 'created_at' => 'immutable_datetime'];
+        return ['tags' => 'array', 'wish' => 'array', ...array_fill_keys(['bought_on', 'sold_on', 'appraised_on', 'last_on', 'lease_from', 'lease_until'], 'immutable_date'), 'until' => 'immutable_datetime', 'created_at' => 'immutable_datetime'];
     }
 
     public static function key(?string $phone): ?string

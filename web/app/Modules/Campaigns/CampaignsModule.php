@@ -6,7 +6,9 @@ namespace App\Modules\Campaigns;
 
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
+use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
+use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
 use Illuminate\Console\Scheduling\Schedule;
 
@@ -34,7 +36,7 @@ final class CampaignsModule extends Module
 
     public function menuFor(RoleContext $role): array
     {
-        return $role->status === 'active' && Catalogue::groups($role->role) !== [] ? [new MenuItem('Campaigns', '/campaigns', 'campaigns', 13)] : [];
+        return $role->status === 'active' && Catalogue::for($role->role) !== [] ? [new MenuItem('Campaigns', '/campaigns', 'campaigns', 13, $role->role === Role::Admin ? StaffArea::Pages : null)] : [];
     }
 
     public function commands(): array
@@ -55,5 +57,10 @@ final class CampaignsModule extends Module
     public function samples(): string
     {
         return CampaignsSamples::class;
+    }
+
+    public function moments(): string
+    {
+        return FriendMoments::class;
     }
 }

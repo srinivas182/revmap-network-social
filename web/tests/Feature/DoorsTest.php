@@ -85,6 +85,8 @@ const OPEN_DOORS = [
     'GET news/{id}/stop',
     // An email of a campaign: stop it, press its button, and see that it was opened. The key in the address is 40 letters long.
     'GET campaigns/stop/{token}', 'POST campaigns/stop/{token}', 'GET campaigns/go/{token}', 'GET campaigns/seen/{token}.gif',
+    // A friend of a seller or buyer says yes or no.
+    'GET campaigns/friend/{token}', 'POST campaigns/friend/{token}',
     'GET searches/{id}/stop',
     'GET sell/stop/{id}',
     'GET share-picture.jpg', 'GET shares/invite/{key}/{shape}',

@@ -11,5 +11,5 @@ final readonly class Campaign
      * @param  list<string>  $lines  with marks such as {home}, {suburb} and {agency}
      * @param  bool  $isFirst  about something they just did, so it goes also when another one went today
      */
-    public function __construct(public string $key, public string $group, public string $icon, public string $name, public string $when, public string $who, public string $subject, public string $title, public array $lines, public ?string $button = null, public bool $isFirst = false) {}
+    public function __construct(public string $key, public string $icon, public string $name, public string $when, public string $who, public string $subject, public string $title, public array $lines, public ?string $button = null, public bool $isFirst = false) {}
 }
