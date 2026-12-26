@@ -13,12 +13,14 @@ use App\Modules\Ledger\Contracts\Ledger;
 use App\Modules\Listings\Contracts\HomeNews;
 use App\Modules\Listings\Contracts\PublicHome;
 use App\Modules\Listings\Contracts\PublicHomes;
+use App\Modules\People\Contracts\Faces;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Modules\Sharing\Contracts\ShareTrail;
 use App\Modules\Sharing\Contracts\Studio;
 use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
+use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -42,6 +44,45 @@ final class EarnController
     public const PLACES = ['facebook' => ['Facebook', 'At most 60 words in 2 short paragraphs. End with a friendly question.', 65], 'instagram' => ['Instagram', 'At most 40 words. The first line must make someone stop.', 45], 'text' => ['Message', 'At most 25 words, as to a friend.', 30]];
 
     public function __construct(private readonly PublicHomes $homes, private readonly AiDesk $desk, private readonly Links $links, private readonly Today $today, private readonly CurrentRole $current) {}
+
+    /** What sharing brought, and one next step. */
+    public function overview(#[CurrentUser] User $user, Request $request, ShareTrail $trail, HomeLists $lists, Ledger $ledger, GroupAccounts $groups, Features $features, Results $results, Faces $faces): Response|RedirectResponse
+    {
+        // Older links open one home here. The homes have their own page now.
+        if ($request->integer('home') > 0) {
+            return redirect('/share/homes?home='.$request->integer('home'));
+        }
+
+        $mine = $trail->numbers($user->id);
+        $shared = $trail->homes($user->id, 60);
+        $like = [...$shared, ...$lists->saved($user->id)];
+        $money = $features->enabled('wallet.on', $user) ? $ledger->of($user->id) : null;
+        $link = $this->links->make($user, '/', 'Social Real Estate', 0, remember: false);
+        $brought = User::query()->where('introduced_by', $user->id);
+        $new = (clone $brought)->latest()->latest('id')->limit(5)->pluck('created_at', 'id');
+        $newest = array_values($new->keys()->map(fn (mixed $id): int => (int) $id)->all());
+        $people = $faces->of($newest);
+        $today = $features->enabled('sharing.today', $user) ? $this->today->for($user, array_slice($like, 0, 60)) : [];
+        // Four homes to share now, also for someone who never shared: first the ones with news, then others.
+        $next = array_slice($today, 0, 4);
+        $taken = array_map(fn (array $one): int => $one['home']['id'], $next);
+        foreach ($lists->toShare($like, [...$shared, ...$taken], 4) as $home) {
+            if (count($next) < 4 && ! in_array($home['id'], $taken, true)) {
+                $next[] = ['kind' => 'new', 'tag' => null, 'words' => null, 'home' => $home];
+            }
+        }
+        $rows = array_values(array_filter($results->of($user)['rows'], fn (array $one): bool => $one['people'] > 0 && $one['link'] !== null));
+        usort($rows, fn (array $a, array $b): int => $b['people'] <=> $a['people']);
+
+        return Inertia::render('sharing/overview', [
+            'steps' => $mine['steps'], 'hasShared' => $shared !== [], 'links' => $mine['links'], 'days' => array_map(fn (int $ago): array => ['at' => $day = today()->subDays($ago)->toDateString(), 'total' => $mine['days'][$day] ?? 0], range(27, 0)),
+            'money' => $money === null ? null : ['ready' => $money['ready'], 'pending' => $money['pending'] + $money['check']], 'joined' => (clone $brought)->count(), 'joinedLately' => (clone $brought)->where('created_at', '>', now()->subDays(28))->count(),
+            'link' => $link['link'], 'ad' => $link['ad'], 'earns' => $features->enabled('rewards.on', $user), 'groups' => array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name'], 'isManager' => $one['isManager'], 'isFirst' => $one['isFirst']], $groups->of($user)),
+            'places' => $results->places($user), 'best' => array_map(fn (array $one): array => ['title' => $one['title'], 'path' => $one['path'], 'people' => $one['people'], 'joined' => $one['joined'], 'asked' => $one['steps']['asked'], 'worked' => $one['worked']], array_slice($rows, 0, 5)),
+            'people' => array_values(array_map(fn (int $id): array => ['id' => $id, ...$people[$id], 'at' => CarbonImmutable::parse((string) $new[$id])->toIso8601String()], array_filter($newest, fn (int $id): bool => isset($people[$id])))),
+            'next' => $next,
+        ]);
+    }
 
     public function index(#[CurrentUser] User $user, ShareTrail $trail, HomeLists $lists, Ledger $ledger, GroupAccounts $groups, Features $features): Response
     {

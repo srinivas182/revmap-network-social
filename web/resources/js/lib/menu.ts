@@ -19,7 +19,7 @@ const daily: Record<string, string[]> = {
 const parts: [string, string[]][] = [
     ['Homes', ['/compare', '/listings', '/inspections', '/offers', '/applications', '/sellers', '/boosts', '/publish', '/sell', '/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/admin/listings', '/admin/sellers', '/admin/offers', '/admin/boosts']],
     ['People', ['/admin/people', '/admin/groups', '/admin/reviews', '/admin/top-sharers', '/admin/regions', '/admin/team']],
-    ['Share and earn', ['/group', '/share', '/share/invite', '/shares', '/network', '/network/tree', '/wallet', '/rewards', '/moments', '/top-sharers']],
+    ['Share and earn', ['/group', '/share', '/network', '/share/invite', '/network/tree', '/shares', '/wallet', '/rewards', '/moments', '/top-sharers']],
     ['Money', ['/admin/money', '/admin/packages', '/admin/adverts', '/admin/rewards', '/admin/ledger', '/admin/payouts', '/admin/reports']],
     ['My business', ['/team', '/reviews', '/my-adverts', '/results', '/reports', '/billing', '/crm']],
     ['AI and automation', ['/helper', '/my-assistant', '/workflows', '/admin/ai', '/ai-credits']],
