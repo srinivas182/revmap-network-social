@@ -76,7 +76,7 @@ function SwitchForm({ item, audiences, done }: { item: Switch; audiences: Option
     const form = useForm({ audience: item.audience, reason: '' });
     const submit = (event: FormEvent) => { event.preventDefault(); form.put(`/admin/switches/${item.key}`, { preserveScroll: true, onSuccess: done }); };
     return (
-        <form onSubmit={submit} className="max-h-[74dvh] space-y-4 overflow-y-auto px-1 pb-1">
+        <form onSubmit={submit} className="space-y-4">
             <p className="text-ink-soft">{item.description}</p>
             <SelectField label="Who can see it" options={audiences} value={form.data.audience} onChange={(event) => form.setData('audience', event.target.value)} error={form.errors.audience} />
             <TextField label="Why are you changing it?" help="Kept in the activity history." value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} />
@@ -92,7 +92,7 @@ function SettingForm({ item, done }: { item: Setting; done: () => void }) {
     const submit = (event: FormEvent) => { event.preventDefault(); form.put(`/admin/settings/${item.key}`, { preserveScroll: true, onSuccess: done }); };
     const tryOut = () => router.post(`/admin/trial/${item.key}`, { value: form.data.value }, { preserveScroll: true, onSuccess: done, onError: (errors) => form.setError(errors as Record<'value', string>) });
     return (
-        <form onSubmit={submit} className="max-h-[74dvh] space-y-4 overflow-y-auto px-1 pb-1">
+        <form onSubmit={submit} className="space-y-4">
             {typeof form.data.value === 'boolean'
                 ? <><div className="flex items-center justify-between gap-3"><span className="font-medium">{item.label}</span><Toggle on={form.data.value} label={item.label} onChange={(on) => form.setData('value', on)} /></div><p className="text-ink-soft">{item.help}</p></>
                 : <TextField label="New value" help={`${item.help}${item.usual === null ? '' : ` Usually ${plain(item.usual)}.`}`} type={item.type === 'integer' ? 'number' : item.type === 'email' ? 'email' : 'text'} value={form.data.value} onChange={(event) => form.setData('value', event.target.value)} error={form.errors.value} />}

@@ -27,6 +27,9 @@
 @if ($letter->button && $letter->link)
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0"><tr><td bgcolor="#0b6cf0" align="center" style="border-radius:8px;mso-padding-alt:15px 26px"><a href="{{ $letter->link }}" style="color:#ffffff;text-decoration:none;padding:15px 26px;display:inline-block;font-weight:700">{{ $letter->button }}</a></td></tr></table>
 @endif
+@if ($letter->signature)
+@include('mail.signature', ['one' => $letter->signature])
+@endif
 @if ($letter->note)
 <p style="margin:18px 0 0;color:#4b5563;font-size:15px">{{ $letter->note }}</p>
 @endif

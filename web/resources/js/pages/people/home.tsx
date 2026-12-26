@@ -1,14 +1,15 @@
-import { Head, router, usePage } from '@inertiajs/react';
-import { Check, CircleAlert, CircleCheck, Clock3, Copy, Lightbulb, TriangleAlert, UserRound } from '@/ui/icons';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Check, ChevronRight, CircleAlert, CircleCheck, Clock3, Copy, Lightbulb, TriangleAlert, UserRound } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDay, formatNumber } from '@/lib/format';
 import { useMayOpen } from '@/lib/may-open';
 import { Button, ButtonLink } from '@/ui/button';
-import { Card, Empty, PageTitle } from '@/ui/card';
+import { Card } from '@/ui/card';
+import { Hero } from '@/ui/hero';
 import { ColumnChart } from '@/ui/charts';
 import { HelperSigns } from '@/ui/helper-signs';
 import { KpiGrid, type KpiData } from '@/ui/kpi';
-import { Panels, type PanelData } from '@/ui/panel';
+import { Panel, type PanelData } from '@/ui/panel';
 import { Ring } from '@/ui/ring';
 import { roleIcons, type RoleChoice } from '@/ui/role-tiles';
 import { toneSoft, type Tone } from '@/ui/tone';
@@ -16,9 +17,9 @@ import { toneSoft, type Tone } from '@/ui/tone';
 type Step = { title: string; detail: string; href: string; done: boolean; waiting: boolean };
 type Task = { title: string; detail: string; action: string; href: string; tone: Tone };
 const taskIcon = { bad: CircleAlert, warn: TriangleAlert, good: CircleCheck, plain: Lightbulb, info: Clock3 };
-type Props = { more: RoleChoice[]; panels: PanelData[]; kpis: KpiData[]; tasks: Task[]; works: boolean; firstName: string; purpose: string; steps: Step[]; shareLink: string | null; introduced: number; introducedByWeek: { at: string; total: number }[]; team: number | null; licenceEnds: string | null };
+type Props = { more: RoleChoice[]; panels: PanelData[]; kpis: KpiData[]; tasks: Task[]; firstName: string; purpose: string; steps: Step[]; shareLink: string | null; introduced: number; introducedByWeek: { at: string; total: number }[]; team: number | null; licenceEnds: string | null };
 
-export default function Home({ panels, kpis: work, tasks, works, more, firstName, purpose, steps, shareLink, introduced, introducedByWeek, team, licenceEnds }: Props) {
+export default function Home({ panels, kpis: work, tasks, more, firstName, purpose, steps, shareLink, introduced, introducedByWeek, team, licenceEnds }: Props) {
     const mayOpen = useMayOpen();
     const done = steps.filter((step) => step.done).length;
     const left = steps.length - done;
@@ -29,14 +30,20 @@ export default function Home({ panels, kpis: work, tasks, works, more, firstName
         ...(team === null ? [] : [{ label: 'Your team', value: formatNumber(team), note: team === 1 ? 'Person' : 'People', tone: 'plain' as const, href: mayOpen('/team') ? '/team' : null }]),
         ...(licenceEnds === null ? [] : [{ label: 'Licence ends', value: formatDay(licenceEnds), note: licenceEnds.slice(0, 4), tone: 'plain' as const }]),
     ];
+    const [first, ...rest] = tasks;
+    const graphs = panels.filter((one) => one.kind !== 'homes');
+    const { role } = usePage().props as unknown as { role: { key: string } | null };
     return (
         <>
             <Head title="Dashboard" />
-            <PageTitle title={tasks.length > 0 ? `${tasks.length} ${tasks.length === 1 ? 'thing' : 'things'} to do, ${firstName}` : left === 0 ? `You are all set, ${firstName}` : `${left} ${left === 1 ? 'step' : 'steps'} to finish, ${firstName}`}>{tasks.length > 0 ? 'The most urgent one is first.' : purpose}</PageTitle>
-            {(works || tasks.length > 0) && <div className="mb-4 lg:mb-5"><Today tasks={tasks} /></div>}
-            <HelperSigns />
+            <Hero role={role?.key} title={`Hello, ${firstName}`} text={tasks.length > 0 ? `${tasks.length} ${tasks.length === 1 ? 'thing' : 'things'} to do. The most urgent one is first.` : left === 0 ? 'Nothing is waiting. New jobs appear here by themselves.' : purpose}>{first && <First task={first} />}</Hero>
             <KpiGrid items={kpis} />
-            <Panels panels={panels} />
+            <div className="mb-4 grid gap-4 lg:mb-5 lg:gap-5 xl:grid-cols-3 xl:items-start">
+                {graphs.length > 0 && <div className={`grid min-w-0 gap-4 md:grid-cols-2 lg:gap-5 md:[&>:last-child:nth-child(odd)]:col-span-2 ${rest.length > 0 ? 'xl:col-span-2' : 'xl:col-span-3'}`}>{graphs.map((panel) => <div key={panel.title} className="grid min-w-0"><Panel panel={panel} /></div>)}</div>}
+                {rest.length > 0 && <div className={graphs.length > 0 ? '' : 'xl:col-span-3'}><Todo tasks={rest} /></div>}
+            </div>
+            <HelperSigns />
+            {panels.filter((one) => one.kind === 'homes').map((panel) => <div key={panel.title} className="mb-4 lg:mb-5"><Panel panel={panel} /></div>)}
             <div className="grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-5">
                 {left > 0 && <Card>
                     <div className="mb-4 flex items-center gap-4"><Ring done={done} total={steps.length} /><div><h2 className="text-lg font-semibold">Getting started</h2><p className="text-ink-soft">Do these once.</p></div></div>
@@ -57,14 +64,17 @@ export default function Home({ panels, kpis: work, tasks, works, more, firstName
 }
 
 /** The first job is big, so it is found in a moment. */
-function Today({ tasks }: { tasks: Task[] }) {
-    const [first, ...rest] = tasks;
-    if (!first) return <Card title="Today"><Empty title="Nothing is waiting">New jobs appear here by themselves.</Empty></Card>;
-    const First = taskIcon[first.tone];
+function First({ task }: { task: Task }) {
+    const Icon = taskIcon[task.tone];
     return (
-        <Card title="Today">
-            <div className={`flex flex-col gap-4 rounded-card p-4 sm:flex-row sm:items-center sm:p-5 ${toneSoft[first.tone]}`}><First size={34} aria-hidden className="shrink-0 max-sm:hidden" /><div className="min-w-0 flex-1"><p className="text-xl font-bold text-ink wrap-anywhere sm:text-2xl">{first.title}</p><p className="mt-0.5 text-ink">{first.detail}</p></div><ButtonLink href={first.href} className="min-h-13 px-3 sm:w-32">{first.action}</ButtonLink></div>
-            {rest.length > 0 && <ul className="mt-2">{rest.map((task, index) => { const Icon = taskIcon[task.tone]; return <li key={`${index}${task.title}`} className="flex items-center gap-3 border-t border-line py-3 first:border-0 last:pb-0 sm:gap-4 sm:px-5"><span className={`grid size-11 shrink-0 place-items-center rounded-pill ${toneSoft[task.tone]}`}><Icon size={20} aria-hidden /></span><div className="min-w-0 flex-1"><p className="font-semibold wrap-anywhere">{task.title}</p><p className="text-ink-soft">{task.detail}</p></div><ButtonLink href={task.href} look="line" className="w-28 shrink-0 px-3 sm:w-32">{task.action}</ButtonLink></li>; })}</ul>}
+        <div className="flex max-w-3xl flex-col gap-3 rounded-2xl bg-white p-4 text-ink shadow-lg sm:flex-row sm:items-center"><span className={`grid size-12 shrink-0 place-items-center rounded-xl max-sm:hidden ${toneSoft[task.tone]}`}><Icon size={24} aria-hidden /></span><div className="min-w-0 flex-1"><p className="text-lg font-bold wrap-anywhere sm:text-xl">{task.title}</p><p className="text-ink-soft">{task.detail}</p></div><ButtonLink href={task.href} className="min-h-12 px-6">{task.action}</ButtonLink></div>
+    );
+}
+
+function Todo({ tasks }: { tasks: Task[] }) {
+    return (
+        <Card title="To do" note={`${tasks.length} more`}>
+            <ul>{tasks.map((task, index) => { const Icon = taskIcon[task.tone]; return <li key={`${index}${task.title}`}><Link href={task.href} className="group -mx-2 flex min-h-14 items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-canvas"><span className={`grid size-10 shrink-0 place-items-center rounded-xl ${toneSoft[task.tone]}`}><Icon size={19} aria-hidden /></span><span className="min-w-0 flex-1"><strong className="block font-semibold wrap-anywhere">{task.title}</strong><span className="block text-ink-soft">{task.detail}</span></span><span className="flex shrink-0 items-center gap-0.5 font-semibold text-action-dark">{task.action}<ChevronRight size={16} aria-hidden /></span></Link></li>; })}</ul>
         </Card>
     );
 }

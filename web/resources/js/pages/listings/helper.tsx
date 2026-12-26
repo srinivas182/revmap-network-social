@@ -60,7 +60,7 @@ function Post({ id, path, ai }: { id: number; path: string | null; ai: AiOffer }
     const whole = [text.trim(), link].filter(Boolean).join('\n\n');
     const copy = () => navigator.clipboard.writeText(whole).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); });
     return (
-        <div className="max-h-[74dvh] space-y-4 overflow-y-auto px-1 pb-1">
+        <div className="space-y-4">
             <div role="group" aria-label="Where" className="grid grid-cols-3 gap-2">{places.map(([key, label]) => <button key={key} type="button" aria-pressed={where === key} onClick={() => setWhere(key)} className={`min-h-11 rounded-control border px-1 font-medium ${where === key ? 'border-action bg-action text-white' : 'border-line-strong hover:bg-canvas'}`}>{label}</button>)}</div>
             <div><Button look={text ? 'line' : 'action'} className="min-h-13 w-full" busy={busy} busyText="Writing" disabled={ai.on && left < cost} onClick={write}>{ai.on && <Sparkles size={18} aria-hidden />}{text ? 'Write another one' : 'Write it for me'}</Button>{ai.on && <p className="mt-1.5 text-sm text-ink-soft">Uses {cost} {cost === 1 ? 'credit' : 'credits'}. {left} left.</p>}</div>
             <TextArea label="Your post" rows={7} maxLength={2000} help={link ? `Your own link goes under it, so you see who came: ${link}` : 'Publish the home first, and your own link goes under the post.'} value={text} onChange={(event) => setText(event.target.value)} />

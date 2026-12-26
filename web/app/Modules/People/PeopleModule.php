@@ -9,6 +9,7 @@ use App\Modules\People\Contracts\Arrivals;
 use App\Modules\People\Contracts\BusinessRegister;
 use App\Modules\People\Contracts\Memberships;
 use App\Modules\People\Contracts\PublicPeople;
+use App\Modules\People\Contracts\Signatures;
 use App\Platform\Features\Feature;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
@@ -19,6 +20,7 @@ use App\Platform\Roles\RoleSource;
 use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
 use Illuminate\Console\Scheduling\Schedule;
+use Inertia\Inertia;
 
 final class PeopleModule extends Module
 {
@@ -62,9 +64,7 @@ final class PeopleModule extends Module
             $items[] = new MenuItem('Team', '/team', 'team', 20, permission: Permission::Team);
         }
 
-        if (in_array($role->role, [Role::Agent, Role::Agency, Role::PropertyManager, Role::BuyersAgent], true)) {
-            $items[] = new MenuItem('Public page', '/profile', 'profile', 25);
-        }
+        $items[] = new MenuItem('My profile', '/profile', 'profile', 25);
 
         if ($role->role->needsAbn()) {
             $items[] = new MenuItem('My checks', "/checks/{$role->id}", 'checks', 800);
@@ -86,7 +86,16 @@ final class PeopleModule extends Module
 
     public function bindings(): array
     {
-        return [Arrivals::class => People::class, Memberships::class => People::class, RoleSource::class => People::class, AgencyDirectory::class => Directory::class, PublicPeople::class => Showcase::class, BusinessRegister::class => AbnRegister::class];
+        return [Arrivals::class => People::class, Memberships::class => People::class, RoleSource::class => People::class, AgencyDirectory::class => Directory::class, PublicPeople::class => Showcase::class, Signatures::class => SignatureMaker::class, BusinessRegister::class => AbnRegister::class];
+    }
+
+    public function boot(): void
+    {
+        Inertia::share('photo', function (): ?string {
+            $id = auth()->id();
+
+            return $id === null ? null : app(Showcase::class)->address(AgentProfile::query()->find($id)?->photo, 's');
+        });
     }
 
     public function overview(): string

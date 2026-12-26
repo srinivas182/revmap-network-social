@@ -40,7 +40,7 @@ function Rule({ rule, done }: { rule: State; done: () => void }) {
     const errors = form.errors as Record<string, string>;
     const lines = (words: string) => words.split('\n').map((one) => one.trim()).filter(Boolean);
     return (
-        <form className="grid max-h-[75dvh] grid-cols-1 gap-4 overflow-y-auto px-1" onSubmit={(event) => { event.preventDefault(); form.transform((now) => ({ ...now, before: lines(now.before), later: lines(now.later), link: now.link || null, lawyer: now.lawyer || null, lawyer_on: now.lawyer_on || null }) as never); form.put(`/admin/sellers/states/${rule.state}`, { preserveScroll: true, onSuccess: done }); }}>
+        <form className="grid grid-cols-1 gap-4" onSubmit={(event) => { event.preventDefault(); form.transform((now) => ({ ...now, before: lines(now.before), later: lines(now.later), link: now.link || null, lawyer: now.lawyer || null, lawyer_on: now.lawyer_on || null }) as never); form.put(`/admin/sellers/states/${rule.state}`, { preserveScroll: true, onSuccess: done }); }}>
             <TextArea label="Before people see the home" rows={5} help="One step on each line. The owner ticks each one." value={data.before} onChange={(event) => form.setData('before', event.target.value)} error={errors.before ?? errors['before.0']} />
             <TextArea label="Later" rows={4} help="One on each line." value={data.later} onChange={(event) => form.setData('later', event.target.value)} error={errors.later} />
             <TextField label="Page of the state" type="url" placeholder="https://" value={data.link} onChange={(event) => form.setData('link', event.target.value)} error={errors.link} />

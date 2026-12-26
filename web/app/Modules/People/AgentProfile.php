@@ -13,6 +13,10 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $about
  * @property string|null $phone
  * @property bool $is_shown
+ * @property array<string, string>|null $links their own pages: website, facebook, instagram, linkedin, youtube, tiktok
+ * @property string|null $address
+ * @property string|null $calendar_link where people book a time, such as Calendly
+ * @property array{look: string, closing: string, on: bool}|null $signature
  */
 final class AgentProfile extends Model
 {
@@ -22,10 +26,10 @@ final class AgentProfile extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['photo' => null, 'headline' => null, 'about' => null, 'phone' => null, 'is_shown' => true];
+    protected $attributes = ['photo' => null, 'headline' => null, 'about' => null, 'phone' => null, 'is_shown' => true, 'links' => null, 'address' => null, 'calendar_link' => null, 'signature' => null];
 
     protected function casts(): array
     {
-        return ['photo' => 'array', 'is_shown' => 'boolean'];
+        return ['photo' => 'array', 'is_shown' => 'boolean', 'links' => 'array', 'signature' => 'array'];
     }
 }

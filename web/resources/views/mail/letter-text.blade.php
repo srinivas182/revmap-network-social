@@ -20,6 +20,16 @@ Your code: {!! $letter->code !!}
 {!! $letter->button !!}: {!! $letter->link !!}
 
 @endif
+@if ($letter->signature)
+{!! $letter->signature['closing'] !!},
+
+{!! $letter->signature['name'] !!}
+{!! implode(', ', array_filter([$letter->signature['title'], $letter->signature['agency']])) !!}
+@if ($letter->signature['phone'])
+{!! $letter->signature['phone'] !!}
+@endif
+
+@endif
 @if ($letter->note)
 {!! $letter->note !!}
 

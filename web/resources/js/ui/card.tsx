@@ -6,10 +6,10 @@ import { toneSoft } from './tone';
 
 export function Card({ title, note, action, children, className = '' }: { title?: string; note?: string; action?: { label: string; href: string }; children: ReactNode; className?: string }) {
     return (
-        <section className={`min-w-0 rounded-card border border-line bg-surface p-4 sm:p-5 [&:has([data-toggle])>div:first-child]:pr-24 ${className}`}>
+        <section className={`min-w-0 rounded-2xl border border-[#edf0f5] bg-surface p-4 shadow-[0_1px_2px_#1018260a,0_6px_20px_#1018260d] sm:p-5 [&:has([data-toggle])>div:first-child]:pr-24 ${className}`}>
             {title && (
-                <div className="mb-3 flex items-center justify-between gap-3">
-                    <h2 className="text-lg font-semibold">{title}{note && <span className="ml-2 text-sm font-normal text-ink-soft">{note}</span>}</h2>
+                <div className="mb-4 flex items-center justify-between gap-3">
+                    <h2 className="text-lg font-bold">{title}{note && <span className="ml-2 text-sm font-normal text-ink-soft">{note}</span>}</h2>
                     {action && <Link href={action.href} className="inline-flex min-h-11 items-center font-medium whitespace-nowrap text-action-dark hover:underline">{action.label}</Link>}
                 </div>
             )}

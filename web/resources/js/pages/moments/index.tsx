@@ -25,7 +25,7 @@ export default function Moments({ moments, kinds }: { moments: Moment[]; kinds: 
                     </li>
                 ))}</ul>
             )}
-            <Dialog title="Share it" open={one !== undefined} onClose={() => setOpen(null)}>{one && <div className="max-h-[80dvh] overflow-y-auto"><MomentKit one={one} /><AddressChoice one={one} /></div>}</Dialog>
+            <Dialog title="Share it" open={one !== undefined} onClose={() => setOpen(null)}>{one && <div><MomentKit one={one} /><AddressChoice one={one} /></div>}</Dialog>
             <Dialog title="Choose what I hear" open={choosing} onClose={() => setChoosing(false)}>{choosing && <Choose kinds={kinds} done={() => setChoosing(false)} />}</Dialog>
         </>
     );
@@ -37,7 +37,7 @@ function Choose({ kinds, done }: { kinds: Kind[]; done: () => void }) {
     return (
         <>
             <p className="text-ink-soft">What you switch off does not pop up and does not come here.</p>
-            <ul className="mt-3 max-h-[55dvh] overflow-y-auto">{kinds.map((one) => <li key={one.key} className="border-t border-line first:border-0"><label className="flex min-h-13 cursor-pointer items-center gap-3"><input type="checkbox" className="size-5 accent-action" checked={!off.includes(one.key)} onChange={(event) => setOff((was) => (event.target.checked ? was.filter((key) => key !== one.key) : [...was, one.key]))} />{one.label}</label></li>)}</ul>
+            <ul className="mt-3">{kinds.map((one) => <li key={one.key} className="border-t border-line first:border-0"><label className="flex min-h-13 cursor-pointer items-center gap-3"><input type="checkbox" className="size-5 accent-action" checked={!off.includes(one.key)} onChange={(event) => setOff((was) => (event.target.checked ? was.filter((key) => key !== one.key) : [...was, one.key]))} />{one.label}</label></li>)}</ul>
             <Button className="mt-4 w-full" busy={busy} onClick={() => router.put('/moments/choices', { off }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onSuccess: done })}>Save</Button>
         </>
     );

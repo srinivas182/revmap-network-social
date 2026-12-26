@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Assistant;
 
+use App\Models\User;
 use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Assistant\Contracts\CreditGifts;
 use App\Modules\Assistant\Contracts\Task;
@@ -12,6 +13,7 @@ use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
+use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\StaffArea;
@@ -19,6 +21,7 @@ use App\Platform\Settings\SettingDefinition;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Inertia;
 
@@ -124,6 +127,22 @@ final class AssistantModule extends Module
             return [Limit::perMinute(12)->by($who), Limit::perDay(200)->by("{$who}|day")];
         });
         Inertia::share('assistantCalls', fn (): bool => app(Features::class)->enabled('assistant.ask', auth()->user()) && app(Features::class)->enabled('assistant.calls', auth()->user()));
+        Inertia::share('credits', function (): ?array {
+            $user = auth()->user();
+            $role = app(CurrentRole::class)->get();
+            $credits = app(Credits::class);
+
+            if (! $user instanceof User || $role === null || $role->role === Role::Admin || ! $credits->isOn($user)) {
+                return null;
+            }
+
+            return Cache::remember("credits:{$user->id}:{$role->agencyId}", 30, function () use ($credits, $user, $role): array {
+                $purse = $credits->purse($user, $role->agencyId);
+                $used = $credits->used($purse);
+
+                return ['left' => $purse->free + $purse->extra, 'used' => $used, 'all' => $purse->free + $purse->extra + $used];
+            });
+        });
         Inertia::share('assistant', fn (): bool => app(Features::class)->enabled('assistant.ask', auth()->user()));
     }
 

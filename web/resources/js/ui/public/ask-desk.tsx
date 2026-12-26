@@ -31,7 +31,7 @@ export function AskDesk({ topics: given, title: start = '', done }: { topics?: T
     }, [title]);
     if (sent) return <div role="status" className="py-4 text-center"><span aria-hidden className="mx-auto grid size-14 place-items-center rounded-pill bg-good-soft text-good"><Check size={30} /></span><p className="mt-3 text-xl font-bold">Sent</p><p className="mt-1 text-ink-soft">We answer by email at {form.data.email}.</p><Button className="mt-5 w-full" onClick={done}>Done</Button></div>;
     return (
-        <form noValidate className="max-h-[74dvh] space-y-4 overflow-y-auto px-1 pb-1" onSubmit={(event) => { event.preventDefault(); form.post('/help/ask', { preserveScroll: true, onSuccess: () => setSent(true) }); }}>
+        <form noValidate className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post('/help/ask', { preserveScroll: true, onSuccess: () => setSent(true) }); }}>
             <SelectField label="What is it about?" required value={form.data.topic} onChange={(event) => form.setData('topic', event.target.value)} error={form.errors.topic} options={[{ value: '', label: 'Choose one' }, ...topics.map((one) => ({ value: one.key, label: one.label }))]} />
             <TextField label="In a few words" required maxLength={120} value={title} onChange={(event) => form.setData('title', event.target.value)} error={form.errors.title} />
             {found.length > 0 && <div role="status" className="rounded-control bg-action-soft px-4 py-3"><p className="font-semibold">This may answer it now</p><ul>{found.map((one) => <li key={one.slug}><Link href={`/help/${one.slug}`} className="flex min-h-11 items-center font-medium text-action-dark underline">{one.title}</Link></li>)}</ul></div>}

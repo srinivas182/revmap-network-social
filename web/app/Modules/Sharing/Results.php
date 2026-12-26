@@ -16,10 +16,10 @@ use stdClass;
 /** From share to earned: each link with how far its people came, and the money, which agrees with the ledger to the cent. */
 final readonly class Results
 {
-    public const PLACES = ['whatsapp' => 'WhatsApp', 'facebook' => 'Facebook', 'message' => 'Message', 'email' => 'Email', 'qr' => 'QR code'];
+    public const PLACES = ['whatsapp' => 'WhatsApp', 'facebook' => 'Facebook', 'message' => 'Message', 'email' => 'Email', 'qr' => 'QR code', 'instagram' => 'Instagram', 'linkedin' => 'LinkedIn', 'x' => 'X'];
 
     /** One letter in a link, so it stays short. */
-    public const LETTERS = ['w' => 'whatsapp', 'f' => 'facebook', 'm' => 'message', 'e' => 'email', 'q' => 'qr'];
+    public const LETTERS = ['w' => 'whatsapp', 'f' => 'facebook', 'm' => 'message', 'e' => 'email', 'q' => 'qr', 'i' => 'instagram', 'l' => 'linkedin', 'x' => 'x'];
 
     public function __construct(private Ledger $ledger, private Earnings $earnings, private Features $features) {}
 

@@ -32,11 +32,14 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/documents/{id}', 'document');
     });
 
-    Route::middleware('role:agency,agent,property-manager,buyers-agent,early')->prefix('profile')->controller(ProfileController::class)->group(function (): void {
+    // Everyone has a profile. Only for some it is also a page that the public sees.
+    Route::prefix('profile')->controller(ProfileController::class)->group(function (): void {
         Route::get('/', 'edit');
         Route::post('/', 'update');
         Route::post('/agency', 'updateAgency');
         Route::post('/words', 'words')->middleware('throttle:form');
+        Route::post('/line', 'line')->middleware('throttle:form');
+        Route::put('/signature', 'signature');
     });
 
     Route::middleware(['role:agency,agent,staff', 'can-do:team', 'approved'])->prefix('team')->controller(TeamController::class)->group(function (): void {
