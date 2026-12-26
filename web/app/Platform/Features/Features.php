@@ -85,6 +85,8 @@ final class Features
         });
 
         $this->cache->memo()->forget(self::CACHE_KEY);
+        // Inside a longer job, a page that opens now would remember the old value again. So once more when it is saved.
+        DB::afterCommit(fn () => $this->cache->memo()->forget(self::CACHE_KEY));
     }
 
     /** @return array<string, string> */

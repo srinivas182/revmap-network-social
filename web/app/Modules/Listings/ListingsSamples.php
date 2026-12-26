@@ -57,7 +57,7 @@ final class ListingsSamples implements ProvidesSamples
             'headline' => self::HEADLINES[$at % 6], 'description' => self::WORDS[$at % 3]."\n\nThis is a made-up home for testing. The photos are stock photos of other homes.", 'features' => self::FEATURES[$at % 4],
             ...$status === Status::Sold ? ['sold_price' => $price + 12_000, 'sold_on' => now()->subDays(5 + $at)->toDateString()] : [],
         ], null, 'sample');
-        $listing->forceFill(['published_at' => $isDraft ? null : now()->subDays(1 + $at % 40)])->save();
+        $listing->forceFill(['published_at' => $isDraft ? null : now()->subDays(1 + $at % 40), 'bonus' => $isRental || $isDraft ? null : 1_500 + $at % 6 * 250])->save();
 
         $position = 0;
 

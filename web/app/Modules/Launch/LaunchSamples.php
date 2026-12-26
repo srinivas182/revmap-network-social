@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace App\Modules\Launch;
 
 use App\Platform\Features\Audience;
+use App\Platform\Features\Features;
 use App\Platform\Samples\Cast;
 use App\Platform\Samples\ProvidesSamples;
 
-/** Opens the first wave, so testers see the site and not a closed door. */
+/** Opens everything that works without another company or a legal yes, so testers see the site and not a closed door. */
 final class LaunchSamples implements ProvidesSamples
 {
-    public function __construct(private readonly Waves $waves) {}
+    public function __construct(private readonly Waves $waves, private readonly Features $features) {}
 
     public function order(): int
     {
@@ -20,6 +21,12 @@ final class LaunchSamples implements ProvidesSamples
 
     public function samples(Cast $cast): void
     {
-        $this->waves->open('first', Audience::Everyone, 'Test server');
+        foreach (['first', 'more'] as $wave) {
+            $this->waves->open($wave, Audience::Everyone, 'Test server');
+        }
+
+        foreach (['listings.reports', 'module.watchover', 'access.app'] as $switch) {
+            $this->features->change($switch, Audience::Everyone, 'Test server');
+        }
     }
 }
