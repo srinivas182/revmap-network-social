@@ -300,10 +300,11 @@ it('makes the SRE team add more than a password', function (): void {
     $this->get('/admin/health')->assertOk();
 });
 
-it('opens a test account with 123456 on a test server, and nobody else', function (): void {
+it('opens every account with 123456 on a test server, but the SRE team only from its list', function (): void {
     config(['access.test_code' => true, 'access.test_accounts' => ['tester@example.test']]);
     $tester = User::factory()->create(['email' => 'tester@example.test']);
     $other = User::factory()->create();
+    $boss = staff();
 
     $this->post('/login', ['email' => $tester->email]);
     Mail::assertNothingQueued();
@@ -312,6 +313,10 @@ it('opens a test account with 123456 on a test server, and nobody else', functio
     $this->post('/sign-out');
 
     $this->post('/login', ['email' => $other->email]);
+    $this->post('/login/answer', ['answer' => '123456'])->assertRedirect('/dashboard');
+    $this->post('/sign-out');
+
+    $this->post('/login', ['email' => $boss->email]);
     $this->post('/login/answer', ['answer' => '123456'])->assertSessionHasErrors('answer');
     $this->assertGuest();
 

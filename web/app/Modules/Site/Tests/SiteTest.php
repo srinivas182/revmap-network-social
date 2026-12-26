@@ -38,6 +38,14 @@ it('keeps the opening page and lets no robot in while the site is off', function
     $this->get('/privacy-policy')->assertOk();
 });
 
+it('lets no robot into a test server, also when the site is open', function (): void {
+    config(['app.env' => 'staging']);
+    expect($this->get('/robots.txt')->getContent())->toBe("User-agent: *\nDisallow: /\n");
+    $this->get('/llms.txt')->assertNotFound();
+    $this->get('/sitemap.xml')->assertNotFound();
+    $this->get('/')->assertOk();
+});
+
 it('shows a home at one address, with facts a robot can read and nothing it could run', function (): void {
     $home = ($this->home)(['video_url' => 'https://youtu.be/abcdefghijk']);
     $answer = $this->get(($this->path)($home))->assertOk()->assertInertia(fn ($page) => $page->component('site/property')->where('home.address', '1 Bay Road, Geelong VIC 3220')->where('page.video.frame', 'https://www.youtube-nocookie.com/embed/abcdefghijk?autoplay=1&rel=0')->where('place', null)->where('agent.name', 'Olivia Owner'));

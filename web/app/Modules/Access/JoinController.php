@@ -21,6 +21,7 @@ final class JoinController
     {
         return Inertia::render('access/join', [
             'open' => $this->messenger->canEmail(),
+            'test' => TestCode::isOn(),
             'waiting' => $this->join->waiting(),
             'chosen' => $request->string('role')->toString() ?: null,
             'roles' => array_map(fn (Role $role): array => [

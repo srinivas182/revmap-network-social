@@ -22,6 +22,17 @@ it('sends through Brevo once Admin switches it on', function (): void {
     expect($row->sent_to)->toBe('m***@example.test')->and($row->status)->toBe('sent')->and(json_encode($row))->not->toContain('123456');
 });
 
+it('never sends to made-up people from a test server', function (): void {
+    config(['mail.default' => 'platform', 'app.env' => 'staging']);
+    Http::fake(['api.brevo.com/*' => Http::response(['messageId' => 'x'], 201)]);
+    Integration::query()->create(['service' => 'brevo', 'credentials' => ['api_key' => 'xkeysib-test'], 'is_on' => true]);
+
+    app(Messenger::class)->email('agent@sample.test', new Letter('Hello', 'Welcome', 'Mia', []));
+    Http::assertNothingSent();
+    app(Messenger::class)->email('tester@mayura.com.au', new Letter('Hello', 'Welcome', 'Mia', []));
+    Http::assertSentCount(1);
+});
+
 it('keeps the words encrypted while they wait', function (): void {
     expect(new LetterMail(new Letter('a', 'b', 'c', [])))->toBeInstanceOf(ShouldBeEncrypted::class);
 });

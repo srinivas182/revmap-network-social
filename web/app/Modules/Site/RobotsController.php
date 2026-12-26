@@ -18,16 +18,23 @@ final class RobotsController
 
     public function robots(): Response
     {
-        // Until the site opens, nothing is listed.
-        $lines = $this->features->enabled('site.public', null)
+        // Until the site opens, nothing is listed. A test server never is.
+        $lines = $this->features->enabled('site.public', null) && ! $this->isTest()
             ? ['User-agent: *', 'Disallow: /admin', 'Disallow: /dashboard', 'Disallow: /account', 'Disallow: /saved', 'Disallow: /s/', 'Disallow: /search', '', 'Sitemap: '.url('/sitemap.xml')]
             : ['User-agent: *', 'Disallow: /'];
 
         return $this->text(implode("\n", $lines)."\n");
     }
 
+    private function isTest(): bool
+    {
+        return config('app.env') === 'staging';
+    }
+
     public function llms(): Response
     {
+        abort_if($this->isTest(), 404);
+
         return $this->text(implode("\n", [
             '# Social Real Estate', '', '> An Australian property site. Agents list homes for sale and rent, and people share them with people they know.', '',
             '## Pages', '- [Search]('.url('/search').'): homes to buy and rent', '- [Agents]('.url('/agents').'): find an agent by name or suburb', ...($this->features->enabled('billing.on') ? ['- [Prices]('.url('/prices').'): what it costs to list a home or show an advert, with GST'] : []), '- [Questions and answers]('.url('/faqs').')', '- [About]('.url('/about').')', '',
@@ -37,6 +44,7 @@ final class RobotsController
 
     public function index(HomeLists $lists): Response
     {
+        abort_if($this->isTest(), 404);
         $maps = ['/sitemaps/pages.xml', '/sitemaps/people.xml'];
 
         for ($after = 0, $n = 0; $n < 500; $n++) {

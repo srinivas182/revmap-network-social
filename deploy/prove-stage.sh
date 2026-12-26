@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves the test server on a clean computer: one command makes it ready, and the lock holds.
+# Proves the test server on a clean computer: one command makes it ready, and robots stay out.
 # Runs after prove.sh, with the images that it built.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,10 +15,12 @@ as "SRE_IMAGE=sre-proof SRE_ENV_FILE=.env SRE_PULL=no deploy/deploy.sh one"
 word=$(sudo cat /root/lock-password)
 code() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }
 expect() { [[ "$1" == "$2" ]] || { echo "FAILED: $3, got $1"; sudo -u deploy bash -c 'cd /srv/sre && docker compose logs --tail 30 front app'; exit 1; }; echo "PROVED: $3"; }
-expect "$(code https://localhost/)" 401 "a stranger gets no page"
-expect "$(code -u "sre:$word" https://localhost/)" 200 "the team gets in"
-expect "$(code -u "sre:$word" https://localhost/mailbox/)" 200 "the mailbox opens behind the same lock"
-expect "$(code https://localhost/mailbox/)" 401 "and for nobody else"
+expect "$(code https://localhost/)" 200 "every tester gets in"
+expect "$(code -A 'Mozilla/5.0 (compatible; Googlebot/2.1)' https://localhost/)" 403 "Google gets no page"
+expect "$(code -A 'GPTBot/1.2' https://localhost/)" 403 "an AI crawler gets no page"
+expect "$(curl -sk -A Googlebot https://localhost/robots.txt)" $'User-agent: *\nDisallow: /' "the file for robots says no to all"
+expect "$(code -u "sre:$word" https://localhost/mailbox/)" 200 "the mailbox opens with its password"
+expect "$(code https://localhost/mailbox/)" 401 "and not without"
 expect "$(code https://localhost/up)" 200 "machines reach the site"
 expect "$(code http://localhost/)" 308 "http goes to https"
 head=$(curl -skI -u "sre:$word" https://localhost/)
@@ -63,8 +65,8 @@ word=$(sudo cat /root/lock-password)
 at() { curl -sk --resolve stage.test:443:127.0.0.1 --resolve other.test:443:127.0.0.1 --resolve stage.test:80:127.0.0.1 --retry 5 --retry-all-errors "$@"; }
 status() { at -o /dev/null -w '%{http_code}' "$@"; }
 expect "$(at https://other.test/)" "the other project" "the other project still answers"
-expect "$(status https://stage.test/)" 401 "beside it, a stranger gets no page"
-expect "$(status -u "sre:$word" https://stage.test/)" 200 "beside it, the team gets in"
+expect "$(status https://stage.test/)" 200 "beside it, every tester gets in"
+expect "$(status -A 'Mozilla/5.0 (compatible; bingbot/2.0)' https://stage.test/)" 403 "beside it, Bing gets no page"
 expect "$(status -u "sre:$word" https://stage.test/mailbox/)" 200 "beside it, the mailbox opens"
 [[ "$(status http://stage.test/)" == 30[18] ]] || { echo "FAILED: http does not go to https"; exit 1; }
 echo "PROVED: beside it, http goes to https"

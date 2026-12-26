@@ -62,3 +62,16 @@ it('lets a whole office behind one address use the site', function (): void {
         $this->post('/login/restart');
     }
 });
+
+it('lets a tester join with 123456 on a test server only', function () use ($details): void {
+    $this->post('/join', $details('buyer'));
+    $this->post('/join/code', ['code' => '123456'])->assertSessionHasErrors('code');
+    config(['access.test_code' => true]);
+    $this->post('/join/code', ['code' => '123456'])->assertSessionHasNoErrors();
+    $this->assertAuthenticated();
+    $this->post('/sign-out');
+
+    // An email that has an account already gets no second one.
+    $this->post('/join', $details('buyer'));
+    $this->post('/join/code', ['code' => '123456'])->assertSessionHasErrors('code');
+});

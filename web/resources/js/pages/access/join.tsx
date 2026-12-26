@@ -1,6 +1,7 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { TestServer } from '@/layouts/test-server';
 import { WelcomeFrame } from '@/layouts/welcome-frame';
 import { Button } from '@/ui/button';
 import { Notice } from '@/ui/card';
@@ -9,18 +10,18 @@ import { TextField } from '@/ui/field';
 import { RoleTiles, type RoleChoice } from '@/ui/role-tiles';
 import { TextButton } from '@/ui/text-button';
 
-type Props = { open: boolean; waiting: { role: string; name: string; email: string } | null; chosen: string | null; roles: RoleChoice[] };
+type Props = { open: boolean; test: boolean; waiting: { role: string; name: string; email: string } | null; chosen: string | null; roles: RoleChoice[] };
 
 const Steps = ({ now }: { now: 1 | 2 | 3 }) => (
     <div className="mb-6"><p className="mb-2 font-medium text-ink-soft">Step {now} of 3</p><div aria-hidden className="grid grid-cols-3 gap-1.5">{[1, 2, 3].map((step) => <span key={step} className={`h-1.5 rounded-pill ${step <= now ? 'bg-action' : 'bg-line'}`} />)}</div></div>
 );
 
-export default function Join({ open, waiting, chosen, roles }: Props) {
+export default function Join({ open, test, waiting, chosen, roles }: Props) {
     const [role, setRole] = useState<string | null>(roles.some((one) => one.key === chosen) ? chosen : null);
     const [step, setStep] = useState<1 | 2>(role ? 2 : 1);
 
     if (!open) return <WelcomeFrame title="Join" heading="Joining opens soon" text="We are getting ready. Please come back in a few days."><Link href="/" className="font-semibold text-action-dark hover:underline">Go to the home page</Link></WelcomeFrame>;
-    if (waiting) return <Code email={waiting.email} />;
+    if (waiting) return <Code email={waiting.email} test={test} />;
     if (step === 1 || !role) {
         return (
             <WelcomeFrame wide title="Join" heading="What brings you here?" text="Choose one to start. You can add more later on the same account.">
@@ -34,14 +35,15 @@ export default function Join({ open, waiting, chosen, roles }: Props) {
             </WelcomeFrame>
         );
     }
-    return <Details role={roles.find((one) => one.key === role) as RoleChoice} back={() => setStep(1)} />;
+    return <Details role={roles.find((one) => one.key === role) as RoleChoice} back={() => setStep(1)} test={test} />;
 }
 
-function Details({ role, back }: { role: RoleChoice; back: () => void }) {
+function Details({ role, back, test }: { role: RoleChoice; back: () => void; test: boolean }) {
     const form = useForm({ role: role.key, name: '', email: '', agree: false });
     const submit = (event: FormEvent) => { event.preventDefault(); form.post('/join'); };
     return (
         <WelcomeFrame title="Join" heading={`Join as ${/^[aeiou]/i.test(role.label) ? 'an' : 'a'} ${role.label.toLowerCase()}`} text="It is free and takes about a minute.">
+            {test && <TestServer />}
             <Steps now={2} />
             <form onSubmit={submit} className="space-y-4">
                 <TextField label="Full name" name="name" autoComplete="name" required value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} error={form.errors.name} />
@@ -55,11 +57,12 @@ function Details({ role, back }: { role: RoleChoice; back: () => void }) {
     );
 }
 
-function Code({ email }: { email: string }) {
+function Code({ email, test }: { email: string; test: boolean }) {
     const form = useForm({ code: '' });
     const send = (code: string) => { form.transform(() => ({ code })); form.post('/join/code', { onError: () => form.setData('code', '') }); };
     return (
         <WelcomeFrame title="Join" heading="Check your email" text={<>We sent a code to <strong className="font-semibold text-ink">{email}</strong>.</>}>
+            {test && <TestServer />}
             <Steps now={3} />
             <form onSubmit={(event) => { event.preventDefault(); send(form.data.code); }} className="space-y-5">
                 <CodeField value={form.data.code} onChange={(code) => form.setData('code', code)} onDone={send} error={form.errors.code} />
