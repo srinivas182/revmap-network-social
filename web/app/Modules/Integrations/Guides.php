@@ -69,6 +69,26 @@ final class Guides
                 ],
                 first: 2, settings: ['messages.company', 'messages.sender-email', 'messages.support-email', 'messages.address', 'inbox.reply-domain'],
             ),
+            'openai' => new Guide(
+                'The microphone in Ask SRE. People speak, and read their words before they send them. Without it, they type.', 8, 'You pay for each minute of speech, less than one US cent. Our settings hide the microphone at a sum each month.',
+                [
+                    new Step('Sign in to the OpenAI Platform with the account of the business. This is not ChatGPT.', ['Open the platform', 'https://platform.openai.com/']),
+                    new Step('Add a payment method and buy the first credits.', ['Open billing', 'https://platform.openai.com/settings/organization/billing/overview']),
+                    new Step('Make a project for this platform, and set the most it may cost each month under Limits.', ['Open projects', 'https://platform.openai.com/settings/organization/projects'], [['label' => 'Name of the project', 'value' => 'Social Real Estate']]),
+                    new Step('Open API keys, choose that project and press Create new secret key. Copy the key into the box here. It shows only once.', ['Open API keys', 'https://platform.openai.com/api-keys'], [['label' => 'Name of the key', 'value' => $site]]),
+                    new Step('Press Save, then Test, then switch it on.'),
+                    new Step('The privacy policy must say that OpenAI turns speech into words, also outside Australia. Ask the lawyer. Then open "Speak to Ask SRE" under Modules and switches.'),
+                ],
+                ['A card of the business', 'The words for the privacy policy'],
+                [
+                    ['words' => 'Open the round Ask SRE button on a phone and press the microphone. Say: what tasks are due today? The words stand in the box.'],
+                ],
+                [
+                    ['problem' => 'There is no microphone', 'do' => 'The switch "Speak to Ask SRE" is off, the monthly limit is reached, or the browser is very old.'],
+                    ['problem' => self::REFUSED, 'do' => 'Make a new key in the project. With an Australian project, also switch on "use the Australian address" below.'],
+                ],
+                settings: ['assistant.voice-model', 'assistant.voice-limit', 'assistant.voice-price', 'assistant.voice-australia'],
+            ),
             'anthropic' => new Guide(
                 'AI answers of Ask SRE, Draft with AI, Improve with AI and My helper. Without it, Ask SRE uses ready answers.', 10, 'You pay for what is used. Our settings stop free AI help at a sum each month.',
                 [

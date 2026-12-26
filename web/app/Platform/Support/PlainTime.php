@@ -61,7 +61,7 @@ final class PlainTime
             };
         }
 
-        $title = trim((string) preg_replace('/\s+/', ' ', $left), ' ,.;-');
+        $title = trim((string) preg_replace(['/\s+/', '/ (?=[,.;])/'], [' ', ''], $left), ' ,.;-');
 
         return ['title' => mb_strtoupper(mb_substr($title, 0, 1)).mb_substr($title, 1), 'due_on' => ($day ?? ($time !== null || $repeats !== null ? $today : null))?->toDateString(), 'due_at' => $time, 'is_urgent' => $isUrgent, 'repeats' => $repeats];
     }

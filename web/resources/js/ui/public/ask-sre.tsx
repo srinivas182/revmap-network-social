@@ -8,6 +8,7 @@ import { Dialog } from '@/ui/dialog';
 import { AskDialog } from './ask';
 import { AskDesk } from './ask-desk';
 import { BookDialog } from './book';
+import { useVoice, VoiceAsk, VoiceButton, VoiceOn } from './speak';
 import { CallDialog, Face, type CallTo } from './call-dialog';
 
 type Step = { kind: 'link' | 'book' | 'ask'; label: string; href?: string };
@@ -18,7 +19,7 @@ type Plan = { token: string; title: string; lines: { label: string; value: strin
 type Done = { text: string; label: string | null; href: string | null };
 type Person = CallTo & { name: string; photo: string | null };
 type Turn = { question: string; answer: Answer | null; problem?: string; vote?: boolean; home: number | null; done?: Done | 'no' };
-type Shared = { assistant: boolean; assistantCalls: boolean; agent?: { id: number; name: string }; help: boolean; auth: { user: { email: string } | null }; role: { key: string } | null; home?: { id: number; address: string }; market?: string; menu?: { href: string }[] };
+type Shared = { assistant: boolean; assistantCalls: boolean; assistantVoice: boolean; agent?: { id: number; name: string }; help: boolean; auth: { user: { email: string } | null }; role: { key: string } | null; home?: { id: number; address: string }; market?: string; menu?: { href: string }[] };
 
 const KEEP = 'ask-sre';
 const TIP = 'ask-sre-tip';
@@ -101,7 +102,7 @@ function useStepAside(): boolean {
 }
 
 function Panel({ home, page, rental, office, close }: { home: { id: number; address: string } | null; page: { id: number; name: string } | null; rental: boolean; office: boolean; close: () => void }) {
-    const { auth, role, help, assistantCalls, menu } = usePage<Shared & Record<string, unknown>>().props;
+    const { auth, role, help, assistantCalls, assistantVoice, menu } = usePage<Shared & Record<string, unknown>>().props;
     const who = auth.user?.email ?? '';
     const box = useRef<HTMLDialogElement>(null);
     const last = useRef<HTMLDivElement>(null);
@@ -111,6 +112,10 @@ function Panel({ home, page, rental, office, close }: { home: { id: number; addr
     const [calling, setCalling] = useState<(CallTo & { words: string }) | null>(null);
     const [typed, setTyped] = useState('');
     const [busy, setBusy] = useState(false);
+    const field = useRef<HTMLTextAreaElement>(null);
+    // What someone typed before stays; what they said comes after it.
+    const voice = useVoice((words) => { setTyped((now) => `${now} ${words}`.trim().slice(0, 500)); setTimeout(() => field.current?.focus(), 0); });
+    const speaks = assistantVoice && voice.can;
     const [form, setForm] = useState<{ kind: 'book' | 'ask' | 'desk'; words: string } | null>(null);
     const place = { home: home?.id ?? null, page: page?.id ?? null };
     const query = `${home ? `home=${home.id}` : ''}${page ? `page=${page.id}` : ''}`;
@@ -168,7 +173,8 @@ function Panel({ home, page, rental, office, close }: { home: { id: number; addr
                     {!busy && !waits && (turns.length === 0 || next.length > 0) && <ul className="flex flex-wrap justify-end gap-2" aria-label={turns.length === 0 ? 'Questions to start with' : 'Ask next'}>{next.map((one) => <li key={one}><button type="button" onClick={() => void ask(one)} className="min-h-11 rounded-2xl border border-action bg-surface px-3.5 py-1.5 text-left text-sm font-medium text-action-dark transition hover:bg-action hover:text-white">{one}</button></li>)}</ul>}
                 </div>
                 {person && <div className="flex items-center gap-3 border-t border-line bg-canvas px-4 py-2.5"><Face name={person.name} photo={person.photo} /><p className="min-w-0 flex-1 leading-tight"><strong className="block truncate">{person.name}</strong><span className="text-sm text-ink-soft">can call you</span></p><Button className="shrink-0 px-4" onClick={() => setCalling({ kind: person.kind, id: person.id, about: person.about, words: turns.at(-1)?.question ?? '' })}>Book a call</Button></div>}
-                <form onSubmit={send} className="border-t border-line px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"><div className="relative"><input aria-label="Your question" maxLength={500} autoComplete="off" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder={office ? 'Ask, or tell me what to do' : 'Ask anything'} className="min-h-12 w-full rounded-pill border border-line-strong bg-canvas pr-14 pl-4.5 text-base placeholder:text-ink-soft focus:bg-surface sm:text-[0.9375rem]" /><button type="submit" disabled={busy || typed.trim().length < 2} aria-label="Send" className="absolute inset-y-1 right-1 grid w-10 place-items-center rounded-pill bg-action text-white disabled:opacity-40"><ArrowUp size={20} aria-hidden /></button></div><p className="mt-1.5 text-center text-xs text-ink-soft">{home || page ? 'AI can be wrong. The agent may see questions, without your name.' : 'AI can be wrong. Never type a password or a card number.'}</p></form>
+                <VoiceAsk voice={voice} />
+                <form onSubmit={send} className="border-t border-line px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{voice.state === 'on' || voice.state === 'wait' ? <VoiceOn voice={voice} /> : <div className="relative"><textarea ref={field} rows={1} aria-label="Your question" maxLength={500} value={typed} onChange={(event) => { setTyped(event.target.value); voice.clear(); }} placeholder={office ? 'Ask, or tell me what to do' : 'Ask anything'} className="block max-h-36 min-h-12 w-full resize-none overflow-y-auto rounded-3xl py-3 leading-6 [field-sizing:content] border border-line-strong bg-canvas pr-14 pl-4.5 text-base placeholder:text-ink-soft focus:bg-surface sm:text-[0.9375rem]" onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void ask(typed); } }} />{speaks && typed.trim() === '' ? <VoiceButton voice={voice} /> : <button type="submit" disabled={busy || typed.trim().length < 2} aria-label="Send" className="absolute right-1 bottom-1 grid size-10 place-items-center rounded-pill bg-action text-white disabled:opacity-40"><ArrowUp size={20} aria-hidden /></button>}</div>}{voice.problem && <p role="alert" className="mt-1.5 text-center text-sm font-medium text-bad">{voice.problem}</p>}<p className="mt-1.5 text-center text-xs text-ink-soft">{home || page ? 'AI can be wrong. The agent may see questions, without your name.' : 'AI can be wrong. Never type a password or a card number.'}</p></form>
             </dialog>
             {home && <><BookDialog home={home.id} address={home.address} first={null} open={form?.kind === 'book'} onClose={() => setForm(null)} /><AskDialog open={form?.kind === 'ask'} onClose={() => setForm(null)} title={home.address} kind="home" id={home.id} rental={rental} words={form?.words} /></>}
             <CallDialog to={calling} words={calling?.words} onClose={() => setCalling(null)} {...place} chat={chat} />

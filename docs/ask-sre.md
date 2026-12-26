@@ -65,3 +65,13 @@ Every signed-in role, from every page of the back office. On the public site it 
 - Plain rules understand the common words, free and without AI. Only when they do not, AI chooses which skill fits (`Task::Act`, paid by SRE). It gets what the person typed, the date and the list of skills, and nothing from our records. The code then finds the lead or the task.
 - HQ sees on "What people ask" only which kind of thing was asked, never the names or notes.
 - A module adds its own skills with `ProvidesSkills` and `Module::skills()`. The assistant has no list of them.
+
+## Speaking (`assistant.voice`, Off at first)
+- A microphone stands in the empty box, in the back office and on the public site. The first time it says where the sound goes.
+- The browser records at most 30 seconds, and stops by itself after a pause. The sound goes through our server to OpenAI, which gives the words back. We keep neither the sound nor who spoke, only how many seconds a day.
+- The words come into the box. The person reads and changes them, then sends them. From there everything is the same as typing, so a button still stands before every change.
+- Hints for the hearing are real estate words and the suburbs where we have homes. Never the name of a person.
+- The microphone goes away without a key, with the switch off, and at US$20 a month. Each person: 8 a minute, 150 a day; a visitor 30 a day. All but the counts are settings.
+- "Use the Australian address" needs an OpenAI project made for Australia. OpenAI then stores there, and may still work on the sound elsewhere. The privacy policy says so; the lawyer reads it before the switch opens.
+- Only on the website, not in the phone app yet.
+- Not tried: a real OpenAI key, and Safari on a real iPhone.

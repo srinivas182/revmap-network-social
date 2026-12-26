@@ -121,7 +121,7 @@ const OPEN_DOORS = [
     'POST review/{token}',
     'POST ask/{kind}/{id}',
     'POST assistant/answers/{id}',
-    'POST assistant/ask',
+    'POST assistant/ask', 'POST assistant/hear',
     'POST assistant/calls/{kind}/{id}',
     'POST book/{id}',
     'POST call/{token}/cancel',
