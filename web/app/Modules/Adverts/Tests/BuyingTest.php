@@ -45,7 +45,7 @@ beforeEach(function (): void {
     app(Settings::class)->set('billing.seller-name', 'Sample Seller', 'test');
     app(Settings::class)->set('billing.seller-abn', '51824753556', 'test');
     app(Features::class)->change('billing.on', Audience::Everyone, 'test');
-    $this->product = Product::query()->create(['kind' => 'advert', 'name' => 'Under the photos', 'is_on' => true, 'rule' => (new Rule(days: 30, spot: 1))->toArray()]);
+    $this->product = Product::query()->create(['kind' => 'advert', 'name' => 'End of the page', 'is_on' => true, 'rule' => (new Rule(days: 30, spot: 1))->toArray()]);
     $this->product->prices()->create(['starts_on' => '2027-01-01', 'rows' => [['amount' => 9000], ['postcode' => '3220', 'amount' => 12000]]]);
     $this->shop = function (): User {
         $user = User::factory()->create();

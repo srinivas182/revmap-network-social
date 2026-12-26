@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { openMap, type MapSpec } from '@/lib/map';
 
 /** One home on a map. It loads only when someone comes near it on the page. */
-export default function PlaceMap({ map, place, name }: { map: MapSpec; place: { lat: number; lng: number }; name: string }) {
+export default function PlaceMap({ map, place, name, tall = 'h-80' }: { map: MapSpec; place: { lat: number; lng: number }; name: string; tall?: string }) {
     const box = useRef<HTMLDivElement>(null);
     const [failed, setFailed] = useState(false);
     const { lat, lng } = place;
@@ -24,5 +24,5 @@ export default function PlaceMap({ map, place, name }: { map: MapSpec; place: { 
         watch.observe(target);
         return () => { gone = true; watch.disconnect(); end?.(); };
     }, [map, lat, lng]);
-    return <div role="region" aria-label={`Map of ${name}`} className="relative h-80 overflow-hidden rounded-card border border-line bg-canvas"><div ref={box} className="size-full" />{failed && <p role="status" className="absolute inset-x-3 bottom-3 rounded-control bg-warn-soft px-4 py-3 text-warn">The map did not load. Directions still works.</p>}</div>;
+    return <div role="region" aria-label={`Map of ${name}`} className={`relative ${tall} overflow-hidden rounded-card border border-line bg-canvas`}><div ref={box} className="size-full" />{failed && <p role="status" className="absolute inset-x-3 bottom-3 rounded-control bg-warn-soft px-4 py-3 text-warn">The map did not load. Directions still works.</p>}</div>;
 }

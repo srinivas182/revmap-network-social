@@ -60,3 +60,13 @@ export function AdvertBox({ advert }: { advert: Advert | undefined }) {
     if (!advert) return null;
     return <div><p className="mb-1.5 text-center text-sm text-ink-soft">Advertisement</p><Opener advert={advert} className="block w-full overflow-hidden rounded-card border border-line bg-surface text-left hover:border-action">{advert.picture && <img src={advert.picture} alt="" loading="lazy" className="w-full" />}<span className="block p-4"><strong className="block text-lg">{advert.title}</strong><span className="block text-ink-soft">{advert.business}</span>{advert.offer && <span className="mt-1.5 block w-fit rounded-pill bg-good-soft px-3 py-0.5 font-semibold text-good">{advert.offer}</span>}{!advert.picture && advert.words && <span className="mt-1 block">{advert.words}</span>}<span className="mt-2 block font-semibold text-action-dark">See more</span></span></Opener></div>;
 }
+
+/** One of the small pictures in the photo view. It says what it is, so nobody takes it for a photo of the home. */
+export function AdvertTile({ advert, className }: { advert: Advert; className: string }) {
+    return <div className="size-full *:size-full"><Opener advert={advert} className={`${className} bg-[#0b3567] text-left text-white`}>{advert.picture && <img src={advert.picture} alt="" loading="lazy" className="size-full object-cover" />}<span className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/85 via-black/60 to-transparent px-1.5 pt-6 pb-1 leading-tight"><span className="line-clamp-2 text-sm font-semibold wrap-anywhere">{advert.title}</span><span className="block truncate text-xs">Advertisement, {advert.business}</span></span></Opener></div>;
+}
+
+/** After the last photo. */
+export function AdvertSlide({ advert }: { advert: Advert }) {
+    return <div className="w-full max-w-2xl px-4"><p className="mb-2 text-center text-white/75">Advertisement</p><Opener advert={advert} className="block w-full overflow-hidden rounded-card bg-surface text-left text-ink">{advert.picture && <img src={advert.picture} alt="" className="aspect-video max-h-[50dvh] w-full object-cover" />}<span className="flex flex-wrap items-center justify-between gap-3 p-4"><span className="min-w-0"><strong className="block text-xl">{advert.title}</strong><span className="block text-ink-soft">{advert.business}</span>{advert.offer && <span className="mt-1.5 block w-fit rounded-pill bg-good-soft px-3 py-0.5 font-semibold text-good">{advert.offer}</span>}</span><span className="rounded-pill bg-commercial px-4 py-2 font-semibold">See more</span></span></Opener></div>;
+}

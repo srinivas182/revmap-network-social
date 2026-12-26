@@ -81,13 +81,13 @@ final class AdminPackagesController
     {
         abort_if(Product::query()->where('kind', Kind::Advert->value)->exists(), 409, 'The advert spots are there already.');
 
-        foreach ([1 => 'Under the photos', 2 => 'Middle of the page', 3 => 'Right side, top', 4 => 'Right side, below'] as $spot => $name) {
+        foreach ([1 => 'End of the page', 2 => 'Middle of the page', 3 => 'Right side, top', 4 => 'Right side, below', 5 => 'In the photo list', 6 => 'After the last photo'] as $spot => $name) {
             Product::query()->create(['kind' => Kind::Advert, 'name' => $name, 'position' => 100 + $spot, 'rule' => (new PackageRule(days: 30, spot: $spot))->toArray()]);
         }
 
         $audit->record('adverts.started', 'packages');
 
-        return back()->with('message', 'The four spots are here. Set the price of each, then switch it on.');
+        return back()->with('message', 'The six spots are here. Set the price of each, then switch it on.');
     }
 
     /** The usual ways to be seen first. No price is guessed, so none can be sold before Admin sets it. */

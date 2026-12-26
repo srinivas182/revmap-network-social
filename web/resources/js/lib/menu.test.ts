@@ -3,11 +3,13 @@ import { groupMenu, tabsFor } from './menu';
 
 const item = (href: string) => ({ label: href, href, icon: 'home' });
 
-it('puts every page in one part, and an unknown one under More', () => {
-    const menu = ['/dashboard', '/leads', '/listings', '/wallet', '/something-new', '/help'].map(item);
-    const parts = groupMenu(menu);
-    expect(parts.map((part) => part.title)).toEqual(['', 'Homes', 'Share and earn', 'More']);
-    expect(parts.flatMap((part) => part.items).length).toBe(menu.length);
+it('puts what a role does every day on top, every page once, and an unknown one under More', () => {
+    const menu = ['/dashboard', '/leads', '/listings', '/offers', '/wallet', '/crm', '/helper', '/checks/7', '/something-new'].map(item);
+    const agent = groupMenu('agent', menu);
+    expect(agent.map((part) => part.title)).toEqual(['', 'Homes', 'Share and earn', 'My business', 'AI and automation', 'My account', 'More']);
+    expect(agent[0]?.items.map((one) => one.href)).toEqual(['/dashboard', '/leads', '/listings']);
+    expect(groupMenu('buyer', menu)[1]?.items.map((one) => one.href)).toEqual(['/listings', '/offers']);
+    for (const role of ['agent', 'buyer', 'admin', 'nobody']) expect(groupMenu(role, menu).flatMap((part) => part.items).length).toBe(menu.length);
 });
 
 it('gives each role its own four places, and fills them when a page is off', () => {

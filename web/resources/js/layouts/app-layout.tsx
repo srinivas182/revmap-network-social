@@ -15,7 +15,7 @@ import { ThanksDialog, type Thank } from '@/pages/ideas/thanks';
 
 type Role = { id: string; key: string; label: string; agency: string | null; status: string; approved: boolean };
 type Purse = { left: number; used: number; all: number; on: boolean; isMoney: boolean };
-type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null }; photo: string | null; news: News | null; trial: string[]; thanked: Thank | null; moment: Moment | null; todo: Record<string, number>; credits: Purse | null };
+type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null }; photo: string | null; news: News | null; trial: string[]; thanked: Thank | null; moment: Moment | null; todo: Record<string, number>; poweredBy: string; credits: Purse | null };
 
 const icons: Record<string, LucideIcon> = { launch: Rocket, workflows: Kanban, moments: PartyPopper, helper: WandSparkles, clients: UserSearch, applications: ClipboardList, tasks: ListUl, market: ChartNoAxesCombined, reports: FileChartColumn, boosts: Rocket, early: Lock, offers: Gavel, messages: MessageCircle, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, money: Wallet, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, joined: UserPlus, tree: Tree, invite: Megaphone, top: Trophy, shares: Share2, rewards: HandCoins, earn: HandCoins, groups: HeartHandshake, sellers: KeyRound, ledger: BookOpenCheck, payouts: Landmark, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, speed: Gauge, regions: MapPinned, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, idea: Lightbulb, ideas: Lightbulb, ai: Sparkles, assistant: ChatMark as LucideIcon, people: Users, team: UsersRound, security: ShieldCheck, shield: ShieldAlert };
 
@@ -52,7 +52,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
             <nav aria-label="Main" className="hidden bg-side text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
                 <Link href={home} className="flex h-18 shrink-0 items-center gap-3 px-5 text-lg font-semibold"><img src="/brand/mark.webp" alt="" width="36" height="32" className="h-8 w-auto" />Social Real Estate</Link>
-                <div data-menu className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-3"><MenuList key={url.split('?')[0]} menu={props.menu} here={here} waits={waits} draw={(item) => {
+                <div data-menu className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-3"><MenuList key={url.split('?')[0]} role={props.role?.key ?? ''} menu={props.menu} here={here} waits={waits} draw={(item) => {
                     const Icon = icons[item.icon] ?? House;
                     const active = item.href === here?.href;
                     return <Link href={to(item)} ref={active ? show : undefined} prefetch={item.icon !== 'idea'} aria-current={active ? 'page' : undefined} className={`relative flex min-h-10 items-center gap-3 rounded-control px-3 transition-[padding,background-color] ${active ? 'bg-action font-semibold before:absolute before:left-0 before:h-3/5 before:w-[3px] before:rounded-r before:bg-white' : 'hover:bg-side-active hover:pl-4'}`}><Icon size={19} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link>;
@@ -60,8 +60,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <div className="shrink-0 border-t border-white/10 p-2.5">{props.credits && <Credits {...props.credits} dark />}<button type="button" onClick={signOut} className="flex min-h-10 w-full items-center gap-3 rounded-control px-3 hover:bg-side-active"><LogOut size={19} aria-hidden />Sign out</button></div>
             </nav>
 
-            <div className="min-w-0">
-                <header className="flex h-16 items-center gap-2 border-b border-line bg-surface px-4 sm:gap-3 lg:h-18 lg:px-7">
+            <div className="flex min-h-dvh min-w-0 flex-col">
+                <header className="flex h-16 shrink-0 items-center gap-2 border-b border-line bg-surface px-4 sm:gap-3 lg:h-18 lg:px-7">
                     <Link href={home} className="grid min-h-11 min-w-11 place-items-center lg:hidden"><img src="/brand/mark.webp" alt="Home" width="36" height="32" className="h-8 w-auto" /></Link>
                     <p className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">Hey {user?.name.split(' ')[0]}!</strong><span className="block truncate text-ink-soft"><span className="sm:hidden">{props.role?.label}{props.role?.agency && ', '}</span>{props.role?.agency ?? <span className="max-sm:hidden">{here?.label ?? props.role?.label}</span>}</span></p>
                     <Link href="/alerts" aria-label={count.alerts > 0 ? `Alerts, ${count.alerts} new` : 'Alerts'} className="relative grid size-11 shrink-0 place-items-center rounded-control hover:bg-canvas"><Bell size={22} aria-hidden />{count.alerts > 0 && <span aria-hidden className="absolute top-0.5 right-0 grid h-5.5 min-w-5.5 place-items-center rounded-pill bg-search px-1 text-sm font-semibold text-white">{count.alerts > 99 ? '99+' : count.alerts}</span>}</Link>
@@ -69,7 +69,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     <Link href="/profile" aria-label="My profile" title="My profile" className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-pill bg-action font-semibold text-white ring-action/30 transition hover:ring-4">{props.photo ? <img src={props.photo} alt="" className="size-full object-cover" /> : user?.name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</Link>
                 </header>
                 {props.trial.length > 0 && <Trial labels={props.trial} />}
-                <main id="main" tabIndex={-1} className="mx-auto max-w-[1760px] px-4 pt-5 pb-40 outline-none lg:px-7 lg:pb-24">{children}</main>
+                <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1760px] flex-1 px-4 pt-5 pb-40 outline-none lg:px-7 lg:pb-24">{children}</main>
+                {/* On a computer always in sight. On a phone the short menu has that place, so the line ends the page. */}
+                <footer className="page-line border-t border-line bg-surface px-4 py-2 text-sm text-ink-soft max-lg:-mt-36 max-lg:pr-24 lg:text-center max-lg:mb-26 lg:sticky lg:bottom-0 lg:z-10">© {new Date().getFullYear()} All rights reserved. Powered by <strong className="font-semibold text-ink">{props.poweredBy}</strong></footer>
             </div>
 
             <nav aria-label="Short menu" className="fixed inset-x-0 bottom-0 z-20 flex border-t *:flex-1 border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
@@ -85,9 +87,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
             <Dialog title="Menu" open={more} onClose={() => setMore(false)}>
                 {props.credits && <Credits {...props.credits} />}
-                <MenuList menu={props.menu} here={here} waits={waits} draw={(item) => {
+                <MenuList role={props.role?.key ?? ''} menu={props.menu} here={here} waits={waits} draw={(item) => {
                     const Icon = icons[item.icon] ?? House;
-                    return <Link href={to(item)} onClick={() => setMore(false)} aria-current={item.href === here?.href ? 'page' : undefined} className="flex min-h-13 items-center gap-3 rounded-control border border-line px-3 leading-tight font-medium aria-[current]:border-action aria-[current]:bg-action-soft"><Icon size={20} aria-hidden className="shrink-0 text-action-dark" /><span className="min-w-0 flex-1">{item.label}</span>{dot(item)}</Link>;
+                    return <Link href={to(item)} onClick={() => setMore(false)} aria-current={item.href === here?.href ? 'page' : undefined} className="flex min-h-13 min-w-0 items-center gap-2 rounded-control border border-line px-2.5 leading-tight font-medium aria-[current]:border-action aria-[current]:bg-action-soft"><Icon size={20} aria-hidden className="shrink-0 text-action-dark" /><span className="min-w-0 flex-1">{item.label}</span>{dot(item)}</Link>;
                 }} />
                 <button type="button" onClick={signOut} className="flex min-h-13 w-full items-center justify-center gap-3 rounded-control border border-line-strong font-semibold"><LogOut size={21} aria-hidden />Sign out</button>
             </Dialog>
@@ -115,13 +117,13 @@ const show = (line: HTMLAnchorElement | null) => {
     if (line && menu && (line.offsetTop < menu.scrollTop + 60 || line.offsetTop > menu.scrollTop + menu.clientHeight - 90)) menu.scrollTop = line.offsetTop - menu.clientHeight / 2;
 };
 
-function MenuList({ menu, draw, here, waits, dark = false }: { menu: Item[]; here?: Item; waits: (item: Item) => number; draw: (item: Item) => ReactNode; dark?: boolean }) {
+function MenuList({ role, menu, draw, here, waits, dark = false }: { role: string; menu: Item[]; here?: Item; waits: (item: Item) => number; draw: (item: Item) => ReactNode; dark?: boolean }) {
     const [find, setFind] = useState('');
     const id = useId();
     const words = find.trim().toLowerCase();
     // One part at a time is open, at first the one with this page. So the whole menu fits on the screen.
-    const [open, setOpen] = useState<string | null>(() => (here ? (groupMenu(menu).find((part) => part.items.includes(here))?.title ?? null) : null));
-    const parts = groupMenu(words === '' ? menu : menu.filter((item) => item.label.toLowerCase().includes(words)));
+    const [open, setOpen] = useState<string | null>(() => (here ? (groupMenu(role, menu).find((part) => part.items.includes(here))?.title ?? null) : null));
+    const parts = groupMenu(role, words === '' ? menu : menu.filter((item) => item.label.toLowerCase().includes(words)));
     return (
         <>
             {menu.length > 14 && <div className="relative mb-2"><Search size={18} aria-hidden className={`pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 ${dark ? 'text-white/70' : 'text-ink-soft'}`} /><input type="search" aria-label="Find a page" placeholder="Find a page" value={find} onChange={(event) => setFind(event.target.value)} className={`min-h-11 w-full rounded-control pr-3 pl-10 ${dark ? 'bg-side-active text-white placeholder:text-white/70' : 'border border-line-strong bg-surface'}`} /></div>}
@@ -135,7 +137,7 @@ function MenuList({ menu, draw, here, waits, dark = false }: { menu: Item[]; her
                 return (
                     <div key={part.title} className={dark ? (part.title ? 'mb-1' : 'mb-3') : 'mb-3'}>
                         {folds && <button type="button" aria-expanded={isOpen} aria-controls={list} onClick={() => setOpen(isOpen ? null : part.title)} className={`flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-left font-semibold ${dark ? 'hover:bg-side-active' : 'border border-line bg-canvas'}`}><span className="flex-1">{part.title}</span>{inside > 0 && <span className="grid h-5.5 min-w-5.5 place-items-center rounded-pill bg-search px-1.5 text-sm font-semibold text-white">{inside > 99 ? '99+' : inside}<span className="sr-only"> to do</span></span>}<ChevronDown size={18} aria-hidden className={`transition ${isOpen ? 'rotate-180' : ''}`} /></button>}
-                        <ul id={list} hidden={!isOpen} className={dark ? `space-y-0.5 ${folds ? 'pt-0.5 pb-2 pl-2' : ''}` : `grid grid-cols-2 gap-2 ${folds ? 'pt-2' : ''}`}>{part.items.map((item) => <li key={item.href} className="grid">{draw(item)}</li>)}</ul>
+                        <ul id={list} hidden={!isOpen} className={dark ? `space-y-0.5 ${folds ? 'pt-0.5 pb-2 pl-2' : ''}` : `grid grid-cols-2 gap-2 ${folds ? 'pt-2' : ''}`}>{part.items.map((item) => <li key={item.href} className="grid min-w-0">{draw(item)}</li>)}</ul>
                     </div>
                 );
             })}

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\User;
 use App\Platform\Settings\Settings;
 use Illuminate\Support\Facades\Cache;
 
@@ -41,4 +42,11 @@ it('shows how busy the days were and how many changes have a reason', function (
     Cache::flush();
 
     $this->get('/admin/activity')->assertInertia(fn ($page) => $page->has('days', 28)->where('days.27.total', fn (int $total): bool => $total >= 2)->where('people', 1)->where('reasons', 100)->has('parts.0.key'));
+});
+
+it('ends every page after signing in with the name from the settings', function (): void {
+    $this->actingAs(User::factory()->create());
+    $this->get('/account/security')->assertInertia(fn ($page) => $page->where('poweredBy', 'Social Real Estate'));
+    app(Settings::class)->set('look.powered-by', 'Mayura', 'A try');
+    $this->get('/account/security')->assertInertia(fn ($page) => $page->where('poweredBy', 'Mayura'));
 });

@@ -44,7 +44,7 @@ it('fills a test server once, and every login opens its first page', function ()
     }
 
     $this->get('/')->assertOk();
-    expect(DB::table('listing_media')->where('status', 'ready')->count())->toBe(44 * 6)->and(DB::table('adverts')->where('status', 'live')->distinct()->count(DB::raw('postcode || spot')))->toBe(20)->and(DB::table('agent_profiles')->whereNotNull('photo')->count())->toBe(6);
+    expect(DB::table('listing_media')->where('status', 'ready')->count())->toBe(44 * 6)->and(DB::table('adverts')->where('status', 'live')->distinct()->count(DB::raw('postcode || spot')))->toBe(30)->and(DB::table('agent_profiles')->whereNotNull('photo')->count())->toBe(6);
     // None of them can open HQ.
     expect(User::query()->where('is_staff', true)->count())->toBe(0);
 });

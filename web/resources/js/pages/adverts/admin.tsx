@@ -89,7 +89,7 @@ function Add({ categories, licensed, spots, done }: Props & { done: () => void }
             <TextField label="Website" type="url" placeholder="https://" {...text('website')} />
             <TextField label="Phone" type="tel" {...text('phone')} />
             <div className="grid grid-cols-2 gap-3"><TextField label="First day" type="date" required {...text('starts_on')} /><TextField label="Last day" type="date" required {...text('ends_on')} /></div>
-            <FileField label="Picture" help="For the right side. JPG, PNG or WebP, up to 10 MB" accept="image/jpeg,image/png,image/webp" file={form.data.picture} onChange={(file) => form.setData('picture', file)} error={form.errors.picture} />
+            <FileField label="Picture" help="For the right side and the photos. JPG, PNG or WebP, up to 10 MB" accept="image/jpeg,image/png,image/webp" file={form.data.picture} onChange={(file) => form.setData('picture', file)} error={form.errors.picture} />
             <Button type="submit" busy={form.processing} className="w-full">Add advert</Button>
         </form>
     );

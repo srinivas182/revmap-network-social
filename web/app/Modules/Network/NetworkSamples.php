@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\Network;
 
 use App\Models\User;
+use App\Modules\People\Contracts\Faces;
 use App\Modules\People\Contracts\Memberships;
 use App\Platform\Roles\Role;
 use App\Platform\Samples\AddsSamples;
 use App\Platform\Samples\Cast;
 use App\Platform\Samples\ProvidesSamples;
+use App\Platform\Samples\StockPhoto;
 use Illuminate\Support\Facades\DB;
 
 /** A made-up network, so a tester opens a tree with people in it: three levels under the Socialiser, and a few under the agent and the agency. */
@@ -22,7 +24,12 @@ final readonly class NetworkSamples implements AddsSamples, ProvidesSamples
         ['net14', 'Jack Wood', Role::Buyer, 'agent', 52], ['net15', 'Chloe Hunt', Role::Seller, 'agent', 30], ['net16', 'Sam Lyons', Role::Buyer, 'agent', 6], ['net17', 'Nora Field', Role::Seller, 'agency', 40], ['net18', 'Ben Cole', Role::Buyer, 'agency', 15], ['net19', 'Ivy Lane', Role::Socialiser, 'agency', 4], ['net20', 'Finn Shaw', Role::Buyer, 'buyer', 11], ['net21', 'Eva Ross', Role::Buyer, 'community', 18], ['net22', 'Tom Hale', Role::Socialiser, 'community', 7],
     ];
 
-    public function __construct(private Memberships $memberships) {}
+    /** Stock photos of models. The others have none, as in real life. */
+    private const FACES = [
+        'net17' => '1438761681033-6461ffad8d80', 'net18' => '1500648767791-00dcc994a43e', 'net19' => '1534528741775-53994a69daeb', 'net1' => '1494790108377-be9c29b29330', 'net2' => '1507003211169-0a1dd7228f2d', 'net3' => '1544005313-94ddf0286df2', 'net4' => '1506794778202-cad84cf45f1d', 'net14' => '1472099645785-5658abf4ff4e',
+    ];
+
+    public function __construct(private Memberships $memberships, private Faces $faces) {}
 
     public function order(): int
     {
@@ -35,16 +42,21 @@ final readonly class NetworkSamples implements AddsSamples, ProvidesSamples
     {
         $at = fn (string $key): ?int => User::query()->where('email', $key.Cast::DOMAIN)->value('id');
 
-        if ($at('net1') !== null) {
-            return;
-        }
-
-        DB::transaction(function () use ($at): void {
+        $at('net1') === null && DB::transaction(function () use ($at): void {
             foreach (self::PEOPLE as [$key, $name, $role, $by, $days]) {
                 $user = new User(['name' => $name, 'email' => $key.Cast::DOMAIN]);
                 $user->forceFill(['email_verified_at' => now(), 'introduced_by' => $at($by), 'created_at' => now()->subDays($days), 'last_seen_at' => now()->subDays(intdiv($days, 3))])->save();
                 $this->memberships->join($user, $role);
             }
         });
+
+        foreach (self::FACES as $key => $photo) {
+            $id = $at($key);
+
+            // The internet may not answer. The next deploy tries again.
+            if ($id !== null && $this->faces->of([$id])[$id]['photo'] === null && ($picture = StockPhoto::face($photo)) !== null) {
+                rescue(fn () => $this->faces->keep($id, $picture));
+            }
+        }
     }
 }

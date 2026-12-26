@@ -52,7 +52,7 @@ final class ControlModule extends Module
 
     public function settings(): array
     {
-        return [new SettingDefinition('control.change-hours', 'A second person answers within this many hours', 'After that, everyone who runs SRE hears it. After 7 days the question ends by itself.', 'integer', 24, ['min:1', 'max:96'])];
+        return [new SettingDefinition('look.powered-by', 'Name in the line at the bottom', 'Every page after signing in ends with: Powered by, and this name.', 'string', 'Social Real Estate', ['max:60']), new SettingDefinition('control.change-hours', 'A second person answers within this many hours', 'After that, everyone who runs SRE hears it. After 7 days the question ends by itself.', 'integer', 24, ['min:1', 'max:96'])];
     }
 
     public function bindings(): array
@@ -83,6 +83,7 @@ final class ControlModule extends Module
     public function boot(): void
     {
         // A band on every page says that someone looks at values that nobody else has.
+        Inertia::share('poweredBy', fn (): string => (string) (app(Settings::class)->get('look.powered-by') ?: 'Social Real Estate'));
         Inertia::share('trial', fn (): array => array_map(fn (string $key): string => app(Settings::class)->definition($key)->label, array_keys(app(Settings::class)->trial())));
     }
 

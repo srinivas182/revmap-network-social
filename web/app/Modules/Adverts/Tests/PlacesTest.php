@@ -14,7 +14,7 @@ use App\Platform\Http\Middleware\EnsureRecentSignIn;
 beforeEach(function (): void {
     $this->withoutMiddleware(EnsureRecentSignIn::class);
     $this->boss = User::factory()->create(['is_staff' => true]);
-    $this->spot = Product::query()->create(['kind' => 'advert', 'name' => 'Under the photos', 'rule' => (new Rule(days: 30, spot: 1))->toArray(), 'is_on' => true]);
+    $this->spot = Product::query()->create(['kind' => 'advert', 'name' => 'End of the page', 'rule' => (new Rule(days: 30, spot: 1))->toArray(), 'is_on' => true]);
     $this->spot->prices()->create(['starts_on' => Product::today()->subDays(3)->toDateString(), 'rows' => [['amount' => 9000], ['postcode' => '3000', 'amount' => 20000]]]);
     $this->spot->prices()->create(['starts_on' => Product::today()->addDays(10)->toDateString(), 'rows' => [['amount' => 10000]]]);
     $this->home = fn (string $postcode, string $suburb): Listing => Listing::query()->create(['kind' => 'residential', 'category' => 'House', 'status' => 'active', 'street' => 'Bay Road', 'suburb' => $suburb, 'state' => 'VIC', 'postcode' => $postcode, 'price' => 640000]);
@@ -28,7 +28,7 @@ it('shows what each postcode earns and where places are empty', function (): voi
     Advert::query()->create($live);
     // Money that went back is not income.
     Advert::query()->create([...$live, 'status' => 'refused']);
-    $this->actingAs($this->boss)->get('/admin/adverts/places')->assertInertia(fn ($page) => $page->where('rows.0.postcode', '3220')->where('rows.0.empty', 12)->where('rows.0.places.0.price', 9000)->where('rows.1.places.0', ['spot' => 1, 'taken' => 1, 'price' => 20000, 'own' => true])->where('numbers.income', 20000)->where('numbers.none', 1));
+    $this->actingAs($this->boss)->get('/admin/adverts/places')->assertInertia(fn ($page) => $page->where('rows.0.postcode', '3220')->where('rows.0.empty', 18)->where('rows.0.places.0.price', 9000)->where('rows.1.places.0', ['spot' => 1, 'taken' => 1, 'price' => 20000, 'own' => true])->where('numbers.income', 20000)->where('numbers.none', 1));
     $this->get('/admin/adverts/places?search=melb')->assertInertia(fn ($page) => $page->has('rows', 1));
 });
 

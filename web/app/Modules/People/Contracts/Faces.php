@@ -20,4 +20,7 @@ interface Faces
      * @return array<int, string> a role, such as agent
      */
     public function roles(array $ids): array;
+
+    /** Keeps a picture as the photo of a person. */
+    public function keep(int $userId, string $picture): void;
 }

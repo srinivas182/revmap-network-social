@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\User;
 use App\Modules\Adverts\Advert;
 use App\Modules\Adverts\Contracts\AdvertSpots;
+use App\Modules\Adverts\Spot;
 use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
@@ -78,4 +79,18 @@ it('checks a new advert, and lets three share a spot', function (): void {
     $this->post('/admin/adverts', $good)->assertSessionHasErrors('spot');
     $this->get('/admin/adverts')->assertOk();
     $this->actingAs(User::factory()->create())->get('/admin/adverts')->assertNotFound();
+});
+
+it('keeps the photo places for pictures, and gives them their own price', function (): void {
+    expect(Spot::PageEnd->isStrip())->toBeTrue()->and(Spot::PhotoList->isStrip())->toBeFalse()->and(Spot::LastPhoto->isStrip())->toBeFalse();
+    ($this->add)(5, 'Cleaning');
+    ($this->add)(6, 'Furniture');
+    expect(array_keys(app(AdvertSpots::class)->forPage('3220')))->toEqualCanonicalizing([5, 6]);
+
+    // Places sold before keep their row, and the two new ones come without a price.
+    DB::table('products')->insert(['kind' => 'advert', 'name' => 'Under the photos', 'position' => 101, 'is_on' => true, 'rule' => json_encode(['days' => 30, 'spot' => 1]), 'created_at' => now(), 'updated_at' => now()]);
+    $move = require base_path('app/Modules/Billing/Database/Migrations/2027_07_01_090000_add_photo_adverts.php');
+    $move->up();
+    $move->up();
+    expect(DB::table('products')->where('kind', 'advert')->orderBy('position')->pluck('is_on', 'name')->all())->toBe(['End of the page' => true, 'In the photo list' => false, 'After the last photo' => false]);
 });
