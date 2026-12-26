@@ -13,7 +13,8 @@
   },
   "sftpd": { "bindings": [{ "port": 2022, "address": "" }], "max_auth_tries": 3, "password_authentication": true, "enabled_ssh_commands": [] },
   "webdavd": { "bindings": [{ "port": 0 }] },
-  "httpd": { "bindings": [{ "port": 0, "enable_web_admin": false, "enable_web_client": false, "enable_rest_api": false }] },
+  "httpd": { "templates_path": "/usr/share/sftpgo/templates", "static_files_path": "/usr/share/sftpgo/static", "bindings": [{ "port": 0, "enable_web_admin": false, "enable_web_client": false, "enable_rest_api": false }] },
+  "smtp": { "templates_path": "/usr/share/sftpgo/templates" },
   "telemetry": { "bind_port": 0 },
   "data_provider": { "driver": "memory", "name": "", "external_auth_scope": 1, "users_base_dir": "", "create_default_admin": false }
 }

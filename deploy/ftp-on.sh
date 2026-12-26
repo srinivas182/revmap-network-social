@@ -38,8 +38,10 @@ run up --detach --no-build --wait app >/dev/null
 # It keeps the keys that prove who it is in a place of its own.
 run run --rm --no-deps --user 0 --entrypoint chown ftp -R 33:33 /var/lib/sftpgo
 run up --detach --no-deps ftp >/dev/null
+# Docker holds the port open for a program that already stopped, so only its greeting counts.
 for try in $(seq 20); do
-    (exec 3<>"/dev/tcp/127.0.0.1/$ftp") 2>/dev/null && break
+    greeting=$(timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/$ftp && head -c 3 <&3" 2>/dev/null || true)
+    [[ "$greeting" == 220 ]] && break
     [[ $try != 20 ]] || { echo "The FTP server did not start:"; run logs --tail 20 ftp; exit 1; }
     sleep 1
 done
