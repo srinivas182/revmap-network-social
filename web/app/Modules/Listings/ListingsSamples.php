@@ -65,7 +65,7 @@ final class ListingsSamples implements ProvidesSamples
             $listing->media()->create([...$this->photos->make($listing->id, $picture), 'kind' => 'photo', 'source' => 'sample', 'source_key' => hash('sha256', "{$listing->id}-{$part}"), 'position' => $position++, 'status' => 'ready']);
         }
 
-        $cast->homes[] = ['id' => $listing->id, 'agency' => $agency, 'agent' => $agent->id, 'live' => $status === Status::Active, 'rental' => $isRental, 'number' => $number, 'street' => $street, 'suburb' => $suburb, 'postcode' => $postcode];
+        $cast->homes[] = ['id' => $listing->id, 'agency' => $agency, 'agent' => $agent->id, 'live' => $status === Status::Active, 'rental' => $isRental, 'number' => $number, 'street' => $street, 'suburb' => $suburb, 'postcode' => $postcode, 'price' => $listing->price];
         $status === Status::Active && $at % 2 === 0 && $this->visits($cast, $listing, $at);
         $this->listings->touched($listing, ['media', 'visits']);
     }

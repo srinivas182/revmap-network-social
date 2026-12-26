@@ -16,6 +16,11 @@ final class StockPhoto
     /** @var array<string, string|null> */
     private static array $kept = [];
 
+    public static function forget(): void
+    {
+        self::$kept = [];
+    }
+
     /** A photo of a home, wide, as a JPG. Null when the internet does not answer. */
     public static function home(string $id): ?string
     {

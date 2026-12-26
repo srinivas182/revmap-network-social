@@ -10,7 +10,7 @@ use RuntimeException;
 
 /**
  * The code 123456, so testers do not wait for an email. Only on a test server. Every account has it there,
- * except the SRE team: their accounts need to be on the list in the server settings.
+ * and the SRE team too, but only after their own password.
  * It stands for a code by email or text. It is never a password, and never a code from an authenticator app.
  */
 final class TestCode
@@ -26,7 +26,7 @@ final class TestCode
     {
         $email = Str::lower($email);
 
-        return self::isOn() && (in_array($email, (array) config('access.test_accounts'), true) || User::query()->where('email', $email)->where('is_staff', true)->doesntExist());
+        return self::isOn() && (in_array($email, (array) config('access.test_accounts'), true) || User::query()->where('email', $email)->where('is_staff', true)->whereNull('password')->doesntExist());
     }
 
     /** Testers share accounts, so one of them can never lock out the next with a password. The SRE team keeps every step. */

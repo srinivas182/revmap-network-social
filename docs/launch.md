@@ -40,6 +40,12 @@ php artisan platform:move --real   # keeps it. Refuses without two good practice
 5. Each day from 3 pm they are asked how it went. Each weekday at 8.15 the team gets a summary. Answer every bad day the same morning.
 6. The owner presses **Yes, go live**.
 
+## Clear the test people and homes
+
+`php artisan platform:fresh-start` takes away all people, homes, leads, visits, messages, adverts, bills and rewards. Every switch, setting, key, package, price, rule and page stays, and so does the SRE team. It makes a backup first and asks for three words. To take the set-up of the test server to the live server: make a backup there, restore it on the live server ([recovery.md](recovery.md)), then run this command.
+
+Before opening, HQ types the name of the lawyer in the settings where the test site wrote its own words, and looks at the prices and reward percentages, because the sample ones are made up. The Launch page shows what is left. `SRE_TEST_CODE` never comes along: a live server does not start with it.
+
 ## The day
 1. Launch says **Ready to open**.
 2. 6 am: `platform:move --real` once more. Wes looks at ten homes.

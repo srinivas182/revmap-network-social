@@ -106,4 +106,9 @@ final class SellersModule extends Module
     {
         return SellersHelp::class;
     }
+
+    public function samples(): string
+    {
+        return SellersSamples::class;
+    }
 }

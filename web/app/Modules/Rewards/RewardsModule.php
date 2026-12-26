@@ -106,4 +106,9 @@ final class RewardsModule extends Module
     {
         return RewardsHelp::class;
     }
+
+    public function samples(): string
+    {
+        return RewardsSamples::class;
+    }
 }

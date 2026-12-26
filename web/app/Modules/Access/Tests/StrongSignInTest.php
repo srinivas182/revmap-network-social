@@ -300,7 +300,7 @@ it('makes the SRE team add more than a password', function (): void {
     $this->get('/admin/health')->assertOk();
 });
 
-it('opens every account with 123456 on a test server, but the SRE team only from its list', function (): void {
+it('opens every account with 123456 on a test server, but the SRE team only with its password too', function (): void {
     config(['access.test_code' => true, 'access.test_accounts' => ['tester@example.test']]);
     $tester = User::factory()->create(['email' => 'tester@example.test']);
     $other = User::factory()->create();
@@ -317,8 +317,20 @@ it('opens every account with 123456 on a test server, but the SRE team only from
     $this->post('/sign-out');
 
     $this->post('/login', ['email' => $boss->email]);
+    $this->post('/login/answer', ['answer' => '123456']);
+    $this->assertGuest();
+    $this->post('/login/answer', ['answer' => 'wrong'])->assertSessionHasErrors('answer');
+    $this->assertGuest();
+    $this->post('/login/answer', ['answer' => 'password'])->assertRedirect();
+    $this->assertAuthenticatedAs($boss);
+    $this->post('/sign-out');
+
+    // An account of the team without a password never opens with a code that everyone knows.
+    $boss->forceFill(['password' => null])->save();
+    $this->post('/login', ['email' => $boss->email]);
     $this->post('/login/answer', ['answer' => '123456'])->assertSessionHasErrors('answer');
     $this->assertGuest();
+    $this->post('/login/restart');
 
     // Off means off, also for the list.
     config(['access.test_code' => false]);

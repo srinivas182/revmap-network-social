@@ -95,4 +95,9 @@ final class SharingModule extends Module
     {
         return SharingToday::class;
     }
+
+    public function samples(): string
+    {
+        return SharingSamples::class;
+    }
 }

@@ -30,7 +30,7 @@ final class PeopleSamples implements ProvidesSamples
 
     public function samples(Cast $cast): void
     {
-        foreach (['buyer' => ['Mia Chen', Role::Buyer], 'buyer2' => ['Tom Reed', Role::Buyer], 'seller' => ['Grace Nolan', Role::Seller], 'socialiser' => ['Jack Doyle', Role::Socialiser]] as $key => [$name, $role]) {
+        foreach (['buyer' => ['Mia Chen', Role::Buyer], 'buyer2' => ['Tom Reed', Role::Buyer], 'seller' => ['Grace Nolan', Role::Seller], 'socialiser' => ['Jack Doyle', Role::Socialiser], 'renter' => ['Kai Rhodes', Role::Buyer], 'helper' => ['Nina Cross', Role::Buyer]] as $key => [$name, $role]) {
             $this->people->join($cast->add($key, $name), $role);
         }
 

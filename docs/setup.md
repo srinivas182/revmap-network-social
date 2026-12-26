@@ -41,7 +41,7 @@ One DigitalOcean droplet runs everything: the site, the database, a mailbox and 
 
 After that, every change merged to `main` goes to the test server by itself. To undo: `cd /srv/sre && deploy/deploy.sh --undo`. `deploy/prove-stage.sh` proves these steps on a clean computer with each change.
 
-**Something to test:** `cd /srv/sre && docker compose exec app php artisan platform:samples` makes two agencies, 14 people, 44 homes with free stock photos (Unsplash, fetched by the server and never kept in the code), questions, visits and adverts, opens the first wave of switches, and prints one login for each role. It runs once, and never on a live server. A new module adds its own with `samples()`.
+**Something to test:** `cd /srv/sre && docker compose exec app php artisan platform:samples` makes two agencies, 16 people, 44 homes with free stock photos (Unsplash, fetched by the server and never kept in the code), questions, visits and adverts, opens the switches (only sending money to a bank stays off), and prints one login for each role. It runs once, and never on a live server. A new module adds its own with `samples()`.
 
 Never put real details of members on this server.
 
@@ -56,7 +56,7 @@ For testing, both can share a server. Soldly's web server keeps ports 80 and 443
 
 **The live server** is another one, with a managed database, Cloudflare and no test code: [launch.md](launch.md) and [security.md](security.md).
 
-**Test accounts.** With `SRE_TEST_CODE=true` every account signs in and joins with 123456 instead of a code by email or text. An account of the SRE team only when it is in `SRE_TEST_ACCOUNTS=one@example.com,two@example.com`. Staff still type their password or the code from their app. Everyone knows this code, so put real details of nobody on that server. A server with `APP_ENV=production`, or with the address of the live site, does not start while it is on.
+**Test accounts.** With `SRE_TEST_CODE=true` every account signs in and joins with 123456 instead of a code by email or text. The SRE team also types its own password, always. Everyone knows this code, so put real details of nobody on that server. A server with `APP_ENV=production`, or with the address of the live site, does not start while it is on.
 
 Security of the live server: [security.md](security.md).
 
