@@ -59,7 +59,7 @@ final readonly class SharingHelp implements ProvidesHelp
                 'it has '.$home['photoCount'].' photos, so it looks good in a post' => $home['photoCount'] >= 5,
             ]));
             $lines[] = ($at + 1).". {$home['address']}, {$home['price']}. Why: ".($why === [] ? 'it is new on the site' : implode(', and ', $why)).'.';
-            $links[] = ['label' => 'Share home '.($at + 1), 'href' => "/share?home={$home['id']}"];
+            $links[] = ['label' => 'Share home '.($at + 1), 'href' => "/share/homes?home={$home['id']}"];
         }
 
         return $lines === [] ? new Made('There is no home with photos to share now. New homes come here as soon as they are listed.') : new Made(implode("\n", $lines)."\n\nThink of one person for each home before you send it.", 'Say in two short sentences for each home why it is a good one to share, and what kind of message fits. Keep the numbers 1 to 3 in front. Never say who should live there, and nothing about money for the reader.', words: 130, never: Made::NO_EARNINGS, links: $links);

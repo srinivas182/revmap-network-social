@@ -2,16 +2,16 @@ import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
 import type { Item } from '@/lib/menu';
 
-const all: [string, string][] = [['/share', 'Homes'], ['/share/invite', 'Invite people'], ['/network', 'Who joined'], ['/network/tree', 'Network tree'], ['/shares', 'My shares']];
+const all: [string, string][] = [['/share', 'Overview'], ['/network', 'Who joined'], ['/share/homes', 'Homes'], ['/share/invite', 'Invite people'], ['/network/tree', 'Network tree'], ['/shares', 'My shares']];
 
-/** Share and earn is five pages. They stand side by side on each of them, so nobody has to look in the menu. */
+/** Share and earn is six pages. They stand side by side on each of them, so nobody has to look in the menu. */
 export function ShareTabs() {
     const { url, props } = usePage<{ menu: Item[] }>();
     const here = url.split('?')[0];
     const now = useRef<HTMLAnchorElement>(null);
     // On a phone the row is wider than the screen, so the page you are on is brought into view.
     useEffect(() => { const row = now.current?.closest('nav'); if (row && now.current) row.scrollLeft = now.current.offsetLeft - row.clientWidth / 2 + now.current.clientWidth / 2; }, []);
-    const open = all.filter(([href]) => props.menu.some((item) => item.href === href));
+    const open = all.filter(([href]) => props.menu.some((item) => item.href === (href === '/share/homes' ? '/share' : href)));
     if (open.length < 2) return null;
     return (
         <nav aria-label="Share and earn" className="-mx-4 mb-5 relative overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:px-0">

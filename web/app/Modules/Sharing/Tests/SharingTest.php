@@ -50,7 +50,7 @@ beforeEach(function (): void {
         // Search hears of it as it does when an agent saves it.
         return app(Listings::class)->save($home->refresh(), ['headline' => 'Light and space'], null)->refresh();
     };
-    $this->today = fn (): array => array_column($this->actingAs($this->ana)->get('/share')->assertOk()->inertiaProps('today'), 'words', 'kind');
+    $this->today = fn (): array => array_column($this->actingAs($this->ana)->get('/share/homes')->assertOk()->inertiaProps('today'), 'words', 'kind');
 });
 
 it('says why today is a good day, and only what is true', function (): void {
@@ -65,7 +65,7 @@ it('says why today is a good day, and only what is true', function (): void {
     ($this->home)(['held_at' => now(), 'published_at' => now()]);
 
     expect(($this->today)())->toEqualCanonicalizing(['new' => 'New on the market', 'open' => 'Open Saturday, 10:00 am to 10:30 am', 'price' => 'New price: $610,000', 'auction' => 'Auction today, 2:00 pm', 'sold' => 'Sold'])
-        ->and($this->get('/share')->content())->not->toContain('655,000');
+        ->and($this->get('/share/homes')->content())->not->toContain('655,000');
 
     // The reason is on the post while it is true, and falls away by itself.
     $kit = fn (int $home, string $why) => $this->postJson("/share/{$home}", ['why' => $why])->assertOk()->json();
@@ -181,7 +181,7 @@ it('shows people who list homes their own first, and finds any other home by wor
     $this->artisan('search:rebuild');
     $ids = fn (mixed $homes): array => array_column($homes, 'id');
 
-    $page = $this->actingAs($this->agent)->get('/share')->assertOk();
+    $page = $this->actingAs($this->agent)->get('/share/homes')->assertOk();
     // Homes for sale come before the one that is sold.
     expect($ids($page->inertiaProps('mine.homes')))->toBe([$mine->id, $sold->id])->and($ids($page->inertiaProps('fresh.homes')))->toBe([$far->id]);
     $find = fn (string $words, string $more = ''): array => $ids($this->getJson('/share/find?q='.rawurlencode($words).$more)->assertOk()->json('homes'));
@@ -189,7 +189,25 @@ it('shows people who list homes their own first, and finds any other home by wor
         ->and($find('lake'))->toBe([])->and($find('lake', '&mine=1'))->toBe([$sold->id])->and($find('hill', '&mine=1'))->toBe([])->and($find('%'))->toBe([]);
 
     // Everyone else starts with what is new.
-    $this->actingAs($this->ana)->get('/share')->assertInertia(fn ($page) => $page->where('mine', null)->has('fresh.homes', 2));
+    $this->actingAs($this->ana)->get('/share/homes')->assertInertia(fn ($page) => $page->where('mine', null)->has('fresh.homes', 2));
     $this->getJson('/share/find?mine=1')->assertNotFound();
     expect($this->getJson('/share/find?after=1')->json('homes'))->toHaveCount(1);
+});
+
+it('shows on the overview what sharing brought, and something to share next', function (): void {
+    $home = ($this->home)([]);
+    $this->artisan('search:rebuild');
+
+    // Someone who never shared sees homes to start with, not only zeros.
+    $this->actingAs($this->ana)->get('/share')->assertOk()->assertInertia(fn ($page) => $page->component('sharing/overview')->where('hasShared', false)->where('best', [])->where('places', [])->where('people', [])->has('days', 28)->has('next.0.home.id'));
+
+    $link = parse_url($this->postJson("/share/{$home->id}")->assertOk()->json('link'), PHP_URL_PATH);
+    auth()->logout();
+    $this->get($link);
+    $friend = User::factory()->create(['name' => 'Fay Friend', 'introduced_by' => $this->ana->id]);
+
+    $this->actingAs($this->ana)->get('/share')->assertInertia(fn ($page) => $page->where('hasShared', true)->where('steps.opened', 1)->where('days.27.total', 1)->where('best.0.people', 1)->has('places', 1)->where('joined', 1)->where('joinedLately', 1)->where('people.0.id', $friend->id));
+
+    // Older links with a home still open that home.
+    $this->get("/share?home={$home->id}")->assertRedirect("/share/homes?home={$home->id}");
 });

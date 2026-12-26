@@ -120,7 +120,7 @@ it('counts what a supporter shares for the group, and says that it is an ad', fu
     // The page of the group itself always starts with the group, and leaves that choice alone.
     expect($this->postJson('/shares', ['path' => "/groups/{$group->slug()}", 'title' => 'Help'])->json('for'))->toBe($group->id)->and(($this->ad)($this->sam)['for'])->toBeNull();
     ($this->ad)($this->sam, $group->id);
-    $this->get('/share')->assertOk();
+    $this->get('/share/homes')->assertOk();
     expect(($this->ad)($this->sam)['for'])->toBe($group->id);
     ($this->ad)($this->sam, 0);
 
@@ -152,7 +152,7 @@ it('puts the ad line and the right link in every post, whatever the words', func
 
 it('shows a new Socialiser homes to share at once', function (): void {
     $this->artisan('search:rebuild');
-    $this->actingAs($this->sam)->get('/share')->assertOk()->assertInertia(fn ($page) => $page->component('sharing/earn')->has('homes')->has('steps')->has('days', 28));
+    $this->actingAs($this->sam)->get('/share/homes')->assertOk()->assertInertia(fn ($page) => $page->component('sharing/earn')->has('homes')->has('steps')->has('days', 28));
 });
 
 it('moves money only with two managers, and only to the group', function (): void {

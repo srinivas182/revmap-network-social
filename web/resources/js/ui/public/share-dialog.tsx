@@ -47,7 +47,7 @@ export function Ways({ path, title, end = '' }: { path: string; title: string; e
             </div>
             <div className="grid gap-2.5">
                 <Button onClick={() => copy(words, 'Copied')}>{done === 'Copied' ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />}<span aria-live="polite">{done === 'Copied' ? 'Copied' : ad ? 'Copy words and link' : 'Copy the link'}</span></Button>
-                {signedIn && page.earn && home && <ButtonLink href={`/share?home=${home}`} look="line"><ImageDown size={18} aria-hidden />Words and pictures for a post</ButtonLink>}
+                {signedIn && page.earn && home && <ButtonLink href={`/share/homes?home=${home}`} look="line"><ImageDown size={18} aria-hidden />Words and pictures for a post</ButtonLink>}
                 {'share' in navigator && <Button look="line" onClick={() => navigator.share({ title, text: words }).catch(() => undefined)}><Ellipsis size={18} aria-hidden />More ways</Button>}
             </div>
             {done && done !== 'Copied' && <p role="status" className="font-medium">{done}</p>}

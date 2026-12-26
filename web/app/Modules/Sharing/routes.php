@@ -30,7 +30,8 @@ Route::middleware('auth')->group(function (): void {
     });
 
     Route::middleware('module:sharing.earn')->controller(EarnController::class)->group(function (): void {
-        Route::get('/share', 'index');
+        Route::get('/share', 'overview');
+        Route::get('/share/homes', 'index');
         Route::get('/share/find', 'find')->middleware('throttle:places');
         Route::get('/share/{id}/to/{place}', 'to')->whereNumber('id')->whereIn('place', Networks::ALL)->middleware('throttle:places');
         Route::post('/share/{id}', 'kit')->whereNumber('id')->middleware('throttle:places');
