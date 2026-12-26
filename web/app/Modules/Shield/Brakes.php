@@ -15,11 +15,11 @@ final readonly class Brakes
 {
     /** key => what stops, what people read, and the addresses. Only changes are stopped; everyone can still look. */
     public const ALL = [
-        'join' => ['Nobody new can join', 'For many false accounts at once.', 'Joining is closed for a short time. Please try again later today.', '#^(join|sign-in-with)(/|$)#'],
-        'write' => ['Nobody can write to others', 'For a wave of spam or payment tricks. Help requests still come in.', 'Messages are closed for a short time. Please try again later today.', '#^(messages|talks?|ask|rooms|network/\d+/message|campaigns/friends)(/|$)(?!.*(report|leave)$)#'],
-        'money' => ['No money leaves', 'For a stolen account of someone who handles money.', 'Payments out are closed for a short time. Your money is safe.', '#^(payout|admin/payouts|group/\d+/(bank|pay|asks))(/|$)(?!.*(cancel|stop|refuse|back)$)#'],
-        'files' => ['Nobody can send a file', 'For harmful files.', 'Files are closed for a short time. Please try again later today.', null],
-        'machines' => ['No CRM or other machine gets in', 'For a stolen CRM login. Homes stay as they are, and files are sent again later.', 'Closed for a short time. Please send it again later.', '#^(feeds|feeds-door|soldly/news)(/|$)#'],
+        'join' => ['New members', 'For many false accounts at once.', 'Joining is closed for a short time. Please try again later today.', '#^(join|sign-in-with)(/|$)#'],
+        'write' => ['Messages between people', 'For a wave of spam or payment tricks. Help requests still come in.', 'Messages are closed for a short time. Please try again later today.', '#^(messages|talks?|ask|rooms|network/\d+/message|campaigns/friends)(/|$)(?!.*(report|leave)$)#'],
+        'money' => ['Money out', 'For a stolen account of someone who handles money.', 'Payments out are closed for a short time. Your money is safe.', '#^(payout|admin/payouts|group/\d+/(bank|pay|asks))(/|$)(?!.*(cancel|stop|refuse|back)$)#'],
+        'files' => ['Sending files', 'For harmful files.', 'Files are closed for a short time. Please try again later today.', null],
+        'machines' => ['CRMs and other machines', 'For a stolen CRM login. Homes stay as they are until it goes on.', 'Closed for a short time. Please send it again later.', '#^(feeds|feeds-door|soldly/news)(/|$)#'],
     ];
 
     public function __construct(private Settings $settings) {}

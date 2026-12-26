@@ -54,9 +54,9 @@ it('is pressed by the security team, with a reason, after they prove who they ar
     $this->actingAs($hq)->withSession(['confirmed_at' => 0])->get('/admin/security')->assertInertia(fn ($page) => $page->has('brakes', 5)->where('brakes.0.on', false));
     $this->withoutMiddleware(EnsureRecentSignIn::class);
     $this->post('/admin/security/stop', ['key' => 'join', 'on' => true])->assertSessionHasErrors('reason');
-    $this->post('/admin/security/stop', ['key' => 'join', 'on' => true, 'reason' => 'False accounts'])->assertSessionHas('message', 'Nobody new can join: stopped now.');
+    $this->post('/admin/security/stop', ['key' => 'join', 'on' => true, 'reason' => 'False accounts'])->assertSessionHas('message', 'New members: stopped now.');
     expect(app(Settings::class)->get('shield.stop-join'))->toBeTrue()->and(DB::table('audit_log')->where('action', 'security.stopped')->value('reason'))->toBe('False accounts');
-    $this->post('/admin/security/stop', ['key' => 'join', 'on' => false])->assertSessionHas('message', 'Nobody new can join: goes on again.');
+    $this->post('/admin/security/stop', ['key' => 'join', 'on' => false])->assertSessionHas('message', 'New members: goes on again.');
 });
 
 it('sees if a stranger can send emails in our name', function (array $lines, bool $ok): void {

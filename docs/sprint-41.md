@@ -14,7 +14,7 @@ Owner: "security cannot be compromised ... precautions taken to block phishing, 
 9. `/.well-known/security.txt`.
 
 ## What the new test found, and is repaired
-Seven public addresses and one of the back office fell over with an error page when somebody sent broken letters or a list in the address: assistant agents (site and app), prices, waiting, agents, calculators, homes of the app, and removing a passkey. Nobody could read or change anything with it.
+Seven public addresses and two for members fell over with an error page when somebody sent broken letters or a list in the address: assistant agents (site and app), prices, waiting, agents, calculators, homes of the app, saved replies, and removing a passkey. Nobody could read or change anything with it.
 
 ## Not built
 - A command that encrypts everything again after a change of `APP_KEY`.
