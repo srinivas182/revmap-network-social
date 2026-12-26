@@ -123,7 +123,7 @@ final class ChecksController
     }
 
     /** Up to four homes beside each other. */
-    public function compare(#[CurrentUser] User $user, Request $request, Duty $duty): Response
+    public function compare(#[CurrentUser] User $user, Request $request): Response
     {
         $saved = $this->folders->homes($user, 60);
         $checked = HomeCheck::query()->where('user_id', $user->id)->latest('updated_at')->limit(60)->pluck('listing_id')->all();
@@ -150,7 +150,6 @@ final class ChecksController
             $rows[] = [
                 'home' => $home->card, 'market' => $home->market, 'mine' => $check->exists ? $this->brief($check) : null, 'others' => $this->others($user, $id),
                 // Only from a price that the page shows, and only for a sale.
-                'duty' => $home->market === 'buy' && $home->price !== null && str_contains((string) $home->card['price'], number_format($home->price)) ? $duty->of($home->state, $home->price, 'live')['sum'] : null,
             ];
         }
 

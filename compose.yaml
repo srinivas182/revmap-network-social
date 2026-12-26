@@ -20,7 +20,8 @@ services:
     <<: *app
     ports: ["${SRE_PORT:-127.0.0.1:8000}:8080"]
     # A name of our own: on a shared server another project may have an "app" too.
-    networks: { default: { aliases: [sre-app] } }
+    # The FTP server reaches the app through "door" and nothing else.
+    networks: { default: { aliases: [sre-app] }, door: {} }
 
   worker:
     <<: *app
@@ -96,12 +97,25 @@ services:
   # SRE's own FTP server, for CRMs that send files. Start it with deploy/ftp-on.sh
   # It asks the app who may come in, and keeps no accounts of its own.
   ftp:
-    image: drakkan/sftpgo:v2.6.6-alpine
+    # Strangers can knock here, so keep it new: older than 2.7.1 lets someone with a password out of their folder (CVE-2026-30914).
+    image: drakkan/sftpgo:v2.7.6-alpine
     profiles: [ftp]
     restart: unless-stopped
     user: "33:33"
     ports: ["${FTP_PORT:-21}:2121", "${SFTP_PORT:-22}:2022", "50000-50100:50000-50100"]
-    volumes: [storage:/app/storage/app, ./deploy/ftp.json:/etc/sftpgo/sftpgo.json:ro, ftp-keys:/var/lib/sftpgo]
+    # It sees the folder for incoming files, never the papers, photos or backups beside it, and not the database.
+    volumes:
+      - { type: volume, source: storage, target: /app/storage/app/feeds-in, volume: { subpath: feeds-in } }
+      - ./deploy/ftp.json:/etc/sftpgo/sftpgo.json:ro
+      - ftp-keys:/var/lib/sftpgo
+    networks: [door]
+    # Should someone break into it: no rights, nothing to write but the two folders, and little to use up.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 200
     environment:
       SFTPGO_DATA_PROVIDER__EXTERNAL_AUTH_HOOK: "http://app:8080/feeds-door?key=${FEEDS_DOOR_KEY:-}"
       # The address of this server on the internet. An FTP program needs it for each file.
@@ -146,6 +160,9 @@ services:
     environment: { STAGE_DOMAIN: "${STAGE_DOMAIN:-localhost}" }
     volumes: [./deploy/stage.Caddyfile:/etc/caddy/Caddyfile:ro, ./deploy/.state/door:/etc/caddy/lock:ro, front:/data]
     logging: *logging
+
+networks:
+  door:
 
 volumes:
   storage:

@@ -36,6 +36,21 @@ final class CalculatorsController
         return response()->json([...$of($input['state']), 'states' => array_map(fn (string $state): array => ['state' => $state, 'sum' => ($one = $of($state))['sum'], 'isMost' => $one['isMost']], array_keys(Duty::NAMES))]);
     }
 
+    /** Many homes at once, each as STATE:price, for a list that someone compares. */
+    public function homes(Request $request, Duty $duty): JsonResponse
+    {
+        $input = $request->validate(['who' => ['required', Rule::in(['live', 'first', 'let'])], 'homes' => ['required', 'string', 'max:800', 'regex:/^(VIC|NSW|QLD|WA|SA|TAS|ACT|NT):[1-9]\d{0,8}(,(VIC|NSW|QLD|WA|SA|TAS|ACT|NT):[1-9]\d{0,8}){0,39}$/']]);
+        $found = [];
+
+        foreach (array_unique(explode(',', $input['homes'])) as $home) {
+            [$state, $price] = explode(':', $home);
+            $one = $duty->of($state, (int) $price, $input['who']);
+            $found[$home] = ['sum' => $one['sum'], 'isMost' => $one['isMost']];
+        }
+
+        return response()->json($found);
+    }
+
     public function fees(Request $request, SellingFees $fees): JsonResponse
     {
         return response()->json($fees->forSale((int) $request->validate(['price' => ['required', 'integer', 'between:1,100000000']])['price']));

@@ -35,9 +35,11 @@ fi
 run() { sudo -u deploy env SRE_VERSION="$version" SRE_IMAGE="${SRE_IMAGE:-$(value SRE_IMAGE)}" SRE_ENV_FILE=.env docker compose --profile ftp "$@"; }
 # The app reads its new key only when it starts.
 run up --detach --no-build --wait app >/dev/null
+# The FTP server gets this one folder and no other, so it must be there first.
+run exec -T app mkdir -p storage/app/feeds-in
 # It keeps the keys that prove who it is in a place of its own. Docker gives an empty place back to
 # its first owner at every start, so a file goes in first.
-run run --rm --no-deps --user 0 --entrypoint sh ftp -c 'touch /var/lib/sftpgo/.kept && chown -R 33:33 /var/lib/sftpgo'
+run run --rm --no-deps --user 0 --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --entrypoint sh ftp -c 'touch /var/lib/sftpgo/.kept && chown -R 33:33 /var/lib/sftpgo'
 run up --detach --no-deps ftp >/dev/null
 # Docker holds the port open for a program that already stopped, so only its greeting counts.
 for try in $(seq 20); do

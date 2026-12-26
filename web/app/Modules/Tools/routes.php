@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('calculators')->controller(CalculatorsController::class)->group(function (): void {
     Route::get('/', 'show');
     Route::get('/duty', 'duty')->middleware('throttle:places');
+    Route::get('/homes', 'homes')->middleware('throttle:places');
     Route::get('/fees', 'fees')->middleware('throttle:places');
 });
 

@@ -2,7 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { Menu, UserRound } from '@/ui/icons';
 
-const link = 'inline-flex min-h-11 items-center px-3 hover:underline max-md:hidden';
+const link = 'inline-flex min-h-11 items-center px-2 whitespace-nowrap hover:underline max-md:hidden lg:px-3';
 
 /** With a middle, such as the kinds of property on the search page, the logo stands on the left, as on the website. */
 export function SiteHeader({ middle }: { middle?: ReactNode }) {

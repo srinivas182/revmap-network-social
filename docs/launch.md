@@ -4,6 +4,7 @@ HQ, **Launch** shows what must still be done, who has it, and copies the list fo
 
 ## Six weeks before
 1. Real servers: [setup.md](setup.md), then [security.md](security.md). Test server first, then the live one.
+   On the live server also run `bash /srv/sre/deploy/ftp-on.sh ftp.socialrealestate.ai` as root (Srini, 26 December: FTP is on from the first day). How it is kept safe: [crm-in-the-back-office.md](crm-in-the-back-office.md).
 2. Integrations in Admin: Brevo, Stripe with test keys, ABN Lookup, Cloudflare R2, a map, Anthropic. Press Test on each.
 3. Launch, Switches: **Safety first** for everyone.
 4. Book the outside security test.

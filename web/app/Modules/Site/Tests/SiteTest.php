@@ -119,3 +119,8 @@ it('allows only players it knows', function (?string $link, ?string $frame): voi
     ['https://www.youtube.com/watch?v=abcdefghijk&t=3', 'https://www.youtube-nocookie.com/embed/abcdefghijk?autoplay=1&rel=0'], ['https://vimeo.com/123456789/abcdef12', 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1&h=abcdef12'],
     ['https://my.matterport.com/show/?m=AbCdEf12345', 'https://my.matterport.com/show/?m=AbCdEf12345&play=1'], ['https://evil.example.test/watch?v=abcdefghijk', null], ['https://youtube.com.evil.example.test/watch?v=abcdefghijk', null], ['javascript:alert(1)', null], [null, null],
 ]);
+
+it('says what a home costs to buy, and not for a shop or a rental', function (): void {
+    $costs = fn (array $more): bool => $this->followingRedirects()->get(($this->path)(($this->home)($more)))->assertOk()->inertiaProps('costs');
+    expect($costs([]))->toBeTrue()->and($costs(['street_number' => '2', 'is_rental' => true]))->toBeFalse()->and($costs(['street_number' => '3', 'kind' => 'commercial', 'category' => 'Retail']))->toBeFalse();
+});
