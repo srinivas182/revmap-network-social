@@ -17,6 +17,8 @@ use App\Modules\Search\Contracts\HomeLists;
 use App\Modules\Sharing\Contracts\ShareTrail;
 use App\Modules\Sharing\Contracts\Studio;
 use App\Platform\Features\Features;
+use App\Platform\Roles\CurrentRole;
+use App\Platform\Roles\Role;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -34,12 +36,16 @@ final class EarnController
 {
     private const RULES = 'You write one short post for a person in Australia who shares a home that someone else is selling, with friends and followers. Use only the facts given; never invent a feature, view, school, distance, price, return or legal claim. Never say that they own, sell or manage the home, or have been inside. Do not describe who should live there, do not say what it is worth, and never promise that anyone earns money. No hashtags, no link, at most one emoji. Plain, warm English. Output only the post. ';
 
+    /** Seven homes and one place to see more fill two rows. */
+    private const FIRST = 7;
+
     public const PLACES = ['facebook' => ['Facebook', 'At most 60 words in 2 short paragraphs. End with a friendly question.', 65], 'instagram' => ['Instagram', 'At most 40 words. The first line must make someone stop.', 45], 'text' => ['Message', 'At most 25 words, as to a friend.', 30]];
 
-    public function __construct(private readonly PublicHomes $homes, private readonly AiDesk $desk, private readonly Links $links, private readonly Today $today) {}
+    public function __construct(private readonly PublicHomes $homes, private readonly AiDesk $desk, private readonly Links $links, private readonly Today $today, private readonly CurrentRole $current) {}
 
     public function index(#[CurrentUser] User $user, ShareTrail $trail, HomeLists $lists, Ledger $ledger, GroupAccounts $groups, Features $features): Response
     {
+        $own = $this->own($user);
         $mine = $trail->numbers($user->id);
         $shared = $trail->homes($user->id, 60);
         $money = $features->enabled('wallet.on', $user) ? $ledger->of($user->id) : null;
@@ -47,11 +53,37 @@ final class EarnController
         $like = [...$shared, ...$lists->saved($user->id)];
 
         return Inertia::render('sharing/earn', [
-            'homes' => $lists->toShare($like, $shared, 12), 'today' => $features->enabled('sharing.today', $user) ? $this->today->for($user, array_slice($like, 0, 60)) : [], 'steps' => $mine['steps'], 'shared' => $mine['links'],
+            'homes' => $lists->toShare($like, $shared, 12), 'mine' => $own === null ? null : $lists->pick('', ...$own, skip: 0, most: self::FIRST), 'fresh' => $lists->pick('', $own['agentId'] ?? null, $own['agencyId'] ?? null, 0, self::FIRST, isOthers: true), 'today' => $features->enabled('sharing.today', $user) ? $this->today->for($user, array_slice($like, 0, 60)) : [], 'steps' => $mine['steps'], 'shared' => $mine['links'],
             'days' => array_map(fn (int $ago): array => ['at' => $day = today()->subDays($ago)->toDateString(), 'total' => $mine['days'][$day] ?? 0], range(27, 0)),
             'money' => $money === null ? null : ['ready' => $money['ready'], 'pending' => $money['pending'] + $money['check']], 'joined' => User::query()->where('introduced_by', $user->id)->count(),
             'link' => $link['link'], 'ad' => $link['ad'], 'groups' => array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name'], 'isManager' => $one['isManager'], 'isFirst' => $one['isFirst']], $groups->of($user)), 'earns' => $features->enabled('rewards.on', $user),
         ]);
+    }
+
+    /** The next homes, or the ones that fit the words. */
+    public function find(#[CurrentUser] User $user, Request $request, HomeLists $lists): JsonResponse
+    {
+        $input = $request->validate(['q' => ['nullable', 'string', 'max:80'], 'mine' => ['nullable', 'boolean'], 'others' => ['nullable', 'boolean'], 'after' => ['nullable', 'integer', 'min:0', 'max:2000']]);
+        $nobody = ['agentId' => null, 'agencyId' => null];
+        $own = $request->boolean('mine') ? ($this->own($user) ?? abort(404)) : ($request->boolean('others') ? ($this->own($user) ?? $nobody) : $nobody);
+
+        return response()->json($lists->pick((string) ($input['q'] ?? ''), ...$own, skip: (int) ($input['after'] ?? 0), most: 12, isOthers: $request->boolean('others')));
+    }
+
+    /**
+     * Who lists homes sees those first: the whole agency for its owner and office, their own for an agent.
+     *
+     * @return array{agentId: int|null, agencyId: int|null}|null
+     */
+    private function own(User $user): ?array
+    {
+        $role = $this->current->get();
+
+        return match ($role?->role) {
+            Role::Agency, Role::Staff => $role->agencyId === null ? null : ['agentId' => null, 'agencyId' => $role->agencyId],
+            Role::Agent, Role::PropertyManager => ['agentId' => $user->id, 'agencyId' => null],
+            default => null,
+        };
     }
 
     /** Everything for one post. The words can be changed; the first line and the link cannot. */

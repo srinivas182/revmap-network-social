@@ -12,3 +12,11 @@ Asked by Srini, 26 December: "goal is people should start sharing with one butto
 For the lawyer: is the one word "Ad" enough, and is its place at the end of an email right?
 
 Next: connect Facebook Pages, Instagram and LinkedIn once, so a post goes out without opening them. It needs an app at Meta (with their review) and one at LinkedIn.
+
+## The Homes tab
+
+- A search box finds any home by address, suburb, postcode or property number while someone types. A hidden street is never found this way.
+- An agency sees all its homes first, an agent their own, sold ones at the end. Then "Good to share today", then seven that others just listed, with a place to show more. Everyone else starts with today and what was just listed.
+- Each home has the same card with the signs under it.
+
+Later, at the very end (Srini): connect a Facebook Page, Instagram and LinkedIn once, under Integrations at HQ, Off until Meta says yes.

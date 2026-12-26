@@ -6,12 +6,14 @@ use App\Models\User;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Listings\Listing;
 use App\Modules\Listings\Listings;
+use App\Modules\People\Contracts\Memberships;
 use App\Modules\Sharing\Contracts\Post;
 use App\Modules\Sharing\MakeReel;
 use App\Modules\Sharing\Picture;
 use App\Modules\Sharing\Reel;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
+use App\Platform\Roles\Role;
 use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Process\PendingProcess;
@@ -167,4 +169,27 @@ it('opens a home in each place, with its own picture in the card', function (): 
     $page = (string) $this->get("{$link}?p=f&c=new", ['User-Agent' => 'facebookexternalhit/1.1'])->assertOk()->assertSee('1 Bay Road')->content();
     preg_match('/og:image" content="([^"]+)"/', $page, $found);
     expect(getimagesizefromstring($this->get(html_entity_decode($found[1]))->assertOk()->content()))->toMatchArray([0 => 1200, 1 => 630]);
+});
+
+it('shows people who list homes their own first, and finds any other home by words or number', function (): void {
+    $mine = ($this->home)();
+    $sold = ($this->home)(['status' => 'sold', 'sold_on' => '2027-06-01', 'street' => 'Lake Street']);
+    $other = User::factory()->create();
+    $far = ($this->home)(['agent_id' => $other->id, 'street_number' => '27', 'street' => 'Hill Crescent', 'suburb' => 'Lara', 'postcode' => '3212']);
+    app(Memberships::class)->join($this->agent, Role::Agent);
+    DB::table('memberships')->where('user_id', $this->agent->id)->update(['status' => 'active']);
+    $this->artisan('search:rebuild');
+    $ids = fn (mixed $homes): array => array_column($homes, 'id');
+
+    $page = $this->actingAs($this->agent)->get('/share')->assertOk();
+    // Homes for sale come before the one that is sold.
+    expect($ids($page->inertiaProps('mine.homes')))->toBe([$mine->id, $sold->id])->and($ids($page->inertiaProps('fresh.homes')))->toBe([$far->id]);
+    $find = fn (string $words, string $more = ''): array => $ids($this->getJson('/share/find?q='.rawurlencode($words).$more)->assertOk()->json('homes'));
+    expect($find('hill'))->toBe([$far->id])->and($find('27 Hill Cres, Lara'))->toBe([$far->id])->and($find('3212'))->toBe([$far->id])->and($find("Property No. {$mine->id}")[0])->toBe($mine->id)
+        ->and($find('lake'))->toBe([])->and($find('lake', '&mine=1'))->toBe([$sold->id])->and($find('hill', '&mine=1'))->toBe([])->and($find('%'))->toBe([]);
+
+    // Everyone else starts with what is new.
+    $this->actingAs($this->ana)->get('/share')->assertInertia(fn ($page) => $page->where('mine', null)->has('fresh.homes', 2));
+    $this->getJson('/share/find?mine=1')->assertNotFound();
+    expect($this->getJson('/share/find?after=1')->json('homes'))->toHaveCount(1);
 });
