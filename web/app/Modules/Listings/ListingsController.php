@@ -10,6 +10,7 @@ use App\Modules\Billing\Contracts\Packages;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Listings\Contracts\Kind;
 use App\Modules\Offers\Contracts\HomeOffers;
+use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
@@ -90,11 +91,13 @@ final class ListingsController
 
         return Inertia::render('listings/show', [
             'helper' => app(Features::class)->enabled('listings.helper', $user),
+            'team' => $listing->agency_id === null || $listing->by_owner ? [] : array_diff_key(app(AgencyDirectory::class)->team($listing->agency_id), [$listing->agent_id => 1]), 'withAgents' => $listing->with_agents,
+            'guide' => $listing->guide === null ? null : ['name' => $listing->guide['name'], 'on' => $listing->guide['on'], 'link' => $this->files->url($listing->guide['place'], $listing->guide['path'])], 'needsGuide' => $listing->guide === null && $listing->state === 'VIC' && $listing->kind === Kind::Residential && ! $listing->is_rental && in_array($listing->status, [Status::Active, Status::ComingSoon, Status::Draft], true),
             'offers' => app(HomeOffers::class)->of($listing->id, null), 'zone' => HomeTime::zone($listing->state), 'listing' => $this->full($listing), 'needsPackage' => $this->listings->needsPackage($listing), 'package' => $listing->package === null ? null : ($packages->names([$listing->package])[$listing->package] ?? null),
             'moves' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label()], $this->moves($listing)),
             'history' => $listing->events()->with('user:id,name')->limit(40)->get()->map(fn (ListingEvent $event): array => [
                 'id' => $event->id, 'kind' => $event->kind, 'at' => $event->created_at->toIso8601String(), 'who' => $event->user->name ?? ($event->source === 'crm' ? 'Your CRM' : 'System'),
-                'changes' => collect($event->changes)->except(['published_at', 'notes', 'crm_agent', 'agency_id', 'agent_id', 'created_by', 'external_id'])->map(fn (array $pair): array => array_map(fn (mixed $value): ?string => $value === null ? null : Str::limit(is_scalar($value) ? (string) $value : (string) json_encode($value), 80), $pair))->all(),
+                'changes' => collect($event->changes)->except(['published_at', 'notes', 'crm_agent', 'agency_id', 'agent_id', 'created_by', 'external_id', 'guide', 'with_agents'])->map(fn (array $pair): array => array_map(fn (mixed $value): ?string => $value === null ? null : Str::limit(is_scalar($value) ? (string) $value : (string) json_encode($value), 80), $pair))->all(),
             ]),
         ]);
     }
@@ -151,6 +154,36 @@ final class ListingsController
         }
 
         return back();
+    }
+
+    /** Colleagues who sell this home together with the first agent. Also for a home from a CRM that names only one. */
+    public function agents(#[CurrentUser] User $user, Request $request, AgencyDirectory $directory, int $id): RedirectResponse
+    {
+        $listing = $this->find($user, $id);
+        abort_if($listing->agency_id === null || $listing->by_owner, 404);
+        $asked = array_map(intval(...), $request->validate(['agents' => ['present', 'array', 'max:3'], 'agents.*' => ['integer', 'distinct']], ['agents.max' => 'A home can have four agents at most.'])['agents']);
+        $this->listings->save($listing, ['with_agents' => array_values(array_diff(array_intersect($asked, array_keys($directory->team($listing->agency_id))), [$listing->agent_id]))], $user);
+
+        return back()->with('message', 'Saved.');
+    }
+
+    /** The price guide as a PDF. A new one takes the place of the old one. */
+    public function guide(#[CurrentUser] User $user, Request $request, FileStore $files, int $id): RedirectResponse
+    {
+        $listing = $this->find($user, $id);
+        $request->validate(['guide' => ['required', 'file', 'mimes:pdf', 'max:10240']], ['guide.required' => 'Choose the PDF.', 'guide.mimes' => 'Use a PDF.', 'guide.max' => 'Use a PDF under 10 MB.']);
+        $this->listings->keepGuide($listing, (string) $request->file('guide')->get(), Str::limit($request->file('guide')->getClientOriginalName(), 100, ''), $files, $user);
+
+        return back()->with('message', 'The price guide is on the page of the home.');
+    }
+
+    public function dropGuide(#[CurrentUser] User $user, FileStore $files, int $id): RedirectResponse
+    {
+        $listing = $this->find($user, $id);
+        $listing->guide === null || $files->delete($listing->guide['place'], $listing->guide['path']);
+        $this->listings->save($listing, ['guide' => null], $user);
+
+        return back()->with('message', 'The price guide is gone.');
     }
 
     public function arrangePhotos(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse

@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { Download, QrCode, Share2 } from '@/ui/icons';
+import { CircleCheck, Download, QrCode, Share2 } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime, formatDay, formatMoney, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
@@ -9,7 +9,7 @@ import { KpiGrid } from '@/ui/kpi';
 import { ShareDialog } from '@/ui/public/share-dialog';
 import { ShareTabs } from './tabs';
 
-type Row = { id: number | null; link: string | null; path: string | null; title: string; for: string | null; visits: number; people: number; joined: number; steps: Record<'asked' | 'booked' | 'came' | 'bought', number>; pending: number | null; earned: number | null; events: string[]; last: string | null };
+type Row = { worked: string[]; id: number | null; link: string | null; path: string | null; title: string; for: string | null; visits: number; people: number; joined: number; steps: Record<'asked' | 'booked' | 'came' | 'bought', number>; pending: number | null; earned: number | null; events: string[]; last: string | null };
 type Props = { rows: Row[]; pending: number; earned: number; hasMoney: boolean; places: { place: string; label: string; people: number; opened: number }[]; shared: number; people: number; opened: number; joined: number; days: { at: string; total: number }[] };
 
 /** From share to earned. The money is the money in the wallet, to the cent. */
@@ -80,7 +80,7 @@ function Table({ rows, others, hasMoney, pending, earned, onShare }: { rows: Row
 function Title({ one }: { one: Row }) {
     return (
         <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2.5">{one.path ? <Link href={one.path} className="inline-flex min-h-11 items-center font-semibold wrap-anywhere text-action-dark hover:underline">{one.title}</Link> : <span className="font-semibold">{one.title}</span>}{one.for && <Badge tone="info">For {one.for}</Badge>}</div>
+            <div className="flex flex-wrap items-center gap-x-2.5">{one.path ? <Link href={one.path} className="inline-flex min-h-11 items-center font-semibold wrap-anywhere text-action-dark hover:underline">{one.title}</Link> : <span className="font-semibold">{one.title}</span>}{one.for && <Badge tone="info">For {one.for}</Badge>}</div>{one.worked.length > 0 && <p className="flex items-center gap-1.5 text-sm font-medium text-good"><CircleCheck size={15} aria-hidden />People came from {one.worked.join(', ')}</p>}
             {one.events.map((words) => <p key={words} className="text-sm wrap-anywhere text-ink-soft">{words}</p>)}
             {one.id !== null && <p className="text-sm text-ink-soft">{one.last ? `Last opened ${formatDateTime(one.last)}` : 'Not opened yet'}</p>}
         </div>

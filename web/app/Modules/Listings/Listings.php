@@ -6,6 +6,7 @@ namespace App\Modules\Listings;
 
 use App\Models\User;
 use App\Modules\Billing\Contracts\Packages;
+use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Listings\Contracts\IncomingListing;
 use App\Modules\Listings\Contracts\ListingIntake;
 use App\Modules\People\Contracts\AgencyDirectory;
@@ -163,7 +164,18 @@ final class Listings implements ListingIntake
                 $fields['agent_id'] = $this->directory->agentByEmail($incoming->agencyId, $fields['crm_agent']['email']) ?? $fields['agent_id'] ?? $listing->agent_id;
             }
 
+            $guide = $fields['guide_url'] ?? null;
+            $others = $fields['with_emails'] ?? null;
+            unset($fields['guide_url'], $fields['with_emails']);
+
+            // A CRM that names one agent says nothing about the colleague that someone chose here.
+            if (is_array($others) && $others !== []) {
+                $fields['with_agents'] = array_values(array_unique(array_diff(array_filter(array_map(fn (string $email): ?int => $this->directory->agentByEmail($incoming->agencyId, $email), $others)), [$fields['agent_id'] ?? $listing->agent_id])));
+            }
+
             $this->save($listing, [...$fields, 'notes' => $incoming->notes, 'source_hash' => $incoming->hash, 'source_modified_at' => $incoming->modifiedAt], null, 'crm');
+
+            is_string($guide) && ($listing->guide['source'] ?? null) !== $guide && FetchGuide::dispatch($listing->id, $guide)->afterCommit();
 
             if ($media !== null) {
                 $this->syncMedia($listing, $media);
@@ -179,6 +191,15 @@ final class Listings implements ListingIntake
 
             return ['result' => $isNew ? 'new' : 'changed', 'id' => $listing->id];
         });
+    }
+
+    public function keepGuide(Listing $listing, string $bytes, string $name, FileStore $files, ?User $by, ?string $source = null): void
+    {
+        $old = $listing->guide;
+        $path = "listings/{$listing->id}/guide-".substr(hash('sha256', $bytes), 0, 24).'.pdf';
+        $place = $files->put($path, $bytes, 'application/pdf');
+        $this->save($listing, ['guide' => array_filter(['place' => $place, 'path' => $path, 'name' => $name, 'on' => today('Australia/Melbourne')->toDateString(), 'source' => $source])], $by, $by === null ? 'crm' : 'person');
+        $old === null || $old['path'] === $path || $files->delete($old['place'], $old['path']);
     }
 
     /** The CRM's own number, without the mark we add when two CRMs use the same one. */

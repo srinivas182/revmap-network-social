@@ -7,6 +7,7 @@ namespace App\Modules\Search;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Modules\Search\Contracts\SearchEngine;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -25,7 +26,7 @@ final class Lists implements HomeLists
 
     public function of(string $who, int $id, array $markets, int $most, ?int $except = null): array
     {
-        return $this->cards(DB::table('search_homes')->where($this->column($who), $id)->whereIn('market', $markets)->when($except !== null, fn (Builder $query) => $query->where('listing_id', '<>', $except))->orderByRaw("market in ('sold', 'let'), jsonb_array_length(card->'photos') = 0")->orderByDesc('since'), $most);
+        return $this->cards(DB::table('search_homes')->where($this->whose($who, $id))->whereIn('market', $markets)->when($except !== null, fn (Builder $query) => $query->where('listing_id', '<>', $except))->orderByRaw("market in ('sold', 'let'), jsonb_array_length(card->'photos') = 0")->orderByDesc('since'), $most);
     }
 
     public function toShare(array $like, array $not, int $most): array
@@ -42,7 +43,7 @@ final class Lists implements HomeLists
         $words = trim((string) preg_replace('/\s+/', ' ', (string) preg_replace('/^(property )?(no\.?|number|#) ?(?=\d+$)/i', '', trim(str_replace(',', ' ', $words)))));
         $isOwn = ! $isOthers && ($agentId !== null || $agencyId !== null);
         // An agent shares a sale too. For everybody else a home that is gone is only noise.
-        $query = DB::table('search_homes')->when($agentId !== null, fn (Builder $some) => $isOthers ? $some->whereRaw('agent_id is distinct from ?', [$agentId]) : $some->where('agent_id', $agentId))->when($agencyId !== null, fn (Builder $some) => $isOthers ? $some->whereRaw('agency_id is distinct from ?', [$agencyId]) : $some->where('agency_id', $agencyId))->whereIn('market', $isOwn ? ['buy', 'rent', 'sold', 'let'] : ['buy', 'rent']);
+        $query = DB::table('search_homes')->when($agentId, fn (Builder $some, int $agentId) => $isOthers ? $some->whereRaw('agent_id is distinct from ?', [$agentId])->whereJsonDoesntContain('with_agents', $agentId) : $some->where($this->whose('agent', $agentId)))->when($agencyId !== null, fn (Builder $some) => $isOthers ? $some->whereRaw('agency_id is distinct from ?', [$agencyId]) : $some->where('agency_id', $agencyId))->whereIn('market', $isOwn ? ['buy', 'rent', 'sold', 'let'] : ['buy', 'rent']);
         $isNumber = preg_match('/^\d{1,9}$/', $words) === 1;
 
         if ($words !== '') {
@@ -77,7 +78,7 @@ final class Lists implements HomeLists
 
     public function counts(string $who, int $id): array
     {
-        $found = DB::table('search_homes')->where($this->column($who), $id)->where(fn (Builder $any) => $any->whereIn('market', ['buy', 'rent'])->orWhereRaw('coalesce(ended_on, since::date) >= ?', [now()->subYear()->toDateString()]))
+        $found = DB::table('search_homes')->where($this->whose($who, $id))->where(fn (Builder $any) => $any->whereIn('market', ['buy', 'rent'])->orWhereRaw('coalesce(ended_on, since::date) >= ?', [now()->subYear()->toDateString()]))
             ->selectRaw('market, count(*) as total')->groupBy('market')->pluck('total', 'market');
 
         return ['buy' => (int) ($found['buy'] ?? 0), 'rent' => (int) ($found['rent'] ?? 0), 'sold' => (int) ($found['sold'] ?? 0), 'let' => (int) ($found['let'] ?? 0)];
@@ -85,7 +86,7 @@ final class Lists implements HomeLists
 
     public function reach(string $who, int $id): array
     {
-        $found = DB::table('search_homes')->where($this->column($who), $id)->where(fn (Builder $any) => $any->whereIn('market', ['buy', 'rent'])->orWhereRaw('coalesce(ended_on, since::date) >= ?', [now()->subYear()->toDateString()]))
+        $found = DB::table('search_homes')->where($this->whose($who, $id))->where(fn (Builder $any) => $any->whereIn('market', ['buy', 'rent'])->orWhereRaw('coalesce(ended_on, since::date) >= ?', [now()->subYear()->toDateString()]))
             ->selectRaw("count(distinct suburb) filter (where market in ('buy', 'rent')) as now, count(distinct suburb) filter (where market in ('sold', 'let')) as done, count(distinct suburb) as total")->first();
 
         return ['now' => (int) ($found->now ?? 0), 'done' => (int) ($found->done ?? 0), 'all' => (int) ($found->total ?? 0)];
@@ -166,9 +167,10 @@ final class Lists implements HomeLists
         return $found === null ? null : ['lat' => (float) $found->lat, 'lng' => (float) $found->lng];
     }
 
-    private function column(string $who): string
+    /** @return Closure(Builder): Builder homes of an agency, or of an agent, also when a colleague is named first */
+    private function whose(string $who, int $id): Closure
     {
-        return $who === 'agent' ? 'agent_id' : 'agency_id';
+        return fn (Builder $some): Builder => $who === 'agent' ? $some->where('agent_id', $id)->orWhereJsonContains('with_agents', $id) : $some->where('agency_id', $id);
     }
 
     /** @return list<array<string, mixed>> */

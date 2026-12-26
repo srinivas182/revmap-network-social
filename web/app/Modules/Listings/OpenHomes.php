@@ -69,7 +69,7 @@ final class OpenHomes implements PublicHomes
                 'agency' => $agency['name'] ?? $agent ?? ($home->by_owner ? 'For sale by the owner' : 'Private seller'), 'agencyLogo' => $agency['logo'] ?? null, 'colour' => $agency['colour'] ?? null, 'agent' => $agent, 'agentPhoto' => $person['photo'] ?? null, 'bonus' => $home->bonus, 'slug' => self::slug($home),
                 'photos' => array_values(array_filter($home->media->take(self::PHOTOS)->map(fn (Media $one): ?string => $one->toView($this->files)['urls']['m'] ?? null)->all())), 'photoCount' => $home->media->count(),
             ],
-            $person['id'] ?? null, $agency['id'] ?? null, $home->sold_on?->toDateString(), $home->by_owner ? $home->agent_id : null,
+            $person['id'] ?? null, $agency['id'] ?? null, $home->sold_on?->toDateString(), $home->by_owner ? $home->agent_id : null, $home->by_owner || $home->with_agents === [] ? [] : array_keys($this->people->agents($home->with_agents)),
         );
     }
 
@@ -89,7 +89,7 @@ final class OpenHomes implements PublicHomes
             'media' => $home->media->map(fn (Media $one): array => $one->toView($this->files))->values()->all(), 'video' => $home->video_url, 'tour' => $home->tour_url,
             'visits' => $sold ? [] : $home->visits->filter(fn (Visit $one): bool => $one->ends_at->isFuture())->map(fn (Visit $one): array => ['id' => $one->id, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String()])->values()->all(),
             'auction' => ! $sold && $home->auction_at?->isFuture() ? $home->auction_at->toIso8601String() : null, 'bond' => $rental ? $home->bond : null, 'available' => $rental && ! $sold ? $home->available_on?->toDateString() : null, 'soldOn' => $home->sold_on?->toDateString(),
-            'phone' => $home->crm_agent['phone'] ?? null, 'byOwner' => $home->by_owner, 'changed' => $home->updated_at->toIso8601String(), 'published' => $home->published_at?->toIso8601String(),
+            'phone' => $home->crm_agent['phone'] ?? null, 'guide' => $home->guide === null || $rental || $sold ? null : ['link' => $this->files->url($home->guide['place'], $home->guide['path']), 'on' => $home->guide['on']], 'byOwner' => $home->by_owner, 'changed' => $home->updated_at->toIso8601String(), 'published' => $home->published_at?->toIso8601String(),
         ];
     }
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Listings;
 
+use App\Models\User;
+use App\Modules\Files\Contracts\FileStore;
 use App\Platform\Samples\AddsSamples;
 use App\Platform\Samples\Cast;
 use App\Platform\Samples\ProvidesSamples;
@@ -107,5 +109,33 @@ final class ListingsSamples implements AddsSamples, ProvidesSamples
         }
 
         Listing::query()->where('description', 'like', '%made-up home for testing%')->whereNull('tour_url')->update(['tour_url' => self::TOUR]);
+
+        // A home of two agents, and a few with a price guide.
+        $sale = Listing::query()->where('description', 'like', '%made-up home for testing%')->where(['is_rental' => false, 'state' => 'VIC', 'by_owner' => false])->whereNull('guide')->whereIn('status', Status::live())->orderBy('id')->limit(6)->get();
+
+        if ($sale->isNotEmpty() && Listing::query()->whereNotNull('guide')->doesntExist()) {
+            $boss = User::query()->where('email', 'agency'.Cast::DOMAIN)->value('id');
+            $second = User::query()->where('email', 'agent3'.Cast::DOMAIN)->value('id') ?? $boss;
+
+            foreach ($sale as $at => $home) {
+                $this->listings->keepGuide($home, self::guide($home), 'Statement of Information.pdf', app(FileStore::class), null);
+                $at % 2 === 0 && $second !== null && $second !== $home->agent_id && $this->listings->save($home, ['with_agents' => [(int) $second]], null);
+            }
+        }
+    }
+
+    private static function guide(Listing $home): string
+    {
+        $text = 'BT /F1 20 Tf 60 760 Td (Statement of Information - SAMPLE) Tj 0 -40 Td /F1 13 Tf (Made up for testing. Property No. '.$home->id.') Tj ET';
+        $parts = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>', '<< /Length '.strlen($text)." >>\nstream\n{$text}\nendstream", '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+        $body = "%PDF-1.4\n";
+        $places = [];
+
+        foreach ($parts as $at => $part) {
+            $places[] = sprintf("%010d 00000 n \n", strlen($body));
+            $body .= ($at + 1)." 0 obj\n{$part}\nendobj\n";
+        }
+
+        return $body."xref\n0 6\n0000000000 65535 f \n".implode('', $places)."trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n".strlen($body)."\n%%EOF";
     }
 }

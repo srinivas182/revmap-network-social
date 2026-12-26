@@ -31,13 +31,13 @@ final class PostgresEngine implements SearchEngine
         $slug = Str::slug("{$home->suburb} {$home->state} {$home->postcode}");
 
         DB::statement('
-            insert into search_homes (listing_id, market, status, kind, category, price, beds, baths, cars, land, suburb, state, postcode, exact, next_visit, since, card, agent_id, agency_id, ended_on, place, features, marks, words)
-            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, case when ?::float8 is null then null else point(?::float8, ?::float8) end, array(select jsonb_array_elements_text(?::jsonb)), ?, to_tsvector(\'english\', ?))
+            insert into search_homes (listing_id, market, status, kind, category, price, beds, baths, cars, land, suburb, state, postcode, exact, next_visit, since, card, agent_id, with_agents, agency_id, ended_on, place, features, marks, words)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?, case when ?::float8 is null then null else point(?::float8, ?::float8) end, array(select jsonb_array_elements_text(?::jsonb)), ?, to_tsvector(\'english\', ?))
             on conflict (listing_id) do update set market = excluded.market, status = excluded.status, kind = excluded.kind, category = excluded.category, price = excluded.price, beds = excluded.beds, baths = excluded.baths, cars = excluded.cars,
-                land = excluded.land, suburb = excluded.suburb, state = excluded.state, postcode = excluded.postcode, exact = excluded.exact, next_visit = excluded.next_visit, since = excluded.since, card = excluded.card, agent_id = excluded.agent_id, agency_id = excluded.agency_id, ended_on = excluded.ended_on, place = excluded.place, features = excluded.features, marks = excluded.marks, words = excluded.words',
+                land = excluded.land, suburb = excluded.suburb, state = excluded.state, postcode = excluded.postcode, exact = excluded.exact, next_visit = excluded.next_visit, since = excluded.since, card = excluded.card, agent_id = excluded.agent_id, with_agents = excluded.with_agents, agency_id = excluded.agency_id, ended_on = excluded.ended_on, place = excluded.place, features = excluded.features, marks = excluded.marks, words = excluded.words',
             [
                 $home->id, $home->market, $home->status, $home->kind, $home->category, $home->price, $home->beds, $home->baths, $home->cars, $home->land, $slug, $home->state, $home->postcode, $exact ? 'true' : 'false', $home->nextVisit, $home->since,
-                json_encode($home->card, JSON_THROW_ON_ERROR), $home->agentId, $home->agencyId, $home->endedOn, $lng, $lng, $lat, json_encode($home->features, JSON_THROW_ON_ERROR), Marks::of($home->features), mb_substr($home->words.' '.implode(' ', $home->features), 0, 20000),
+                json_encode($home->card, JSON_THROW_ON_ERROR), $home->agentId, json_encode($home->withAgents, JSON_THROW_ON_ERROR), $home->agencyId, $home->endedOn, $lng, $lng, $lat, json_encode($home->features, JSON_THROW_ON_ERROR), Marks::of($home->features), mb_substr($home->words.' '.implode(' ', $home->features), 0, 20000),
             ]);
     }
 

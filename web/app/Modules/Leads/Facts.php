@@ -117,4 +117,12 @@ final class Facts implements LeadFacts
 
         return $lead === null ? null : ['name' => $lead->name, 'email' => $lead->email, 'phone' => $lead->phone, 'message' => $lead->message];
     }
+
+    public function answers(int $agentId): ?int
+    {
+        // A question without an answer counts as long as it waits, so silence never looks fast.
+        $found = Lead::query()->toBase()->where('agent_id', $agentId)->whereIn('kind', ['home', 'agent'])->whereBetween('created_at', [now()->subDays(90), now()->subHours(2)])->selectRaw('count(*) as total, percentile_cont(0.5) within group (order by extract(epoch from coalesce(answered_at, now()) - created_at) / 60) as middle')->first();
+
+        return $found === null || (int) $found->total < 5 ? null : (int) round((float) $found->middle);
+    }
 }

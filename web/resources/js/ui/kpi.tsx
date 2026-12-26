@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { CalendarDays, ChartColumn, ChevronRight, Clock3, House, Inbox, Share2, ShieldCheck, TriangleAlert, Trophy, Users, Wallet, type LucideIcon } from '@/ui/icons';
+import { CalendarDays, ChartColumn, ChevronRight, Clock3, House, Inbox, Share2, ShieldCheck, Star, TriangleAlert, Trophy, Users, Wallet, type LucideIcon } from '@/ui/icons';
 import { partOf } from '@/lib/scale';
 import type { Tone } from './tone';
 import { toneText } from './tone';
@@ -22,6 +22,7 @@ const barTone: Record<Tone, string> = { plain: 'bg-chart-1', info: 'bg-chart-1',
 
 /** The sign of a number follows its words, so the same thing has the same sign and colour on every page. */
 const signs: [RegExp, LucideIcon, string][] = [
+    [/stars|choose me/i, Star, 'bg-[#fff3dc] text-[#a86400]'],
     [/late|waiting|wait|usual answer|time|minutes|sla/i, Clock3, 'bg-[#fff3dc] text-[#a86400]'],
     [/earned|wallet|money|taken|pending|paid|owed|\bfee|price|invoice|refund|rent|value|worth|credit/i, Wallet, 'bg-[#e3f5ec] text-[#12805c]'],
     [/lead|enquir|asked|question|message|answer|talk/i, Inbox, 'bg-[#e6f0ff] text-[#0b5fe0]'],
