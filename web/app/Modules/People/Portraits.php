@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\People;
 
 use App\Models\User;
+use App\Modules\Files\Contracts\PictureMaker;
 use App\Modules\People\Contracts\Faces;
 use App\Platform\Roles\Role;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,7 @@ final readonly class Portraits implements Faces
     /** Who works in public comes first, a plain member last. */
     private const ORDER = [Role::Agency, Role::Agent, Role::PropertyManager, Role::BuyersAgent, Role::Community, Role::Advertiser, Role::Staff, Role::Seller, Role::Socialiser, Role::Buyer];
 
-    public function __construct(private Showcase $showcase) {}
+    public function __construct(private Showcase $showcase, private PictureMaker $pictures) {}
 
     public function of(array $ids): array
     {
@@ -36,6 +37,11 @@ final readonly class Portraits implements Faces
         }
 
         return $found;
+    }
+
+    public function keep(int $userId, string $picture): void
+    {
+        AgentProfile::query()->updateOrCreate(['user_id' => $userId], ['photo' => $this->pictures->make("people/{$userId}", $picture, ProfileController::PHOTO)]);
     }
 
     public function roles(array $ids): array

@@ -48,7 +48,7 @@ final class Adverts implements AdvertSpots
 
     /**
      * Fills as many spots as possible with no kind of business twice. There are at
-     * most 3 adverts for each of 4 spots, so trying them all is quick.
+     * most 3 adverts for each of 6 spots, so trying them all is quick.
      *
      * @param  array<int, list<Advert>>  $bySpot
      * @param  list<string>  $used

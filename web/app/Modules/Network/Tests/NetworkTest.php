@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Inbox\Contracts\Conversations;
+use App\Modules\People\Contracts\Faces;
 use App\Modules\People\Contracts\Memberships;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Roles\Role;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
     Mail::fake();
@@ -95,4 +98,14 @@ it('tells a visitor who invited them, before they join', function (): void {
     app(Features::class)->change('module.network', Audience::Off, 'test');
     $this->withCookie('sre_introducer', $this->ana->share_code)->get('/join')->assertInertia(fn ($page) => $page->where('by', null));
     $this->actingAs($this->ana)->get('/network')->assertNotFound();
+});
+
+it('shows the photo of everyone in the tree who has one', function (): void {
+    Storage::fake('public');
+    $picture = UploadedFile::fake()->image('ben.jpg', 400, 400);
+    app(Faces::class)->keep($this->ben->id, (string) $picture->getContent());
+    $this->actingAs($this->ana)->get('/network/tree')->assertOk()->assertInertia(function ($page): void {
+        $people = collect($page->toArray()['props']['first']['people'])->pluck('photo', 'name');
+        expect($people['Ben S.'])->toContain('-s.webp')->and($people['Cat M.'])->toBeNull();
+    });
 });

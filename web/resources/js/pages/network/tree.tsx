@@ -14,13 +14,8 @@ type Branch = { people: Node[]; more: number };
 type Props = { me: Person & { brought: number }; levels: number[]; first: Branch; mayWrite: boolean };
 const steps = ['You brought', 'They brought', 'Third level', 'Fourth level', 'Fifth level'];
 
-/** With more people than this, opening all at once is slow and nobody reads it. */
-const most = 150;
-
 /** The network from top to bottom, one person on each row. The plus at the left opens the people under someone, and only then are they asked for. */
 export default function Tree({ me, levels, first, mayWrite }: Props) {
-    // A new number draws the tree again, all open or all closed.
-    const [{ version, isAll }, setTree] = useState({ version: 0, isAll: false });
     const all = levels.reduce((sum, one) => sum + one, 0);
     return (
         <>
@@ -30,12 +25,8 @@ export default function Tree({ me, levels, first, mayWrite }: Props) {
             {all === 0 ? <Card><Empty title="Your tree starts here" icon={UserPlus} action={{ label: 'Choose a post to share', href: '/share/invite' }}>Invite one person. When they join, they stand under you, and the people they bring stand under them.</Empty></Card> : (
                 <div className="grid gap-4 xl:grid-cols-[1fr_18rem] xl:items-start xl:gap-5">
                     <Card title="Tree">
-                        <div className="mb-3 grid grid-cols-2 gap-2 sm:flex">
-                            {all <= most && <Button look="line" className="sm:w-32" onClick={() => setTree({ version: version + 1, isAll: true })}>Open all</Button>}
-                            <Button look="line" className="sm:w-32" onClick={() => setTree({ version: version + 1, isAll: false })}>Close all</Button>
-                        </div>
                         <div className="flex items-center gap-4 rounded-2xl bg-[linear-gradient(115deg,#141a26,#0d6efd)] p-4 text-white"><Face person={me} size={54} /><span className="min-w-0"><strong className="block text-lg">You</strong><span className="block text-white/85">{formatNumber(me.brought)} {me.brought === 1 ? 'person' : 'people'} joined through you, {formatNumber(all)} in all</span></span></div>
-                        <div key={version} className="net pl-2 [--net-in:1rem] sm:pl-5 sm:[--net-in:2.1rem]"><Under branch={first} parent={me.id} mayWrite={mayWrite} isAll={isAll} /></div>
+                        <div className="net pl-2 [--net-in:1rem] sm:pl-5 sm:[--net-in:2.1rem]"><Under branch={first} parent={me.id} mayWrite={mayWrite} /></div>
                     </Card>
                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
                         <Card title="Each level"><RankBars items={levels.map((value, at) => ({ label: steps[at] ?? '', value })).filter((one) => one.value > 0)} /></Card>
@@ -62,17 +53,17 @@ function useBranch(first: Branch | null, parent: number) {
     return { branch, state, load };
 }
 
-function Under({ branch: first, parent, mayWrite, isAll }: { branch: Branch | null; parent: number; mayWrite: boolean; isAll: boolean }) {
+function Under({ branch: first, parent, mayWrite }: { branch: Branch | null; parent: number; mayWrite: boolean }) {
     const { branch, state, load } = useBranch(first, parent);
     if (branch === null || branch.people.length === 0) return null;
-    return <ul>{branch.people.map((one) => <Leaf key={one.id} person={one} mayWrite={mayWrite} isAll={isAll} />)}{branch.more > 0 && <li><Button look="line" className="w-full" busy={state === 'busy'} busyText="Opening" onClick={load}>{formatNumber(branch.more)} more</Button></li>}</ul>;
+    return <ul>{branch.people.map((one) => <Leaf key={one.id} person={one} mayWrite={mayWrite} />)}{branch.more > 0 && <li><Button look="line" className="w-full" busy={state === 'busy'} busyText="Opening" onClick={load}>{formatNumber(branch.more)} more</Button></li>}</ul>;
 }
 
 /** One person on a row, with the people they brought a step further in. */
-function Leaf({ person, mayWrite, isAll }: { person: Node; mayWrite: boolean; isAll: boolean }) {
+function Leaf({ person, mayWrite }: { person: Node; mayWrite: boolean }) {
     const { branch, state, load } = useBranch(null, person.id);
     const has = person.brought > 0;
-    const [isOpen, setOpen] = useState(isAll && has);
+    const [isOpen, setOpen] = useState(false);
     const asked = useRef(false);
     useEffect(() => { if (isOpen && !asked.current) { asked.current = true; void load(); } });
     const press = () => { if (state === 'failed') void load(); else setOpen(!isOpen); };
@@ -88,7 +79,7 @@ function Leaf({ person, mayWrite, isAll }: { person: Node; mayWrite: boolean; is
             </div>
             {isOpen && state === 'failed' && <p role="alert" className="mt-2 text-sm font-medium text-bad">That did not open. Press the button again.</p>}
             {isOpen && branch === null && state === 'busy' && <p role="status" className="mt-2 text-sm text-ink-soft">Opening</p>}
-            {isOpen && branch !== null && <div className="pl-3 sm:pl-9"><Under branch={branch} parent={person.id} mayWrite={mayWrite} isAll={isAll} /></div>}
+            {isOpen && branch !== null && <div className="pl-3 sm:pl-9"><Under branch={branch} parent={person.id} mayWrite={mayWrite} /></div>}
         </li>
     );
 }

@@ -38,6 +38,10 @@
     ::-webkit-scrollbar-thumb:hover { background-color: #94a0b2; }
     .bg-side ::-webkit-scrollbar-thumb, .bg-side::-webkit-scrollbar-thumb { background-color: transparent; }
     .bg-side:hover ::-webkit-scrollbar-thumb, .bg-side:hover::-webkit-scrollbar-thumb { background-color: #3d4a61; }
+    /* A board that goes on to the side: a hair line, and only while the mouse is on it. */
+    .overflow-x-auto::-webkit-scrollbar { height: 5px; }
+    .overflow-x-auto::-webkit-scrollbar-thumb { border-width: 1px; background-color: transparent; }
+    .overflow-x-auto:hover::-webkit-scrollbar-thumb { background-color: #c3cbd6; }
     @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #c3cbd6 transparent; } .bg-side, .bg-side * { scrollbar-color: #3d4a61 transparent; } }
     :focus-visible { outline: 3px solid var(--color-action); outline-offset: 2px; }
     h1, h2, h3 { text-wrap: balance; }
@@ -45,6 +49,9 @@
 
 /* Map buttons are drawn by MapLibre at 29px. Fingers need 44. */
 .maplibregl-ctrl-group button { width: 44px !important; height: 44px !important; }
+
+/* An open chat on a phone fills the screen to the last line. */
+@media (width < 64rem) { :root:has([data-dock='chat']) .page-line { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }

@@ -31,6 +31,9 @@ final class ListingsSamples implements AddsSamples, ProvidesSamples
     /** "Big Buck Bunny" by the Blender Foundation, free for everyone to show. */
     private const FILM = 'https://www.youtube.com/watch?v=aqz-KE-bpKQ';
 
+    /** A public example of Matterport, a building site. It only shows how the part works. */
+    private const TOUR = 'https://my.matterport.com/show/?m=SxQL3iGyoDo';
+
     public function __construct(private readonly Listings $listings, private readonly PhotoMaker $photos) {}
 
     public function order(): int
@@ -102,5 +105,7 @@ final class ListingsSamples implements AddsSamples, ProvidesSamples
             $home->media()->where('source_key', $key)->exists() || $home->media()->create([...$this->photos->make($home->id, PlanDrawing::make((int) $home->beds)), 'kind' => 'floorplan', 'source' => 'sample', 'source_key' => $key, 'position' => 50, 'status' => 'ready']);
             $this->listings->touched($home, ['media', 'features']);
         }
+
+        Listing::query()->where('description', 'like', '%made-up home for testing%')->whereNull('tour_url')->update(['tour_url' => self::TOUR]);
     }
 }

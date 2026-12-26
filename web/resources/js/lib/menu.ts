@@ -1,22 +1,42 @@
 export type Item = { label: string; href: string; icon: string };
 
-/** The menu in parts, so twenty lines read as five short lists. A page that is not named here goes under More, so nothing gets lost. */
+/** What a role opens every day. It stands on top, without a title. */
+const daily: Record<string, string[]> = {
+    admin: ['/admin', '/admin/work', '/tasks', '/admin/support'],
+    agent: ['/dashboard', '/leads', '/listings', '/inspections', '/messages', '/tasks'],
+    agency: ['/dashboard', '/leads', '/listings', '/inspections', '/messages', '/tasks'],
+    staff: ['/dashboard', '/leads', '/listings', '/inspections', '/messages', '/tasks'],
+    'property-manager': ['/dashboard', '/applications', '/leads', '/listings', '/inspections', '/messages', '/tasks'],
+    'buyers-agent': ['/dashboard', '/clients', '/leads', '/search', '/messages', '/tasks'],
+    buyer: ['/dashboard', '/search', '/saved', '/my-visits', '/messages', '/tasks'],
+    seller: ['/dashboard', '/sell', '/offers', '/leads', '/inspections', '/messages', '/tasks'],
+    community: ['/dashboard', '/group', '/share', '/messages', '/tasks'],
+    socialiser: ['/dashboard', '/share', '/shares', '/wallet', '/messages', '/tasks'],
+    advertiser: ['/dashboard', '/my-adverts', '/leads', '/messages', '/tasks'],
+};
+
+/** The rest, by what someone wants to do. The same page is under the same title for every role. One that is not named goes under More, so nothing gets lost. */
 const parts: [string, string[]][] = [
-    ['', ['/admin', '/dashboard', '/admin/launch', '/admin/work', '/helper', '/tasks', '/workflows', '/messages', '/leads', '/admin/support', '/crm', '/share']],
-    ['Homes', ['/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/sell', '/listings', '/inspections', '/offers', '/applications', '/sellers', '/boosts', '/publish', '/admin/listings', '/admin/offers', '/admin/sellers', '/admin/boosts', '/admin/feeds', '/admin/market', '/admin/regions']],
-    ['People', ['/admin/people', '/admin/top-sharers', '/admin/groups', '/admin/ideas', '/admin/team', '/team', '/results', '/reports', '/profile']],
-    ['Share and earn', ['/group', '/share/invite', '/network', '/network/tree', '/shares', '/top-sharers', '/my-assistant', '/moments', '/rewards', '/wallet']],
-    ['Money', ['/admin/money', '/admin/packages', '/admin/adverts', '/admin/rewards', '/admin/ledger', '/admin/payouts', '/admin/reports', '/my-adverts', '/billing']],
-    ['Website', ['/admin/pages', '/admin/help', '/admin/emails', '/admin/ai']],
-    ['Platform', ['/admin/integrations', '/admin/schools', '/admin/modules', '/admin/health', '/admin/trials', '/admin/security', '/admin/backups', '/admin/activity', '/admin/design-guide']],
+    ['Homes', ['/listings', '/inspections', '/offers', '/applications', '/sellers', '/boosts', '/publish', '/sell', '/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/admin/listings', '/admin/sellers', '/admin/offers', '/admin/boosts']],
+    ['People', ['/admin/people', '/admin/groups', '/admin/top-sharers', '/admin/regions', '/admin/team']],
+    ['Share and earn', ['/group', '/share', '/share/invite', '/shares', '/network', '/network/tree', '/wallet', '/rewards', '/moments', '/top-sharers']],
+    ['Money', ['/admin/money', '/admin/packages', '/admin/adverts', '/admin/rewards', '/admin/ledger', '/admin/payouts', '/admin/reports']],
+    ['My business', ['/team', '/my-adverts', '/results', '/reports', '/billing', '/crm']],
+    ['AI and automation', ['/helper', '/my-assistant', '/workflows', '/admin/ai', '/ai-credits']],
+    ['Website and emails', ['/admin/pages', '/admin/help', '/admin/emails', '/admin/ideas']],
+    ['Data and connections', ['/admin/integrations', '/admin/feeds', '/admin/schools', '/admin/market']],
+    ['Platform', ['/admin/launch', '/admin/modules', '/admin/health', '/admin/trials', '/admin/security', '/admin/backups', '/admin/activity', '/admin/design-guide']],
+    ['My account', ['/profile', '/account/security', '/ideas', '/help']],
 ];
 
-export function groupMenu(menu: Item[]): { title: string; items: Item[] }[] {
-    const named = new Set(parts.flatMap(([, pages]) => pages));
-    return [
-        ...parts.map(([title, pages]) => ({ title, items: pages.flatMap((page) => menu.filter((item) => item.href === page)) })),
-        { title: 'More', items: menu.filter((item) => !named.has(item.href)) },
-    ].filter((part) => part.items.length > 0);
+export function groupMenu(role: string, menu: Item[]): { title: string; items: Item[] }[] {
+    const top = daily[role] ?? ['/dashboard', '/messages', '/tasks'];
+    const rest = menu.filter((item) => !top.includes(item.href));
+    // The number of someone's own check is in its address.
+    const isOwn = (item: Item, page: string) => item.href === page || (page === '/profile' && item.href.startsWith('/checks/'));
+    const named = parts.map(([title, pages]) => ({ title, items: pages.flatMap((page) => rest.filter((item) => isOwn(item, page))) }));
+    const found = new Set(named.flatMap((part) => part.items));
+    return [{ title: '', items: top.flatMap((page) => menu.filter((item) => item.href === page)) }, ...named, { title: 'More', items: rest.filter((item) => !found.has(item)) }].filter((part) => part.items.length > 0);
 }
 
 /** What each role opens most, for the four places at the bottom of a phone. */

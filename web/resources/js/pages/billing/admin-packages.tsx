@@ -23,7 +23,7 @@ const about: Record<Part, { label: string; words: string; icon: LucideIcon; colo
     homes: { label: 'Packages for homes', words: 'An agent or seller picks one of these for each home.', icon: House, colour: 'bg-[#e6f0ff] text-[#0b5fe0]' },
     seen: { label: 'Be seen first', words: 'Extra for a home that is live already, and Early Access for buyers.', icon: Rocket, colour: 'bg-[#fff3dc] text-[#a86400]' },
     credits: { label: 'AI credits', words: 'Everyone starts each month with free credits. These are for more.', icon: Sparkles, colour: 'bg-[#e3f5ec] text-[#12805c]' },
-    adverts: { label: 'Advert spots', words: 'Four places on each property page, for local businesses.', icon: Megaphone, colour: 'bg-[#fdeaec] text-[#c4283a]' },
+    adverts: { label: 'Advert spots', words: 'Six places on each property page, two of them in the photo view.', icon: Megaphone, colour: 'bg-[#fdeaec] text-[#c4283a]' },
     codes: { label: 'Discount codes', words: 'Good for a launch, or for an agency that moves to you.', icon: Gift, colour: 'bg-[#e2f4fd] text-[#0277a8]' },
 };
 const nowOf = (one: Product) => one.prices.find((price) => price.id === one.now);
@@ -96,7 +96,7 @@ function Start({ part: here }: { part: Exclude<Part, 'codes'> }) {
     const [title, words, button, address] = ({
         homes: ['Start with the four packages', 'Extended Sale, Accelerated, Phased Release and Extended Rent, with their usual rules. You set the prices.', 'Add the four packages', 'starter'],
         seen: ['Nothing on sale yet', 'Boost, Featured and Early Access, with the usual number of days. You set the prices.', 'Add the usual ones', 'seen'],
-        adverts: ['No spots on sale', 'Four places on each property page. Each can have its own price by postcode.', 'Add the four spots', 'spots'],
+        adverts: ['No spots on sale', 'Six places on each property page. Each can have its own price by postcode.', 'Add the six spots', 'spots'],
         credits: ['No packs yet', 'They come with the four packages, or press Add a pack.', null, ''],
     } as const)[here];
     return <><Empty title={title} icon={about[here].icon}>{words}</Empty>{button && <div className="flex justify-center pb-4"><Button onClick={() => router.post(`/admin/packages/${address}`, {}, { preserveScroll: true })}>{button}</Button></div>}</>;
