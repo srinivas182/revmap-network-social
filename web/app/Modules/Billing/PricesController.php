@@ -20,6 +20,6 @@ final class PricesController
         return Inertia::render('site/prices', [
             'price' => $price, 'rent' => $rent, 'postcode' => $postcode,
             'packages' => $prices->packages($price, $rent), 'spots' => $prices->spots($postcode), 'packs' => $prices->packs(),
-        ])->withViewData(['seo' => ['title' => 'Prices', 'description' => 'What it costs to list a home or show a local advert on Social Real Estate. Type a price and see the whole fee, with GST.', 'url' => url('/prices'), 'picture' => url('/brand/logo.webp'), 'list' => true, 'data' => []]]);
+        ])->withViewData(['seo' => ['title' => 'Prices', 'description' => 'What it costs to list a home or show a local advert on Social Real Estate. Type a price and see the whole fee, with GST.', 'url' => url('/prices'), 'picture' => url('/share-picture.jpg'), 'list' => true, 'data' => []]]);
     }
 }

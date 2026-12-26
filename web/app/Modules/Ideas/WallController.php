@@ -33,6 +33,6 @@ final class WallController
     /** @return array{seo: array<string, mixed>} */
     private static function seo(string $title, string $words, string $path, bool $list = true): array
     {
-        return ['seo' => ['title' => $title, 'description' => Str::limit($words, 158), 'url' => url($path), 'picture' => url('/brand/logo.webp'), 'list' => $list, 'data' => []]];
+        return ['seo' => ['title' => $title, 'description' => Str::limit($words, 158), 'url' => url($path), 'picture' => url('/share-picture.jpg'), 'list' => $list, 'data' => []]];
     }
 }

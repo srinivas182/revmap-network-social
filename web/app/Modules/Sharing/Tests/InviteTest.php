@@ -139,3 +139,8 @@ it('shows Facebook, WhatsApp and LinkedIn the picture and the words of that post
     payingRule('introducer');
     $this->get("{$link}?c=sellers-2", ['User-Agent' => 'WhatsApp/2.23.20.0'])->assertSee('Ad · See who looked');
 });
+
+it('gives a page without a photo the picture with our logo', function (): void {
+    $this->get('/for/agents', ['User-Agent' => 'WhatsApp/2.2'])->assertOk()->assertSee('og:image" content="'.url('/share-picture.jpg'), false);
+    expect(getimagesizefromstring($this->get('/share-picture.jpg')->assertOk()->content()))->toMatchArray([0 => 1200, 1 => 630]);
+});

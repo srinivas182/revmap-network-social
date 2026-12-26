@@ -67,6 +67,14 @@ final class InviteController
         return response()->json(['text' => trim($reply->text ?? $plain), 'byAi' => $reply->text !== null, 'left' => $reply->left, 'problem' => $reply->state === 'off' ? null : $reply->problem()]);
     }
 
+    /** The logo of SRE, for every page that has no photo of its own. */
+    public function plain(InvitePicture $pictures): HttpResponse
+    {
+        $bytes = base64_decode((string) Cache::remember('share.plain.'.InvitePicture::VERSION, now()->addWeek(), fn (): string => base64_encode($pictures->plain())), true);
+
+        return response((string) $bytes, 200, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'public, max-age=604800']);
+    }
+
     /** The same picture for everyone, so it is drawn once and kept for a week. */
     public function picture(Request $request, InvitePicture $pictures, string $key, string $shape): HttpResponse
     {

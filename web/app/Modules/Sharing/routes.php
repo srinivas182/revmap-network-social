@@ -10,6 +10,7 @@ Route::get('/s/{token}', [ShareController::class, 'follow'])->where('token', '[A
 Route::get('/shares/picture/{id}', [EarnController::class, 'picture'])->whereNumber('id')->middleware(['signed', 'throttle:places'])->name('share.picture');
 Route::get('/shares/reel/{token}', [EarnController::class, 'film'])->where('token', '[A-Za-z0-9]{40}')->middleware(['signed', 'throttle:places'])->name('share.reel');
 
+Route::get('/share-picture.jpg', [InviteController::class, 'plain'])->middleware('throttle:places');
 Route::get('/shares/invite/{key}/{shape}', [InviteController::class, 'picture'])->where(['key' => '[a-z]+-[0-9]{1,2}', 'shape' => '[a-z]+'])->middleware(['signed', 'throttle:places'])->name('share.invite');
 
 Route::middleware('auth')->group(function (): void {

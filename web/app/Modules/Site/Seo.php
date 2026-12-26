@@ -16,7 +16,7 @@ final class Seo
     public static function view(string $title, string $description, string $path, ?string $picture = null, array $data = [], bool $list = true): array
     {
         return ['seo' => [
-            'title' => $title, 'description' => Str::limit(trim((string) preg_replace('/\s+/', ' ', $description)), 158), 'url' => url($path), 'picture' => $picture === null ? url('/brand/logo.webp') : url($picture), 'list' => $list,
+            'title' => $title, 'description' => Str::limit(trim((string) preg_replace('/\s+/', ' ', $description)), 158), 'url' => url($path), 'picture' => $picture === null ? url('/share-picture.jpg') : url($picture), 'list' => $list,
             'data' => array_map(fn (array $one): array => ['@context' => 'https://schema.org', ...self::tidy($one)], $data),
         ]];
     }

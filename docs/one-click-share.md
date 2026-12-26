@@ -20,3 +20,5 @@ Next: connect Facebook Pages, Instagram and LinkedIn once, so a post goes out wi
 - Each home has the same card with the signs under it.
 
 Later, at the very end (Srini): connect a Facebook Page, Instagram and LinkedIn once, under Integrations at HQ, Off until Meta says yes.
+
+The picture of a link: the logo, the headline and the price stand in the middle square, because WhatsApp cuts the sides off. A page without a photo shows our logo.
