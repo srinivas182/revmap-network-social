@@ -43,12 +43,12 @@ export function SecretField({ label, help, error, ...rest }: Shared & Omit<Input
     );
 }
 
-export function SelectField({ label, help, error, options, ...rest }: Shared & SelectHTMLAttributes<HTMLSelectElement> & { options: { value: string; label: string }[] }) {
+export function SelectField({ label, help, error, options = [], children, ...rest }: Shared & SelectHTMLAttributes<HTMLSelectElement> & { options?: { value: string; label: string }[]; children?: ReactNode }) {
     const id = useId();
     return (
         <Field {...{ label, help, error, id }}>
             <select id={id} aria-invalid={!!error} aria-describedby={error || help ? `${id}-note` : undefined} className={`${control} ${edge(error)}`} {...rest}>
-                {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}{children}
             </select>
         </Field>
     );

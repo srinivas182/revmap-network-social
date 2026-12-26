@@ -126,7 +126,7 @@ it('follows what a person chose, and keeps quiet at night', function (): void {
     $this->ben->forceFill(['phone' => '+61400111222', 'phone_verified_at' => now()])->save();
     $all = array_fill_keys(['chat', 'support'], true);
     $this->actingAs($this->ben)->put('/alerts/choices', ['email' => ['chat' => false], 'text' => $all, 'quiet_from' => '21:00', 'quiet_to' => '07:00', 'quiet_emails' => true, 'zone' => 'Australia/Perth'])->assertSessionHasNoErrors();
-    $this->get('/alerts')->assertInertia(fn ($page) => $page->has('kinds', 2)->where('kinds.0.email', false)->where('kinds.0.text', true)->where('kinds.1.email', true));
+    $this->get('/alerts')->assertInertia(fn ($page) => $page->has('kinds', 3)->where('kinds.0.email', false)->where('kinds.0.text', true)->where('kinds.2.email', true));
     $thread = ($this->talk)();
     $before = ($this->mails)('ben@example.test');
     // 22:10 in Perth.

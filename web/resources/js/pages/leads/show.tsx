@@ -1,5 +1,5 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Bell, Mail, MessageCircle, Phone, PhoneCall, Sparkles, StickyNote } from '@/ui/icons';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { ArrowLeft, Bell, ListUl, Mail, MessageCircle, Phone, PhoneCall, Sparkles, StickyNote } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { postJson } from '@/lib/post-json';
@@ -17,6 +17,7 @@ type Props = { lead: Full; stages: Stage[]; team: Record<string, string>; ai: Ai
 const said: Record<string, string> = { came: 'Asked', again: 'Asked again', note: 'Note', call: 'Call', chat: 'Answered in messages', email: 'Email sent', moved: 'Moved to', given: 'Given to', reminder: 'Reminder set', booked: 'Booked a visit', offer: 'Made an offer', visited: 'Came to see it', feedback: 'Told us after the visit', cancelled: 'Cancelled the visit' };
 
 export default function LeadPage({ lead, stages, team, ai, canEmail, talk, events }: Props) {
+    const { props } = usePage<{ menu: { href: string }[] }>();
     const [open, setOpen] = useState<'email' | 'call' | 'note' | 'remind' | null>(null);
     const [ending, setEnding] = useState<Stage | null>(null);
     const [left, setLeft] = useState(ai.left);
@@ -43,6 +44,7 @@ export default function LeadPage({ lead, stages, team, ai, canEmail, talk, event
                             {talk ? <ButtonLink href={`/messages/${talk}`} look={lead.phone ? 'line' : 'action'} className="min-h-13"><MessageCircle size={19} aria-hidden />Open the messages</ButtonLink> : lead.email && canEmail && <Button look={lead.phone ? 'line' : 'action'} className="min-h-13" onClick={() => setOpen('email')}><Mail size={19} aria-hidden />Write to {first}</Button>}
                         </div>}
                         <div className="mt-2.5 grid grid-cols-3 gap-2.5"><Button look="line" className="px-2" onClick={() => setOpen('note')}><StickyNote size={18} aria-hidden />Note</Button><Button look="line" className="px-2" onClick={() => setOpen('call')}><PhoneCall size={18} aria-hidden />I called</Button><Button look="line" className="px-2" onClick={() => setOpen('remind')}><Bell size={18} aria-hidden />Remind</Button></div>
+                        {props.menu.some((one) => one.href === '/tasks') && <ButtonLink look="line" className="mt-2.5 w-full" href={`/tasks?new=1&title=${encodeURIComponent(`Talk to ${lead.name}`)}&about=${encodeURIComponent(`${lead.name}, ${lead.about}`.slice(0, 200))}&link=/leads/${lead.id}`}><ListUl size={18} aria-hidden />Make a task of it</ButtonLink>}
                         {lead.remindAt && <p className="mt-3 font-medium text-warn">Reminder: {formatDateTime(lead.remindAt)}{lead.remindOf && `, ${lead.remindOf}`}</p>}
                     </Card>
                     <Card title="What happened">
