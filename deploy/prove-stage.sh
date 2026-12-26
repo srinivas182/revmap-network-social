@@ -89,6 +89,13 @@ if curl -sS --ftp-pasv -T /tmp/home.xml "ftp://prove1:wrong@127.0.0.1:$port/" 2>
 echo "PROVED: FTP refuses a wrong password"
 curl -sS --ftp-pasv -T /tmp/home.xml "ftp://$login@127.0.0.1:$port/"
 expect "$(as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose exec -T app sh -c 'cat storage/app/feeds-in/box/*/home.xml'")" '<propertyList></propertyList>' "a file sent by FTP lands in the folder of its agency"
+if curl -sS --ftp-pasv "ftp://$login@127.0.0.1:$port/home.xml" -o /tmp/back.xml 2>/dev/null; then echo "FAILED: a file came back out"; exit 1; fi
+echo "PROVED: nobody can take a file out again"
+curl -sS --path-as-is --ftp-pasv -T /tmp/home.xml "ftp://$login@127.0.0.1:$port/%2e%2e/%2e%2e/out.xml" 2>/dev/null || true
+expect "$(as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose exec -T app sh -c 'ls storage/app/feeds-in/out.xml storage/app/feeds-in/box/out.xml storage/app/out.xml 2>/dev/null | wc -l'" | tr -d ' ')" 0 "nobody can leave their folder"
+expect "$(as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose --profile ftp exec -T ftp ls /app/storage/app" | tr -d '\r')" "feeds-in" "the FTP server sees the incoming files and nothing else"
+if as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose --profile ftp exec -T ftp nc -z -w 3 postgres 5432" 2>/dev/null; then echo "FAILED: the FTP server reaches the database"; exit 1; fi
+echo "PROVED: the FTP server cannot reach the database"
 as "SRE_IMAGE=sre-proof SRE_PULL=no deploy/deploy.sh two"
 docker image prune -af >/dev/null
 as "SRE_IMAGE=sre-proof SRE_PULL=no deploy/deploy.sh --undo"

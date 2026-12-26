@@ -63,3 +63,15 @@ Not covered yet: photos sent as files beside the XML. We take photos from the ad
 - A home whose street is hidden in the file cannot be matched by address.
 - The Soldly link was tested with files in the same shape as Soldly's code writes, not with the live site.
 - Soldly's own partner connection (instant updates, plan checks, enquiries back) is a later step. It needs SRE's packages first.
+
+## How the FTP server is kept safe
+
+- An agency presses Get my FTP details itself. Until then it has no login. The password is random, 20 signs long, shown once, and we keep only a mark of it.
+- A login can leave files in its own folder. It cannot take one out, see another agency, or run a command.
+- We open only files that end in .xml, as text, and nothing in them is ever run. Other files are never opened and go after 7 days. Outside definitions in XML are not read. At most 50 MB a file and 2 GB a folder.
+- Photos are fetched from the addresses in the file, never from inside our own network, and made again as new pictures.
+- A new home comes as a draft. The agency still chooses a package.
+- The server is a box of its own: it sees only the folder for incoming files, not the papers of people, not the database. No rights, read only, 256 MB at most.
+- Fifteen wrong tries block that address for a while.
+- Plain FTP does not hide the password on the way. SFTP does, so agencies should choose SFTP when their CRM offers it.
+- Keep the image new. Before live, look for a newer version of SFTPGo.
