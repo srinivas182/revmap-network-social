@@ -43,6 +43,15 @@ After that, every change merged to `main` goes to the test server by itself. To 
 
 Never put real details of members on this server.
 
+### Beside Soldly, on one server
+
+For testing, both can share a server. Soldly's web server keeps ports 80 and 443 and passes our address on; the firewall, Soldly's files and its database are not touched. The live sites never share one.
+
+1. **Soldly, once:** its `Caddyfile` needs the line `import /etc/caddy/sites/*.caddy` after the first block, and its `edge` service the folder `./sites:/etc/caddy/sites:ro`. Merge and deploy that in Soldly's repository, because each of its deploys brings its own files.
+2. **A snapshot** of the server in DigitalOcean.
+3. **SRE**, as root, with the name working: the same as step 3 above, with `SRE_BESIDE=/opt/soldly` in front of `bash`. When Soldly's web server does not take the new address, it is taken away again and Soldly runs as before.
+4. Steps 4 to 6 above. To take SRE away: `rm /opt/soldly/sites/sre.caddy`, restart Soldly's `edge`, then `cd /srv/sre && docker compose --profile local --profile stage down`.
+
 **The live server** is another one, with a managed database, Cloudflare and no test code: [launch.md](launch.md) and [security.md](security.md).
 
 **Test accounts.** With `SRE_TEST_CODE=true` and `SRE_TEST_ACCOUNTS=one@example.com,two@example.com`, those accounts sign in with 123456 instead of a code by email or text. Staff still type their password or the code from their app. Everyone knows this code, so put real details of nobody on that server. A server with `APP_ENV=production`, or with the address of the live site, does not start while it is on.

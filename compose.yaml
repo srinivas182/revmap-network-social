@@ -19,6 +19,8 @@ services:
   app:
     <<: *app
     ports: ["${SRE_PORT:-127.0.0.1:8000}:8080"]
+    # A name of our own: on a shared server another project may have an "app" too.
+    networks: { default: { aliases: [sre-app] } }
 
   worker:
     <<: *app
@@ -30,7 +32,7 @@ services:
   worker-events:
     <<: *app
     command: ["php", "artisan", "queue:work", "--queue=search,events", "--max-time=3600", "--timeout=300"]
-    deploy: { replicas: 2 }
+    deploy: { replicas: "${SRE_EVENT_WORKERS:-2}" }
     stop_grace_period: 2m
     healthcheck: { test: ["CMD-SHELL", "kill -0 1"], interval: 5s }
 
@@ -132,6 +134,7 @@ services:
     logging: *logging
     environment: { MP_WEBROOT: "${MAIL_WEBROOT:-/}" }
     ports: ["127.0.0.1:8025:8025"]
+    networks: { default: { aliases: [sre-mailpit] } }
 
   # Only on the test server: https with a certificate that renews itself, and one lock in front of everything.
   # deploy/stage-setup.sh makes the lock and starts it.
@@ -139,7 +142,7 @@ services:
     image: caddy:2-alpine
     profiles: [stage]
     restart: unless-stopped
-    ports: ["80:80", "443:443"]
+    ports: ["${STAGE_BIND:-}80:80", "${STAGE_BIND:-}443:443"]
     environment: { STAGE_DOMAIN: "${STAGE_DOMAIN:-localhost}" }
     volumes: [./deploy/stage.Caddyfile:/etc/caddy/Caddyfile:ro, ./deploy/.state/door:/etc/caddy/lock:ro, front:/data]
     logging: *logging

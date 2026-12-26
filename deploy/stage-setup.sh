@@ -2,17 +2,32 @@
 # Makes a new, empty Ubuntu server ready to be the test server. Run it once, as root:
 #   bash stage-setup.sh stage.socialrealestate.ai one@example.com,two@example.com
 # The emails are test accounts: they sign in with 123456. It may run again; it keeps every key it made.
+#
+# Beside Soldly, on one server: put SRE_BESIDE=/opt/soldly in front. Then Soldly's web server keeps the
+# ports and passes our address on, and the firewall and the spare memory stay as they are.
 set -euo pipefail
 
 domain="${1:?Give the address, such as stage.socialrealestate.ai}"
 accounts="${2:-}"
 repo="${SRE_REPO:-srinivas182/revmap-network-social}"
 home="${SRE_HOME:-/srv/sre}"
+beside="${SRE_BESIDE:-}"
 [[ $EUID == 0 ]] || { echo "Run this as root."; exit 1; }
 [[ "$domain" =~ ^[a-z0-9.-]+$ ]] || { echo "That address is not valid."; exit 1; }
 case "$domain" in socialrealestate.ai | www.socialrealestate.ai) echo "This is for a test server, never for the live address."; exit 1 ;; esac
 random() { openssl rand -hex "$1"; }
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [[ -n "$beside" ]]; then
+    edge=$(cd "$beside" && docker compose -f compose.yml ps -q edge)
+    [[ -n "$edge" ]] || { echo "The web server of $beside is not running."; exit 1; }
+    docker exec "$edge" sh -c 'grep -q "^import /etc/caddy/sites/" /etc/caddy/Caddyfile && test -d /etc/caddy/sites' || {
+        echo "The project in $beside cannot pass on an address yet. It needs its small change first: see docs/setup.md. Nothing was changed."
+        exit 1
+    }
+    network=$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$edge" | head -1)
+    SRE_FIREWALL=no
+fi
 
 echo "1 of 5  Docker"
 command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh >/dev/null
@@ -36,7 +51,7 @@ fi
 
 echo "4 of 5  Settings, with new keys"
 install -d -o deploy -g deploy "$home" "$home/deploy" "$home/deploy/.state"
-for file in compose.yaml deploy/deploy.sh deploy/stage.Caddyfile; do
+for file in compose.yaml deploy/beside.yaml deploy/deploy.sh deploy/stage.Caddyfile; do
     if [[ -f "$here/../$file" && "$(cd "$here/.." && pwd)" != "$home" ]]; then install -o deploy -g deploy -m "$([[ $file == *.sh ]] && echo 755 || echo 644)" "$here/../$file" "$home/$file"; fi
 done
 if [[ ! -f "$home/.env" ]]; then
@@ -85,8 +100,12 @@ SRE_TEST_CODE=true
 SRE_TEST_ACCOUNTS=$accounts
 SRE_IMAGE=ghcr.io/$repo
 SRE_ENV_FILE=.env
-STAGE_DOMAIN=$domain
+STAGE_DOMAIN=${beside:+http://}$domain
+STAGE_BIND=${STAGE_BIND:-}
 SETTINGS
+    if [[ -n "$beside" ]]; then
+        printf '%s\n' "COMPOSE_FILE=compose.yaml:deploy/beside.yaml" "SRE_NEIGHBOUR_NETWORK=$network" "SRE_EVENT_WORKERS=1" >> "$home/.env"
+    fi
     umask 022
     chown deploy:deploy "$home/.env" && chmod 600 "$home/.env"
 fi
@@ -109,6 +128,18 @@ for try in 1 2 3 4; do
     echo "Trying again in 15 seconds."
     sleep 15
 done
+
+if [[ -n "$beside" ]]; then
+    printf '# Social Real Estate, test server. Made by its stage-setup.sh.\n%s {\n\treverse_proxy sre-front:80\n}\n' "$domain" > "$beside/sites/sre.caddy"
+    chmod 644 "$beside/sites/sre.caddy"
+    # A mistake here must never stop the other project: try it first, and take it away when it is wrong.
+    if ! docker exec "$edge" caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>/tmp/sre-edge.log || ! docker exec "$edge" caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>>/tmp/sre-edge.log; then
+        rm -f "$beside/sites/sre.caddy"
+        echo "The other web server did not take our address, so it was taken away again. The other project runs as before."
+        tail -5 /tmp/sre-edge.log
+        exit 1
+    fi
+fi
 
 address=$(curl -fsS --max-time 5 https://api.ipify.org || hostname -I | awk '{print $1}')
 cat <<DONE
