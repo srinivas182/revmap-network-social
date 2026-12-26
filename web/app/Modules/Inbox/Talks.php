@@ -69,6 +69,36 @@ final class Talks implements Conversations
         return Thread::query()->where('lead_id', $leadId)->value('id');
     }
 
+    public function between(User $from, User $to, string $words): ?int
+    {
+        if ($from->id === $to->id || ! $this->features->enabled('inbox.on') || $to->suspended_at !== null || $this->areApart($from->id, $to->id) || DB::table('thread_stops')->where('user_id', $from->id)->exists()) {
+            return null;
+        }
+
+        // Two presses at the same moment make one conversation.
+        return DB::transaction(function () use ($from, $to, $words): int {
+            DB::select('select pg_advisory_xact_lock(?, ?)', [min($from->id, $to->id), max($from->id, $to->id)]);
+            $known = $this->with($from->id, [$to->id])[$to->id] ?? null;
+
+            if ($known !== null) {
+                return $known;
+            }
+
+            $thread = Thread::query()->create(['kind' => 'chat', 'topic' => Thread::PERSON, 'about' => 'Your network', 'name' => $from->name, 'last_at' => now()]);
+            $thread->join($from->id, Side::Asker);
+            $thread->join($to->id, Side::Agent);
+            $this->post->write($thread, Side::Asker, $from, $words, 'hello.'.Str::random(12));
+
+            return $thread->id;
+        });
+    }
+
+    public function with(int $userId, array $others): array
+    {
+        return DB::table('threads')->join('thread_people as me', 'me.thread_id', '=', 'threads.id')->join('thread_people as them', 'them.thread_id', '=', 'threads.id')
+            ->where(['topic' => Thread::PERSON, 'me.user_id' => $userId])->whereIn('them.user_id', $others)->where('them.user_id', '<>', $userId)->orderBy('threads.id')->pluck('threads.id', 'them.user_id')->map(fn (mixed $id): int => (int) $id)->all();
+    }
+
     public function areApart(?int $person, ?int $other): bool
     {
         return $person !== null && $other !== null && DB::table('thread_blocks')->where(fn ($pair) => $pair->where(['user_id' => $person, 'blocked_id' => $other]))->orWhere(fn ($pair) => $pair->where(['user_id' => $other, 'blocked_id' => $person]))->exists();

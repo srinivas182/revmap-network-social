@@ -13,6 +13,7 @@ use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
+use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
 use Illuminate\Console\Scheduling\Schedule;
 use Inertia\Inertia;
@@ -36,7 +37,7 @@ final class SharingModule extends Module
 
     public function features(): array
     {
-        return [new Feature('sharing.earn', 'Share and earn page', 'Good homes to share, words and pictures for a post, and what it brought.'), new Feature('sharing.today', 'Good to share today', 'New homes, open homes this Saturday, a new price, an auction today and just sold, on the Share and earn page.'), new Feature('sharing.reels', 'Reels', 'Short films from the real photos of a home, with moving words and music of our own. Making one takes the server about 15 seconds.')];
+        return [new Feature('sharing.earn', 'Share and earn page', 'Good homes to share, words and pictures for a post, and what it brought.'), new Feature('sharing.today', 'Good to share today', 'New homes, open homes this Saturday, a new price, an auction today and just sold, on the Share and earn page.'), new Feature('sharing.reels', 'Reels', 'Short films from the real photos of a home, with moving words and music of our own. Making one takes the server about 15 seconds.'), new Feature('sharing.invites', 'Invite people', 'Ten ready posts with a picture for each kind of member, to share anywhere.'), new Feature('sharing.top', 'Top sharers', 'Who brought the most people to a home, a suburb or an agency. For agents, agencies and HQ.')];
     }
 
     public function settings(): array
@@ -52,12 +53,14 @@ final class SharingModule extends Module
     public function menuFor(RoleContext $role): array
     {
         if ($role->role === Role::Admin) {
-            return [];
+            return app(Features::class)->enabled('sharing.top', auth()->user()) ? [new MenuItem('Top sharers', '/admin/top-sharers', 'top', 15, StaffArea::People)] : [];
         }
 
+        $invites = app(Features::class)->enabled('sharing.invites', auth()->user());
+        $top = in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager], true) && app(Features::class)->enabled('sharing.top', auth()->user());
         $earn = app(Features::class)->enabled('sharing.earn', auth()->user());
 
-        return [...($earn ? [new MenuItem('Share and earn', '/share', 'earn', in_array($role->role, [Role::Socialiser, Role::Community], true) ? 11 : 13)] : []), new MenuItem('My shares', '/shares', 'shares', 13)];
+        return [...($earn ? [new MenuItem('Share and earn', '/share', 'earn', in_array($role->role, [Role::Socialiser, Role::Community], true) ? 11 : 13)] : []), ...($invites ? [new MenuItem('Invite people', '/share/invite', 'invite', 13)] : []), new MenuItem('My shares', '/shares', 'shares', 13), ...($top ? [new MenuItem('Top sharers', '/top-sharers', 'top', 15)] : [])];
     }
 
     public function boot(): void

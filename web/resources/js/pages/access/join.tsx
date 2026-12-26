@@ -11,14 +11,14 @@ import { OtherAccounts, type OtherAccount } from '@/ui/other-accounts';
 import { RoleTiles, type RoleChoice } from '@/ui/role-tiles';
 import { TextButton } from '@/ui/text-button';
 
-type Props = { open: boolean; test: boolean; waiting: { role: string; name: string; email: string } | null; chosen: string | null; roles: RoleChoice[]; others: OtherAccount[]; with: With | null };
+type Props = { open: boolean; test: boolean; by: string | null; waiting: { role: string; name: string; email: string } | null; chosen: string | null; roles: RoleChoice[]; others: OtherAccount[]; with: With | null };
 type With = { label: string; name: string; email: string; sure: boolean };
 
 const Steps = ({ now }: { now: 1 | 2 | 3 }) => (
     <div className="mb-3"><p className="mb-1 text-sm font-medium text-ink-soft">Step {now} of 3</p><div aria-hidden className="grid grid-cols-3 gap-1.5">{[1, 2, 3].map((step) => <span key={step} className={`h-1.5 rounded-pill ${step <= now ? 'bg-action' : 'bg-line'}`} />)}</div></div>
 );
 
-export default function Join({ open, test, waiting, chosen, roles, others, with: from }: Props) {
+export default function Join({ open, test, by, waiting, chosen, roles, others, with: from }: Props) {
     const [role, setRole] = useState<string | null>(roles.some((one) => one.key === chosen) ? chosen : null);
     const [step, setStep] = useState<1 | 2>(role ? 2 : 1);
 
@@ -37,16 +37,17 @@ export default function Join({ open, test, waiting, chosen, roles, others, with:
             </WelcomeFrame>
         );
     }
-    return <Details role={roles.find((one) => one.key === role) as RoleChoice} back={() => setStep(1)} test={test} others={others} from={from} />;
+    return <Details role={roles.find((one) => one.key === role) as RoleChoice} back={() => setStep(1)} test={test} by={by} others={others} from={from} />;
 }
 
-function Details({ role, back, test, others, from }: { role: RoleChoice; back: () => void; test: boolean; others: OtherAccount[]; from: With | null }) {
+function Details({ role, back, test, by, others, from }: { role: RoleChoice; back: () => void; test: boolean; by: string | null; others: OtherAccount[]; from: With | null }) {
     const form = useForm({ role: role.key, name: from?.name ?? '', email: from?.email ?? '', agree: false });
     const submit = (event: FormEvent) => { event.preventDefault(); form.post('/join'); };
     return (
         <WelcomeFrame title="Join" heading={`Join as ${/^[aeiou]/i.test(role.label) ? 'an' : 'a'} ${role.label.toLowerCase()}`} text="It is free and takes about a minute.">
             {test && <TestServer />}
             <Steps now={2} />
+            {by && <p className="mb-3 rounded-control bg-action-soft px-4 py-2.5"><strong className="font-semibold">{by} invited you.</strong> They will see your first name and your role.</p>}
             {from ? <p role="status" className="mb-3 rounded-control bg-good-soft px-4 py-2.5 font-medium">From your {from.label} account. Check it, then continue.</p> : others.length > 0 && <><OtherAccounts list={others} role={role.key} start="Join with" /><p className="my-2 flex items-center gap-4 text-ink-soft before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</p></>}
             <form onSubmit={submit} className="space-y-3">
                 <TextField label="Full name" name="name" autoComplete="name" required value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} error={form.errors.name} />

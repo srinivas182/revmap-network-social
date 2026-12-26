@@ -62,3 +62,14 @@
     :root:has([data-dock='always']) .ask-sre { bottom: 6rem; }
     :root:has([data-dock='chat']) .ask-sre { bottom: 8.5rem; }
 }
+
+/* The network tree: lines from the photo of one person to the people they brought. */
+.net ul { display: flex; justify-content: center; position: relative; padding-top: 2.75rem; }
+.net li { display: flex; flex-direction: column; align-items: center; position: relative; padding: 0 0.6rem; }
+.net > li > ul::before, .net li > ul::before { content: ''; position: absolute; top: 0; left: 50%; height: 1.35rem; border-left: 2px solid #b9c8de; }
+.net ul > li { padding-top: 1.4rem; margin-top: -1.4rem; }
+.net ul > li::before, .net ul > li::after { content: ''; position: absolute; top: 0; width: 50%; height: 1.4rem; border-top: 2px solid #b9c8de; }
+.net ul > li::before { right: 50%; }
+.net ul > li::after { left: 50%; border-left: 2px solid #b9c8de; }
+.net ul > li:first-child::before, .net ul > li:last-child::after { border-top-color: transparent; }
+.net ul > li:only-child::before { display: none; }

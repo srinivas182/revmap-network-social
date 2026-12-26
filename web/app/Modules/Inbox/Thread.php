@@ -37,6 +37,9 @@ use stdClass;
  */
 final class Thread extends Model
 {
+    /** The topic of a conversation between two members, not about a home or a question. */
+    public const PERSON = 'person';
+
     protected $guarded = [];
 
     protected $attributes = ['subject_id' => null, 'lead_id' => null, 'agency_id' => null, 'guest_email' => null, 'guest_due_at' => null, 'guest_sent_to' => 0, 'staff_id' => null, 'waits_since' => null, 'due_at' => null, 'first_answer' => null, 'closed_at' => null, 'is_blocked' => false, 'helped' => null, 'last_id' => 0, 'last_side' => null, 'last_words' => null];
@@ -55,6 +58,17 @@ final class Thread extends Model
     public function isSupport(): bool
     {
         return $this->kind === 'support';
+    }
+
+    public function isPersonal(): bool
+    {
+        return $this->topic === self::PERSON;
+    }
+
+    /** Someone who writes to a member they do not know yet gets one message, until there is an answer. */
+    public function waitsForAnswer(Side $side): bool
+    {
+        return $this->isPersonal() && $side === Side::Asker && $this->last_id > 0 && $this->messages()->where('side', Side::Agent->value)->doesntExist();
     }
 
     /** @return array<int, array{side: string, read: int}> */

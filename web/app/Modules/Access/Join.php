@@ -7,9 +7,11 @@ namespace App\Modules\Access;
 use App\Models\User;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
+use App\Modules\People\Contracts\Faces;
 use App\Modules\People\Contracts\Memberships;
 use App\Modules\Sharing\Contracts\ShareTrail;
 use App\Platform\Audit\Audit;
+use App\Platform\Features\Features;
 use App\Platform\Roles\Role;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +32,8 @@ final class Join
         private readonly Audit $audit,
         private readonly ShareTrail $trail,
         private readonly OtherAccounts $accounts,
+        private readonly Features $features,
+        private readonly Faces $faces,
     ) {}
 
     /** @param array{role: string, name: string, email: string} $input */
@@ -126,6 +130,14 @@ final class Join
     private function input(): array
     {
         return $this->waiting() ?? throw ValidationException::withMessages(['code' => 'Please start again.'])->redirectTo('/join');
+    }
+
+    /** Who invited them, before they join, because that person will see their first name and role. */
+    public function invitedBy(): ?string
+    {
+        $id = $this->features->enabled('module.network') ? $this->introducer() : null;
+
+        return $id === null ? null : ($this->faces->of([$id])[$id]['name'] ?? null);
     }
 
     private function introducer(): ?int

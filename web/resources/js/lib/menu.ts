@@ -4,8 +4,8 @@ export type Item = { label: string; href: string; icon: string };
 const parts: [string, string[]][] = [
     ['', ['/admin', '/dashboard', '/admin/launch', '/admin/work', '/helper', '/messages', '/leads', '/admin/support', '/crm', '/share']],
     ['Homes', ['/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/sell', '/listings', '/inspections', '/offers', '/applications', '/sellers', '/boosts', '/publish', '/admin/listings', '/admin/offers', '/admin/sellers', '/admin/boosts', '/admin/feeds', '/admin/market', '/admin/regions']],
-    ['People', ['/admin/people', '/admin/groups', '/admin/ideas', '/admin/team', '/team', '/results', '/reports', '/profile']],
-    ['Share and earn', ['/group', '/shares', '/my-assistant', '/moments', '/rewards', '/wallet']],
+    ['People', ['/admin/people', '/admin/top-sharers', '/admin/groups', '/admin/ideas', '/admin/team', '/team', '/results', '/reports', '/profile']],
+    ['Share and earn', ['/group', '/share/invite', '/network', '/network/tree', '/shares', '/top-sharers', '/my-assistant', '/moments', '/rewards', '/wallet']],
     ['Money', ['/admin/money', '/admin/packages', '/admin/adverts', '/admin/rewards', '/admin/ledger', '/admin/payouts', '/admin/reports', '/my-adverts', '/billing']],
     ['Website', ['/admin/pages', '/admin/schools', '/admin/help', '/admin/emails', '/admin/ai']],
     ['Platform', ['/admin/integrations', '/admin/modules', '/admin/health', '/admin/trials', '/admin/security', '/admin/backups', '/admin/activity', '/admin/design-guide']],
