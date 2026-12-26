@@ -1,0 +1,14 @@
+# On a server that we share: the other project's web server has the ports and the certificate,
+# and reaches ours over its own Docker network. Only our front joins that network, nothing else.
+services:
+  front:
+    ports: !reset []
+    environment: { STAGE_TRUST: private_ranges }
+    networks:
+      default: {}
+      neighbour: { aliases: [sre-front] }
+
+networks:
+  neighbour:
+    external: true
+    name: "${SRE_NEIGHBOUR_NETWORK:-neighbour}"

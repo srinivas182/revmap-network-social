@@ -26,3 +26,54 @@ echo "PROVED: search engines never list it"
 as "docker compose restart postgres >/dev/null 2>&1; [[ \$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' \$(docker compose --profile local ps -q postgres)) == unless-stopped ]]"
 echo "PROVED: the database comes back after a restart"
 as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose --profile local --profile stage down --volumes --timeout 20"
+
+# The same, on a server that already runs another project with its own web server and its own "app".
+sudo rm -rf /srv/sre /root/lock-password
+other=/tmp/neighbour && mkdir -p $other/sites
+cat > $other/compose.yml <<'Y'
+name: neighbour
+services:
+  edge:
+    image: caddy:2.8-alpine
+    ports: ["80:80", "443:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "./sites:/etc/caddy/sites:ro"]
+    networks: [soldly]
+  app:
+    image: caddy:2.8-alpine
+    command: ["caddy", "respond", "--listen", ":8000", "the other project"]
+    networks: [soldly]
+networks:
+  soldly:
+Y
+printf '{\n\tlocal_certs\n}\nother.test {\n\treverse_proxy app:8000\n}\nhttp:// {\n\tredir https://{host}{uri} permanent\n}\n' > $other/Caddyfile
+(cd $other && docker compose up -d --quiet-pull)
+beside() { sudo env SRE_BESIDE=$other SRE_HOME=/srv/sre deploy/stage-setup.sh stage.test tester@example.test; }
+if beside; then echo "FAILED: it went on before the other project was ready"; exit 1; fi
+[[ ! -e /srv/sre ]] || { echo "FAILED: it changed something"; exit 1; }
+echo "PROVED: it changes nothing until the other project is ready"
+sed -i '4i import /etc/caddy/sites/*.caddy' $other/Caddyfile
+(cd $other && docker compose up -d --force-recreate edge)
+rules=$(sudo ufw status)
+beside
+beside >/dev/null
+expect "$(sudo ufw status)" "$rules" "the firewall is as it was"
+as "SRE_IMAGE=sre-proof SRE_PULL=no deploy/deploy.sh one"
+word=$(sudo cat /root/lock-password)
+at() { curl -sk --resolve stage.test:443:127.0.0.1 --resolve other.test:443:127.0.0.1 --resolve stage.test:80:127.0.0.1 --retry 5 --retry-all-errors "$@"; }
+status() { at -o /dev/null -w '%{http_code}' "$@"; }
+expect "$(at https://other.test/)" "the other project" "the other project still answers"
+expect "$(status https://stage.test/)" 401 "beside it, a stranger gets no page"
+expect "$(status -u "sre:$word" https://stage.test/)" 200 "beside it, the team gets in"
+expect "$(status -u "sre:$word" https://stage.test/mailbox/)" 200 "beside it, the mailbox opens"
+[[ "$(status http://stage.test/)" == 30[18] ]] || { echo "FAILED: http does not go to https"; exit 1; }
+echo "PROVED: beside it, http goes to https"
+page=$(at -u "sre:$word" https://stage.test/)
+if ! grep -q 'https://stage.test' <<<"$page" || grep -q 'http://stage.test' <<<"$page"; then echo "FAILED: the page has links without https"; exit 1; fi
+echo "PROVED: every link on the page is https"
+as "SRE_IMAGE=sre-proof SRE_PULL=no deploy/deploy.sh two"
+docker image prune -af >/dev/null
+as "SRE_IMAGE=sre-proof SRE_PULL=no deploy/deploy.sh --undo"
+expect "$(status -u "sre:$word" https://stage.test/)" 200 "undo works after the other project cleared the images"
+echo "Memory in use:" && docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose --profile local --profile stage down --volumes --timeout 20"
+(cd $other && docker compose down --volumes)

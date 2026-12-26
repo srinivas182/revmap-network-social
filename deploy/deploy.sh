@@ -26,6 +26,19 @@ if [[ "${1:-}" == "--undo" ]]; then
     exit 0
 fi
 
+# Another project on this server may clear images that nothing uses. A container that never runs keeps
+# the earlier version here for --undo. Everything older goes, so the disk does not fill.
+keep() {
+    local image part old
+    image=$(SRE_VERSION="$version" docker compose config --images app | head -1)
+    old=$(cat "$state/previous" 2>/dev/null || true)
+    for part in "${image%:*}" "${image%:*}-ssr"; do
+        docker rm "sre-keep-${part##*/}" >/dev/null 2>&1 || true
+        [[ -z "$old" ]] || docker create --name "sre-keep-${part##*/}" "$part:$old" true >/dev/null
+        docker images "$part" --format '{{.Tag}}' | grep -vxF -e "$version" -e "${old:-$version}" | sed "s|^|$part:|" | xargs -r docker rmi >/dev/null 2>&1 || true
+    done
+}
+
 version="${1:?Give a version, such as deploy/deploy.sh abc1234}"
 [[ "$version" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "That version name is not valid."; exit 1; }
 
@@ -38,6 +51,7 @@ if migrate && start "$version"; then
     [[ "$current" == "$version" ]] || echo "$current" > "$state/previous"
     echo "$version" > "$state/current"
     echo "$version is live."
+    keep || true
 else
     echo "$version did not start well."
     SRE_VERSION="$version" docker compose logs --tail 40 app || true

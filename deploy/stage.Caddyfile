@@ -1,4 +1,11 @@
 # The door of the test server. Only our team gets in, and search engines never list it.
+{
+	servers {
+		# Only when another web server stands in front: believe what it says about the visitor.
+		trusted_proxies static {$STAGE_TRUST:127.0.0.1/32}
+	}
+}
+
 {$STAGE_DOMAIN} {
 	encode zstd gzip
 	header X-Robots-Tag "noindex, nofollow, noarchive"
@@ -11,10 +18,10 @@
 
 	# Every email of the test server stops here, so nobody real ever gets one.
 	handle /mailbox* {
-		reverse_proxy mailpit:8025
+		reverse_proxy sre-mailpit:8025
 	}
 
 	handle {
-		reverse_proxy app:8080
+		reverse_proxy sre-app:8080
 	}
 }
