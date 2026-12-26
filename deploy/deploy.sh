@@ -35,7 +35,8 @@ keep() {
     for part in "${image%:*}" "${image%:*}-ssr"; do
         docker rm "sre-keep-${part##*/}" >/dev/null 2>&1 || true
         [[ -z "$old" ]] || docker create --name "sre-keep-${part##*/}" "$part:$old" true >/dev/null
-        docker images "$part" --format '{{.Tag}}' | grep -vxF -e "$version" -e "${old:-$version}" | sed "s|^|$part:|" | xargs -r docker rmi >/dev/null 2>&1 || true
+        # Versions that were built here, not fetched, stay.
+        [[ "${SRE_PULL:-yes}" == "no" ]] || docker images "$part" --format '{{.Tag}}' | grep -vxF -e "$version" -e "${old:-$version}" | sed "s|^|$part:|" | xargs -r docker rmi >/dev/null 2>&1 || true
     done
 }
 
