@@ -205,3 +205,23 @@ it('collects files left by FTP, and leaves one still being written', function ()
     $this->artisan('feeds:collect')->assertSuccessful();
     expect(Listing::query()->count())->toBe(1)->and(file_exists("{$folder}/eagle/one.xml"))->toBeFalse()->and(file_exists("{$folder}/eagle/two.xml"))->toBeTrue();
 });
+
+it('reads homes from a hostile file, and never what the file points to', function (string $before, string $headline, string $encoding = 'UTF-8'): void {
+    file_put_contents($secret = tempnam(sys_get_temp_dir(), 'sre'), 'TOPSECRET');
+    $xml = '<?xml version="1.0" encoding="'.$encoding.'"?>'.str_replace('SECRET', $secret, $before).'<propertyList><residential modTime="2026-12-26-10:00:00" status="current"><agentID>SREAAAAA</agentID><uniqueID>X1</uniqueID><headline>'.str_replace('SECRET', $secret, $headline).'</headline><address><suburb>Lara</suburb></address><videoLink href="javascript:alert(1)"/></residential></propertyList>';
+
+    try {
+        $said = (string) json_encode(app(ReaXml::class)->read($xml));
+    } catch (RuntimeException) {
+        $said = '';
+    }
+
+    unlink($secret);
+    expect($said)->not->toContain('TOPSECRET')->not->toContain('javascript:')->and(strlen($said))->toBeLessThan(5000);
+})->with([
+    'a file of the server' => ['<!DOCTYPE l [<!ENTITY x SYSTEM "file://SECRET">]>', '&x;'],
+    'the same behind a comment' => ['<!DOCTYPE l [<!-- ]> --><!ENTITY x SYSTEM "file://SECRET">]>', '&x;'],
+    'the same in other letters' => ['+ADwAIQ-DOCTYPE l [+ADwAIQ-ENTITY x SYSTEM "file://SECRET">]>', '&x;', 'UTF-7'],
+    'words that grow in other letters' => ['+ADwAIQ-DOCTYPE l [+ADwAIQ-ENTITY a "'.str_repeat('ha', 500).'">+ADwAIQ-ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]>', '&b;', 'UTF-7'],
+    'a file that wants another one in it' => ['', '<xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="file://SECRET" parse="text"/>'],
+]);

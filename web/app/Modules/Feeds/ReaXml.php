@@ -71,8 +71,11 @@ final class ReaXml
     {
         // Old Windows letters, control marks and web-only names such as &nbsp; stop a strict reader.
         if (! mb_check_encoding($xml, 'UTF-8')) {
-            $xml = (string) preg_replace('/(<\?xml[^>]*encoding=)["\'][^"\']+["\']/i', '$1"UTF-8"', mb_convert_encoding($xml, 'UTF-8', 'Windows-1252'));
+            $xml = mb_convert_encoding($xml, 'UTF-8', 'Windows-1252');
         }
+
+        // The letters are ours from here. A file that names others, such as UTF-7, could hide its own definitions in them.
+        $xml = (string) preg_replace('/(<\?xml[^>]*encoding=)["\'][^"\']+["\']/i', '$1"UTF-8"', $xml);
 
         $xml = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $xml);
         $xml = (string) preg_replace_callback('/&(?!(?:amp|lt|gt|quot|apos);)([a-z][a-z0-9]{1,15});/i', fn (array $match): string => htmlspecialchars(html_entity_decode($match[0], ENT_QUOTES | ENT_HTML5, 'UTF-8'), ENT_XML1), $xml);
