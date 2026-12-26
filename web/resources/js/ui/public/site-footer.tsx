@@ -1,15 +1,15 @@
 import { Link, usePage } from '@inertiajs/react';
 
 // Only pages that exist. "site" marks the ones that open with the public website.
-const groups: [string, [string, string, ('site' | 'prices' | 'help' | 'wall' | 'clubs')?][]][] = [
-    ['Company', [['About Us', '/about'], ['FAQs', '/faqs'], ['Prices', '/prices', 'prices'], ['Recognition wall', '/thanks', 'wall'], ['Community groups', '/groups', 'clubs'], ['Contact Us', '/contact']]],
+const groups: [string, [string, string, ('site' | 'prices' | 'help' | 'wall' | 'clubs' | 'sums')?][]][] = [
+    ['Company', [['About Us', '/about'], ['FAQs', '/faqs'], ['Prices', '/prices', 'prices'], ['Calculators', '/calculators', 'sums'], ['Recognition wall', '/thanks', 'wall'], ['Community groups', '/groups', 'clubs'], ['Contact Us', '/contact']]],
     ['All Member Access', [['Agency login', '/login'], ['Agent login', '/login'], ['Socialiser / Member login', '/login'], ['Join Now', '/join']]],
     ['Support', [['Help', '/help', 'help'], ['Privacy Policy', '/privacy-policy'], ['Terms of Use', '/terms-and-conditions']]],
-    ['Search', [['Buy Properties', '/search?market=buy'], ['Rentals', '/search?market=rent'], ['Sold Properties', '/search?market=sold'], ['Find Agents', '/agents', 'site'], ['Become a Socialiser', '/for/socialisers', 'site']]],
+    ['Search', [['Buy Properties', '/search?market=buy'], ['Rentals', '/search?market=rent'], ['Sold Properties', '/search?market=sold'], ['Compare Agents', '/agents', 'site'], ['Become a Socialiser', '/for/socialisers', 'site']]],
 ];
 
 export function SiteFooter() {
-    const on = usePage().props as unknown as { site: boolean; prices: boolean; help: boolean; wall: boolean; clubs: boolean };
+    const on = usePage().props as unknown as { site: boolean; prices: boolean; help: boolean; wall: boolean; clubs: boolean; tools: { sums: boolean } };
     return (
         <footer className="look-large bg-[#2aa87f] px-5 pt-9 pb-6 font-medium text-white md:px-[4%]">
             <div className="mx-auto grid max-w-[1500px] grid-cols-2 gap-x-6 gap-y-7 lg:grid-cols-[2fr_1fr_1.2fr_1fr_1fr]">
@@ -21,7 +21,7 @@ export function SiteFooter() {
                 {groups.map(([title, links]) => (
                     <nav key={title} aria-label={title}>
                         <h2 className="mb-1 font-bold">{title}</h2>
-                        <ul>{links.filter((one) => one[2] === undefined || (one[2] === 'help' ? on.help : one[2] === 'wall' ? on.wall : one[2] === 'clubs' ? on.clubs : on.site && on[one[2]])).map(([label, href]) => <li key={label}><Link href={href} className="flex min-h-11 items-center hover:underline lg:min-h-8">{label}</Link></li>)}</ul>
+                        <ul>{links.filter((one) => one[2] === undefined || (one[2] === 'help' ? on.help : one[2] === 'wall' ? on.wall : one[2] === 'clubs' ? on.clubs : one[2] === 'sums' ? on.tools.sums : on.site && on[one[2]])).map(([label, href]) => <li key={label}><Link href={href} className="flex min-h-11 items-center hover:underline lg:min-h-8">{label}</Link></li>)}</ul>
                     </nav>
                 ))}
             </div>
