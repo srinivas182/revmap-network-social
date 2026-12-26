@@ -71,4 +71,7 @@ interface LeadFacts
 
     /** @return array{name: string, email: string|null, phone: string|null, message: string|null}|null for the CRM that looks after the home, and nobody else */
     public function forCrm(int $leadId): ?array;
+
+    /** The middle time to a first answer of this agent, in minutes, over 90 days. Null with fewer than five questions. */
+    public function answers(int $agentId): ?int;
 }

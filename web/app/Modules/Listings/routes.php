@@ -21,6 +21,9 @@ Route::middleware(['auth', 'role:agent,agency,staff,property-manager,seller', 'c
         Route::post('/draft', 'draft')->middleware('throttle:form');
         Route::post('/improve', 'improve')->middleware('throttle:form');
         Route::post('/photos', 'addPhotos');
+        Route::put('/agents', 'agents');
+        Route::post('/guide', 'guide');
+        Route::delete('/guide', 'dropGuide');
         Route::put('/photos', 'arrangePhotos');
         Route::put('/photos/{media}', 'photo');
         Route::delete('/photos/{media}', 'removePhoto');

@@ -24,7 +24,7 @@ final readonly class Results
     public function __construct(private Ledger $ledger, private Earnings $earnings, private Features $features) {}
 
     /**
-     * @return array{rows: list<array{id: int|null, link: string|null, path: string|null, title: string, for: string|null, visits: int, people: int, joined: int, steps: array<string, int>, pending: int|null, earned: int|null, events: list<string>, last: string|null}>, pending: int, earned: int, hasMoney: bool}
+     * @return array{rows: list<array{id: int|null, link: string|null, path: string|null, title: string, worked: list<string>, for: string|null, visits: int, people: int, joined: int, steps: array<string, int>, pending: int|null, earned: int|null, events: list<string>, last: string|null}>, pending: int, earned: int, hasMoney: bool}
      */
     public function of(User $user): array
     {
@@ -33,10 +33,12 @@ final readonly class Results
         $ids = array_values($links->pluck('id')->all());
         $steps = $this->steps($ids);
         $joined = DB::table('share_joins')->whereIn('link_id', $ids)->selectRaw('link_id, count(*) as total')->groupBy('link_id')->pluck('total', 'link_id');
+        // A post is proven once a real person came from that place. The visits of the sharer are never counted.
+        $worked = DB::table('share_visits')->whereIn('link_id', $ids)->whereNotNull('place')->distinct()->get(['link_id', 'place'])->groupBy('link_id');
         $hasMoney = $this->features->enabled('rewards.on', $user) || $this->features->enabled('wallet.on', $user);
         [$money, $other, $pending, $earned] = $hasMoney ? $this->money($user) : [[], [], 0, 0];
         $rows = $links->map(fn (stdClass $one): array => [
-            'id' => (int) $one->id, 'link' => url("/s/{$one->token}"), 'path' => (string) $one->path, 'title' => (string) $one->title, 'for' => $one->by_user_id === null ? null : (string) $one->owner, 'visits' => (int) $one->visits, 'people' => (int) $one->people, 'joined' => (int) ($joined[$one->id] ?? 0),
+            'id' => (int) $one->id, 'link' => url("/s/{$one->token}"), 'path' => (string) $one->path, 'title' => (string) $one->title, 'worked' => array_values(($worked[$one->id] ?? collect())->map(fn (stdClass $two): string => self::PLACES[$two->place] ?? '')->filter()->sort()->all()), 'for' => $one->by_user_id === null ? null : (string) $one->owner, 'visits' => (int) $one->visits, 'people' => (int) $one->people, 'joined' => (int) ($joined[$one->id] ?? 0),
             'steps' => array_map(fn (string $step): int => $steps[(int) $one->id][$step] ?? 0, array_combine($some = ['asked', 'booked', 'came', 'bought'], $some)),
             // What a group earns is in the wallet of the group.
             'pending' => ! $hasMoney || $one->by_user_id !== null ? null : ($money[(int) $one->id]['pending'] ?? 0), 'earned' => ! $hasMoney || $one->by_user_id !== null ? null : ($money[(int) $one->id]['earned'] ?? 0), 'events' => $money[(int) $one->id]['events'] ?? [],
@@ -44,7 +46,7 @@ final readonly class Results
         ])->sortBy([fn (array $a, array $b): int => [$b['earned'] + $b['pending'], $b['people'], $b['id']] <=> [$a['earned'] + $a['pending'], $a['people'], $a['id']]])->values()->all();
 
         foreach ($other as $title => $one) {
-            $rows[] = ['id' => null, 'link' => null, 'path' => null, 'title' => $title, 'for' => null, 'visits' => 0, 'people' => 0, 'joined' => 0, 'steps' => ['asked' => 0, 'booked' => 0, 'came' => 0, 'bought' => 0], ...$one, 'last' => null];
+            $rows[] = ['id' => null, 'link' => null, 'path' => null, 'title' => $title, 'worked' => [], 'for' => null, 'visits' => 0, 'people' => 0, 'joined' => 0, 'steps' => ['asked' => 0, 'booked' => 0, 'came' => 0, 'bought' => 0], ...$one, 'last' => null];
         }
 
         return ['rows' => array_values($rows), 'pending' => $pending, 'earned' => $earned, 'hasMoney' => $hasMoney];

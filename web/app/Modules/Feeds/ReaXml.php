@@ -101,7 +101,7 @@ final class ReaXml
         if ($isFull) {
             $type = Str::lower((string) $node->commercialListingType['value']);
             $fields += ['kind' => $kind->value, 'is_rental' => $rental || $type === 'lease'];
-            $fields += $this->category($name, $kind, $node, $questions) + $this->address($node) + $this->money($node) + $this->rooms($node) + $this->sizes($node) + $this->words($node) + $this->agent($node);
+            $fields += $this->category($name, $kind, $node, $questions) + $this->address($node) + $this->money($node) + $this->rooms($node) + $this->sizes($node) + $this->words($node) + $this->agent($node) + $this->guide($node);
         }
 
         $fields += $this->sold($node);
@@ -247,11 +247,29 @@ final class ReaXml
     /** @return array<string, mixed> */
     private function agent(SimpleXMLElement $node): array
     {
+        $all = [];
+
         foreach ($node->listingAgent as $agent) {
             $name = $this->short($agent->name, 80);
+            $name === null || $all[] = array_filter(['name' => $name, 'email' => $this->short($agent->email, 150), 'phone' => $this->short($agent->telephone, 30)]);
+        }
 
-            if ($name !== null) {
-                return ['crm_agent' => array_filter(['name' => $name, 'email' => $this->short($agent->email, 150), 'phone' => $this->short($agent->telephone, 30)])];
+        // The first one answers for the home. The others stand beside them.
+        return $all === [] ? [] : ['crm_agent' => $all[0], 'with_emails' => array_slice(array_column(array_slice($all, 1), 'email'), 0, 3)];
+    }
+
+    /** @return array<string, mixed> the price guide that Victoria asks for, as a PDF */
+    private function guide(SimpleXMLElement $node): array
+    {
+        foreach ([$node->media, $node->objects] as $group) {
+            foreach ([$group->attachment, $group->document] as $files) {
+                foreach ($files ?? [] as $one) {
+                    $url = trim((string) $one['url']);
+
+                    if (Str::lower((string) $one['usage']) === 'statementofinformation' && str_starts_with($url, 'http') && strlen($url) <= 1000) {
+                        return ['guide_url' => $url];
+                    }
+                }
             }
         }
 

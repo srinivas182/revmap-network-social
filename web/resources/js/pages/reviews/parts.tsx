@@ -3,13 +3,22 @@ import { useState } from 'react';
 import { formatDay } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
-import { CircleCheck, Flag } from '@/ui/icons';
+import { BadgeCheck, CircleCheck, Clock3, Flag, MessageCircle, Trophy, type LucideIcon } from '@/ui/icons';
 import { reviewWords, StarRow } from '@/ui/public/stars';
 import { TextArea } from '@/ui/text-area';
 
 export type ReviewCard = { id: number; name: string; how: string; invited: boolean; suburb: string | null; stars: number; good: string[]; words: string | null; on: string; changed: string | null; reply: string | null; repliedOn: string | null };
 export type StarNumbers = { average: number | null; count: number; spread: Record<string, number>; good: { label: string; total: number }[]; again: number | null };
-export type AgentReviews = StarNumbers & { reviews: { list: ReviewCard[]; more: boolean }; write: { token: string; how: string; done: boolean } | null; mayComplain: boolean };
+export type AgentReviews = StarNumbers & { reviews: { list: ReviewCard[]; more: boolean }; write: { token: string; how: string; done: boolean } | null; mayComplain: boolean; badges: { key: string; label: string; why: string }[] };
+
+const badgeSign: Record<string, LucideIcon> = { licence: BadgeCheck, fast: Clock3, loved: Trophy, listens: MessageCircle };
+
+/** Badges that follow from numbers. A press says how someone gets one. */
+export function Badges({ badges }: { badges: AgentReviews['badges'] }) {
+    const [open, setOpen] = useState<string | null>(null);
+    const why = badges.find((one) => one.key === open)?.why;
+    return <div className="mt-2"><ul className="flex flex-wrap gap-2 max-md:justify-center">{badges.map((one) => { const Icon = badgeSign[one.key] ?? BadgeCheck; return <li key={one.key}><button type="button" aria-expanded={open === one.key} onClick={() => setOpen(open === one.key ? null : one.key)} className="inline-flex min-h-11 items-center gap-1.5 rounded-pill bg-good-soft px-3.5 font-medium text-[#0b5c3a] hover:bg-[#cdeedd]"><Icon size={17} aria-hidden />{one.label}</button></li>; })}</ul>{why && <p role="status" className="mt-2 text-ink-soft">{why} Nobody can buy it.</p>}</div>;
+}
 
 /** How many people gave each number of stars. */
 export function Spread({ spread, count }: { spread: Record<string, number>; count: number }) {

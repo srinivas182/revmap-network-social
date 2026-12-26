@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\Reviews;
 
 use App\Models\User;
+use App\Modules\Leads\Contracts\LeadFacts;
 use App\Modules\Reviews\Contracts\AgentStars;
 use App\Platform\Features\Features;
 
 final readonly class Stars implements AgentStars
 {
-    public function __construct(private Features $features, private Proofs $proofs) {}
+    public function __construct(private Features $features, private Proofs $proofs, private LeadFacts $leads) {}
 
     public function of(array $agents): array
     {
@@ -35,7 +36,29 @@ final readonly class Stars implements AgentStars
 
         $mine = $visitor === null || $visitor->id === $agentId ? null : $this->proofs->between($visitor, $agentId);
 
-        return [...$this->numbers($agentId), 'reviews' => $this->some($agentId, 0), 'write' => $mine === null ? null : ['token' => $mine->token, 'how' => $mine->how->label(), 'done' => $mine->review !== null], 'mayComplain' => $visitor !== null];
+        $numbers = $this->numbers($agentId);
+
+        return [...$numbers, 'badges' => $this->badges($agentId, $numbers), 'reviews' => $this->some($agentId, 0), 'write' => $mine === null ? null : ['token' => $mine->token, 'how' => $mine->how->label(), 'done' => $mine->review !== null], 'mayComplain' => $visitor !== null];
+    }
+
+    /**
+     * Each badge follows from a number, comes and goes by itself, and nobody can buy one.
+     *
+     * @param  array{average: float|null, count: int}  $numbers
+     * @return list<array{key: string, label: string, why: string}>
+     */
+    public function badges(int $agentId, array $numbers): array
+    {
+        $minutes = $this->leads->answers($agentId);
+        $all = Review::query()->live()->where('agent_id', $agentId)->where('created_at', '<', now()->subDays(3));
+        $answered = $numbers['count'] < 5 ? 0 : (clone $all)->whereNotNull('reply')->count() / max(1, $all->count());
+
+        return array_values(array_filter([
+            ['key' => 'licence', 'label' => 'Licence checked', 'why' => 'A person at SRE checked the licence, and we look again before it ends.'],
+            $minutes !== null && $minutes <= 240 ? ['key' => 'fast', 'label' => $minutes < 60 ? 'Answers within an hour' : 'Answers within '.(int) ceil($minutes / 60).' hours', 'why' => 'The middle time to a first answer over the last 90 days.'] : null,
+            $numbers['count'] >= 5 && $numbers['average'] >= 4.5 ? ['key' => 'loved', 'label' => 'Top rated', 'why' => '4.5 stars or more, from five people or more.'] : null,
+            $answered >= 0.8 ? ['key' => 'listens', 'label' => 'Answers reviews', 'why' => 'Answers 8 of 10 reviews or more, also the hard ones.'] : null,
+        ]));
     }
 
     /** @return array{average: float|null, count: int, spread: array<int, int>, good: list<array{label: string, total: int}>, again: int|null} */
