@@ -17,7 +17,7 @@ const daily: Record<string, string[]> = {
 
 /** The rest, by what someone wants to do. The same page is under the same title for every role. One that is not named goes under More, so nothing gets lost. */
 const parts: [string, string[]][] = [
-    ['Homes', ['/compare', '/listings', '/inspections', '/offers', '/applications', '/sellers', '/boosts', '/publish', '/sell', '/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/admin/listings', '/admin/sellers', '/admin/offers', '/admin/boosts']],
+    ['Homes', ['/compare', '/listings', '/inspections', '/video', '/offers', '/applications', '/sellers', '/boosts', '/publish', '/sell', '/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/admin/listings', '/admin/sellers', '/admin/offers', '/admin/boosts']],
     ['People', ['/admin/people', '/admin/groups', '/admin/reviews', '/admin/top-sharers', '/admin/regions', '/admin/team']],
     ['Share and earn', ['/group', '/share', '/network', '/share/invite', '/network/tree', '/shares', '/wallet', '/rewards', '/moments', '/top-sharers']],
     ['Money', ['/admin/money', '/admin/packages', '/admin/adverts', '/admin/rewards', '/admin/ledger', '/admin/payouts', '/admin/reports']],

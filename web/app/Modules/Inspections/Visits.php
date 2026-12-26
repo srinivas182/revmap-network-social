@@ -9,6 +9,7 @@ use App\Modules\Leads\Contracts\VisitLeads;
 use App\Modules\Listings\Contracts\OpenTime;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\VisitHome;
+use App\Modules\Meet\Contracts\VideoRooms;
 use App\Modules\Sharing\Contracts\ShareTrail;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,7 +20,7 @@ use Illuminate\Validation\ValidationException;
 /** Books, moves and ends visits, and keeps them the same as the open times of the home. */
 final class Visits
 {
-    public function __construct(private readonly OpenTimes $times, private readonly VisitLeads $leads, private readonly Post $post, private readonly ShareTrail $trail) {}
+    public function __construct(private readonly OpenTimes $times, private readonly VisitLeads $leads, private readonly Post $post, private readonly ShareTrail $trail, private readonly VideoRooms $rooms) {}
 
     /** The exact words beside the box. They are kept with each booking. */
     public static function agreement(VisitHome $home): string
@@ -50,15 +51,15 @@ final class Visits
     }
 
     /** @param array{name: string, email: string|null, phone: string|null, people?: int|null} $person */
-    public function ask(VisitHome $home, CarbonImmutable $start, array $person, ?User $user): Booking
+    public function ask(VisitHome $home, CarbonImmutable $start, array $person, ?User $user, bool $byVideo = false): Booking
     {
-        $booking = DB::transaction(function () use ($home, $start, $person, $user): Booking {
+        $booking = DB::transaction(function () use ($home, $start, $person, $user, $byVideo): Booking {
             $this->lock("agent.{$home->agentId}");
             $minutes = $this->mustBeFree($home, $start);
 
-            return $this->make($home, $start, $start->addMinutes($minutes), $person, $user, ['is_private' => true, 'status' => 'asked', 'agreed' => self::agreement($home), 'people' => $person['people'] ?? 1]);
+            return $this->make($home, $start, $start->addMinutes($minutes), $person, $user, ['is_private' => true, 'by_video' => $byVideo, 'status' => 'asked', 'agreed' => self::agreement($home), 'people' => $person['people'] ?? 1]);
         });
-        $this->tell($booking, $home, 'booked', 'Asks for '.Booking::when($booking->starts_at, $booking->ends_at, $home->zone), true);
+        $this->tell($booking, $home, 'booked', ($byVideo ? 'Asks for a video visit: ' : 'Asks for ').Booking::when($booking->starts_at, $booking->ends_at, $home->zone), true);
         $this->trail->step($booking->listing_id, 'booked', $booking->mark(), $user);
         $this->post->asked($booking, $home);
 
@@ -87,7 +88,7 @@ final class Visits
     {
         DB::transaction(function () use ($booking, $home, $to): void {
             if ($to instanceof OpenTime) {
-                $booking->fill(['visit_id' => $to->id, 'is_private' => false, 'starts_at' => $to->start, 'ends_at' => $to->end, 'status' => 'booked']);
+                $booking->fill(['visit_id' => $to->id, 'is_private' => false, 'by_video' => false, 'starts_at' => $to->start, 'ends_at' => $to->end, 'status' => 'booked']);
             } else {
                 $this->lock("agent.{$home->agentId}");
                 $booking->fill(['visit_id' => null, 'is_private' => true, 'starts_at' => $to, 'ends_at' => $to->addMinutes($this->mustBeFree($home, $to, $booking->id)), 'status' => 'asked']);
@@ -95,6 +96,8 @@ final class Visits
 
             $booking->fill(['sequence' => $booking->sequence + 1, 'reminded_at' => null, 'texted_at' => null])->save();
         });
+        // A room opens again when the agent says yes to the new time.
+        $this->rooms->close("visit.{$booking->id}");
         $booking->status === 'booked' ? $this->post->moved($booking, $home) : $this->post->asked($booking, $home);
     }
 
@@ -104,6 +107,7 @@ final class Visits
         $moves = $start !== null && ! $start->equalTo($booking->starts_at);
         $long = (int) $booking->starts_at->diffInMinutes($booking->ends_at);
         $booking->update(['status' => 'booked', 'sequence' => $booking->sequence + ($moves ? 1 : 0), ...($moves ? ['starts_at' => $start, 'ends_at' => $start->addMinutes($long), 'reminded_at' => null, 'texted_at' => null] : [])]);
+        $booking->by_video && $this->rooms->open("visit.{$booking->id}", $home->agentId, "Visit by video: {$home->address}", Str::before($booking->name, ' '), $booking->starts_at, $booking->ends_at, $home->zone);
         $moves ? $this->post->moved($booking, $home) : $this->post->booked($booking, $home);
     }
 
@@ -114,6 +118,7 @@ final class Visits
         }
 
         $booking->update(['status' => 'cancelled', 'sequence' => $booking->sequence + 1, 'reason' => $reason]);
+        $this->rooms->close("visit.{$booking->id}");
         $byVisitor && $this->tell($booking, $home, 'cancelled', $reason);
         $this->post->cancelled($booking, $home, $byVisitor);
     }

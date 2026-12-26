@@ -22,18 +22,18 @@ final class Post
 
     public function booked(Booking $booking, VisitHome $home): void
     {
-        $this->visitor($booking, "Your visit: {$home->address}", 'Your visit is booked', [$this->when($booking, $home), $home->address, "With {$home->host}."], $home, note: 'It is in this email for your calendar too.');
+        $this->visitor($booking, "Your visit: {$home->address}", 'Your visit is booked', [$this->when($booking, $home), $home->address, "With {$home->host}.", ...$this->how($booking)], $home, note: 'It is in this email for your calendar too.');
     }
 
     public function asked(Booking $booking, VisitHome $home): void
     {
         $this->visitor($booking, "We asked for your visit: {$home->address}", 'We asked for your visit', [$this->when($booking, $home), $home->address, "{$home->host} still has to say yes. We email you then."], $home, false);
-        $this->agent($booking, $home, "{$booking->name} asks to see {$home->fullAddress}", "{$booking->name} wants to visit", [$this->when($booking, $home), $home->fullAddress, implode(', ', array_filter([$booking->phone, $booking->email]))], 'Say yes or no');
+        $this->agent($booking, $home, "{$booking->name} asks to see {$home->fullAddress}", $booking->by_video ? "{$booking->name} wants a video visit" : "{$booking->name} wants to visit", [$this->when($booking, $home), $home->fullAddress, implode(', ', array_filter([$booking->phone, $booking->email]))], 'Say yes or no');
     }
 
     public function moved(Booking $booking, VisitHome $home): void
     {
-        $this->visitor($booking, "New time for your visit: {$home->address}", 'Your visit has a new time', ["Now: {$this->when($booking, $home)}", $home->address, 'If this does not suit you, choose another time or cancel.'], $home, note: 'Your calendar changes with this email.');
+        $this->visitor($booking, "New time for your visit: {$home->address}", 'Your visit has a new time', ["Now: {$this->when($booking, $home)}", $home->address, ...$this->how($booking), 'If this does not suit you, choose another time or cancel.'], $home, note: 'Your calendar changes with this email.');
     }
 
     public function cancelled(Booking $booking, VisitHome $home, bool $byVisitor): void
@@ -49,7 +49,7 @@ final class Post
 
     public function reminder(Booking $booking, VisitHome $home): void
     {
-        $this->visitor($booking, 'Tomorrow or today: your visit to '.$home->address, 'Your visit is soon', [$this->when($booking, $home), $home->address, "With {$home->host}.", 'Cannot come? Please say so with one press.'], $home, false);
+        $this->visitor($booking, 'Tomorrow or today: your visit to '.$home->address, 'Your visit is soon', [$this->when($booking, $home), $home->address, "With {$home->host}.", ...$this->how($booking), 'Cannot come? Please say so with one press.'], $home, false);
     }
 
     public function text(Booking $booking, VisitHome $home): bool
@@ -79,6 +79,12 @@ final class Post
     public function heard(Booking $booking, VisitHome $home, string $words): void
     {
         $this->agent($booking, $home, "{$booking->name} answered after the visit", "What {$booking->name} thinks", [$home->fullAddress, $words], 'Open the lead', $booking->lead_id === null ? '/inspections' : "/leads/{$booking->lead_id}");
+    }
+
+    /** @return list<string> */
+    private function how(Booking $booking): array
+    {
+        return ($room = $booking->room()) === null ? [] : ["By video. Open this link at the time, on a phone or a computer: {$room}"];
     }
 
     private function when(Booking $booking, VisitHome $home): string

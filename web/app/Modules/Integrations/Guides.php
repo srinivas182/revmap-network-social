@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Integrations;
 
+use App\Platform\Support\ServiceTokens;
+
 /** The guide of each service in the catalogue. Checked with the help pages of the services in December 2026. */
 final class Guides
 {
@@ -183,6 +185,40 @@ final class Guides
                 ['The owner of the Xero organisation', 'Your accountant, for the two account codes'],
                 [['words' => 'Pay a test invoice. It is in Xero within 15 minutes.', 'href' => '/admin/money', 'label' => 'Open money']],
                 [['problem' => 'Xero refused these details', 'do' => 'The app is not authorised yet, or a scope is missing. After a change of scopes, Xero asks to authorise it again.']],
+            ),
+            'google-meet' => new Guide(
+                'A new Google Meet room for each booked call and each visit by video.', 25, 'No price for each room. You need one paid person in Google Workspace; a free Gmail account does not work here.',
+                [
+                    new Step('Make a project in Google Cloud and turn on the Google Meet REST API.', ['Open the Meet API', 'https://console.cloud.google.com/apis/library/meet.googleapis.com']),
+                    new Step('Open Service accounts, press Create service account, and give it a name such as SRE video.', ['Open service accounts', 'https://console.cloud.google.com/iam-admin/serviceaccounts']),
+                    new Step('Open the new account, then Keys, Add key, Create new key, JSON. A file comes to your computer. Copy its Unique ID (a long number) too.'),
+                    new Step('As administrator of your Workspace, open Domain-wide delegation, press Add new, paste the number as Client ID and this as the scope.', ['Open domain-wide delegation', 'https://admin.google.com/ac/owl/domainwidedelegation'], [['label' => 'Scope', 'value' => ServiceTokens::MEET]]),
+                    new Step('Open the file with a text editor, copy all of it into Key file here, and type the email of the person in your Workspace.'),
+                    new Step('Press Save, then Test, then switch it on. Delete the file from your computer after that.'),
+                ],
+                ['An administrator of your Google Workspace'],
+                [['words' => 'Switch on Video calls. After that people can choose a video call when they book.', 'href' => '/admin/modules', 'label' => 'Open switches']],
+                [
+                    ['problem' => 'The test says that nobody allowed it', 'do' => 'Step 4 is missing, or the scope has a space in it. A change at Google can take some minutes.'],
+                    ['problem' => 'An agent wants to use their own room', 'do' => 'They paste its link under Video calls in their menu. Their own room always comes first.'],
+                ],
+            ),
+            'zoom' => new Guide(
+                'A new Zoom meeting for each booked call and each visit by video.', 20, 'One person in Zoom can run one call at a time. For more calls together you pay for more people.',
+                [
+                    new Step('Sign in to the Zoom App Marketplace as the owner of the account.', ['Open the Marketplace', 'https://marketplace.zoom.us/']),
+                    new Step('Press Develop, then Build App, and choose Server-to-Server OAuth App. Give it a name such as SRE video.'),
+                    new Step('Copy the Account ID, the Client ID and the Client secret into the boxes here.'),
+                    new Step('Under Scopes add this one, then open Activation and activate the app.', copy: [['label' => 'Scope', 'value' => 'meeting:write:meeting:admin']]),
+                    new Step('Under Hosts type the email of each person in your Zoom account who may stand behind a call.'),
+                    new Step('Press Save, then Test, then switch it on.'),
+                ],
+                ['The owner of the Zoom account'],
+                [['words' => 'Switch on Video calls. After that people can choose a video call when they book.', 'href' => '/admin/modules', 'label' => 'Open switches']],
+                [
+                    ['problem' => 'Two calls at the same time, and one has no room', 'do' => 'Add another host, or use Google Meet, where many rooms run together. The page of the call then asks people to call by phone.'],
+                    ['problem' => 'Zoom ends a call after 40 minutes', 'do' => 'The host has a free plan. Our calls take 30 minutes, private visits at most 60.'],
+                ],
             ),
             'cloudflare-r2' => new Guide(
                 'Keeps photos and videos apart from the server, so the server stays fast and never fills up.', 15, 'Free up to an amount, then a small price for the space.',

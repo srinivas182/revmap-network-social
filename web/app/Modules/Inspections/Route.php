@@ -25,12 +25,13 @@ final class Route
         }
 
         return array_map(function (string $day, array $all): array {
-            $places = array_values(array_unique(array_column($all, 'address')));
+            // Nobody drives to a video visit.
+            $places = array_values(array_unique(array_column(array_filter($all, fn (array $one): bool => ! ($one['card']['byVideo'] ?? false)), 'address')));
             $stops = [];
 
             foreach ($all as $at => $one) {
                 $before = $at === 0 ? null : $all[$at - 1];
-                $gap = $before === null || $before['address'] === $one['address'] ? null : (int) $before['end']->diffInMinutes($one['start']);
+                $gap = $before === null || ($one['card']['byVideo'] ?? false) || ($before['card']['byVideo'] ?? false) || $before['address'] === $one['address'] ? null : (int) $before['end']->diffInMinutes($one['start']);
                 $stops[] = [...$one['card'], 'gap' => $gap];
             }
 

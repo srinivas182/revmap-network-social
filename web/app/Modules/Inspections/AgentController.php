@@ -38,7 +38,7 @@ final class AgentController
             $home = $homes[$one->listing_id];
 
             if ($home !== null) {
-                $stops[] = ['start' => $one->starts_at, 'end' => $one->ends_at, 'zone' => $home->zone, 'address' => $home->fullAddress, 'card' => ['kind' => 'private', 'id' => $one->id, 'homeId' => $home->id, 'address' => $home->fullAddress, 'zone' => $home->zone, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String(), 'status' => $one->status, 'name' => $one->name, 'phone' => $one->phone, 'lead' => $one->lead_id, 'came' => $one->came_at === null ? 0 : $one->people]];
+                $stops[] = ['start' => $one->starts_at, 'end' => $one->ends_at, 'zone' => $home->zone, 'address' => $home->fullAddress, 'card' => ['kind' => 'private', 'id' => $one->id, 'homeId' => $home->id, 'address' => $home->fullAddress, 'zone' => $home->zone, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String(), 'status' => $one->status, 'name' => $one->name, 'phone' => $one->phone, 'lead' => $one->lead_id, 'byVideo' => $one->by_video, 'video' => $one->room(), 'came' => $one->came_at === null ? 0 : $one->people]];
             }
         }
 

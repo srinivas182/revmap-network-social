@@ -74,6 +74,7 @@ const OPEN_DOORS = [
     'GET report/{token}/pdf',
     'GET review/{token}', 'GET review/{token}/stop', 'GET reviews/rules', 'GET agents/{id}/reviews',
     'GET calculators', 'GET calculators/duty', 'GET calculators/fees', 'GET calculators/homes',
+    'GET meet/{token}', 'GET meet/{token}/join',
     'GET robots.txt',
     'GET s/{token}',
     'GET school/{slug}',

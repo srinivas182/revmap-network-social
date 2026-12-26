@@ -317,3 +317,23 @@ it('forgets visitors after two years, and keeps the numbers', function (): void 
     expect($booking->refresh()->only(['name', 'email', 'phone']))->toBe(['name' => 'Removed', 'email' => null, 'phone' => null]);
     $this->get("/visit/{$booking->token}")->assertNotFound();
 });
+
+it('shows a home by video, once the agent said yes', function (): void {
+    app(Features::class)->change('module.meet', Audience::Everyone, 'test');
+    ($this->hours)();
+    $slot = $this->getJson("/book/{$this->home->id}")->assertJson(['video' => false])->json('slots.0');
+    DB::table('meet_links')->insert(['user_id' => $this->mia->id, 'link' => 'https://meet.google.com/abc-defg-hij']);
+    $this->getJson("/book/{$this->home->id}")->assertJson(['video' => true]);
+    ($this->book)(['at' => $slot, 'video' => true])->assertOk()->assertJson(['asked' => true]);
+    $booking = Booking::query()->sole();
+    expect($booking->by_video)->toBeTrue()->and($booking->room())->toBeNull();
+    $this->actingAs($this->mia)->post("/inspections/{$booking->id}/confirm")->assertSessionHasNoErrors();
+    $room = $booking->refresh()->room();
+    expect($room)->toContain('/meet/');
+    $mail = Mail::queued(LetterMail::class, fn (LetterMail $mail): bool => $mail->hasTo('ben@example.test') && str_contains($mail->letter->title, 'is booked'))->sole();
+    expect(implode(' ', $mail->letter->lines))->toContain($room)->and($mail->letter->calendar['text'] ?? '')->toContain('LOCATION');
+    // Nobody drives to a video visit.
+    $this->get('/inspections')->assertInertia(fn ($page) => $page->where('days.0.google', null)->where('days.0.stops.0.video', $room));
+    $this->post("/visit/{$booking->token}/cancel");
+    expect($booking->refresh()->room())->toBeNull();
+});
