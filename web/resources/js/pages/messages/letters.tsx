@@ -22,13 +22,13 @@ const startSigns: Record<string, LucideIcon> = { news: Megaphone, tips: Lightbul
 
 export default function Letters({ letters, own, counts, days, starts, canEmail, email }: Props) {
     const [words, setWords] = useState('');
-    const [group, setGroup] = useState('all');
+    const [group, setGroup] = useState<'all' | 'changed'>('all');
     const [open, setOpen] = useState<string | null>(null);
     const [adding, setAdding] = useState(false);
     const find = words.trim().toLowerCase();
     const groups = [...new Set(letters.map((one) => one.group))];
     const fits = (one: { name: string; subject: string }) => find === '' || `${one.name} ${one.subject}`.toLowerCase().includes(find);
-    const seen = letters.filter((one) => fits(one) && (group === 'all' || (group === 'changed' ? one.changed !== null : one.group === group)));
+    const seen = letters.filter((one) => fits(one) && (group === 'all' || one.changed !== null));
     const mine = own.filter(fits);
     return (
         <>
@@ -49,13 +49,13 @@ export default function Letters({ letters, own, counts, days, starts, canEmail, 
                     </Card>
                     <Card title="Sent by the platform" note={`${letters.length} emails`}>
                         <label className="relative mb-3 block"><span className="sr-only">Find an email</span><Search size={19} aria-hidden className="absolute top-3.5 left-3.5 text-ink-soft" /><input type="search" value={words} onChange={(event) => setWords(event.target.value)} placeholder="Find an email, such as lead or bill" className="block min-h-12 w-full rounded-control border border-line-strong bg-surface pr-3.5 pl-11 placeholder:text-ink-soft" /></label>
-                        <div className="mb-2"><Chips label="Which emails" items={[{ key: 'all', label: 'All' }, ...(counts.changed > 0 ? [{ key: 'changed', label: 'Changed', total: counts.changed }] : []), ...groups.map((one) => ({ key: one, label: one }))]} value={group} onChange={setGroup} /></div>
+                        {counts.changed > 0 && <Chips label="Which emails" items={[{ key: 'all', label: 'All', total: letters.length }, { key: 'changed', label: 'In your words', total: counts.changed }]} value={group} onChange={setGroup} />}
                         {seen.length === 0 && <Empty title="Nothing found" icon={Mail}>Try another word, or press All.</Empty>}
                         <div className="mt-4 grid gap-2.5">{groups.map((title) => {
                             const some = seen.filter((one) => one.group === title);
                             if (some.length === 0) return null;
                             const [Icon, colour] = signs[title] ?? [Mail, 'bg-canvas'];
-                            // Whoever searched or chose a group sees the emails at once.
+                            // Whoever searched sees the emails at once.
                             const isOpen = open === title || find !== '' || group !== 'all';
                             return <Fold key={title} title={<span className="flex items-center gap-3"><span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-xl ${colour}`}><Icon size={18} /></span>{title}</span>} side={<Badge>{some.length}</Badge>} open={isOpen} onToggle={() => setOpen(open === title ? null : title)}><ul>{some.map((one) => <Row key={one.key} at={one.key} name={one.name} subject={one.subject} about={one.when} sign={[Icon, colour]} badge={one.changed && <Badge tone="good"><BadgeCheck size={15} aria-hidden />Your words</Badge>} canEmail={canEmail} />)}</ul></Fold>;
                         })}</div>
