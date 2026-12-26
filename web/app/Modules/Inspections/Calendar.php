@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Modules\Inspections;
 
 use App\Models\User;
+use App\Modules\Inspections\Contracts\Calendars;
 use App\Modules\Listings\Contracts\OpenTimes;
+use App\Platform\Features\Features;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\RoleSource;
@@ -15,9 +17,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** A private address that a calendar reads by itself, so visits appear there without copying. */
-final class Calendar
+final class Calendar implements Calendars
 {
-    public function __construct(private readonly OpenTimes $times, private readonly RoleSource $roles) {}
+    public function __construct(private readonly OpenTimes $times, private readonly RoleSource $roles, private readonly Features $features) {}
+
+    public function of(User $user): ?array
+    {
+        return $this->features->enabled('inspections.on', $user) ? $this->link($user) : null;
+    }
 
     /** @return array{link: string, google: string, app: string} */
     public function link(User $user): array

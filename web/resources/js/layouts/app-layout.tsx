@@ -13,7 +13,7 @@ import { MomentDialog, type Moment } from '@/pages/moments/moment';
 import { ThanksDialog, type Thank } from '@/pages/ideas/thanks';
 
 type Role = { id: string; key: string; label: string; agency: string | null; status: string; approved: boolean };
-type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null }; news: News | null; trial: string[]; thanked: Thank | null; moment: Moment | null };
+type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null }; photo: string | null; news: News | null; trial: string[]; thanked: Thank | null; moment: Moment | null; todo: Record<string, number>; credits: { left: number; used: number; all: number } | null };
 
 const icons: Record<string, LucideIcon> = { launch: Rocket, moments: PartyPopper, helper: WandSparkles, clients: UserSearch, applications: ClipboardList, market: ChartNoAxesCombined, reports: FileChartColumn, boosts: Rocket, early: Lock, offers: Gavel, messages: MessageCircle, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, money: Wallet, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, shares: Share2, rewards: HandCoins, earn: HandCoins, groups: HeartHandshake, sellers: KeyRound, ledger: BookOpenCheck, payouts: Landmark, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, speed: Gauge, regions: MapPinned, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, idea: Lightbulb, ideas: Lightbulb, ai: Sparkles, assistant: ChatMark as LucideIcon, people: Users, team: UsersRound, security: ShieldCheck, shield: ShieldAlert };
 
@@ -37,7 +37,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
         const answer = await fetch('/alerts/count', { headers: { Accept: 'application/json' } }).catch(() => null);
         if (answer?.ok) setFresh({ page: props.news, ...((await answer.json()) as { alerts: number; chats: number }) });
     }, 60);
-    const dot = (item: Item) => (item.icon === 'messages' && count.chats > 0 ? <span className="grid h-6 min-w-6 place-items-center rounded-pill bg-search px-1.5 text-sm font-semibold text-white">{count.chats}<span className="sr-only"> new</span></span> : null);
+    const waits = (item: Item) => (item.icon === 'messages' && count.chats > 0 ? count.chats : (props.todo?.[item.href] ?? 0));
+    const dot = (item: Item) => (waits(item) > 0 ? <span className="grid h-6 min-w-6 place-items-center rounded-pill bg-search px-1.5 text-sm font-semibold text-white">{waits(item) > 99 ? '99+' : waits(item)}<span className="sr-only"> to do</span></span> : null);
     // An idea is often about the page someone was on.
     const to = (item: Item) => (item.icon === 'idea' && !isHere(url, item.href) ? `${item.href}?from=${encodeURIComponent(url.split('?')[0] ?? '')}` : item.href);
     const here = props.menu.find((item) => isHere(url, item.href));
@@ -46,14 +47,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
         <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[262px_1fr]">
             <a href="#main" className="sr-only z-50 rounded-control bg-surface p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to the page</a>
 
-            <nav aria-label="Main" className="hidden bg-side px-2.5 pb-6 text-white lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto lg:overscroll-contain">
-                <Link href={home} className="flex h-18 items-center gap-3 px-3 text-lg font-semibold"><img src="/brand/mark.webp" alt="" width="36" height="32" className="h-8 w-auto" />Social Real Estate</Link>
-                <MenuList key={url.split('?')[0]} menu={props.menu} here={here} draw={(item) => {
+            <nav aria-label="Main" className="hidden bg-side text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
+                <Link href={home} className="flex h-18 shrink-0 items-center gap-3 px-5 text-lg font-semibold"><img src="/brand/mark.webp" alt="" width="36" height="32" className="h-8 w-auto" />Social Real Estate</Link>
+                <div data-menu className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-3"><MenuList key={url.split('?')[0]} menu={props.menu} here={here} waits={waits} draw={(item) => {
                     const Icon = icons[item.icon] ?? House;
                     const active = isHere(url, item.href);
                     return <Link href={to(item)} ref={active ? show : undefined} prefetch={item.icon !== 'idea'} aria-current={active ? 'page' : undefined} className={`relative flex min-h-10 items-center gap-3 rounded-control px-3 transition-[padding,background-color] ${active ? 'bg-action font-semibold before:absolute before:left-0 before:h-3/5 before:w-[3px] before:rounded-r before:bg-white' : 'hover:bg-side-active hover:pl-4'}`}><Icon size={19} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link>;
-                }} dark />
-                <button type="button" onClick={signOut} className="mt-1 flex min-h-11 w-full items-center gap-3 rounded-control px-3 hover:bg-side-active"><LogOut size={19} aria-hidden />Sign out</button>
+                }} dark /></div>
+                <div className="shrink-0 border-t border-white/10 p-2.5">{props.credits && <Credits {...props.credits} dark />}<button type="button" onClick={signOut} className="flex min-h-10 w-full items-center gap-3 rounded-control px-3 hover:bg-side-active"><LogOut size={19} aria-hidden />Sign out</button></div>
             </nav>
 
             <div className="min-w-0">
@@ -62,10 +63,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     <p className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">Hey {user?.name.split(' ')[0]}!</strong><span className="block truncate text-ink-soft"><span className="sm:hidden">{props.role?.label}{props.role?.agency && ', '}</span>{props.role?.agency ?? <span className="max-sm:hidden">{here?.label ?? props.role?.label}</span>}</span></p>
                     <Link href="/alerts" aria-label={count.alerts > 0 ? `Alerts, ${count.alerts} new` : 'Alerts'} className="relative grid size-11 shrink-0 place-items-center rounded-control hover:bg-canvas"><Bell size={22} aria-hidden />{count.alerts > 0 && <span aria-hidden className="absolute top-0.5 right-0 grid h-5.5 min-w-5.5 place-items-center rounded-pill bg-search px-1 text-sm font-semibold text-white">{count.alerts > 99 ? '99+' : count.alerts}</span>}</Link>
                     <button type="button" onClick={() => setSwitching(true)} className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-control border border-line-strong font-medium hover:bg-canvas sm:px-3"><Users size={20} aria-hidden className="shrink-0" /><span className="sr-only">Login As, now </span><span className="truncate max-sm:sr-only">{props.role?.label}</span><ChevronDown size={18} aria-hidden className="shrink-0 max-sm:hidden" /></button>
-                    <span aria-hidden className="hidden size-11 place-items-center rounded-pill bg-action sm:grid font-semibold text-white">{user?.name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
+                    <Link href="/profile" aria-label="My profile" title="My profile" className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-pill bg-action font-semibold text-white ring-action/30 transition hover:ring-4">{props.photo ? <img src={props.photo} alt="" className="size-full object-cover" /> : user?.name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</Link>
                 </header>
                 {props.trial.length > 0 && <Trial labels={props.trial} />}
-                <main id="main" tabIndex={-1} className="mx-auto max-w-[1500px] px-4 pt-5 pb-40 outline-none lg:px-7 lg:pb-24">{children}</main>
+                <main id="main" tabIndex={-1} className="mx-auto max-w-[1760px] px-4 pt-5 pb-40 outline-none lg:px-7 lg:pb-24">{children}</main>
             </div>
 
             <nav aria-label="Short menu" className="fixed inset-x-0 bottom-0 z-20 flex border-t *:flex-1 border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
@@ -80,7 +81,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <AskSre menu />
 
             <Dialog title="Menu" open={more} onClose={() => setMore(false)}>
-                <MenuList menu={props.menu} here={here} draw={(item) => {
+                {props.credits && <Credits {...props.credits} />}
+                <MenuList menu={props.menu} here={here} waits={waits} draw={(item) => {
                     const Icon = icons[item.icon] ?? House;
                     return <Link href={to(item)} onClick={() => setMore(false)} aria-current={isHere(url, item.href) ? 'page' : undefined} className="flex min-h-13 items-center gap-3 rounded-control border border-line px-3 leading-tight font-medium aria-[current]:border-action aria-[current]:bg-action-soft"><Icon size={20} aria-hidden className="shrink-0 text-action-dark" /><span className="min-w-0 flex-1">{item.label}</span>{dot(item)}</Link>;
                 }} />
@@ -106,11 +108,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
 /** The page you are on is always in sight, also when it is far down the menu. */
 const show = (line: HTMLAnchorElement | null) => {
-    const menu = line?.closest('nav');
+    const menu = line?.closest<HTMLElement>('[data-menu]');
     if (line && menu && (line.offsetTop < menu.scrollTop + 60 || line.offsetTop > menu.scrollTop + menu.clientHeight - 90)) menu.scrollTop = line.offsetTop - menu.clientHeight / 2;
 };
 
-function MenuList({ menu, draw, here, dark = false }: { menu: Item[]; here?: Item; draw: (item: Item) => ReactNode; dark?: boolean }) {
+function MenuList({ menu, draw, here, waits, dark = false }: { menu: Item[]; here?: Item; waits: (item: Item) => number; draw: (item: Item) => ReactNode; dark?: boolean }) {
     const [find, setFind] = useState('');
     const id = useId();
     const words = find.trim().toLowerCase();
@@ -125,14 +127,27 @@ function MenuList({ menu, draw, here, dark = false }: { menu: Item[]; here?: Ite
                 const folds = part.title !== '' && words === '' && parts.length > 2;
                 const isOpen = !folds || open === part.title;
                 const list = `${id}-${part.title}`;
+                // A closed part still says that something in it waits.
+                const inside = isOpen ? 0 : part.items.reduce((sum, item) => sum + waits(item), 0);
                 return (
                     <div key={part.title} className={dark ? (part.title ? 'mb-1' : 'mb-3') : 'mb-3'}>
-                        {folds && <button type="button" aria-expanded={isOpen} aria-controls={list} onClick={() => setOpen(isOpen ? null : part.title)} className={`flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-left font-semibold ${dark ? 'hover:bg-side-active' : 'border border-line bg-canvas'}`}><span className="flex-1">{part.title}</span><span className={`text-sm font-normal ${dark ? 'text-white/65' : 'text-ink-soft'}`}>{part.items.length}<span className="sr-only"> pages</span></span><ChevronDown size={18} aria-hidden className={`transition ${isOpen ? 'rotate-180' : ''}`} /></button>}
+                        {folds && <button type="button" aria-expanded={isOpen} aria-controls={list} onClick={() => setOpen(isOpen ? null : part.title)} className={`flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-left font-semibold ${dark ? 'hover:bg-side-active' : 'border border-line bg-canvas'}`}><span className="flex-1">{part.title}</span>{inside > 0 && <span className="grid h-5.5 min-w-5.5 place-items-center rounded-pill bg-search px-1.5 text-sm font-semibold text-white">{inside > 99 ? '99+' : inside}<span className="sr-only"> to do</span></span>}<ChevronDown size={18} aria-hidden className={`transition ${isOpen ? 'rotate-180' : ''}`} /></button>}
                         <ul id={list} hidden={!isOpen} className={dark ? `space-y-0.5 ${folds ? 'pt-0.5 pb-2 pl-2' : ''}` : `grid grid-cols-2 gap-2 ${folds ? 'pt-2' : ''}`}>{part.items.map((item) => <li key={item.href} className="grid">{draw(item)}</li>)}</ul>
                     </div>
                 );
             })}
         </>
+    );
+}
+
+/** How much AI is left this month. One press shows who used it, and how to get more. */
+function Credits({ left, used, all, dark = false }: { left: number; used: number; all: number; dark?: boolean }) {
+    return (
+        <Link href="/ai-credits" className={`mb-1.5 block rounded-xl p-3 ${dark ? 'bg-white/8 hover:bg-white/14' : 'border border-line bg-canvas'}`}>
+            <span className="flex items-center gap-2 text-sm font-semibold"><Sparkles size={16} aria-hidden className={dark ? 'text-[#ffc55c]' : 'text-action-dark'} /><span className="flex-1">AI credits</span><span>{left} left</span></span>
+            <span aria-hidden className={`mt-2 block h-1.5 overflow-hidden rounded-pill ${dark ? 'bg-white/20' : 'bg-line'}`}><span className="block h-full rounded-pill bg-linear-to-r from-[#0d6efd] to-[#38bdf8]" style={{ width: `${all === 0 ? 0 : Math.max(2, (left / all) * 100)}%` }} /></span>
+            <span className={`mt-1.5 block text-sm ${dark ? 'text-white/70' : 'text-ink-soft'}`}>{all} received, {used} used this month</span>
+        </Link>
     );
 }
 

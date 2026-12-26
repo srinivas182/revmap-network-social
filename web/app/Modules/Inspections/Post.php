@@ -11,13 +11,14 @@ use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\Messages\Contracts\Notifier;
+use App\Modules\People\Contracts\Signatures;
 use App\Platform\Features\Features;
 use Illuminate\Support\Str;
 
 /** The emails and texts about visits. Each one that changes a time carries the calendar entry. */
 final class Post
 {
-    public function __construct(private readonly Messenger $messenger, private readonly Features $features, private readonly Notifier $notifier) {}
+    public function __construct(private readonly Messenger $messenger, private readonly Features $features, private readonly Notifier $notifier, private readonly Signatures $signatures) {}
 
     public function booked(Booking $booking, VisitHome $home): void
     {
@@ -66,7 +67,7 @@ final class Post
     public function thanks(Booking $booking, VisitHome $home, string $subject, string $words, User $agent): void
     {
         $lines = array_values(array_filter(array_map(trim(...), preg_split('/\R\s*\R/', $words) ?: [])));
-        $this->messenger->email((string) $booking->email, new Letter($subject, $subject, Str::before($booking->name, ' '), [...$lines, $agent->name], button: 'Tell us what you think', link: $booking->link().'#after', note: "You visited {$home->address} and said {$home->host} may write to you.", replyTo: $agent->email));
+        $this->messenger->email((string) $booking->email, new Letter($subject, $subject, Str::before($booking->name, ' '), ($card = $this->signatures->of($agent->id)) === null ? [...$lines, $agent->name] : $lines, button: 'Tell us what you think', link: $booking->link().'#after', note: "You visited {$home->address} and said {$home->host} may write to you.", replyTo: $agent->email, signature: $card));
     }
 
     public function followUp(User $agent, int $people): void

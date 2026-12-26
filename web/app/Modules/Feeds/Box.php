@@ -22,6 +22,12 @@ final class Box
         return is_string($host) ? $host : null;
     }
 
+    /** @return array{ftp: int, sftp: int} */
+    public function ports(): array
+    {
+        return ['ftp' => (int) $this->settings->get('feeds.server-port'), 'sftp' => (int) $this->settings->get('feeds.server-sftp-port')];
+    }
+
     public static function folder(Connection $connection): string
     {
         return config('feeds.folder')."/box/{$connection->id}";

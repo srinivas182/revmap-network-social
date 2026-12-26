@@ -12,6 +12,7 @@ final readonly class Letter
      * @param  list<array{title: string, text: string, link: string, photo?: string|null}>  $items  such as homes
      * @param  string|null  $stop  one press stops this kind of email; needed on every email that is not about the account
      * @param  array{text: string, method: string}|null  $calendar  an entry that calendars add, move or take away by themselves
+     * @param  array{look: string, closing: string, name: string, title: string, line: string|null, phone: string|null, email: string, address: string|null, calendar: string|null, photo: string|null, logo: string|null, colour: string, agency: string|null, links: array<string, string>}|null  $signature  of the person who wrote it
      * @param  string|null  $replyTo  where an answer goes, instead of to SRE
      */
     public function __construct(
@@ -27,11 +28,12 @@ final readonly class Letter
         public ?string $stop = null,
         public ?string $replyTo = null,
         public ?array $calendar = null,
+        public ?array $signature = null,
     ) {}
 
     /** The same letter for one of several people, with a button that works for them. */
     public function for(string $firstName, string $button, string $link): self
     {
-        return new self($this->subject, $this->title, $firstName, $this->lines, $this->code, $button, $link, $this->note, $this->items, $this->stop, $this->replyTo, $this->calendar);
+        return new self($this->subject, $this->title, $firstName, $this->lines, $this->code, $button, $link, $this->note, $this->items, $this->stop, $this->replyTo, $this->calendar, $this->signature);
     }
 }

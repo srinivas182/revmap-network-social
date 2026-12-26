@@ -54,7 +54,7 @@ Menu: **Integrations**, for agency owners, office staff, agents and property man
 - The server is the `ftp` service in `compose.yaml` (SFTPGo). It asks the app at each sign-in, and keeps no accounts.
 - Tried with the same program on our own machine: FTP and SFTP, files to drafts, wrong passwords, reading back and leaving the folder.
 
-To switch it on: point a name such as `ftp.socialrealestate.ai` at the server; open ports 21, 22 and 50000 to 50100 (move the server's own SSH to another port first); set `FEEDS_DOOR_KEY` (32 letters or more) and `FTP_PUBLIC_IP`; run `docker compose --profile ftp up -d`; then type the name in Admin, Settings, Name of our FTP server.
+To switch it on, run `bash /srv/sre/deploy/ftp-on.sh` once on the server, as root. It makes the secret, picks free ports (21, or 2121; SFTP 22, or 2022 when people sign in to the server itself on 22), opens a ufw firewall, starts the server and tells the app its name. A firewall of DigitalOcean in front must allow the same ports and 50000 to 50100. The name must lead straight to the server, not through Cloudflare.
 
 Not covered yet: photos sent as files beside the XML. We take photos from the addresses in the XML. Real files from Eagle will show if this is needed.
 

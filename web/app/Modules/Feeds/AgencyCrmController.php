@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Feeds;
 
 use App\Models\User;
+use App\Modules\Inspections\Contracts\Calendars;
 use App\Modules\Listings\Contracts\AgencyListings;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
@@ -31,7 +32,7 @@ final class AgencyCrmController
 {
     public function __construct(private readonly CurrentRole $current, private readonly Features $features, private readonly Desk $desk) {}
 
-    public function index(#[CurrentUser] User $user, AgencyListings $listings, Answers $answers, Soldly $soldly, Box $box): Response
+    public function index(#[CurrentUser] User $user, AgencyListings $listings, Answers $answers, Soldly $soldly, Box $box, Calendars $calendars): Response
     {
         $agency = $this->desk->agency();
         // An agent sees the agency's link and their own, not those of colleagues.
@@ -65,7 +66,7 @@ final class AgencyCrmController
                 'fixing' => (int) ($busy->get($one->id)->failed ?? 0), 'waiting' => (int) ($busy->get($one->id)->waiting ?? 0),
                 'compared' => ($one->compared['state'] ?? null) === 'done' ? $one->compared : null,
             ]),
-            'server' => $box->host(),
+            'server' => $box->host(), 'ports' => $box->ports(), 'calendar' => $calendars->of($user),
             'questions' => $questions->map(fn (Question $one): array => ['id' => $one->id, 'words' => $one->words(), 'answer' => $one->answer, 'homes' => (int) $homes[$one->id], 'choices' => collect($answers->choices($one, $agency))->map(fn (string $label, string|int $value): array => ['value' => (string) $value, 'label' => $label])->values()]),
             'live' => $connections->isEmpty() ? 0 : count($listings->active($agency)),
             'needing' => $connections->isEmpty() ? [] : $listings->needing($agency),

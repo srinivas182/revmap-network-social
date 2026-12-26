@@ -1,5 +1,7 @@
 import { Head, useForm } from '@inertiajs/react';
 import { useState } from 'react';
+import { Lock, Sparkles } from '@/ui/icons';
+import { Ring } from '@/ui/ring';
 import { postJson } from '@/lib/post-json';
 import { AiTools, type AiOffer, type AiWay } from '@/ui/ai-tools';
 import { Button, ButtonLink } from '@/ui/button';
@@ -8,19 +10,50 @@ import { TextField, Toggle } from '@/ui/field';
 import { FileField } from '@/ui/file-field';
 import { TextArea } from '@/ui/text-area';
 
-type Me = { name: string; headline: string | null; about: string | null; phone: string | null; is_shown: boolean; photo: string | null; page: string };
+type Me = { name: string; email: string; mobile: string | null; isPublic: boolean; headline: string | null; about: string | null; phone: string | null; address: string | null; calendar_link: string | null; links: Record<string, string>; is_shown: boolean; photo: string | null; page: string };
+type Signature = { look: string; closing: string; name: string; title: string; line: string | null; phone: string | null; email: string; address: string | null; calendar: string | null; photo: string | null; logo: string | null; colour: string; agency: string | null; links: Record<string, string> };
 type Agency = { name: string; about: string | null; phone: string | null; website: string | null; address: string | null; colour: string | null; logo: string | null; page: string };
-type Props = { me: Me; agency: Agency | null; ai: AiOffer; approved: boolean };
+type Props = { me: Me; agency: Agency | null; ai: AiOffer; approved: boolean; signature: { on: boolean; card: Signature }; kinds: Record<string, string> };
 
-export default function Profile({ me, agency, ai, approved }: Props) {
+export default function Profile({ me, agency, ai, approved, signature, kinds }: Props) {
     const [left, setLeft] = useState(ai.left);
+    const parts: [string, boolean][] = [['Your photo', me.photo !== null], ['One line about you', !!me.headline], ['About you', !!me.about], ['A phone number', !!me.phone], ['Your social pages', Object.keys(me.links).length > 0]];
+    const done = parts.filter(([, there]) => there).length;
     return (
         <>
-            <Head title="Public page" />
-            <PageTitle title="Public page" actions={approved ? <><ButtonLink look="line" href={me.page}>See my page</ButtonLink>{agency && <ButtonLink look="line" href={agency.page}>See agency page</ButtonLink>}</> : undefined}>What buyers and sellers see about you.</PageTitle>
-            {!approved && <div className="mb-4"><Notice>Your page opens when you are approved. You can get it ready now.</Notice></div>}
-            <div className="grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-5"><MyPage me={me} ai={ai} left={left} setLeft={setLeft} />{agency && <AgencyPage agency={agency} ai={ai} left={left} setLeft={setLeft} />}</div>
+            <Head title="My profile" />
+            <PageTitle title="My profile" actions={approved && me.isPublic ? <><ButtonLink look="line" href={me.page}>See my page</ButtonLink>{agency && <ButtonLink look="line" href={agency.page}>See agency page</ButtonLink>}</> : undefined}>{me.isPublic ? 'What buyers and sellers see about you, and the signature under your emails.' : 'Who you are here, and the signature under your emails.'}</PageTitle>
+            {!approved && me.isPublic && <div className="mb-4"><Notice>Your page opens when you are approved. You can get it ready now.</Notice></div>}
+            {done < parts.length && <div className="mb-4 lg:mb-5"><Card><div className="flex items-center gap-4"><Ring done={done} total={parts.length} /><div className="min-w-0"><h2 className="text-lg font-bold">Finish your profile</h2><p className="text-ink-soft">Still to add: {parts.filter(([, there]) => !there).map(([label]) => label.toLowerCase()).join(', ')}. Your signature then fills itself in.</p></div></div></Card></div>}
+            <div className="grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-5"><MyPage me={me} kinds={kinds} ai={ai} left={left} setLeft={setLeft} /><div className="grid min-w-0 gap-4 lg:gap-5"><SignatureCard {...signature} kinds={kinds} />{agency && <AgencyPage agency={agency} ai={ai} left={left} setLeft={setLeft} />}</div></div>
         </>
+    );
+}
+
+const looks = [['photo', 'With my photo'], ['brand', 'With the logo'], ['plain', 'Only words']] as const;
+
+/** Made from the profile, so nobody has to design one. */
+function SignatureCard({ on, card, kinds }: { on: boolean; card: Signature; kinds: Record<string, string> }) {
+    const form = useForm({ on, look: card.look, closing: card.closing });
+    const { data } = form;
+    const under = [card.title, card.agency].filter(Boolean).join(', ');
+    return (
+        <Card title="My email signature" note="made from your profile">
+            <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.put('/profile/signature', { preserveScroll: true }); }}>
+                <div className={`rounded-2xl border border-line bg-canvas p-4 sm:p-5 ${data.on ? '' : 'opacity-45'}`}>
+                    <p>{data.closing || 'Kind regards'},</p>
+                    <div className="mt-3 flex items-start gap-4 border-t-3 pt-4" style={{ borderColor: data.look === 'plain' ? '#dbe4f0' : card.colour }}>
+                        {data.look === 'photo' && (card.photo ? <img src={card.photo} alt="" className="size-20 shrink-0 rounded-pill object-cover" /> : <span className="grid size-20 shrink-0 place-items-center rounded-pill bg-action-soft text-center text-sm text-action-dark">Add a photo</span>)}
+                        {data.look === 'brand' && <span className="grid min-h-16 shrink-0 place-items-center rounded-xl px-4 font-semibold text-white" style={{ background: card.colour }}>{card.logo ? <img src={card.logo} alt="" className="h-9 w-auto" /> : card.agency ?? 'Social Real Estate'}</span>}
+                        <div className="min-w-0 wrap-anywhere"><p className="text-lg font-bold">{card.name}</p><p className="text-ink-soft">{under}</p>{card.line && <p className="text-ink-soft italic">{card.line}</p>}<p className="mt-1">{card.phone && <>{card.phone} | </>}<span className="text-action-dark">{card.email}</span></p>{card.address && <p className="text-ink-soft">{card.address}</p>}{(Object.keys(card.links).length > 0 || card.calendar) && <p className="mt-1 font-semibold text-action-dark">{[...Object.keys(card.links).map((key) => kinds[key] ?? key), ...(card.calendar ? ['Book a time with me'] : [])].join(' · ')}</p>}</div>
+                    </div>
+                </div>
+                <fieldset><legend className="mb-1.5 font-medium">Look</legend><div className="grid grid-cols-3 gap-2">{looks.map(([key, label]) => <button key={key} type="button" aria-pressed={data.look === key} onClick={() => form.setData('look', key)} className={`min-h-11 rounded-control border px-2 font-medium ${data.look === key ? 'border-action bg-action-soft text-action-dark' : 'border-line hover:bg-canvas'}`}>{label}</button>)}</div></fieldset>
+                <TextField label="How you end an email" maxLength={60} required placeholder="Kind regards" value={data.closing} onChange={(event) => form.setData('closing', event.target.value)} error={form.errors.closing} />
+                <div className="flex items-center justify-between gap-4 rounded-control border border-line p-3"><span><strong className="block">Use it in my emails</strong><span className="text-ink-soft">Leads, answers and thank-you notes.</span></span><Toggle on={data.on} label="Use it in my emails" onChange={(next) => form.setData('on', next)} /></div>
+                <Button type="submit" busy={form.processing} className="w-full">Save the signature</Button>
+            </form>
+        </Card>
     );
 }
 
@@ -48,16 +81,26 @@ function About({ value, onChange, error, who, ai, left, setLeft }: Ai & { value:
     );
 }
 
-function MyPage({ me, ...ai }: { me: Me } & Ai) {
-    const form = useForm<{ headline: string; about: string; phone: string; is_shown: boolean; photo: File | null }>({ headline: me.headline ?? '', about: me.about ?? '', phone: me.phone ?? '', is_shown: me.is_shown, photo: null });
+const Locked = ({ label, value }: { label: string; value: string }) => <div className="min-w-0 rounded-control bg-canvas px-3.5 py-2.5"><p className="flex items-center gap-1.5 text-sm text-ink-soft"><Lock size={13} aria-hidden />{label}</p><p className="truncate font-medium">{value}</p></div>;
+
+function MyPage({ me, kinds, ...ai }: { me: Me; kinds: Record<string, string> } & Ai) {
+    const form = useForm<{ headline: string; about: string; phone: string; address: string; calendar_link: string; links: Record<string, string>; is_shown: boolean; photo: File | null }>({ headline: me.headline ?? '', about: me.about ?? '', phone: me.phone ?? '', address: me.address ?? '', calendar_link: me.calendar_link ?? '', links: Object.fromEntries(Object.keys(kinds).map((key) => [key, me.links[key] ?? ''])), is_shown: me.is_shown, photo: null });
+    const [writing, setWriting] = useState(false);
+    const [problem, setProblem] = useState<string | null>(null);
+    const errors = form.errors as Record<string, string>;
+    const line = async () => { setWriting(true); setProblem(null); const answer = await postJson<{ line: string | null; left: number; problem: string | null }>('/profile/line', { about: form.data.about }); setWriting(false); if (answer?.line) form.setData('headline', answer.line); if (answer) ai.setLeft(answer.left); setProblem(answer === null ? 'That did not work. Please try again.' : answer.problem); };
     return (
         <Card title={me.name}>
             <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post('/profile', { forceFormData: true, preserveScroll: true, onSuccess: () => form.setData('photo', null) }); }}>
-                <div className="flex items-center gap-4">{me.photo && <img src={me.photo} alt="You, as people see you now" className="size-20 shrink-0 rounded-pill object-cover" />}<div className="min-w-0 flex-1"><FileField label={me.photo ? 'Change your photo' : 'Your photo'} help="A clear face, up to 15 MB" accept="image/jpeg,image/png,image/webp" file={form.data.photo} onChange={(file) => form.setData('photo', file)} error={form.errors.photo} /></div></div>
-                <TextField label="One line about you" maxLength={120} placeholder="Such as: Homes on the Bellarine" value={form.data.headline} onChange={(event) => form.setData('headline', event.target.value)} error={form.errors.headline} />
+                <div className="flex items-center gap-4">{me.photo ? <img src={me.photo} alt="You, as people see you now" className="size-20 shrink-0 rounded-pill object-cover" /> : <span aria-hidden className="grid size-20 shrink-0 place-items-center rounded-pill bg-action-soft text-2xl font-bold text-action-dark">{me.name.split(' ').slice(0, 2).map((part) => part[0]).join('')}</span>}<div className="min-w-0 flex-1"><FileField label={me.photo ? 'Change your photo' : 'Your photo'} help="A clear face, up to 15 MB" accept="image/jpeg,image/png,image/webp" file={form.data.photo} onChange={(file) => form.setData('photo', file)} error={form.errors.photo} /></div></div>
+                <div className="grid gap-2.5 sm:grid-cols-2"><Locked label="Email you signed up with" value={me.email} />{me.mobile && <Locked label="Mobile you signed up with" value={me.mobile} />}</div>
+                <div><TextField label="One line about you" maxLength={120} placeholder="Such as: Homes on the Bellarine" value={form.data.headline} onChange={(event) => form.setData('headline', event.target.value)} error={form.errors.headline} />{ai.ai.on && <Button look="line" className="mt-2" busy={writing} busyText="Writing" onClick={line}><Sparkles size={17} aria-hidden />Write it with AI</Button>}{problem && <div className="mt-2"><Notice tone="warn">{problem}</Notice></div>}</div>
                 <TextField label="Phone people may call" type="tel" autoComplete="tel" value={form.data.phone} onChange={(event) => form.setData('phone', event.target.value)} error={form.errors.phone} />
+                <TextField label="Address" autoComplete="street-address" help="It stands in your signature. Leave it empty if you like." maxLength={160} value={form.data.address} onChange={(event) => form.setData('address', event.target.value)} error={form.errors.address} />
+                <TextField label="Link where people book a time" type="url" placeholder="https://calendly.com/you" value={form.data.calendar_link} onChange={(event) => form.setData('calendar_link', event.target.value)} error={form.errors.calendar_link} />
+                <fieldset><legend className="mb-2 font-bold">Your social pages</legend><div className="grid gap-3 sm:grid-cols-2">{Object.entries(kinds).map(([key, label]) => <TextField key={key} label={label} type="url" placeholder="https://" value={form.data.links[key] ?? ''} onChange={(event) => form.setData('links', { ...form.data.links, [key]: event.target.value })} error={errors[`links.${key}`]} />)}</div></fieldset>
                 <About who="me" value={form.data.about} onChange={(text) => form.setData('about', text)} error={form.errors.about} {...ai} />
-                <div className="flex items-center justify-between gap-4 rounded-control border border-line p-3"><span><strong className="block">Show my page</strong><span className="text-ink-soft">Off hides you from the agent lists. Your homes stay.</span></span><Toggle on={form.data.is_shown} label="Show my page" onChange={(on) => form.setData('is_shown', on)} /></div>
+                {me.isPublic && <div className="flex items-center justify-between gap-4 rounded-control border border-line p-3"><span><strong className="block">Show my page</strong><span className="text-ink-soft">Off hides you from the agent lists. Your homes stay.</span></span><Toggle on={form.data.is_shown} label="Show my page" onChange={(on) => form.setData('is_shown', on)} /></div>}
                 <Button type="submit" busy={form.processing} className="w-full">Save</Button>
             </form>
         </Card>

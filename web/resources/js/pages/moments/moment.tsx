@@ -22,7 +22,7 @@ function Told({ one }: { one: Moment }) {
     return (
         <Dialog title={sharing ? 'Share it' : one.title} open={open} onClose={close}>
             {sharing ? <MomentKit one={one} /> : (
-                <div className="max-h-[78dvh] overflow-y-auto">
+                <div>
                     <img src={one.photo} alt="" className="mx-auto max-h-80 rounded-card border border-line bg-canvas" />
                     <p className="mt-4 text-center text-lg">{one.words}</p>
                     <AddressChoice one={one} />

@@ -82,5 +82,5 @@ docker image prune -af >/dev/null
 as "SRE_IMAGE=sre-proof SRE_PULL=no deploy/deploy.sh --undo"
 expect "$(status -u "sre:$word" https://stage.test/)" 200 "undo works after the other project cleared the images"
 echo "Memory in use:" && docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
-as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose --profile local --profile stage down --volumes --timeout 20"
+as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose --profile local --profile stage --profile ftp down --volumes --timeout 20"
 (cd $other && docker compose down --volumes)

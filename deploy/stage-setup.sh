@@ -51,7 +51,7 @@ fi
 
 echo "4 of 5  Settings, with new keys"
 install -d -o deploy -g deploy "$home" "$home/deploy" "$home/deploy/.state"
-for file in compose.yaml deploy/beside.yaml deploy/deploy.sh deploy/stage.Caddyfile; do
+for file in compose.yaml deploy/beside.yaml deploy/deploy.sh deploy/stage.Caddyfile deploy/ftp.json deploy/ftp-on.sh; do
     if [[ -f "$here/../$file" && "$(cd "$here/.." && pwd)" != "$home" ]]; then install -o deploy -g deploy -m "$([[ $file == *.sh ]] && echo 755 || echo 644)" "$here/../$file" "$home/$file"; fi
 done
 if [[ ! -f "$home/.env" ]]; then

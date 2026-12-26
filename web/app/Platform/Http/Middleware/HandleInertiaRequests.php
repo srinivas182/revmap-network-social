@@ -7,6 +7,7 @@ namespace App\Platform\Http\Middleware;
 use App\Models\User;
 use App\Platform\Features\Features;
 use App\Platform\Modules\ModuleRegistry;
+use App\Platform\Overview\Waiting;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\RoleContext;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ final class HandleInertiaRequests extends Middleware
         private readonly ModuleRegistry $modules,
         private readonly Features $features,
         private readonly CurrentRole $current,
+        private readonly Waiting $waiting,
     ) {}
 
     /** @return array<string, mixed> */
@@ -27,6 +29,8 @@ final class HandleInertiaRequests extends Middleware
     {
         $user = $request->user();
         $user = $user instanceof User ? $user : null;
+        $role = $user === null || $request->isMethod('GET') ? null : $this->current->get();
+        $user === null || $role === null || Waiting::forget($user, $role);
 
         return [
             ...parent::share($request),
@@ -36,6 +40,7 @@ final class HandleInertiaRequests extends Middleware
             'leads' => fn (): bool => $this->features->enabled('leads.on', $user),
             'flash' => ['message' => fn () => $request->session()->get('message')],
             'menu' => fn (): array => $user === null ? [] : $this->menu($user),
+            'todo' => fn (): object => (object) ($user === null || ($role = $this->current->get()) === null ? [] : $this->waiting->of($user, $role, array_column($this->menu($user), 'href'))),
             'role' => fn (): ?array => $user === null ? null : $this->describe($this->current->get()),
             'roles' => fn (): array => $user === null ? [] : array_map($this->describe(...), $this->current->all($user)),
         ];

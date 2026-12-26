@@ -148,7 +148,7 @@ export function ColumnChart(props: Omit<ChartProps, 'series'> & { name: string; 
         <Frame {...rest} columns series={[{ name, values }]} draw={({ x, y, base, slot }) => values.map((value, index) => {
             const width = Math.min(24, slot * 0.62);
             const top = Math.min(y(value), base - 3);
-            return value > 0 && <path key={index} d={`M${x(index) - width / 2} ${base}V${top + 3}q0-3 3-3h${width - 6}q3 0 3 3V${base}z`} fill={index === values.length - 1 ? 'var(--color-chart-1)' : 'var(--color-chart-quiet)'} />;
+            return value > 0 && <path key={index} d={`M${x(index) - width / 2} ${base}V${top + 3}q0-3 3-3h${width - 6}q3 0 3 3V${base}z`} className="transition-[fill]" fill={index === values.length - 1 ? 'var(--color-chart-1)' : 'var(--color-chart-quiet)'} />;
         })} />
     );
 }
@@ -160,7 +160,7 @@ export function RankBars({ items, unit = '' }: { items: { label: string; value: 
             {items.map((item) => (
                 <div key={item.label} className="contents">
                     <dt>{item.label}</dt>
-                    <dd aria-hidden><span className="block h-4.5 rounded-r bg-chart-1" style={{ width: `${Math.max(item.value > 0 ? 1.5 : 0, (item.value / top) * 100)}%` }} /></dd>
+                    <dd aria-hidden className="overflow-hidden rounded-pill bg-canvas"><span className="block h-3 rounded-pill bg-linear-to-r from-[#0d6efd] to-[#38a5f8]" style={{ width: `${Math.max(item.value > 0 ? 1.5 : 0, (item.value / top) * 100)}%` }} /></dd>
                     <dd className="text-right font-semibold tabular-nums">{formatNumber(item.value)}{unit}</dd>
                 </div>
             ))}
@@ -184,15 +184,33 @@ export function SegmentBar({ items }: { items: { label: string; value: number }[
     );
 }
 
+/** A soft wave with the last value marked. */
 export function Sparkline({ points }: { points: number[] }) {
     const top = Math.max(1, ...points);
     const place = (point: number, index: number) => `${(index / Math.max(1, points.length - 1)) * 76 + 4},${28 - (point / top) * 22}`;
     const last = place(points.at(-1) ?? 0, points.length - 1).split(',');
     return (
         <svg width="84" height="34" aria-hidden className="absolute right-4 bottom-4 hidden xl:block">
-            <polyline points={points.map(place).join(' ')} fill="none" stroke="var(--color-chart-quiet)" strokeWidth="2" />
+            <polygon points={`4,34 ${points.map(place).join(' ')} 80,34`} fill="var(--color-chart-1)" opacity="0.12" />
+            <polyline points={points.map(place).join(' ')} fill="none" stroke="var(--color-chart-1)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             <circle cx={last[0]} cy={last[1]} r="4" fill="var(--color-chart-1)" />
         </svg>
+    );
+}
+
+// The colours of the brand, dark enough to tell apart.
+const parts = ['#0d6efd', '#29a77f', '#f0a020', '#dc3545', '#38a5f8', '#7a8699'];
+
+/** Parts of one whole, with the whole in the middle. The words beside it say the same, so nobody needs the colours. */
+export function Donut({ items, what }: { items: { label: string; value: number }[]; what: string }) {
+    const all = items.reduce((sum, item) => sum + item.value, 0);
+    const around = 2 * Math.PI * 42;
+    const pieces = items.map((item, index) => ({ ...item, colour: parts[index % parts.length], long: all === 0 ? 0 : (item.value / all) * around, from: all === 0 ? 0 : (items.slice(0, index).reduce((sum, one) => sum + one.value, 0) / all) * around }));
+    return (
+        <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
+            <svg viewBox="0 0 110 110" aria-hidden className="size-38 shrink-0"><circle cx="55" cy="55" r="42" fill="none" stroke="var(--color-canvas)" strokeWidth="15" />{pieces.map((one) => one.value > 0 && <circle key={one.label} cx="55" cy="55" r="42" fill="none" stroke={one.colour} strokeWidth="15" strokeDasharray={`${Math.max(1, one.long - 1.5)} ${around}`} strokeDashoffset={-one.from} transform="rotate(-90 55 55)" />)}<text x="55" y="57" textAnchor="middle" fontSize="20" fontWeight="700" fill="var(--color-ink)">{shortNumber(all)}</text><text x="55" y="69" textAnchor="middle" fontSize="8.5" fill="var(--color-ink-soft)">{what}</text></svg>
+            <dl className="grid min-w-40 flex-1 gap-1.5">{pieces.map((one) => <div key={one.label} className="flex items-center gap-2.5"><span aria-hidden className="size-3 shrink-0 rounded-sm" style={{ background: one.colour }} /><dt className="min-w-0 flex-1">{one.label}</dt><dd className="font-semibold tabular-nums">{formatNumber(one.value)}</dd></div>)}</dl>
+        </div>
     );
 }
 

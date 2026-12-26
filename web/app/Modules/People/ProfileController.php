@@ -33,7 +33,7 @@ final class ProfileController
 
     private const RULES = 'You write short public profiles for Australian real estate people in plain, warm English. Use only the facts given. Never add an award, a number, a result, years of work or a promise. No emojis. 60 to 110 words, in two short paragraphs. Output only the text.';
 
-    public function __construct(private readonly CurrentRole $current, private readonly Showcase $showcase, private readonly EventRecorder $events) {}
+    public function __construct(private readonly CurrentRole $current, private readonly Showcase $showcase, private readonly EventRecorder $events, private readonly SignatureMaker $signatures) {}
 
     public function edit(#[CurrentUser] User $user, AiDesk $desk): Response
     {
@@ -42,20 +42,40 @@ final class ProfileController
         $agency = $this->ownsAgency() ? AgencyProfile::query()->findOrNew($role?->agencyId) : null;
 
         return Inertia::render('people/profile', [
-            'me' => [...$profile->only(['headline', 'about', 'phone', 'is_shown']), 'name' => $user->name, 'photo' => $this->showcase->address($profile->photo, 'm'), 'page' => '/agent/'.($this->showcase->agents([$user->id])[$user->id]['slug'] ?? '')],
+            'me' => [...$profile->only(['headline', 'about', 'phone', 'is_shown', 'address', 'calendar_link']), 'links' => (object) ($profile->links ?? []), 'email' => $user->email, 'mobile' => $user->phone, 'isPublic' => $this->isPublic(), 'name' => $user->name, 'photo' => $this->showcase->address($profile->photo, 'm'), 'page' => '/agent/'.($this->showcase->agents([$user->id])[$user->id]['slug'] ?? '')],
             'agency' => $agency === null ? null : [...$agency->only(['about', 'phone', 'website', 'address', 'colour']), 'name' => $role?->agencyName, 'logo' => $this->showcase->address($agency->logo, 'm'), 'page' => '/agency/'.($this->showcase->agencies([(int) $role?->agencyId])[(int) $role?->agencyId]['slug'] ?? '')],
+            'signature' => ['on' => $profile->signature['on'] ?? true, 'card' => $this->signatures->make($user, $profile, always: true)], 'kinds' => SignatureMaker::LINKS,
             'ai' => $desk->offer($user, $role?->agencyId), 'approved' => $role->approved ?? false,
         ]);
     }
 
     public function update(#[CurrentUser] User $user, Request $request, PictureMaker $pictures): RedirectResponse
     {
-        $input = $request->validate(['headline' => ['nullable', 'string', 'max:120'], 'about' => ['nullable', 'string', 'max:3000'], 'phone' => $this->phone(), 'is_shown' => ['required', 'boolean'], 'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:15360']]);
+        $input = $request->validate(['headline' => ['nullable', 'string', 'max:120'], 'about' => ['nullable', 'string', 'max:3000'], 'phone' => $this->phone(), 'is_shown' => ['required', 'boolean'], 'address' => ['nullable', 'string', 'max:160'], 'calendar_link' => ['nullable', 'url:https', 'max:250'], 'links' => ['nullable', 'array:'.implode(',', array_keys(SignatureMaker::LINKS))], 'links.*' => ['nullable', 'url:https,http', 'max:250'], 'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:15360']]);
         $picture = $this->picture($request, 'photo', $pictures, "people/{$user->id}", self::PHOTO);
-        AgentProfile::query()->updateOrCreate(['user_id' => $user->id], [...Arr::except($input, 'photo'), ...($picture === null ? [] : ['photo' => $picture])]);
+        AgentProfile::query()->updateOrCreate(['user_id' => $user->id], [...Arr::except($input, ['photo', 'links']), ...(isset($input['links']) ? ['links' => array_filter($input['links'])] : []), ...($picture === null ? [] : ['photo' => $picture])]);
         DB::transaction(fn () => $this->events->record(new ProfileChanged($user->id, null)));
 
-        return back()->with('message', 'Saved. Your public page changes in a moment.');
+        return back()->with('message', $this->isPublic() ? 'Saved. Your public page changes in a moment.' : 'Saved.');
+    }
+
+    public function signature(#[CurrentUser] User $user, Request $request): RedirectResponse
+    {
+        $input = $request->validate(['look' => ['required', Rule::in(SignatureMaker::LOOKS)], 'closing' => ['required', 'string', 'max:60'], 'on' => ['required', 'boolean']]);
+        AgentProfile::query()->updateOrCreate(['user_id' => $user->id], ['signature' => [...$input, 'on' => (bool) $input['on']]]);
+
+        return back()->with('message', $input['on'] ? 'Saved. It now stands under each email you write here.' : 'Saved. Your emails go without it.');
+    }
+
+    /** One line about someone, from what they wrote themselves. */
+    public function line(#[CurrentUser] User $user, Request $request, AiDesk $desk): JsonResponse
+    {
+        $about = $request->validate(['about' => ['nullable', 'string', 'max:3000']])['about'] ?? '';
+        $role = $this->current->get();
+        $facts = implode("\n", array_filter(["Role: {$role?->label()}", $role?->agencyName ? "Agency: {$role->agencyName}" : null, $about === '' ? null : "About them:\n{$about}"]));
+        $reply = $desk->ask($user, $role?->agencyId, Task::ProfileDraft, 'You write the one line that stands under a name in an email signature, for someone in Australian real estate. Use only the facts given. Never add an award, a number, years of work or a promise. No emojis, no quotation marks. At most 10 words. Output only the line.', $facts, 14, fn (string $text): bool => mb_strlen(trim($text)) <= 120);
+
+        return response()->json(['line' => $reply->text === null ? null : trim($reply->text), 'left' => $reply->left, 'problem' => $reply->problem()]);
     }
 
     public function updateAgency(Request $request, PictureMaker $pictures): RedirectResponse
@@ -125,6 +145,12 @@ final class ProfileController
         } catch (BadPicture $problem) {
             throw ValidationException::withMessages([$field => $problem->getMessage()]);
         }
+    }
+
+    /** Only people who sell, let or buy for others have a page that everyone sees. */
+    private function isPublic(): bool
+    {
+        return in_array($this->current->get()?->role, [Role::Agent, Role::Agency, Role::PropertyManager, Role::BuyersAgent], true);
     }
 
     private function ownsAgency(): bool

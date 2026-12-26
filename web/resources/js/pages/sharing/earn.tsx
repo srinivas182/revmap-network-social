@@ -39,7 +39,7 @@ export default function Earn({ today, homes, steps, days, money, joined, link, g
                     <Card title="Opened each day" note="last 28 days"><ColumnChart title="Opened each day" name="Opened" height={190} labels={days.map((one) => formatDay(one.at))} values={days.map((one) => one.total)} /></Card>
                 </div>
             </div>
-            <Dialog title="Share this home" open={open !== null} onClose={() => { setOpen(null); setWhy(null); }}>{open !== null && <PostKit src={`/share/${open}`} reel={`/share/${open}/reel`} name={`home-${open}`} body={why ? { why } : {}} />}</Dialog>
+            <Dialog wide title="Share this home" open={open !== null} onClose={() => { setOpen(null); setWhy(null); }}>{open !== null && <PostKit src={`/share/${open}`} reel={`/share/${open}/reel`} name={`home-${open}`} body={why ? { why } : {}} />}</Dialog>
         </>
     );
 }

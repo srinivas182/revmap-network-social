@@ -38,9 +38,9 @@ function Edit({ article, topics, done }: { article: Article; topics: Props['topi
     const form = useForm({ title: article.title, topic: article.topic, body: article.body, is_public: article.isPublic });
     const [seen, setSeen] = useState<string | null>(null);
     const send = { preserveScroll: true, onSuccess: done };
-    if (seen !== null) return <div><div className="max-h-[62dvh] overflow-y-auto"><h3 className="text-xl font-bold">{form.data.title}</h3><Words html={seen} /></div><Button look="line" className="mt-4 w-full" onClick={() => setSeen(null)}>Back to the words</Button></div>;
+    if (seen !== null) return <div><div><h3 className="text-xl font-bold">{form.data.title}</h3><Words html={seen} /></div><Button look="line" className="mt-4 w-full" onClick={() => setSeen(null)}>Back to the words</Button></div>;
     return (
-        <form className="max-h-[74dvh] space-y-4 overflow-y-auto px-1 pb-1" onSubmit={(event) => { event.preventDefault(); if (article.id) form.put(`/admin/help/${article.id}`, send); else form.post('/admin/help', send); }}>
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (article.id) form.put(`/admin/help/${article.id}`, send); else form.post('/admin/help', send); }}>
             <TextField label="Title" required maxLength={90} value={form.data.title} onChange={(event) => form.setData('title', event.target.value)} error={form.errors.title} />
             <SelectField label="Group" value={form.data.topic} onChange={(event) => form.setData('topic', event.target.value)} error={form.errors.topic} options={topics.map((one) => ({ value: one.key, label: one.label }))} />
             <TextArea label="Words" required rows={11} help="## makes a heading, - makes a list, **words** makes them bold" value={form.data.body} onChange={(event) => form.setData('body', event.target.value)} error={form.errors.body} />

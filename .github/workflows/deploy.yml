@@ -44,7 +44,7 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id
           printf '%s\n' "$KNOWN_HOST" > ~/.ssh/known_hosts
-          tar -cz compose.yaml deploy/beside.yaml deploy/deploy.sh deploy/stage.Caddyfile | ssh -i ~/.ssh/id "deploy@$SERVER" 'mkdir -p /srv/sre && tar -xz -C /srv/sre'
+          tar -cz compose.yaml deploy/beside.yaml deploy/deploy.sh deploy/stage.Caddyfile deploy/ftp.json deploy/ftp-on.sh | ssh -i ~/.ssh/id "deploy@$SERVER" 'mkdir -p /srv/sre && tar -xz -C /srv/sre'
           printf '%s' "$PULL" | ssh -i ~/.ssh/id "deploy@$SERVER" "DOCKER_CONFIG=/srv/sre/deploy/.state/registry docker login ghcr.io -u ${{ github.actor }} --password-stdin"
           trap 'ssh -i ~/.ssh/id "deploy@$SERVER" "DOCKER_CONFIG=/srv/sre/deploy/.state/registry docker logout ghcr.io"' EXIT
           ssh -i ~/.ssh/id "deploy@$SERVER" "cd /srv/sre && DOCKER_CONFIG=/srv/sre/deploy/.state/registry SRE_IMAGE=$IMAGE SRE_ENV_FILE=.env deploy/deploy.sh $VERSION && docker compose --profile stage up --detach --no-build --no-deps --force-recreate front"

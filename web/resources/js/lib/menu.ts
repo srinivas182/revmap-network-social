@@ -2,10 +2,10 @@ export type Item = { label: string; href: string; icon: string };
 
 /** The menu in parts, so twenty lines read as five short lists. A page that is not named here goes under More, so nothing gets lost. */
 const parts: [string, string[]][] = [
-    ['', ['/admin', '/dashboard', '/admin/launch', '/admin/work', '/helper', '/messages', '/leads', '/admin/support']],
-    ['Homes', ['/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/sell', '/listings', '/inspections', '/offers', '/applications', '/sellers', '/boosts', '/crm', '/publish', '/admin/listings', '/admin/offers', '/admin/sellers', '/admin/boosts', '/admin/feeds', '/admin/market', '/admin/regions']],
+    ['', ['/admin', '/dashboard', '/admin/launch', '/admin/work', '/helper', '/messages', '/leads', '/admin/support', '/crm', '/share']],
+    ['Homes', ['/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/sell', '/listings', '/inspections', '/offers', '/applications', '/sellers', '/boosts', '/publish', '/admin/listings', '/admin/offers', '/admin/sellers', '/admin/boosts', '/admin/feeds', '/admin/market', '/admin/regions']],
     ['People', ['/admin/people', '/admin/groups', '/admin/ideas', '/admin/team', '/team', '/results', '/reports', '/profile']],
-    ['Share and earn', ['/group', '/share', '/shares', '/my-assistant', '/moments', '/rewards', '/wallet']],
+    ['Share and earn', ['/group', '/shares', '/my-assistant', '/moments', '/rewards', '/wallet']],
     ['Money', ['/admin/money', '/admin/packages', '/admin/adverts', '/admin/rewards', '/admin/ledger', '/admin/payouts', '/admin/reports', '/my-adverts', '/billing']],
     ['Website', ['/admin/pages', '/admin/schools', '/admin/help', '/admin/emails', '/admin/ai']],
     ['Platform', ['/admin/integrations', '/admin/modules', '/admin/health', '/admin/trials', '/admin/security', '/admin/backups', '/admin/activity', '/admin/design-guide']],

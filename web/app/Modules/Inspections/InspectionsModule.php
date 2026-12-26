@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Inspections;
 
+use App\Modules\Inspections\Contracts\Calendars;
 use App\Modules\Inspections\Contracts\Viewing;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
@@ -65,7 +66,7 @@ final class InspectionsModule extends Module
 
     public function bindings(): array
     {
-        return [Viewing::class => Offers::class];
+        return [Viewing::class => Offers::class, Calendars::class => Calendar::class];
     }
 
     public function listeners(): array

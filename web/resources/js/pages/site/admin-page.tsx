@@ -29,7 +29,7 @@ export default function AdminPage({ slug, legal, title, body, original, versions
                     <Card title="Versions">{versions.length === 0 ? <p className="text-ink-soft">Standard words. Nothing changed yet.</p> : <ul>{versions.map((one) => <li key={one.id} className="border-t border-line py-2 first:border-0">{formatDateTime(one.at)}<span className="block text-ink-soft">{one.by ?? 'Someone who left'}</span></li>)}</ul>}</Card>
                 </div>
             </div>
-            <Dialog title="How it looks" open={seen !== null} onClose={() => setSeen(null)}>{seen !== null && <div className="max-h-[70dvh] overflow-y-auto"><Words html={seen} /></div>}</Dialog>
+            <Dialog title="How it looks" open={seen !== null} onClose={() => setSeen(null)}>{seen !== null && <div><Words html={seen} /></div>}</Dialog>
         </>
     );
 }

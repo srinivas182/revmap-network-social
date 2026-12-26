@@ -1,12 +1,11 @@
 /* Dragging is an extra for a mouse. Everyone can also move a lead with the list on its card. */
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions */
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowDown, ArrowUp, BellRing, Phone, Plus, Settings2, Trash2 } from '@/ui/icons';
-import { useState } from 'react';
-import { formatDateTime, formatDay, formatNumber } from '@/lib/format';
+import { ArrowDown, ArrowUp, BellRing, Clock3, Kanban, ListUl, Phone, Plus, Search, Settings2, Trash2, UsersRound } from '@/ui/icons';
+import { useState, type DragEvent } from 'react';
+import { formatDateTime, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
-import { Card, Notice, PageTitle } from '@/ui/card';
-import { ColumnChart } from '@/ui/charts';
+import { Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
 import { KpiGrid, type KpiData } from '@/ui/kpi';
@@ -37,6 +36,10 @@ export default function Leads({ stages, leads, team, mayChange, most, isAdvert, 
         else router.put(`/leads/${lead.id}/stage`, { stage: id }, { preserveScroll: true, preserveState: true });
     };
     const drop = (id: number) => { const lead = leads.find((one) => one.id === dragged); setOver(null); setDragged(null); if (lead) move(lead, id); };
+    const [open, setOpen] = useState<number[]>([]);
+    // What is over stands folded at the side, so the work that is left has the whole width.
+    const [shut, setShut] = useState<number[]>(() => stages.filter((one) => one.kind !== 'open').map((one) => one.id));
+    const [look, setLook] = useState<'board' | 'list'>('board');
     const names = [...new Set(Object.values(team))];
     const kpis: KpiData[] = [
         { label: 'Late', value: formatNumber(numbers.late), note: numbers.late ? `Over ${lateHours} hours` : 'Nobody waits too long', tone: numbers.late ? 'bad' : 'good' },
@@ -47,13 +50,14 @@ export default function Leads({ stages, leads, team, mayChange, most, isAdvert, 
     return (
         <>
             <Head title="Leads" />
-            <PageTitle title={numbers.waiting > 0 ? `${numbers.waiting} ${numbers.waiting === 1 ? 'person waits' : 'people wait'} for you` : 'Leads'} actions={mayChange || (calls && numbers.waiting > 0) ? <>{mayChange && <Button look="line" className="max-lg:hidden" onClick={() => setEditing(true)}><Settings2 size={18} aria-hidden />Stages</Button>}{calls && <ButtonLink href="/leads/calls"><Phone size={18} aria-hidden />Start calling</ButtonLink>}</> : undefined}>{isAdvert ? 'From your adverts. Only you get them.' : 'From your homes and your page. Nobody else gets them.'}</PageTitle>
+            <PageTitle title="Leads" actions={mayChange || (calls && numbers.waiting > 0) ? <>{mayChange && <Button look="line" className="max-lg:hidden" onClick={() => setEditing(true)}><Settings2 size={18} aria-hidden />Stages</Button>}{calls && <ButtonLink href="/leads/calls"><Phone size={18} aria-hidden />Start calling</ButtonLink>}</> : undefined}>{numbers.waiting > 0 ? `${numbers.waiting} ${numbers.waiting === 1 ? 'person waits' : 'people wait'} for you.` : isAdvert ? 'From your adverts. Only you get them.' : 'From your homes and your page. Nobody else gets them.'}</PageTitle>
             <div className="max-lg:hidden"><KpiGrid items={kpis} /></div>
-            {leads.length === 0 ? <Card><div className="py-10 text-center"><p className="text-xl font-bold">No leads yet</p><p className="mx-auto mt-1 max-w-md text-ink-soft">{isAdvert ? 'When someone asks for a quote, they show here at once, and you get an email.' : 'When someone asks about a home, they show here at once, and you get an email.'}</p></div></Card> : <>
-                <div className="mb-4 flex flex-wrap items-center gap-2.5">
-                    <div role="group" aria-label="Show" className="flex gap-2">{([['all', 'All'], ['late', 'Late'], ['hot', 'Hot']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)} className={`min-h-11 rounded-pill border px-4 font-medium ${filter === key ? 'border-action bg-action text-white' : 'border-line-strong bg-surface hover:bg-canvas'}`}>{label}</button>)}</div>
-                    <div className="flex flex-1 gap-2.5 max-sm:w-full max-sm:flex-none">{names.length > 1 && <select aria-label="Agent" value={who} onChange={(event) => setWho(event.target.value)} className="min-h-11 rounded-control border border-line-strong bg-surface px-3 max-sm:w-32"><option value="">Agent</option>{names.map((name) => <option key={name}>{name}</option>)}</select>}
-                    <input type="search" aria-label="Find a lead" placeholder="Name or home" value={words} onChange={(event) => setWords(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-control border border-line-strong bg-surface px-3.5 placeholder:text-ink-soft sm:max-w-xs" /></div>
+            {leads.length === 0 ? <Card><Empty title="No leads yet" icon={UsersRound}>{isAdvert ? 'When someone asks for a quote, they show here at once, and you get an email.' : 'When someone asks about a home, they show here at once, and you get an email.'}</Empty></Card> : <>
+                <div className="mb-4 flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#edf0f5] bg-surface p-2.5 shadow-[0_1px_2px_#1018260a,0_6px_20px_#1018260d]">
+                    <div className="flex min-w-0 flex-1 items-center gap-2 rounded-control bg-canvas px-3 max-sm:basis-full"><Search size={17} aria-hidden className="shrink-0 text-ink-soft" /><input type="search" aria-label="Find a lead" placeholder="Find a name, home or number" value={words} onChange={(event) => setWords(event.target.value)} className="min-h-11 w-full min-w-0 bg-transparent placeholder:text-ink-soft lg:min-h-10" /></div>
+                    <div role="group" aria-label="Show" className="flex rounded-control bg-canvas p-1">{([['all', 'All', leads.length], ['late', 'Late', leads.filter((one) => one.late).length], ['hot', 'Hot', leads.filter((one) => one.heat === 'hot').length]] as const).map(([key, label, total]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)} className={`flex min-h-10 items-center gap-1.5 rounded-lg px-3 font-medium lg:min-h-8 ${filter === key ? 'bg-surface text-action-dark shadow-sm' : 'text-ink-soft hover:text-ink'}`}>{label}<span className={`rounded-pill px-1.5 text-sm ${key === 'late' && total > 0 ? 'bg-bad-soft font-semibold text-bad' : ''}`}>{total}</span></button>)}</div>
+                    {names.length > 1 && <select aria-label="Agent" value={who} onChange={(event) => setWho(event.target.value)} className="min-h-11 rounded-control border border-line bg-surface px-3 max-sm:flex-1 lg:min-h-10"><option value="">Every agent</option>{names.map((name) => <option key={name}>{name}</option>)}</select>}
+                    <div role="group" aria-label="Look" className="flex rounded-control bg-canvas p-1 max-lg:hidden">{([['board', 'Board', Kanban], ['list', 'List', ListUl]] as const).map(([key, label, Icon]) => <button key={key} type="button" aria-pressed={look === key} onClick={() => setLook(key)} className={`flex min-h-8 items-center gap-2 rounded-lg px-3 font-medium ${look === key ? 'bg-surface text-action-dark shadow-sm' : 'text-ink-soft hover:text-ink'}`}><Icon size={17} aria-hidden />{label}</button>)}</div>
                 </div>
 
                 {/* A phone shows one stage at a time. */}
@@ -63,15 +67,19 @@ export default function Leads({ stages, leads, team, mayChange, most, isAdvert, 
                     {!all && shown.filter((one) => one.stage === at).length > 12 && <Button look="line" className="mt-3 w-full" onClick={() => setAll(true)}>Show {shown.filter((one) => one.stage === at).length - 12} more</Button>}
                     {shown.every((one) => one.stage !== at) && <p className="rounded-card border border-line bg-surface py-8 text-center text-ink-soft">Nobody here.</p>}
                 </div>
-                <div className="flex items-start gap-3.5 overflow-x-auto pb-3 max-lg:hidden">{stages.map((stage) => { const here = shown.filter((one) => one.stage === stage.id); const worth = here.reduce((sum, one) => sum + (one.value ?? 0), 0); return (
-                    <section key={stage.id} aria-label={stage.name} onDragOver={(event) => { event.preventDefault(); setOver(stage.id); }} onDragLeave={() => setOver(null)} onDrop={() => drop(stage.id)} className={`flex max-h-[72dvh] min-h-40 w-68 min-w-68 flex-1 flex-col rounded-card border p-2.5 ${over === stage.id ? 'border-action bg-action-soft' : 'border-line bg-[#e9eef6]'}`}>
-                        <h2 className="flex items-center justify-between px-1.5 pb-2.5 font-semibold"><span className="flex items-center gap-2"><span aria-hidden className={`size-2.5 rounded-pill ${stage.kind === 'won' ? 'bg-good' : stage.kind === 'lost' ? 'bg-line-strong' : 'bg-action'}`} />{stage.name}</span><span className="text-ink-soft">{worth ? dollars(worth) : here.length}</span></h2>
-                        <ul className="-mx-1 grid min-h-0 content-start gap-2.5 overflow-y-auto px-1">{here.slice(0, 40).map((lead) => <li key={lead.id} draggable onDragStart={() => setDragged(lead.id)} onDragEnd={() => { setDragged(null); setOver(null); }} className={`cursor-grab ${dragged === lead.id ? 'opacity-50' : ''}`}><Lead lead={lead} stages={stages} move={move} /></li>)}</ul>
-                        {here.length > 40 && <p className="p-2 text-center text-sm text-ink-soft">And {here.length - 40} more. Use the search above.</p>}
-                    </section>
-                ); })}</div>
+                {look === 'list' ? <List leads={shown} stages={stages} move={move} /> : (
+                    <div className="-mx-1 grid items-stretch gap-3 overflow-x-auto overscroll-x-contain px-1 pb-3 max-lg:hidden" style={{ gridTemplateColumns: stages.map((one) => (shut.includes(one.id) ? '3.5rem' : 'minmax(13.5rem, 1fr)')).join(' ') }}>{stages.map((stage, index) => { const here = shown.filter((one) => one.stage === stage.id); const worth = here.reduce((sum, one) => sum + (one.value ?? 0), 0); const most = open.includes(stage.id) ? here.length : 6; const colour = colourOf(stage, index); const dropHere = { onDragOver: (event: DragEvent) => { event.preventDefault(); setOver(stage.id); }, onDragLeave: () => setOver(null), onDrop: () => drop(stage.id) }; return shut.includes(stage.id) ? (
+                        <button key={stage.id} type="button" aria-label={`Open ${stage.name}, ${here.length}`} onClick={() => setShut(shut.filter((one) => one !== stage.id))} {...dropHere} className={`flex min-h-64 flex-col items-center gap-3 rounded-2xl border-t-[3px] py-3 transition-colors hover:bg-[#e3eaf4] ${over === stage.id ? 'bg-action-soft ring-2 ring-action' : 'bg-[#eef2f8]'}`} style={{ borderColor: colour }}><span className="grid h-6 min-w-6 place-items-center rounded-pill px-1.5 text-sm font-bold text-white" style={{ background: colour }}>{here.length}</span><span className="font-bold [writing-mode:vertical-rl]">{stage.name}{worth ? `, ${dollars(worth)}` : ''}</span></button>
+                    ) : (
+                        <section key={stage.id} aria-label={stage.name} {...dropHere} className={`min-h-64 rounded-2xl p-2 transition-colors ${over === stage.id ? 'bg-action-soft ring-2 ring-action' : 'bg-[#eef2f8]'}`}>
+                            <h2 className="mb-2 rounded-xl border-t-[3px] bg-surface px-3 py-2.5 shadow-sm" style={{ borderColor: colour }}><span className="flex items-center justify-between gap-2 font-bold">{stage.kind === 'open' ? stage.name : <button type="button" title="Fold" onClick={() => setShut([...shut, stage.id])} className="hover:underline">{stage.name}</button>}<span className="grid h-6 min-w-6 place-items-center rounded-pill px-1.5 text-sm text-white" style={{ background: colour }}>{here.length}</span></span><span className="block text-sm font-normal text-ink-soft">{worth ? dollars(worth) : here.some((one) => one.late) ? `${here.filter((one) => one.late).length} late` : ' '}</span></h2>
+                            <ul className="grid content-start gap-2">{here.slice(0, most).map((lead) => <li key={lead.id} draggable onDragStart={() => setDragged(lead.id)} onDragEnd={() => { setDragged(null); setOver(null); }} className={`cursor-grab active:cursor-grabbing ${dragged === lead.id ? 'opacity-40' : ''}`}><Lead lead={lead} stages={stages} move={move} /></li>)}</ul>
+                            {here.length === 0 && <p className="py-8 text-center text-sm text-ink-soft">Drop someone here</p>}
+                            {here.length > most && <button type="button" onClick={() => setOpen([...open, stage.id])} className="mt-2 min-h-10 w-full rounded-xl font-semibold text-action-dark hover:bg-surface">Show {here.length - most} more</button>}
+                        </section>
+                    ); })}</div>
+                )}
                 <div className="mt-6 lg:hidden"><h2 className="mb-3 text-xl font-bold">Your numbers</h2><KpiGrid items={kpis} /></div>
-                <div className="max-w-3xl lg:mt-5"><Card title="Leads by week" note="last 8 weeks"><ColumnChart title="Leads by week" name="Leads" height={190} labels={weeks.map((one) => formatDay(one.at))} values={weeks.map((one) => one.total)} /></Card></div>
                 {mayChange && <Button look="line" className="mt-4 w-full lg:hidden" onClick={() => setEditing(true)}><Settings2 size={18} aria-hidden />Change your stages</Button>}
             </>}
             {ending && <EndDialog lead={ending.lead} stage={ending.stage} close={() => setEnding(null)} />}
@@ -80,19 +88,39 @@ export default function Leads({ stages, leads, team, mayChange, most, isAdvert, 
     );
 }
 
+const palette = ['#0d6efd', '#0284c7', '#e08a00', '#7c4ddb', '#c4408a'];
+const colourOf = (stage: Stage, index: number) => (stage.kind === 'won' ? '#1c8c66' : stage.kind === 'lost' ? '#7a8699' : (palette[index % palette.length] as string));
+const tints = ['bg-[#e6f0ff] text-[#0b5fe0]', 'bg-[#e3f5ec] text-[#12805c]', 'bg-[#fff3dc] text-[#a86400]', 'bg-[#fdeaec] text-[#c4283a]', 'bg-[#e2f4fd] text-[#0277a8]'];
+const Who = ({ name }: { name: string }) => <span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-pill text-sm font-bold ${tints[[...name].reduce((sum, one) => sum + one.charCodeAt(0), 0) % tints.length]}`}>{name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>;
+
+function Mover({ lead, stages, move }: { lead: LeadCard; stages: Stage[]; move: (lead: LeadCard, stage: number) => void }) {
+    return <select aria-label={`Move ${lead.name} to`} value={lead.stage} onChange={(event) => move(lead, Number(event.target.value))} className="min-h-11 w-full min-w-0 rounded-control bg-canvas px-2 text-sm font-medium hover:bg-line lg:min-h-8.5">{stages.map((stage) => <option key={stage.id} value={stage.id}>{stage.id === lead.stage ? stage.name : `Move to ${stage.name}`}</option>)}</select>;
+}
+
+const Call = ({ lead }: { lead: LeadCard }) => (lead.phone ? <a href={`tel:${lead.phone.replace(/[^\d+]/g, '')}`} aria-label={`Call ${lead.name}`} className="grid size-11 shrink-0 place-items-center rounded-control bg-[#e3f5ec] text-[#12805c] hover:bg-[#cdebdd] lg:size-8.5"><Phone size={16} aria-hidden /></a> : null);
+const Since = ({ lead }: { lead: LeadCard }) => <span className={`inline-flex items-center gap-1 rounded-pill px-2 py-0.5 text-sm font-medium ${lead.late ? 'bg-bad-soft text-bad' : lead.waiting ? 'bg-warn-soft text-warn' : 'bg-canvas text-ink-soft'}`}><Clock3 size={13} aria-hidden />{lead.waiting ? `Waits ${ago(lead.at)}` : formatDateTime(lead.at)}</span>;
+
 function Lead({ lead, stages, move }: { lead: LeadCard; stages: Stage[]; move: (lead: LeadCard, stage: number) => void }) {
     return (
-        <article className={`rounded-control border bg-surface p-3.5 ${lead.late ? 'border-bad' : 'border-line'}`}>
-            <div className="flex items-start justify-between gap-2"><Link href={`/leads/${lead.id}`} draggable={false} className="-my-1.5 inline-flex min-h-11 items-center text-lg font-semibold wrap-anywhere hover:underline">{lead.name}</Link><Heat lead={lead} /></div>
-            <p className="text-ink-soft wrap-anywhere">{lead.about}</p>
-            {lead.why && <p className="mt-1 text-sm">{lead.why}</p>}
-            <p className={`mt-1.5 text-sm font-medium ${lead.late ? 'text-bad' : 'text-ink-soft'}`}>{lead.waiting ? `Waits ${ago(lead.at)}` : lead.value ? dollars(lead.value) : `Came ${formatDateTime(lead.at)}`}{lead.agent && <span className="text-ink-soft">, {lead.agent}</span>}</p>
-            {lead.remindAt && <p className="mt-1 flex items-center gap-1.5 text-sm text-warn"><BellRing size={15} aria-hidden />{formatDateTime(lead.remindAt)}</p>}
-            <div className="mt-2.5 flex gap-2">
-                {lead.phone && <a href={`tel:${lead.phone.replace(/[^\d+]/g, '')}`} aria-label={`Call ${lead.name}`} className="grid size-11 shrink-0 place-items-center rounded-control border border-line-strong text-action-dark hover:bg-canvas"><Phone size={18} aria-hidden /></a>}
-                <select aria-label={`Move ${lead.name} to`} value={lead.stage} onChange={(event) => move(lead, Number(event.target.value))} className="min-h-11 w-full min-w-0 rounded-control border border-line-strong bg-surface px-2.5 text-sm font-medium">{stages.map((stage) => <option key={stage.id} value={stage.id}>{stage.id === lead.stage ? stage.name : `Move to ${stage.name}`}</option>)}</select>
-            </div>
+        <article className="rounded-xl border border-[#e6ebf2] bg-surface p-3 shadow-[0_1px_2px_#10182612] transition hover:border-action hover:shadow-md">
+            <div className="flex items-center gap-2.5"><Who name={lead.name} /><Link href={`/leads/${lead.id}`} draggable={false} className="flex min-h-11 min-w-0 flex-1 flex-col justify-center leading-tight lg:min-h-9"><strong className="truncate font-semibold hover:text-action-dark">{lead.name}</strong>{lead.agent && <span className="truncate text-sm text-ink-soft">{lead.agent}</span>}</Link><Heat lead={lead} /></div>
+            <p className="mt-2 line-clamp-2 flex gap-1.5 text-ink-soft wrap-anywhere">{lead.about}</p>
+            <p className="mt-2 flex flex-wrap items-center gap-1.5"><Since lead={lead} />{lead.value ? <span className="rounded-pill bg-good-soft px-2 py-0.5 text-sm font-semibold text-good">{dollars(lead.value)}</span> : null}{lead.remindAt && <span className="inline-flex items-center gap-1 rounded-pill bg-warn-soft px-2 py-0.5 text-sm text-warn"><BellRing size={13} aria-hidden />{formatDateTime(lead.remindAt)}</span>}</p>
+            <div className="mt-2.5 flex gap-1.5"><Call lead={lead} /><Mover lead={lead} stages={stages} move={move} /></div>
         </article>
+    );
+}
+
+/** The same people as lines, for whoever likes a table. */
+function List({ leads, stages, move }: { leads: LeadCard[]; stages: Stage[]; move: (lead: LeadCard, stage: number) => void }) {
+    const [most, setMost] = useState(50);
+    return (
+        <Card className="max-lg:hidden">
+            <table className="w-full"><caption className="sr-only">Your leads</caption><thead><tr className="text-left text-sm text-ink-soft">{['Person', 'About', 'Since', 'Agent', 'Stage', ''].map((one) => <th key={one} scope="col" className="pb-2.5 font-medium">{one || <span className="sr-only">Call</span>}</th>)}</tr></thead>
+                <tbody>{leads.slice(0, most).map((lead) => <tr key={lead.id} className="border-t border-line hover:bg-canvas *:py-2 *:pr-4"><td><span className="flex items-center gap-2.5"><Who name={lead.name} /><Link href={`/leads/${lead.id}`} className="font-semibold hover:text-action-dark">{lead.name}</Link><Heat lead={lead} /></span></td><td className="max-w-80 truncate text-ink-soft">{lead.about}</td><td className="whitespace-nowrap"><Since lead={lead} /></td><td className="whitespace-nowrap text-ink-soft">{lead.agent}</td><td className="w-44"><Mover lead={lead} stages={stages} move={move} /></td><td className="w-10"><Call lead={lead} /></td></tr>)}</tbody></table>
+            {leads.length === 0 && <p className="py-8 text-center text-ink-soft">Nobody here.</p>}
+            {leads.length > most && <Button look="line" className="mt-3 w-full" onClick={() => setMost(most + 50)}>Show more</Button>}
+        </Card>
     );
 }
 

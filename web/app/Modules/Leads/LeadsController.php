@@ -14,6 +14,7 @@ use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\AgencyDirectory;
+use App\Modules\People\Contracts\Signatures;
 use App\Platform\Events\EventRecorder;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
@@ -110,7 +111,7 @@ final class LeadsController
     }
 
     /** Their answer comes straight to the person who wrote. */
-    public function email(#[CurrentUser] User $user, Request $request, Messenger $messenger, Conversations $talks, int $id): RedirectResponse
+    public function email(#[CurrentUser] User $user, Request $request, Messenger $messenger, Conversations $talks, Signatures $signatures, int $id): RedirectResponse
     {
         $lead = $this->board->find($user, $id);
         abort_if($lead->email === null || ! $messenger->canEmail(), 422);
@@ -126,7 +127,7 @@ final class LeadsController
         }
 
         $lines = array_values(array_filter(array_map(trim(...), preg_split('/\R\s*\R/', $input['words']) ?: [])));
-        $messenger->email($lead->email, new Letter($input['subject'], $input['subject'], Str::before($lead->name, ' '), $lines, note: "{$user->name} wrote this. Answer this email to reach them.", replyTo: $user->email));
+        $messenger->email($lead->email, new Letter($input['subject'], $input['subject'], Str::before($lead->name, ' '), $lines, note: "{$user->name} wrote this. Answer this email to reach them.", replyTo: $user->email, signature: $signatures->of($user->id)));
         $lead->note('email', "{$input['subject']}\n\n{$input['words']}", $user->id);
         $lead->answered();
 

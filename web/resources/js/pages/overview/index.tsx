@@ -3,7 +3,8 @@ import { CircleAlert, CircleCheck, Lightbulb, TriangleAlert } from '@/ui/icons';
 import { describeAction } from '@/lib/activity';
 import { formatDateTime, formatDay } from '@/lib/format';
 import { ButtonLink } from '@/ui/button';
-import { Card, Empty, PageTitle } from '@/ui/card';
+import { Card, Empty } from '@/ui/card';
+import { Hero } from '@/ui/hero';
 import { ColumnChart, SegmentBar } from '@/ui/charts';
 import { HelperSigns } from '@/ui/helper-signs';
 import { KpiGrid, type KpiData } from '@/ui/kpi';
@@ -26,11 +27,11 @@ export default function Overview({ kpis, tasks, switches, changes, mayAll, recen
     return (
         <>
             <Head title="Dashboard" />
-            <PageTitle title={title}>Live figures from every part of the platform.</PageTitle>
-            <HelperSigns />
+            <Hero title={title} text="Live figures from every part of the platform." />
             <KpiGrid items={kpis} />
             <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr] lg:gap-5">
                 <div className="grid min-w-0 content-start gap-4 lg:gap-5">
+                    <HelperSigns />
                     <Card title="Do next">
                         {tasks.length === 0 ? <Empty title="Nothing is waiting">New jobs appear here by themselves.</Empty> : (
                             <ul>{tasks.map((task) => {
