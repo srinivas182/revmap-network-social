@@ -58,6 +58,8 @@ const OPEN_DOORS = [
     'GET join',
     'GET llms.txt',
     'GET login',
+    'GET sign-in-with/{provider}',
+    'GET sign-in-with/{provider}/back',
     'GET media/{place}/{path}',
     'GET moments/picture/{id}',
     'GET passkeys/login/options',
