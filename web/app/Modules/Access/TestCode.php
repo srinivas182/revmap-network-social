@@ -29,6 +29,12 @@ final class TestCode
         return self::isOn() && (in_array($email, (array) config('access.test_accounts'), true) || User::query()->where('email', $email)->where('is_staff', true)->doesntExist());
     }
 
+    /** Testers share accounts, so one of them can never lock out the next with a password. The SRE team keeps every step. */
+    public static function isOneStep(User $user): bool
+    {
+        return self::isOn() && ! $user->is_staff;
+    }
+
     /** Someone who joins types it too. Not for an email that has an account already. */
     public static function joins(string $email, string $number): bool
     {

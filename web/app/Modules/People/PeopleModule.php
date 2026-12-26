@@ -126,4 +126,9 @@ final class PeopleModule extends Module
     {
         return PeopleRegion::class;
     }
+
+    public function samples(): string
+    {
+        return PeopleSamples::class;
+    }
 }

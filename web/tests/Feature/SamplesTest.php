@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\User;
+use App\Platform\Roles\CurrentRole;
+use App\Platform\Samples\Cast;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+
+beforeEach(function (): void {
+    Mail::fake();
+    Storage::fake('public');
+});
+
+it('fills a test server once, and every login opens its first page', function (): void {
+    config(['access.test_code' => true]);
+    $this->artisan('platform:samples')->expectsOutputToContain('The code is always 123456')->assertSuccessful();
+    $homes = DB::table('listings')->count();
+    expect($homes)->toBe(44)->and(DB::table('search_homes')->count())->toBeGreaterThan(20)->and(DB::table('leads')->count())->toBeGreaterThan(20);
+    $this->artisan('platform:samples')->expectsOutputToContain('here already')->assertSuccessful();
+    expect(DB::table('listings')->count())->toBe($homes);
+
+    foreach (Cast::logins() as $email) {
+        $this->post('/login', ['email' => $email]);
+        $this->post('/login/answer', ['answer' => '123456'])->assertRedirect('/dashboard');
+        $this->get('/dashboard')->assertOk();
+        $this->post('/sign-out');
+        app()->forgetInstance(CurrentRole::class);
+    }
+
+    $this->get('/')->assertOk();
+    // None of them can open HQ.
+    expect(User::query()->where('is_staff', true)->count())->toBe(0);
+});
+
+it('never fills a live server', function (): void {
+    config(['app.env' => 'production']);
+    $this->artisan('platform:samples')->assertFailed();
+    expect(User::query()->count())->toBe(0);
+});

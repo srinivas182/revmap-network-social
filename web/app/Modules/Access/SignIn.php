@@ -203,7 +203,7 @@ final class SignIn
 
     private function needsTwoSteps(User $user): bool
     {
-        return $user->two_step || $this->isStrict($user);
+        return ! TestCode::isOneStep($user) && ($user->two_step || $this->isStrict($user));
     }
 
     private function tellUsed(User $user): void

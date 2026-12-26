@@ -41,6 +41,8 @@ One DigitalOcean droplet runs everything: the site, the database, a mailbox and 
 
 After that, every change merged to `main` goes to the test server by itself. To undo: `cd /srv/sre && deploy/deploy.sh --undo`. `deploy/prove-stage.sh` proves these steps on a clean computer with each change.
 
+**Something to test:** `cd /srv/sre && docker compose exec app php artisan platform:samples` makes two agencies, 14 people, 44 homes with drawn pictures, questions, visits and adverts, opens the first wave of switches, and prints one login for each role. It runs once, and never on a live server. A new module adds its own with `samples()`.
+
 Never put real details of members on this server.
 
 ### Beside Soldly, on one server

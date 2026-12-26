@@ -110,4 +110,9 @@ final class LeadsModule extends Module
     {
         return LeadsRegion::class;
     }
+
+    public function samples(): string
+    {
+        return LeadsSamples::class;
+    }
 }

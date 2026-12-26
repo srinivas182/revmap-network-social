@@ -1,0 +1,39 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Billing;
+
+use App\Platform\Audit\Audit;
+use App\Platform\Samples\Cast;
+use App\Platform\Samples\ProvidesSamples;
+
+/** The usual packages with made-up prices, all on. Prices that Admin has set already stay. */
+final class BillingSamples implements ProvidesSamples
+{
+    public function __construct(private readonly AdminPackagesController $packages, private readonly Audit $audit) {}
+
+    public function order(): int
+    {
+        return 50;
+    }
+
+    public function samples(Cast $cast): void
+    {
+        Product::query()->where('kind', Kind::Listing->value)->exists() || $this->packages->starter($this->audit);
+        Product::query()->where('kind', Kind::Advert->value)->exists() || $this->packages->spots($this->audit);
+
+        foreach (Product::query()->whereDoesntHave('prices')->get() as $product) {
+            $table = match ($product->kind) {
+                Kind::Listing => $product->rules()->campaign === Campaign::ExtendedRent ? "500 150\n1000 250\n3000 350" : "500000 700\n1000000 1200\n2000000 1900\n5000000 2900",
+                Kind::Credits => match ($product->rules()->credits) {
+                    50 => '19', 200 => '59', default => '129',
+                },
+                Kind::Advert => '90',
+                default => '49',
+            };
+            $product->prices()->create(['starts_on' => today()->subDay()->toDateString(), 'rows' => PriceTable::read($table, $product)]);
+            $product->update(['is_on' => true]);
+        }
+    }
+}

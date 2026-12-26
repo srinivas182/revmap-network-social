@@ -81,4 +81,9 @@ final class LaunchModule extends Module
     {
         return PilotToday::class;
     }
+
+    public function samples(): string
+    {
+        return LaunchSamples::class;
+    }
 }

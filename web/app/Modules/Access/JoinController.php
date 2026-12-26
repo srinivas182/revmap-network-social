@@ -66,6 +66,6 @@ final class JoinController
         Auth::login($user, true);
         $request->session()->regenerate();
 
-        return redirect('/account/protect');
+        return redirect(TestCode::isOn() ? '/dashboard' : '/account/protect');
     }
 }

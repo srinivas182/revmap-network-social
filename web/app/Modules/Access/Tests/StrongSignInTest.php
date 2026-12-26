@@ -326,6 +326,15 @@ it('opens every account with 123456 on a test server, but the SRE team only from
     $this->post('/login/answer', ['answer' => '123456'])->assertSessionHasErrors('answer');
 });
 
+it('asks testers for one step only, also after someone added a password', function (): void {
+    config(['access.test_code' => true]);
+    $agent = User::factory()->create(['password' => 'a long password here']);
+    app(People::class)->add($agent, Role::Agent, null, 'active');
+    $this->post('/login', ['email' => $agent->email]);
+    $this->post('/login/answer', ['answer' => '123456'])->assertRedirect('/dashboard');
+    $this->get('/dashboard')->assertOk();
+});
+
 it('does not start a live server while the test code is on', function (array $with, bool $starts): void {
     $run = Process::path(base_path())->env(['DB_CONNECTION' => 'pgsql', ...$with])->run(['php', 'artisan', 'route:list', '--path=login']);
     expect($run->successful())->toBe($starts);
