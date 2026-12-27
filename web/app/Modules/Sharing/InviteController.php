@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Assistant\Contracts\Task;
 use App\Modules\Social\Contracts\SocialPosts;
+use App\Platform\Roles\CurrentRole;
+use App\Platform\Roles\Role;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -24,7 +26,7 @@ final class InviteController
 {
     private const RULES = 'You write one short post for a person in Australia who invites friends to Social Real Estate, a website for homes to buy, rent and share. Keep the meaning of the example and use only its facts. Never promise money, a reward, a price, a sale or a result, and never say that people earn by joining or by inviting others. No hashtags, no link, at most one emoji. Plain, warm English. Output only the post. ';
 
-    public function __construct(private readonly Links $links, private readonly AiDesk $desk, private readonly SocialPosts $social) {}
+    public function __construct(private readonly Links $links, private readonly AiDesk $desk, private readonly SocialPosts $social, private readonly CurrentRole $current) {}
 
     public function index(#[CurrentUser] User $user): Response
     {
@@ -34,6 +36,11 @@ final class InviteController
         $joined = DB::table('share_joins')->join('share_links', 'share_links.id', '=', 'link_id')->where('share_links.user_id', $user->id)->whereIn('path', $paths)->selectRaw('path, count(*) as total')->groupBy('path')->pluck('total', 'path');
 
         return Inertia::render('sharing/invite', [
+            'first' => match ($this->current->get()?->role) {
+                // Most agents want to be seen by people who sell.
+                Role::Agent, Role::Agency, Role::Staff => 'sellers', Role::Community => 'community', Role::Socialiser, Role::Buyer, Role::BuyersAgent, Role::PropertyManager => 'buyers', default => 'agents',
+            },
+            'reasons' => MoreInvites::REASONS,
             'who' => array_map(fn (string $key): array => ['key' => $key, 'label' => Invites::WHO[$key], 'came' => (int) ($came["/for/{$key}"] ?? 0), 'joined' => (int) ($joined["/for/{$key}"] ?? 0)], array_keys(Invites::WHO)),
             'posts' => array_map(fn (array $one): array => [...$one, 'picture' => Invites::picture($one['key'], 'square', $isAd[$one['who']], true)], Invites::all()),
         ]);
@@ -91,7 +98,7 @@ final class InviteController
         $post = Invites::find($key);
         abort_if($post === null || ! array_key_exists($shape, InvitePicture::SHAPES), 404);
         [$isAd, $isSmall] = [$request->boolean('ad'), $request->boolean('small')];
-        $bytes = base64_decode((string) Cache::remember('invite.'.InvitePicture::VERSION.".{$key}.{$shape}.".($isAd ? 'ad' : 'plain').($isSmall ? '.small' : ''), now()->addWeek(), fn (): string => base64_encode($pictures->make($post, $shape, $isAd, $isSmall ? 540 : null))), true);
+        $bytes = base64_decode((string) Cache::remember('invite.'.InvitePicture::VERSION.".{$key}.{$shape}.".substr(md5($post['title'].$post['about']), 0, 6).'.'.($isAd ? 'ad' : 'plain').($isSmall ? '.small' : ''), now()->addWeek(), fn (): string => base64_encode($pictures->make($post, $shape, $isAd, $isSmall ? 540 : null))), true);
 
         return response((string) $bytes, 200, ['Content-Type' => 'image/jpeg', 'Content-Disposition' => "inline; filename=\"social-real-estate-{$key}-{$shape}.jpg\"", 'Cache-Control' => 'public, max-age=604800']);
     }

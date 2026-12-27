@@ -8,9 +8,11 @@ use App\Modules\Listings\Listings;
 use App\Modules\People\Contracts\Memberships;
 use App\Modules\Sharing\InvitePicture;
 use App\Modules\Sharing\Invites;
+use App\Modules\Sharing\MoreInvites;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Roles\Role;
+use App\Platform\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
@@ -25,19 +27,53 @@ beforeEach(function (): void {
     app(Memberships::class)->join($this->ana, Role::Socialiser);
 });
 
-it('has ten posts for each role, and none of them promises money', function (): void {
-    expect(array_count_values(array_column(Invites::all(), 'who')))->toBe(array_fill_keys(array_keys(Invites::WHO), 10));
+it('has twenty posts for each kind of reader, and none of them promises money or names a rival', function (): void {
+    // First while nothing new is open: the first ten are always there, and no post talks about something that is Off.
+    $before = Invites::all();
+    expect(count($before))->toBeGreaterThanOrEqual(50)->toBeLessThan(100);
+
+    foreach ([...array_unique(array_filter(array_column(array_merge(...array_values(MoreInvites::POSTS)), 6), fn (?string $one): bool => ! in_array($one, [null, 'relist'], true))), 'billing.on', 'billing.packages', 'module.sellers'] as $one) {
+        app(Features::class)->change($one, Audience::Everyone, 'test');
+    }
+
+    expect(array_count_values(array_column(Invites::all(), 'who')))->toEqual(array_fill_keys(array_keys(Invites::WHO), 20));
 
     foreach (Invites::all() as $one) {
         $words = implode(' ', [$one['title'], $one['about'], ...Invites::texts($one['key'])]);
-        expect($words)->not->toMatch('/\\b(earn|income|profit|commission|get paid|guarantee|passive)/i')->and(mb_strlen($one['title']))->toBeLessThan(50)->and(mb_strlen($one['about']))->toBeLessThan(75);
+        expect($words)->not->toMatch('/\b(earn|income|profit|commission|get paid|guarantee|passive)/i')->not->toMatch('/\b(rea|domain|realestate\.com|rex|homely|mantis|soldly)\b/i')->not->toContain('{')
+            ->and(mb_strlen($one['title']))->toBeLessThan(50)->and(mb_strlen($one['about']))->toBeLessThan(75)->and(MoreInvites::REASONS)->toHaveKey($one['reason']);
     }
 
-    expect(Invites::find('agents-11'))->toBeNull()->and(Invites::find('agents-0'))->toBeNull()->and(Invites::find('people-1'))->toBeNull();
+    expect(array_unique(array_column(Invites::all(), 'title')))->toHaveCount(100)
+        ->and(Invites::find('agents-21'))->toBeNull()->and(Invites::find('agents-0'))->toBeNull()->and(Invites::find('people-1'))->toBeNull();
+});
+
+it('always says the number of months that HQ has set, and is quiet while owners cannot buy', function (): void {
+    $about = fn (): array => array_values(array_filter(Invites::all(), fn (array $one): bool => str_contains($one['title'].implode(' ', Invites::texts($one['key'])), 'months')));
+    $page = fn (string $path): mixed => $this->get($path)->assertOk()->viewData('page')['props']['months'];
+    expect($about())->toBe([])->and($page('/for/sellers'))->toBeNull();
+
+    foreach (['billing.on', 'billing.packages', 'module.sellers', 'module.tools'] as $one) {
+        app(Features::class)->change($one, Audience::Everyone, 'test');
+    }
+
+    app(Settings::class)->set('billing.owner-months', 9, 'test');
+    expect($about())->not->toBe([])->and(implode(' ', Invites::texts($about()[0]['key'])))->toContain('9 months');
+    expect([$page('/for/sellers'), $page('/agents'), $page('/prices')])->toBe([9, 9, 9]);
+});
+
+it('starts with the posts that fit the role', function (): void {
+    $first = function (Role $role): string {
+        app(Memberships::class)->join($one = User::factory()->create(), $role);
+        DB::table('memberships')->where('user_id', $one->id)->update(['status' => 'active', 'approved_at' => now()]);
+
+        return $this->actingAs($one)->get('/share/invite')->assertOk()->viewData('page')['props']['first'];
+    };
+    expect([$first(Role::Agent), $first(Role::Buyer), $first(Role::Community)])->toBe(['sellers', 'buyers', 'community']);
 });
 
 it('gives the words, the link and the pictures of a post', function (): void {
-    $this->actingAs($this->ana)->get('/share/invite')->assertInertia(fn ($page) => $page->has('posts', 50)->has('who', 5));
+    $this->actingAs($this->ana)->get('/share/invite')->assertInertia(fn ($page) => $page->has('posts', count(Invites::all()))->has('who', 5)->has('reasons', 4));
     $kit = $this->postJson('/share/invite/buyers-1')->assertOk()->json();
     expect($kit['link'])->toContain('/s/')->and($kit['ad'])->toBeNull()->and($kit['texts']['facebook'])->toContain('shed');
     $this->get($kit['pictures']['story'])->assertOk()->assertHeader('Content-Type', 'image/jpeg');

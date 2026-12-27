@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Tools;
 
+use App\Modules\Billing\Contracts\PackageLife;
 use App\Modules\Billing\Contracts\SellingFees;
 use App\Platform\Settings\Settings;
 use Illuminate\Http\JsonResponse;
@@ -22,7 +23,7 @@ final class CalculatorsController
 
         return Inertia::render('tools/calculators', [
             'tab' => in_array($tab = (string) $request->query('show'), ['buy', 'loan', 'sell'], true) ? $tab : 'buy', 'price' => $price, 'state' => $state, 'states' => Duty::NAMES, 'rate' => (float) $settings->get('tools.rate'),
-            'fees' => $fees->forSale($price),
+            'fees' => $fees->forSale($price), 'months' => app(PackageLife::class)->ownerMonths(),
         ])->withViewData(['seo' => ['title' => 'Calculators: stamp duty, loan and selling', 'description' => 'Work out stamp duty in every state, what a loan costs each month, and what selling costs on Social Real Estate.', 'url' => url('/calculators'), 'picture' => url('/share-picture.jpg'), 'list' => true, 'data' => []]]);
     }
 

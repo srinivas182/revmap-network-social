@@ -13,6 +13,7 @@ use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\Sellers\Contracts\HomeOwners;
 use App\Platform\Audit\Audit;
+use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -155,6 +156,13 @@ final readonly class Again implements PackageLife
     public function of(array $listingIds): array
     {
         return FeePlan::query()->whereIn('listing_id', $listingIds)->whereIn('status', self::OPEN)->orderBy('id')->get()->mapWithKeys(fn (FeePlan $one): array => [$one->listing_id => ['name' => (string) Product::query()->whereKey($one->product_id)->value('name'), 'byOwner' => $one->owner_id !== null, 'until' => $one->good_until?->toDateString(), 'days' => $this->days(), 'rest' => $this->rest($one)]])->all();
+    }
+
+    public function ownerMonths(): ?int
+    {
+        $features = app(Features::class);
+
+        return $features->enabled('billing.on') && $features->enabled('billing.packages') && $features->enabled('module.sellers') ? $this->months() : null;
     }
 
     public function months(): int

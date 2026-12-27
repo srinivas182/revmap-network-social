@@ -18,7 +18,7 @@ type TheCard = { id: number; category: string; state: string; beds: number | nul
 type Package = { key: string; name: string; summary: string | null; words: string; now: number; full: number };
 type Ask = { id: number; status: string; name: string; slug: string | null; photo: string | null; agency: string | null; percent: number | null; fixed: number | null; marketing: number | null; cost: number | null; answer: string | null; days: number | null; staysUntil: string | null; isBound: boolean; asksToLeave: boolean; leaveAnswer: string | null; at: string };
 type Alone = { on: boolean; before: string[]; later: string[]; link: string | null; version: number };
-type Props = { life: { name: string; until: string | null; rest: number } | null; card: TheCard; proof: { status: string; reason: string | null; at: string } | null; relations: Record<string, string>; signing: string; home: SoldHome | null; packages: Package[]; alone: Alone; asks: Ask[]; most: number; me: { name: string; email: string; phone: string | null } };
+type Props = { months: number | null; life: { name: string; until: string | null; rest: number } | null; card: TheCard; proof: { status: string; reason: string | null; at: string } | null; relations: Record<string, string>; signing: string; home: SoldHome | null; packages: Package[]; alone: Alone; asks: Ask[]; most: number; me: { name: string; email: string; phone: string | null } };
 
 export default function Sell(props: Props) {
     const { card, proof, home, asks, alone, packages, most, life } = props;
@@ -42,7 +42,7 @@ export default function Sell(props: Props) {
                         {open.length === 0 ? <p>Ask up to {most} agents what they charge. You compare the whole cost here, and choose. It is free.</p> : <ul className="grid gap-3">{open.map((one) => <Offer key={one.id} ask={one} hope={card.hope} best={bestOf(open) === one.id} proved={proof?.status === 'ok'} />)}</ul>}
                         {open.length < most && <Button look={open.length === 0 ? 'action' : 'line'} className="mt-4 w-full" onClick={() => setFinding(true)}><UserRoundSearch size={18} aria-hidden />{open.length === 0 ? 'Find agents' : 'Ask another agent'}</Button>}
                     </Card>}
-                    {!chosen && <Compare card={card} packages={packages} asks={open} alone={alone.on} />}
+                    {!chosen && <Compare card={card} packages={packages} asks={open} alone={alone.on} months={props.months} />}
                     {home && home.byOwner && !home.isLive && !home.isEnded && <Card title="Finish your home">{home.missing.length > 0 ? <><p>Still needed:</p><ul className="mt-1 list-disc pl-5">{home.missing.map((one) => <li key={one}>{one}</li>)}</ul></> : <p>Everything is ready.</p>}{!card.ticked && <Steps card={card} alone={alone} />}<div className="mt-4 grid gap-2.5 sm:grid-cols-2"><ButtonLink href={`/listings/${home.id}/edit?step=photos`} look={home.missing.length > 0 ? 'action' : 'line'}>Photos and words</ButtonLink><ButtonLink href={home.needsPackage ? `/publish?homes=${home.id}` : `/listings/${home.id}`} look={home.missing.length > 0 ? 'line' : 'action'}>{home.needsPackage ? 'Choose a package' : 'Go live'}</ButtonLink></div></Card>}
                 </div>
                 <div className="grid min-w-0 gap-4 lg:gap-5">
@@ -81,7 +81,7 @@ function Chosen({ ask, leave }: { ask: Ask; leave: () => void }) {
 }
 
 /** Everything it costs, side by side, before anyone chooses. */
-function Compare({ card, packages, asks, alone }: { card: TheCard; packages: Package[]; asks: Ask[]; alone: boolean }) {
+function Compare({ card, packages, asks, alone, months }: { card: TheCard; packages: Package[]; asks: Ask[]; alone: boolean; months: number | null }) {
     const [hope, setHope] = useState(card.hope === null ? '' : String(card.hope));
     const [costs, setCosts] = useState({ lawyer: String(card.costs.lawyer ?? ''), photos: String(card.costs.photos ?? ''), other: String(card.costs.other ?? '') });
     const [pack, setPack] = useState(packages[0]?.key ?? '');
@@ -107,6 +107,7 @@ function Compare({ card, packages, asks, alone }: { card: TheCard; packages: Pac
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4"><TextField label="Sells for ($)" inputMode="numeric" value={hope === '' ? '' : Number(hope).toLocaleString('en-AU')} onChange={(event) => setHope(event.target.value.replace(/\D/g, ''))} />{box('lawyer', 'Conveyancer ($)')}{box('photos', 'Photos ($)')}{box('other', 'Other ($)')}</div>
             {one && <div className="mt-4"><SelectField label="Package at SRE" options={packages.map((some) => ({ value: some.key, label: `${some.name}, ${formatMoney(some.full)}` }))} value={one.key} onChange={(event) => setPack(event.target.value)} /><p className="mt-1.5 text-sm text-ink-soft">{formatMoney(one.now)} first. {one.words}</p>{answered.length > 0 && <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3"><input type="checkbox" checked={pays} onChange={(event) => setPays(event.target.checked)} className="size-6 accent-action" />I pay for the package, also with an agent</label>}</div>}
             {columns.length === 0 ? <p className="mt-4 rounded-control bg-canvas px-4 py-3">Ask an agent, and their cost stands here beside the others.</p> : <ul className="mt-5 grid gap-4">{columns.map((some) => <li key={some.key}><div className="flex items-baseline justify-between gap-3"><strong className="font-semibold">{some.name}</strong><strong className="text-xl">{dollars(sum(some.lines))}</strong></div><div aria-hidden className="mt-1.5 h-4 overflow-hidden rounded-pill bg-canvas"><div className="h-full rounded-pill bg-action" style={{ width: `${Math.max(2, (sum(some.lines) / most) * 100)}%` }} /></div><p className="mt-1 text-sm text-ink-soft">{some.lines.filter(([, value]) => value > 0).map(([label, value]) => `${label} ${dollars(value)}`).join(', ') || 'Nothing typed yet'}</p></li>)}</ul>}
+            {months !== null && one && <p className="mt-4 rounded-control bg-action-soft px-4 py-3"><strong>Not sold yet? You do not pay again.</strong> If you pay for the package yourself, it is good for {months} months, also with another agent.</p>}
             <p className="mt-4 text-sm text-ink-soft">A sum from what you and the agents typed. Not advice, and not what the home is worth.</p>
         </Card>
     );

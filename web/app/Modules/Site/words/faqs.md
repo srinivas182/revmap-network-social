@@ -12,6 +12,20 @@ Some agents choose not to give one. We never guess a price. When you set a price
 
 Yes, when the agent shows the full address. When the address is hidden, the property page shows no map.
 
+### Who gets my details when I ask about a home?
+
+The agent or owner you ask, and the agency of that agent. We do not sell your details.
+
+## Selling a home
+
+### My home did not sell. Do I pay again?
+
+Not if you paid for the package yourself. It stays with your home until the home is sold, for as long as our [price page](/prices) says. A package that your agent paid ends when the agent takes the home off the market.
+
+### What if I take another agent?
+
+You are free to. A package that you paid yourself goes with you to the next agent.
+
 ## Sharing homes
 
 ### What is a share link?

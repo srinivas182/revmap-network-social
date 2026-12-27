@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Site;
 
+use App\Modules\Billing\Contracts\PackageLife;
 use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Platform\Features\Features;
@@ -38,7 +39,7 @@ final class FrontController
 
     public function people(string $who): Response
     {
-        return Inertia::render('site/people', ['who' => $who, 'art' => is_file(public_path("brand/home/{$who}.webp"))])
+        return Inertia::render('site/people', ['who' => $who, 'months' => app(PackageLife::class)->ownerMonths(), 'alone' => $this->features->enabled('sellers.alone', auth()->user()) && $this->features->enabled('module.sellers', auth()->user()), 'art' => is_file(public_path("brand/home/{$who}.webp"))])
             ->withViewData(Seo::view('Social Real Estate for '.$who, ['agents' => 'More people see your listings, because local people share them. Connect your CRM and your homes come by themselves.', 'buyers' => 'Search the way you talk, save homes with your family, and hear first when the right one comes.', 'community' => 'Turn your club, school or charity into a fundraising network, by sharing homes with people you know.', 'sellers' => 'Reach buyers through the people who know them, and see how your home is doing.', 'socialisers' => 'Share homes with people you know, and see who opened your link.'][$who], "/for/{$who}"));
     }
 

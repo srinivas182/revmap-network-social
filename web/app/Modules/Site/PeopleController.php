@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Site;
 
 use App\Modules\Adverts\Contracts\AdvertSpots;
+use App\Modules\Billing\Contracts\PackageLife;
 use App\Modules\Launch\Contracts\OldPages;
 use App\Modules\Market\Contracts\SuburbFacts;
 use App\Modules\People\Contracts\PublicPeople;
@@ -79,6 +80,7 @@ final class PeopleController
         $say = fn (int $total, string $what): string => $total.' '.($total === 1 ? 'home' : 'homes')." {$what}";
 
         return Inertia::render('site/suburb', [
+            'months' => app(PackageLife::class)->ownerMonths(),
             'suburb' => ['slug' => $slug, 'name' => $suburb->name, 'state' => $suburb->state, 'postcode' => $suburb->postcode], 'numbers' => $numbers, 'prices' => $facts->of($slug), 'mayAsk' => $this->features->enabled('market.range', $request->user()), 'homes' => $homes, 'rentals' => $rentals, 'sold' => $sold,
             'agents' => $this->cards($this->lists->agentsIn($slug, 6)), 'near' => array_map(fn (Suburb $one): array => ['slug' => $one->slug, 'name' => $one->name], $this->places->near($suburb, 8)), 'local' => $adverts->local($suburb->postcode),
             'saved' => $this->saved($request, [...$homes, ...$rentals, ...$sold]),
@@ -100,7 +102,7 @@ final class PeopleController
             default => $this->cards($this->people->browse($kind, $order, $words, 24)),
         };
 
-        return Inertia::render('site/agents', ['words' => $words, 'kind' => $kind, 'order' => $order, 'suburb' => $suburb?->label(), 'agents' => $cards])
+        return Inertia::render('site/agents', ['months' => app(PackageLife::class)->ownerMonths(), 'words' => $words, 'kind' => $kind, 'order' => $order, 'suburb' => $suburb?->label(), 'agents' => $cards])
             ->withViewData(Seo::view($suburb === null ? 'Find an agent' : "Agents in {$suburb->name}", 'Find a real estate agent by name, agency or suburb.', $suburb === null ? '/agents' : "/agents?suburb={$slug}", list: $words === ''));
     }
 
