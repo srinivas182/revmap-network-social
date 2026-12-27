@@ -33,13 +33,14 @@ it('tells Brevo where an answer goes, what is attached, and how to stop', functi
     Http::assertSent(fn ($request): bool => $request['replyTo']['email'] === 'noah@example.test' && $request['sender']['name'] === 'Noah at Coast Realty' && $request['headers']['List-Unsubscribe'] === '<https://sre.test/stop>' && base64_decode($request['attachment'][0]['content']) === 'BEGIN:VCALENDAR');
 });
 
-it('never sends to made-up people from a test server', function (): void {
-    config(['mail.default' => 'platform', 'app.env' => 'staging']);
+it('puts emails of made-up people in the mailbox of the test server, and never sends them out', function (): void {
+    config(['mail.default' => 'platform', 'app.env' => 'staging', 'mail.server_mailer' => 'log']);
     Http::fake(['api.brevo.com/*' => Http::response(['messageId' => 'x'], 201)]);
     Integration::query()->create(['service' => 'brevo', 'credentials' => ['api_key' => 'xkeysib-test'], 'is_on' => true]);
 
     app(Messenger::class)->email('agent@sample.test', new Letter('Hello', 'Welcome', 'Mia', []));
     Http::assertNothingSent();
+    expect(DB::table('message_log')->where('status', 'sent')->count())->toBe(1);
     app(Messenger::class)->email('tester@mayura.com.au', new Letter('Hello', 'Welcome', 'Mia', []));
     Http::assertSentCount(1);
 });
