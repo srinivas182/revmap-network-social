@@ -21,6 +21,7 @@
         "ext-simplexml": "*",
         "ext-sodium": "*",
         "ext-zip": "*",
+        "composer/semver": "^3.6",
         "dompdf/dompdf": "^3.1",
         "inertiajs/inertia-laravel": "^3.8",
         "laravel/framework": "^13.17",

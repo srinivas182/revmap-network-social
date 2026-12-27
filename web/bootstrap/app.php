@@ -6,10 +6,12 @@ use App\Modules\Access\AppDevice;
 use App\Modules\Access\CheckDevice;
 use App\Modules\Health\RecordRequest;
 use App\Modules\Launch\OldAddress;
+use App\Modules\Shield\Brakes;
 use App\Modules\Shield\CheckFiles;
 use App\Modules\Watchover\Catcher;
 use App\Platform\Api\AppDoor;
 use App\Platform\Api\AppShape;
+use App\Platform\Http\Middleware\CleanInput;
 use App\Platform\Http\Middleware\EnsureApproved;
 use App\Platform\Http\Middleware\EnsureCan;
 use App\Platform\Http\Middleware\EnsureModuleIsOn;
@@ -21,6 +23,7 @@ use App\Platform\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Inertia\Inertia;
@@ -34,12 +37,12 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(
-            append: ['throttle:site', CheckDevice::class, CheckFiles::class, HandleInertiaRequests::class, SecurityHeaders::class],
+            append: ['throttle:site', Brakes::class, CheckDevice::class, CheckFiles::class, HandleInertiaRequests::class, SecurityHeaders::class],
             prepend: [RecordRequest::class],
         );
-        $middleware->append(OldAddress::class);
+        $middleware->append([CleanInput::class, OldAddress::class]);
         // The phone app: no cookies, a token for each device.
-        $middleware->group('app', [RecordRequest::class, AppDoor::class, AppDevice::class, 'throttle:app', CheckFiles::class, SubstituteBindings::class]);
+        $middleware->group('app', [RecordRequest::class, AppDoor::class, AppDevice::class, 'throttle:app', Brakes::class, CheckFiles::class, SubstituteBindings::class]);
         $middleware->alias(['shape' => AppShape::class, 'module' => EnsureModuleIsOn::class, 'staff' => EnsureStaff::class, 'role' => EnsureRole::class, 'can-do' => EnsureCan::class, 'approved' => EnsureApproved::class, 'recent' => EnsureRecentSignIn::class]);
         $middleware->redirectGuestsTo(fn (): string => route('login'));
         $middleware->redirectUsersTo('/dashboard');
@@ -59,7 +62,12 @@ return Application::configure(basePath: dirname(__DIR__))
                 return back()->with('message', 'Your page was open for a long time. Please try again.');
             }
 
-            if ($request->is('api/*') || $request->is('up') || ! in_array($status, [403, 404, 429, 503], true) && ! ($status === 500 && ! config('app.debug'))) {
+            // A program gets words that it can read. Never the names of our own parts.
+            if ($response instanceof JsonResponse && ($status === 404 || $status === 500 && ! config('app.debug'))) {
+                return $response->setData(['message' => $status === 404 ? 'We cannot find this.' : 'Something went wrong on our side. We have been told.']);
+            }
+
+            if ($response instanceof JsonResponse || $request->is('api/*') || $request->is('up') || ! in_array($status, [403, 404, 429, 503], true) && ! ($status === 500 && ! config('app.debug'))) {
                 return $response;
             }
 

@@ -13,11 +13,13 @@ final class DoorController
     /** They may leave files and see their own. Nobody can take a file away from the server again. */
     private const MAY = ['list', 'upload', 'overwrite', 'create_dirs', 'rename', 'delete'];
 
-    public function __invoke(Request $request, Box $box): JsonResponse
+    public function __invoke(Request $request, Box $box, Caution $caution): JsonResponse
     {
         $key = config('feeds.door_key');
         abort_unless(is_string($key) && strlen($key) >= 32 && hash_equals($key, (string) $request->query('key')), 404);
         $connection = $box->enter((string) $request->input('username'), (string) $request->input('password'));
+
+        $connection === null || rescue(fn () => $caution->came($connection, $request));
 
         return $connection === null ? response()->json(['username' => ''], 403) : response()->json([
             'status' => 1, 'username' => $connection->box_user, 'home_dir' => Box::folder($connection), 'permissions' => ['/' => self::MAY],

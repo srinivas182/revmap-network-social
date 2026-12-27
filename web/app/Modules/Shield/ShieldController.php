@@ -23,7 +23,7 @@ final class ShieldController
 {
     public function __construct(private readonly Audit $audit) {}
 
-    public function index(Protections $protections, TeamProtection $team): Response
+    public function index(Protections $protections, TeamProtection $team, Settings $settings): Response
     {
         $signs = fn (): Builder => DB::table('security_signs')->where('is_drill', false);
         $day = $signs()->where('minute', '>=', now()->subDay())->groupBy('what')->selectRaw('what, sum(times) as times')->pluck('times', 'what')->map(fn (mixed $one): int => (int) $one);
@@ -43,7 +43,7 @@ final class ShieldController
             'addresses' => $signs()->whereIn('what', ['wrong', 'blocked'])->where('minute', '>=', now()->subDay())->where('address', '!=', '')->groupBy('address')->selectRaw('address, sum(times) as times, count(distinct who) as people, max(minute) as last')->orderByRaw('sum(times) desc')->limit(8)->get()->map(fn (stdClass $one): array => ['address' => $one->address, 'times' => (int) $one->times, 'people' => (int) $one->people, 'lastAt' => CarbonImmutable::parse($one->last, 'UTC')->toIso8601String()]),
             'closed' => DB::table('closed_addresses')->where('until', '>', now())->orderBy('until')->get()->map(fn (stdClass $one): array => ['address' => $one->address, 'until' => CarbonImmutable::parse($one->until, 'UTC')->toIso8601String(), 'reason' => $one->reason]),
             'people' => $people->map(fn (stdClass $one): array => ['who' => $one->who, 'userId' => $one->user_id, 'name' => $one->user_id === null ? null : ($names[$one->user_id] ?? null), 'times' => (int) $one->times, 'places' => (int) $one->places, 'lastAt' => CarbonImmutable::parse($one->last, 'UTC')->toIso8601String()]),
-            'protections' => $protections->all(), 'team' => $team->team(),
+            'brakes' => array_map(fn (string $key, array $one): array => ['key' => $key, 'label' => $one[0], 'words' => $one[1], 'on' => $settings->get("shield.stop-{$key}") === true], array_keys(Brakes::ALL), Brakes::ALL), 'protections' => $protections->all(), 'team' => $team->team(),
             'case' => BreachCase::query()->whereNull('closed_at')->latest('id')->first(['id', 'title', 'is_drill']),
         ]);
     }
@@ -75,6 +75,16 @@ final class ShieldController
         $this->audit->record('security.address-opened', $address);
 
         return back()->with('message', 'This address can sign in again.');
+    }
+
+    /** Stops one part of the site for everyone, or lets it go on. */
+    public function brake(Request $request, Settings $settings): RedirectResponse
+    {
+        $input = $request->validate(['key' => ['required', Rule::in(array_keys(Brakes::ALL))], 'on' => ['required', 'boolean'], 'reason' => ['required_if:on,true', 'nullable', 'string', 'min:3', 'max:300']], ['reason.required_if' => 'Write in a few words why.']);
+        $settings->set("shield.stop-{$input['key']}", (bool) $input['on'], $input['reason'] ?? 'The attack is over.');
+        $this->audit->record($input['on'] ? 'security.stopped' : 'security.goes-on', "stop:{$input['key']}", reason: $input['reason'] ?? null);
+
+        return back()->with('message', Brakes::ALL[$input['key']][0].': '.($input['on'] ? 'stopped now.' : 'goes on again.'));
     }
 
     /** Only writes the made-up attack. The clock must find it by itself, as it would a real one. */

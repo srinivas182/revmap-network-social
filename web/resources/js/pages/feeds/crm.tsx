@@ -16,7 +16,7 @@ type Soldly = { state: 'ok' | 'trouble' | 'paused' | 'ended'; name: string | nul
 type Connection = {
     id: number; crm: string; code: string; on: boolean; steps: string[]; link: string | null; message: string | null; startedAt: string; firstAt: string | null; lastAt: string | null;
     mine: boolean; person: string | null; open: boolean; pausedByUs: boolean; homes: number; givesAddress: boolean; collectsFrom: string | null; ftp: { way: string; host: string; port: number; user: string; folder: string } | null; takesFtp: boolean; box: { user: string; password: string | null; loginAt: string | null } | null; problem: string | null;
-    asked: boolean; ready: boolean; quiet: boolean; soldly: Soldly | null; fixing: number; waiting: number; compared: { at: string; missing: Home[]; extra: Home[] } | null;
+    asked: boolean; ready: boolean; quiet: boolean; soldly: Soldly | null; fixing: number; waiting: number; held: { address: string; what: string }[]; compared: { at: string; missing: Home[]; extra: Home[] } | null;
 };
 type Question = { id: number; words: string; answer: string | null; homes: number; choices: { value: string; label: string }[] };
 type Props = {
@@ -47,6 +47,7 @@ export default function Crm(props: Props) {
             <LookAgain key={waiting ? 'often' : 'calm'} every={waiting ? 2500 : 20000} />
             {waiting && !waiting.soldly && <Link href="/crm" className="mb-1 inline-flex min-h-11 items-center gap-1.5 font-semibold text-action-dark hover:underline"><ChevronLeft size={18} aria-hidden />All integrations</Link>}
             {refused && <div className="mb-4"><Notice tone="bad">{refused}</Notice></div>}
+            {joined.filter((one) => one.held.length > 0).map((one) => <div key={one.id} className="mb-4 lg:mb-5"><Held id={one.id} crm={one.crm} homes={one.held} /></div>)}
             {joined.length > 0 && (!waiting || waiting.soldly) ? <Joined {...props} joined={joined} /> : <PageTitle title={waiting ? `Connect ${waiting.crm}` : 'Integrations'}>{waiting ? 'Your listings then come by themselves, and every change follows.' : 'Connect your CRM and your calendar. Each takes a few minutes.'}</PageTitle>}
             {waiting && (joined.length === 0 || !waiting.soldly) && <Progress at={2} />}
             {waiting?.soldly ? <Coming one={waiting} /> : waiting && <Waiting one={waiting} {...props} />}
@@ -345,4 +346,17 @@ function EmailSteps({ id, done }: { id: number; done: () => void }) {
 function CopyButton({ text, label, name }: { text: string; label: string; name?: string }) {
     const [copied, setCopied] = useState(false);
     return <Button look="line" className={name ? 'shrink-0 px-3.5' : ''} aria-label={name ? `Copy ${name}` : undefined} onClick={() => navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); })}>{copied ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />}<span aria-live="polite">{copied ? 'Copied' : label}</span></Button>;
+}
+
+/** Many homes would leave the site at once. The agency says if that is right, because a stolen login could do it too. */
+function Held({ id, crm, homes }: { id: number; crm: string; homes: { address: string; what: string }[] }) {
+    const [busy, setBusy] = useState<boolean | null>(null);
+    const answer = (right: boolean) => { setBusy(right); router.post(`/crm/${id}/held`, { right }, { preserveScroll: true, onFinish: () => setBusy(null) }); };
+    return (
+        <Card title={`Is this right? ${crm === 'Another CRM' ? 'Your CRM' : crm} wants to change ${homes.length} homes`}>
+            <p className="text-ink-soft">That is more than on a normal day, so we ask first. Your homes stay as they are until you answer.</p>
+            <ul className="mt-3 max-h-80 overflow-y-auto">{homes.map((one) => <li key={one.address} className="flex justify-between gap-3 border-t border-line py-2 first:border-0"><span className="min-w-0 truncate font-medium">{one.address}</span><span className="shrink-0 text-sm text-ink-soft">{one.what}</span></li>)}</ul>
+            <div className="mt-5 grid gap-2.5 sm:grid-cols-2"><Button className="w-full" busy={busy === false} busyText="One moment" onClick={() => answer(false)}>No, keep my homes</Button><Button look="line" className="w-full" busy={busy === true} busyText="One moment" onClick={() => answer(true)}>Yes, we changed them</Button></div>
+        </Card>
+    );
 }

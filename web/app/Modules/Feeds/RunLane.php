@@ -53,7 +53,7 @@ final class RunLane implements ShouldBeUniqueUntilProcessing, ShouldQueue
         return now()->addHours(6);
     }
 
-    public function handle(ListingIntake $intake, Answers $answers, AgencyDirectory $directory): void
+    public function handle(ListingIntake $intake, Answers $answers, AgencyDirectory $directory, Caution $caution): void
     {
         $connection = Connection::query()->find($this->connectionId);
 
@@ -69,7 +69,10 @@ final class RunLane implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
 
         $running = array_values(Connection::query()->where(['agency_id' => $connection->agency_id, 'is_on' => true])->whereKeyNot($connection->id)->get()->map(fn (Connection $one): string => $one->source())->all());
-        $items = Item::query()->where(['connection_id' => $connection->id, 'status' => 'waiting'])->orderBy('modified_at')->orderBy('id')->limit(self::BATCH)->get();
+        $waiting = fn () => Item::query()->where(['connection_id' => $connection->id, 'status' => 'waiting']);
+        // Everything that waits is looked at before the first one changes a home.
+        $waiting()->whereNull('is_risky')->chunkById(500, fn ($some) => $caution->look($connection, $some));
+        $items = $waiting()->orderBy('modified_at')->orderBy('id')->limit(self::BATCH)->get();
 
         foreach ($items as $item) {
             $this->apply($item, $connection, $running, $intake, $answers);

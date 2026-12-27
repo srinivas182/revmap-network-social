@@ -37,6 +37,7 @@ use Illuminate\Support\Str;
  * @property int|null $usual_hours
  * @property string|null $alert
  * @property CarbonImmutable|null $alert_at
+ * @property CarbonImmutable|null $held_at
  * @property CarbonImmutable $created_at
  */
 final class Connection extends Model
@@ -52,7 +53,7 @@ final class Connection extends Model
     protected function casts(): array
     {
         return [
-            'crm' => Crm::class, 'token' => 'encrypted', 'collect_from' => 'encrypted', 'ftp' => 'encrypted:array', 'collected_at' => 'immutable_datetime', 'box_login_at' => 'immutable_datetime', 'compared' => 'array', 'first_received_at' => 'immutable_datetime', 'asked_at' => 'immutable_datetime', 'ready_at' => 'immutable_datetime', 'alert_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime',
+            'crm' => Crm::class, 'token' => 'encrypted', 'collect_from' => 'encrypted', 'ftp' => 'encrypted:array', 'collected_at' => 'immutable_datetime', 'box_login_at' => 'immutable_datetime', 'compared' => 'array', 'first_received_at' => 'immutable_datetime', 'asked_at' => 'immutable_datetime', 'ready_at' => 'immutable_datetime', 'alert_at' => 'immutable_datetime', 'held_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime',
             'is_on' => 'boolean', 'last_received_at' => 'immutable_datetime', 'last_applied_at' => 'immutable_datetime',
         ];
     }

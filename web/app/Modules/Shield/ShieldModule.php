@@ -44,6 +44,7 @@ final class ShieldModule extends Module
             new SettingDefinition('shield.keep-days', 'Days that the security log is kept', 'It holds network addresses, so not longer than needed.', 'integer', 90, ['min:30', 'max:365'], normal: [60, 180]),
             new SettingDefinition('shield.key-days', 'Days before a key should be changed', 'For the keys of outside services, such as Stripe and Brevo.', 'integer', 180, ['min:30', 'max:730'], normal: [90, 365]),
             new SettingDefinition('shield.cloudflare', 'Cloudflare stands in front of the site', 'Then we can see the country of a sign-in. Switch it on only when nobody can reach the server without Cloudflare.', 'boolean', false),
+            ...array_map(fn (string $key, array $one): SettingDefinition => new SettingDefinition("shield.stop-{$key}", "Emergency stop: {$one[0]}", $one[1], 'boolean', false, isSensitive: true), array_keys(Brakes::ALL), Brakes::ALL),
             new SettingDefinition('shield.lead', 'Data breach: who leads', 'Name and phone. Decides, and keeps the time.', 'text', ''),
             new SettingDefinition('shield.tech', 'Data breach: who stops it', 'Name and phone. Closes the hole and keeps the evidence.', 'text', ''),
             new SettingDefinition('shield.legal', 'Data breach: who knows the law', 'Name and phone of the lawyer.', 'text', ''),
@@ -63,12 +64,13 @@ final class ShieldModule extends Module
 
     public function commands(): array
     {
-        return [Look::class, TidyLog::class, TryScanner::class];
+        return [Look::class, TidyLog::class, TryScanner::class, LookAtParts::class];
     }
 
     public function schedule(Schedule $schedule): void
     {
         $schedule->command('shield:look')->everyMinute()->onOneServer()->withoutOverlapping(5);
+        $schedule->command('shield:parts')->dailyAt('05:10')->timezone('Australia/Melbourne')->onOneServer();
         $schedule->command('shield:tidy')->dailyAt('04:40')->timezone('Australia/Melbourne')->onOneServer();
     }
 

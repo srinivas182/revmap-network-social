@@ -30,7 +30,7 @@ use Throwable;
 /** The agency's own page: connect a CRM, answer its questions, and see that all is well. */
 final class AgencyCrmController
 {
-    public function __construct(private readonly CurrentRole $current, private readonly Features $features, private readonly Desk $desk) {}
+    public function __construct(private readonly CurrentRole $current, private readonly Features $features, private readonly Desk $desk, private readonly Caution $caution) {}
 
     public function index(#[CurrentUser] User $user, AgencyListings $listings, Answers $answers, Soldly $soldly, Box $box, Calendars $calendars): Response
     {
@@ -60,7 +60,7 @@ final class AgencyCrmController
                 'givesAddress' => $one->crm->givesAddress(), 'collectsFrom' => $one->collectsFrom(),
                 // Never the password. The person who changes the server types it again.
                 'ftp' => $one->ftp === null || ! $this->desk->isMine($one, $user) ? null : Arr::only($one->ftp, ['way', 'host', 'port', 'user', 'folder']), 'box' => $one->box_user === null || ! $this->desk->isMine($one, $user) ? null : ['user' => $one->box_user, 'password' => session('box.id') === $one->id ? session('box.password') : null, 'loginAt' => $one->box_login_at?->toIso8601String()], 'takesFtp' => $one->crm !== Crm::Soldly, 'problem' => $one->collect_problem, 'soldly' => ($account = $accounts->get($one->id)) === null ? null : ['state' => $account->state, 'name' => $account->name, 'goodAt' => $account->good_at?->toIso8601String(), 'nextAt' => $account->state === 'trouble' ? $account->next_at->toIso8601String() : null, 'canReconnect' => $button], 'message' => $one->crm->message($one->code, (string) $this->current->get()?->agencyName),
-                'startedAt' => $one->created_at->toIso8601String(), 'firstAt' => $one->first_received_at?->toIso8601String(), 'lastAt' => $one->last_received_at?->toIso8601String(),
+                'held' => $this->desk->isMine($one, $user) ? $this->caution->held($one) : [], 'startedAt' => $one->created_at->toIso8601String(), 'firstAt' => $one->first_received_at?->toIso8601String(), 'lastAt' => $one->last_received_at?->toIso8601String(),
                 'asked' => $one->asked_at !== null, 'ready' => $one->ready_at !== null, 'quiet' => $one->alert === 'quiet',
                 // An agency is never shown a technical error. We already know, and we fix it.
                 'fixing' => (int) ($busy->get($one->id)->failed ?? 0), 'waiting' => (int) ($busy->get($one->id)->waiting ?? 0),
@@ -73,6 +73,18 @@ final class AgencyCrmController
             'days' => array_map(fn (int $ago): array => ['at' => $day = now()->subDays($ago)->toDateString(), 'total' => (int) ($days[$day] ?? 0)], range(13, 0)),
             'mayManage' => $this->desk->mayManage($user), 'runsAgency' => $this->desk->runsAgency(), 'mayConnect' => $this->desk->mayManage($user) && ($this->current->get()->approved ?? false), 'canEmail' => app(Messenger::class)->canEmail(),
         ]);
+    }
+
+    /** The agency says if many changes at once are right. */
+    public function decide(#[CurrentUser] User $user, Request $request, Audit $audit, int $id): RedirectResponse
+    {
+        $connection = $this->desk->mine($id, $user);
+        abort_if($connection->held_at === null, 404);
+        $isRight = (bool) $request->validate(['right' => ['required', 'boolean']])['right'];
+        $total = $this->caution->decide($connection, $isRight);
+        $audit->record($isRight ? 'feed.held-agreed' : 'feed.held-refused', "agency:{$connection->agency_id}", after: ['homes' => $total, 'crm' => $connection->crm->value]);
+
+        return back()->with('message', $isRight ? 'Thank you. The changes go on now.' : 'Your homes stay as they are. Make a new FTP password now, and tell your CRM company.');
     }
 
     public function store(#[CurrentUser] User $user, Request $request, Audit $audit): RedirectResponse

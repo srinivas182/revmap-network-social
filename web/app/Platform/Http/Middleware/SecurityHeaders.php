@@ -32,7 +32,11 @@ final class SecurityHeaders
             'X-Content-Type-Options' => 'nosniff',
             'X-Frame-Options' => 'DENY',
             'Referrer-Policy' => 'strict-origin-when-cross-origin',
-            'Permissions-Policy' => 'camera=(self), microphone=(self), geolocation=(self)',
+            'Permissions-Policy' => 'camera=(self), microphone=(self), geolocation=(self), payment=(), usb=(), serial=(), bluetooth=(), display-capture=()',
+            // Another website cannot hold on to our window, or read our pages into its own.
+            'Cross-Origin-Opener-Policy' => 'same-origin-allow-popups',
+            'Cross-Origin-Resource-Policy' => $request->is('property/*', 's/*', 'share-picture.jpg', 'shares/*', 'media/*', 'brand/*') ? 'cross-origin' : 'same-origin',
+            'X-Permitted-Cross-Domain-Policies' => 'none',
         ]);
 
         // The live line is a socket on our own address.

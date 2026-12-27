@@ -89,6 +89,12 @@ final class Guard
     }
 
     /** The same thing is one alert, for as long as it goes on. */
+    /** An alarm that another part of the watch found. */
+    public function tell(string $key, string $level, string $title, string $words, string $advice): void
+    {
+        $this->raise($key, $level, $title, $words, $advice, false);
+    }
+
     private function raise(string $key, string $level, string $title, string $words, string $advice, bool $isDrill, ?string $address = null, ?int $userId = null): int
     {
         $key .= $isDrill ? '.practice' : '';
