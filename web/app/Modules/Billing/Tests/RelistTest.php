@@ -238,8 +238,9 @@ it('never lets the owner use what an agent paid', function (): void {
 
 it('waits as a draft when the CRM sends such a home again', function (): void {
     ($this->sell)('extended_sale', true);
-    $send = fn (string $status, string $time) => app(ListingIntake::class)->receive(new IncomingListing(Agency::query()->where('owner_id', $this->ida->id)->value('id'), 'E77', CarbonImmutable::parse($time), $time, ['kind' => 'residential', 'category' => 'House', 'is_rental' => false, 'street_number' => '3', 'street' => 'Hill Road', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'price' => 480000, 'status' => $status], null, null, [], true, 'crm-1'));
+    $send = fn (string $status, string $time) => app(ListingIntake::class)->receive(new IncomingListing(Agency::query()->where('owner_id', $this->ida->id)->value('id'), 'E77', CarbonImmutable::parse($time), $time, ['kind' => 'residential', 'category' => 'House', 'is_rental' => false, 'street_number' => '3', 'street' => 'Hill Road', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'price' => 480000, 'beds' => 3, 'baths' => 2, 'headline' => 'Light and space', 'description' => 'A sunny home near the park with three bedrooms, two bathrooms, a new kitchen, a garden, a shed and a garage for one car.', 'status' => $status], [['kind' => 'photo', 'url' => 'https://93.184.216.34/1.jpg', 'version' => '1']], null, [], true, 'crm-1'));
     $send('active', '2027-01-19 09:00');
+    DB::table('listing_media')->update(['status' => 'ready']);
     $home = Listing::query()->sole();
     ($this->pay)($this->ida, $home, 'extended_sale');
     $send('withdrawn', '2027-01-20 11:00');
