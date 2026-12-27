@@ -70,6 +70,8 @@ it('checks a new advert, and lets three share a spot', function (): void {
     $this->post('/admin/adverts', [...$good, 'phone' => ''])->assertSessionHasErrors('website');
     $this->post('/admin/adverts', [...$good, 'category' => 'Plumbing'])->assertSessionHasErrors('licence');
     $this->post('/admin/adverts', [...$good, 'category' => 'Real estate'])->assertSessionHasErrors('category');
+    // A list where a word belongs is refused like any other wrong answer, and never an error page.
+    $this->post('/admin/adverts', [...$good, 'category' => ['Plumbing']])->assertSessionHasErrors('category');
     $this->post('/admin/adverts', [...$good, 'website' => 'javascript:alert(1)'])->assertSessionHasErrors('website');
 
     foreach (range(1, 3) as $ignored) {
