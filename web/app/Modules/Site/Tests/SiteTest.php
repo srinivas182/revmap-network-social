@@ -50,7 +50,7 @@ it('shows a home at one address, with facts a robot can read and nothing it coul
     $home = ($this->home)(['video_url' => 'https://youtu.be/abcdefghijk']);
     $answer = $this->get(($this->path)($home))->assertOk()->assertInertia(fn ($page) => $page->component('site/property')->where('home.address', '1 Bay Road, Geelong VIC 3220')->where('page.video.frame', 'https://www.youtube-nocookie.com/embed/abcdefghijk?autoplay=1&rel=0')->where('place', null)->where('agent.name', 'Olivia Owner'));
     $answer->assertSee('RealEstateListing', false)->assertDontSee('</script><b>', false);
-    expect($answer->headers->get('Content-Security-Policy'))->toContain('frame-src https://www.youtube-nocookie.com;');
+    expect($answer->headers->get('Content-Security-Policy'))->toContain('frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://my.matterport.com;');
 
     $this->get("/property/{$home->id}")->assertRedirect(($this->path)($home))->assertStatus(301);
     $this->get("/property/old-words-{$home->id}")->assertStatus(301);
@@ -61,7 +61,6 @@ it('never tells more than the agent chose to show', function (): void {
     $answer = $this->get("/property/{$home->id}");
     $page = $this->get((string) $answer->headers->get('Location'))->assertOk();
     $page->assertDontSee('Bay Road')->assertDontSee('700000')->assertInertia(fn ($page) => $page->where('place', null)->where('schools', ['zoned' => [], 'near' => []]));
-    expect($this->get('/')->headers->get('Content-Security-Policy'))->toContain("frame-src 'none'");
 });
 
 it('says so when a home has gone, and keeps it out of search engines', function (): void {

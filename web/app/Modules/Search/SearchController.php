@@ -36,7 +36,6 @@ final class SearchController
         $user = $request->user();
         $user = $user instanceof User ? $user : null;
         $map = $this->features->enabled('search.map', $user) ? $this->maps->current() : null;
-        $request->attributes->set('map-host', $map['host'] ?? null);
 
         $school = $filters->school === null ? null : $this->schools->find($filters->school);
 

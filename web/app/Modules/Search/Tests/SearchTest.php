@@ -213,6 +213,11 @@ it('allows the map address in the page rules only when a map is on', function ()
     expect($this->get('/search')->headers->get('Content-Security-Policy'))->not->toContain('tiles.example.test');
     Integration::query()->create(['service' => 'other-map', 'credentials' => ['style' => 'https://tiles.example.test/style.json?key=1'], 'is_on' => true]);
     expect($this->get('/search')->headers->get('Content-Security-Policy'))->toContain("connect-src 'self' https://tiles.example.test;");
+
+    // Someone who starts on another page and walks on to a home keeps the rules of the first page. So that page names the map too.
+    foreach (['/', '/login', '/agents'] as $first) {
+        expect($this->get($first)->headers->get('Content-Security-Policy'))->toContain("connect-src 'self' https://tiles.example.test;")->toContain('frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://my.matterport.com;');
+    }
 });
 
 it('does not exist while its switch is off', function (): void {
