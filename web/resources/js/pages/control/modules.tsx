@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ChevronDown, Search, Undo2, X } from '@/ui/icons';
+import { ChevronDown, House, Inbox, KeyRound, Search, Share2, ShieldCheck, SlidersHorizontal, Sparkles, Undo2, Users, Wallet, X, type LucideIcon } from '@/ui/icons';
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { Button } from '@/ui/button';
@@ -13,6 +13,7 @@ type Value = string | number | boolean | null;
 type Switch = { key: string; name: string; description: string; audience: string; usual: string; wholeModule: boolean; first: string | null };
 type Setting = { key: string; label: string; help: string; type: string; value: Value; trial: Value; isTried: boolean; sensitive: boolean; usual: Value; normal: [number, number] | null };
 type Module = { key: string; name: string; description: string; core: boolean; switches: Switch[]; settings: Setting[]; failedEvents: number };
+type Group = { key: string; name: string; words: string; modules: string[] };
 type Option = { value: string; label: string };
 type Before = { id: number; at: string; who: string; why: string | null; before: Value; after: Value };
 
@@ -20,14 +21,17 @@ const tones: Record<string, Tone> = { off: 'plain', team: 'info', pilot: 'warn',
 const counts = [['everyone', 'On for everyone', 'Parts and features'], ['pilot', 'With pilots', 'Being tried'], ['team', 'Only the team', 'Not public yet'], ['off', 'Off', 'Ready when you are']] as const;
 const plain = (value: Value) => (value === null || value === '' ? 'Not set' : value === true ? 'Yes' : value === false ? 'No' : String(value));
 
-export default function Modules({ modules, audiences }: { modules: Module[]; audiences: Option[] }) {
+export default function Modules({ modules, groups, audiences }: { modules: Module[]; groups: Group[]; audiences: Option[] }) {
     const { url } = usePage();
     const [change, setChange] = useState<Switch | Setting | null>(null);
     const [text, setText] = useState(() => new URLSearchParams(url.split('?')[1] ?? '').get('find') ?? '');
-    const [turningOn, setTurningOn] = useState(false);
+    const [goal, setGoal] = useState<string | null>(null);
     const show = new URLSearchParams(url.split('?')[1] ?? '').get('show');
     const chosen = counts.find(([key]) => key === show);
-    const open = (item: Switch, on = false) => { setTurningOn(on); setChange(item); };
+    const open = (item: Switch, to: string | null = null) => { setGoal(to); setChange(item); };
+    const [group, setGroup] = useState(() => groups.find(({ key }) => key === new URLSearchParams(url.split('?')[1] ?? '').get('group'))?.key ?? groups[0]?.key);
+    const drawer = groups.find(({ key }) => key === group);
+    const choose = (key: string) => { setGroup(key); setText(''); window.history.replaceState(window.history.state, '', `/admin/modules?group=${key}`); };
     const label = (audience: string) => audiences.find((option) => option.value === audience)?.label ?? audience;
     const words = text.toLowerCase().trim();
     const all = modules.flatMap((module) => module.switches);
@@ -41,44 +45,73 @@ export default function Modules({ modules, audiences }: { modules: Module[]; aud
             {chosen && <SwitchList key={chosen[0]} title={chosen[1]} audience={chosen[0]} modules={modules} open={open} />}
             <div className="relative mb-4 max-w-xl"><Search size={20} aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-soft" /><input type="search" aria-label="Find a setting" placeholder="Find a setting, such as refund or GST" value={text} onChange={(event) => setText(event.target.value)} className="min-h-12 w-full rounded-control border border-line-strong bg-surface pr-3.5 pl-11" /></div>
             {found.length === 0 && <Card><Empty title="Nothing found">Try another word.</Empty></Card>}
-            <div className="grid gap-3 xl:grid-cols-2 xl:items-start">
-                {found.map((module) => (
-                    <details key={`${module.key}${words === '' ? '' : ' found'}`} open={words !== '' || undefined} className="group min-w-0 rounded-card border border-line bg-surface">
-                        <summary className="flex min-h-18 cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-canvas sm:px-5 [&::-webkit-details-marker]:hidden"><span className="min-w-0 flex-1"><h2 className="text-lg font-semibold">{module.name}</h2><span className="block text-ink-soft">{[module.switches.length > 0 && `${module.switches.length} ${module.switches.length === 1 ? 'switch' : 'switches'}`, module.settings.length > 0 && `${module.settings.length} ${module.settings.length === 1 ? 'setting' : 'settings'}`].filter(Boolean).join(', ') || 'Nothing to set'}</span></span>{module.failedEvents > 0 ? <Badge tone="bad">Look</Badge> : module.core ? <Badge>Always on</Badge> : <Badge tone={tones[module.switches.find((one) => one.wholeModule)?.audience ?? 'off']}>{label(module.switches.find((one) => one.wholeModule)?.audience ?? 'off')}</Badge>}<ChevronDown size={22} aria-hidden className="shrink-0 text-ink-soft transition group-open:rotate-180" /></summary>
-                        <div className="px-4 pb-4 sm:px-5">
-                        <p className="text-ink-soft">{module.description}</p>
-                        {module.failedEvents > 0 && <p className="mt-2 font-medium text-bad">{module.failedEvents} messages from other modules failed today.</p>}
-                        {(module.switches.length > 0 || module.settings.length > 0) && (
-                            <ul className="mt-3">
-                                {module.switches.map((item) => (
-                                    <li key={item.key} className="flex items-center justify-between gap-3 border-t border-line py-2">
-                                        <div><p className="font-medium">{item.wholeModule ? 'Who can see it' : item.name}</p><Badge tone={tones[item.audience]}>{label(item.audience)}</Badge></div>
-                                        <Button look="line" className="w-26 shrink-0 px-3" onClick={() => open(item)} aria-label={`Change who sees ${item.name}`}>Change</Button>
-                                    </li>
-                                ))}
-                                {module.settings.map((item) => (
-                                    <li key={item.key} className="flex items-center justify-between gap-3 border-t border-line py-2">
-                                        <div className="min-w-0"><p className="font-medium">{item.label}</p><p className="wrap-anywhere text-ink-soft">{plain(item.value)}</p>{item.isTried && <Badge tone="warn">You try: {plain(item.trial)}</Badge>}</div>
-                                        <Button look="line" className="w-26 shrink-0 px-3" onClick={() => setChange(item)} aria-label={`Change ${item.label}`}>Change</Button>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                        </div>
-                    </details>
-                ))}
+            <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-5">
+                <nav aria-label="Groups of switches" className="relative -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:sticky lg:top-24 lg:mx-0 lg:mb-0 lg:grid lg:gap-1 lg:rounded-2xl lg:border lg:border-[#edf0f5] lg:bg-surface lg:p-2">
+                    {groups.map((one) => {
+                        const inside = modules.filter(({ key }) => one.modules.includes(key)).flatMap(({ switches }) => switches);
+                        const isNow = words === '' && one.key === group;
+                        const Icon = signs[one.key] ?? SlidersHorizontal;
+                        return (
+                            <button key={one.key} type="button" aria-current={isNow || undefined} onClick={() => choose(one.key)} className={`flex min-h-12 shrink-0 items-center gap-3 rounded-pill border px-4 text-left whitespace-nowrap lg:w-full lg:rounded-control lg:border-0 lg:px-3 lg:py-2 lg:whitespace-normal ${isNow ? 'border-action bg-action text-white' : 'border-line-strong bg-surface hover:bg-canvas'}`}>
+                                <Icon size={19} aria-hidden className={`shrink-0 ${isNow ? '' : 'text-action'}`} />
+                                <span className="flex-1 font-medium">{one.name}</span>
+                                <span className={`text-sm ${isNow ? 'text-white' : 'text-ink-soft'}`}>{inside.filter((item) => item.audience !== 'off').length}<span className="sr-only"> of {inside.length} switches are on</span><span aria-hidden>/{inside.length}</span></span>
+                            </button>
+                        );
+                    })}
+                </nav>
+                <div className="min-w-0">
+                    <div className="mb-3"><h2 className="text-xl font-bold">{words === '' ? drawer?.name : `Found for “${text.trim()}”`}</h2>{words === '' && <p className="text-ink-soft">{drawer?.words}</p>}</div>
+                    <div className="grid gap-3.5">
+                        {(words === '' ? (drawer?.modules ?? []).flatMap((key) => found.filter((one) => one.key === key)) : found).map((module) => <ModuleCard key={`${module.key}${words === '' ? '' : ' found'}`} module={module} label={label} isFound={words !== ''} open={open} set={setChange} />)}
+                    </div>
+                </div>
             </div>
             <Dialog title={change ? ('audience' in change ? change.name : change.label) : ''} open={change !== null} onClose={() => setChange(null)}>
                 {change && ('audience' in change
-                    ? <SwitchForm key={change.key} item={change} start={turningOn ? 'everyone' : change.audience} audiences={audiences} done={() => setChange(null)} />
+                    ? <SwitchForm key={change.key} item={change} start={goal ?? change.audience} audiences={audiences} done={() => setChange(null)} />
                     : <SettingForm key={change.key} item={change} done={() => setChange(null)} />)}
             </Dialog>
         </>
     );
 }
 
+const signs: Record<string, LucideIcon> = { safety: ShieldCheck, homes: House, clients: Inbox, selling: KeyRound, sharing: Share2, money: Wallet, ai: Sparkles, team: Users };
+const isStop = (item: Setting) => item.label.startsWith('Emergency stop');
+
+/** One part of the platform: its switches stand open, its settings wait behind one press. */
+function ModuleCard({ module, label, isFound, open, set }: { module: Module; label: (audience: string) => string; isFound: boolean; open: (item: Switch, to?: string | null) => void; set: (item: Setting) => void }) {
+    const whole = module.switches.find((one) => one.wholeModule);
+    const rest = module.switches.filter((one) => !one.wholeModule);
+    const [stops, settings] = [module.settings.filter(isStop), module.settings.filter((one) => !isStop(one))];
+    const flip = (item: Switch) => <Toggle on={item.audience !== 'off'} label={item.name} onChange={(on) => open(item, on ? 'everyone' : 'off')} />;
+    const who = (item: Switch) => <button type="button" onClick={() => open(item)} aria-label={`Change who sees ${item.name}`} className="inline-flex min-h-11 items-center"><Badge tone={tones[item.audience]}>{label(item.audience)}</Badge></button>;
+    const line = (item: Setting) => (
+        <li key={item.key} className="flex items-center justify-between gap-3 border-t border-line py-2">
+            <div className="min-w-0"><p className="font-medium">{item.label}</p><p className="wrap-anywhere text-ink-soft">{plain(item.value)}</p>{item.isTried && <Badge tone="warn">You try: {plain(item.trial)}</Badge>}</div>
+            <Button look="line" className="w-26 shrink-0 px-3" onClick={() => set(item)} aria-label={`Change ${item.label}`}>Change</Button>
+        </li>
+    );
+    return (
+        <section aria-label={module.name} className="min-w-0 rounded-2xl border border-[#edf0f5] bg-surface px-4 py-3.5 shadow-[0_1px_2px_#1018260a,0_6px_20px_#1018260d] sm:px-5">
+            <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0"><h3 className="text-lg font-semibold">{module.name}</h3><p className="text-ink-soft">{module.description}</p>{module.failedEvents > 0 && <p className="mt-1 font-medium text-bad">{module.failedEvents} messages from other modules failed today.</p>}</div>
+                {whole ? <div className="flex shrink-0 items-center gap-2">{who(whole)}{flip(whole)}</div> : <span className="shrink-0 pt-1 text-sm text-ink-soft">Always on</span>}
+            </div>
+            {rest.length > 0 && <ul className="mt-3">{rest.map((item) => (
+                <li key={item.key} className="flex items-center justify-between gap-4 border-t border-line py-2.5">
+                    <div className="min-w-0"><p className="font-medium">{item.name}</p><p className="text-sm text-ink-soft">{item.description}</p>{item.first && item.audience === 'off' && <p className="mt-1.5 inline-block rounded-control bg-warn-soft px-3 py-1.5 text-sm"><strong className="font-semibold">First: </strong>{item.first}</p>}</div>
+                    <div className="flex shrink-0 items-center gap-2"><span className="max-sm:hidden">{who(item)}</span>{flip(item)}</div>
+                </li>
+            ))}</ul>}
+            {settings.length > 0 && <details open={isFound || undefined} className="group mt-2 border-t border-line"><summary className="flex min-h-12 cursor-pointer list-none items-center justify-between font-medium text-action-dark [&::-webkit-details-marker]:hidden">{settings.length} {settings.length === 1 ? 'setting' : 'settings'}<ChevronDown size={20} aria-hidden className="transition group-open:rotate-180" /></summary><ul>{settings.map(line)}</ul></details>}
+            {stops.length > 0 && <details open={isFound || undefined} className="group mt-2 rounded-control border border-bad/30 bg-bad-soft px-3.5"><summary className="flex min-h-12 cursor-pointer list-none items-center justify-between font-semibold text-bad [&::-webkit-details-marker]:hidden">Emergency stops: only during an attack<ChevronDown size={20} aria-hidden className="transition group-open:rotate-180" /></summary><p className="pb-2">Each one closes a part of the site for everyone. Leave them on “No”.</p><ul>{stops.map(line)}</ul></details>}
+        </section>
+    );
+}
+
 /** The switches behind one of the numbers on top, so it is clear what is off, why, and how it goes on. */
-function SwitchList({ title, audience, modules, open }: { title: string; audience: string; modules: Module[]; open: (item: Switch, on?: boolean) => void }) {
+function SwitchList({ title, audience, modules, open }: { title: string; audience: string; modules: Module[]; open: (item: Switch, to?: string | null) => void }) {
     const list = modules.flatMap((module) => module.switches.filter((one) => one.audience === audience).map((one) => ({ ...one, module: module.name })));
     const isOff = audience === 'off';
     const groups = isOff ? [['You can turn these on now', list.filter((one) => one.first === null)], ['These need something first', list.filter((one) => one.first !== null)]] as const : [['', list]] as const;
@@ -93,7 +126,7 @@ function SwitchList({ title, audience, modules, open }: { title: string; audienc
                         <ul>{some.map((one) => (
                             <li key={one.key} className="flex items-start justify-between gap-4 border-t border-line py-3">
                                 <div className="min-w-0"><p className="font-medium">{one.name}</p>{!one.wholeModule && <p className="text-sm text-ink-soft">Part of {one.module}</p>}<p className="mt-0.5 text-ink-soft">{one.description}</p>{one.first && isOff && <p className="mt-1.5 rounded-control bg-warn-soft px-3 py-2 text-sm"><strong className="font-semibold">First: </strong>{one.first}</p>}</div>
-                                <Button look={isOff && one.first === null ? 'action' : 'line'} className="w-26 shrink-0 px-3" onClick={() => open(one, isOff)} aria-label={`${isOff ? 'Turn on' : 'Change who sees'} ${one.name}`}>{isOff ? 'Turn on' : 'Change'}</Button>
+                                <Button look={isOff && one.first === null ? 'action' : 'line'} className="w-26 shrink-0 px-3" onClick={() => open(one, isOff ? 'everyone' : null)} aria-label={`${isOff ? 'Turn on' : 'Change who sees'} ${one.name}`}>{isOff ? 'Turn on' : 'Change'}</Button>
                             </li>
                         ))}</ul>
                     </section>
@@ -104,7 +137,7 @@ function SwitchList({ title, audience, modules, open }: { title: string; audienc
 }
 
 function SwitchForm({ item, start, audiences, done }: { item: Switch; start: string; audiences: Option[]; done: () => void }) {
-    const form = useForm({ audience: start, reason: start === item.audience ? '' : 'Turned on' });
+    const form = useForm({ audience: start, reason: start === item.audience ? '' : start === 'off' ? 'Turned off' : 'Turned on' });
     const submit = (event: FormEvent) => { event.preventDefault(); form.put(`/admin/switches/${item.key}`, { preserveScroll: true, onSuccess: done }); };
     return (
         <form onSubmit={submit} className="space-y-4">

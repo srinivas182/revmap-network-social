@@ -37,6 +37,18 @@ final class ModulesController
         'control.second-person' => 'A second person in the SRE team. Until then it changes nothing.',
     ];
 
+    /** The same 8 drawers for everyone. A test checks that no module is forgotten. */
+    private const GROUPS = [
+        'safety' => ['Sign-in and safety', 'Who gets in, what stops attackers, and copies of the data.', ['access', 'shield', 'control', 'watchover', 'backups', 'health', 'scale']],
+        'homes' => ['Homes and search', 'Listings, the website, the map and what CRMs send.', ['listings', 'feeds', 'search', 'site', 'market', 'tools', 'regions', 'places', 'files']],
+        'clients' => ['Enquiries and clients', 'From the first question to a client for years.', ['leads', 'inbox', 'inspections', 'contacts', 'campaigns', 'clients', 'meet', 'reviews', 'tasks', 'workflows']],
+        'selling' => ['Selling and renting', 'Owners, offers and rental forms.', ['sellers', 'offers', 'rentals']],
+        'sharing' => ['Sharing and community', 'Share links, social accounts, groups and the network.', ['sharing', 'social', 'moments', 'network', 'groups', 'rooms']],
+        'money' => ['Money', 'What people pay, and what members earn.', ['billing', 'boosts', 'adverts', 'rewards', 'ledger', 'payouts']],
+        'ai' => ['AI and ideas', 'Ask SRE, the helper, and ideas and faults from people.', ['assistant', 'helper', 'ideas']],
+        'team' => ['People, emails and SRE', 'Roles, emails, numbers, and tools of the SRE team.', ['people', 'messages', 'measure', 'reports', 'launch', 'overview', 'integrations', 'design-guide']],
+    ];
+
     public function index(ModuleRegistry $modules, Features $features, Settings $settings): Response
     {
         $deliveries = DB::table('event_deliveries')
@@ -81,6 +93,7 @@ final class ModulesController
 
         return Inertia::render('control/modules', [
             'modules' => $rows,
+            'groups' => array_map(fn (string $key, array $one): array => ['key' => $key, 'name' => $one[0], 'words' => $one[1], 'modules' => $one[2]], array_keys(self::GROUPS), self::GROUPS),
             'audiences' => array_map(fn (Audience $audience): array => [
                 'value' => $audience->value, 'label' => $audience->label(),
             ], Audience::cases()),
