@@ -25,8 +25,12 @@ final class Journal implements Receipts
 
     public function forHome(int $listingId): int
     {
-        return (int) Bill::query()->with(['lines.product', 'payer'])->whereIn('kind', [Kind::Listing->value, Kind::Boost->value, Kind::Featured->value])->whereNotNull('paid_at')->where('total', '>', 0)->whereHas('lines', fn ($line) => $line->where('subject_id', $listingId))->get()->map($this->read(...))->sum(function (Receipt $one) use ($listingId): int {
-            $net = (int) collect($one->lines)->where('subject', $listingId)->sum('net');
+        // An owner can take a paid package to another agent. The money goes with it.
+        $came = array_map(intval(...), FeePlan::query()->where('listing_id', $listingId)->pluck('bill_line_id')->all());
+        $gone = array_map(intval(...), BillLine::query()->where('subject_id', $listingId)->whereIn('id', FeePlan::query()->select('bill_line_id')->where('listing_id', '<>', $listingId))->pluck('id')->all());
+
+        return (int) Bill::query()->with(['lines.product', 'payer'])->whereIn('kind', [Kind::Listing->value, Kind::Boost->value, Kind::Featured->value])->whereNotNull('paid_at')->where('total', '>', 0)->whereHas('lines', fn ($line) => $line->where(fn ($any) => $any->where('subject_id', $listingId)->whereNotIn('id', $gone)->orWhereIn('id', $came)))->get()->map($this->read(...))->sum(function (Receipt $one) use ($listingId, $came, $gone): int {
+            $net = (int) collect($one->lines)->filter(fn (array $line): bool => in_array($line['id'], $came, true) || ($line['subject'] === $listingId && ! in_array($line['id'], $gone, true)))->sum('net');
 
             return $one->total === 0 ? 0 : $net - intdiv($one->back * $net, $one->total);
         });
@@ -40,14 +44,14 @@ final class Journal implements Receipts
     private function read(Bill $bill): Receipt
     {
         $net = Cents::divide($bill->total - $bill->gst, $bill->lines->pluck('amount', 'id')->all());
-        $plans = $bill->kind === Kind::Listing ? FeePlan::query()->whereIn('listing_id', $bill->lines->pluck('subject_id'))->get() : collect();
+        $plans = $bill->kind === Kind::Listing ? FeePlan::query()->whereIn('listing_id', $bill->lines->pluck('subject_id'))->orWhereHas('parts', fn ($part) => $part->where('bill_id', $bill->id))->orderBy('id')->get() : collect();
         $first = $bill->user_id ?? Bill::query()->whereHas('lines', fn ($line) => $line->whereIn('id', $plans->pluck('bill_line_id')))->value('user_id');
         $gst = (int) Refund::query()->where('bill_id', $bill->id)->where('status', '<>', 'failed')->sum('gst');
 
         return new Receipt($bill->id, (string) $bill->number, $bill->kind->value, $bill->payer->name, $bill->payer_id, $first ?? $bill->payer->user_id, $bill->payer->agency_id, $bill->total - $bill->gst, min($bill->total - $bill->gst, $bill->refunded - $gst), $bill->problem === 'disputed',
             array_values($bill->lines->map(function (BillLine $line) use ($bill, $net, $plans): array {
                 // A later payment has the same parts as the package it belongs to.
-                $rule = $line->rule === [] ? $plans->where('listing_id', $line->subject_id)->where('product_id', $line->product_id)->last()->rule ?? [] : $line->rule;
+                $rule = $line->rule === [] ? ($plans->where('listing_id', $line->subject_id)->where('product_id', $line->product_id)->last() ?? $plans->where('product_id', $line->product_id)->last())->rule ?? [] : $line->rule;
 
                 return ['id' => $line->id, 'product' => (string) $line->product?->name, 'subject' => $line->subject_id, 'net' => $net[$line->id], 'social' => $bill->kind === Kind::Boost ? 10_000 : (isset($rule['social']) ? (int) $rule['social'] : null)];
             })->all()), $bill->paid_at ?? $bill->created_at);

@@ -18,10 +18,10 @@ type TheCard = { id: number; category: string; state: string; beds: number | nul
 type Package = { key: string; name: string; summary: string | null; words: string; now: number; full: number };
 type Ask = { id: number; status: string; name: string; slug: string | null; photo: string | null; agency: string | null; percent: number | null; fixed: number | null; marketing: number | null; cost: number | null; answer: string | null; days: number | null; staysUntil: string | null; isBound: boolean; asksToLeave: boolean; leaveAnswer: string | null; at: string };
 type Alone = { on: boolean; before: string[]; later: string[]; link: string | null; version: number };
-type Props = { card: TheCard; proof: { status: string; reason: string | null; at: string } | null; relations: Record<string, string>; signing: string; home: SoldHome | null; packages: Package[]; alone: Alone; asks: Ask[]; most: number; me: { name: string; email: string; phone: string | null } };
+type Props = { life: { name: string; until: string | null; rest: number } | null; card: TheCard; proof: { status: string; reason: string | null; at: string } | null; relations: Record<string, string>; signing: string; home: SoldHome | null; packages: Package[]; alone: Alone; asks: Ask[]; most: number; me: { name: string; email: string; phone: string | null } };
 
 export default function Sell(props: Props) {
-    const { card, proof, home, asks, alone, packages, most } = props;
+    const { card, proof, home, asks, alone, packages, most, life } = props;
     const [finding, setFinding] = useState(false);
     const [leaving, setLeaving] = useState<Ask | null>(null);
     const errors = usePage().props.errors as Record<string, string>;
@@ -46,13 +46,14 @@ export default function Sell(props: Props) {
                     {home && home.byOwner && !home.isLive && !home.isEnded && <Card title="Finish your home">{home.missing.length > 0 ? <><p>Still needed:</p><ul className="mt-1 list-disc pl-5">{home.missing.map((one) => <li key={one}>{one}</li>)}</ul></> : <p>Everything is ready.</p>}{!card.ticked && <Steps card={card} alone={alone} />}<div className="mt-4 grid gap-2.5 sm:grid-cols-2"><ButtonLink href={`/listings/${home.id}/edit?step=photos`} look={home.missing.length > 0 ? 'action' : 'line'}>Photos and words</ButtonLink><ButtonLink href={home.needsPackage ? `/publish?homes=${home.id}` : `/listings/${home.id}`} look={home.missing.length > 0 ? 'line' : 'action'}>{home.needsPackage ? 'Choose a package' : 'Go live'}</ButtonLink></div></Card>}
                 </div>
                 <div className="grid min-w-0 gap-4 lg:gap-5">
+                    {life?.until && !home?.isEnded && <Card title="Your package"><p className="text-lg font-semibold">{life.name}</p><p>Paid, and good until <strong className="font-semibold">{formatDate(life.until)}</strong>.</p><p className="mt-2 text-ink-soft">You can pause, or change to another agent. You do not pay again until the home is sold{life.rest > 0 ? `. The part that is left, up to ${formatMoney(life.rest)}, goes on when it is back` : ''}.</p></Card>}
                     <Paper {...props} />
                     {!chosen && card.way !== 'alone' && <ByMyself card={card} alone={alone} proved={proof?.status === 'ok'} />}
                     {past.length > 0 && <Card title="Before"><ul>{past.map((one) => <li key={one.id} className="border-t border-line py-3 first:border-0 first:pt-0"><div className="flex items-start justify-between gap-3"><strong className="font-semibold">{one.name}</strong><Badge tone="plain">{one.status === 'no' ? 'Cannot help' : 'Ended'}</Badge></div>{one.answer && one.status === 'no' && <p className="text-ink-soft">{one.answer}</p>}</li>)}</ul></Card>}
                 </div>
             </div>
             <Dialog title="Find an agent" open={finding} onClose={() => setFinding(false)}><Agents card={card.id} me={props.me} asked={asks.filter((one) => ['asked', 'answered'].includes(one.status)).map((one) => one.name)} done={() => setFinding(false)} /></Dialog>
-            <ReasonDialog title={leaving ? (leaving.isBound ? 'Ask to end' : 'End with this agent') : null} text={leaving?.isBound ? `You agreed to stay until ${leaving.staysUntil ? formatDate(leaving.staysUntil) : 'later'}. ${leaving.name} must say yes before that day. Your own agreement with them still counts, so read what it says about costs.` : 'The home comes off the site, and you can choose again. Your own agreement with the agent still counts, so read what it says about costs. If a package was paid by the day, its rules say if the rest is due.'} action={`/sell/asks/${leaving?.id}/leave`} danger onClose={() => setLeaving(null)} />
+            <ReasonDialog title={leaving ? (leaving.isBound ? 'Ask to end' : 'End with this agent') : null} text={leaving?.isBound ? `You agreed to stay until ${leaving.staysUntil ? formatDate(leaving.staysUntil) : 'later'}. ${leaving.name} must say yes before that day. Your own agreement with them still counts, so read what it says about costs.` : 'The home comes off the site, and you can choose again. Your own agreement with the agent still counts, so read what it says about costs. A package that you paid stays yours. One that the agent paid ends.'} action={`/sell/asks/${leaving?.id}/leave`} danger onClose={() => setLeaving(null)} />
         </>
     );
 }

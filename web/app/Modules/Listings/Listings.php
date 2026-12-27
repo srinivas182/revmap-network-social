@@ -93,7 +93,7 @@ final class Listings implements ListingIntake
     {
         $theirs = Status::tryFrom((string) $listing->crm_status);
         $to = match (true) {
-            $listing->status !== Status::Draft => $listing->status, $early => Status::EarlyAccess, $theirs !== null && in_array($theirs->value, Status::live(), true) => $theirs, default => Status::Active,
+            ! in_array($listing->status, [Status::Draft, Status::OffMarket, Status::Withdrawn], true) => $listing->status, $early => Status::EarlyAccess, $theirs !== null && in_array($theirs->value, Status::live(), true) => $theirs, default => Status::Active,
         };
         $this->save($listing, ['package' => $package, 'pay_by' => null, 'status' => $to, 'published_at' => $listing->published_at ?? now()], $by);
     }
@@ -149,7 +149,8 @@ final class Listings implements ListingIntake
 
                 // The CRM says it is on the market. Here it waits as a draft until someone chooses a package.
                 if (in_array($status->value, Status::live(), true) && $this->needsPackage($listing)) {
-                    $status = $isNew ? Status::Draft : null;
+                    // One that was taken off waits as a draft too, so the agency sees it under Choose a package.
+                    $status = $isNew || in_array($listing->status, [Status::OffMarket, Status::Withdrawn], true) ? Status::Draft : null;
                 }
             }
 

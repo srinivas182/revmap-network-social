@@ -6,6 +6,7 @@ namespace App\Modules\Listings;
 
 use App\Models\User;
 use App\Modules\Assistant\Contracts\AiDesk;
+use App\Modules\Billing\Contracts\PackageLife;
 use App\Modules\Billing\Contracts\Packages;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Listings\Contracts\Kind;
@@ -93,7 +94,7 @@ final class ListingsController
             'helper' => app(Features::class)->enabled('listings.helper', $user),
             'team' => $listing->agency_id === null || $listing->by_owner ? [] : array_diff_key(app(AgencyDirectory::class)->team($listing->agency_id), [$listing->agent_id => 1]), 'withAgents' => $listing->with_agents,
             'guide' => $listing->guide === null ? null : ['name' => $listing->guide['name'], 'on' => $listing->guide['on'], 'link' => $this->files->url($listing->guide['place'], $listing->guide['path'])], 'needsGuide' => $listing->guide === null && $listing->state === 'VIC' && $listing->kind === Kind::Residential && ! $listing->is_rental && in_array($listing->status, [Status::Active, Status::ComingSoon, Status::Draft], true),
-            'offers' => app(HomeOffers::class)->of($listing->id, null), 'zone' => HomeTime::zone($listing->state), 'listing' => $this->full($listing), 'needsPackage' => $this->listings->needsPackage($listing), 'package' => $listing->package === null ? null : ($packages->names([$listing->package])[$listing->package] ?? null),
+            'offers' => app(HomeOffers::class)->of($listing->id, null), 'zone' => HomeTime::zone($listing->state), 'listing' => $this->full($listing), 'needsPackage' => $this->listings->needsPackage($listing), 'life' => app(PackageLife::class)->of([$listing->id])[$listing->id] ?? null, 'package' => $listing->package === null ? null : ($packages->names([$listing->package])[$listing->package] ?? null),
             'moves' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label()], $this->moves($listing)),
             'history' => $listing->events()->with('user:id,name')->limit(40)->get()->map(fn (ListingEvent $event): array => [
                 'id' => $event->id, 'kind' => $event->kind, 'at' => $event->created_at->toIso8601String(), 'who' => $event->user->name ?? ($event->source === 'crm' ? 'Your CRM' : 'System'),

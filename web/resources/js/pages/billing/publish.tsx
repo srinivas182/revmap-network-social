@@ -1,18 +1,18 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Check, House, Lock } from '@/ui/icons';
 import { useRef, useState } from 'react';
-import { formatMoney, formatNumber } from '@/lib/format';
+import { formatDate, formatMoney, formatNumber } from '@/lib/format';
 import { useMayOpen } from '@/lib/may-open';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { TextField } from '@/ui/field';
 
 type Fee = { now: number; full: number } | null;
-type Home = { id: number; address: string; rental: boolean; kindLabel: string; price: string; photo: string | null; missing: string[]; fromCrm: boolean; value: number | null; needsValue: boolean; ready: boolean; fees: Record<string, Fee | undefined> };
+type Home = { id: number; address: string; rental: boolean; kindLabel: string; price: string; photo: string | null; missing: string[]; fromCrm: boolean; value: number | null; needsValue: boolean; ready: boolean; fees: Record<string, Fee | undefined>; paid: { name: string; until: string; rest: number; mine: boolean } | null };
 type Campaign = { key: string; name: string; summary: string | null; points: string[]; words: string; rental: boolean; credits: number };
-type Props = { open: boolean; codes: boolean; mayPay: boolean; chosen: number[]; saved: string | null; self: boolean; monthly: number | null; campaigns: Campaign[]; homes: Home[] };
+type Props = { open: boolean; codes: boolean; mayPay: boolean; chosen: number[]; saved: string | null; self: boolean; monthly: number | null; campaigns: Campaign[]; homes: Home[]; months: number; backDays: number; isOwner: boolean };
 
-export default function Publish({ open, codes, mayPay, chosen, self, monthly, campaigns, homes }: Props) {
+export default function Publish({ open, codes, mayPay, chosen, self, monthly, campaigns, homes, months, backDays, isOwner }: Props) {
     const mayOpen = useMayOpen();
     const errors = usePage().props.errors as Record<string, string>;
     const first = homes.find((one) => chosen.includes(one.id)) ?? homes[0];
@@ -48,6 +48,7 @@ export default function Publish({ open, codes, mayPay, chosen, self, monthly, ca
             {open && !mayPay && <div className="mb-4"><Notice tone="warn">Your agency owner decides who may pay. Please ask them.</Notice></div>}
             {self && <div className="mb-4"><Notice>You pay for your own homes. The invoice comes to you, not to your agency.</Notice></div>}
             {errors.order && <div className="mb-4"><Notice tone="bad">{errors.order}</Notice></div>}
+            {homes.filter((one) => one.paid !== null).map((one) => <Paid key={one.id} home={one} />)}
             {sides.length > 1 && <div role="group" aria-label="Homes" className="mb-4 flex gap-2">{sides.map((one) => <button key={String(one)} type="button" aria-pressed={rental === one} onClick={() => setRental(one)} className={`min-h-11 rounded-pill border px-5 font-medium ${rental === one ? 'border-action bg-action text-white' : 'border-line-strong bg-surface hover:bg-canvas'}`}>{one ? 'For rent' : 'For sale'} {homes.filter((home) => home.rental === one).length}</button>)}</div>}
             <fieldset className="mb-5"><legend className="sr-only">Package</legend><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {offers.map((one) => { const on = one.key === campaign?.key; return (
@@ -83,6 +84,7 @@ export default function Publish({ open, codes, mayPay, chosen, self, monthly, ca
                             <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2"><dt className="text-ink-soft">{campaign?.name}</dt><dd className="text-right">{cart.length} {cart.length === 1 ? 'home' : 'homes'}</dd>{full > now && <><dt className="text-ink-soft">Later, at most</dt><dd className="text-right">{formatMoney(full - now)}</dd><dt className="text-ink-soft">Whole fee</dt><dd className="text-right">{formatMoney(full)}</dd></>}<dt className="border-t border-line pt-3 text-xl font-bold">Now</dt><dd className="border-t border-line pt-3 text-right text-xl font-bold">{formatMoney(now)}</dd></dl>
                             <p className="mt-1 text-sm text-ink-soft">GST is included.</p>
                             <p className="mt-3 rounded-control bg-canvas p-3.5">{campaign?.words}</p>
+                            <p className="mt-2 text-sm text-ink-soft">{isOwner ? `Good for ${months} months from today. If the home does not sell, list it again as often as you like, also with another agent, at no new cost. It ends when the home is sold.` : `If you take the home off the market, ${backDays === 0 ? 'coming back needs a new package' : `you can bring it back until the end of ${backDays === 1 ? 'the next day' : `day ${backDays}`}. After that it needs a new package`}. A package that the owner buys is good for ${months} months.`}</p>
                             {codes && <div className="mt-3"><TextField label="Discount code" autoCapitalize="characters" autoComplete="off" value={code} onChange={(event) => setCode(event.target.value)} error={errors.code} help={code ? 'It comes off on the next page' : undefined} /></div>}
                         </>
                     )}
@@ -93,5 +95,20 @@ export default function Publish({ open, codes, mayPay, chosen, self, monthly, ca
                 </Card></div>
             </div>
         </>
+    );
+}
+
+/** A package that the owner paid before. It costs nothing to use it again. */
+function Paid({ home }: { home: Home }) {
+    const [busy, setBusy] = useState(false);
+    if (home.paid === null) return null;
+    const waits = home.paid.rest > 0 && !home.paid.mine;
+    return (
+        <div className="mb-4"><Card title={`Paid already: ${home.address}`}>
+            <p>{home.paid.mine ? 'You' : 'The owner'} paid for {home.paid.name}. It is good until <strong className="font-semibold">{formatDate(home.paid.until)}</strong>, or until the home is sold.</p>
+            {home.paid.rest > 0 && <p className="mt-1 text-ink-soft">{home.paid.mine ? `The rest of that package, up to ${formatMoney(home.paid.rest)}, goes on where it stopped.` : 'A part of it is still to pay, so the owner presses this. Use “Ask the owner to pay” on the page of the home.'}</p>}
+            {!home.ready && <p className="mt-1 text-warn">Still needed: {home.missing.join('. ')}</p>}
+            <Button className="mt-4 w-full sm:w-auto" disabled={waits || !home.ready} busy={busy} busyText="One moment" onClick={() => router.post(`/publish/${home.id}/again`, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) })}>Put it on the site, nothing new to pay</Button>
+        </Card></div>
     );
 }

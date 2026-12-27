@@ -25,4 +25,22 @@ interface HomesToPublish
      * @return array<int, string>
      */
     public function addresses(array $ids): array;
+
+    /**
+     * The address of each home, written in one way, so the same home is known again.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, string|null>
+     */
+    public function places(array $ids): array;
+
+    public function isLive(int $id): bool;
+
+    public function isUnderOffer(int $id): bool;
+
+    /** The home goes on with a package that was paid before. */
+    public function relist(int $id, string $package, User $by): void;
+
+    /** The home has no package any more. With $takeOff it also leaves the site. */
+    public function letGo(int $id, bool $takeOff): void;
 }

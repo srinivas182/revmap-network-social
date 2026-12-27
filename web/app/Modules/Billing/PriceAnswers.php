@@ -9,12 +9,13 @@ use App\Platform\Answers\Fact;
 use App\Platform\Answers\Found;
 use App\Platform\Answers\ProvidesAnswers;
 use App\Platform\Features\Features;
+use App\Platform\Settings\Settings;
 use Illuminate\Support\Str;
 
 /** What it costs. The sums come from the price table, never from AI. */
 final readonly class PriceAnswers implements ProvidesAnswers
 {
-    public function __construct(private PublicPrices $prices, private Features $features) {}
+    public function __construct(private PublicPrices $prices, private Features $features, private Settings $settings) {}
 
     public function about(): string
     {
@@ -51,6 +52,12 @@ final readonly class PriceAnswers implements ProvidesAnswers
             $lines = array_map(fn (array $one): string => "{$one['name']}: {$this->money($one['price'])} for {$one['days']} days", array_filter($this->prices->spots($postcode), fn (array $one): bool => $one['price'] !== null));
 
             return $lines === [] ? null : new Found("An advert in {$postcode} costs this, with GST.", 62, [$page('Prices', '')], array_values($lines));
+        }
+
+        if ($has('relist\w*|unsold|withdraw\w*|again|not sell|not sold|another agent|new agent|change agents?|run out|expires?') && $has('list\w*|relist\w*|home|house|property|package|pay|agents?')) {
+            $months = (int) $this->settings->get('billing.owner-months');
+
+            return new Found("If you own the home and pay SRE yourself, your package is good for {$months} months. Until the home is sold you can pause, list it again or change to another agent, at no new cost.", 66, [$page('Prices', '')], ['When an agent pays, the package ends when the agent takes the home off the market.', 'A sold home needs a new package next time.']);
         }
 
         if (! $has('list\w*|sell\w*|package|packages|agents?|agency|rent out|you|fees?|sre')) {

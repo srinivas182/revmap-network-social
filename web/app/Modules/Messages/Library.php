@@ -93,6 +93,7 @@ final class Library
         'Money and adverts' => [
             'billing.bill' => ['Bill', 'After each payment', 'Your bill from Social Real Estate', 'Thank you, it is paid', 'Extended Sale package, $99.00', 'See the bill'],
             'billing.coming' => ['Payment soon', 'Before a monthly payment', 'We take $240.00 on 1 March', 'We take $240.00 on 1 March', 'For homes of this month.', 'See my bills'],
+            'billing.package' => ['Package of a home', 'When a package ends soon, has ended, or is used by a new agent', 'Your package ends in 30 days', 'Your package ends in 30 days', 'Until then you can list your home again, also with another agent, at no new cost.', 'See my home'],
             'billing.no-refund' => ['No refund', 'When HQ refuses a refund', 'About your refund for 1024', 'We cannot give this refund', 'The campaign had started.', 'See the invoice'],
             'money.reward' => ['Reward', 'When a reward is ready or cancelled', 'You earned $20', 'You earned $20', 'From a home you shared.', 'See my rewards'],
             'money.statement' => ['Statement', 'Each month, to members who earn', 'Your statement for January', 'Your statement for January', 'You earned $64.', 'See the statement'],
