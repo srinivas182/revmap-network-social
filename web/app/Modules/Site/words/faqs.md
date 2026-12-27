@@ -22,7 +22,7 @@ The agent or owner you ask, and the agency of that agent. We do not sell your de
 
 Not if you paid for the package yourself. It stays with your home until the home is sold, for as long as our [price page](/prices) says. A package that your agent paid ends when the agent takes the home off the market.
 
-### What if I take another agent?
+### What if I want another agent?
 
 You are free to. A package that you paid yourself goes with you to the next agent.
 
