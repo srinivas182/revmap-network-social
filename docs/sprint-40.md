@@ -18,3 +18,14 @@
 Freshworks, because the help desk and the CRM links do the same work here. Microburb, because our own prices and the Valuer-General files cover it.
 
 Not tried: a real Google or Meta ID. This workspace cannot reach them.
+
+## Social accounts (`module.social`, Off until Meta says yes)
+- A member connects a Facebook Page with its Instagram business account, or their own LinkedIn profile, once. Under each post of Share and earn stands "Post now" with their accounts.
+- Nothing goes out by itself. One press makes one post in each chosen account, also when the page sends it twice. When we are not sure that it worked, we say so and do not send it again.
+- We ask only to post. The keys are encrypted, and forgotten when someone disconnects or 60 days after they ended.
+- The words are the ready ones of each place, or the person's own. The mark "Ad" stays while they can earn. The link is their own, so My shares counts what works.
+- Facebook allows no post to a personal wall and LinkedIn no company page without a contract. For a wall, the Facebook button opens it as before.
+- HQ: Integrations, Social places and visitors. Use an app of its own at Meta, so a no there never stops the sign-in. Open it for the team first, film one post for Meta, then ask for the review.
+- LinkedIn closes each version of its door after about a year. The version stands in `LinkedIn::VERSION`.
+
+Not tried: the real Meta and LinkedIn. Every test uses a stand-in.

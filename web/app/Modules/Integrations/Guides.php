@@ -110,6 +110,35 @@ final class Guides
                 ],
                 first: 4, settings: ['assistant.follow-model', 'assistant.model', 'assistant.month-limit', 'assistant.free-daily', 'assistant.price-in', 'assistant.price-out'],
             ),
+            'meta-posts' => new Guide(
+                'Members connect their Facebook Page and Instagram once. Then a post goes out without opening them. Personal profiles are not possible: Facebook allows only Pages.', 45, 'Free. Meta looks at the app first, and that takes days or weeks.',
+                [
+                    new Step('Sign in to Meta for Developers with the business account. Press Create app and choose to manage everything on a Page. Use another app than the one for signing in, so a no from Meta never stops the sign-in.', ['Open my apps', 'https://developers.facebook.com/apps/']),
+                    new Step('Add Instagram to the app, with the way that uses Facebook Login.'),
+                    new Step('In Facebook Login, open Settings and paste this under Valid OAuth Redirect URIs.', copy: [['label' => 'Address', 'value' => url('/social/back/meta')]]),
+                    new Step('Ask for advanced access to these permissions, and to no others.', copy: [['label' => 'Permissions', 'value' => "pages_show_list\npages_read_engagement\npages_manage_posts\ninstagram_basic\ninstagram_content_publish"]]),
+                    new Step('Copy the App ID and the App secret into the boxes here. Press Save, then Test, then switch it on.'),
+                    new Step('Open "Social accounts" for the team only. Connect your own Page, post one home, and film the screen: Meta asks for that film.'),
+                    new Step('Send the app for review, with business verification. After the yes, open "Social accounts" for everyone.'),
+                ],
+                ['A verified Meta business account', 'The privacy policy, which must name Facebook and Instagram', 'A Page and an Instagram business account to try it'],
+                [['words' => 'Open a home under Share and earn. Choose your Page under Post now. First open "Social accounts" for the team.', 'href' => '/admin/modules', 'label' => 'Open switches']],
+                [['problem' => 'Only people of our team can connect', 'do' => 'Meta did not say yes yet, or the app is not live.'], ['problem' => 'Instagram is missing', 'do' => 'It must be a business or creator account, and linked to the Page in the settings of the Page.']],
+                settings: ['social.day'],
+            ),
+            'linkedin-posts' => new Guide(
+                'Members connect their own LinkedIn profile, and a post goes out without opening it. They connect again every 60 days.', 15, 'Free.',
+                [
+                    new Step('Sign in to LinkedIn Developers and open the app for signing in, or make one. It must belong to the LinkedIn page of the business.', ['Open LinkedIn apps', 'https://www.linkedin.com/developers/apps']),
+                    new Step('In Products, add Share on LinkedIn, and Sign In with LinkedIn using OpenID Connect. Both come at once.'),
+                    new Step('In Auth, paste this under Authorized redirect URLs. Copy the client ID and the primary client secret into the boxes here.', copy: [['label' => 'Address', 'value' => url('/social/back/linkedin')]]),
+                    new Step('Press Save, then Test, then switch it on.'),
+                ],
+                ['The LinkedIn page of the business'],
+                [['words' => 'Open "Social accounts" for the team. Connect your own profile and post one home.', 'href' => '/admin/modules', 'label' => 'Open switches']],
+                [['problem' => 'LinkedIn does not take any post', 'do' => 'LinkedIn closes an old version of its door each year. Tell the developers: the version stands in LinkedIn.php.']],
+                settings: ['social.day'],
+            ),
             'google-analytics' => new Guide(
                 'Which pages people open, and where they come from. Our own reports work without it.', 10, 'Free.',
                 [

@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import type { Card as Home } from '@/pages/search/types';
 import { Card, PageTitle } from '@/ui/card';
@@ -11,7 +11,9 @@ type News = { kind: string; tag: string; words: string; home: Home };
 type Props = { today: News[]; mine: Page | null; fresh: Page };
 
 export default function Earn({ today, mine, fresh }: Props) {
-    const [open, setOpen] = useState<number | null>(() => (typeof window === 'undefined' ? null : Number(new URLSearchParams(window.location.search).get('home')) || null));
+    // The server knows the address too, so both draw the same page.
+    const address = usePage().url;
+    const [open, setOpen] = useState<number | null>(() => Number(new URLSearchParams(address.split('?')[1] ?? '').get('home')) || null);
     const [why, setWhy] = useState<string | null>(null);
     const [finding, setFinding] = useState(false);
     const [kind, setKind] = useState('');

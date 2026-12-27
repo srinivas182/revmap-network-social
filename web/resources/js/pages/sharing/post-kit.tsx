@@ -8,10 +8,12 @@ import { Badge, Notice } from '@/ui/card';
 import { ForWhom, type Made } from '@/ui/public/share-dialog';
 import { Reel } from '@/ui/reel';
 import { TextArea } from '@/ui/text-area';
+import type { Account } from '../social/parts';
+import { PostNow } from '../social/post-now';
 import { isPhone, openPlace, shareFile, type Sign } from './networks';
 
 type Shape = 'square' | 'story' | 'wide';
-type Kit = Made & { title: string; card: string | null; tag: string | null; reel: boolean; texts: { facebook: string }; posts: Record<string, string>; pictures: Record<Shape, string>; ai: AiOffer };
+type Kit = Made & { social: Account[] | null; title: string; card: string | null; tag: string | null; reel: boolean; texts: { facebook: string }; posts: Record<string, string>; pictures: Record<Shape, string>; ai: AiOffer };
 type Place = Sign & { shape: Shape; letter: string; open: (post: { whole: string; link: string }) => string; said: string };
 const safe = encodeURIComponent;
 
@@ -88,6 +90,7 @@ export function PostKit({ src, name, body = {}, reel }: { src: string; name: str
                 <ForWhom made={kit} choose={(choice) => void load(choice)} />
                 {isPhone() && <Button className="min-h-13 w-full text-lg" onClick={() => void phone('square', 'whatsapp', 'w')}><Share2 size={20} aria-hidden />Share the picture and words</Button>}
                 <div role="group" aria-label="Share on" className="grid grid-cols-2 gap-2">{places.map((one) => <button key={one.key} type="button" aria-expanded={one.key === 'instagram' || one.key === 'email' ? more === one.key : undefined} onClick={() => share(one)} className={`flex min-h-12 items-center gap-3 rounded-control px-4 font-semibold text-white transition hover:brightness-110 ${one.key === 'facebook' ? 'col-span-2 min-h-13 justify-center text-lg' : ''}`} style={{ background: one.colour }}><one.icon size={21} aria-hidden />{one.key === 'facebook' ? 'Share on Facebook' : one.label}</button>)}</div>
+                {kit.social && <PostNow src={src} accounts={kit.social} body={{ ...body, ...(kit.for === null ? {} : { for: kit.for }), own }} />}
                 {more === 'email' && <div className="rounded-2xl bg-canvas p-4"><p className="mb-2.5"><strong className="block">Where do you read your email?</strong>It opens with the subject and the letter written. You only type who gets it.</p><div className="grid grid-cols-3 gap-2">{mails.map(([key, label, open]) => <Button key={key} look="line" className="px-2" onClick={() => mail(open)}>{label}</Button>)}</div></div>}
                 {more === 'instagram' && <div className="flex items-center gap-4 rounded-2xl bg-canvas p-4"><div role="img" aria-label="QR code that opens this post on your phone" className="size-28 shrink-0 overflow-hidden rounded-control bg-white [&_svg]:size-full" dangerouslySetInnerHTML={{ __html: renderSVG(here, { border: 1 }) }} /><p><strong className="block">Instagram takes posts from a phone</strong>Scan this with your phone. This post opens there, and one press sends the picture to Instagram.</p></div>}
                 {said && <p role="status" className="flex gap-2.5 rounded-control bg-good-soft px-4 py-3 font-medium text-good"><Check size={20} aria-hidden className="mt-0.5 shrink-0" /><span>{said} We count who comes, under My shares.</span></p>}

@@ -17,6 +17,7 @@ use App\Modules\People\Contracts\Faces;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Modules\Sharing\Contracts\ShareTrail;
 use App\Modules\Sharing\Contracts\Studio;
+use App\Modules\Social\Contracts\SocialPosts;
 use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
@@ -43,7 +44,7 @@ final class EarnController
 
     public const PLACES = ['facebook' => ['Facebook', 'At most 60 words in 2 short paragraphs. End with a friendly question.', 65], 'instagram' => ['Instagram', 'At most 40 words. The first line must make someone stop.', 45], 'text' => ['Message', 'At most 25 words, as to a friend.', 30]];
 
-    public function __construct(private readonly PublicHomes $homes, private readonly AiDesk $desk, private readonly Links $links, private readonly Today $today, private readonly CurrentRole $current) {}
+    public function __construct(private readonly PublicHomes $homes, private readonly AiDesk $desk, private readonly Links $links, private readonly Today $today, private readonly CurrentRole $current, private readonly SocialPosts $social) {}
 
     /** What sharing brought, and one next step. */
     public function overview(#[CurrentUser] User $user, Request $request, ShareTrail $trail, HomeLists $lists, Ledger $ledger, GroupAccounts $groups, Features $features, Results $results, Faces $faces): Response|RedirectResponse
@@ -139,7 +140,7 @@ final class EarnController
         [$post, $words] = $this->today->post($home, $input['why'] ?? null, $made['ad'] !== null);
         $why = $words === null ? null : ($input['why'] ?? null);
 
-        return response()->json([...$made, 'card' => $why, 'title' => $home->card['address'], 'tag' => $post->tag, 'reel' => $features->enabled('sharing.reels', $user) && $post->photos !== [], 'texts' => array_map(fn (string $where): string => $this->plain($home, $where, $why, $words), array_combine($keys = array_keys(self::PLACES), $keys)), 'posts' => $this->posts($home, $why, $words, $made['ad'], $user->name),
+        return response()->json([...$made, 'social' => $this->social->accounts($user), 'card' => $why, 'title' => $home->card['address'], 'tag' => $post->tag, 'reel' => $features->enabled('sharing.reels', $user) && $post->photos !== [], 'texts' => array_map(fn (string $where): string => $this->plain($home, $where, $why, $words), array_combine($keys = array_keys(self::PLACES), $keys)), 'posts' => $this->posts($home, $why, $words, $made['ad'], $user->name),
             'pictures' => array_map(fn (string $shape): string => URL::temporarySignedRoute('share.picture', now()->addDay(), array_filter(['id' => $id, 'shape' => $shape, 'group' => $group, 'why' => $why, 'ad' => $made['ad'] === null ? null : 1])), array_combine($shapes = array_keys(Picture::SHAPES), $shapes)), 'ai' => $this->desk->offer($user, null)]);
     }
 
@@ -153,6 +154,34 @@ final class EarnController
         $why = $words === null ? null : $why;
 
         return redirect()->away(Networks::address($place, Networks::link($made['link'], $place, $why), $this->posts($home, $why, $words, $made['ad'], $user->name)));
+    }
+
+    /** Posts it now to the accounts that this member connected and chose. */
+    public function now(#[CurrentUser] User $user, Request $request, int $id): JsonResponse
+    {
+        $home = $this->homes->find($id) ?? abort(404);
+        $input = $request->validate([...self::NOW, 'why' => ['nullable', Rule::in(HomeNews::KINDS)]], self::NOW_WORDS);
+        $made = $this->links->make($user, "/property/{$home->card['slug']}", (string) $home->card['address'], isset($input['for']) ? (int) $input['for'] : null);
+        [, $words] = $this->today->post($home, $input['why'] ?? null, $made['ad'] !== null);
+        $why = $words === null ? null : ($input['why'] ?? null);
+        $picture = URL::temporarySignedRoute('share.picture', now()->addDay(), array_filter(['id' => $id, 'shape' => 'square', 'group' => $made['for'], 'why' => $why, 'ad' => $made['ad'] === null ? null : 1]));
+
+        return response()->json($this->social->post($user, array_values(array_map(intval(...), $input['accounts'])), self::words($this->posts($home, $why, $words, $made['ad'], $user->name), $input['own'] ?? null, $made['ad']), fn (string $place): string => Networks::link($made['link'], $place, $why), (string) $home->card['address'], $picture, $input['key']));
+    }
+
+    public const NOW = ['accounts' => ['required', 'array', 'min:1', 'max:20'], 'accounts.*' => ['integer'], 'own' => ['nullable', 'string', 'max:2000'], 'for' => ['nullable', 'integer'], 'key' => ['required', 'string', 'max:60', 'regex:/^[A-Za-z0-9-]+$/']];
+
+    public const NOW_WORDS = ['accounts.required' => 'Choose where it goes.'];
+
+    /**
+     * Someone's own words take the place of ours. The mark that the law asks for stays.
+     *
+     * @param  array<string, string>  $posts
+     * @return array<string, string>
+     */
+    public static function words(array $posts, ?string $own, ?string $ad): array
+    {
+        return $own === null || trim($own) === '' ? $posts : array_fill_keys(['facebook', 'instagram', 'linkedin'], ReadyPost::say($ad, trim($own)."\n\n{link}"));
     }
 
     /** Asks for the film, and later asks again if it is there. */
