@@ -87,7 +87,7 @@ final class PropertyController
     {
         $words = Str::headline(Str::beforeLast($slug, '-'));
 
-        return Inertia::render('site/gone', ['name' => $words, 'homes' => $this->lists->newest(4)])->withViewData(Seo::view('This home is no longer here', 'See other homes.', '/', list: false));
+        return Inertia::render('site/gone', ['alerts' => $this->features->enabled('search.alerts', auth()->user()), 'name' => $words, 'homes' => $this->lists->newest(4)])->withViewData(Seo::view('This home is no longer here', 'See other homes.', '/', list: false));
     }
 
     /**

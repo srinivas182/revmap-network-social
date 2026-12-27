@@ -38,6 +38,7 @@ final class SellController
         $agents = $this->people->agents(array_values(array_unique(array_filter(array_map(fn (SoldHome $one): ?int => $one->byOwner ? null : $one->agentId, $homes)))));
 
         return Inertia::render('sellers/home', [
+            'months' => app(PackageLife::class)->ownerMonths(),
             'cards' => $cards->map(fn (Card $one): array => ['id' => $one->id, 'address' => $one->address(), 'category' => $one->category, 'beds' => $one->beds, 'baths' => $one->baths, 'cars' => $one->cars, 'hope' => $one->hope, 'photo' => $homes[$one->listing_id]->photo ?? null, 'home' => $one->listing_id, 'way' => $one->way, 'step' => self::step($one, $homes[$one->listing_id] ?? null), 'answers' => $one->asks->where('status', 'answered')->count()]),
             'homes' => array_values(array_map(fn (SoldHome $one): array => [...self::view($one), 'agent' => $agents[$one->agentId]['name'] ?? null, 'numbers' => $one->isLive ? $numbers->now($one->id) : null], array_filter($homes, fn (SoldHome $one): bool => in_array($one->id, $links, true)))),
         ]);
@@ -97,7 +98,7 @@ final class SellController
         return Inertia::render('sellers/show', [
             'card' => [...$card->only(['id', 'category', 'state', 'beds', 'baths', 'cars', 'land_m2', 'hope', 'way', 'costs']), 'address' => $card->address(), 'ticked' => ($card->steps['version'] ?? null) === $rule?->version && $card->steps !== null],
             'proof' => $proof === null ? null : ['status' => $proof->status, 'reason' => $proof->reason, 'at' => $proof->created_at->toIso8601String()], 'relations' => Proof::RELATIONS, 'signing' => self::signing($card),
-            'home' => $home === null ? null : self::view($home), 'life' => $this->life($card), 'packages' => $card->hope === null ? [] : $prices->forSale($card->kind, $card->hope),
+            'home' => $home === null ? null : self::view($home), 'life' => $this->life($card), 'months' => app(PackageLife::class)->ownerMonths(), 'packages' => $card->hope === null ? [] : $prices->forSale($card->kind, $card->hope),
             'alone' => ['on' => $this->features->enabled('sellers.alone', $user) && ($rule->is_open ?? false), 'before' => $rule->before ?? [], 'later' => $rule->later ?? [], 'link' => $rule?->link, 'version' => $rule->version ?? 0],
             'asks' => $asks->map(fn (Ask $one): array => [
                 'id' => $one->id, 'status' => $one->status, 'name' => $people[$one->agent_id]['name'] ?? $one->agent->name, 'slug' => $people[$one->agent_id]['slug'] ?? null, 'photo' => $people[$one->agent_id]['photo'] ?? null, 'agency' => $agencies[$people[$one->agent_id]['agencyId'] ?? 0]['name'] ?? null,

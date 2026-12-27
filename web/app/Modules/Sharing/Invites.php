@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Modules\Sharing;
 
+use App\Modules\Billing\Contracts\PackageLife;
+use App\Platform\Features\Features;
 use Illuminate\Support\Facades\URL;
 
-/** Ten posts for each kind of member, to invite people. They say what Social Real Estate does, and never that anyone earns money by joining. */
+/** Posts for each kind of reader, to invite people: ten here, and ten more in MoreInvites. They say what Social Real Estate does, and never that anyone earns money by joining. */
 final class Invites
 {
     /** Who the post is for, and the page it leads to. */
@@ -154,26 +156,56 @@ final class Invites
         ],
     ];
 
-    /** @return list<array{key: string, who: string, title: string, about: string}> */
+    /**
+     * The new ones come first. A post about something that is not open yet does not show.
+     *
+     * @return list<array{key: string, who: string, title: string, about: string, reason: string, isNew: bool}>
+     */
     public static function all(): array
     {
         $found = [];
 
         foreach (self::POSTS as $who => $posts) {
-            foreach ($posts as $at => [$title, $about]) {
-                $found[] = ['key' => $who.'-'.($at + 1), 'who' => $who, 'title' => $title, 'about' => $about];
+            foreach ([...range(count($posts) + 1, count($posts) + count(MoreInvites::POSTS[$who])), ...range(1, count($posts))] as $at) {
+                $post = self::find("{$who}-{$at}");
+                $post === null || $found[] = ['key' => $post['key'], 'who' => $who, 'title' => $post['title'], 'about' => $post['about'], 'reason' => $post['reason'], 'isNew' => $at > count($posts)];
             }
         }
 
         return $found;
     }
 
-    /** @return array{key: string, who: string, at: int, title: string, about: string, words: string, ask: string, hook: string}|null */
+    /** @return array{key: string, who: string, at: int, title: string, about: string, words: string, ask: string, hook: string, reason: string}|null */
     public static function find(string $key): ?array
     {
-        $post = preg_match('/^([a-z]+)-(\d{1,2})$/', $key, $part) === 1 ? (self::POSTS[$part[1]][(int) $part[2] - 1] ?? null) : null;
+        if (preg_match('/^([a-z]+)-(\d{1,2})$/', $key, $part) !== 1 || ! isset(self::POSTS[$part[1]])) {
+            return null;
+        }
 
-        return $post === null ? null : ['key' => $key, 'who' => $part[1], 'at' => (int) $part[2] - 1, 'title' => $post[0], 'about' => $post[1], 'words' => $post[2], 'ask' => $post[3], 'hook' => self::HOOKS[$part[1]][(int) $part[2] - 1]];
+        [$who, $at] = [$part[1], (int) $part[2] - 1];
+        $first = self::POSTS[$who][$at] ?? null;
+
+        if ($first !== null) {
+            return ['key' => $key, 'who' => $who, 'at' => $at, 'title' => $first[0], 'about' => $first[1], 'words' => $first[2], 'ask' => $first[3], 'hook' => self::HOOKS[$who][$at], 'reason' => MoreInvites::FIRST[$who][$at]];
+        }
+
+        $more = MoreInvites::POSTS[$who][$at - count(self::POSTS[$who])] ?? null;
+
+        if ($more === null || ! self::isOpen($more[6])) {
+            return null;
+        }
+
+        // How long a package of an owner lasts is a setting of HQ, so the posts always say the real number.
+        [$title, $about, $words, $ask, $hook] = str_replace('{months}', (string) app(PackageLife::class)->ownerMonths(), array_slice($more, 0, 5));
+
+        return ['key' => $key, 'who' => $who, 'at' => $at, 'title' => $title, 'about' => $about, 'words' => $words, 'ask' => $ask, 'hook' => $hook, 'reason' => $more[5]];
+    }
+
+    private static function isOpen(?string $switch): bool
+    {
+        return match ($switch) {
+            null => true, 'relist' => app(PackageLife::class)->ownerMonths() !== null, default => app(Features::class)->enabled($switch),
+        };
     }
 
     /** @return array<string, string> */

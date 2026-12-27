@@ -1,3 +1,4 @@
+import { Hook } from '@/ui/public/hook';
 import { useEffect, useState, type ReactNode } from 'react';
 import { formatDay, formatMoney } from '@/lib/format';
 import { every, loan } from '@/lib/loan';
@@ -10,7 +11,7 @@ import { useAnswer, useBuyer, type Duty, type Who } from './buyer';
 
 type Tab = 'buy' | 'loan' | 'sell';
 type Fee = { name: string; now: number; full: number; shared: number | null };
-type Props = { tab: Tab; price: number; state: string; states: Record<string, string>; rate: number; fees: Fee[] };
+type Props = { tab: Tab; price: number; state: string; states: Record<string, string>; rate: number; fees: Fee[]; months: number | null };
 const tabs = [['buy', 'Buying', 'Stamp duty and deposit', House, 'bg-[#29a77f]'], ['loan', 'Loan', 'What you pay back', Landmark, 'bg-[#f0a020]'], ['sell', 'Selling', 'Our price and the bonus', HeartHandshake, 'bg-[#0d6efd]']] as const;
 const green = '#2fc293';
 const amber = '#f7b13c';
@@ -37,7 +38,7 @@ export default function Calculators(props: Props) {
             <div className="bg-canvas"><div id="sums" role="tabpanel" aria-labelledby={`tab-${tab}`} className={`${wide} py-7 md:py-10`}>
                 {tab === 'buy' && <Buy price={price} state={state} setState={setState} states={props.states} toLoan={(next) => { setSum(next); setTab('loan'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
                 {tab === 'loan' && <Repay sum={sum} rate={props.rate} />}
-                {tab === 'sell' && <Sell price={price} first={props.fees} />}
+                {tab === 'sell' && <Sell price={price} first={props.fees} months={props.months} />}
                 <p className="mx-auto mt-8 max-w-3xl text-center text-ink-soft">General information, not advice about money, tax or law. Ask your bank, a mortgage broker or a conveyancer before you decide.</p>
             </div></div>
         </SiteShell>
@@ -102,7 +103,7 @@ function Repay({ sum, rate: usual }: { sum: number; rate: number }) {
 }
 
 /** What selling costs, and what is left. */
-function Sell({ price, first }: { price: number; first: Fee[] }) {
+function Sell({ price, first, months }: { price: number; first: Fee[]; months: number | null }) {
     const [part, setPart] = useState(2);
     const [other, setOther] = useState(2000);
     const [chosen, setChosen] = useState<string | null>(null);
@@ -121,6 +122,7 @@ function Sell({ price, first }: { price: number; first: Fee[] }) {
             <span aria-hidden className="mt-3 flex h-3 overflow-hidden rounded-pill bg-action"><span className="ml-auto h-full bg-chart-3" style={{ width: `${to}%` }} /></span>
             <span className="mt-2.5 block">{one.shared === null ? 'A part goes to people who share your home, once that part is set.' : <><strong className="text-good">{formatMoney(one.shared)}</strong> of it is the bonus for people who share your home.</>}</span>
         </button></li>; })}</ul></Box>
+        {months !== null && <Hook title="Not sold yet? You do not pay again">Pay for the package yourself, and it is good for {months} months, until your home is sold.</Hook>}
         <div className="grid gap-3 sm:grid-cols-2"><ButtonLink href="/agents" className="min-h-13">Compare Agents</ButtonLink><ButtonLink look="line" href={`/prices?price=${price}`} className="min-h-13 bg-surface">What each package does</ButtonLink></div>
     </>} />;
 }

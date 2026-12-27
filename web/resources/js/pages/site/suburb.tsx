@@ -1,3 +1,4 @@
+import { Hook } from '@/ui/public/hook';
 import { Link, usePage } from '@inertiajs/react';
 import { formatNumber } from '@/lib/format';
 import { HomeGrid } from '@/pages/search/home-card';
@@ -10,10 +11,10 @@ import { AgentCards, type AgentCardData } from './agent-card';
 import { Numbers } from './numbers';
 import { SuburbPrices, type Prices } from './suburb-prices';
 
-type Props = { suburb: { slug: string; name: string; state: string; postcode: string }; prices: Prices | null; mayAsk: boolean; numbers: { buy: number; rent: number; sold: number; asking: number | null; rentWeek: number | null; soldPrice: number | null }; homes: Card[]; rentals: Card[]; sold: Card[]; agents: AgentCardData[]; near: { slug: string; name: string }[]; local: Advert[]; saved: number[] };
+type Props = { months: number | null; suburb: { slug: string; name: string; state: string; postcode: string }; prices: Prices | null; mayAsk: boolean; numbers: { buy: number; rent: number; sold: number; asking: number | null; rentWeek: number | null; soldPrice: number | null }; homes: Card[]; rentals: Card[]; sold: Card[]; agents: AgentCardData[]; near: { slug: string; name: string }[]; local: Advert[]; saved: number[] };
 const middle = (sum: number | null, unit = '') => (sum === null ? 'Too few to say' : `$${formatNumber(sum)}${unit}`);
 
-export default function Suburb({ suburb, numbers, prices, mayAsk, homes, rentals, sold, agents, near, local, saved }: Props) {
+export default function Suburb({ months, suburb, numbers, prices, mayAsk, homes, rentals, sold, agents, near, local, saved }: Props) {
     const waiting = (usePage().props as { waiting?: boolean }).waiting;
     const all = (market: string) => `/search?market=${market}&places=${suburb.slug}`;
     const { sums } = (usePage().props as unknown as { tools: { sums: boolean } }).tools;
@@ -32,6 +33,7 @@ export default function Suburb({ suburb, numbers, prices, mayAsk, homes, rentals
             {homes.length > 0 && <Section title="For sale"><HomeGrid homes={homes} saved={saved} />{numbers.buy > homes.length && <p className="mt-6 text-center"><ButtonLink look="line" href={all('buy')}>See all {numbers.buy}</ButtonLink></p>}</Section>}
             {rentals.length > 0 && <Section grey title="For rent"><HomeGrid homes={rentals} saved={saved} />{numbers.rent > rentals.length && <p className="mt-6 text-center"><ButtonLink look="line" href={all('rent')}>See all {numbers.rent}</ButtonLink></p>}</Section>}
             {agents.length > 0 && <Section title={`Agents in ${suburb.name}`}><AgentCards agents={agents} /></Section>}
+            {months !== null && <div className="px-4 pb-12 pt-4"><Hook title={`Thinking of selling in ${suburb.name}?`} href="/calculators?show=sell" button="See what you keep">See the whole cost first, before you talk to anyone.</Hook></div>}
             {sold.length > 0 && <Section grey title="Sold"><HomeGrid homes={sold} saved={saved} /></Section>}
             {local.length > 0 && <Section title="Local services"><ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{local.map((one) => <li key={one.id}><AdvertBox advert={one} /></li>)}</ul></Section>}
             {near.length > 0 && <Section title="Suburbs nearby"><ul className="flex flex-wrap justify-center gap-2.5">{near.map((one) => <li key={one.slug}><Link href={`/suburb/${one.slug}`} className="flex min-h-11 items-center rounded-pill border border-line-strong px-4 font-medium hover:bg-canvas">{one.name}</Link></li>)}</ul></Section>}
