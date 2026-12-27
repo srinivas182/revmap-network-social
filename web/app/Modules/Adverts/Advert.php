@@ -60,8 +60,12 @@ final class Advert extends Model
         return ['spot' => Spot::class, 'months' => 'integer', 'paid' => 'integer', 'quote_only' => 'boolean', 'change' => 'array', 'is_resting' => 'boolean', 'offer_until' => 'immutable_date', 'renews' => 'boolean', 'renew_price' => 'integer', 'renew_tried_at' => 'immutable_datetime', 'picture' => 'array', 'starts_on' => 'immutable_date', 'ends_on' => 'immutable_date', 'paused_at' => 'immutable_datetime', 'held_until' => 'immutable_datetime', 'reminded_at' => 'immutable_datetime'];
     }
 
-    /** @return array<string, list<mixed>> what every advert must have, whoever adds it */
-    public static function rules(?string $category): array
+    /**
+     * The category comes straight from the form, so it can be anything. The rule itself refuses what is not on our list.
+     *
+     * @return array<string, list<mixed>> what every advert must have, whoever adds it
+     */
+    public static function rules(mixed $category): array
     {
         return [
             'spot' => ['required', Rule::enum(Spot::class)], 'postcode' => ['required', 'digits:4'], 'category' => ['required', Rule::in(self::CATEGORIES)], 'business' => ['required', 'string', 'max:80'], 'title' => ['required', 'string', 'max:80'], 'words' => ['nullable', 'string', 'max:160'],

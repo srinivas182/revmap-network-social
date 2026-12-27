@@ -62,6 +62,11 @@ beforeEach(function (): void {
     };
 });
 
+it('refuses broken answers with words, and never falls over', function (mixed $category): void {
+    ($this->order)(null, ['category' => $category])->assertSessionHasErrors('category');
+    expect(Advert::query()->count())->toBe(0)->and(Bill::query()->count())->toBe(0);
+})->with([[['Moving']], [[['a' => ['b']]]], [''], ["' OR 1=1; --"], [str_repeat('A', 5000)]]);
+
 it('buys a spot by postcode, waits for a yes, and gives every paid day', function (): void {
     $this->actingAs($this->me)->get('/my-adverts/new?postcode=3220')->assertInertia(fn ($page) => $page->where('spots.0.price', 12000)->where('spots.0.from', '2027-02-02')->where('spots.0.sharing', 0));
     $this->get('/my-adverts/new?postcode=3000')->assertInertia(fn ($page) => $page->where('spots.0.price', 9000));
