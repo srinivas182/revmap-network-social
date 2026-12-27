@@ -165,3 +165,28 @@ it('shows the day and the price of a sale, to the agent and to the owner', funct
     $home->update(['status' => 'active', 'sold_price' => null]);
     expect(app(SellerHomes::class)->of([$home->id])[$home->id]->price)->not->toBe('$545,000');
 });
+
+it('never writes the suburb twice', function (string $street, string $suburb, string $clean): void {
+    $home = app(Listings::class)->save(home($agent = agent()), ['street' => $street, 'suburb' => $suburb], $agent);
+
+    expect($home->refresh()->street)->toBe($clean)->and($home->address())->toBe("12 {$clean}, {$suburb} VIC 3220");
+})->with([
+    ['Example Road Lara', 'Lara', 'Example Road'],
+    ['Old Example Rd OCEAN GROVE', 'Ocean Grove', 'Old Example Rd'],
+    ['Sample Street, Geelong', 'Geelong', 'Sample Street'],
+    ['Torquay Road', 'Torquay', 'Torquay Road'],
+    ['Old Torquay', 'Torquay', 'Old Torquay'],
+    ['Ocean Grove', 'Ocean Grove', 'Ocean Grove'],
+    ['The Esplanade', 'Torquay', 'The Esplanade'],
+]);
+
+it('saves an active home again and again without touching its status', function (): void {
+    $this->actingAs($agent = agent());
+    $home = home($agent, ['status' => 'active', 'published_at' => now()]);
+
+    foreach ([['beds' => 5, 'go' => 'photos'], ['features' => ['Shed'], 'go' => 'photos'], ['headline' => 'New words', 'go' => 'price']] as $step) {
+        $this->put("/listings/{$home->id}", $step)->assertSessionHasNoErrors();
+    }
+
+    expect($home->refresh())->status->toBe(Status::Active)->beds->toBe(5)->headline->toBe('New words');
+});

@@ -94,7 +94,7 @@ export default function HomeMap({ map: spec, filters, onArea }: { map: MapSpec; 
             {line && line.length === 0 && <p role="status" className="pointer-events-none absolute inset-x-4 bottom-6 z-20 mx-auto max-w-sm rounded-pill bg-strip px-4 py-2.5 text-center font-medium text-white">Draw around the streets you like with one finger</p>}
             {problem && <p role="status" className="absolute inset-x-3 bottom-3 z-20 rounded-control bg-warn-soft px-4 py-3 text-warn">{problem}</p>}
             {near.length > 0 && (
-                <div className="absolute inset-x-0 bottom-0 z-20 max-h-[75%] overflow-y-auto p-3 sm:left-auto sm:w-96">
+                <div className="absolute inset-x-0 bottom-0 z-20 max-h-[80%] overflow-y-auto p-3 pb-24 sm:left-auto sm:w-96">
                     <div className="mb-2 flex justify-end"><Button look="line" onClick={() => setNear([])}><Check size={18} aria-hidden />Close</Button></div>
                     <div className="grid gap-3">{near.map((one) => <HomeCard key={one.id} home={one} />)}</div>
                 </div>

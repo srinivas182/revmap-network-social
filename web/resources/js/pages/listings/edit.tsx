@@ -1,6 +1,6 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { Check } from '@/ui/icons';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent } from 'react';
 import { postJson } from '@/lib/post-json';
 import { AiTools, type AiOffer } from '@/ui/ai-tools';
 import { Button } from '@/ui/button';
@@ -16,6 +16,7 @@ type Step = (typeof steps)[number][0];
 export default function Edit({ listing, options, same, ai }: { ai: AiOffer | null; listing: Listing | null; options: Options; same: number | null }) {
     const asked = new URLSearchParams(usePage().url.split('?')[1]).get('step') as Step | null;
     const step: Step = listing && steps.some(([key]) => key === asked) ? (asked as Step) : 'address';
+    const status = (usePage().props.errors as Record<string, string>).status;
     const now = steps.findIndex(([key]) => key === step);
     return (
         <>
@@ -28,14 +29,30 @@ export default function Edit({ listing, options, same, ai }: { ai: AiOffer | nul
                 })}
             </nav>
             {same && <div className="mb-4"><Notice tone="warn">You already have a live listing at this address. <Link href={`/listings/${same}`} className="font-semibold underline">Open it</Link></Notice></div>}
+            {status && step !== 'check' && <div role="alert" className="mb-4"><Notice tone="warn">{status}</Notice></div>}
             <div className="mx-auto max-w-3xl"><Card key={step} title={steps[now]?.[1]}>
-                {!listing ? <NewHome options={options} /> : step === 'address' && listing.byOwner ? <><p className="text-lg font-semibold">{listing.address}</p><p className="mt-1">SRE checked this address with your papers, so it stays as it is.</p><Button className="mt-5 min-h-13 w-full text-lg" onClick={() => router.visit(`/listings/${listing.id}/edit?step=details`)}>Continue</Button></> : step === 'address' ? <Address listing={listing} options={options} /> : step === 'details' ? <Details listing={listing} options={options} /> : step === 'photos' ? <><Photos listing={listing.id} media={listing.media} locked={false} /><Button className="mt-5 min-h-13 w-full text-lg" onClick={() => router.visit(`/listings/${listing.id}/edit?step=words`)}>Continue</Button></> : step === 'words' ? <Words listing={listing} ai={ai ?? { on: false, left: 0, costs: {} }} /> : step === 'price' ? <Price listing={listing} /> : <Review listing={listing} />}
+                {!listing ? <NewHome options={options} /> : step === 'address' && listing.byOwner ? <><p className="text-lg font-semibold">{listing.address}</p><p className="mt-1">SRE checked this address with your papers, so it stays as it is.</p><Button className="mt-5 min-h-13 w-full text-lg" onClick={() => router.visit(`/listings/${listing.id}/edit?step=details`)}>Continue</Button></> : step === 'address' ? <Address listing={listing} options={options} /> : step === 'details' ? <Details listing={listing} options={options} /> : step === 'photos' ? <><Photos listing={listing.id} media={listing.media} locked={false} /><Button className="mt-5 min-h-13 w-full text-lg" onClick={() => router.visit(`/listings/${listing.id}/edit?step=words`)}>Continue</Button>{isReady(listing) && <Button look="line" className="mt-2.5 min-h-13 w-full text-lg" onClick={() => publish(listing)}>Publish now</Button>}</> : step === 'words' ? <Words listing={listing} ai={ai ?? { on: false, left: 0, costs: {} }} /> : step === 'price' ? <Price listing={listing} /> : <Review listing={listing} />}
             </Card></div>
         </>
     );
 }
 
-const Save = ({ busy, children = 'Continue' }: { busy: boolean; children?: ReactNode }) => <Button type="submit" busy={busy} busyText="Saving" className="min-h-13 w-full text-lg">{children}</Button>;
+/** A home with nothing missing can go live from any step, not only from the last one. */
+const isReady = (listing?: Listing) => listing?.status === 'draft' && listing.missing.length === 0;
+const publish = (listing: Listing) => router.post(`/listings/${listing.id}/status`, { status: 'active' });
+
+function Save({ busy, listing }: { busy: boolean; listing?: Listing }) {
+    const go = <Button type="submit" busy={busy} busyText="Saving" className="min-h-13 w-full text-lg">Continue</Button>;
+    return isReady(listing) ? <div className="grid gap-2.5 sm:grid-cols-2">{go}<Button type="submit" look="line" value="publish" disabled={busy} className="min-h-13 w-full text-lg">Save and publish</Button></div> : go;
+}
+
+/** Saves this step. With the second button the home goes live after it is saved. */
+function send(event: FormEvent, listing: Listing, put: (address: string, options: { onSuccess?: () => void }) => void) {
+    event.preventDefault();
+    const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    put(`/listings/${listing.id}`, button?.value === 'publish' ? { onSuccess: () => publish(listing) } : {});
+}
+
 const text = (value: string | number | null | undefined) => (value === null || value === undefined ? '' : String(value));
 
 function NewHome({ options }: { options: Options }) {
@@ -73,7 +90,7 @@ function AddressFields({ data, set, fill, errors, states }: { fill: (address: Ad
 
 function Address({ listing, options }: { listing: Listing; options: Options }) {
     const form = useForm({ unit: text(listing.unit), street_number: text(listing.street_number), street: text(listing.street), suburb: text(listing.suburb), state: listing.state ?? 'VIC', postcode: text(listing.postcode), show_address: listing.show_address, go: 'details' });
-    return <form onSubmit={(event) => { event.preventDefault(); form.put(`/listings/${listing.id}`); }} className="space-y-5"><AddressFields data={form.data} set={(key, value) => form.setData(key, value)} fill={(address) => form.setData({ ...form.data, ...address })} errors={form.errors} states={options.states} /><SwitchLine label="Show the full address" note="Off shows only the suburb." on={form.data.show_address} onChange={(on) => form.setData('show_address', on)} /><Save busy={form.processing} /></form>;
+    return <form onSubmit={(event) => send(event, listing, form.put)} className="space-y-5"><AddressFields data={form.data} set={(key, value) => form.setData(key, value)} fill={(address) => form.setData({ ...form.data, ...address })} errors={form.errors} states={options.states} /><SwitchLine label="Show the full address" note="Off shows only the suburb." on={form.data.show_address} onChange={(on) => form.setData('show_address', on)} /><Save busy={form.processing} listing={listing} /></form>;
 }
 
 const SwitchLine = ({ label, note, on, onChange }: { label: string; note: string; on: boolean; onChange: (on: boolean) => void }) => <div className="flex items-center justify-between gap-4"><div><p className="font-medium">{label}</p><p className="text-ink-soft">{note}</p></div><Toggle on={on} label={label} onChange={onChange} /></div>;
@@ -89,12 +106,12 @@ function Details({ listing, options }: { listing: Listing; options: Options }) {
     const form = useForm({ category: listing.category ?? '', beds: text(listing.beds), baths: text(listing.baths), cars: text(listing.cars), land_m2: text(listing.land_m2), building_m2: text(listing.building_m2), features: listing.features, go: 'photos' });
     const flip = (feature: string) => form.setData('features', form.data.features.includes(feature) ? form.data.features.filter((one) => one !== feature) : [...form.data.features, feature]);
     return (
-        <form onSubmit={(event) => { event.preventDefault(); form.put(`/listings/${listing.id}`); }} className="space-y-6">
+        <form onSubmit={(event) => send(event, listing, form.put)} className="space-y-6">
             <SelectField label="Type" required options={[{ value: '', label: 'Choose one' }, ...(kind?.categories ?? []).map((one) => ({ value: one, label: one }))]} value={form.data.category} onChange={(event) => form.setData('category', event.target.value)} error={form.errors.category} />
             {kind?.rooms && <div className="flex flex-wrap gap-x-10 gap-y-5"><Counter label="Bedrooms" value={form.data.beds} onChange={(value) => form.setData('beds', value)} /><Counter label="Bathrooms" value={form.data.baths} onChange={(value) => form.setData('baths', value)} /><Counter label="Car spaces" value={form.data.cars} onChange={(value) => form.setData('cars', value)} /></div>}
             <div className="grid gap-4 sm:grid-cols-2"><TextField label="Land size (m²)" inputMode="numeric" value={form.data.land_m2} onChange={(event) => form.setData('land_m2', event.target.value)} error={form.errors.land_m2} />{listing.kind !== 'land' && <TextField label="Building size (m²)" inputMode="numeric" value={form.data.building_m2} onChange={(event) => form.setData('building_m2', event.target.value)} error={form.errors.building_m2} />}</div>
             {listing.kind !== 'land' && <fieldset><legend className="mb-1.5 font-medium">Features</legend><div className="flex flex-wrap gap-2">{[...new Set([...options.features, ...form.data.features])].map((one) => <label key={one} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-pill border border-line-strong px-4 has-checked:border-action has-checked:bg-action has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action"><input type="checkbox" className="sr-only" checked={form.data.features.includes(one)} onChange={() => flip(one)} />{form.data.features.includes(one) && <Check size={16} aria-hidden />}{one}</label>)}</div></fieldset>}
-            <Save busy={form.processing} />
+            <Save busy={form.processing} listing={listing} />
         </form>
     );
 }
@@ -121,7 +138,7 @@ function Words({ listing, ai }: { listing: Listing; ai: AiOffer }) {
     };
     const check = 'Read it and change anything that is not right.';
     return (
-        <form onSubmit={(event: FormEvent) => { event.preventDefault(); form.put(`/listings/${listing.id}`); }} className="space-y-5">
+        <form onSubmit={(event) => send(event, listing, form.put)} className="space-y-5">
             <AiTools offer={ai} task="listing" hasText={hasText} busy={writing} left={left}
                 draft={() => run('draft', {}, (byAi) => byAi ? `Drafted by AI from your details. ${check}` : 'A simple start from your details. Add what makes this home special.')}
                 improve={(how) => run('improve', { how, headline: form.data.headline, description: form.data.description }, () => `Improved by AI. ${check}`)}
@@ -130,7 +147,7 @@ function Words({ listing, ai }: { listing: Listing; ai: AiOffer }) {
             <TextField label="Headline" maxLength={150} value={form.data.headline} onChange={(event) => form.setData('headline', event.target.value)} error={form.errors.headline} />
             <div><label htmlFor="description" className="font-medium">Description</label><textarea id="description" rows={10} value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} className="mt-1.5 block w-full rounded-control border border-line-strong px-3.5 py-3" /><p className={`mt-1 text-sm ${words >= 20 ? 'text-good' : 'text-ink-soft'}`}>{words} words{words < 20 ? ', 20 or more needed' : ''}</p>{form.errors.description && <p role="alert" className="font-medium text-bad">{form.errors.description}</p>}</div>
             <div className="grid gap-4 sm:grid-cols-2"><TextField label="Video link (if you have one)" type="url" placeholder="https://" value={form.data.video_url} onChange={(event) => form.setData('video_url', event.target.value)} error={form.errors.video_url} /><TextField label="3D tour link (if you have one)" type="url" placeholder="https://" value={form.data.tour_url} onChange={(event) => form.setData('tour_url', event.target.value)} error={form.errors.tour_url} /></div>
-            <Save busy={form.processing} />
+            <Save busy={form.processing} listing={listing} />
         </form>
     );
 }
@@ -139,11 +156,11 @@ function Price({ listing }: { listing: Listing }) {
     const form = useForm({ price: text(listing.price), price_text: listing.price_text ?? '', show_price: listing.show_price, rent_week: text(listing.rent_week), bond: text(listing.bond), available_on: listing.available_on ?? '', go: 'check' });
     const money = (key: 'price' | 'rent_week' | 'bond', label: string, help?: string) => <TextField label={label} help={help} inputMode="numeric" value={form.data[key] === '' ? '' : Number(form.data[key]).toLocaleString('en-AU')} onChange={(event) => form.setData(key, event.target.value.replace(/\D/g, ''))} error={form.errors[key]} />;
     return (
-        <form onSubmit={(event) => { event.preventDefault(); form.put(`/listings/${listing.id}`); }} className="space-y-5">
+        <form onSubmit={(event) => send(event, listing, form.put)} className="space-y-5">
             {listing.is_rental ? <div className="grid gap-4 sm:grid-cols-3">{money('rent_week', 'Rent a week ($)')}{money('bond', 'Bond ($)')}<TextField label="Free from" type="date" value={form.data.available_on} onChange={(event) => form.setData('available_on', event.target.value)} error={form.errors.available_on} /></div> : (
                 <>{money('price', 'Price ($)', 'Used for search, even when you hide it.')}<TextField label="Words to show instead" placeholder="Such as $840,000 to $890,000, or Contact agent" value={form.data.price_text} onChange={(event) => form.setData('price_text', event.target.value)} error={form.errors.price_text} /><SwitchLine label="Show the price" note="Off shows your words, or Contact agent." on={form.data.show_price} onChange={(on) => form.setData('show_price', on)} /></>
             )}
-            <Save busy={form.processing} />
+            <Save busy={form.processing} listing={listing} />
         </form>
     );
 }

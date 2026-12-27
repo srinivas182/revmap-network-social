@@ -37,6 +37,7 @@ final class Listings implements ListingIntake
         return DB::transaction(function () use ($listing, $fields, $by, $source): Listing {
             $isNew = ! $listing->exists;
             $listing->fill($fields);
+            $listing->street = self::streetOnly($listing->street, $listing->suburb);
             $changes = [];
 
             foreach (array_diff(array_keys($listing->getDirty()), self::QUIET) as $field) {
@@ -53,6 +54,22 @@ final class Listings implements ListingIntake
 
             return $listing;
         });
+    }
+
+    /** Some CRMs and people write the suburb behind the street too: "Sample Road Lara". Then the address would say Lara twice. */
+    public static function streetOnly(?string $street, ?string $suburb): ?string
+    {
+        $end = '/[\s,]+'.preg_quote(trim((string) $suburb), '/').'[\s,]*$/iu';
+
+        if ($street === null || trim((string) $suburb) === '' || preg_match($end, $street) !== 1) {
+            return $street;
+        }
+
+        $short = trim((string) preg_replace($end, '', $street), " ,\t");
+        $last = Str::lower(rtrim(Str::afterLast($short, ' '), '.'));
+
+        // "Old Torquay" in Torquay is a name, "Old Torquay Road Torquay" is not.
+        return str_contains($short, ' ') && (isset(self::STREETS[$last]) || in_array($last, [...self::STREETS, 'track', 'rise', 'mews', 'walk', 'view', 'loop', 'link', 'quay', 'row', 'crest'], true)) ? $short : $street;
     }
 
     /**
