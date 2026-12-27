@@ -1,7 +1,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, Pencil } from '@/ui/icons';
 import { useState } from 'react';
-import { formatDateTime, formatNumber } from '@/lib/format';
+import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
 import { Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
@@ -20,7 +20,7 @@ type Event = { id: number; kind: string; at: string; who: string; changes: Recor
 const names: Record<string, string> = { price_text: 'Price words', rent_week: 'Rent a week', land_m2: 'Land size', building_m2: 'Building size', is_rental: 'For rent', street_number: 'Number', show_price: 'Show price', show_address: 'Show address', sold_price: 'Sold price', sold_on: 'Sold on', available_on: 'Free from' };
 const name = (key: string) => names[key] ?? key.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
 
-export default function Show({ listing, moves, history, needsPackage, package: chosen, helper, offers, zone, team, withAgents, guide, needsGuide }: { team: Record<string, string>; withAgents: number[]; guide: { name: string; on: string; link: string } | null; needsGuide: boolean; offers: OnPage; zone: string; helper: boolean; needsPackage: boolean; package: string | null; listing: Listing; moves: { key: string; label: string }[]; history: Event[] }) {
+export default function Show({ listing, moves, history, needsPackage, life, package: chosen, helper, offers, zone, team, withAgents, guide, needsGuide }: { life: Life | null; team: Record<string, string>; withAgents: number[]; guide: { name: string; on: string; link: string } | null; needsGuide: boolean; offers: OnPage; zone: string; helper: boolean; needsPackage: boolean; package: string | null; listing: Listing; moves: { key: string; label: string }[]; history: Event[] }) {
     const [selling, setSelling] = useState(false);
     const errors = usePage().props.errors as Record<string, string>;
     const { sellers, offering, boosting } = usePage().props as unknown as { sellers: boolean; offering: boolean; boosting: boolean };
@@ -48,7 +48,7 @@ export default function Show({ listing, moves, history, needsPackage, package: c
                     <Card title="Description"><p className="whitespace-pre-line">{listing.description ?? 'Nothing written yet.'}</p>{listing.features.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">{listing.features.map((one) => <li key={one} className="rounded-pill bg-canvas px-3.5 py-1.5">{one}</li>)}</ul>}</Card>
                 </div>
                 <div className="grid gap-4 lg:gap-5">
-                    {(needsPackage || !listing.fromCrm || moves.length > 0) && <Card title="Next step"><div className="mb-3"><ListingStatus value={listing.status} label={listing.statusLabel} /></div>{listing.missing.length > 0 && listing.status === 'draft' && <div className="mb-3"><Notice tone="warn"><strong className="block">Still needed</strong><ul className="list-disc pl-5">{listing.missing.map((one) => <li key={one}>{one}</li>)}</ul></Notice></div>}<div className="grid gap-2.5">{needsPackage && <ButtonLink href={`/publish?homes=${listing.id}`}>Choose a package</ButtonLink>}{moves.filter((one) => !needsPackage || !['active', 'coming_soon', 'early_access', 'under_offer'].includes(one.key)).map((one, index) => <Button key={one.key} look={index === 0 && !needsPackage ? 'action' : 'line'} onClick={() => move(one.key)}>{listing.status === 'draft' && one.key === 'active' ? 'Publish now' : one.label}</Button>)}{moves.length === 0 && !needsPackage && <p className="text-ink-soft">This listing is finished.</p>}</div></Card>}
+                    {(needsPackage || !listing.fromCrm || moves.length > 0) && <Card title="Next step"><div className="mb-3"><ListingStatus value={listing.status} label={listing.statusLabel} /></div>{listing.missing.length > 0 && listing.status === 'draft' && <div className="mb-3"><Notice tone="warn"><strong className="block">Still needed</strong><ul className="list-disc pl-5">{listing.missing.map((one) => <li key={one}>{one}</li>)}</ul></Notice></div>}<div className="grid gap-2.5">{needsPackage && <ButtonLink href={`/publish?homes=${listing.id}`}>Choose a package</ButtonLink>}{moves.filter((one) => !needsPackage || !['active', 'coming_soon', 'early_access', 'under_offer'].includes(one.key)).map((one, index) => <Button key={one.key} look={index === 0 && !needsPackage ? 'action' : 'line'} onClick={() => move(one.key)}>{listing.status === 'draft' && one.key === 'active' ? 'Publish now' : one.label}</Button>)}{moves.length === 0 && !needsPackage && <p className="text-ink-soft">This listing is finished.</p>}</div>{life && listing.status !== 'draft' && <LifeLine life={life} isOff={['off_market', 'withdrawn'].includes(listing.status)} />}</Card>}
                     {listing.status === 'early_access' && <EarlyCard key={listing.status} home={listing.id} zone={zone} />}
                     {boosting && !listing.is_rental && ['active', 'coming_soon', 'under_offer'].includes(listing.status) && <Card title="Be seen first"><p>Show this home on top of search, and see each day what it did.</p><ButtonLink href={`/boosts?home=${listing.id}`} look="line" className="mt-4 w-full">Boost it</ButtonLink></Card>}
                     {offering && !listing.is_rental && listing.publishedAt !== null && !['sold', 'draft', 'withdrawn', 'off_market'].includes(listing.status) && <OffersCard home={listing.id} offers={offers} zone={zone} />}
@@ -67,4 +67,14 @@ export default function Show({ listing, moves, history, needsPackage, package: c
 function Sold({ id, done }: { id: number; done: () => void }) {
     const form = useForm({ status: 'sold', sold_price: '', show_sold_price: true });
     return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/listings/${id}/status`, { onSuccess: done }); }}><p>A sold home cannot go back on the market here. Check it is final.</p><TextField label="Sold price ($)" inputMode="numeric" value={form.data.sold_price === '' ? '' : Number(form.data.sold_price).toLocaleString('en-AU')} onChange={(event) => form.setData('sold_price', event.target.value.replace(/\D/g, ''))} error={form.errors.sold_price} /><div className="flex items-center justify-between"><span className="font-medium">Show the sold price</span><Toggle on={form.data.show_sold_price} label="Show the sold price" onChange={(on) => form.setData('show_sold_price', on)} /></div><Button type="submit" busy={form.processing} className="w-full">Mark as sold</Button></form>;
+}
+
+type Life = { name: string; byOwner: boolean; until: string | null; days: number; rest: number };
+
+/** Until when this home can come back without paying again. */
+function LifeLine({ life, isOff }: { life: Life; isOff: boolean }) {
+    const words = life.byOwner ? `The owner paid for ${life.name}. It is good until ${life.until ? formatDate(life.until) : 'the home is sold'}, also after a pause.`
+        : isOff && life.until ? `Bring it back by ${formatDate(life.until)}, or it needs a new package.`
+        : `If you take it off the market, ${life.days === 0 ? 'coming back needs a new package.' : `you have ${life.days} ${life.days === 1 ? 'day' : 'days'} to bring it back. After that it needs a new package.`}`;
+    return <p className="mt-3 rounded-control bg-canvas p-3 text-sm">{words}</p>;
 }

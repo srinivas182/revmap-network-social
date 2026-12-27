@@ -22,6 +22,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable $started_on
  * @property string $status
  * @property CarbonImmutable|null $stopped_on
+ * @property int|null $owner_id the owner who paid SRE directly; null when an agent or agency paid
+ * @property string|null $place
+ * @property CarbonImmutable|null $good_until
+ * @property int|null $told_days
  * @property-read Collection<int, FeePart> $parts
  * @property-read Payer $payer
  */
@@ -29,11 +33,11 @@ final class FeePlan extends Model
 {
     protected $guarded = [];
 
-    protected $attributes = ['status' => 'running', 'stopped_on' => null];
+    protected $attributes = ['status' => 'running', 'stopped_on' => null, 'owner_id' => null, 'place' => null, 'good_until' => null, 'told_days' => null];
 
     protected function casts(): array
     {
-        return ['rule' => 'array', 'started_on' => 'immutable_date', 'stopped_on' => 'immutable_date'];
+        return ['rule' => 'array', 'started_on' => 'immutable_date', 'stopped_on' => 'immutable_date', 'good_until' => 'immutable_date'];
     }
 
     /** @return HasMany<FeePart, $this> */

@@ -10,14 +10,17 @@ use App\Modules\Listings\Contracts\HomesToPublish;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
 final class Waiting implements HomesToPublish
 {
-    public function __construct(private readonly FileStore $files) {}
+    public function __construct(private readonly FileStore $files, private readonly Listings $listings) {}
 
     public function waiting(User $user, ?RoleContext $role, ?array $ids = null): array
     {
-        return array_values(Listing::query()->where(fn (Builder $any) => $any->where(fn (Builder $own) => $own->ownedBy($user, $role))->when($role?->role === Role::Seller, fn (Builder $asked) => $asked->orWhere('pay_by', $user->id)))->whereNull('package')->where('status', Status::Draft->value)->when($ids !== null, fn ($query) => $query->whereKey($ids))
+        return array_values(Listing::query()->where(fn (Builder $any) => $any->where(fn (Builder $own) => $own->ownedBy($user, $role))->when($role?->role === Role::Seller, fn (Builder $asked) => $asked->orWhere('pay_by', $user->id)))->whereNull('package')
+            // A home that was taken off and lost its package shows when somebody asks for it.
+            ->whereIn('status', $ids === null ? [Status::Draft->value] : [Status::Draft->value, Status::OffMarket->value, Status::Withdrawn->value])->when($ids !== null, fn ($query) => $query->whereKey($ids))
             ->with(['media' => fn ($media) => $media->where('kind', 'photo')->where('status', '<>', 'failed')])->latest('id')->limit(200)->get()->map(function (Listing $one): array {
                 $value = $one->is_rental ? $one->rent_week : $one->price;
 
@@ -39,5 +42,36 @@ final class Waiting implements HomesToPublish
     public function addresses(array $ids): array
     {
         return Listing::query()->whereKey($ids)->get()->mapWithKeys(fn (Listing $one): array => [$one->id => $one->address()])->all();
+    }
+
+    public function places(array $ids): array
+    {
+        return Listing::query()->whereKey($ids)->get()->mapWithKeys(fn (Listing $one): array => [$one->id => blank($one->street) || blank($one->suburb) ? null : mb_substr(Str::lower("{$one->state}|{$one->postcode}|".trim((string) $one->suburb)).'|'.Listings::place($one->only(['unit', 'street_number', 'street'])).'|'.($one->is_rental ? 'rent' : 'sale'), 0, 250)])->all();
+    }
+
+    public function isLive(int $id): bool
+    {
+        return in_array(Listing::query()->find($id)?->status->value, [...Status::live(), Status::Sold->value], true);
+    }
+
+    public function isUnderOffer(int $id): bool
+    {
+        return Listing::query()->find($id)?->status === Status::UnderOffer;
+    }
+
+    public function relist(int $id, string $package, User $by): void
+    {
+        $this->listings->publish(Listing::query()->lockForUpdate()->findOrFail($id), $package, false, $by);
+    }
+
+    public function letGo(int $id, bool $takeOff): void
+    {
+        $home = Listing::query()->lockForUpdate()->find($id);
+
+        if ($home === null || $home->status === Status::Sold) {
+            return;
+        }
+
+        $this->listings->save($home, ['package' => null, ...($takeOff && in_array($home->status->value, Status::live(), true) ? ['status' => Status::OffMarket] : [])], null);
     }
 }

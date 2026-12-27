@@ -7,9 +7,9 @@ import { TextField } from '@/ui/field';
 import { Section, SiteShell, wide } from '@/ui/public/site-shell';
 
 type Offer = { id: number; name: string; summary: string | null; points: string[]; words: string; rental: boolean; credits: number; now: number; full: number };
-type Props = { price: number; rent: number; postcode: string; packages: Offer[]; spots: { name: string; days: number; price: number | null }[]; packs: { name: string; price: number | null }[] };
+type Props = { months: number; price: number; rent: number; postcode: string; packages: Offer[]; spots: { name: string; days: number; price: number | null }[]; packs: { name: string; price: number | null }[] };
 
-export default function Prices({ price, rent, postcode, packages, spots, packs }: Props) {
+export default function Prices({ months, price, rent, postcode, packages, spots, packs }: Props) {
     const [rental, setRental] = useState(false);
     const [typed, setTyped] = useState({ price: String(price), rent: String(rent), postcode });
     const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -38,6 +38,7 @@ export default function Prices({ price, rent, postcode, packages, spots, packs }
                         <p className="mt-4 rounded-control bg-canvas p-3.5">{one.words}</p>
                     </li>
                 ))}</ul>}
+                {shown.length > 0 && <div className="mx-auto mt-6 max-w-3xl rounded-card bg-canvas p-5 text-center sm:p-6"><h2 className="text-xl font-bold">Not sold yet? You do not pay again</h2><p className="mt-1.5">When the owner pays, the package is good for {months} months. Pause, list again or change to another agent as often as you like, until the home is sold.</p><p className="mt-1.5 text-sm text-ink-soft">A package that an agent pays ends when the agent takes the home off the market.</p></div>}
                 <div className="mt-7 flex justify-center"><ButtonLink href="/join">Join free</ButtonLink></div>
             </div>
             {spots.length > 0 && <Section grey title="Local adverts" text="Your business on the pages of homes in one postcode. At most three share a spot.">

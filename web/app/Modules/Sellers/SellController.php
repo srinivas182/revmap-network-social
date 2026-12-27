@@ -6,6 +6,7 @@ namespace App\Modules\Sellers;
 
 use App\Models\User;
 use App\Modules\Billing\Contracts\HomePrices;
+use App\Modules\Billing\Contracts\PackageLife;
 use App\Modules\Listings\Contracts\Kind;
 use App\Modules\Listings\Contracts\OwnerHomes;
 use App\Modules\Listings\Contracts\SoldHome;
@@ -96,7 +97,7 @@ final class SellController
         return Inertia::render('sellers/show', [
             'card' => [...$card->only(['id', 'category', 'state', 'beds', 'baths', 'cars', 'land_m2', 'hope', 'way', 'costs']), 'address' => $card->address(), 'ticked' => ($card->steps['version'] ?? null) === $rule?->version && $card->steps !== null],
             'proof' => $proof === null ? null : ['status' => $proof->status, 'reason' => $proof->reason, 'at' => $proof->created_at->toIso8601String()], 'relations' => Proof::RELATIONS, 'signing' => self::signing($card),
-            'home' => $home === null ? null : self::view($home), 'packages' => $card->hope === null ? [] : $prices->forSale($card->kind, $card->hope),
+            'home' => $home === null ? null : self::view($home), 'life' => $this->life($card), 'packages' => $card->hope === null ? [] : $prices->forSale($card->kind, $card->hope),
             'alone' => ['on' => $this->features->enabled('sellers.alone', $user) && ($rule->is_open ?? false), 'before' => $rule->before ?? [], 'later' => $rule->later ?? [], 'link' => $rule?->link, 'version' => $rule->version ?? 0],
             'asks' => $asks->map(fn (Ask $one): array => [
                 'id' => $one->id, 'status' => $one->status, 'name' => $people[$one->agent_id]['name'] ?? $one->agent->name, 'slug' => $people[$one->agent_id]['slug'] ?? null, 'photo' => $people[$one->agent_id]['photo'] ?? null, 'agency' => $agencies[$people[$one->agent_id]['agencyId'] ?? 0]['name'] ?? null,
@@ -104,6 +105,18 @@ final class SellController
             ]),
             'most' => Desk::MOST, 'me' => ['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone],
         ]);
+    }
+
+    /**
+     * The package that this owner paid, also after they left an agent.
+     *
+     * @return array{name: string, byOwner: bool, until: string|null, days: int, rest: int}|null
+     */
+    private function life(Card $card): ?array
+    {
+        $homes = array_values(array_unique(array_filter([$card->listing_id, ...$card->asks->pluck('listing_id')->all()])));
+
+        return collect(app(PackageLife::class)->of($homes))->where('byOwner', true)->last();
     }
 
     public function prove(#[CurrentUser] User $user, Request $request, Papers $papers, int $id): RedirectResponse

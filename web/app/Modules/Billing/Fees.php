@@ -18,6 +18,8 @@ final class Fees
 
         $rule = Rule::from($line->rule);
         $plan = FeePlan::query()->create(['payer_id' => $bill->payer_id, 'product_id' => $line->product_id, 'listing_id' => $line->subject_id, 'bill_line_id' => $line->id, 'words' => mb_substr(Str::before($line->words, ' (first'), 0, 160), 'total' => $line->full_amount ?? $line->amount, 'rule' => $line->rule, 'started_on' => Product::today()]);
+        // Asked for here, because Again needs the listings, and they need the till.
+        app(Again::class)->bought($plan, $bill);
         $rest = $plan->total - $line->amount;
 
         if ($rest <= 0) {
