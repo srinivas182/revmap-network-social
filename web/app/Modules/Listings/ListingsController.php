@@ -119,6 +119,12 @@ final class ListingsController
         $input = $request->validate(['status' => ['required', Rule::enum(Status::class)], 'sold_price' => ['nullable', 'integer', 'min:1', 'max:2000000000'], 'show_sold_price' => ['nullable', 'boolean'], 'sold_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today']]);
         $to = Status::from($input['status']);
         abort_if($listing->fromCrm() && ! in_array($to, $this->moves($listing), true), 409, 'Change this in your CRM. It arrives here by itself.');
+
+        // A home that is ready but has no package yet: open the packages with this home chosen, in place of saying no.
+        if (in_array($to->value, Status::live(), true) && in_array($to, $listing->status->next($listing->is_rental), true) && $listing->missing() === [] && $this->listings->needsPackage($listing)) {
+            return redirect("/publish?homes={$listing->id}")->with('message', 'Choose a package. Then the home goes live.');
+        }
+
         $this->listings->move($listing, $to, $user, $to === Status::Sold ? ['sold_price' => $input['sold_price'] ?? null, 'show_sold_price' => $input['show_sold_price'] ?? true, 'sold_on' => $input['sold_on'] ?? today()->toDateString()] : []);
 
         return redirect("/listings/{$listing->id}")->with('message', $to === Status::Active ? 'Your listing is live.' : "Changed to {$to->label()}.");
