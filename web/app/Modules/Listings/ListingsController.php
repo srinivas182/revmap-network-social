@@ -265,7 +265,7 @@ final class ListingsController
             'fromCrm' => $listing->fromCrm(), 'byOwner' => $listing->by_owner, 'missing' => $listing->missing(), 'agent' => $listing->agent->name ?? $listing->crm_agent['name'] ?? null,
             'media' => $listing->media->map(fn (Media $one): array => $one->toView($this->files))->values(),
             'visits' => $listing->visits->map(fn (Visit $one): array => ['id' => $one->id, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String()]),
-            'publishedAt' => $listing->published_at?->toIso8601String(), 'changedAt' => $listing->updated_at->toIso8601String(),
+            'publishedAt' => $listing->published_at?->toIso8601String(), 'soldOn' => $listing->status === Status::Sold ? $listing->sold_on?->toIso8601String() : null, 'changedAt' => $listing->updated_at->toIso8601String(),
         ];
     }
 }
