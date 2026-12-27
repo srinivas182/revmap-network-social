@@ -49,6 +49,12 @@ interface Conversations
      */
     public function with(int $userId, array $others): array;
 
+    /** False after SRE stopped someone from writing to others. */
+    public function mayWrite(int $userId): bool;
+
+    /** From now on this person writes to nobody but SRE. */
+    public function stop(int $userId): void;
+
     /** One of them blocked the other, so nothing may pass. */
     public function areApart(?int $person, ?int $other): bool;
 }
