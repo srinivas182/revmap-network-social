@@ -107,7 +107,7 @@ final class AgencyHomes implements AgencyListings
     {
         $found = [];
 
-        foreach ($this->fromCrm($agencyId)->whereIn('status', Status::live())->with('media')->lazyById(200) as $home) {
+        foreach ($this->fromCrm($agencyId)->whereIn('status', [...Status::live(), Status::Draft])->with('media')->lazyById(200) as $home) {
             if (($missing = $home->missing()) !== []) {
                 $found[] = ['id' => $home->id, 'address' => $home->address() ?: 'No address yet', 'missing' => $missing];
             }

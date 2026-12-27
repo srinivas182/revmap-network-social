@@ -60,7 +60,7 @@ final class ListingsController
 
                 return ['at' => $week, 'total' => (int) ($weeks[$week] ?? 0)];
             }, range(7, 0)),
-            'mayAdd' => $role !== null && $role->approved && $role->role !== Role::Seller, 'forPackage' => $packages->needed($role?->agencyId, false, 'residential') || $packages->needed($role?->agencyId, true, 'residential') ? $mine()->where('status', Status::Draft->value)->whereNull('package')->count() : 0,
+            'mayAdd' => $role !== null && $role->approved && $role->role !== Role::Seller, 'forPackage' => $packages->needed($role?->agencyId, false, 'residential') || $packages->needed($role?->agencyId, true, 'residential') ? $mine()->where('status', Status::Draft->value)->whereNull('package')->with('media')->limit(200)->get()->filter(fn (Listing $one): bool => $one->missing() === [])->count() : 0,
         ]);
     }
 

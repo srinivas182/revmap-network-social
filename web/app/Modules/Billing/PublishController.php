@@ -58,7 +58,7 @@ final class PublishController
                     }
                 }
 
-                return [...$home, 'paid' => $paid === null ? null : ['name' => (string) Product::query()->whereKey($paid->product_id)->value('name'), 'until' => $paid->good_until?->toDateString(), 'rest' => $this->again->rest($paid), 'mine' => $paid->owner_id === $user->id], 'value' => $value, 'needsValue' => $home['value'] === null, 'fees' => (object) $fees, 'ready' => $home['fromCrm'] ? $home['address'] !== 'No address yet' : $home['missing'] === []];
+                return [...$home, 'paid' => $paid === null ? null : ['name' => (string) Product::query()->whereKey($paid->product_id)->value('name'), 'until' => $paid->good_until?->toDateString(), 'rest' => $this->again->rest($paid), 'mine' => $paid->owner_id === $user->id], 'value' => $value, 'needsValue' => $home['value'] === null, 'fees' => (object) $fees, 'ready' => $home['missing'] === []];
             }, $homes),
         ]);
     }
@@ -68,7 +68,7 @@ final class PublishController
     {
         $home = $this->homes->waiting($user, $this->current->get(), [$id])[0] ?? abort(404);
 
-        if (! ($home['fromCrm'] ? $home['address'] !== 'No address yet' : $home['missing'] === [])) {
+        if ($home['missing'] !== []) {
             throw ValidationException::withMessages(['order' => "{$home['address']} still needs: ".implode('; ', $home['missing']).'.']);
         }
 
@@ -98,7 +98,7 @@ final class PublishController
             $problem = match (true) {
                 // Nobody pays twice for one home.
                 isset($ready[$home['id']]) => "{$home['address']} has a paid package already. Press “Put it on the site”.",
-                $product === null => "{$campaign->label()} is not for {$home['address']}.", $value === null => "Type a price for {$home['address']}.", ! $home['fromCrm'] && $home['missing'] !== [] => "{$home['address']} still needs: ".implode('; ', $home['missing']).'.', default => null,
+                $product === null => "{$campaign->label()} is not for {$home['address']}.", $value === null => "Type a price for {$home['address']}.", $home['missing'] !== [] => "{$home['address']} still needs: ".implode('; ', $home['missing']).'.', default => null,
             };
 
             return $problem === null ? new Order($product->id, $home['id'], $home['address'], $value) : throw ValidationException::withMessages(['order' => $problem]);

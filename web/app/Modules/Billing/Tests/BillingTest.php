@@ -117,7 +117,7 @@ beforeEach(function (): void {
 
         return $product;
     };
-    $this->home = fn (array $with = []): Listing => Listing::query()->create(['agency_id' => $this->agency->id, 'agent_id' => $this->owner->id, 'external_id' => fake()->unique()->numerify('E####'), 'crm_status' => 'active', 'kind' => 'residential', 'category' => 'House', 'street_number' => '1', 'street' => 'Bay Road', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'price' => 480000, ...$with]);
+    $this->home = fn (array $with = []): Listing => tap(Listing::query()->create(['agency_id' => $this->agency->id, 'agent_id' => $this->owner->id, 'external_id' => fake()->unique()->numerify('E####'), 'crm_status' => 'active', 'kind' => 'residential', 'category' => 'House', 'street_number' => '1', 'street' => 'Bay Road', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'price' => 480000, 'beds' => 3, 'baths' => 2, 'headline' => 'Light and space', 'description' => 'A sunny home near the park with three bedrooms, two bathrooms, a new kitchen, a garden, a shed and a garage for one car.', ...$with]), fn (Listing $one) => $one->media()->create(['kind' => 'photo', 'source_key' => 'a']));
     $this->buy = function (Listing|array $homes, string $campaign, array $with = []): Bill {
         $this->actingAs($this->owner)->post('/publish', ['homes' => array_map(fn (Listing $one): int => $one->id, is_array($homes) ? $homes : [$homes]), 'campaign' => $campaign, ...$with], ['X-Inertia' => 'true'])->assertStatus(409);
 
@@ -141,8 +141,9 @@ beforeEach(function (): void {
 
 it('holds a CRM home as a draft, keeps it fresh, and publishes it when the package is paid', function (): void {
     ($this->sell)('extended_sale', rule: ['credits' => 5]);
-    $send = fn (string $price, string $time, string $status = 'active') => app(ListingIntake::class)->receive(new IncomingListing($this->agency->id, 'E1', CarbonImmutable::parse($time), md5($time), ['kind' => 'residential', 'category' => 'House', 'status' => $status, 'street_number' => '1', 'street' => 'Bay Road', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'price' => (int) $price], source: 'feed:1'));
+    $send = fn (string $price, string $time, string $status = 'active') => app(ListingIntake::class)->receive(new IncomingListing($this->agency->id, 'E1', CarbonImmutable::parse($time), md5($time), ['kind' => 'residential', 'category' => 'House', 'status' => $status, 'street_number' => '1', 'street' => 'Bay Road', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'price' => (int) $price, 'beds' => 3, 'baths' => 2, 'headline' => 'Light and space', 'description' => 'A sunny home near the park with three bedrooms, two bathrooms, a new kitchen, a garden, a shed and a garage for one car.'], [['kind' => 'photo', 'url' => 'https://93.184.216.34/1.jpg', 'version' => '1']], source: 'feed:1'));
     $send('480000', '2027-01-20 08:00');
+    DB::table('listing_media')->update(['status' => 'ready']);
     $home = Listing::query()->sole();
     expect($home->status)->toBe(Status::Draft)->and($home->published_at)->toBeNull();
     $send('490000', '2027-01-20 09:00', 'under_offer');
@@ -553,4 +554,15 @@ it('says three days before that money will be taken', function (): void {
     $this->artisan('billing:run');
     Mail::assertQueued(LetterMail::class, 1);
     Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => $mail->letter->subject === 'We take $400 on 19 February' && in_array('From: Visa ending 4242.', $mail->letter->lines, true));
+});
+
+it('never takes money for a home that is not complete, also when a CRM sent it', function (): void {
+    ($this->sell)('extended_sale');
+    $home = ($this->home)(['street_number' => null, 'street' => null]);
+    $this->actingAs($this->owner)->get('/publish')->assertInertia(fn ($page) => $page->where('homes.0.ready', false));
+    $this->post('/publish', ['homes' => [$home->id], 'campaign' => 'extended_sale'])->assertSessionHasErrors(['order' => 'Geelong VIC 3220 still needs: The street, suburb, state and postcode.']);
+    expect(Bill::query()->count())->toBe(0)->and($home->refresh()->status->value)->toBe('draft');
+    $this->get('/listings')->assertInertia(fn ($page) => $page->where('forPackage', 0));
+    $home->update(['street_number' => '1', 'street' => 'Bay Road']);
+    $this->get('/listings')->assertInertia(fn ($page) => $page->where('forPackage', 1));
 });
