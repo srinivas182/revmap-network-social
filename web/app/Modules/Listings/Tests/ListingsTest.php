@@ -11,6 +11,7 @@ use App\Modules\Listings\MakePhoto;
 use App\Modules\Listings\Media;
 use App\Modules\Listings\PhotoFetcher;
 use App\Modules\Listings\PhotoMaker;
+use App\Modules\Listings\SellerHomes;
 use App\Modules\Listings\Status;
 use App\Modules\People\Agency;
 use App\Modules\People\Membership;
@@ -156,4 +157,11 @@ it('drafts with AI from facts only, and falls back when the AI is down', functio
     $this->actingAs($agent)->postJson("/listings/{$home->id}/draft")->assertJson(['headline' => 'Room to grow in Geelong', 'byAi' => true]);
     Http::assertSent(fn ($request): bool => str_contains((string) $request['messages'][0]['content'], 'Pool') && ! str_contains((string) $request['messages'][0]['content'], 'Sample Street'));
     $this->postJson("/listings/{$home->id}/draft")->assertOk()->assertJson(['byAi' => false]);
+});
+
+it('shows the day and the price of a sale, to the agent and to the owner', function (): void {
+    $home = Listing::query()->create(['agent_id' => ($user = User::factory()->create())->id, 'kind' => 'residential', 'category' => 'House', 'status' => 'sold', 'street_number' => '1', 'street' => 'Bay Road', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'price' => 540000, 'sold_price' => 545000, 'show_sold_price' => false, 'sold_on' => '2026-12-27', 'published_at' => '2026-12-01']);
+    expect(app(SellerHomes::class)->of([$home->id])[$home->id]->price)->toBe('$545,000');
+    $home->update(['status' => 'active', 'sold_price' => null]);
+    expect(app(SellerHomes::class)->of([$home->id])[$home->id]->price)->not->toBe('$545,000');
 });

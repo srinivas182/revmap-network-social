@@ -24,6 +24,8 @@ export default function Show({ listing, moves, history, needsPackage, life, pack
     const [selling, setSelling] = useState(false);
     const errors = usePage().props.errors as Record<string, string>;
     const { sellers, offering, boosting } = usePage().props as unknown as { sellers: boolean; offering: boolean; boosting: boolean };
+    const isOver = ['sold', 'let'].includes(listing.status);
+    const since = listing.soldOn ?? listing.publishedAt;
     const photos = listing.media.filter((one) => one.status === 'ready').length;
     const move = (key: string) => (key === 'sold' ? setSelling(true) : router.post(`/listings/${listing.id}/status`, { status: key }, { preserveScroll: true }));
     return (
@@ -35,15 +37,15 @@ export default function Show({ listing, moves, history, needsPackage, life, pack
             {listing.notes.length > 0 && <div className="mb-4"><Notice tone="warn"><strong className="block">Please look at this</strong>{listing.notes.map((note) => <p key={note}>{note}</p>)}</Notice></div>}
             {errors.status && <div className="mb-4"><Notice tone="bad">{errors.status}</Notice></div>}
             <KpiGrid items={[
-                { label: 'Status', value: listing.statusLabel, note: listing.publishedAt ? `Since ${formatDateTime(listing.publishedAt).split(',')[0]}` : 'Not published', tone: listing.status === 'active' ? 'good' : 'plain' },
+                { label: 'Status', value: listing.statusLabel, note: since ? `Since ${formatDateTime(since).split(',')[0]}` : 'Not published', tone: listing.status === 'active' ? 'good' : 'plain' },
                 { label: 'Price', value: listing.priceLabel, note: listing.sold_price ? `Sold for $${formatNumber(listing.sold_price)}` : listing.is_rental ? 'Rent' : 'Sale', tone: 'plain' },
-                { label: 'Package', value: chosen ?? 'None', note: chosen ? 'Chosen' : needsPackage ? 'Choose one to publish' : 'Not needed', tone: chosen ? 'good' as const : needsPackage ? 'warn' as const : 'plain' as const },
+                { label: 'Package', value: chosen ?? 'None', note: chosen ? 'Chosen' : needsPackage && !isOver ? 'Choose one to publish' : 'Not needed', tone: chosen ? 'good' as const : needsPackage && !isOver ? 'warn' as const : 'plain' as const },
                 { label: 'Photos', value: String(photos), note: photos === listing.media.length ? 'All ready' : `${listing.media.length - photos} not ready`, tone: photos === listing.media.length ? 'good' : 'warn' },
                 { label: 'Last change', value: formatDateTime(listing.changedAt), note: listing.fromCrm ? 'From your CRM' : 'Here', tone: 'plain' },
             ]} />
             <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">
-                    {helper && <Helper key={listing.id} id={listing.id} />}
+                    {helper && <Helper key={`${listing.id}-${listing.status}`} id={listing.id} />}
                     <Card title="Photos">{listing.media.length === 0 && listing.fromCrm ? <Empty title="No photos yet">They arrive with the next update.</Empty> : <Photos listing={listing.id} media={listing.media} locked={listing.fromCrm} />}</Card>
                     <Card title="Description"><p className="whitespace-pre-line">{listing.description ?? 'Nothing written yet.'}</p>{listing.features.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">{listing.features.map((one) => <li key={one} className="rounded-pill bg-canvas px-3.5 py-1.5">{one}</li>)}</ul>}</Card>
                 </div>

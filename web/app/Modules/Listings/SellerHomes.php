@@ -24,7 +24,7 @@ final readonly class SellerHomes implements OwnerHomes
             $page = $one->isShown() ? $this->homes->page($one->id) : null;
 
             return [$one->id => new SoldHome(
-                $one->id, $one->address() ?: 'No address yet', $one->state, HomeTime::zone($one->state), $one->status->value, $one->status->label(), $one->status === Status::Draft, $isLive && $one->held_at === null, $one->status === Status::Sold, $one->priceLabel(),
+                $one->id, $one->address() ?: 'No address yet', $one->state, HomeTime::zone($one->state), $one->status->value, $one->status->label(), $one->status === Status::Draft, $isLive && $one->held_at === null, $one->status === Status::Sold, $one->status === Status::Sold && $one->sold_price !== null ? '$'.number_format($one->sold_price) : $one->priceLabel(),
                 $photos->first()?->toView($this->files)['urls']['m'] ?? null, $photos->count(), $page === null ? null : "/property/{$page['slug']}", $one->agent_id, $one->agency_id, $one->by_owner, $one->fromCrm(), $isLive ? [] : $one->missing(), $this->listings->needsPackage($one), $one->pay_by,
                 $isLive && $one->published_at !== null ? (int) $one->published_at->diffInDays(now()) : null,
             )];
