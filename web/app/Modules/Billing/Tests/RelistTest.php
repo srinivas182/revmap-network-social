@@ -122,6 +122,8 @@ it('takes a paid package to another agent, for nothing', function (): void {
     $this->post("/publish/{$new->id}/again")->assertSessionHasErrors('order');
     ($this->owns)($new);
     $this->get('/publish')->assertInertia(fn ($page) => $page->where('homes.0.paid.name', 'Extended Sale')->where('homes.0.paid.until', '2028-01-20')->where('homes.0.paid.mine', false));
+    // Nobody pays twice, also not by mistake.
+    $this->post('/publish', ['homes' => [$new->id], 'campaign' => 'extended_sale'])->assertSessionHasErrors('order');
     $this->post("/publish/{$new->id}/again")->assertSessionHasNoErrors()->assertRedirect("/listings/{$new->id}");
     expect($new->refresh()->status)->toBe(Status::Active)->and($old->refresh()->package)->toBeNull()->and(Bill::query()->count())->toBe(1)->and(FeePlan::query()->sole()->listing_id)->toBe($new->id)
         ->and(($this->subjects)())->toContain('Your home is for sale again')->and(DB::table('audit_log')->where('action', 'package.used-again')->count())->toBe(1);

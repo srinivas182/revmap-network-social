@@ -91,10 +91,13 @@ final class PublishController
         }
 
         $products = Product::query()->with('prices')->where(['kind' => Kind::Listing->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get();
-        $orders = array_map(function (array $home) use ($products, $campaign, $values): Order {
+        $ready = $this->again->ready(array_column($homes, 'id'));
+        $orders = array_map(function (array $home) use ($products, $campaign, $values, $ready): Order {
             $product = self::pick($products, $campaign, $home['rental'], $home['kind']);
             $value = $home['value'] ?? $values[$home['id']] ?? null;
             $problem = match (true) {
+                // Nobody pays twice for one home.
+                isset($ready[$home['id']]) => "{$home['address']} has a paid package already. Press “Put it on the site”.",
                 $product === null => "{$campaign->label()} is not for {$home['address']}.", $value === null => "Type a price for {$home['address']}.", ! $home['fromCrm'] && $home['missing'] !== [] => "{$home['address']} still needs: ".implode('; ', $home['missing']).'.', default => null,
             };
 

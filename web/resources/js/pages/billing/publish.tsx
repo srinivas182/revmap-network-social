@@ -26,7 +26,7 @@ export default function Publish({ open, codes, mayPay, chosen, self, monthly, ca
     const [code, setCode] = useState('');
     const [busy, setBusy] = useState(false);
     const shown = homes.filter((one) => one.rental === rental);
-    const fits = (one: Home) => one.ready && campaign !== undefined && one.fees[campaign.key] !== undefined;
+    const fits = (one: Home) => one.ready && one.paid === null && campaign !== undefined && one.fees[campaign.key] !== undefined;
     const cart = shown.filter((one) => ids.includes(one.id) && fits(one));
     const fee = (one: Home) => (campaign ? one.fees[campaign.key] : null) ?? null;
     const now = cart.reduce((sum, one) => sum + (fee(one)?.now ?? 0), 0);
@@ -69,7 +69,7 @@ export default function Publish({ open, codes, mayPay, chosen, self, monthly, ca
                                 <input type="checkbox" aria-label={one.address} disabled={!may} className="mt-1 size-5.5 shrink-0 accent-action" checked={may && ids.includes(one.id)} onChange={() => turn(one.id)} />
                                 {one.photo ? <img src={one.photo} alt="" width="96" height="72" loading="lazy" className="h-18 w-24 shrink-0 rounded-control object-cover" /> : <span className="grid h-18 w-24 shrink-0 place-items-center rounded-control bg-canvas text-ink-soft"><House size={24} aria-hidden /></span>}
                                 <span className="min-w-0 flex-1 sm:flex sm:justify-between sm:gap-4">
-                                    <span><strong className="block font-semibold">{one.address}</strong><span className="block text-ink-soft">{one.kindLabel}, {one.price}</span>{!one.ready && <span className="mt-1 block text-warn">Still needed: {one.missing.join('. ')}</span>}{one.ready && !may && campaign && <span className="mt-1 block text-ink-soft">{campaign.name} is not for this kind of property</span>}</span>
+                                    <span><strong className="block font-semibold">{one.address}</strong><span className="block text-ink-soft">{one.kindLabel}, {one.price}</span>{!one.ready && <span className="mt-1 block text-warn">Still needed: {one.missing.join('. ')}</span>}{one.paid !== null && <span className="mt-1 block font-medium text-good">Paid already. Use the button above</span>}{one.ready && one.paid === null && !may && campaign && <span className="mt-1 block text-ink-soft">{campaign.name} is not for this kind of property</span>}</span>
                                     {may && mine && <span className="mt-1 block shrink-0 sm:mt-0 sm:text-right"><strong className="text-lg">{formatMoney(mine.now)}</strong><span className="block text-sm text-ink-soft max-sm:ml-2 max-sm:inline">{mine.full > mine.now ? `of ${formatMoney(mine.full)}` : 'in all'}</span></span>}
                                 </span>
                             </label>
