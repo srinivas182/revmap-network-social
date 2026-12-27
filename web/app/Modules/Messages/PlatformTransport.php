@@ -39,7 +39,7 @@ final class PlatformTransport extends AbstractTransport
         $keys = $this->credentials->for('brevo');
 
         try {
-            $keys === null ? $this->sendByServer($email) : $this->sendByBrevo($email, $keys['api_key']);
+            $keys === null || self::isMadeUp($to) ? $this->sendByServer($email) : $this->sendByBrevo($email, $keys['api_key']);
         } catch (Throwable $error) {
             $this->log->add('email', $to, (string) $email->getSubject(), 'failed', $error->getMessage());
 
@@ -47,6 +47,15 @@ final class PlatformTransport extends AbstractTransport
         }
 
         $this->log->add('email', $to, (string) $email->getSubject(), 'sent');
+    }
+
+    /**
+     * Sample people on a test server have a made-up address. Brevo would count each as a failure, so those emails go to
+     * the mailbox of the test server, where the team reads them.
+     */
+    private static function isMadeUp(string $address): bool
+    {
+        return config('app.env') === 'staging' && preg_match('/[@.](test|example|invalid)$/i', $address) === 1;
     }
 
     private function sendByBrevo(Email $email, string $key): void
