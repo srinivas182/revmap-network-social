@@ -1,5 +1,6 @@
 import { Check } from '@/ui/icons';
 import { useEffect, useState, type FormEvent } from 'react';
+import { count } from '@/lib/measure';
 import { sendForm } from '@/lib/post-json';
 import { Button, ButtonLink } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
@@ -34,7 +35,7 @@ export function AskForm({ kind, id, rental = false, words = '', done }: { kind: 
         setBusy(true);
         const answer = await sendForm<{ ok: boolean; talk?: number | null }>(`/ask/${kind}/${id}`, { ...form, email: form.email || null, phone: form.phone || null, agreement: to.agreement });
         setBusy(false);
-        if (answer.ok) setSent(answer.answer); else setErrors(answer.errors);
+        if (answer.ok) { count('ask'); setSent(answer.answer); } else setErrors(answer.errors);
     };
     const text = (key: 'name' | 'email' | 'phone') => ({ value: form[key], error: errors[key], onChange: (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value }) });
     const turn = (key: string) => setForm({ ...form, wants: form.wants.includes(key) ? form.wants.filter((one) => one !== key) : [...form.wants, key] });

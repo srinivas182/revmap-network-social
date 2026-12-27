@@ -3,13 +3,14 @@ import { ChevronRight, Plus } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDay, formatNumber, formatShortDay } from '@/lib/format';
 import { Button } from '@/ui/button';
-import { Badge, Empty, PageTitle } from '@/ui/card';
+import { Badge, Card, Empty, PageTitle } from '@/ui/card';
+import { Donut, RankBars } from '@/ui/charts';
 import { Dialog } from '@/ui/dialog';
 import { KpiGrid } from '@/ui/kpi';
 import { Ring } from '@/ui/ring';
 import { RegionForm, type Goals, type Region } from './form';
 
-export default function Regions({ regions, goals }: { regions: Region[]; goals: Goals }) {
+export default function Regions({ regions, goals, waiting }: { regions: Region[]; goals: Goals; waiting: { total: number; week: number; what: { buy: number; sell: number; agent: number }; suburbs: { label: string; value: number }[] } }) {
     const [adding, setAdding] = useState(false);
     const open = regions.filter((one) => one.openedAt);
     const ready = regions.filter((one) => !one.openedAt && one.must === 0);
@@ -40,6 +41,7 @@ export default function Regions({ regions, goals }: { regions: Region[]; goals: 
                     </li>
                 ))}</ul>
             )}
+            {waiting.total > 0 && <div className="mt-4 lg:mt-5"><Card title="Where people wait for you" note={`${formatNumber(waiting.total)} people, ${formatNumber(waiting.week)} new this week`}><div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]"><RankBars items={waiting.suburbs} /><div><Donut what="people" items={[{ label: 'Look for a home', value: waiting.what.buy }, { label: 'Want to sell', value: waiting.what.sell }, { label: 'Agents', value: waiting.what.agent }]} /></div></div><p className="mt-4 text-sm text-ink-soft">Each of them gets one email when a region with their postcode opens. Then we forget the address.</p></Card></div>}
             <Dialog title="Add a region" open={adding} onClose={() => setAdding(false)}><RegionForm form={form} button="Add region" onSend={() => form.post('/admin/regions')} /></Dialog>
         </>
     );

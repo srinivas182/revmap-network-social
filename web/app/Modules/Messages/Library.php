@@ -31,6 +31,7 @@ final class Library
             'leads.late' => ['Leads that wait', 'When nobody answered in time', '3 people are still waiting for your answer', '3 people are waiting', 'Ben Taylor, Ana Bell, Tom Reed.', 'See who is waiting'],
             'leads.given' => ['A lead for you', 'When a colleague gives a lead', 'Olivia gave you a lead: Ben Taylor', 'Ben Taylor is yours now', '12 Example Street, Geelong VIC 3220', 'Open the lead'],
             'leads.reminder' => ['Reminder about a lead', 'At the time the agent chose', 'Reminder: Ben Taylor', 'Talk to Ben Taylor', '12 Example Street, Geelong VIC 3220', 'Open the lead'],
+            'regions.open' => ['We are open where you are', 'Once, when a region opens', 'We are open in Ballarat', 'We are open in Ballarat', 'You asked us to tell you. Today is the day.', 'See the homes'],
             'campaigns.friend' => ['May we send you news?', 'When a seller or buyer asks a friend', 'Mia Chen would like to tell you about the sale of a home', 'May we send you news?', 'If you do nothing, you hear nothing more.', 'Yes, tell me'],
             'leads.own' => ['An email an agent wrote', 'When an agent writes to a lead', 'About 12 Example Street', 'About 12 Example Street', 'The shed stays with the home.', null],
             'inbox.answer' => ['Answer to a question', 'To people without an account', 'Mia Chen answered: 12 Example Street', 'Mia Chen answered you', 'Yes, the shed stays with the home.', 'Answer'],

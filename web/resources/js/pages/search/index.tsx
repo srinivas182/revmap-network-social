@@ -110,7 +110,8 @@ function Page(props: Props) {
 }
 
 function Nothing({ chips, alerts, all }: { chips: [string, () => void][]; alerts: boolean; all: () => void }) {
-    return <div className="mt-6 rounded-card border border-line bg-surface p-6 text-center"><p className="text-xl font-semibold">No home fits all of this today</p><p className="mx-auto mt-1 max-w-md text-ink-soft">{chips.length > 0 ? 'Take one filter off, and see what changes.' : 'New homes come every day.'}{alerts && ' Or press Alert me, and we email you when one comes.'}</p><div className="mt-4 flex flex-wrap justify-center gap-2">{chips.slice(0, 4).map(([label, off]) => <Button key={label} look="line" onClick={off}><X size={16} aria-hidden />{label}</Button>)}<Button onClick={all}>See all homes</Button></div></div>;
+    const waiting = (usePage().props as { waiting?: boolean }).waiting;
+    return <div className="mt-6 rounded-card border border-line bg-surface p-6 text-center"><p className="text-xl font-semibold">No home fits all of this today</p><p className="mx-auto mt-1 max-w-md text-ink-soft">{chips.length > 0 ? 'Take one filter off, and see what changes.' : 'New homes come every day.'}{alerts && ' Or press Alert me, and we email you when one comes.'}</p><div className="mt-4 flex flex-wrap justify-center gap-2">{chips.slice(0, 4).map(([label, off]) => <Button key={label} look="line" onClick={off}><X size={16} aria-hidden />{label}</Button>)}<Button onClick={all}>See all homes</Button></div>{waiting && <p className="mt-4 text-ink-soft">We open area by area. <Link href="/waiting" className="font-medium text-action-dark hover:underline">Tell me when you open near me</Link></p>}</div>;
 }
 
 function Pages({ page, last, more, go }: { page: number; last: number; more: boolean; go: (page: number) => void }) {

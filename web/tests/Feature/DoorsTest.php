@@ -83,6 +83,8 @@ const OPEN_DOORS = [
     'GET search/near',
     'GET search/pins',
     'GET news/{id}/stop',
+    // The waiting list of a suburb, and yes or no to visitor numbers.
+    'GET waiting', 'POST waiting', 'GET waiting/stop/{token}', 'POST waiting/stop/{token}', 'POST choice',
     // An email of a campaign: stop it, press its button, and see that it was opened. The key in the address is 40 letters long.
     'GET campaigns/stop/{token}', 'POST campaigns/stop/{token}', 'GET campaigns/go/{token}', 'GET campaigns/seen/{token}.gif',
     // A friend of a seller or buyer says yes or no.

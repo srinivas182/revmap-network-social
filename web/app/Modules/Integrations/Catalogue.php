@@ -151,6 +151,16 @@ final class Catalogue
                 fn (array $keys): TestResult => $this->file($keys['address']),
                 page: '/admin/schools',
             ),
+            new Service(
+                'google-analytics', 'Google Analytics', 'Visitors', 'Shows which pages people open and where they come from.',
+                [new Field('measurement_id', 'Measurement ID', 'Starts with G-', secret: false, pattern: '/^G-[A-Z0-9]{6,14}$/')],
+                fn (array $keys): TestResult => $this->read($this->http()->get('https://www.googletagmanager.com/gtag/js', ['id' => $keys['measurement_id']]), 'Google knows this ID.'),
+            ),
+            new Service(
+                'meta-pixel', 'Meta Pixel (Facebook)', 'Visitors', 'Shows which Facebook and Instagram adverts bring people.',
+                [new Field('pixel_id', 'Pixel ID', 'About 15 numbers', secret: false, pattern: '/^\d{10,20}$/')],
+                fn (array $keys): TestResult => $this->read($this->http()->get("https://connect.facebook.net/signals/config/{$keys['pixel_id']}"), 'Meta knows this ID.'),
+            ),
             new Service('whatsapp', 'WhatsApp', 'Messages', 'Alerts and chat on WhatsApp.', planned: 'Sprint 11'),
             new Service(
                 'xero', 'Xero', 'Payments', 'Sends invoices, payments and refunds to your books, every 15 minutes.',

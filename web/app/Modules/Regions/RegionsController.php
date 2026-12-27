@@ -15,6 +15,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use stdClass;
 
 final class RegionsController
 {
@@ -22,6 +23,7 @@ final class RegionsController
     {
         return Inertia::render('regions/index', [
             'regions' => Region::query()->orderByRaw('opened_at is not null')->orderBy('opens_on')->orderBy('name')->get()->map(fn (Region $one): array => [...$this->line($one), ...$progress->sum($one)]),
+            'waiting' => $this->waiting(),
             'goals' => array_map(fn (string $key): int => (int) $settings->get("regions.{$key}"), ['agencies' => 'agencies', 'homes' => 'homes', 'buyers' => 'buyers', 'adverts' => 'adverts']),
         ]);
     }
@@ -38,7 +40,7 @@ final class RegionsController
                 'key' => $key, 'label' => $one[0], 'words' => $one[1], 'must' => $one[2], 'href' => $one[3],
                 'at' => $region->ticks[$key]['at'] ?? null, 'by' => isset($region->ticks[$key]) ? ($names[$region->ticks[$key]['by']] ?? null) : null,
             ], array_keys(Playbook::STEPS), Playbook::STEPS),
-            'agencies' => $progress->agencies($region),
+            'agencies' => $progress->agencies($region), 'waiting' => Waiting::in($region)->count(),
         ]);
     }
 
@@ -86,7 +88,9 @@ final class RegionsController
         $region->update(['opened_at' => now()]);
         $audit->record('region.opened', $region->name, null, ['open_steps' => $must], is_string($reason) ? $reason : null);
 
-        return back()->with('message', "{$region->name} is open.");
+        $waiting = Waiting::in($region)->count();
+
+        return back()->with('message', "{$region->name} is open.".($waiting > 0 ? ' '.number_format($waiting).' people who waited hear of it in the next hours.' : ''));
     }
 
     /** @return array{name: string, state: string, postcodes: list<string>, goals: array<string, int>, opens_on: string|null} */
@@ -126,5 +130,14 @@ final class RegionsController
     private function line(Region $one): array
     {
         return ['id' => $one->id, 'name' => $one->name, 'state' => $one->state, 'postcodes' => $one->postcodes, 'goals' => $one->goals, 'opensOn' => $one->opens_on?->toDateString(), 'openedAt' => $one->opened_at?->toIso8601String()];
+    }
+
+    /** @return array{total: int, week: int, what: array<string, int>, suburbs: list<array{label: string, value: int}>} where people want us next */
+    private function waiting(): array
+    {
+        $all = fn () => DB::table('region_waiting')->whereNull('told_at');
+        $what = $all()->selectRaw('what, count(*) as total')->groupBy('what')->pluck('total', 'what');
+
+        return ['total' => $all()->count(), 'week' => $all()->where('created_at', '>', now()->subDays(7))->count(), 'what' => array_map(fn (string $key): int => (int) ($what[$key] ?? 0), array_combine(array_keys(Waiting::WHAT), array_keys(Waiting::WHAT))), 'suburbs' => array_values($all()->selectRaw('suburb, state, count(*) as total')->groupBy('suburb', 'state')->orderByDesc('total')->limit(10)->get()->map(fn (stdClass $one): array => ['label' => "{$one->suburb}, {$one->state}", 'value' => (int) $one->total])->all())];
     }
 }

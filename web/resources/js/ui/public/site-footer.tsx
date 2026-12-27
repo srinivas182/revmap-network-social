@@ -1,4 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
+import { askAgain } from './cookie-choice';
 
 // Only pages that exist. "site" marks the ones that open with the public website.
 const groups: [string, [string, string, ('site' | 'prices' | 'help' | 'wall' | 'clubs' | 'sums')?][]][] = [
@@ -9,7 +10,7 @@ const groups: [string, [string, string, ('site' | 'prices' | 'help' | 'wall' | '
 ];
 
 export function SiteFooter() {
-    const on = usePage().props as unknown as { site: boolean; prices: boolean; help: boolean; wall: boolean; clubs: boolean; tools: { sums: boolean } };
+    const on = usePage().props as unknown as { site: boolean; prices: boolean; help: boolean; wall: boolean; clubs: boolean; tools: { sums: boolean }; measure?: object | null };
     return (
         <footer className="look-large bg-[#2aa87f] px-5 pt-9 pb-6 font-medium text-white md:px-[4%]">
             <div className="mx-auto grid max-w-[1500px] grid-cols-2 gap-x-6 gap-y-7 lg:grid-cols-[2fr_1fr_1.2fr_1fr_1fr]">
@@ -25,7 +26,7 @@ export function SiteFooter() {
                     </nav>
                 ))}
             </div>
-            <p className="mx-auto mt-7 max-w-[1500px] border-t border-white/50 pt-4">© 2026 Social Real Estate Pty Ltd</p>
+            <p className="mx-auto mt-7 max-w-[1500px] border-t border-white/50 pt-4">© 2026 Social Real Estate Pty Ltd{on.measure && <button type="button" onClick={askAgain} className="ml-4 min-h-11 hover:underline">Cookie choices</button>}</p>
         </footer>
     );
 }
