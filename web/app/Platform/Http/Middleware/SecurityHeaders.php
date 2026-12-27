@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Platform\Http\Middleware;
 
+use App\Platform\Http\MapHost;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Vite;
@@ -11,18 +12,18 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class SecurityHeaders
 {
+    /** The only players that a page may hold: videos, and walks through a home. */
+    private const PLAYERS = ['https://www.youtube-nocookie.com', 'https://player.vimeo.com', 'https://my.matterport.com'];
+
     public function handle(Request $request, Closure $next): Response
     {
         $nonce = Vite::useCspNonce();
         $response = $next($request);
 
-        // A page with a map may read its background from one more place, and draws it in a worker.
-        $map = $request->attributes->get('map-host');
-        $map = is_string($map) ? " {$map}" : '';
-
-        // Only a page that shows a video or a walk-through may hold another site's player.
-        $frames = $request->attributes->get('frame-hosts');
-        $frames = is_array($frames) && $frames !== [] ? implode(' ', $frames) : "'none'";
+        // The browser keeps the rules of the first page while someone walks on inside the site. So every whole page
+        // names the map and the players, or they stay empty for everyone who did not start on a page that has them.
+        $map = $request->headers->has('X-Inertia') || ! str_starts_with((string) $response->headers->get('Content-Type', 'text/html'), 'text/html') || ! app()->bound(MapHost::class) ? null : rescue(fn (): ?string => app(MapHost::class)->host());
+        $map = $map === null ? '' : " {$map}";
 
         // Google and Meta may load on this one page, because this visitor said yes.
         $hosts = $request->attributes->get('measure-hosts');
@@ -52,7 +53,7 @@ final class SecurityHeaders
                 "font-src 'self'",
                 "connect-src 'self'{$map}{$live}{$count('connect')}",
                 "worker-src 'self' blob:",
-                "frame-src {$frames}",
+                'frame-src '.implode(' ', self::PLAYERS),
                 "frame-ancestors 'none'",
                 "base-uri 'self'",
                 "form-action 'self'",

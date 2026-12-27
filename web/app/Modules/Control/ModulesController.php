@@ -26,6 +26,17 @@ use InvalidArgumentException;
 
 final class ModulesController
 {
+    /** What must be ready before a switch does anything. Everything else can go on at once. */
+    private const FIRST = [
+        'payouts.send' => 'The accountant approves the tax rules, and the Airwallex keys are in Integrations.',
+        'assistant.voice' => 'The OpenAI key in Integrations, and its name in the privacy policy.',
+        'messages.texts' => 'The Twilio keys in Integrations.', 'inspections.texts' => 'The Twilio keys in Integrations.',
+        'messages.push' => 'The phone app.', 'shield.files' => 'The virus service on our server. Without it no file is accepted.',
+        'feeds.eagle' => 'This CRM adds SRE to its list.', 'feeds.vault' => 'This CRM adds SRE to its list.', 'feeds.rex' => 'This CRM adds SRE to its list.', 'feeds.reapit' => 'This CRM adds SRE to its list.',
+        'feeds.soldly-connect' => 'The Soldly keys in Integrations.',
+        'control.second-person' => 'A second person in the SRE team. Until then it changes nothing.',
+    ];
+
     public function index(ModuleRegistry $modules, Features $features, Settings $settings): Response
     {
         $deliveries = DB::table('event_deliveries')
@@ -55,7 +66,7 @@ final class ModulesController
                     'name' => $feature->name,
                     'description' => $feature->description,
                     'audience' => $features->audience($feature->key)->value, 'usual' => $feature->default->value,
-                    'wholeModule' => $feature->key === $module->switchKey(),
+                    'wholeModule' => $feature->key === $module->switchKey(), 'first' => self::FIRST[$feature->key] ?? null,
                 ], $switches)),
                 'settings' => array_map(fn ($setting): array => [
                     'key' => $setting->key,

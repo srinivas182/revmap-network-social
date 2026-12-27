@@ -6,13 +6,14 @@ namespace App\Modules\Integrations;
 
 use App\Modules\Integrations\Contracts\Credentials;
 use App\Modules\Integrations\Contracts\MapSource;
+use App\Platform\Http\MapHost;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 /** Four ways to show a map. Pages never know which one is on. */
-final class Maps implements MapSource
+final class Maps implements MapHost, MapSource
 {
     private const GOOGLE = 'https://tile.googleapis.com';
 
@@ -33,6 +34,18 @@ final class Maps implements MapSource
         }
 
         return $this->credentials->for('openstreetmap') === null ? null : ['style' => 'https://tiles.openfreemap.org/styles/liberty', 'host' => 'https://tiles.openfreemap.org', 'google' => null];
+    }
+
+    /** Only the address, in one question to the database and none to Google, because every page asks. */
+    public function host(): ?string
+    {
+        $on = Integration::query()->whereIn('service', ['google-maps', 'maptiler', 'other-map', 'openstreetmap'])->where('is_on', true)->get()->keyBy('service');
+
+        return match (true) {
+            $on->has('google-maps') => self::GOOGLE, $on->has('maptiler') => 'https://api.maptiler.com',
+            $on->has('other-map') => 'https://'.parse_url((string) $on->get('other-map')?->credentials['style'], PHP_URL_HOST),
+            $on->has('openstreetmap') => 'https://tiles.openfreemap.org', default => null,
+        };
     }
 
     /**

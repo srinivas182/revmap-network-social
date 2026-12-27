@@ -20,12 +20,37 @@ final class SchoolZones implements Schools
     public function zonedFor(float $lat, float $lng): array
     {
         $point = 'point(?, ?)';
-        $found = DB::select("select z.school, z.stage, z.year, (select s.slug from place_schools s where s.state = z.state and lower(s.name) = lower(z.school) limit 1) as slug from place_school_zones z
+        $found = DB::select("select z.school, z.stage, z.year, s.slug, s.type from place_school_zones z
+            left join lateral (select slug, type from place_schools where state = z.state and lower(name) = lower(z.school) limit 1) s on true
             where exists (select 1 from place_school_shapes s where s.zone_id = z.id and not s.is_hole and s.shape @> {$point})
             and not exists (select 1 from place_school_shapes h where h.zone_id = z.id and h.is_hole and h.shape @> {$point})
-            order by z.stage, z.school limit 12", [$lng, $lat, $lng, $lat]);
+            order by z.stage, z.school limit 60", [$lng, $lat, $lng, $lat]);
+        $schools = [];
 
-        return array_values(array_map(fn (stdClass $one): array => ['school' => (string) $one->school, 'stage' => (string) $one->stage, 'year' => (int) $one->year, 'slug' => $one->slug], $found));
+        // Victoria has one file for each year of secondary school. A family wants to see the school once.
+        foreach ($found as $one) {
+            [$stage, $years] = [...explode(', year ', (string) $one->stage, 2), ''];
+            $stage = $stage === 'School' && in_array($one->type, ['primary', 'secondary'], true) ? Str::ucfirst((string) $one->type) : $stage;
+            $key = Str::lower("{$one->school}|{$stage}");
+            $schools[$key] ??= ['school' => (string) $one->school, 'stage' => $stage, 'year' => (int) $one->year, 'slug' => $one->slug, 'years' => []];
+            $schools[$key]['years'] = [...$schools[$key]['years'], ...array_map(intval(...), array_filter(explode(' and ', $years)))];
+        }
+
+        return array_slice(array_map(fn (array $one): array => ['school' => $one['school'], 'stage' => $one['stage'].self::years($one['years']), 'year' => $one['year'], 'slug' => $one['slug']], array_values($schools)), 0, 12);
+    }
+
+    /** @param list<int> $years */
+    private static function years(array $years): string
+    {
+        $years = array_values(array_unique($years));
+        sort($years);
+
+        return match (true) {
+            $years === [] => '',
+            count($years) === 1 => ", year {$years[0]}",
+            count($years) > 2 && end($years) - $years[0] === count($years) - 1 => ", years {$years[0]} to ".end($years),
+            default => ', years '.implode(', ', array_slice($years, 0, -1)).' and '.end($years),
+        };
     }
 
     public function near(float $lat, float $lng): array

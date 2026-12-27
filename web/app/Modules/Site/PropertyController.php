@@ -69,9 +69,6 @@ final class PropertyController
         $user = $request->user();
         $theirs = $stars->of($home->withAgents);
 
-        $request->attributes->set('map-host', $map['host'] ?? null);
-        $request->attributes->set('frame-hosts', array_values(array_unique(array_filter(array_map(fn (?array $one): ?string => isset($one['frame']) ? 'https://'.parse_url($one['frame'], PHP_URL_HOST) : null, [$video, $tour])))));
-
         return Inertia::render('site/property', [
             'home' => $home->card, 'market' => $home->market, 'costs' => $home->market === 'buy' && in_array($home->kind, ['residential', 'rural'], true), 'page' => [...$page, 'video' => $video, 'tour' => $tour, 'phone' => $agent['phone'] ?? $page['phone'] ?? $agency['phone'] ?? null],
             'agent' => $agent, 'agency' => $agency, 'place' => $place, 'map' => $map, 'schools' => $place === null ? ['zoned' => [], 'near' => []] : ['zoned' => $schools->zonedFor($place['lat'], $place['lng']), 'near' => $schools->near($place['lat'], $place['lng'])],

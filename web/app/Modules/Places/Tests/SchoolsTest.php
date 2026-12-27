@@ -72,3 +72,24 @@ it('gives each school a page, and offers schools while someone types', function 
     $this->getJson('/places/suburbs?q=bay p&schools=1')->assertJson([['slug' => 'bay-primary-school-geelong-vic-101', 'label' => 'Bay Primary School, Geelong VIC', 'school' => true]]);
     $this->getJson('/places/suburbs?q=bay p')->assertExactJson([]);
 });
+
+it('names a school once, with all its years', function (): void {
+    app(SchoolList::class)->load($this->file);
+    ($this->zone)('Bay Primary School');
+
+    foreach (['Secondary, year 10', 'Secondary, year 11', 'Secondary, year 12', 'Secondary, year 7', 'Secondary, year 8', 'Secondary, year 9'] as $stage) {
+        ($this->zone)('Bay Secondary College');
+        DB::table('place_school_zones')->where('id', DB::table('place_school_zones')->max('id'))->update(['stage' => $stage]);
+    }
+
+    foreach (['Hill College' => ['Secondary, year 7', 'Secondary, year 9'], 'Lake College' => ['School'], 'Bay Secondary College' => ['School']] as $school => $stages) {
+        foreach ($stages as $stage) {
+            ($this->zone)($school);
+            DB::table('place_school_zones')->where('id', DB::table('place_school_zones')->max('id'))->update(['stage' => $stage]);
+        }
+    }
+
+    $zoned = array_column(app(Schools::class)->zonedFor(-38.150, 144.360), 'stage', 'school');
+    expect($zoned)->toBe(['Bay Primary School' => 'Primary', 'Bay Secondary College' => 'Secondary, years 7 to 12', 'Lake College' => 'School', 'Hill College' => 'Secondary, years 7 and 9'])
+        ->and(app(Schools::class)->zonedFor(-38.150, 144.360))->toHaveCount(4);
+});

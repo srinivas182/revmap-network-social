@@ -1,5 +1,5 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { ChevronDown, Search, Undo2 } from '@/ui/icons';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { ChevronDown, Search, Undo2, X } from '@/ui/icons';
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { Button } from '@/ui/button';
@@ -10,7 +10,7 @@ import { KpiGrid } from '@/ui/kpi';
 import type { Tone } from '@/ui/tone';
 
 type Value = string | number | boolean | null;
-type Switch = { key: string; name: string; description: string; audience: string; usual: string; wholeModule: boolean };
+type Switch = { key: string; name: string; description: string; audience: string; usual: string; wholeModule: boolean; first: string | null };
 type Setting = { key: string; label: string; help: string; type: string; value: Value; trial: Value; isTried: boolean; sensitive: boolean; usual: Value; normal: [number, number] | null };
 type Module = { key: string; name: string; description: string; core: boolean; switches: Switch[]; settings: Setting[]; failedEvents: number };
 type Option = { value: string; label: string };
@@ -24,6 +24,10 @@ export default function Modules({ modules, audiences }: { modules: Module[]; aud
     const { url } = usePage();
     const [change, setChange] = useState<Switch | Setting | null>(null);
     const [text, setText] = useState(() => new URLSearchParams(url.split('?')[1] ?? '').get('find') ?? '');
+    const [turningOn, setTurningOn] = useState(false);
+    const show = new URLSearchParams(url.split('?')[1] ?? '').get('show');
+    const chosen = counts.find(([key]) => key === show);
+    const open = (item: Switch, on = false) => { setTurningOn(on); setChange(item); };
     const label = (audience: string) => audiences.find((option) => option.value === audience)?.label ?? audience;
     const words = text.toLowerCase().trim();
     const all = modules.flatMap((module) => module.switches);
@@ -33,7 +37,8 @@ export default function Modules({ modules, audiences }: { modules: Module[]; aud
         <>
             <Head title="Modules and switches" />
             <PageTitle title="Modules and switches">Show a new feature to the team first, then pilot agencies, then everyone. Every change can be put back.</PageTitle>
-            <KpiGrid items={counts.map(([key, label, note]) => ({ label, value: String(all.filter((one) => one.audience === key).length), note, tone: tones[key] ?? 'plain' }))} />
+            <KpiGrid items={counts.map(([key, label, note]) => ({ label, value: String(all.filter((one) => one.audience === key).length), note, tone: tones[key] ?? 'plain', href: `/admin/modules?show=${key}` }))} />
+            {chosen && <SwitchList key={chosen[0]} title={chosen[1]} audience={chosen[0]} modules={modules} open={open} />}
             <div className="relative mb-4 max-w-xl"><Search size={20} aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-soft" /><input type="search" aria-label="Find a setting" placeholder="Find a setting, such as refund or GST" value={text} onChange={(event) => setText(event.target.value)} className="min-h-12 w-full rounded-control border border-line-strong bg-surface pr-3.5 pl-11" /></div>
             {found.length === 0 && <Card><Empty title="Nothing found">Try another word.</Empty></Card>}
             <div className="grid gap-3 xl:grid-cols-2 xl:items-start">
@@ -48,7 +53,7 @@ export default function Modules({ modules, audiences }: { modules: Module[]; aud
                                 {module.switches.map((item) => (
                                     <li key={item.key} className="flex items-center justify-between gap-3 border-t border-line py-2">
                                         <div><p className="font-medium">{item.wholeModule ? 'Who can see it' : item.name}</p><Badge tone={tones[item.audience]}>{label(item.audience)}</Badge></div>
-                                        <Button look="line" className="w-26 shrink-0 px-3" onClick={() => setChange(item)} aria-label={`Change who sees ${item.name}`}>Change</Button>
+                                        <Button look="line" className="w-26 shrink-0 px-3" onClick={() => open(item)} aria-label={`Change who sees ${item.name}`}>Change</Button>
                                     </li>
                                 ))}
                                 {module.settings.map((item) => (
@@ -65,15 +70,41 @@ export default function Modules({ modules, audiences }: { modules: Module[]; aud
             </div>
             <Dialog title={change ? ('audience' in change ? change.name : change.label) : ''} open={change !== null} onClose={() => setChange(null)}>
                 {change && ('audience' in change
-                    ? <SwitchForm key={change.key} item={change} audiences={audiences} done={() => setChange(null)} />
+                    ? <SwitchForm key={change.key} item={change} start={turningOn ? 'everyone' : change.audience} audiences={audiences} done={() => setChange(null)} />
                     : <SettingForm key={change.key} item={change} done={() => setChange(null)} />)}
             </Dialog>
         </>
     );
 }
 
-function SwitchForm({ item, audiences, done }: { item: Switch; audiences: Option[]; done: () => void }) {
-    const form = useForm({ audience: item.audience, reason: '' });
+/** The switches behind one of the numbers on top, so it is clear what is off, why, and how it goes on. */
+function SwitchList({ title, audience, modules, open }: { title: string; audience: string; modules: Module[]; open: (item: Switch, on?: boolean) => void }) {
+    const list = modules.flatMap((module) => module.switches.filter((one) => one.audience === audience).map((one) => ({ ...one, module: module.name })));
+    const isOff = audience === 'off';
+    const groups = isOff ? [['You can turn these on now', list.filter((one) => one.first === null)], ['These need something first', list.filter((one) => one.first !== null)]] as const : [['', list]] as const;
+    return (
+        <Card className="mb-5">
+            <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">{title}: {list.length}</h2><Link href="/admin/modules" className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-action-dark hover:underline"><X size={18} aria-hidden />Close the list</Link></div>
+            {list.length === 0 && <Empty title="Nothing here">No switch stands on this now.</Empty>}
+            <div className={isOff ? 'grid gap-x-8 xl:grid-cols-2' : ''}>
+                {groups.map(([name, some]) => some.length > 0 && (
+                    <section key={name} aria-label={name || title}>
+                        {name && <h3 className="mt-2 mb-1 font-semibold text-ink-soft">{name}</h3>}
+                        <ul>{some.map((one) => (
+                            <li key={one.key} className="flex items-start justify-between gap-4 border-t border-line py-3">
+                                <div className="min-w-0"><p className="font-medium">{one.name}</p>{!one.wholeModule && <p className="text-sm text-ink-soft">Part of {one.module}</p>}<p className="mt-0.5 text-ink-soft">{one.description}</p>{one.first && isOff && <p className="mt-1.5 rounded-control bg-warn-soft px-3 py-2 text-sm"><strong className="font-semibold">First: </strong>{one.first}</p>}</div>
+                                <Button look={isOff && one.first === null ? 'action' : 'line'} className="w-26 shrink-0 px-3" onClick={() => open(one, isOff)} aria-label={`${isOff ? 'Turn on' : 'Change who sees'} ${one.name}`}>{isOff ? 'Turn on' : 'Change'}</Button>
+                            </li>
+                        ))}</ul>
+                    </section>
+                ))}
+            </div>
+        </Card>
+    );
+}
+
+function SwitchForm({ item, start, audiences, done }: { item: Switch; start: string; audiences: Option[]; done: () => void }) {
+    const form = useForm({ audience: start, reason: start === item.audience ? '' : 'Turned on' });
     const submit = (event: FormEvent) => { event.preventDefault(); form.put(`/admin/switches/${item.key}`, { preserveScroll: true, onSuccess: done }); };
     return (
         <form onSubmit={submit} className="space-y-4">

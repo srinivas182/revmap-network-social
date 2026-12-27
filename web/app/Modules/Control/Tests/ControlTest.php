@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Modules\Control\ModulesController;
+use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
 use Illuminate\Support\Facades\Cache;
 
@@ -49,4 +51,9 @@ it('ends every page after signing in with the name from the settings', function 
     $this->get('/account/security')->assertInertia(fn ($page) => $page->where('poweredBy', 'Social Real Estate'));
     app(Settings::class)->set('look.powered-by', 'Mayura', 'A try');
     $this->get('/account/security')->assertInertia(fn ($page) => $page->where('poweredBy', 'Mayura'));
+});
+
+it('says what each switch needs first, and only for switches that exist', function (): void {
+    $first = (new ReflectionClass(ModulesController::class))->getConstant('FIRST');
+    expect(array_diff(array_keys($first), array_keys(app(Features::class)->definitions())))->toBe([]);
 });
