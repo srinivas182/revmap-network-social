@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\User;
 use App\Modules\Control\ModulesController;
 use App\Platform\Features\Features;
+use App\Platform\Modules\ModuleRegistry;
 use App\Platform\Settings\Settings;
 use Illuminate\Support\Facades\Cache;
 
@@ -56,4 +57,9 @@ it('ends every page after signing in with the name from the settings', function 
 it('says what each switch needs first, and only for switches that exist', function (): void {
     $first = (new ReflectionClass(ModulesController::class))->getConstant('FIRST');
     expect(array_diff(array_keys($first), array_keys(app(Features::class)->definitions())))->toBe([]);
+});
+
+it('keeps every module in one drawer', function (): void {
+    $kept = array_merge(...array_column((new ReflectionClass(ModulesController::class))->getConstant('GROUPS'), 2));
+    expect($kept)->toEqualCanonicalizing(array_map(fn ($one): string => $one->key(), array_values([...app(ModuleRegistry::class)->all()])));
 });
