@@ -21,7 +21,7 @@ final class SoldlyHomes
     ];
 
     /** Only where our own word is another one. */
-    private const FEATURES = ['built_in_wardrobes' => 'Built-in robes', 'open_fireplace' => 'Fireplace', 'alarm_system' => 'Alarm', 'swimming_pool' => 'Pool', 'spa' => 'Outdoor spa', 'outdoor_entertaining' => 'Outdoor entertaining', 'fully_fenced' => 'Fenced yard'];
+    private const FEATURES = ['built_in_wardrobes' => 'Built-in robes', 'open_fireplace' => 'Fireplace', 'alarm_system' => 'Alarm system', 'swimming_pool' => 'Pool', 'spa' => 'Outdoor spa', 'outdoor_entertaining' => 'Outdoor entertaining', 'fully_fenced' => 'Fenced yard'];
 
     /** @return list<array{code: string, external_id: string, modified_at: CarbonImmutable, payload: array<string, mixed>}> */
     public function read(string $json, string $code): array

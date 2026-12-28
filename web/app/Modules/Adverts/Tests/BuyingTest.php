@@ -290,7 +290,7 @@ describe('help with an advert', function (): void {
         $made = $this->actingAs($this->me)->postJson('/my-adverts/site', ['website' => 'https://93.184.216.34', 'ai' => false])->assertOk()->json();
         expect($made['category'])->toBe('Moving')->and($made['title'])->toBe('Moving made calm')->and($made['phone'])->toBe('03 5200 0000')->and(mb_strlen($made['words']))->toBeLessThanOrEqual(160)->and(json_encode($made))->not->toContain('steal')->not->toContain('hi@');
         expect(Advert::query()->count())->toBe(0);
-        ($this->order)(null, ['title' => $made['title'], 'words' => $made['words'], 'website' => 'https://93.184.216.34']);
+        ($this->order)(null, ['title' => $made['title'], 'words' => $made['words'], 'website' => 'https://www.baymovers.com.au']);
         ($this->pay)();
         expect(Advert::query()->sole()->status)->toBe('waiting');
         $this->html = '%PDF-1.4';

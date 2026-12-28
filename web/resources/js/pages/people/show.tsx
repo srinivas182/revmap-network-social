@@ -3,7 +3,7 @@ import { ArrowLeft } from '@/ui/icons';
 import { useState } from 'react';
 import { describeAction } from '@/lib/activity';
 import { formatDateTime, formatNumber } from '@/lib/format';
-import { Button } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Notice, PageTitle } from '@/ui/card';
 import { DataTable } from '@/ui/data-table';
 import { KpiGrid } from '@/ui/kpi';
@@ -12,7 +12,7 @@ import { Status } from '@/ui/status';
 
 type Person = {
     id: number; name: string; email: string; phone: string | null; paused: boolean; staff: boolean; joinedAt: string; seenAt: string | null; introducedBy: string | null; introduced: number; brought: { id: number; name: string; email: string; joinedAt: string }[];
-    roles: { id: number; label: string; agency: string | null; status: string; isOwner: boolean; licenceEnds: string | null }[];
+    roles: { id: number; label: string; agency: string | null; status: string; isOwner: boolean; licenceEnds: string | null; check: number | null }[];
     history: { id: number; at: string; who: string; action: string; subject: string; reason: string | null }[];
 };
 const jobs = { pause: ['Pause this account', 'They are signed out now and cannot sign in. Nothing is deleted.'], open: ['Open this account', 'They can sign in again.'], reset: ['Reset sign-in', 'Removes the password and every fingerprint. They sign in with an email code and set up again. First make sure it is really them.'], 'sign-out': ['Sign out everywhere', 'Every device is signed out. A page that is open there stops at the next press.'] } as const;
@@ -35,7 +35,7 @@ export default function PersonPage({ person }: { person: Person }) {
             ]} />
             <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid gap-4 lg:gap-5">
-                    <Card title="Roles"><DataTable caption="Roles" rows={person.roles} rowKey={(role) => role.id} empty="No roles yet." columns={[{ key: 'role', label: 'Role', cell: (role) => role.label }, { key: 'agency', label: 'Agency', cell: (role) => role.agency }, { key: 'status', label: 'Status', cell: (role) => <Status value={role.status} /> }, { key: 'licence', label: 'Licence ends', cell: (role) => role.licenceEnds }, { key: 'do', label: 'Change', cell: (role) => ['active', 'paused', 'stopped'].includes(role.status) ? <Button look="line" className="w-24 px-3" onClick={() => setRole(role)}>{role.status === 'active' ? 'Pause' : 'Open'}</Button> : null }]} /></Card>
+                    <Card title="Roles"><DataTable caption="Roles" rows={person.roles} rowKey={(role) => role.id} empty="No roles yet." columns={[{ key: 'role', label: 'Role', cell: (role) => role.label }, { key: 'agency', label: 'Agency', cell: (role) => role.agency }, { key: 'status', label: 'Status', cell: (role) => <Status value={role.status} /> }, { key: 'licence', label: 'Licence ends', cell: (role) => role.licenceEnds }, { key: 'do', label: 'Change', cell: (role) => ['active', 'paused', 'stopped'].includes(role.status) ? <Button look="line" className="w-24 px-3" onClick={() => setRole(role)}>{role.status === 'active' ? 'Pause' : 'Open'}</Button> : role.check ? <ButtonLink href={`/admin/approvals/${role.check}`} className="px-3">Look and decide</ButtonLink> : ['todo', 'more'].includes(role.status) ? <span className="text-ink-soft">Nothing sent yet</span> : null }]} /></Card>
                     {person.introduced > 0 && <Card title="People they introduced" note={formatNumber(person.introduced)}><ul>{person.brought.map((one) => <li key={one.id} className="border-t border-line first:border-0"><Link href={`/admin/people/${one.id}`} className="flex min-h-13 flex-wrap items-center justify-between gap-x-4 py-2 hover:text-action-dark"><span className="min-w-0"><strong className="font-semibold">{one.name}</strong><span className="block text-sm text-ink-soft wrap-anywhere">{one.email}</span></span><span className="text-sm text-ink-soft">Joined {formatDateTime(one.joinedAt)}</span></Link></li>)}</ul>{person.introduced > person.brought.length && <p className="mt-2 text-sm text-ink-soft">The newest {person.brought.length} of {formatNumber(person.introduced)}.</p>}</Card>}
                     <Card title="History"><ul>{person.history.map((entry) => <li key={entry.id} className="border-t border-line py-2.5 first:border-0 first:pt-0"><p className="font-medium">{describeAction(entry.action, entry.subject)}</p><p className="text-sm text-ink-soft">{entry.who}, {formatDateTime(entry.at)}{entry.reason ? `. ${entry.reason}` : ''}</p></li>)}</ul></Card>
                 </div>

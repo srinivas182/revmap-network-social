@@ -27,6 +27,12 @@ final readonly class Shop
 {
     public function __construct(private Till $till, private BonusPlan $plan, private PublicHomes $homes, private Effect $effect, private Notifier $notifier, private OpenTimes $times, private Settings $settings) {}
 
+    /** Something is on sale. Without it nobody is sent to an empty page. */
+    public function isOpen(): bool
+    {
+        return $this->till->shelf('boost') !== [] || $this->till->shelf('featured') !== [];
+    }
+
     /**
      * Said in full before anyone pays.
      *

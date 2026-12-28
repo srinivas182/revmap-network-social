@@ -145,12 +145,14 @@ function Words({ form, ai, categories, licensed, text, errors }: { form: ReturnT
         setBusy(false);
     };
     const [site, setSite] = useState(form.data.website);
+    const [siteWrong, setSiteWrong] = useState<string | null>(null);
     const fromSite = async () => {
         setBusy(true);
         const mine = { title: form.data.title, words: form.data.words };
         const got = await sendForm<{ business: string; phone: string | null; category: string | null; title: string; words: string; byAi: boolean; left: number | null; problem: string | null }>('/my-adverts/site', { website: site, ai: ai.on });
         setBusy(false);
-        if (!got.ok) return setSaid(got.errors.website ?? got.errors.form ?? 'That did not work. Please try again.');
+        setSiteWrong(got.ok ? null : (got.errors.website ?? got.errors.form ?? 'That did not work. Please try again.'));
+        if (!got.ok) return;
         const found = got.answer;
         if (found.left !== null) setLeft(found.left);
         if (mine.title) setBefore(mine);
@@ -159,7 +161,7 @@ function Words({ form, ai, categories, licensed, text, errors }: { form: ReturnT
     };
     return (
         <div className="space-y-4">
-            <div className="rounded-card border border-line bg-canvas p-3.5"><div className="flex flex-col gap-2.5 sm:flex-row sm:items-end"><div className="min-w-0 flex-1"><TextField label="Start from my website" type="url" placeholder="https://" value={site} onChange={(event) => setSite(event.target.value)} /></div><Button className="min-h-12 sm:w-32" busy={busy} busyText="Reading" disabled={!site.startsWith('https://')} onClick={() => void fromSite()}>Fill it in</Button></div><p className="mt-1.5 text-sm text-ink-soft">We read the first page and fill in the rest.{ai.on && ` Uses ${ai.costs['advert-site'] ?? 1} credit.`}</p>{!ai.on && said && <div className="mt-2.5"><Notice>{said}</Notice></div>}</div>
+            <div className="rounded-card border border-line bg-canvas p-3.5"><div className="flex flex-col gap-2.5 sm:flex-row sm:items-end"><div className="min-w-0 flex-1"><TextField label="Start from my website" type="url" placeholder="https://" value={site} onChange={(event) => { setSite(event.target.value); setSiteWrong(null); }} error={siteWrong ?? undefined} /></div><Button className="min-h-12 sm:w-32" busy={busy} busyText="Reading" disabled={!site.startsWith('https://')} onClick={() => void fromSite()}>Fill it in</Button></div><p className="mt-1.5 text-sm text-ink-soft">We read the first page and fill in the rest.{ai.on && ` Uses ${ai.costs['advert-site'] ?? 1} credit.`}</p>{!ai.on && said && <div className="mt-2.5"><Notice>{said}</Notice></div>}</div>
             <div className="grid gap-4 sm:grid-cols-2"><TextField label="Business name" required maxLength={80} {...text('business')} /><SelectField label="Kind of business" required options={[{ value: '', label: 'Choose one' }, ...categories.map((one) => ({ value: one, label: one }))]} value={form.data.category} onChange={(event) => form.setData('category', event.target.value)} error={errors.category} /></div>
             {licensed.includes(form.data.category) && <TextField label="Licence number" required maxLength={40} help="Your trade must show it" {...text('licence')} />}
             {ai.on && <><TextField label="What should people know?" help="For the AI. Such as: family business, same-day visits, free quotes" maxLength={500} value={about} onChange={(event) => setAbout(event.target.value)} /><AiTools offer={ai} task="advert" hasText={form.data.title.trim() !== ''} busy={busy} left={left} draft={() => void run(null)} improve={(way) => void run(way)} undo={before && (() => { form.setData((now) => ({ ...now, ...before })); setBefore(null); setSaid(null); })} />{said && <Notice>{said}</Notice>}</>}

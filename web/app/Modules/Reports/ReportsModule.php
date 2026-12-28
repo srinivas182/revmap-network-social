@@ -58,6 +58,10 @@ final class ReportsModule extends Module
     {
         $on = fn (string $switch): bool => app(Features::class)->enabled($switch, auth()->user());
 
+        if ($role->role === Role::Admin) {
+            return $this->menu();
+        }
+
         return ! in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager], true) ? [] : [
             ...($on('reports.on') ? [new MenuItem('Results', '/results', 'results', 22, permission: Permission::Reports)] : []), ...($on('reports.make') ? [new MenuItem('Reports', '/reports', 'reports', 23, permission: Permission::Reports)] : []),
         ];

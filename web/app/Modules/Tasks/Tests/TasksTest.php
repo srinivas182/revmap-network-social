@@ -64,7 +64,7 @@ it('adds a task from one line, for the right day in Australia', function (): voi
 });
 
 it('lets an agency give a task to its team, and tells both', function (): void {
-    ($this->make)($this->boss, ['for' => $this->noah->id, 'due_on' => '2027-06-01', 'steps' => ['Find the number', 'Call']])->assertSessionHasNoErrors();
+    ($this->make)($this->boss, ['for' => $this->noah->id, 'due_on' => '2027-06-02', 'steps' => ['Find the number', 'Call']])->assertSessionHasNoErrors();
     $job = Job::query()->sole();
     expect($job->kind)->toBe('team')->and(($this->alerts)($this->noah))->toBe(['Olivia gave you a task: Call the seller']);
 
@@ -103,8 +103,9 @@ it('gives tasks only to people who belong to the giver', function (): void {
 });
 
 it('makes the next one when a task comes back, once', function (): void {
-    ($this->make)($this->noah, ['due_on' => '2027-05-20', 'repeats' => 'week', 'steps' => ['One']]);
+    ($this->make)($this->noah, ['due_on' => '2027-06-02', 'repeats' => 'week', 'steps' => ['One']]);
     $job = Job::query()->sole();
+    $job->update(['due_on' => '2027-05-20']);
     $job->update(['steps' => [['text' => 'One', 'done' => true]]]);
     $this->put("/tasks/{$job->id}/done", ['done' => true]);
     $this->put("/tasks/{$job->id}/done", ['done' => true]);
@@ -115,8 +116,12 @@ it('makes the next one when a task comes back, once', function (): void {
 
 it('counts late tasks in the menu, on the first page and in one email a morning', function (): void {
     foreach ([['7 Test Avenue: call', '2027-06-01'], ['Report', '2027-06-02'], ['Later', '2027-06-20']] as [$title, $day]) {
-        ($this->make)($this->noah, ['title' => $title, 'due_on' => $day]);
+        ($this->make)($this->noah, ['title' => $title, 'due_on' => max($day, '2027-06-02')]);
+        Job::query()->where('title', $title)->update(['due_on' => $day]);
     }
+
+    // A new task cannot be late already.
+    ($this->make)($this->noah, ['title' => 'Too late', 'due_on' => '2027-06-01'])->assertSessionHasErrors('due_on');
 
     $page = $this->get('/dashboard')->assertOk();
     // "7 Test Avenue" is one task, not seven.

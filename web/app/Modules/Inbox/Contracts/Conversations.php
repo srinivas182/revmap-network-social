@@ -49,6 +49,9 @@ interface Conversations
      */
     public function with(int $userId, array $others): array;
 
+    /** Conversations with something this person has not read. */
+    public function unread(int $userId): int;
+
     /** False after SRE stopped someone from writing to others. */
     public function mayWrite(int $userId): bool;
 

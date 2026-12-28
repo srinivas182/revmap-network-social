@@ -47,7 +47,10 @@ function home(User $agent, array $change = []): Listing
         'agency_id' => $membership?->agency_id, 'agent_id' => $agent->id, 'kind' => 'residential', 'category' => 'House', 'street_number' => '12', 'street' => 'Sample Street', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220',
         'beds' => 4, 'baths' => 2, 'price' => 865000, 'headline' => 'A home', 'description' => str_repeat('good words here ', 10), ...$change,
     ]);
-    $listing->media()->create(['kind' => 'photo', 'source' => 'x', 'source_key' => str_repeat('a', 64), 'status' => 'ready']);
+    // A house needs three photos before it can go live.
+    foreach (['a', 'b', 'c'] as $at => $key) {
+        $listing->media()->create(['kind' => 'photo', 'source' => 'x', 'source_key' => str_repeat($key, 64), 'status' => 'ready', 'position' => $at]);
+    }
 
     return $listing->load('media');
 }
@@ -60,6 +63,8 @@ it('adds a home from address to live', function (): void {
 
     $this->put("/listings/{$home->id}", ['category' => 'House', 'beds' => 3, 'baths' => 1, 'price' => 700000]);
     $this->post("/listings/{$home->id}/photos", ['photos' => [UploadedFile::fake()->image('front.jpg', 2400, 1600)]])->assertSessionHasNoErrors();
+    expect($home->refresh()->load('media')->missing())->toContain('3 photos or more');
+    $this->post("/listings/{$home->id}/photos", ['photos' => [UploadedFile::fake()->image('kitchen.jpg', 2000, 1500), UploadedFile::fake()->image('garden.jpg', 1900, 1400)]])->assertSessionHasNoErrors();
     $draft = $this->postJson("/listings/{$home->id}/draft")->assertOk()->json();
     expect($draft['byAi'])->toBeFalse();
     $this->put("/listings/{$home->id}", ['headline' => $draft['headline'], 'description' => $draft['description']]);
@@ -84,7 +89,7 @@ it('allows only sensible moves', function (string $from, bool $rental, string $t
 
 it('knows what each kind of property needs', function (string $kind, bool $rental, array $give): void {
     $home = Listing::query()->create(['agent_id' => agent()->id, 'kind' => $kind, 'is_rental' => $rental, 'street' => 'A Street', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'category' => 'Other', 'headline' => 'H', 'description' => str_repeat('words ', 25), ...$give]);
-    $home->media()->create(['kind' => 'photo', 'source_key' => 'a']);
+    array_map(fn (string $key) => $home->media()->create(['kind' => 'photo', 'source_key' => $key]), $kind === 'residential' ? ['a', 'b', 'c'] : ['a']);
     expect($home->load('media')->missing())->toBe([]);
 })->with([
     ['residential', false, ['beds' => 2, 'baths' => 1, 'price_text' => 'Contact agent']], ['residential', true, ['beds' => 2, 'baths' => 1, 'rent_week' => 450]], ['land', false, ['price' => 400000, 'land_m2' => 600]],

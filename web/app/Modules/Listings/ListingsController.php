@@ -10,7 +10,9 @@ use App\Modules\Billing\Contracts\PackageLife;
 use App\Modules\Billing\Contracts\Packages;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Leads\Contracts\HomeBuyers;
+use App\Modules\Listings\Contracts\HomeFeatures;
 use App\Modules\Listings\Contracts\Kind;
+use App\Modules\Listings\Contracts\Rooms;
 use App\Modules\Offers\Contracts\HomeOffers;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Features\Features;
@@ -117,9 +119,9 @@ final class ListingsController
     {
         $listing = $this->find($user, $id);
         abort_if($listing->fromCrm(), 409, 'Change this in your CRM. It arrives here by itself.');
-        abort_if(in_array($listing->status, [Status::Withdrawn, Status::OffMarket], true), 409, 'This home is off the market. Open it as a draft first.');
+        abort_if($listing->isPutAway(), 409, 'This home is off the market. Open it as a draft first.');
         // What the owner proved stays as it was proved.
-        $this->listings->save($listing, Arr::except($request->validate(ListingInput::rules()), $listing->by_owner ? ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'is_rental'] : []), $user);
+        $this->listings->save($listing, Arr::except($request->validate(ListingInput::rules(), ListingInput::WORDS), $listing->by_owner ? ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'is_rental'] : []), $user);
 
         return $request->filled('go') ? redirect("/listings/{$listing->id}/edit?step=".urlencode($request->string('go')->limit(12, '')->toString())) : back()->with('message', 'Saved.');
     }
@@ -193,6 +195,7 @@ final class ListingsController
     public function agents(#[CurrentUser] User $user, Request $request, AgencyDirectory $directory, int $id): RedirectResponse
     {
         $listing = $this->find($user, $id);
+        abort_if($listing->isPutAway(), 409, 'This home is off the market. Open it as a draft first.');
         abort_if($listing->agency_id === null || $listing->by_owner, 404);
         $asked = array_map(intval(...), $request->validate(['agents' => ['present', 'array', 'max:3'], 'agents.*' => ['integer', 'distinct']], ['agents.max' => 'A home can have four agents at most.'])['agents']);
         $this->listings->save($listing, ['with_agents' => array_values(array_diff(array_intersect($asked, array_keys($directory->team($listing->agency_id))), [$listing->agent_id]))], $user);
@@ -204,6 +207,7 @@ final class ListingsController
     public function guide(#[CurrentUser] User $user, Request $request, FileStore $files, int $id): RedirectResponse
     {
         $listing = $this->find($user, $id);
+        abort_if($listing->isPutAway(), 409, 'This home is off the market. Open it as a draft first.');
         $request->validate(['guide' => ['required', 'file', 'mimes:pdf', 'max:10240']], ['guide.required' => 'Choose the PDF.', 'guide.mimes' => 'Use a PDF.', 'guide.max' => 'Use a PDF under 10 MB.']);
         $this->listings->keepGuide($listing, (string) $request->file('guide')->get(), Str::limit($request->file('guide')->getClientOriginalName(), 100, ''), $files, $user);
 
@@ -213,6 +217,7 @@ final class ListingsController
     public function dropGuide(#[CurrentUser] User $user, FileStore $files, int $id): RedirectResponse
     {
         $listing = $this->find($user, $id);
+        abort_if($listing->isPutAway(), 409, 'This home is off the market. Open it as a draft first.');
         $listing->guide === null || $files->delete($listing->guide['place'], $listing->guide['path']);
         $this->listings->save($listing, ['guide' => null], $user);
 
@@ -295,14 +300,7 @@ final class ListingsController
         return [
             'kinds' => array_map(fn (Kind $kind): array => ['key' => $kind->value, 'label' => $kind->label(), 'categories' => $kind->categories(), 'rooms' => $kind->hasRooms()], Kind::cases()),
             'states' => ListingInput::STATES,
-            'features' => [
-                ['label' => 'Inside', 'items' => ['Ensuite', 'Built-in robes', 'Walk-in robe', 'Study', 'Second living area', 'Dishwasher', 'Gas cooking', 'Laundry', 'Floorboards', 'Furnished']],
-                ['label' => 'Outside', 'items' => ['Outdoor entertaining', 'Balcony', 'Courtyard', 'Garden', 'Fenced yard', 'Pool', 'Spa', 'Shed', 'Tennis court', 'Water views']],
-                ['label' => 'Parking', 'items' => ['Garage', 'Carport', 'Off-street parking', 'Remote garage', 'Electric car charger']],
-                ['label' => 'Heating and cooling', 'items' => ['Air conditioning', 'Heating', 'Ducted heating', 'Ducted cooling', 'Ceiling fans', 'Fireplace']],
-                ['label' => 'Energy and water', 'items' => ['Solar panels', 'Battery', 'Solar hot water', 'Water tank', 'Double glazing', 'NBN']],
-                ['label' => 'Safety and access', 'items' => ['Alarm system', 'Intercom', 'Lift', 'No steps', 'Wheelchair access', 'Pets allowed']],
-            ],
+            'features' => HomeFeatures::groups(), 'rooms' => Rooms::NAMES,
         ];
     }
 
@@ -320,9 +318,9 @@ final class ListingsController
     private function full(Listing $listing): array
     {
         return [
-            ...$listing->only(['id', 'category', 'is_rental', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'show_address', 'price', 'price_text', 'show_price', 'rent_week', 'bond', 'beds', 'baths', 'cars', 'land_m2', 'building_m2', 'headline', 'description', 'features', 'video_url', 'tour_url', 'sold_price', 'notes']),
+            ...$listing->only(['id', 'category', 'is_rental', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'show_address', 'price', 'price_text', 'show_price', 'rent_week', 'bond', 'beds', 'baths', 'cars', 'land_m2', 'building_m2', 'rooms', 'headline', 'description', 'features', 'video_url', 'tour_url', 'sold_price', 'notes']),
             'available_on' => $listing->available_on?->toDateString(), 'kind' => $listing->kind->value, 'status' => $listing->status->value, 'statusLabel' => $listing->status->label(), 'address' => $listing->address(), 'priceLabel' => $listing->priceLabel(),
-            'fromCrm' => $listing->fromCrm(), 'byOwner' => $listing->by_owner, 'missing' => $listing->missing(), 'agent' => $listing->agent->name ?? $listing->crm_agent['name'] ?? null,
+            'fromCrm' => $listing->fromCrm(), 'byOwner' => $listing->by_owner, 'missing' => $listing->missing(), 'photosNeeded' => $listing->photosNeeded(), 'agent' => $listing->agent->name ?? $listing->crm_agent['name'] ?? null,
             'media' => $listing->media->map(fn (Media $one): array => $one->toView($this->files))->values(),
             'visits' => $listing->visits->map(fn (Visit $one): array => ['id' => $one->id, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String()]),
             'publishedAt' => $listing->published_at?->toIso8601String(), 'soldOn' => $listing->status === Status::Sold ? $listing->sold_on?->toIso8601String() : null, 'changedAt' => $listing->updated_at->toIso8601String(),

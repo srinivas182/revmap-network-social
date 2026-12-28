@@ -12,6 +12,7 @@ use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Audit\Audit;
 use App\Platform\Roles\Role;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /** The other way round from an invitation: the agent asks, and the owner of the agency decides. */
 final readonly class AgencyRequests
@@ -21,11 +22,14 @@ final readonly class AgencyRequests
     public function __construct(private People $people, private AgencyDirectory $directory, private Notifier $notifier, private Audit $audit) {}
 
     /** @return list<array{id: int, name: string}> agencies that SRE approved */
-    public function find(string $words): array
+    public function find(string $words, ?int $userId = null): array
     {
         $words = trim($words);
 
-        return mb_strlen($words) < 2 ? [] : array_values(Agency::query()->whereLike('name', '%'.addcslashes($words, '%_\\').'%')->whereHas('memberships', fn ($one) => $one->where(['role' => Role::Agency->value, 'status' => 'active']))
+        // An agency where this person works already is not offered again.
+        $mine = $userId === null ? [] : Membership::query()->where('user_id', $userId)->whereNotNull('agency_id')->where('status', '<>', 'ended')->pluck('agency_id')->all();
+
+        return mb_strlen($words) < 2 ? [] : array_values(Agency::query()->whereLike('name', '%'.addcslashes($words, '%_\\').'%')->whereKeyNot($mine)->whereHas('memberships', fn ($one) => $one->where(['role' => Role::Agency->value, 'status' => 'active']))
             ->orderBy('name')->limit(8)->get()->map(fn (Agency $one): array => ['id' => $one->id, 'name' => $one->name])->all());
     }
 
@@ -33,6 +37,11 @@ final readonly class AgencyRequests
     {
         abort_unless($membership->agency_id === null && in_array($membership->role, self::ROLES, true), 422, 'This role is in an agency already.');
         $owner = $this->directory->owner($agencyId) ?? abort(404);
+
+        if (Membership::query()->where(['user_id' => $membership->user_id, 'agency_id' => $agencyId])->where('status', '<>', 'ended')->exists()) {
+            throw ValidationException::withMessages(['agency' => 'You are in this agency already. Choose it under Login As.']);
+        }
+
         $request = DB::transaction(function () use ($membership, $agencyId): AgencyRequest {
             AgencyRequest::query()->where(['membership_id' => $membership->id, 'status' => 'waiting'])->where('agency_id', '<>', $agencyId)->delete();
             $request = AgencyRequest::query()->firstOrCreate(['membership_id' => $membership->id, 'agency_id' => $agencyId, 'status' => 'waiting']);

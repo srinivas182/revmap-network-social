@@ -26,24 +26,25 @@ export default function Leads({ stages, leads, team, mayChange, most, isAdvert, 
     const [dragged, setDragged] = useState<number | null>(null);
     const [over, setOver] = useState<number | null>(null);
     const [ending, setEnding] = useState<{ lead: LeadCard; stage: Stage } | null>(null);
+    const [back, setBack] = useState<{ lead: LeadCard; stage: Stage; was: Stage } | null>(null);
     const [editing, setEditing] = useState(false);
     const find = words.trim().toLowerCase();
     const shown = leads.filter((one) => (filter === 'all' || (filter === 'late' ? one.late : one.heat === 'hot')) && (who === '' || one.agent === who) && (find === '' || `${one.name} ${one.about} ${one.phone ?? ''}`.toLowerCase().includes(find))).sort((a, b) => Number(b.late) - Number(a.late));
     const move = (lead: LeadCard, id: number) => {
         const stage = stages.find((one) => one.id === id);
         if (!stage || lead.stage === id) return;
+        const was = stages.find((one) => one.id === lead.stage);
         if (stage.kind !== 'open') setEnding({ lead, stage });
+        else if (was && was.kind !== 'open') setBack({ lead, stage, was });
         else router.put(`/leads/${lead.id}/stage`, { stage: id }, { preserveScroll: true, preserveState: true });
     };
     const drop = (id: number) => { const lead = leads.find((one) => one.id === dragged); setOver(null); setDragged(null); if (lead) move(lead, id); };
     const [open, setOpen] = useState<number[]>([]);
-    // What is over stands folded at the side, so the work that is left has the whole width.
-    const [shut, setShut] = useState<number[]>(() => stages.filter((one) => one.kind !== 'open').map((one) => one.id));
     const [look, setLook] = useState<'board' | 'list'>('board');
     const names = [...new Set(Object.values(team))];
     const kpis: KpiData[] = [
-        { label: 'Late', value: formatNumber(numbers.late), note: numbers.late ? `Over ${lateHours} hours` : 'Nobody waits too long', tone: numbers.late ? 'bad' : 'good' },
-        { label: 'New leads', value: formatNumber(numbers.came), note: 'Last 30 days', tone: 'plain', trend: weeks.map((one) => one.total) },
+        { label: 'Late', value: formatNumber(numbers.late), note: numbers.late ? `Wait over ${lateHours} hours` : `Nobody waits over ${lateHours} hours`, tone: numbers.late ? 'bad' : 'good' },
+        { label: 'Leads that came', value: formatNumber(numbers.came), note: 'Last 30 days, all stages', tone: 'plain', trend: weeks.map((one) => one.total) },
         { label: 'Your usual answer', value: numbers.wait === null ? 'None yet' : wait(numbers.wait), note: 'Middle time, 30 days', tone: numbers.wait === null ? 'plain' : numbers.wait <= lateHours * 60 ? 'good' : 'warn' },
         { label: stages.find((one) => one.kind === 'won')?.name ?? 'Won', value: formatNumber(numbers.won), note: numbers.value ? `${dollars(numbers.value)} in 90 days` : 'Last 90 days', tone: numbers.won ? 'good' : 'plain' },
     ];
@@ -68,11 +69,9 @@ export default function Leads({ stages, leads, team, mayChange, most, isAdvert, 
                     {shown.every((one) => one.stage !== at) && <p className="rounded-card border border-line bg-surface py-8 text-center text-ink-soft">Nobody here.</p>}
                 </div>
                 {look === 'list' ? <List leads={shown} stages={stages} move={move} /> : (
-                    <div className="-mx-1 grid items-stretch gap-3 overflow-x-auto overscroll-x-contain px-1 pb-3 max-lg:hidden" style={{ gridTemplateColumns: stages.map((one) => (shut.includes(one.id) ? '3.5rem' : 'minmax(13.5rem, 1fr)')).join(' ') }}>{stages.map((stage, index) => { const here = shown.filter((one) => one.stage === stage.id); const worth = here.reduce((sum, one) => sum + (one.value ?? 0), 0); const most = open.includes(stage.id) ? here.length : 6; const colour = colourOf(stage, index); const dropHere = { onDragOver: (event: DragEvent) => { event.preventDefault(); setOver(stage.id); }, onDragLeave: () => setOver(null), onDrop: () => drop(stage.id) }; return shut.includes(stage.id) ? (
-                        <button key={stage.id} type="button" aria-label={`Open ${stage.name}, ${here.length}`} onClick={() => setShut(shut.filter((one) => one !== stage.id))} {...dropHere} className={`flex min-h-64 flex-col items-center gap-3 rounded-2xl border-t-[3px] py-3 transition-colors hover:bg-[#e3eaf4] ${over === stage.id ? 'bg-action-soft ring-2 ring-action' : 'bg-[#eef2f8]'}`} style={{ borderColor: colour }}><span className="grid h-6 min-w-6 place-items-center rounded-pill px-1.5 text-sm font-bold text-white" style={{ background: colour }}>{here.length}</span><span className="font-bold [writing-mode:vertical-rl]">{stage.name}{worth ? `, ${dollars(worth)}` : ''}</span></button>
-                    ) : (
+                    <div className="-mx-1 grid items-stretch gap-3 overflow-x-auto overscroll-x-contain px-1 pb-3 max-lg:hidden" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(13.5rem, 1fr))` }}>{stages.map((stage, index) => { const here = shown.filter((one) => one.stage === stage.id); const worth = here.reduce((sum, one) => sum + (one.value ?? 0), 0); const most = open.includes(stage.id) ? here.length : 6; const colour = colourOf(stage, index); const dropHere = { onDragOver: (event: DragEvent) => { event.preventDefault(); setOver(stage.id); }, onDragLeave: () => setOver(null), onDrop: () => drop(stage.id) }; return (
                         <section key={stage.id} aria-label={stage.name} {...dropHere} className={`min-h-64 rounded-2xl p-2 transition-colors ${over === stage.id ? 'bg-action-soft ring-2 ring-action' : 'bg-[#eef2f8]'}`}>
-                            <h2 className="mb-2 rounded-xl border-t-[3px] bg-surface px-3 py-2.5 shadow-sm" style={{ borderColor: colour }}><span className="flex items-center justify-between gap-2 font-bold">{stage.kind === 'open' ? stage.name : <button type="button" title="Fold" onClick={() => setShut([...shut, stage.id])} className="hover:underline">{stage.name}</button>}<span className="grid h-6 min-w-6 place-items-center rounded-pill px-1.5 text-sm text-white" style={{ background: colour }}>{here.length}</span></span><span className="block text-sm font-normal text-ink-soft">{worth ? dollars(worth) : here.some((one) => one.late) ? `${here.filter((one) => one.late).length} late` : ' '}</span></h2>
+                            <h2 className="mb-2 rounded-xl border-t-[3px] bg-surface px-3 py-2.5 shadow-sm" style={{ borderColor: colour }}><span className="flex items-center justify-between gap-2 font-bold">{stage.name}<span className="grid h-6 min-w-6 place-items-center rounded-pill px-1.5 text-sm text-white" style={{ background: colour }}>{here.length}</span></span><span className="block text-sm font-normal text-ink-soft">{worth ? dollars(worth) : here.some((one) => one.late) ? `${here.filter((one) => one.late).length} late` : ' '}</span></h2>
                             <ul className="grid content-start gap-2">{here.slice(0, most).map((lead) => <li key={lead.id} draggable onDragStart={() => setDragged(lead.id)} onDragEnd={() => { setDragged(null); setOver(null); }} className={`cursor-grab active:cursor-grabbing ${dragged === lead.id ? 'opacity-40' : ''}`}><Lead lead={lead} stages={stages} move={move} /></li>)}</ul>
                             {here.length === 0 && <p className="py-8 text-center text-sm text-ink-soft">Drop someone here</p>}
                             {here.length > most && <button type="button" onClick={() => setOpen([...open, stage.id])} className="mt-2 min-h-10 w-full rounded-xl font-semibold text-action-dark hover:bg-surface">Show {here.length - most} more</button>}
@@ -82,6 +81,7 @@ export default function Leads({ stages, leads, team, mayChange, most, isAdvert, 
                 <div className="mt-6 lg:hidden"><h2 className="mb-3 text-xl font-bold">Your numbers</h2><KpiGrid items={kpis} /></div>
                 {mayChange && <Button look="line" className="mt-4 w-full lg:hidden" onClick={() => setEditing(true)}><Settings2 size={18} aria-hidden />Change your stages</Button>}
             </>}
+            <Dialog title={back ? `Move ${back.lead.name} back?` : ''} open={back !== null} onClose={() => setBack(null)}>{back && <><p>This lead is under <strong>{back.was.name}</strong>{back.was.kind === 'won' ? ', so it is counted as sold. Moving it back takes it out of your sold numbers.' : '.'} The history of the lead keeps both steps.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setBack(null)}>Leave it</Button><Button onClick={() => router.put(`/leads/${back.lead.id}/stage`, { stage: back.stage.id }, { preserveScroll: true, preserveState: true, onSuccess: () => setBack(null) })}>Move to {back.stage.name}</Button></div></>}</Dialog>
             {ending && <EndDialog lead={ending.lead} stage={ending.stage} close={() => setEnding(null)} />}
             <Dialog title="Your stages" open={editing} onClose={() => setEditing(false)}><Stages stages={stages} most={most} done={() => setEditing(false)} /></Dialog>
         </>

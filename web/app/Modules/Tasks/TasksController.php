@@ -180,10 +180,18 @@ final class TasksController
     /** @return array{User, array<string, mixed>} */
     private function input(User $user, Request $request, ?Job $job = null): array
     {
+        $now = now('Australia/Melbourne');
+        // A new task is for today or later. One that is late already may keep its day while someone changes its words.
+        $earliest = 'after_or_equal:'.($job === null ? $now->toDateString() : '2020-01-01');
         $input = $request->validate([
-            'title' => ['required', 'string', 'min:2', 'max:160'], 'details' => ['nullable', 'string', 'max:3000'], 'for' => ['nullable', 'integer'], 'due_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:2020-01-01', 'before:2100-01-01'], 'due_at' => ['nullable', 'date_format:H:i'],
+            'title' => ['required', 'string', 'min:2', 'max:160'], 'details' => ['nullable', 'string', 'max:3000'], 'for' => ['nullable', 'integer'], 'due_on' => ['nullable', 'date_format:Y-m-d', $earliest, 'before:2100-01-01'], 'due_at' => ['nullable', 'date_format:H:i'],
             'is_urgent' => ['boolean'], 'repeats' => ['nullable', Rule::in(array_keys(Job::REPEATS))], 'steps' => ['array', 'max:30'], 'steps.*' => ['string', 'max:160'], 'about' => ['nullable', 'string', 'max:200'], 'link' => ['nullable', 'string', 'max:200', 'regex:#^/(leads|listings|property|messages|clients|inspections|offers)/[A-Za-z0-9/_-]+$#'],
-        ], ['title.required' => 'Write what must be done.', 'title.min' => 'Write a little more.']);
+        ], ['title.required' => 'Write what must be done.', 'title.min' => 'Write a little more.', 'due_on.after_or_equal' => 'This day is over. Choose today or later.']);
+
+        if ($job === null && ($input['due_on'] ?? null) === $now->toDateString() && ($input['due_at'] ?? null) !== null && $input['due_at'] < $now->format('H:i')) {
+            throw ValidationException::withMessages(['due_at' => "It is {$now->format('g:i a')} in Melbourne now. Choose a later time."]);
+        }
+
         $to = (int) ($input['for'] ?? $user->id);
         // Who has it already may keep it, also when they are no longer on the list.
         $link = $job !== null && $job->for_user_id === $to ? ['kind' => $job->kind, 'agency' => $job->agency_id] : $this->people->link($user, $to);

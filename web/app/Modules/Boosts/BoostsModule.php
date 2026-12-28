@@ -68,7 +68,7 @@ final class BoostsModule extends Module
 
         return match (true) {
             $role->role === Role::Admin => [new MenuItem('Seen first', '/admin/boosts', 'boosts', 17, StaffArea::Listings)],
-            in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::Seller], true) => $on('boosts.on') ? [new MenuItem('Boost', '/boosts', 'boosts', 17, permission: Permission::Listings)] : [],
+            in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::Seller], true) => $on('boosts.on') && app(Shop::class)->isOpen() ? [new MenuItem('Boost', '/boosts', 'boosts', 17, permission: Permission::Listings)] : [],
             default => $on('early.on') ? [new MenuItem('Early Access', '/early', 'early', 12)] : [],
         };
     }
@@ -100,6 +100,6 @@ final class BoostsModule extends Module
 
     public function boot(): void
     {
-        Inertia::share('boosting', fn (): bool => app(Features::class)->enabled('boosts.on', auth()->user()));
+        Inertia::share('boosting', fn (): bool => app(Features::class)->enabled('boosts.on', auth()->user()) && app(Shop::class)->isOpen());
     }
 }

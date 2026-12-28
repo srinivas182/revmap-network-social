@@ -31,7 +31,7 @@ final class ReaXml
     ];
 
     private const FEATURES = [
-        'airConditioning' => 'Air conditioning', 'alarmSystem' => 'Alarm', 'balcony' => 'Balcony', 'builtInRobes' => 'Built-in robes', 'courtyard' => 'Courtyard', 'deck' => 'Deck', 'dishwasher' => 'Dishwasher', 'ductedCooling' => 'Ducted cooling', 'ductedHeating' => 'Ducted heating',
+        'airConditioning' => 'Air conditioning', 'alarmSystem' => 'Alarm system', 'balcony' => 'Balcony', 'builtInRobes' => 'Built-in robes', 'courtyard' => 'Courtyard', 'deck' => 'Deck', 'dishwasher' => 'Dishwasher', 'ductedCooling' => 'Ducted cooling', 'ductedHeating' => 'Ducted heating',
         'evaporativeCooling' => 'Evaporative cooling', 'floorboards' => 'Floorboards', 'fullyFenced' => 'Fenced yard', 'gasHeating' => 'Gas heating', 'gym' => 'Gym', 'insideSpa' => 'Indoor spa', 'intercom' => 'Intercom', 'openFirePlace' => 'Fireplace', 'outdoorEnt' => 'Outdoor entertaining', 'outsideSpa' => 'Outdoor spa', 'petFriendly' => 'Pets allowed',
         'poolInGround' => 'Pool', 'poolAboveGround' => 'Pool', 'reverseCycleAirCon' => 'Reverse cycle air conditioning', 'rumpusRoom' => 'Rumpus room', 'secureParking' => 'Secure parking', 'shed' => 'Shed', 'solarPanels' => 'Solar panels', 'study' => 'Study', 'tennisCourt' => 'Tennis court', 'vacuumSystem' => 'Vacuum system', 'waterTank' => 'Water tank', 'workshop' => 'Workshop', 'furnished' => 'Furnished',
     ];
@@ -229,7 +229,8 @@ final class ReaXml
             }
         }
 
-        return ['beds' => $this->number($rooms->bedrooms), 'baths' => $this->number($rooms->bathrooms), 'cars' => $cars === [] ? null : min(99, array_sum($cars)), 'features' => array_slice(array_values(array_unique($features)), 0, 60)];
+        return ['beds' => $this->number($rooms->bedrooms), 'baths' => $this->number($rooms->bathrooms), 'cars' => $cars === [] ? null : min(99, array_sum($cars)),
+            'rooms' => array_filter(['toilets' => $this->number($rooms->toilets), 'ensuites' => $this->number($rooms->ensuite), 'living' => $this->number($rooms->livingAreas), 'garages' => $this->number($rooms->garages), 'carports' => $this->number($rooms->carports), 'open' => $this->number($rooms->openSpaces)]) ?: null, 'features' => array_slice(array_values(array_unique($features)), 0, 60)];
     }
 
     /** @return array<string, mixed> */

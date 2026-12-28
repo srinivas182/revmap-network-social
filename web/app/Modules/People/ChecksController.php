@@ -51,9 +51,9 @@ final class ChecksController
         ]);
     }
 
-    public function agencies(Request $request, AgencyRequests $requests): JsonResponse
+    public function agencies(Request $request, #[CurrentUser] User $user, AgencyRequests $requests): JsonResponse
     {
-        return response()->json($requests->find($request->string('q')->limit(80, '')->toString()));
+        return response()->json($requests->find($request->string('q')->limit(80, '')->toString(), $user->id));
     }
 
     public function agency(Request $request, #[CurrentUser] User $user, AgencyRequests $requests, int $id): RedirectResponse

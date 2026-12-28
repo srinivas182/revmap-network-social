@@ -7,10 +7,31 @@ const edge = (error?: string) => (error ? 'border-bad' : 'border-line-strong');
 
 type Shared = { label: string; help?: string | null; error?: string };
 
-function Field({ label, help, error, id, children }: Shared & { id: string; children: ReactNode }) {
+/** Shows that a field cannot stay empty. */
+export const Must = () => <span aria-hidden title="Must be filled" className="ml-0.5 text-bad">*</span>;
+
+/**
+ * What is wrong with a phone number, while someone types it. The site checks it again with the same rule (PhoneNumber).
+ * A number that is only not finished says nothing until the person leaves the field.
+ */
+export function phoneProblem(value: string, isDone: boolean): string | undefined {
+    const typed = value.trim();
+    if (typed === '') return undefined;
+    if (/[^0-9() .+-]/.test(typed)) return 'Use numbers only, such as 0412 345 678.';
+    const all = typed.replace(/[^\d+]/g, '');
+    if (all.startsWith('+') && !all.startsWith('+61'.slice(0, all.length))) return all.length > 16 ? 'This number is too long.' : isDone && all.length < 9 ? 'This number is too short.' : undefined;
+    const digits = all.startsWith('+') ? `0${all.slice(3).replace(/^0/, '')}` : all;
+    if (all.startsWith('+') && all.length < 4) return isDone ? 'This number is too short.' : undefined;
+    const most = digits.startsWith('13') && !digits.startsWith('1300') ? 6 : 10;
+    if (!/^(0($|[23478])|1($|[38]))/.test(digits)) return 'An Australian number starts with 0, 13 or 1800, such as 0412 345 678. For another country, start with +.';
+    if (digits.length > (digits.startsWith('130') ? 10 : most)) return `This number has ${digits.length} digits. It should have ${digits.startsWith('130') ? 10 : most}.`;
+    return isDone && digits.length < most ? `This number has ${digits.length} digits. It should have ${most}.` : undefined;
+}
+
+function Field({ label, help, error, id, must, children }: Shared & { id: string; must?: boolean; children: ReactNode }) {
     return (
         <div>
-            <label htmlFor={id} className="font-medium">{label}</label>
+            <label htmlFor={id} className="font-medium">{label}{must && <Must />}</label>
             {children}
             {error ? <p id={`${id}-note`} role="alert" className="mt-1.5 text-sm font-medium text-bad">{error}</p>
                 : help ? <p id={`${id}-note`} className="mt-1.5 text-sm text-ink-soft">{help}</p> : null}
@@ -34,10 +55,12 @@ export function useShownError(error?: string): [string | undefined, () => void] 
 
 export function TextField({ label, help, error: said, className = '', onChange, ...rest }: Shared & InputHTMLAttributes<HTMLInputElement>) {
     const id = useId();
-    const [error, edited] = useShownError(said);
+    const [shown, edited] = useShownError(said);
+    const [isLeft, setLeft] = useState(false);
+    const error = shown ?? (rest.type === 'tel' ? phoneProblem(String(rest.value ?? ''), isLeft) : undefined);
     return (
-        <Field {...{ label, help, error, id }}>
-            <input id={id} aria-invalid={!!error} aria-describedby={error || help ? `${id}-note` : undefined} className={`${control} ${edge(error)} ${className}`} onChange={(event) => { edited(); onChange?.(event); }} {...rest} />
+        <Field {...{ label, help, error, id }} must={rest.required || rest['aria-required'] === true}>
+            <input id={id} aria-invalid={!!error} aria-describedby={error || help ? `${id}-note` : undefined} className={`${control} ${edge(error)} ${className}`} {...rest} onBlur={(event) => { setLeft(true); rest.onBlur?.(event); }} onChange={(event) => { edited(); onChange?.(event); }} />
         </Field>
     );
 }
@@ -48,7 +71,7 @@ export function SecretField({ label, help, error, ...rest }: Shared & Omit<Input
     const [shown, setShown] = useState(false);
     const Icon = shown ? EyeOff : Eye;
     return (
-        <Field {...{ label, help, error, id }}>
+        <Field {...{ label, help, error, id }} must={rest.required}>
             <div className="relative">
                 <input id={id} type={shown ? 'text' : 'password'} aria-invalid={!!error} aria-describedby={error || help ? `${id}-note` : undefined} className={`${control} pr-13 ${edge(error)}`} {...rest} />
                 <button type="button" onClick={() => setShown(!shown)} aria-label={shown ? 'Hide what you typed' : 'Show what you typed'} className="absolute inset-y-0 right-0 grid w-12 place-items-center text-ink-soft hover:text-ink">
@@ -63,7 +86,7 @@ export function SelectField({ label, help, error: said, options = [], children, 
     const id = useId();
     const [error, edited] = useShownError(said);
     return (
-        <Field {...{ label, help, error, id }}>
+        <Field {...{ label, help, error, id }} must={rest.required || rest['aria-required'] === true}>
             <select id={id} aria-invalid={!!error} aria-describedby={error || help ? `${id}-note` : undefined} className={`${control} ${edge(error)}`} onChange={(event) => { edited(); onChange?.(event); }} {...rest}>
                 {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}{children}
             </select>

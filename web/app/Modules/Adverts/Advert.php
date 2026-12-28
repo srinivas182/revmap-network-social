@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Adverts;
 
 use App\Platform\Support\PhoneNumber;
+use App\Platform\Support\PublicWebsite;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -70,7 +71,7 @@ final class Advert extends Model
     {
         return [
             'spot' => ['required', Rule::enum(Spot::class)], 'postcode' => ['required', 'digits:4'], 'category' => ['required', Rule::in(self::CATEGORIES)], 'business' => ['required', 'string', 'max:80'], 'title' => ['required', 'string', 'max:80'], 'words' => ['nullable', 'string', 'max:160'],
-            'website' => ['nullable', 'url:https', 'max:300', 'required_without:phone'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'licence' => ['nullable', 'string', 'max:40', Rule::requiredIf(in_array($category, self::LICENSED, true))], 'offer' => ['nullable', 'string', 'max:80'], 'offer_until' => ['nullable', 'required_with:offer', 'date_format:Y-m-d', 'after:today', 'before:'.today()->addYear()->toDateString()], 'picture' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+            'website' => ['nullable', 'url:https', 'max:300', 'required_without:phone', new PublicWebsite], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'licence' => ['nullable', 'string', 'max:40', Rule::requiredIf(in_array($category, self::LICENSED, true))], 'offer' => ['nullable', 'string', 'max:80'], 'offer_until' => ['nullable', 'required_with:offer', 'date_format:Y-m-d', 'after:today', 'before:'.today()->addYear()->toDateString()], 'picture' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
         ];
     }
 

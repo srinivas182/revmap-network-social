@@ -59,7 +59,7 @@ final class PeopleController
             'introducedBy' => $user->introduced_by === null ? null : User::query()->whereKey($user->introduced_by)->value('name'),
             'introduced' => User::query()->where('introduced_by', $user->id)->count(), 'brought' => User::query()->where('introduced_by', $user->id)->latest('id')->limit(50)->get(['id', 'name', 'email', 'created_at'])->map(fn (User $one): array => ['id' => $one->id, 'name' => $one->name, 'email' => $one->email, 'joinedAt' => $one->created_at->toIso8601String()]),
             'roles' => Membership::query()->with('agency')->where('user_id', $user->id)->orderByRaw("status = 'ended'")->latest('id')->get()->map(fn (Membership $one): array => [
-                'id' => $one->id, 'label' => $one->role->label(), 'agency' => $one->agency?->name, 'status' => $one->status, 'isOwner' => $one->role === Role::Agency, 'licenceEnds' => $one->licence_expires_on?->toDateString(),
+                'id' => $one->id, 'label' => $one->role->label(), 'agency' => $one->agency?->name, 'status' => $one->status, 'isOwner' => $one->role === Role::Agency, 'check' => $one->status === 'waiting' ? $one->checks()->where('status', 'waiting')->latest('id')->value('id') : null, 'licenceEnds' => $one->licence_expires_on?->toDateString(),
             ]),
             'history' => AuditEntry::query()->with('user:id,name')->where(fn ($query) => $query->where('user_id', $user->id)->orWhere('subject', 'user:'.$user->id))->latest('id')->limit(20)->get()->map(fn (AuditEntry $entry): array => [
                 'id' => $entry->id, 'at' => $entry->created_at->toIso8601String(), 'who' => $entry->user->name ?? 'System', 'action' => $entry->action, 'subject' => $entry->subject, 'reason' => $entry->reason,
