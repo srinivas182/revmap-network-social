@@ -120,6 +120,7 @@ final class PeopleModule extends Module
         return [
             new SettingDefinition('people.check-hours', 'Check new members within this many hours', 'Agents, agencies, groups and new licences.', 'integer', 24, ['min:1', 'max:120']),
             new SettingDefinition('people.one-agent-type', 'One kind of agent for each person', 'On: a person is a listing agent, a buyers agent or a property manager. Off: one person can have all three.', 'boolean', true),
+            new SettingDefinition('people.one-agency', 'An agent works for one agency', 'On: an agent leaves the first agency before joining another one. Off: an agent can work for two.', 'boolean', true),
             new SettingDefinition('people.community-alone', 'A community group has its own login', 'On: the group role cannot stand beside another role. Off: one login can have both. Who has both today keeps them.', 'boolean', true),
             new SettingDefinition('people.highest-first', 'Open the highest role after sign-in', 'Off: someone starts in the role they used last. On: they start in the first role of the list below that they have.', 'boolean', false),
             new SettingDefinition('people.role-order', 'The order of the roles, the highest first', 'With commas between them. A role that is not named comes last.', 'text', FirstRole::ORDER, ['regex:/^[a-z-]+( ?, ?[a-z-]+)*$/']),

@@ -113,6 +113,18 @@ it('moves a lead to sold with its price, and back', function (): void {
     $this->put("/leads/{$lead->id}/stage", ['stage' => $foreign->id])->assertSessionHasErrors('stage');
 });
 
+it('reminds the agent after 20 minutes, once', function (): void {
+    $lead = ($this->lead)();
+    $count = fn (): int => DB::table('alerts')->where('user_id', $lead->agent_id)->where('title', 'like', '%waits for%')->count();
+    $this->travel(10)->minutes();
+    $this->artisan('leads:rounds');
+    expect($count())->toBe(0);
+    $this->travel(12)->minutes();
+    $this->artisan('leads:rounds');
+    $this->artisan('leads:rounds');
+    expect($count())->toBe(1);
+});
+
 it('gives an inspection a day, and makes it a visit', function (): void {
     app(Features::class)->change('inspections.on', Audience::Everyone, 'test');
     $lead = ($this->lead)();

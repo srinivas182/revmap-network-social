@@ -29,6 +29,15 @@ final class Rounds extends Command
             return self::SUCCESS;
         }
 
+        $minutes = (int) $settings->get('leads.nudge-minutes');
+
+        // Soon after it came, a short alert. A lead that waited the whole night is late already, and has its own.
+        foreach ($minutes === 0 ? [] : Lead::query()->unanswered()->whereNull('nudged_at')->whereNull('cleared_at')->whereBetween('created_at', [now()->subHours((int) $settings->get('leads.late-hours')), now()->subMinutes($minutes)])->limit(500)->get() as $lead) {
+            $user = $this->owner($lead, $directory);
+            $user === null || $alerts->nudge($user, $lead);
+            $lead->update(['nudged_at' => now()]);
+        }
+
         $late = Lead::query()->unanswered()->whereNull('late_told_at')->whereNull('cleared_at')->where('created_at', '<', now()->subHours((int) $settings->get('leads.late-hours')))->orderByDesc('score')->limit(2000)->get();
 
         foreach ($late->groupBy(fn (Lead $one): string => $one->agent_id === null ? $one->board : "u{$one->agent_id}") as $group) {

@@ -14,6 +14,12 @@ final class Desk
 {
     public function __construct(private readonly CurrentRole $current, private readonly Features $features) {}
 
+    /** An agent who belongs to no agency has nothing to connect yet. */
+    public function isAlone(): bool
+    {
+        return $this->current->get()?->agencyId === null;
+    }
+
     public function agency(): int
     {
         return $this->current->get()->agencyId ?? abort(404);

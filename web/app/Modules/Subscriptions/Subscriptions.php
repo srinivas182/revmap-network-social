@@ -1,0 +1,178 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Subscriptions;
+
+use App\Models\User;
+use App\Modules\Billing\Contracts\Dues;
+use App\Modules\Billing\Contracts\Till;
+use App\Modules\Messages\Contracts\Alert;
+use App\Modules\Messages\Contracts\AlertKind;
+use App\Modules\Messages\Contracts\Letter;
+use App\Modules\Messages\Contracts\Notifier;
+use App\Modules\People\Contracts\AgencyDirectory;
+use App\Modules\Subscriptions\Contracts\Subscribers;
+use App\Platform\Features\Features;
+use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
+use App\Platform\Settings\Settings;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/** Free days first, then by the month or by the year, from the same card until the person stops it. */
+final readonly class Subscriptions implements Subscribers
+{
+    public function __construct(private Features $features, private Settings $settings, private Till $till, private Dues $dues, private Notifier $notifier, private AgencyDirectory $agencies) {}
+
+    public function isOn(): bool
+    {
+        return $this->features->enabled('module.subscriptions');
+    }
+
+    public function plan(Role $role): ?Plan
+    {
+        return Plan::query()->where('is_on', true)->whereJsonContains('roles', $role->value)->orderBy('position')->orderBy('id')->first();
+    }
+
+    /** The free days begin when SRE approved the role and the person comes in. */
+    public function of(User $user, ?RoleContext $role): ?Subscription
+    {
+        if (! $this->isOn() || $role === null || ! $role->approved || $this->isCovered($role) || ($plan = $this->plan($role->role)) === null) {
+            return null;
+        }
+
+        $one = Subscription::query()->createOrFirst(['user_id' => $user->id, 'plan_id' => $plan->id], ['agency_id' => $role->role === Role::Agency ? $role->agencyId : null, 'trial_until' => Subscription::today()->addDays($plan->trial_days), 'status' => $plan->trial_days > 0 ? 'trial' : 'over']);
+
+        return $one->setRelation('plan', $plan);
+    }
+
+    /** The agency pays for everyone in it, except for an agent who pays with their own money. */
+    public function isCovered(RoleContext $role): bool
+    {
+        return $role->agencyId !== null && $role->role !== Role::Agency && ! $role->paysOwn && $this->plan(Role::Agency) !== null;
+    }
+
+    public function mayPublish(int $userId, ?int $agencyId): bool
+    {
+        // Nobody is held back while SRE cannot take a payment.
+        if (! $this->isOn() || $this->settings->get('subscriptions.needed') === false || ! $this->till->isOpen()) {
+            return true;
+        }
+
+        $found = Subscription::query()->where(fn ($any) => $any->where('user_id', $userId)->when($agencyId !== null, fn ($query) => $query->orWhere('agency_id', $agencyId)))->get();
+
+        // One who has not opened the page yet has all free days before them.
+        return $found->isEmpty() || $found->contains(fn (Subscription $one): bool => $one->status !== 'over');
+    }
+
+    public function start(Subscription $one, User $user, string $cycle): string
+    {
+        $one->update(['cycle' => $cycle, 'stops' => false]);
+        $name = $one->agency_id === null ? $user->name : ($this->agencies->names([$one->agency_id])[$one->agency_id] ?? $user->name);
+
+        return $this->dues->page($user, $one->agency_id, $name, $this->words($one), $one->price($cycle), $one->id, '/subscription');
+    }
+
+    /** Paid: the new month or year begins after the days that are free or paid already, so nobody loses a day. */
+    public function paid(int $id): void
+    {
+        DB::transaction(function () use ($id): void {
+            $one = Subscription::query()->lockForUpdate()->find($id);
+
+            if ($one === null) {
+                return;
+            }
+
+            $from = $one->until()->gt(Subscription::today()) ? $one->until() : Subscription::today();
+            $one->update(['status' => 'active', 'started_on' => $one->started_on ?? Subscription::today(), 'paid_until' => $one->cycle === 'year' ? $from->addYearNoOverflow() : $from->addMonthNoOverflow(), 'told_days' => null, 'tried_on' => null]);
+        });
+    }
+
+    /** The card said no. The person has some days to put it right. */
+    public function failed(int $id): void
+    {
+        $one = Subscription::query()->with(['user', 'plan'])->find($id);
+
+        if ($one !== null && $one->status !== 'over' && $one->tried_on !== null) {
+            $one->update(['status' => 'late']);
+            $days = (int) $this->settings->get('subscriptions.grace');
+            $this->tell($one, "late.{$one->tried_on->toDateString()}", 'Your card did not work', "Please pay your subscription within {$days} days. Until then everything works as before.");
+        }
+    }
+
+    /** Once a day. */
+    public function look(): int
+    {
+        if (! $this->isOn()) {
+            return 0;
+        }
+
+        $today = Subscription::today();
+        $grace = (int) $this->settings->get('subscriptions.grace');
+        $count = 0;
+
+        foreach (Subscription::query()->with(['plan', 'user'])->whereIn('status', ['trial', 'active', 'late'])->whereRaw('greatest(trial_until, coalesce(paid_until, trial_until)) <= ?', [$today->addDays(14)->toDateString()])->orderBy('id')->lazyById(200) as $one) {
+            try {
+                $this->follow($one, (int) $today->diffInDays($one->until()), $grace);
+                $count++;
+            } catch (Throwable $problem) {
+                report($problem);
+            }
+        }
+
+        return $count;
+    }
+
+    private function follow(Subscription $one, int $left, int $grace): void
+    {
+        $day = $one->until()->format('l j F');
+
+        if ($one->status === 'trial') {
+            if ($left < 0) {
+                $one->update(['status' => 'over']);
+                $this->tell($one, 'trial-over', 'Your free days are over', 'Your homes stay on the site. To publish a new home, choose monthly or yearly.');
+            } elseif ($left <= 7 && ($one->told_days === null || $one->told_days > ($left <= 1 ? 1 : 7))) {
+                $one->update(['told_days' => $left <= 1 ? 1 : 7]);
+                $this->tell($one, 'trial-'.($left <= 1 ? 1 : 7), "Your free days end on {$day}", 'Choose monthly or yearly now. You keep the free days that are left.');
+            }
+
+            return;
+        }
+
+        if ($one->stops) {
+            $left < 0 && $one->update(['status' => 'over']) && $this->tell($one, "stopped.{$one->paid_until?->toDateString()}", 'Your subscription has ended', 'You stopped it. Your homes stay on the site, and you can start again any day.');
+
+            return;
+        }
+
+        if ($one->cycle === 'year' && $left <= 14 && $left > 1 && $one->told_days === null) {
+            $one->update(['told_days' => 14]);
+            $this->tell($one, "year.{$one->paid_until?->toDateString()}", "Your subscription goes on on {$day}", 'We take '.self::money($one->price('year')).' from the same card. You can stop it before that day.');
+        }
+
+        // Three tries: on the last day, and twice in the days after it.
+        if ($left <= 0 && $left >= -$grace && ($one->tried_on === null || $one->tried_on->diffInDays(Subscription::today()) >= 3)) {
+            $one->update(['tried_on' => Subscription::today()]);
+            $this->dues->again($this->words($one), $one->price($one->cycle), $one->id) || $this->failed($one->id);
+        } elseif ($left < -$grace) {
+            $one->update(['status' => 'over']);
+            $this->tell($one, "over.{$one->paid_until?->toDateString()}", 'Your subscription is not paid', 'Your homes stay on the site. To publish a new home, please pay on the page.');
+        }
+    }
+
+    private function words(Subscription $one): string
+    {
+        return "SRE subscription {$one->plan->name}, ".($one->cycle === 'year' ? 'one year' : 'one month');
+    }
+
+    public static function money(int $cents): string
+    {
+        return '$'.number_format($cents / 100, $cents % 100 === 0 ? 0 : 2);
+    }
+
+    private function tell(Subscription $one, string $key, string $title, string $words): void
+    {
+        $this->notifier->tell($one->user, new Alert(AlertKind::Work, "subscription.{$one->id}.{$key}", $title, $words, '/subscription', new Letter($title, $title, $one->user->firstName(), [$words], button: 'My subscription', link: url('/subscription'), key: 'subscriptions.news')));
+    }
+}

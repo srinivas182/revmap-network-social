@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Billing;
 
 use App\Modules\Billing\Contracts\Debts;
+use App\Modules\Billing\Contracts\Dues;
 use App\Modules\Billing\Contracts\HomePrices;
 use App\Modules\Billing\Contracts\Invoices;
 use App\Modules\Billing\Contracts\PackageLife;
@@ -101,7 +102,7 @@ final class BillingModule extends Module
 
     public function bindings(): array
     {
-        return [PackageLife::class => Again::class, Receipts::class => Journal::class, Debts::class => Owed::class, SpotPrices::class => AdvertPrices::class, HomePrices::class => HomeFees::class, SellingFees::class => PublicFees::class, Till::class => Checkout::class, Invoices::class => Agreed::class, Packages::class => Checkout::class];
+        return [PackageLife::class => Again::class, Receipts::class => Journal::class, Debts::class => Owed::class, SpotPrices::class => AdvertPrices::class, HomePrices::class => HomeFees::class, SellingFees::class => PublicFees::class, Till::class => Checkout::class, Invoices::class => Agreed::class, Dues::class => MemberDues::class, Packages::class => Checkout::class];
     }
 
     public function answers(): string

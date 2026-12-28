@@ -270,7 +270,7 @@ final class Checkout implements Packages, Till
      *
      * @param  list<int>  $subjects
      */
-    private function clear(Kind $kind, array $subjects): void
+    public function clear(Kind $kind, array $subjects): void
     {
         foreach (Bill::query()->where('kind', $kind->value)->whereIn('status', ['cart', 'moving'])->whereHas('lines', fn ($line) => $line->whereIn('subject_id', $subjects))->get() as $old) {
             $isOpen = $old->status === 'cart' && ($old->session === null || rescue(fn (): bool => $this->stripe->post("checkout/sessions/{$old->session}/expire", [], "close-{$old->session}")['status'] === 'expired', fn (): bool => rescue(fn (): bool => $this->stripe->get("checkout/sessions/{$old->session}")['status'] === 'expired', false, false), false));

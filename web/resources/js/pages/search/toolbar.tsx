@@ -95,11 +95,12 @@ export function Toolbar(props: Props) {
                         : <button key={`empty-${index}`} type="button" onClick={props.onRefine} className="inline-flex h-7 min-w-17.5 items-center justify-center gap-1 rounded-pill border border-dashed border-[#cbd5e1] bg-white px-3 text-[0.78rem] text-[#64748b] hover:border-[#1b66e0] hover:text-[#1b66e0]"><Plus size={14} aria-hidden />Add</button>))}
                     <button type="button" onClick={props.onRefine} className={pill}>Add up to 6 feature categories<ChevronDown size={13} aria-hidden className="text-[#9ca3af]" /></button>
                     <button type="button" disabled={wishes.length === 0} aria-pressed={now.sort === 'match'} onClick={() => props.onRank(true)} className={`${pill} disabled:opacity-45 aria-pressed:bg-[#ddf4db]`}><ArrowDownUp size={14} aria-hidden />Sort</button>
-                    <button type="button" disabled={wishes.length === 0} onClick={() => props.onRank(false)} className={`${pill} disabled:opacity-45`}><Funnel size={14} aria-hidden />Filter</button>
+                    <button type="button" disabled={wishes.length === 0} aria-pressed={wishes.length > 0 && now.sort !== 'match'} onClick={() => props.onRank(false)} className={`${pill} disabled:opacity-45 aria-pressed:bg-[#ddf4db]`}><Funnel size={14} aria-hidden />Filter</button>
                     <button type="button" onClick={props.onClear} className={red}><X size={13} aria-hidden />Clear all</button>
                     <button type="button" onClick={() => props.onHelp('sort')} aria-label="What is the difference between Sort and Filter?" className="grid size-9 place-items-center text-ink-soft"><CircleHelp size={20} aria-hidden /></button>
                     {onView && <div className="ml-auto flex gap-1.5">{(['list', 'split'] as const).map((one) => { const Icon = one === 'list' ? Square : Split; return <button key={one} type="button" aria-pressed={(view === 'map' ? 'split' : view) === one} aria-label={one === 'list' ? 'One home in a row, with a big map' : 'Two homes in a row, with the map'} title={one === 'list' ? 'One in a row, big map' : 'Two in a row, with the map'} onClick={() => onView(one)} className={`${round} aria-pressed:border-[#334155] aria-pressed:bg-[#334155] aria-pressed:text-white`}><Icon size={17} aria-hidden /></button>; })}</div>}
                 </div>
+                {wishes.length > 0 && <p role="status" className="pb-2 text-[0.82rem] text-ink-soft">{now.sort === 'match' ? 'Sort is on: every home shows, and the ones with most of your features come first.' : 'Filter is on: only homes that have all of your features show.'}</p>}
             </div>
         </section>
     );

@@ -1,7 +1,7 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { Rocket, Star } from '@/ui/icons';
 import { useState } from 'react';
-import { formatDay, formatMoney, formatNumber } from '@/lib/format';
+import { formatDay, formatMoney, formatNumber, formatDateTime } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
@@ -11,7 +11,7 @@ import { BeforeNow, daysLeft, part, Verdict, type Before, type Row } from './par
 
 type Boost = { id: number; name: string; price: number; days: number; raise: number | null };
 type Featured = { id: number; name: string; price: number; days: number; share: number; full: boolean };
-type Shelf = { boosts: Boost[]; featured: Featured[]; now: Before; running: string[]; top: number; others: number; featuredOthers: number };
+type Shelf = { boosts: Boost[]; featured: Featured[]; now: Before; running: string[]; until: Record<string, string>; top: number; others: number; featuredOthers: number };
 type Home = { id: number; address: string; photo: string | null; price: string; suburb: string; postcode: string; bonus: number | null; early: boolean };
 type Props = { homes: Record<string, string>; home: Home | null; shelf: Shelf | null; canPay: boolean; again: number | null; boosts: Row[] };
 
@@ -35,12 +35,12 @@ export default function Boosts({ homes, home, shelf, canPay, again, boosts }: Pr
                 <div className="mb-4 grid gap-4 lg:mb-5 lg:grid-cols-2 lg:gap-5">
                     <Card title="Boost">
                         <div className="flex gap-3"><Rocket size={26} aria-hidden className="shrink-0 text-action-dark" /><p>Your home stands on top when someone looks in {home.suburb} and it fits. The bonus for people who share it goes up too.</p></div>
-                        {shelf.running.includes('boost') ? <p className="mt-4 rounded-control bg-good-soft px-4 py-3 font-medium text-good">It runs now.</p> : shelf.boosts.length === 0 ? <p className="mt-4 text-ink-soft">Not on sale yet.</p> : <ul className="mt-4 grid gap-2.5">{shelf.boosts.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-3 rounded-card border border-line p-4"><div className="min-w-0 flex-1 basis-40"><p className="text-xl font-bold">{formatMoney(one.price)}</p><p className="text-ink-soft">{one.days} days{one.raise ? `, bonus +${formatMoney(one.raise - (one.raise % 100))}` : ''}</p></div><Button className="max-sm:w-full sm:w-28" disabled={home.early} onClick={() => setBuying(one)}>Choose</Button></li>)}</ul>}
+                        {shelf.running.includes('boost') ? <p className="mt-4 rounded-control bg-good-soft px-4 py-3 font-medium text-good">Paid. It runs until {formatDateTime(shelf.until.boost ?? '')}. You can buy it again after that.</p> : shelf.boosts.length === 0 ? <p className="mt-4 text-ink-soft">Not on sale yet.</p> : <ul className="mt-4 grid gap-2.5">{shelf.boosts.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-3 rounded-card border border-line p-4"><div className="min-w-0 flex-1 basis-40"><p className="text-xl font-bold">{formatMoney(one.price)}</p><p className="text-ink-soft">{one.days} days{one.raise ? `, bonus +${formatMoney(one.raise - (one.raise % 100))}` : ''}</p></div><Button className="max-sm:w-full sm:w-28" disabled={home.early} onClick={() => setBuying(one)}>Choose</Button></li>)}</ul>}
                         <p className="mt-3 text-sm text-ink-soft">{shelf.others === 0 ? `Nobody else boosts in ${home.postcode} now.` : `${shelf.others} other ${shelf.others === 1 ? 'home is' : 'homes are'} boosted in ${home.postcode}.`} The first {shelf.top} stand on top. Who paid more stands first, and the same price takes turns.</p>
                     </Card>
                     <Card title="Featured">
                         <div className="flex gap-3"><Star size={26} aria-hidden className="shrink-0 text-action-dark" /><p>A large place above the results in {home.postcode}, at one fixed price. Everyone who buys it gets the same share.</p></div>
-                        {shelf.running.includes('featured') ? <p className="mt-4 rounded-control bg-good-soft px-4 py-3 font-medium text-good">It runs now.</p> : shelf.featured.length === 0 ? <p className="mt-4 text-ink-soft">Not on sale yet.</p> : <ul className="mt-4 grid gap-2.5">{shelf.featured.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-3 rounded-card border border-line p-4"><div className="min-w-0 flex-1 basis-40"><p className="text-xl font-bold">{formatMoney(one.price)}</p><p className="text-ink-soft">{one.days} days, {one.full ? 'all places are taken' : one.share === 100 ? 'the whole place today' : `about ${one.share}% of the views today`}</p></div><Button className="max-sm:w-full sm:w-28" disabled={home.early || one.full} onClick={() => setBuying(one)}>Choose</Button></li>)}</ul>}
+                        {shelf.running.includes('featured') ? <p className="mt-4 rounded-control bg-good-soft px-4 py-3 font-medium text-good">Paid. It runs until {formatDateTime(shelf.until.featured ?? '')}. You can buy it again after that.</p> : shelf.featured.length === 0 ? <p className="mt-4 text-ink-soft">Not on sale yet.</p> : <ul className="mt-4 grid gap-2.5">{shelf.featured.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-3 rounded-card border border-line p-4"><div className="min-w-0 flex-1 basis-40"><p className="text-xl font-bold">{formatMoney(one.price)}</p><p className="text-ink-soft">{one.days} days, {one.full ? 'all places are taken' : one.share === 100 ? 'the whole place today' : `about ${one.share}% of the views today`}</p></div><Button className="max-sm:w-full sm:w-28" disabled={home.early || one.full} onClick={() => setBuying(one)}>Choose</Button></li>)}</ul>}
                         <p className="mt-3 text-sm text-ink-soft">{shelf.featuredOthers === 0 ? 'Nobody else has it now.' : `You share it with ${shelf.featuredOthers} ${shelf.featuredOthers === 1 ? 'home' : 'homes'} now.`} When others join, your share gets smaller.</p>
                     </Card>
                 </div>
