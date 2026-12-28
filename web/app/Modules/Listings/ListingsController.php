@@ -23,6 +23,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -140,11 +141,17 @@ final class ListingsController
             return redirect("/publish?homes={$listing->id}")->with('message', 'Choose a package. Then the home goes live.');
         }
 
-        $this->listings->move($listing, $to, $user, $to === Status::Sold ? ['sold_price' => $input['sold_price'] ?? null, 'show_sold_price' => $input['show_sold_price'] ?? true, 'sold_on' => $input['sold_on'] ?? today()->toDateString()] : []);
+        // A form sends numbers as text.
+        $price = filled($input['sold_price'] ?? null) ? (int) $input['sold_price'] : null;
 
-        if ($to === Status::Sold && (isset($input['buyer']['lead']) || filled($input['buyer']['name'] ?? null))) {
-            app(HomeBuyers::class)->keep($listing->id, $input['buyer'], $input['sold_price'] ?? null, $user);
-        }
+        // Both or neither: a home is never sold with its buyer lost on the way.
+        DB::transaction(function () use ($listing, $to, $user, $input, $price): void {
+            $this->listings->move($listing, $to, $user, $to === Status::Sold ? ['sold_price' => $price, 'show_sold_price' => $input['show_sold_price'] ?? true, 'sold_on' => $input['sold_on'] ?? today()->toDateString()] : []);
+
+            if ($to === Status::Sold && (isset($input['buyer']['lead']) || filled($input['buyer']['name'] ?? null))) {
+                app(HomeBuyers::class)->keep($listing->id, $input['buyer'], $price, $user);
+            }
+        });
 
         return redirect("/listings/{$listing->id}")->with('message', $to === Status::Active ? 'Your listing is live.' : "Changed to {$to->label()}.");
     }

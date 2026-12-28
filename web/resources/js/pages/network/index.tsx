@@ -2,7 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { formatDay, formatNumber, formatShortDay } from '@/lib/format';
 import { ButtonLink } from '@/ui/button';
-import { Card, Empty, PageTitle } from '@/ui/card';
+import { Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { ColumnChart, Donut } from '@/ui/charts';
 import { CopyButton } from '@/ui/copy-button';
 import { Face, roleColour, type Person } from '@/ui/face';
@@ -12,12 +12,12 @@ import { Chips, ShareTabs } from '../sharing/tabs';
 import { MessageButton } from './message';
 
 type Row = Person & { at: string; from: string | null; brought: number; thread: number | null };
-type Props = { period: string; role: string | null; search: string; page: number; pages: number; found: number; all: number; now: number; before: number | null; further: number; here: number; opened: number; roles: { key: string; label: string; total: number }[]; weeks: { at: string; total: number }[]; people: Row[]; link: string; ad: string | null; mayWrite: boolean };
+type Props = { period: string; role: string | null; search: string; page: number; pages: number; found: number; all: number; now: number; before: number | null; further: number; here: number; opened: number; roles: { key: string; label: string; total: number }[]; weeks: { at: string; total: number }[]; people: Row[]; link: string; ad: string | null; mayWrite: boolean; forGroups: Record<string, number> };
 const periods = [{ key: '30', label: '30 days' }, { key: '90', label: '90 days' }, { key: '365', label: 'Year' }, { key: 'all', label: 'Ever' }];
 
 /** Everyone who joined after the link of this member: who they are, when, after which page, and whom they brought. */
 export default function Network(props: Props) {
-    const { period, role, search, page, pages, found, all, now, before, further, here, opened, roles, weeks, people, link, ad, mayWrite } = props;
+    const { period, role, search, page, pages, found, all, now, before, further, here, opened, roles, weeks, people, link, ad, mayWrite, forGroups } = props;
     const [words, setWords] = useState(search);
     const go = (change: Record<string, string | number | null>) => router.get('/network', Object.fromEntries(Object.entries({ period, role, search, ...change }).filter(([, value]) => value !== null && value !== '')) as Record<string, string>, { preserveState: true, preserveScroll: true });
     const change = before === null ? 'Since you started' : before === 0 ? (now > 0 ? 'All new' : 'Nobody yet') : now === before ? 'The same as before' : `${now > before ? '+' : ''}${now - before} against before`;
@@ -33,6 +33,7 @@ export default function Network(props: Props) {
                 { label: 'Further down', value: formatNumber(further), note: 'Brought by your people', tone: further > 0 ? 'good' : 'plain', href: '/network/tree' },
                 { label: 'Here this month', value: formatNumber(here), note: all === 0 ? 'Nobody yet' : `${Math.round((here / all) * 100)}% of your people`, tone: 'plain' },
             ]} />
+            {Object.keys(forGroups).length > 0 && <div className="mb-4"><Notice>{Object.entries(forGroups).map(([name, total]) => `${formatNumber(total)} ${total === 1 ? 'person' : 'people'} joined through links you shared for ${name}. They count for the group, so they are not in your list.`).join(' ')} When you share, choose Me to count people for yourself.</Notice></div>}
             {all === 0 ? (
                 <Card><Empty title="Nobody joined yet" icon={UserPlus} action={{ label: 'Choose a post to share', href: '/share/invite' }}>Share your link with people who may like it. Everyone who joins comes here by themselves.</Empty><div className="mx-auto max-w-md rounded-control bg-canvas p-4 text-center">{ad && <p className="mb-1 text-sm">{ad}</p>}<p className="mb-3 font-medium wrap-anywhere">{link}</p><CopyButton text={[ad, link].filter(Boolean).join('\n')} name="my link" label="Copy my link" /></div></Card>
             ) : (

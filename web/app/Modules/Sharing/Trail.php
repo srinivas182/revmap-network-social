@@ -50,6 +50,11 @@ final class Trail implements ShareTrail
         return DB::table('share_joins')->join('share_links', 'share_links.id', '=', 'link_id')->whereIn('share_joins.user_id', $users)->pluck('title', 'share_joins.user_id')->map(fn (mixed $title): string => (string) $title)->all();
     }
 
+    public function broughtForGroups(int $userId): array
+    {
+        return DB::table('share_joins')->join('share_links', 'share_links.id', '=', 'link_id')->join('users', 'users.id', '=', 'share_links.user_id')->where('by_user_id', $userId)->groupBy('users.name')->selectRaw('users.name, count(*) as total')->pluck('total', 'name')->map(fn (mixed $total): int => (int) $total)->all();
+    }
+
     /** A random number in the browser, changed into another number that cannot be turned back. */
     public static function mark(?string $visitor): ?string
     {

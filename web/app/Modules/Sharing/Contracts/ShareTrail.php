@@ -31,6 +31,13 @@ interface ShareTrail
      */
     public function broughtBy(array $users): array;
 
+    /**
+     * People who joined through links that this member shared for a group. They count for the group.
+     *
+     * @return array<string, int> name of the group => people
+     */
+    public function broughtForGroups(int $userId): array;
+
     /** The person on this page did something about a home. Nothing is kept when no shared link brought them. */
     public function step(int $listingId, string $step, string $person, ?User $user): void;
 

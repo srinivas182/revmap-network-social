@@ -54,7 +54,7 @@ final class NetworkController
             'here' => $this->family->direct($user->id)->where('last_seen_at', '>=', now()->subDays(30))->count(), 'opened' => $trail->numbers($user->id)['people'],
             'roles' => array_map(fn (string $key): array => ['key' => $key, 'label' => Role::from($key)->label(), 'total' => $counts[$key]], array_keys($counts)),
             'weeks' => $this->weeks($user->id), 'people' => $this->rows($user, array_slice($chosen, ($page - 1) * self::PAGE, self::PAGE)),
-            'link' => $link['link'], 'ad' => $link['ad'], 'mayWrite' => $this->features->enabled('inbox.on', $user),
+            'forGroups' => (object) $trail->broughtForGroups($user->id), 'link' => $link['link'], 'ad' => $link['ad'], 'mayWrite' => $this->features->enabled('inbox.on', $user),
         ]);
     }
 
