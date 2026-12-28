@@ -10,6 +10,7 @@ use App\Modules\People\Membership;
 use App\Modules\People\People;
 use App\Platform\Roles\Role;
 use App\Platform\Settings\Settings;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
     $this->people = app(People::class);
@@ -44,4 +45,21 @@ it('gives a community group a login of its own', function (): void {
     $this->actingAs($this->noah)->post('/roles', ['role' => 'community'])->assertSessionHasErrors('role');
     app(Settings::class)->set('people.community-alone', false, 'test');
     $this->post('/roles', ['role' => 'community'])->assertSessionHasNoErrors();
+});
+
+it('lets an agent work for one agency, until SRE allows two', function (): void {
+    $own = $this->people->bring($this->noah, Role::Agent, $this->agency);
+    $second = Agency::query()->create(['name' => 'Hill Homes', 'owner_id' => User::factory()->create()->id]);
+    $this->people->add($second->owner_id === null ? $this->boss : User::query()->findOrFail($second->owner_id), Role::Agency, $second, 'active');
+    $alone = $this->people->add($this->noah, Role::Agent);
+    expect(fn () => app(AgencyRequests::class)->ask($alone, $second->id))->toThrow(ValidationException::class, 'You work for Coast Realty');
+    app(Settings::class)->set('people.one-agency', false, 'test');
+    expect(app(AgencyRequests::class)->ask($alone, $second->id)->status)->toBe('waiting')->and($own->agency_id)->toBe($this->agency->id);
+});
+
+it('shows HQ who waits for approval, with a button', function (): void {
+    $own = Membership::query()->where(['user_id' => $this->noah->id, 'role' => 'agent'])->sole();
+    $own->update(['status' => 'waiting']);
+    $check = $own->checks()->create(['abn' => '51824753556', 'status' => 'waiting']);
+    $this->actingAs(User::factory()->create(['is_staff' => true, 'staff_areas' => null]))->get('/admin/people')->assertInertia(fn ($page) => $page->where('toApprove', 1)->where("waiting.{$this->noah->id}", $check->id));
 });

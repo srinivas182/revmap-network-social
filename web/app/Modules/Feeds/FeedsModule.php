@@ -46,7 +46,7 @@ final class FeedsModule extends Module
     {
         return match (true) {
             $role->role === Role::Admin => $this->menu(),
-            $role->agencyId !== null && $role->can(Permission::Crm) && app(Features::class)->enabled('feeds.self-service', auth()->user()) => [new MenuItem('Integrations', '/crm', 'feeds', 17, permission: Permission::Crm)],
+            in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager], true) && $role->can(Permission::Crm) && app(Features::class)->enabled('feeds.self-service', auth()->user()) => [new MenuItem('Integrations', '/crm', 'feeds', 17, permission: Permission::Crm)],
             default => [],
         };
     }

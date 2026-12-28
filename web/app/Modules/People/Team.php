@@ -16,6 +16,7 @@ use App\Platform\Roles\Role;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /** An agency's people. Every method is given the agency, so one can never touch another's. */
 final class Team
@@ -55,6 +56,12 @@ final class Team
         return DB::transaction(function () use ($invitation, $user): Membership {
             $open = Invitation::query()->lockForUpdate()->findOrFail($invitation->id);
             abort_unless($open->isOpen(), 410);
+            $other = in_array($open->role, RoleRules::AGENTS, true) ? app(RoleRules::class)->agencyOf($user->id, $open->agency_id) : null;
+
+            if ($other !== null) {
+                throw ValidationException::withMessages(['agency' => "You work for {$other}. An agent works for one agency. Leave it first, under My roles."]);
+            }
+
             $open->update(['accepted_at' => now()]);
 
             // The agency vouches for office staff. An agent still shows a licence.

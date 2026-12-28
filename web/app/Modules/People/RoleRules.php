@@ -35,4 +35,10 @@ final readonly class RoleRules
             default => null,
         };
     }
+
+    /** @return string|null the agency this person works for already, when a second one is not allowed */
+    public function agencyOf(int $userId, int $except): ?string
+    {
+        return $this->settings->get('people.one-agency') === false ? null : Membership::query()->with('agency')->where('user_id', $userId)->whereIn('role', array_column(self::AGENTS, 'value'))->whereNotNull('agency_id')->where('agency_id', '<>', $except)->where('status', '<>', 'ended')->first()?->agency?->name;
+    }
 }

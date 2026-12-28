@@ -34,6 +34,13 @@ final class Alerts
         $isNew && ! $target->isCall && $lead->email !== null && $this->messenger->canEmail() && $this->messenger->email($lead->email, new Letter("We sent your details to {$target->to}", 'Your question is on its way', 'there', ["We sent it to {$target->to}, and to nobody else.", "It was about: {$lead->about}", 'They will answer you directly.'], note: 'Was this not you? Then you can ignore this email.', key: 'leads.sent'));
     }
 
+    /** In the bell and on the phone, without another email. */
+    public function nudge(User $user, Lead $lead): void
+    {
+        $minutes = (int) $lead->created_at->diffInMinutes(now());
+        $this->notifier->tell($user, new Alert(AlertKind::Lead, "lead.{$lead->id}.nudge", "{$lead->name} waits for {$minutes} minutes", $lead->about, "/leads/{$lead->id}"));
+    }
+
     /** @param list<string> $names */
     public function late(User $user, int $total, array $names): void
     {

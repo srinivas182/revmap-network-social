@@ -1,0 +1,157 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\User;
+use App\Modules\Billing\Bill;
+use App\Modules\Billing\Book;
+use App\Modules\Integrations\Contracts\Credentials;
+use App\Modules\Listings\Listing;
+use App\Modules\Listings\Listings;
+use App\Modules\Listings\Status;
+use App\Modules\People\Agency;
+use App\Modules\People\People;
+use App\Modules\Subscriptions\Contracts\Subscribers;
+use App\Modules\Subscriptions\Plan;
+use App\Modules\Subscriptions\Subscription;
+use App\Platform\Features\Audience;
+use App\Platform\Features\Features;
+use App\Platform\Http\Middleware\EnsureRecentSignIn;
+use App\Platform\Roles\Role;
+use App\Platform\Settings\Settings;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
+
+beforeEach(function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-01-01 10:00', 'Australia/Melbourne'));
+    Mail::fake();
+    $this->mock(Credentials::class)->shouldReceive('for')->andReturnUsing(fn (string $service): ?array => $service === 'stripe' ? ['secret_key' => 'sk_test_1', 'webhook_secret' => 'whsec_1'] : null);
+    $this->card = 'succeeded';
+    Http::fake(function ($request) {
+        $with = $request->data();
+        $path = str_replace('https://api.stripe.com/v1/', '', $request->url());
+
+        return match (true) {
+            $path === 'customers' => Http::response(['id' => 'cus_1']),
+            $path === 'checkout/sessions' => Http::response(['id' => 'cs_'.$with['client_reference_id'], 'url' => 'https://checkout.stripe.com/c/1']),
+            str_ends_with($path, '/expire') => Http::response(['status' => 'expired']),
+            $path === 'payment_intents' && $this->card === 'succeeded' => Http::response(['id' => 'pi_'.$with['metadata']['bill'], 'status' => 'succeeded', 'currency' => 'aud', 'amount_received' => (int) $with['amount'], 'payment_method' => ['id' => 'pm_1', 'type' => 'card', 'card' => ['brand' => 'visa', 'last4' => '4242']]]),
+            default => Http::response(['error' => ['code' => 'card_declined', 'message' => 'No.']], 402),
+        };
+    });
+    app(Settings::class)->set('billing.seller-name', 'Sample Seller Pty Ltd', 'test');
+    app(Settings::class)->set('billing.seller-abn', '51824753556', 'test');
+    app(Features::class)->change('billing.on', Audience::Everyone, 'test');
+    $this->up = [];
+    $above = null;
+
+    foreach (range(6, 1) as $level) {
+        $above = $this->up[$level] = User::factory()->create(['introduced_by' => $above?->id]);
+    }
+
+    $this->noah = User::factory()->create(['name' => 'Noah Reid', 'introduced_by' => $above->id]);
+    $this->noah->forceFill(['last_role' => (string) app(People::class)->add($this->noah, Role::Agent, null, 'active')->id])->save();
+    $this->pay = function (): Bill {
+        $bill = Bill::query()->where('status', 'cart')->sole();
+        app(Book::class)->settle($bill->id, ['id' => "pi_{$bill->id}", 'currency' => 'aud', 'amount_received' => $bill->total, 'setup_future_usage' => 'off_session', 'payment_method' => ['id' => 'pm_1', 'type' => 'card', 'card' => ['brand' => 'visa', 'last4' => '4242']]]);
+
+        return $bill->refresh();
+    };
+    $this->on = function (string $day): void {
+        $this->travelTo(CarbonImmutable::parse("{$day} 09:00", 'Australia/Melbourne'));
+        $this->artisan('subscriptions:look')->assertSuccessful();
+    };
+    $this->alerts = fn (): array => DB::table('alerts')->where('user_id', $this->noah->id)->orderBy('id')->pluck('title')->all();
+    $this->mayPublish = fn (): bool => app(Subscribers::class)->mayPublish($this->noah->id, null);
+});
+
+it('starts with free days, reminds, and holds back new homes only when they are over', function (): void {
+    $this->actingAs($this->noah)->get('/subscription')->assertOk()->assertInertia(fn ($page) => $page->component('subscriptions/mine')->where('one.status', 'trial')->where('one.left', 30)->where('one.month', 4900)->where('one.year', 49000));
+    $this->get('/subscription');
+    expect(Subscription::query()->count())->toBe(1);
+    ($this->on)('2027-01-24');
+    ($this->on)('2027-01-25');
+    ($this->on)('2027-01-30');
+    ($this->on)('2027-01-31');
+    expect(($this->alerts)())->toBe(['Your free days end on Sunday 31 January', 'Your free days end on Sunday 31 January'])->and(($this->mayPublish)())->toBeTrue();
+    ($this->on)('2027-02-01');
+    expect(Subscription::query()->sole()->status)->toBe('over')->and(($this->mayPublish)())->toBeFalse();
+
+    $home = Listing::query()->create(['agent_id' => $this->noah->id, 'kind' => 'residential', 'category' => 'House', 'status' => 'withdrawn', 'street_number' => '1', 'street' => 'Sample Street', 'suburb' => 'Lara', 'state' => 'VIC', 'postcode' => '3212', 'price' => 500000, 'headline' => 'A home', 'description' => 'A home']);
+    $why = '';
+    try {
+        app(Listings::class)->move($home, Status::Active, $this->noah);
+    } catch (ValidationException $problem) {
+        $why = $problem->getMessage();
+    }
+    expect($why)->not->toBe('');
+    app(Settings::class)->set('subscriptions.needed', false, 'test');
+    expect(($this->mayPublish)())->toBeTrue();
+});
+
+it('adds the paid month after the free days, and divides the money over six people', function (): void {
+    $this->actingAs($this->noah)->get('/subscription');
+    $this->post('/subscription', ['cycle' => 'month'], ['X-Inertia' => 'true'])->assertStatus(409);
+    // Pressed again: still one bill to pay.
+    $this->post('/subscription', ['cycle' => 'month'], ['X-Inertia' => 'true'])->assertStatus(409);
+    $bill = ($this->pay)();
+    $one = Subscription::query()->sole();
+    expect($bill->total)->toBe(4900)->and($one->status)->toBe('active')->and($one->paid_until->toDateString())->toBe('2027-02-28');
+    $net = 4900 - 445;
+    $parts = DB::table('subscription_parts')->orderBy('level')->get();
+    expect($parts->pluck('user_id')->all())->toBe(array_map(fn (int $at): int => $this->up[$at]->id, range(1, 6)))
+        ->and($parts->pluck('cents')->map(intval(...))->all())->toBe(array_map(fn (int $share): int => intdiv($net * $share, 10000), [2000, 1000, 500, 300, 100, 100]));
+    expect((int) DB::table('subscription_payments')->value('divided'))->toBe($net);
+    $this->get('/subscription')->assertInertia(fn ($page) => $page->has('one.payments', 1)->where('one.next', 4900));
+});
+
+it('goes on from the same card, gives days when the card fails, and stops when asked', function (): void {
+    $this->actingAs($this->noah)->get('/subscription');
+    $this->post('/subscription', ['cycle' => 'month'], ['X-Inertia' => 'true']);
+    ($this->pay)();
+    ($this->on)('2027-02-28');
+    $one = Subscription::query()->sole();
+    expect($one->paid_until->toDateString())->toBe('2027-03-28')->and(DB::table('subscription_payments')->count())->toBe(2);
+
+    $this->card = 'no';
+    ($this->on)('2027-03-28');
+    expect($one->refresh()->status)->toBe('late')->and(($this->mayPublish)())->toBeTrue()->and(($this->alerts)())->toContain('Your card did not work');
+    ($this->on)('2027-04-05');
+    expect($one->refresh()->status)->toBe('over')->and(($this->mayPublish)())->toBeFalse();
+
+    $this->card = 'succeeded';
+    $this->post('/subscription', ['cycle' => 'year'], ['X-Inertia' => 'true'])->assertStatus(409);
+    ($this->pay)();
+    expect($one->refresh()->paid_until->toDateString())->toBe('2028-04-05');
+    $this->put('/subscription', ['stops' => true])->assertSessionHasNoErrors();
+    ($this->on)('2028-04-05');
+    expect(DB::table('subscription_payments')->count())->toBe(3);
+    ($this->on)('2028-04-06');
+    expect($one->refresh()->status)->toBe('over');
+});
+
+it('lets the agency pay for its agents, and SRE change everything', function (): void {
+    $boss = User::factory()->create();
+    $agency = Agency::query()->create(['name' => 'Coast Realty', 'owner_id' => $boss->id]);
+    $boss->forceFill(['last_role' => (string) app(People::class)->add($boss, Role::Agency, $agency, 'active')->id])->save();
+    $mia = User::factory()->create();
+    $mia->forceFill(['last_role' => (string) app(People::class)->add($mia, Role::Agent, $agency, 'active')->id])->save();
+    $this->actingAs($mia)->get('/subscription')->assertInertia(fn ($page) => $page->where('isCovered', true)->where('one', null));
+    $this->actingAs($boss)->get('/subscription')->assertInertia(fn ($page) => $page->where('one.month', 14900));
+
+    $this->withoutMiddleware(EnsureRecentSignIn::class);
+    $this->actingAs(User::factory()->create(['is_staff' => true, 'staff_areas' => null]))->get('/admin/subscriptions')->assertOk()->assertInertia(fn ($page) => $page->has('plans', 2)->has('levels', 6)->where('found', 1)->where('on', true)->where('pays', true));
+    $plan = Plan::query()->where('name', 'Agent')->sole();
+    $form = ['name' => 'Agent', 'roles' => ['agent'], 'points' => ['One'], 'monthly' => 5900, 'yearly' => 59000, 'trial_days' => 14, 'later_after' => 365, 'later_monthly' => 7900, 'later_yearly' => 79000, 'is_on' => true];
+    $this->put("/admin/subscriptions/plans/{$plan->id}", [...$form, 'roles' => ['agency']])->assertSessionHasErrors('roles');
+    $this->put("/admin/subscriptions/plans/{$plan->id}", [...$form, 'later_monthly' => null])->assertSessionHasErrors('later_monthly');
+    $this->put("/admin/subscriptions/plans/{$plan->id}", $form)->assertSessionHasNoErrors();
+    expect((new Subscription(['started_on' => '2026-01-01', 'trial_until' => '2026-01-01']))->setRelation('plan', $plan->refresh())->price('month'))->toBe(7900);
+    $this->put('/admin/subscriptions/levels', ['levels' => [9000, 1000, 1, 0, 0, 0]])->assertSessionHasErrors('levels');
+    $this->put('/admin/subscriptions/levels', ['levels' => [2500, 500, 0, 0, 0, 0]])->assertSessionHasNoErrors();
+    $this->post('/admin/subscriptions/'.Subscription::query()->sole()->id.'/days', ['days' => 10])->assertSessionHasNoErrors();
+    expect(Subscription::query()->sole()->until()->toDateString())->toBe('2027-02-10');
+});

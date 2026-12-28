@@ -44,7 +44,7 @@ final class ModulesController
         'clients' => ['Enquiries and clients', 'From the first question to a client for years.', ['leads', 'referrals', 'inbox', 'inspections', 'contacts', 'campaigns', 'clients', 'meet', 'reviews', 'tasks', 'workflows']],
         'selling' => ['Selling and renting', 'Owners, offers and rental forms.', ['sellers', 'offers', 'rentals']],
         'sharing' => ['Sharing and community', 'Share links, social accounts, groups and the network.', ['sharing', 'social', 'moments', 'network', 'groups', 'rooms']],
-        'money' => ['Money', 'What people pay, and what members earn.', ['billing', 'boosts', 'adverts', 'rewards', 'ledger', 'payouts']],
+        'money' => ['Money', 'What people pay, and what members earn.', ['billing', 'subscriptions', 'boosts', 'adverts', 'rewards', 'ledger', 'payouts']],
         'ai' => ['AI and ideas', 'Ask SRE, the helper, and ideas and faults from people.', ['assistant', 'helper', 'ideas']],
         'team' => ['People, emails and SRE', 'Roles, emails, numbers, and tools of the SRE team.', ['people', 'messages', 'measure', 'reports', 'launch', 'overview', 'integrations', 'design-guide']],
     ];

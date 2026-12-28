@@ -10,6 +10,7 @@ use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Listings\Contracts\IncomingListing;
 use App\Modules\Listings\Contracts\ListingIntake;
 use App\Modules\People\Contracts\AgencyDirectory;
+use App\Modules\Subscriptions\Contracts\Subscribers;
 use App\Platform\Events\EventRecorder;
 use App\Platform\Support\HomeTime;
 use Carbon\CarbonImmutable;
@@ -91,6 +92,10 @@ final class Listings implements ListingIntake
 
         if (in_array($to->value, Status::live(), true) && ! in_array($listing->status->value, Status::live(), true) && ($missing = $listing->missing()) !== []) {
             throw ValidationException::withMessages(['status' => 'Still needed: '.implode('; ', $missing).'.']);
+        }
+
+        if ($by !== null && ! $listing->by_owner && in_array($to->value, Status::live(), true) && ! in_array($listing->status->value, Status::live(), true) && ! app(Subscribers::class)->mayPublish($listing->agent_id ?? $by->id, $listing->agency_id)) {
+            throw ValidationException::withMessages(['status' => 'Your free days are over. Open Subscription in the menu and choose monthly or yearly.']);
         }
 
         if (in_array($to->value, Status::live(), true) && $this->needsPackage($listing)) {

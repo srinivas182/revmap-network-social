@@ -36,7 +36,7 @@ final readonly class Shop
     /**
      * Said in full before anyone pays.
      *
-     * @return array{boosts: list<array<string, mixed>>, featured: list<array<string, mixed>>, now: array{place: int|null, of: int|null, people: float, asks: float}, running: list<string>}
+     * @return array{boosts: list<array<string, mixed>>, featured: list<array<string, mixed>>, now: array{place: int|null, of: int|null, people: float, asks: float}, running: list<string>, until: array<string, string>}
      */
     public function shelf(PublicHome $home): array
     {
@@ -57,7 +57,7 @@ final readonly class Shop
 
                 return $price === null ? null : ['id' => $one['id'], 'name' => $one['name'], 'price' => $price, 'days' => (int) $one['rule']['days'], 'share' => intdiv(100, $others + 1), 'full' => $others >= (int) $this->settings->get('boosts.featured-most')];
             }, $this->till->shelf('featured')))),
-            'now' => $before, 'running' => array_values(Boost::live()->where('listing_id', $home->id)->pluck('kind')->unique()->all()), 'top' => (int) $this->settings->get('boosts.top'), 'others' => $near('boost'), 'featuredOthers' => $others,
+            'now' => $before, 'running' => array_values(Boost::live()->where('listing_id', $home->id)->pluck('kind')->unique()->all()), 'until' => Boost::live()->where('listing_id', $home->id)->groupBy('kind')->selectRaw('kind, max(ends_at) as ends')->pluck('ends', 'kind')->map(fn (mixed $one): string => CarbonImmutable::parse((string) $one)->toIso8601String())->all(), 'top' => (int) $this->settings->get('boosts.top'), 'others' => $near('boost'), 'featuredOthers' => $others,
         ];
     }
 

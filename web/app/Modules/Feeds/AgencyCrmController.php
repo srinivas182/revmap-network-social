@@ -35,6 +35,10 @@ final class AgencyCrmController
 
     public function index(#[CurrentUser] User $user, AgencyListings $listings, Answers $answers, Soldly $soldly, Box $box, Calendars $calendars): Response
     {
+        if ($this->current->get()?->agencyId === null) {
+            return Inertia::render('feeds/alone');
+        }
+
         $agency = $this->desk->agency();
         // An agent sees the agency's link and their own, not those of colleagues.
         $connections = Connection::query()->where('agency_id', $agency)->where(fn ($any) => $any->whereNull('paused_by')->orWhere('paused_by', '!=', 'replaced'))->when(! $this->desk->runsAgency(), fn ($query) => $query->where(fn ($any) => $any->whereNull('user_id')->orWhere('user_id', $user->id)))->orderByDesc('is_on')->latest('id')->get();

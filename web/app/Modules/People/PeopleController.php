@@ -39,7 +39,7 @@ final class PeopleController
         $counts = Membership::query()->toBase()->where('status', '<>', 'ended')->selectRaw('role, count(*) as total')->groupBy('role')->pluck('total', 'role');
 
         return Inertia::render('people/index', [
-            'search' => $search, 'chosenRole' => $role?->value,
+            'search' => $search, 'chosenRole' => $role?->value, 'toApprove' => Membership::query()->where('status', 'waiting')->count(), 'waiting' => (object) Check::query()->where('status', 'waiting')->whereIn('membership_id', $roles->flatten()->pluck('id'))->get()->mapWithKeys(fn (Check $one): array => [(string) $roles->flatten()->firstWhere('id', $one->membership_id)?->user_id => $one->id])->all(),
             'people' => array_map(fn (User $user): array => [
                 'id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'paused' => $user->suspended_at !== null, 'joinedAt' => $user->created_at->toIso8601String(), 'seenAt' => $user->last_seen_at?->toIso8601String(),
                 'roles' => array_values($roles->get($user->id, collect())->map(fn (Membership $one): string => $one->role->label())->all()),

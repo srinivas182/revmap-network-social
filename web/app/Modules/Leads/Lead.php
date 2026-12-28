@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\DB;
  * @property list<string> $reasons
  * @property CarbonImmutable|null $answered_at
  * @property CarbonImmutable|null $late_told_at
+ * @property CarbonImmutable|null $nudged_at
  * @property CarbonImmutable|null $remind_at
  * @property string|null $remind_of
  * @property CarbonImmutable|null $reminded_at
@@ -45,11 +46,11 @@ final class Lead extends Model
 {
     protected $guarded = [];
 
-    protected $attributes = ['subject_id' => null, 'agent_id' => null, 'person_id' => null, 'email' => null, 'phone' => null, 'message' => null, 'wants' => '[]', 'score' => 0, 'reasons' => '[]', 'answered_at' => null, 'late_told_at' => null, 'remind_at' => null, 'remind_of' => null, 'reminded_at' => null, 'value' => null, 'lost_why' => null, 'ended_at' => null, 'cleared_at' => null];
+    protected $attributes = ['subject_id' => null, 'agent_id' => null, 'person_id' => null, 'email' => null, 'phone' => null, 'message' => null, 'wants' => '[]', 'score' => 0, 'reasons' => '[]', 'answered_at' => null, 'late_told_at' => null, 'nudged_at' => null, 'remind_at' => null, 'remind_of' => null, 'reminded_at' => null, 'value' => null, 'lost_why' => null, 'ended_at' => null, 'cleared_at' => null];
 
     protected function casts(): array
     {
-        $times = ['answered_at', 'late_told_at', 'remind_at', 'reminded_at', 'ended_at', 'moved_at', 'cleared_at', 'created_at'];
+        $times = ['answered_at', 'late_told_at', 'nudged_at', 'remind_at', 'reminded_at', 'ended_at', 'moved_at', 'cleared_at', 'created_at'];
 
         return ['wants' => 'array', 'reasons' => 'array', 'score' => 'integer', 'value' => 'integer', ...array_fill_keys($times, 'immutable_datetime')];
     }

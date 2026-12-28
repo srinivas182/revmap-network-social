@@ -53,7 +53,8 @@ final class LeadsModule extends Module
     public function settings(): array
     {
         return [
-            new SettingDefinition('leads.late-hours', 'A lead is late after this many hours', 'We then remind the agent or the business once.', 'integer', 4, ['min:1', 'max:168']),
+            new SettingDefinition('leads.late-hours', 'A lead is late after this many hours', 'It turns red, and we remind the agent or the business once.', 'integer', 2, ['min:1', 'max:168']),
+            new SettingDefinition('leads.nudge-minutes', 'Remind the agent after this many minutes without an answer', 'One short alert, between 8 am and 8 pm. 0 means no reminder.', 'integer', 20, ['min:0', 'max:600'], normal: [10, 60]),
             new SettingDefinition('leads.keep-months', 'Keep personal details of leads for this many months', 'After that, only the numbers stay.', 'integer', 24, ['min:3', 'max:84']),
         ];
     }

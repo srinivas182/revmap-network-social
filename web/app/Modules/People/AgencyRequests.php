@@ -19,7 +19,7 @@ final readonly class AgencyRequests
 {
     public const ROLES = [Role::Agent, Role::PropertyManager];
 
-    public function __construct(private People $people, private AgencyDirectory $directory, private Notifier $notifier, private Audit $audit) {}
+    public function __construct(private People $people, private AgencyDirectory $directory, private Notifier $notifier, private Audit $audit, private RoleRules $rules) {}
 
     /** @return list<array{id: int, name: string}> agencies that SRE approved */
     public function find(string $words, ?int $userId = null): array
@@ -40,6 +40,10 @@ final readonly class AgencyRequests
 
         if (Membership::query()->where(['user_id' => $membership->user_id, 'agency_id' => $agencyId])->where('status', '<>', 'ended')->exists()) {
             throw ValidationException::withMessages(['agency' => 'You are in this agency already. Choose it under Login As.']);
+        }
+
+        if (($other = $this->rules->agencyOf($membership->user_id, $agencyId)) !== null) {
+            throw ValidationException::withMessages(['agency' => "You work for {$other}. An agent works for one agency. Leave it first, under My roles."]);
         }
 
         $request = DB::transaction(function () use ($membership, $agencyId): AgencyRequest {
