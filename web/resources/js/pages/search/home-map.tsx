@@ -90,7 +90,10 @@ export default function HomeMap({ map: spec, filters, onArea, picked = null, onS
         sign.className = 'pointer-events-none z-10';
         sign.setAttribute('role', 'img');
         sign.setAttribute('aria-label', 'The home you chose');
-        sign.innerHTML = '<svg width="38" height="48" viewBox="0 0 38 48" aria-hidden="true"><path d="M19 1C9 1 1 9 1 19c0 13 18 28 18 28s18-15 18-28C37 9 29 1 19 1z" fill="#dc3545" stroke="#fff" stroke-width="2"/><circle cx="19" cy="18.500" r="6.500" fill="#fff"/></svg>';
+        const draw = (name: string, all: Record<string, string>) => { const part = document.createElementNS('http://www.w3.org/2000/svg', name); Object.entries(all).forEach(([key, value]) => part.setAttribute(key, value)); return part; };
+        const picture = draw('svg', { width: '38', height: '48', viewBox: '0 0 38 48', 'aria-hidden': 'true' });
+        picture.append(draw('path', { d: 'M19 1C9 1 1 9 1 19c0 13 18 28 18 28s18-15 18-28C37 9 29 1 19 1z', fill: '#dc3545', stroke: '#fff', 'stroke-width': '2' }), draw('circle', { cx: '19', cy: '18.5', r: '6.5', fill: '#fff' }));
+        sign.append(picture);
         const pin = new ready.Pin({ element: sign, anchor: 'bottom' }).setLngLat(picked.at).addTo(ready.view);
         ready.view.easeTo({ center: picked.at, zoom: Math.max(ready.view.getZoom(), 14) });
         return () => { pin.remove(); };

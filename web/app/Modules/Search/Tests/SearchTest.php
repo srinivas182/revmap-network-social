@@ -259,7 +259,7 @@ it('counts the homes with each feature, whatever is ticked already', function ()
     ($this->home)(['features' => ['Pool', 'Wine cellar']]);
     ($this->home)(['street_number' => '5', 'features' => ['Pool']]);
     $this->getJson('/search/features?features=Wine%20cellar')->assertOk()->assertExactJson(['Pool' => 2, 'Wine cellar' => 1]);
-    $this->get('/search')->assertInertia(fn ($page) => $page->where('features.0.label', 'Indoor')->has('features', 6)->has('spots', 2));
+    $this->get('/search')->assertInertia(fn ($page) => $page->where('groups.0.label', 'Indoor')->has('groups', 6)->has('spots', 2));
 });
 
 it('puts homes side by side for everybody, four at most', function (): void {
