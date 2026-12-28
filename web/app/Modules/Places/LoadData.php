@@ -75,18 +75,7 @@ final class LoadData implements ShouldBeUnique, ShouldQueue
 
     private function addresses(string $file, string $folder, string $states): string
     {
-        $zip = new ZipArchive;
-
-        if ($zip->open($file) === true) {
-            $inside = collect(range(0, $zip->numFiles - 1))->map(fn (int $at): string => (string) $zip->getNameIndex($at))->first(fn (string $name): bool => Str::endsWith(Str::lower($name), 'core.psv')) ?? throw new RuntimeException('There is no GNAF_CORE.psv in this file.');
-            // Read through a stream, so a name inside the zip can never choose where a file is written.
-            $from = $zip->getStream($inside) ?: throw new RuntimeException('The file inside could not be read.');
-            $file = "{$folder}/core.psv";
-            file_put_contents($file, $from);
-            $zip->close();
-        }
-
-        if (Artisan::call('places:load', ['file' => $file, '--state' => explode(',', $states)]) !== 0) {
+        if (Artisan::call('places:load', ['file' => AddressFile::open($file, $folder), '--state' => explode(',', $states)]) !== 0) {
             throw new RuntimeException(trim(Artisan::output()));
         }
 

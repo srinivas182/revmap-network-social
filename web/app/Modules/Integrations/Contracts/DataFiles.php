@@ -17,4 +17,11 @@ interface DataFiles
      * @return string|null what is wrong; null when it has started
      */
     public function start(string $service, array $values): ?string;
+
+    /**
+     * Somebody gave us the file by hand, and it is read. The service counts as connected.
+     *
+     * @param  array<string, string>  $values
+     */
+    public function given(string $service, array $values, string $note): void;
 }

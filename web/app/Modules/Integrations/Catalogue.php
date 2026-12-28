@@ -142,6 +142,7 @@ final class Catalogue
                 'gnaf', 'Addresses (G-NAF Core)', 'Australian data', 'Every address in Australia with its place on the map, from the official file by Geoscape.',
                 [new Field('address', 'Download address', 'A .zip or .psv file', secret: false, pattern: self::OFFICIAL), new Field('states', 'States', 'Such as VIC, or VIC,NSW. Fewer states load faster.', secret: false, pattern: '/^(VIC|NSW|QLD|WA|SA|TAS|ACT|NT)(,(VIC|NSW|QLD|WA|SA|TAS|ACT|NT))*$/', suggested: 'VIC')],
                 fn (array $keys): TestResult => $this->file($keys['address']),
+                page: '/admin/addresses',
             ),
             new Service(
                 'school-zones', 'Schools and school zones', 'Australian data', 'The list of all schools, and the zones of government schools in Victoria. Both on one page.',
