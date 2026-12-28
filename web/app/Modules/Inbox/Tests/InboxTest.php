@@ -253,6 +253,7 @@ it('answers a request for help with everything beside it', function (): void {
     $said = $this->actingAs($this->ben)->getJson("/messages/{$thread->id}/news")->json('messages');
     expect(array_column($said, 'who'))->toBe(['Ben Buyer', 'Ana from SRE']);
     $this->actingAs($admin)->put("/admin/support/{$thread->id}", ['done' => true]);
+    expect(DB::table('alerts')->where('user_id', $this->ben->id)->where('title', 'Your question is marked as done')->count())->toBe(1);
     $this->actingAs($this->ben)->put("/messages/{$thread->id}/done", ['done' => true, 'helped' => false]);
     expect($thread->refresh()->closed_at)->toBeNull()->and($thread->helped)->toBeFalse()->and($thread->due_at)->not->toBeNull();
     $this->actingAs($this->tom)->get("/messages/{$thread->id}")->assertNotFound();

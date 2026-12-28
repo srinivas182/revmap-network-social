@@ -9,6 +9,7 @@ use App\Modules\Listings\Contracts\OpenTime;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\VisitHome;
 use App\Platform\Roles\CurrentRole;
+use App\Platform\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -102,7 +103,7 @@ final class AgentController
     public function visitor(#[CurrentUser] User $user, Request $request, int $id): JsonResponse
     {
         $time = $this->open($user, $id);
-        $input = $request->validate(['key' => ['required', 'uuid'], 'name' => ['required', 'string', 'max:80'], 'phone' => ['nullable', 'string', 'regex:/^[0-9+() -]{8,20}$/'], 'email' => ['nullable', 'email:rfc', 'max:190'], 'people' => ['nullable', 'integer', 'min:1', 'max:20'], 'agreed' => ['required', 'boolean'], 'at' => ['required', 'date', 'before:tomorrow']], ['phone.regex' => 'This does not look like a phone number.']);
+        $input = $request->validate(['key' => ['required', 'uuid'], 'name' => ['required', 'string', 'max:80'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'email' => ['nullable', 'email:rfc', 'max:190'], 'people' => ['nullable', 'integer', 'min:1', 'max:20'], 'agreed' => ['required', 'boolean'], 'at' => ['required', 'date', 'before:tomorrow']], []);
         $this->visits->arrive($time, ['name' => $input['name'], 'email' => isset($input['email']) ? Str::lower($input['email']) : null, 'phone' => $input['phone'] ?? null, 'people' => (int) ($input['people'] ?? 1)], null, 'agent', (bool) $input['agreed'], $input['key'], CarbonImmutable::parse($input['at']));
 
         return response()->json(['ok' => true]);
@@ -187,8 +188,14 @@ final class AgentController
     {
         $start = CarbonImmutable::parse("{$input['day']} {$input['start']}", $home->zone)->utc();
 
-        if ($start->isPast() || $start->gt(now()->addMonths(6))) {
-            throw ValidationException::withMessages(['day' => 'Choose a day in the next six months.']);
+        $here = now($home->zone);
+
+        if ($start->isPast()) {
+            throw ValidationException::withMessages($input['day'] < $here->toDateString() ? ['day' => 'This day is over. Choose today or a later day.'] : ['start' => "This time is over. It is {$here->format('g:i a')} at the home now. Choose a later time."]);
+        }
+
+        if ($start->gt(now()->addMonths(6))) {
+            throw ValidationException::withMessages(['day' => 'This is too far away. Choose a day before '.now($home->zone)->addMonths(6)->format('j F Y').'.']);
         }
 
         return [$start, $start->addMinutes((int) $input['minutes'])];

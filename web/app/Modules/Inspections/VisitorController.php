@@ -10,6 +10,7 @@ use App\Modules\Listings\Contracts\OpenTime;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\VisitHome;
 use App\Modules\Meet\Contracts\VideoRooms;
+use App\Platform\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,7 +27,7 @@ use Inertia\Response;
 /** For the person who wants to see a home. No account is needed: the link in the email opens their visit. */
 final class VisitorController
 {
-    private const SAY = ['email.required' => 'We send the time to your email.', 'phone.regex' => 'This does not look like a phone number.', 'name.regex' => 'Write your name with letters only.', 'agree.accepted' => 'Tick the box, so we may tell the agent.', 'agreement.in' => 'Something changed on this page. Please open the form again.', 'visit.required_without' => 'Choose a time.', 'email.required_without' => 'Give a phone number or an email.'];
+    private const SAY = ['name.required' => 'Write your name.', 'email.required' => 'We send the time to your email.', 'name.regex' => 'Write your name with letters only.', 'agree.accepted' => 'Tick the box, so we may tell the agent.', 'agreement.in' => 'Something changed on this page. Please open the form again.', 'visit.required_without' => 'Choose a time.', 'email.required_without' => 'Give a phone number or an email.'];
 
     public function __construct(private readonly OpenTimes $times, private readonly Visits $visits, private readonly VideoRooms $rooms) {}
 
@@ -156,7 +157,7 @@ final class VisitorController
     /** @return array<string, list<mixed>> */
     private static function person(VisitHome $home): array
     {
-        return ['name' => ['required', 'string', 'max:80', 'regex:/^[^<>:\/]+$/u'], 'phone' => ['nullable', 'string', 'regex:/^[0-9+() -]{8,20}$/'], 'agree' => ['accepted'], 'agreement' => ['required', Rule::in([Visits::agreement($home)])]];
+        return ['name' => ['required', 'string', 'max:80', 'regex:/^[^<>:\/]+$/u'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'agree' => ['accepted'], 'agreement' => ['required', Rule::in([Visits::agreement($home)])]];
     }
 
     /**

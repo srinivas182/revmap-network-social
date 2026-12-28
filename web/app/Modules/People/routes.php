@@ -28,6 +28,9 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/checks', 'current');
         Route::get('/checks/abn', 'abn')->middleware('throttle:form');
         Route::get('/checks/{id}', 'show')->whereNumber('id');
+        Route::get('/checks/agencies', 'agencies')->middleware('throttle:places');
+        Route::post('/checks/{id}/agency', 'agency')->whereNumber('id')->middleware('throttle:form');
+        Route::delete('/checks/{id}/agency', 'noAgency')->whereNumber('id');
         Route::post('/checks/{id}', 'store')->whereNumber('id')->middleware('throttle:form');
         Route::get('/documents/{id}', 'document');
     });
@@ -46,6 +49,7 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/', 'index');
         Route::post('/invitations', 'invite')->middleware('throttle:form');
         Route::delete('/invitations/{id}', 'endInvitation')->whereNumber('id');
+        Route::post('/asked/{id}', 'answer')->whereNumber('id');
         Route::post('/kits', 'keepKit')->middleware('throttle:form');
         Route::delete('/kits/{id}', 'dropKit')->whereNumber('id');
         Route::post('/offices/{id?}', 'office')->whereNumber('id');

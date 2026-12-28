@@ -84,7 +84,8 @@ final class Join
         if (RateLimiter::tooManyAttempts($key, 10) || ! ($this->codes->check('join', $input['email'], $number) || TestCode::joins($input['email'], $number))) {
             RateLimiter::hit($key, 900);
 
-            throw ValidationException::withMessages(['code' => 'That code is not right, or it is too old. Check it or send a new one.']);
+            // Only a test server says straight out that the account is there. On the live site that would tell strangers who is a member.
+            throw ValidationException::withMessages(['code' => TestCode::isOn() && User::query()->where('email', $input['email'])->exists() ? 'This email already has an account. Press Sign in below.' : 'That code is not right, or it is too old. Already have an account with this email? Then press Sign in below.']);
         }
 
         return $this->create($input);

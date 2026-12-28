@@ -14,6 +14,7 @@ use App\Modules\Search\Contracts\HomeLists;
 use App\Modules\Search\Contracts\HomeMatcher;
 use App\Platform\Audit\Audit;
 use App\Platform\Settings\Settings;
+use App\Platform\Support\PhoneNumber;
 use App\Platform\Support\SafeFiles;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -57,7 +58,7 @@ final class AgentController
 
     public function store(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
-        $input = $request->validate(['name' => ['required', 'string', 'max:80'], 'email' => ['required', 'email:rfc', 'max:190'], 'phone' => ['nullable', 'string', 'max:20', 'regex:/^[0-9+() ]{6,20}$/'], ...self::wishRules()]);
+        $input = $request->validate(['name' => ['required', 'string', 'max:80'], 'email' => ['required', 'email:rfc', 'max:190'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], ...self::wishRules()]);
         $email = Str::lower($input['email']);
 
         if ($email === Str::lower($user->email) || Brief::query()->where(['agent_id' => $user->id, 'email' => $email])->whereIn('status', ['new', 'open'])->exists()) {

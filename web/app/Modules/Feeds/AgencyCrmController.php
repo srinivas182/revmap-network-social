@@ -17,6 +17,7 @@ use App\Platform\Roles\CurrentRole;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -54,7 +55,7 @@ final class AgencyCrmController
             'crms' => array_map(fn (Crm $one): array => ['key' => $one->value, 'label' => $one->label(), 'button' => $one === Crm::Soldly && $button, 'had' => $connections->contains(fn (Connection $link): bool => $link->crm === $one && $link->user_id === $this->desk->owner($user)), 'open' => $this->features->enabled($one->switch(), $user)], Crm::cases()),
             'wishes' => Wish::query()->where('agency_id', $agency)->whereNull('told_at')->pluck('crm')->map(fn (Crm $one): string => $one->value),
             'connections' => $connections->map(fn (Connection $one): array => [
-                'id' => $one->id, 'crm' => $one->crm->label(), 'code' => $one->code, 'on' => $one->is_on, 'steps' => $one->crm->steps($one->code),
+                'id' => $one->id, 'crm' => $one->label(), 'code' => $one->code, 'on' => $one->is_on, 'steps' => $one->crm->steps($one->code),
                 'link' => $this->desk->isMine($one, $user) && $one->crm === Crm::Other ? $one->link() : null,
                 'mine' => $this->desk->isMine($one, $user), 'person' => $one->user_id === null ? null : ($people[$one->user_id] ?? null), 'open' => $this->features->enabled($one->crm->switch(), $user), 'pausedByUs' => ! $one->is_on && $one->paused_by !== 'agency', 'homes' => $homesBy[$one->source()] ?? 0,
                 'givesAddress' => $one->crm->givesAddress(), 'collectsFrom' => $one->collectsFrom(),
@@ -90,13 +91,13 @@ final class AgencyCrmController
     public function store(#[CurrentUser] User $user, Request $request, Audit $audit): RedirectResponse
     {
         abort_unless($this->desk->mayManage($user), 403);
-        $input = $request->validate(['crm' => ['required', Rule::enum(Crm::class)], 'by_file' => ['sometimes', 'boolean']]);
+        $input = $request->validate(['crm' => ['required', Rule::enum(Crm::class)], 'by_file' => ['sometimes', 'boolean'], 'name' => ['nullable', 'string', 'min:2', 'max:60', 'regex:/^[^<>:\/]+$/u']], ['name.regex' => 'Type only the name of the CRM.']);
         $crm = Crm::from($input['crm']);
         $isOpen = $this->features->enabled($crm->switch(), $user);
         // A file made in the CRM always works, even before that company has added us.
         abort_unless($isOpen || $request->boolean('by_file'), 422, 'This CRM is not open yet.');
 
-        $id = DB::transaction(function () use ($crm, $audit, $user, $isOpen): int {
+        $id = DB::transaction(function () use ($crm, $audit, $user, $isOpen, $input): int {
             // Two presses must not make two links.
             DB::select('select pg_advisory_xact_lock(hashtext(?))', ["feeds.connect.{$this->desk->agency()}"]);
 
@@ -105,7 +106,7 @@ final class AgencyCrmController
             $connection = Connection::query()->where(['agency_id' => $this->desk->agency(), 'crm' => $crm->value, 'user_id' => $owner])->first();
 
             if ($connection === null) {
-                $connection = Connection::query()->create(['agency_id' => $this->desk->agency(), 'user_id' => $owner, 'crm' => $crm, 'code' => Connection::newCode(), 'asked_at' => $crm->weAsk() && $isOpen ? now() : null]);
+                $connection = Connection::query()->create(['agency_id' => $this->desk->agency(), 'user_id' => $owner, 'crm' => $crm, 'named' => $crm === Crm::Other ? ($input['name'] ?? null) : null, 'code' => Connection::newCode(), 'asked_at' => $crm->weAsk() && $isOpen ? now() : null]);
                 $connection->newLink();
                 $audit->record('feed.added', 'agency:'.$this->desk->agency(), after: ['crm' => $crm->value, 'code' => $connection->code, 'by' => $owner === null ? 'agency' : 'agent']);
                 // They hear from us when the real link opens.
@@ -206,17 +207,24 @@ final class AgencyCrmController
     {
         $connection = $this->desk->mine($id, $user);
         abort_unless($connection->is_on, 422, 'Start this CRM again first.');
-        $file = $request->validate(['file' => ['required', 'file', 'extensions:xml', 'max:51200']], ['file.extensions' => 'Choose a file that ends in .xml'])['file'];
-        $body = (string) $file->get();
+        $rule = ['file', 'extensions:xml', 'max:51200'];
+        $input = $request->validate(['file' => ['required_without:files', ...$rule], 'files' => ['array', 'max:20'], 'files.*' => $rule], ['file.extensions' => 'Choose a file that ends in .xml', 'files.*.extensions' => 'Every file must end in .xml', 'files.max' => 'Add 20 files at a time.', 'required_without' => 'Choose a file.']);
+        $all = array_values($input['files'] ?? [$input['file']]);
+        $bodies = array_map(fn (UploadedFile $file): string => (string) $file->get(), $all);
 
-        if (trim($body) === '') {
-            throw ValidationException::withMessages(['file' => 'This file is empty.']);
+        foreach ($all as $at => $file) {
+            if (trim($bodies[$at]) === '') {
+                throw ValidationException::withMessages(['file' => count($all) === 1 ? 'This file is empty.' : "{$file->getClientOriginalName()} is empty. Take it out and try again."]);
+            }
         }
 
-        $inbox->take($body, 'by-hand', $file->getClientOriginalName(), $connection);
+        foreach ($all as $at => $file) {
+            $inbox->take($bodies[$at], 'by-hand', $file->getClientOriginalName(), $connection);
+        }
+
         $audit->record('feed.file', 'agency:'.$this->desk->agency(), after: ['crm' => $connection->crm->value]);
 
-        return back()->with('message', 'We have your file. The homes appear in a moment.');
+        return back()->with('message', count($all) === 1 ? 'We have your file. The homes appear in a moment.' : 'We have your '.count($all).' files. The homes appear in a moment.');
     }
 
     /** Pausing one CRM is also how an agency moves to another: its homes then follow the new one. */
@@ -231,7 +239,7 @@ final class AgencyCrmController
             $audit->record('feed.switched', 'agency:'.$this->desk->agency(), after: ['on' => $on, 'crm' => $connection->crm->value, 'by' => 'agency']);
         }
 
-        return back()->with('message', $on ? "{$connection->crm->label()} is on again." : "{$connection->crm->label()} is paused. Its homes stay as they are.");
+        return back()->with('message', $on ? "{$connection->label()} is on again." : "{$connection->label()} is paused. Its homes stay as they are.");
     }
 
     /** Only before the first listing. After that, pausing keeps the history of each home. */
@@ -255,7 +263,7 @@ final class AgencyCrmController
         return back()->with('message', 'We will email you the moment it is ready.');
     }
 
-    public function email(#[CurrentUser] User $user, Request $request, Messenger $messenger, Audit $audit, int $id): RedirectResponse
+    public function email(#[CurrentUser] User $user, Request $request, Messenger $messenger, Audit $audit, Box $box, int $id): RedirectResponse
     {
         $connection = $this->desk->mine($id, $user);
         $input = $request->validate(['email' => ['required', 'email:rfc', 'max:255']]);
@@ -263,10 +271,13 @@ final class AgencyCrmController
         $steps = array_map(fn (string $step, int $index): string => ($index + 1).'. '.$step, $steps = $connection->crm->steps($connection->code), array_keys($steps));
         $link = $connection->crm === Crm::Other && $connection->link() !== null ? ["Private link: {$connection->link()}"] : [];
 
-        $messenger->email($input['email'], new Letter("Connect {$agency} to Social Real Estate", "Connect {$connection->crm->label()}", 'there', ["{$user->name} at {$agency} asked us to send you these steps.", ...$steps, ...$link], note: 'Please keep the code and any link inside your agency.', key: 'feeds.steps'));
+        // Never the password: an email can be read by others, and stays for years.
+        $ftp = $connection->box_user === null || $box->host() === null ? [] : ['The FTP details:', "Server: {$box->host()}", "Port: {$box->ports()['ftp']} for FTP, or {$box->ports()['sftp']} for SFTP", "User name: {$connection->box_user}", 'Folder: /', "Password: {$user->name} gives it to you by phone."];
+
+        $messenger->email($input['email'], new Letter("Connect {$agency} to Social Real Estate", "Connect {$connection->label()}", 'there', ["{$user->name} at {$agency} asked us to send you these steps.", ...$steps, ...$link, ...$ftp], note: 'Please keep the code and any link inside your agency.', key: 'feeds.steps'));
         $audit->record('feed.steps-emailed', 'agency:'.$this->desk->agency(), after: ['crm' => $connection->crm->value]);
 
-        return back()->with('message', "We sent the steps to {$input['email']}.");
+        return back()->with('message', $ftp === [] ? "We sent the steps to {$input['email']}." : "We sent the steps and the FTP details to {$input['email']}. Give the password by phone.");
     }
 
     public function check(#[CurrentUser] User $user, EagleAccount $eagle, int $id): RedirectResponse

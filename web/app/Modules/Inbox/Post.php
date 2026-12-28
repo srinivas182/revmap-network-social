@@ -70,6 +70,17 @@ final class Post
         return $message;
     }
 
+    /** SRE Support is ready with a question. The person who asked hears it, and can say that it did not help. */
+    public function done(Thread $thread): void
+    {
+        $this->write($thread, Side::Event, null, 'SRE Support marked this as done. Did it help?', 'done.'.now()->timestamp, isTold: true);
+        $asked = array_keys(array_filter($thread->people(), fn (array $one): bool => $one['side'] === Side::Asker->value));
+
+        foreach (User::query()->whereKey($asked)->get() as $user) {
+            $this->notifier->tell($user, new Alert(AlertKind::Support, "ticket.{$thread->id}.done.".now()->timestamp, 'Your question is marked as done', "{$thread->about}. Did it help? If not, write back and we open it again.", "/messages/{$thread->id}", isEmailed: false));
+        }
+    }
+
     /** This person has seen everything up to now. */
     public function seen(Thread $thread, User $user): void
     {

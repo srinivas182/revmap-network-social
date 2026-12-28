@@ -175,8 +175,21 @@ final class SecurityController
         return back()->with('message', 'Every other device is signed out.');
     }
 
-    public function confirm(#[CurrentUser] User $user): Response
+    /** Back to the page they came from. When a press sent them here, they hear that it still has to be done. */
+    private function backToWork(Request $request): RedirectResponse
     {
+        $back = redirect()->intended('/account/security');
+
+        return $request->session()->pull(EnsureRecentSignIn::AGAIN) === true ? $back->with('message', EnsureRecentSignIn::AGAIN_WORDS) : $back;
+    }
+
+    public function confirm(#[CurrentUser] User $user, Request $request): Response|RedirectResponse
+    {
+        // A face or a fingerprint was just enough.
+        if ($request->boolean('done') && now()->getTimestamp() - (int) $request->session()->get(EnsureRecentSignIn::SESSION, 0) < 60) {
+            return $this->backToWork($request);
+        }
+
         return Inertia::render('access/confirm', [
             'email' => $user->email, 'hasPassword' => $user->password !== null, 'hasApp' => $this->proofs->hasApp($user),
             'hasPasskey' => $user->hasPasskeysEnabled(), 'canEmail' => $this->mayConfirmByEmail($user),
@@ -221,7 +234,7 @@ final class SecurityController
         RateLimiter::clear($key);
         $request->session()->put(EnsureRecentSignIn::SESSION, now()->getTimestamp());
 
-        return redirect()->intended('/account/security');
+        return $this->backToWork($request);
     }
 
     /** Who holds money or details of others proves it with something stronger than their inbox, once they have that. */

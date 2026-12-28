@@ -22,6 +22,11 @@ final readonly class Maker implements Studio
         return $this->picture->make($post, $shape);
     }
 
+    public function words(string $title, string $hook, string $words, string $ask, array $points, array $tags, ?string $ad, string $name): array
+    {
+        return ReadyPost::make($title, $hook, $words, $ask, $points, $tags, $ad, $name);
+    }
+
     public function reel(User $user, Post $post, string $link): array
     {
         if (! $this->features->enabled('sharing.reels', $user)) {

@@ -1,4 +1,4 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { CircleCheck, FileText } from '@/ui/icons';
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatDateTime } from '@/lib/format';
@@ -6,12 +6,13 @@ import { Button } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';
 import { SelectField, TextField } from '@/ui/field';
 import { FileField } from '@/ui/file-field';
+import { PlaceBox } from '@/ui/place-box';
 import { Status } from '@/ui/status';
 
 type Props = {
     membership: { id: number; role: string; status: string; agency: string | null; needsName: boolean; needsLicence: boolean; needsProof: boolean };
-    last: { status: string; reason: string | null; sentAt: string; businessName: string | null; abn: string; licenceNumber: string | null; licenceState: string | null; licenceEnds: string | null; documents: { id: string; kind: string; name: string }[] } | null;
-    states: string[];
+    last: { status: string; reason: string | null; sentAt: string; businessName: string | null; tradingName: string | null; title: string | null; abn: string; licenceNumber: string | null; licenceState: string | null; licenceEnds: string | null; documents: { id: string; kind: string; name: string }[] } | null;
+    states: string[]; asked: { open: boolean; now: { name: string; status: string } | null } | null; others: { id: number; role: string; sentAt: string | null }[];
 };
 type Register = { valid: boolean; result: { found: boolean; active: boolean; name: string | null } | null };
 
@@ -20,27 +21,50 @@ const words: Record<string, [string, string]> = {
     more: ['We need one more thing', 'Add it below and send again.'], refused: ['We could not approve this', 'Correct the details and send again.'], paused: ['Send your new licence', 'Your role starts again after we check it.'], active: ['You are approved', 'Send a new licence before the old one ends, and nothing stops.'],
 };
 
-export default function CheckPage({ membership, last, states }: Props) {
+export default function CheckPage({ membership, last, states, asked, others }: Props) {
     const [title, text] = words[membership.status] ?? ['Your checks', ''];
     const [edit, setEdit] = useState(!['waiting', 'active'].includes(membership.status));
     return (
         <>
             <Head title="My checks" />
-            <PageTitle title={title}>{text}</PageTitle>
+            <PageTitle title={membership.status === 'todo' ? `Get approved: ${membership.role}` : title}>{text}</PageTitle>
+            {others.length > 0 && membership.status !== 'waiting' && <div className="mb-4"><Notice><strong className="block">Each role has its own check</strong>{others.map((one) => <span key={one.id} className="block">{one.role}: we have your details{one.sentAt && `, sent ${formatDateTime(one.sentAt)}`}, and check them now. <Link href={`/checks/${one.id}`} className="font-semibold underline">See what I sent</Link></span>)}This page is for your {membership.role} role.</Notice></div>}
             {last?.reason && ['more', 'refused'].includes(last.status) && <div className="mb-4"><Notice tone="warn"><strong className="block">From the SRE team</strong>{last.reason}</Notice></div>}
             <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5">
-                {edit ? <Details {...{ membership, last, states }} /> : (
+                <div className="grid min-w-0 gap-4 lg:gap-5">{edit ? <Details {...{ membership, last, states }} /> : (
                     <Card title={membership.role}>
                         <Sent last={last} />
                         <Button look="line" onClick={() => setEdit(true)} className="mt-4">{membership.status === 'active' ? 'Send a new licence' : 'Change my details'}</Button>
                     </Card>
                 )}
-                <Card title="What happens next">
+                {asked && <MyAgency key={asked.now?.status} id={membership.id} now={asked.now} />}</div>
+                <div className="grid min-w-0 gap-4 lg:gap-5"><Card title="What happens next">
                     <ol className="space-y-3">{['We look up your ABN in the government register.', ...(membership.needsLicence ? ['A person at SRE looks up your licence with your state.'] : []), 'We email you the answer.', 'You can publish, invite people and withdraw money.'].map((step, index) => <li key={step} className="flex gap-3"><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-pill bg-action-soft text-sm font-semibold text-action-dark">{index + 1}</span><span className="pt-0.5">{step}</span></li>)}</ol>
                     <p className="mt-4 text-ink-soft">Your files are encrypted. Only you and the person who approves you can open them.</p>
                 </Card>
+                {membership.status !== 'active' && <Card title="While we check"><p className="font-medium">You can already</p><ul className="mt-1 list-disc space-y-1 pl-5 text-ink-soft"><li>Look at every page of this role</li><li>Get your profile ready</li><li>Search, save and share homes</li></ul><p className="mt-3 font-medium">Opens after SRE says yes</p><ul className="mt-1 list-disc space-y-1 pl-5 text-ink-soft"><li>Add and publish homes</li><li>Your page in Compare Agents</li><li>Invite people, and withdraw money</li></ul></Card>}</div>
             </div>
         </>
+    );
+}
+
+const tomorrow = () => { const day = new Date(Date.now() + 86400000); return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`; };
+
+/** An agent says where they work. The owner of the agency says yes, so nobody can use its name. */
+function MyAgency({ id, now }: { id: number; now: { name: string; status: string } | null }) {
+    const [find, setFind] = useState('');
+    const [busy, setBusy] = useState(false);
+    const waits = now?.status === 'waiting';
+    return (
+        <Card title="Your agency">
+            {waits ? <><p><strong className="font-semibold">We asked {now.name}.</strong> The owner says yes or no, and you get an email.</p><Button look="line" className="mt-4" onClick={() => router.delete(`/checks/${id}/agency`, { preserveScroll: true })}>Take it back</Button></> : <>
+                {now?.status === 'yes' && <div className="mb-3"><Notice tone="good">{now.name} said yes. Choose it under Login As.</Notice></div>}
+                {now?.status === 'no' && <div className="mb-3"><Notice tone="warn">{now.name} did not say yes. Please ask the owner.</Notice></div>}
+                <p className="mb-3 text-ink-soft">Do you work for an agency? Choose it, and the owner says yes. On your own? Leave this empty.</p>
+                <PlaceBox<{ id: number; name: string }> label="Find your agency" placeholder="Type its name" value={find} onChange={setFind} address="/checks/agencies" words={(one) => one.name} onPick={(one) => { setFind(one.name); router.post(`/checks/${id}/agency`, { agency: one.id }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) }); }} />
+                <p role="status" className="mt-2 text-sm text-ink-soft">{busy ? 'One moment' : 'Not in the list? Ask the owner to join SRE first, or to invite you from Team.'}</p>
+            </>}
+        </Card>
     );
 }
 
@@ -56,9 +80,9 @@ function Sent({ last }: { last: Props['last'] }) {
     );
 }
 
-function Details({ membership, last, states }: Props) {
-    const form = useForm<{ business_name: string; abn: string; licence_number: string; licence_state: string; licence_expires_on: string; licence: File | null; proof: File | null; id: File | null }>({
-        business_name: last?.businessName ?? '', abn: last?.abn ?? '', licence_number: last?.licenceNumber ?? '', licence_state: last?.licenceState ?? 'VIC', licence_expires_on: '', licence: null, proof: null, id: null,
+function Details({ membership, last, states }: Pick<Props, 'membership' | 'last' | 'states'>) {
+    const form = useForm<{ business_name: string; abn: string; licence_number: string; licence_state: string; trading_name: string; title: string; licence_expires_on: string; licence: File | null; proof: File | null; id: File | null }>({
+        business_name: last?.businessName ?? '', abn: last?.abn ?? '', licence_number: last?.licenceNumber ?? '', licence_state: last?.licenceState ?? 'VIC', licence_expires_on: '', trading_name: last?.tradingName ?? '', title: last?.title ?? '', licence: null, proof: null, id: null,
     });
     const [register, setRegister] = useState<Register | null>(null);
     const digits = form.data.abn.replace(/\D/g, '');
@@ -73,9 +97,10 @@ function Details({ membership, last, states }: Props) {
     return (
         <Card title={membership.agency ? `${membership.role}, ${membership.agency}` : membership.role}>
             <form onSubmit={submit} className="space-y-5">
-                {membership.needsName && <TextField label={membership.role === 'Community group' ? 'Group name' : 'Business name'} required value={form.data.business_name} onChange={(event) => form.setData('business_name', event.target.value)} error={form.errors.business_name} />}
+                {membership.needsName && <TextField label={membership.needsProof ? 'Legal name of the group' : 'Business name'} required value={form.data.business_name} onChange={(event) => form.setData('business_name', event.target.value)} error={form.errors.business_name} />}
+                {membership.needsProof && <div className="grid gap-5 sm:grid-cols-2"><TextField label="Name people know" help="Only when it is another name" maxLength={120} value={form.data.trading_name} onChange={(event) => form.setData('trading_name', event.target.value)} error={form.errors.trading_name} /><TextField label="Your title in the group" placeholder="Such as treasurer" required maxLength={80} value={form.data.title} onChange={(event) => form.setData('title', event.target.value)} error={form.errors.title} /></div>}
                 <div>
-                    <TextField label="ABN" inputMode="numeric" placeholder="11 numbers" required value={form.data.abn} onChange={(event) => form.setData('abn', event.target.value)} error={form.errors.abn ?? (seen && !seen.valid ? 'Check the 11 numbers. This is not a valid ABN.' : undefined)} />
+                    <TextField label="ABN" inputMode="numeric" placeholder="11 numbers" help={membership.needsProof ? 'Money can only go to a group with an ABN. A club can get one for free at abr.gov.au' : undefined} required value={form.data.abn} onChange={(event) => form.setData('abn', event.target.value)} error={form.errors.abn ?? (seen && !seen.valid ? 'Check the 11 numbers. This is not a valid ABN.' : undefined)} />
                     {seen?.valid && seen.result && <p role="status" className={`mt-2 flex items-center gap-2 font-medium ${seen.result.active ? 'text-good' : 'text-warn'}`}>{seen.result.active ? <><CircleCheck size={19} aria-hidden />{seen.result.name}</> : 'The register says this ABN is not active.'}</p>}
                 </div>
                 {membership.needsLicence && (
@@ -84,7 +109,7 @@ function Details({ membership, last, states }: Props) {
                             <SelectField label="State" options={states.map((state) => ({ value: state, label: state }))} value={form.data.licence_state} onChange={(event) => form.setData('licence_state', event.target.value)} error={form.errors.licence_state} />
                             <TextField label="Licence number" required value={form.data.licence_number} onChange={(event) => form.setData('licence_number', event.target.value)} error={form.errors.licence_number} />
                         </div>
-                        <TextField label="Licence ends on" type="date" required value={form.data.licence_expires_on} onChange={(event) => form.setData('licence_expires_on', event.target.value)} error={form.errors.licence_expires_on} />
+                        <TextField label="Licence ends on" type="date" min={tomorrow()} required value={form.data.licence_expires_on} onChange={(event) => form.setData('licence_expires_on', event.target.value)} error={form.errors.licence_expires_on} />
                         <FileField label="Photo or PDF of your licence" help="Take a photo or choose a file, up to 10 MB" file={form.data.licence} onChange={(file) => form.setData('licence', file)} error={form.errors.licence} />
                     </>
                 )}

@@ -15,9 +15,9 @@ type Person = { id: number; userId: number; name: string; email: string; role: s
 type Permission = { key: string; label: string };
 type Kit = { key: string; name: string; words: string; role: 'agent' | 'staff' | 'property-manager'; rights: string[]; own: boolean };
 type Office = { id: number; name: string; address: string | null };
-type Props = { people: Person[]; offices: Office[]; heirs: Record<string, string>; invitations: { id: number; email: string; role: string; ends: string }[]; permissions: Permission[]; kits: Kit[]; mine: string[] | null };
+type Props = { asked: { id: number; name: string; email: string; role: string; approved: boolean }[]; people: Person[]; offices: Office[]; heirs: Record<string, string>; invitations: { id: number; email: string; role: string; ends: string }[]; permissions: Permission[]; kits: Kit[]; mine: string[] | null };
 
-export default function Team({ people, offices, heirs, invitations, permissions, kits, mine }: Props) {
+export default function Team({ people, offices, heirs, invitations, permissions, kits, mine, asked }: Props) {
     const [inviting, setInviting] = useState(false);
     const [changing, setChanging] = useState<Person | null>(null);
     const [leaving, setLeaving] = useState<Person | null>(null);
@@ -36,6 +36,7 @@ export default function Team({ people, offices, heirs, invitations, permissions,
                 { label: 'Invited', value: String(invitations.length), note: 'Not joined yet', tone: 'plain' },
             ]} />
             <div className="grid gap-4 lg:gap-5">
+                {asked.length > 0 && <Card title="They say they work for you"><ul>{asked.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-3 border-t border-line py-3 first:border-0 first:pt-0 last:pb-0"><span className="min-w-0 flex-1 basis-56"><strong className="block font-semibold">{one.name}</strong><span className="block text-ink-soft wrap-anywhere">{one.role}, {one.email}. {one.approved ? 'SRE checked their licence.' : 'SRE still checks their licence.'}</span></span><span className="grid grid-cols-2 gap-2 max-sm:w-full"><Button look="line" className="sm:w-28" aria-label={`No to ${one.name}`} onClick={() => router.post(`/team/asked/${one.id}`, { yes: false }, { preserveScroll: true })}>No</Button><Button className="sm:w-28" aria-label={`Yes to ${one.name}`} onClick={() => router.post(`/team/asked/${one.id}`, { yes: true }, { preserveScroll: true })}>Yes</Button></span></li>)}</ul></Card>}
                 {soon.map((one) => <Notice key={one.id} tone="warn"><span className="flex flex-wrap items-center justify-between gap-3"><span><strong>{one.name} leaves after {formatDay(one.leavesOn ?? '')}.</strong> {one.homes + one.leads === 0 ? 'Nothing to hand over.' : `${one.homes} homes and ${one.leads} open leads go to ${one.heir ? (heirs[one.heir] ?? 'the owner') : 'the owner'}.`}</span><span className="flex gap-2"><Button look="line" className="px-3.5" onClick={() => setLeaving(one)}>Change</Button><Button look="line" className="px-3.5" onClick={() => router.post(`/team/${one.id}/stay`, {}, { preserveScroll: true })}>They stay</Button></span></span></Notice>)}
                 <Card title="People">
                     <DataTable caption="Your team" rows={people} rowKey={(person) => person.id} empty="" columns={[

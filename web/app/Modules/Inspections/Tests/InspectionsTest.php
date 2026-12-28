@@ -337,3 +337,12 @@ it('shows a home by video, once the agent said yes', function (): void {
     $this->post("/visit/{$booking->token}/cancel");
     expect($booking->refresh()->room())->toBeNull();
 });
+
+it('says what is wrong with the day or the time of an open home', function (): void {
+    $post = fn (string $day, string $start) => $this->actingAs($this->mia)->post('/inspections/times', ['home' => $this->home->id, 'day' => $day, 'start' => $start, 'minutes' => 30]);
+    $now = now('Australia/Melbourne');
+    $post($now->subDay()->toDateString(), '10:00')->assertSessionHasErrors(['day' => 'This day is over. Choose today or a later day.']);
+    $post($now->toDateString(), $now->subHour()->format('H:i'))->assertSessionHasErrors('start');
+    $post($now->toDateString(), $now->addHour()->format('H:i'))->assertSessionHasNoErrors();
+    $post($now->addYear()->toDateString(), '10:00')->assertSessionHasErrors('day');
+});

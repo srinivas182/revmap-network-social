@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Integrations;
 
+use App\Modules\Integrations\Contracts\StripeVersion;
 use App\Platform\Settings\Settings;
 use App\Platform\Support\ServiceTokens;
 use Aws\Exception\AwsException;
@@ -34,10 +35,7 @@ final class Catalogue
                     new Field('secret_key', 'Secret key', 'Starts with sk_ or rk_', pattern: '/^(sk|rk)_(test|live)_\w+$/'),
                     new Field('webhook_secret', 'Webhook secret', 'Starts with whsec_', pattern: '/^whsec_\S+$/'),
                 ],
-                fn (array $keys): TestResult => $this->read(
-                    $this->http()->withToken($keys['secret_key'])->get('https://api.stripe.com/v1/balance'),
-                    'Stripe accepted the key.',
-                ),
+                $this->testStripe(...),
             ),
             new Service(
                 'airwallex', 'Airwallex', 'Payments', 'Pays members and groups.',
@@ -243,6 +241,25 @@ final class Catalogue
             $response->status() === 429 => new TestResult(false, 'The service is busy. Try again in a minute.'),
             default => new TestResult(false, "The service answered with an error ({$response->status()}). Try again soon."),
         };
+    }
+
+    /**
+     * Opens a real payment page of one dollar and closes it again. So a key that may not take payments does not pass.
+     *
+     * @param  array<string, string>  $keys
+     */
+    private function testStripe(array $keys): TestResult
+    {
+        $stripe = fn (): PendingRequest => $this->http()->withToken($keys['secret_key'])->withHeaders(['Stripe-Version' => StripeVersion::NOW])->asForm();
+        $page = $stripe()->post('https://api.stripe.com/v1/checkout/sessions', ['mode' => 'payment', 'success_url' => url('/'), 'payment_method_types' => ['card'], 'line_items' => [['quantity' => 1, 'price_data' => ['currency' => 'aud', 'unit_amount' => 100, 'product_data' => ['name' => 'Test by SRE']]]]]);
+
+        if ($page->clientError() && $page->status() !== 429) {
+            return new TestResult(false, 'Stripe says: '.mb_substr((string) $page->json('error.message', 'no reason given'), 0, 200));
+        }
+
+        $page->successful() && rescue(fn () => $stripe()->post("https://api.stripe.com/v1/checkout/sessions/{$page->json('id')}/expire"), report: false);
+
+        return $this->read($page, 'Stripe accepted the key and opened a payment page.');
     }
 
     /**

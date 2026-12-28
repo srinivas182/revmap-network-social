@@ -17,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $membership_id
  * @property string $status waiting, more, approved or refused
  * @property string|null $business_name
+ * @property string|null $trading_name the name people know, when it is another one
+ * @property string|null $title what they are in the group, such as treasurer
  * @property string $abn
  * @property array{found: bool, active: bool, name: string|null, type: string|null, state: string|null, gst: bool}|null $abn_result
  * @property string|null $licence_number
@@ -33,7 +35,7 @@ final class Check extends Model
 {
     protected $guarded = [];
 
-    protected $attributes = ['reason' => null, 'decided_at' => null, 'decided_by' => null, 'abn_result' => null, 'licence_number' => null, 'licence_state' => null, 'licence_expires_on' => null, 'business_name' => null];
+    protected $attributes = ['trading_name' => null, 'title' => null, 'reason' => null, 'decided_at' => null, 'decided_by' => null, 'abn_result' => null, 'licence_number' => null, 'licence_state' => null, 'licence_expires_on' => null, 'business_name' => null];
 
     protected function casts(): array
     {

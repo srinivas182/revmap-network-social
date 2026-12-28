@@ -5,5 +5,5 @@ export type Listing = {
     headline: string | null; description: string | null; features: string[]; video_url: string | null; tour_url: string | null; sold_price: number | null; notes: string[];
     status: string; statusLabel: string; address: string; priceLabel: string; fromCrm: boolean; byOwner: boolean; missing: string[]; agent: string | null; soldOn?: string | null; media: Photo[]; visits: { start: string; end: string }[]; publishedAt: string | null; changedAt: string;
 };
-export type Options = { kinds: { key: string; label: string; categories: string[]; rooms: boolean }[]; states: string[]; features: string[] };
+export type Options = { kinds: { key: string; label: string; categories: string[]; rooms: boolean }[]; states: string[]; features: { label: string; items: string[] }[] };
 export type StatusCount = { key: string; label: string; value: number };

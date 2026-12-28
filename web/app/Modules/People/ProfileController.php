@@ -12,6 +12,7 @@ use App\Modules\Files\Contracts\PictureMaker;
 use App\Platform\Events\EventRecorder;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
+use App\Platform\Support\PhoneNumber;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -43,7 +44,7 @@ final class ProfileController
 
         return Inertia::render('people/profile', [
             'me' => [...$profile->only(['headline', 'about', 'phone', 'is_shown', 'address', 'calendar_link']), 'links' => (object) ($profile->links ?? []), 'email' => $user->email, 'mobile' => $user->phone, 'isPublic' => $this->isPublic(), 'name' => $user->name, 'photo' => $this->showcase->address($profile->photo, 'm'), 'page' => '/agent/'.($this->showcase->agents([$user->id])[$user->id]['slug'] ?? '')],
-            'agency' => $agency === null ? null : [...$agency->only(['about', 'phone', 'website', 'address', 'colour']), 'name' => $role?->agencyName, 'logo' => $this->showcase->address($agency->logo, 'm'), 'page' => '/agency/'.($this->showcase->agencies([(int) $role?->agencyId])[(int) $role?->agencyId]['slug'] ?? '')],
+            'agency' => $agency === null ? null : [...$agency->only(['about', 'phone', 'website', 'address', 'colour', 'contact']), 'email' => $agency->email, 'name' => $role?->agencyName, 'logo' => $this->showcase->address($agency->logo, 'm'), 'page' => '/agency/'.($this->showcase->agencies([(int) $role?->agencyId])[(int) $role?->agencyId]['slug'] ?? '')],
             'signature' => ['on' => $profile->signature['on'] ?? true, 'card' => $this->signatures->make($user, $profile, always: true)], 'kinds' => SignatureMaker::LINKS,
             'ai' => $desk->offer($user, $role?->agencyId), 'approved' => $role->approved ?? false,
         ]);
@@ -82,7 +83,7 @@ final class ProfileController
     {
         abort_unless($this->ownsAgency(), 403);
         $agency = (int) $this->current->get()?->agencyId;
-        $input = $request->validate(['about' => ['nullable', 'string', 'max:3000'], 'phone' => $this->phone(), 'website' => ['nullable', 'url:https,http', 'max:200'], 'address' => ['nullable', 'string', 'max:160'], 'colour' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'], 'logo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120']]);
+        $input = $request->validate(['about' => ['nullable', 'string', 'max:3000'], 'phone' => $this->phone(), 'website' => ['nullable', 'url:https,http', 'max:200'], 'email' => ['nullable', 'email:rfc', 'max:190'], 'contact' => ['nullable', 'string', 'max:120'], 'address' => ['nullable', 'string', 'max:160'], 'colour' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'], 'logo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120']]);
 
         if (isset($input['colour']) && ! self::isReadable($input['colour'])) {
             throw ValidationException::withMessages(['colour' => 'White words are hard to read on this colour. Choose a darker one.']);
@@ -125,7 +126,7 @@ final class ProfileController
     /** @return list<mixed> */
     private function phone(): array
     {
-        return ['nullable', 'string', 'max:20', 'regex:/^[0-9+() ]{6,20}$/'];
+        return ['nullable', 'string', 'max:20', new PhoneNumber];
     }
 
     /**

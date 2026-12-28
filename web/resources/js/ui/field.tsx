@@ -1,5 +1,6 @@
 import { Eye, EyeOff } from '@/ui/icons';
-import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { router } from '@inertiajs/react';
+import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 
 const control = 'mt-1.5 block min-h-12 w-full rounded-control border bg-surface px-3.5 text-ink placeholder:text-ink-soft';
 const edge = (error?: string) => (error ? 'border-bad' : 'border-line-strong');
@@ -17,11 +18,26 @@ function Field({ label, help, error, id, children }: Shared & { id: string; chil
     );
 }
 
-export function TextField({ label, help, error, className = '', ...rest }: Shared & InputHTMLAttributes<HTMLInputElement>) {
+/** What was wrong goes away as soon as someone changes it. A new answer from the site shows what is still wrong. */
+export function useShownError(error?: string): [string | undefined, () => void] {
+    const [isEdited, setEdited] = useState(false);
+    const hides = isEdited && !!error;
+    useEffect(() => {
+        if (!hides) return;
+        const again = () => setEdited(false);
+        const stop = router.on('finish', again);
+        window.addEventListener('form-answer', again);
+        return () => { stop(); window.removeEventListener('form-answer', again); };
+    }, [hides]);
+    return [hides ? undefined : error, () => { if (error) setEdited(true); }];
+}
+
+export function TextField({ label, help, error: said, className = '', onChange, ...rest }: Shared & InputHTMLAttributes<HTMLInputElement>) {
     const id = useId();
+    const [error, edited] = useShownError(said);
     return (
         <Field {...{ label, help, error, id }}>
-            <input id={id} aria-invalid={!!error} aria-describedby={error || help ? `${id}-note` : undefined} className={`${control} ${edge(error)} ${className}`} {...rest} />
+            <input id={id} aria-invalid={!!error} aria-describedby={error || help ? `${id}-note` : undefined} className={`${control} ${edge(error)} ${className}`} onChange={(event) => { edited(); onChange?.(event); }} {...rest} />
         </Field>
     );
 }
@@ -43,11 +59,12 @@ export function SecretField({ label, help, error, ...rest }: Shared & Omit<Input
     );
 }
 
-export function SelectField({ label, help, error, options = [], children, ...rest }: Shared & SelectHTMLAttributes<HTMLSelectElement> & { options?: { value: string; label: string }[]; children?: ReactNode }) {
+export function SelectField({ label, help, error: said, options = [], children, onChange, ...rest }: Shared & SelectHTMLAttributes<HTMLSelectElement> & { options?: { value: string; label: string }[]; children?: ReactNode }) {
     const id = useId();
+    const [error, edited] = useShownError(said);
     return (
         <Field {...{ label, help, error, id }}>
-            <select id={id} aria-invalid={!!error} aria-describedby={error || help ? `${id}-note` : undefined} className={`${control} ${edge(error)}`} {...rest}>
+            <select id={id} aria-invalid={!!error} aria-describedby={error || help ? `${id}-note` : undefined} className={`${control} ${edge(error)}`} onChange={(event) => { edited(); onChange?.(event); }} {...rest}>
                 {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}{children}
             </select>
         </Field>

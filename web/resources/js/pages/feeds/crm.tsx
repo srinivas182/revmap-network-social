@@ -52,7 +52,7 @@ export default function Crm(props: Props) {
             {waiting && (joined.length === 0 || !waiting.soldly) && <Progress at={2} />}
             {waiting?.soldly ? <Coming one={waiting} /> : waiting && <Waiting one={waiting} {...props} />}
             {!waiting && begun.length > 0 && <div className="mb-4 lg:mb-5"><Begun all={begun} /></div>}
-            {(!waiting || waiting.soldly) && <div className={isList ? 'grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5' : 'max-w-xl'}>
+            {(isList || waiting?.soldly && joined.length === 0) && <div className={isList ? 'grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5' : 'max-w-xl'}>
                 {isList && <Card title="Which CRM do you use?"><Choose {...props} /></Card>}
                 {props.calendar && <CalendarCard calendar={props.calendar} renew />}
             </div>}
@@ -87,6 +87,8 @@ function Progress({ at }: { at: number }) {
 }
 
 function Choose({ crms, wishes, mayManage, mayConnect }: Props) {
+    const [naming, setNaming] = useState(false);
+    const other = useForm({ crm: 'other', name: '', by_file: !(crms.find((one) => one.key === 'other')?.open ?? true) });
     if (!mayManage) return <Notice>Ask your agency owner to connect your CRM. It takes a few minutes.</Notice>;
     return (
         <>
@@ -97,8 +99,9 @@ function Choose({ crms, wishes, mayManage, mayConnect }: Props) {
                         <span><span className="block text-lg font-semibold">{one.label}</span><span className="text-ink-soft">{one.button ? 'Sign in to Soldly and say yes. That is all' : one.open ? 'Homes come by themselves' : one.key === 'soldly' ? 'With a file for now' : 'By FTP, or with a file'}</span></span>
                         <span className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:*:w-full">
                             {!one.open && one.key !== 'other' && (wishes.includes(one.key) ? <Badge tone="good"><Check size={16} aria-hidden />We will tell you</Badge> : <Button look="line" className="px-3.5" aria-label={`Tell me when ${one.label} is ready`} onClick={() => router.post('/crm/wish', { crm: one.key }, { preserveScroll: true })}>Tell me when it is direct</Button>)}
-                            {one.button ? <><Button className="px-3.5" disabled={!mayConnect} onClick={connectSoldly}><LogIn size={18} aria-hidden />Connect Soldly</Button><Button look="line" className="px-3.5" disabled={!mayConnect} onClick={() => router.post('/crm', { crm: one.key, by_file: !one.open })}>By address</Button></> : <Button className="px-3.5" aria-label={`Connect ${one.label}`} disabled={!mayConnect} onClick={() => router.post('/crm', { crm: one.key, by_file: !one.open })}>Connect</Button>}
+                            {one.button ? <><Button className="px-3.5" disabled={!mayConnect} onClick={connectSoldly}><LogIn size={18} aria-hidden />Connect Soldly</Button><Button look="line" className="px-3.5" disabled={!mayConnect} onClick={() => router.post('/crm', { crm: one.key, by_file: !one.open })}>By address</Button></> : <Button className="px-3.5" aria-label={`Connect ${one.label}`} disabled={!mayConnect} onClick={() => (one.key === 'other' ? setNaming(true) : router.post('/crm', { crm: one.key, by_file: !one.open }))}>Connect</Button>}
                         </span>
+                        {one.key === 'other' && naming && <form className="flex w-full flex-wrap items-end gap-2.5" onSubmit={(event) => { event.preventDefault(); other.post('/crm'); }}><div className="min-w-0 flex-1 basis-56"><TextField label="Which CRM is it?" placeholder="Such as Box+Dice" required maxLength={60} value={other.data.name} onChange={(event) => other.setData('name', event.target.value)} error={other.errors.name} /></div><Button type="submit" busy={other.processing} className="min-h-12 max-sm:w-full">Continue</Button></form>}
                     </li>
                 ))}
             </ul>
@@ -184,11 +187,12 @@ function Joined(props: Props & { joined: Connection[] }) {
                     </Card>}
                     {needing.length > 0 && <Card title="Finish these in your CRM" note="they update by themselves"><ul>{needing.map((one) => <li key={one.id} className="border-t border-line py-2.5 first:border-0 first:pt-0"><Link href={`/listings/${one.id}`} className="inline-flex min-h-11 items-center font-semibold text-action-dark hover:underline">{one.address}</Link><p className="text-ink-soft">{one.missing.join('. ')}.</p></li>)}</ul></Card>}
                     {open.length === 0 && needing.length === 0 && missing.length === 0 && extra.length === 0 && <Card><p className="text-lg font-semibold">Everything is in order.</p><p className="text-ink-soft">There is nothing to do here.</p></Card>}
+                    {files.length > 0 && <Card title="Your files"><Files files={files} /></Card>}
+                    {props.calendar && <CalendarCard calendar={props.calendar} renew />}
                 </div>
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     <Card title="Homes updated" note="last 14 days"><ColumnChart title="Homes updated each day" name="Homes" labels={days.map((day) => formatDay(day.at))} values={days.map((day) => day.total)} /></Card>
                     {answered.length > 0 && <Card title="Your answers">{answered.map((one) => <Ask key={one.id} one={one} />)}</Card>}
-                    {files.length > 0 && <Card title="Your files"><Files files={files} /></Card>}
                 </div>
             </div>
             <Dialog title="Add a CRM" open={adding} onClose={() => setAdding(false)}><Choose {...props} /></Dialog>
@@ -256,8 +260,10 @@ function Connected({ one, server, ports }: { one: Connection; server: string | n
 }
 
 function AddFile({ id, done }: { id: number; done?: () => void }) {
-    const form = useForm<{ file: File | null }>({ file: null });
-    return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/crm/${id}/upload`, { forceFormData: true, preserveScroll: true, onSuccess: () => { form.reset(); done?.(); } }); }}><FileField label="ReaXML file" help="Ends in .xml, up to 50 MB" accept=".xml,text/xml" file={form.data.file} onChange={(file) => form.setData('file', file)} error={form.errors.file} /><Button type="submit" disabled={!form.data.file} busy={form.processing} className="w-full">Bring in the homes</Button></form>;
+    const form = useForm<{ files: File[] }>({ files: [] });
+    const errors = form.errors as Record<string, string>;
+    const wrong = errors.file ?? errors.files ?? Object.entries(errors).find(([key]) => key.startsWith('files.'))?.[1];
+    return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/crm/${id}/upload`, { forceFormData: true, preserveScroll: true, onSuccess: () => { form.reset(); done?.(); } }); }}><FileField label="ReaXML files" help="One or many, up to 20. Each ends in .xml, up to 50 MB" accept=".xml,text/xml" file={form.data.files[0] ?? null} count={form.data.files.length} onMany={(files) => form.setData('files', files)} onChange={(file) => form.setData('files', file ? [file] : [])} error={wrong} /><Button type="submit" disabled={form.data.files.length === 0} busy={form.processing} className="w-full">Bring in the homes</Button></form>;
 }
 
 function Address({ one, done }: { one: Connection; done?: () => void }) {
@@ -278,6 +284,7 @@ function FtpWays({ one, server, ports, done }: { one: Connection; server: string
 }
 
 function Box({ one, server, ports }: { one: Connection; server: string; ports: Props['ports'] }) {
+    const [emailing, setEmailing] = useState(false);
     const [busy, setBusy] = useState(false);
     // The page looks for news by itself, and the password comes only once. So it is kept here until they leave.
     const [password, setPassword] = useState(one.box?.password ?? null);
@@ -291,6 +298,8 @@ function Box({ one, server, ports }: { one: Connection; server: string; ports: P
             {password && <div className="mt-3"><CopyButton text={[...rows.map(([label, value]) => `${label}: ${value}`), 'Format: ReaXML'].join('\n')} label="Copy all, to send to your CRM" /></div>}
             <ol className="my-4 list-decimal space-y-1.5 pl-5"><li>In {one.crm === 'Another CRM' ? 'your CRM' : one.crm}, open the settings for sending listings, or ask its support team.</li><li>Enter these details, and choose ReaXML.</li><li>Send one listing. It shows here in a minute or two.</li></ol>
             <p role="status" className="mb-4 font-medium">{one.box.loginAt ? `Your CRM last signed in ${formatDateTime(one.box.loginAt)}.` : 'Your CRM has not signed in yet.'}</p>
+            <Button look="line" className="mb-2.5 w-full" onClick={() => setEmailing(!emailing)}><Mail size={18} aria-hidden />Email these details</Button>
+            {emailing && <div className="mb-4 rounded-card bg-canvas p-4"><p className="mb-3 text-sm text-ink-soft">We leave the password out, because others can read an email. Give it by phone.</p><EmailSteps id={one.id} done={() => setEmailing(false)} /></div>}
             {!password && <Button look="line" className="w-full" busy={busy} onClick={make}>Make a new password</Button>}
             {!password && <p className="mt-2 text-sm text-ink-soft">The old password stops at once, so enter the new one in your CRM.</p>}
         </>

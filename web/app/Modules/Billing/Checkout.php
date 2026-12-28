@@ -127,29 +127,62 @@ final class Checkout implements Packages, Till
         return ($bill?->payer->method['type'] ?? null) === 'card';
     }
 
+    /**
+     * Stripe can refuse one way to pay that is not switched on there, or a customer from before the keys changed.
+     * A card always works, so the second try is with a card only and a new customer.
+     *
+     * @param  list<string>  $ways
+     * @return array<string, mixed>
+     */
+    private function page(Bill $bill, array $ways, string $back, ?string $again, int $later): array
+    {
+        try {
+            return $this->session($bill, $ways, $back, $again, $later);
+        } catch (StripeRefused $problem) {
+            if (in_array($problem->status, [401, 403], true)) {
+                throw $problem;
+            }
+
+            report($problem);
+            $bill->payer->update(['stripe_customer' => null]);
+
+            return $this->session($bill, ['card'], $back, $again, $later);
+        }
+    }
+
+    /**
+     * @param  list<string>  $ways
+     * @return array<string, mixed>
+     */
+    private function session(Bill $bill, array $ways, string $back, ?string $again, int $later): array
+    {
+        $payer = $bill->payer;
+        $payer->stripe_customer ?? $payer->update(['stripe_customer' => $this->stripe->post('customers', ['name' => $payer->name, 'email' => $payer->email, 'metadata' => ['payer' => $payer->id]], "payer-{$payer->id}-".Str::random(6))['id']]);
+
+        return $this->stripe->post('checkout/sessions', [
+            'mode' => 'payment', 'customer' => $bill->payer->stripe_customer, 'client_reference_id' => $bill->id, 'expires_at' => now()->addMinutes(31)->getTimestamp(),
+            'success_url' => url("/billing/{$bill->id}/done"), 'cancel_url' => url($back), 'payment_method_types' => $ways, 'metadata' => ['bill' => $bill->id],
+            'line_items' => [['quantity' => 1, 'price_data' => ['currency' => 'aud', 'unit_amount' => $bill->total, 'product_data' => ['name' => mb_substr($bill->words(), 0, 240)]]]],
+            'payment_intent_data' => ['description' => mb_substr($bill->words(), 0, 240), 'metadata' => ['bill' => $bill->id, 'try' => 'page']],
+            'payment_method_options' => $again === null ? null : array_intersect_key(['card' => ['setup_future_usage' => $again], 'au_becs_debit' => ['setup_future_usage' => $again], 'payto' => ['setup_future_usage' => $again, 'mandate_options' => ['amount' => max($later, $bill->total), 'amount_type' => 'maximum', 'payment_schedule' => 'adhoc']]], array_flip($ways)),
+        ], "bill-{$bill->id}-page-".Str::random(12));
+    }
+
     /** Opens Stripe's page for a new order, or for an invoice that is still to be paid. */
     public function pay(Bill $bill, string $back, bool $keep = false): string
     {
-        $payer = $bill->payer;
         // Paying the rest later needs a yes to use the same card or account again.
         $later = (int) $bill->lines->sum(fn (BillLine $line): int => max(0, (int) $line->full_amount - $line->amount));
         $again = $later > 0 || $bill->status !== 'cart' || $keep ? 'off_session' : null;
         $ways = array_values(array_filter(['card', $this->settings->get('billing.payto') ? 'payto' : null, $this->settings->get('billing.debit') && $bill->kind === Kind::Listing ? 'au_becs_debit' : null]));
 
         try {
-            $payer->stripe_customer ?? $payer->update(['stripe_customer' => $this->stripe->post('customers', ['name' => $payer->name, 'email' => $payer->email, 'metadata' => ['payer' => $payer->id]], "payer-{$payer->id}")['id']]);
-            $session = $this->stripe->post('checkout/sessions', [
-                'mode' => 'payment', 'customer' => $payer->stripe_customer, 'client_reference_id' => $bill->id, 'expires_at' => now()->addMinutes(31)->getTimestamp(),
-                'success_url' => url("/billing/{$bill->id}/done"), 'cancel_url' => url($back), 'payment_method_types' => $ways, 'metadata' => ['bill' => $bill->id],
-                'line_items' => [['quantity' => 1, 'price_data' => ['currency' => 'aud', 'unit_amount' => $bill->total, 'product_data' => ['name' => mb_substr($bill->words(), 0, 240)]]]],
-                'payment_intent_data' => ['description' => mb_substr($bill->words(), 0, 240), 'metadata' => ['bill' => $bill->id, 'try' => 'page']],
-                'payment_method_options' => $again === null ? null : array_intersect_key(['card' => ['setup_future_usage' => $again], 'au_becs_debit' => ['setup_future_usage' => $again], 'payto' => ['setup_future_usage' => $again, 'mandate_options' => ['amount' => max($later, $bill->total), 'amount_type' => 'maximum', 'payment_schedule' => 'adhoc']]], array_flip($ways)),
-            ], "bill-{$bill->id}-page-".Str::random(12));
+            $session = $this->page($bill, $ways, $back, $again, $later);
         } catch (Throwable $problem) {
             report($problem);
             $this->book->drop($bill->id);
 
-            throw ValidationException::withMessages(['order' => 'The payment page did not open. Please try again in a moment.']);
+            throw ValidationException::withMessages(['order' => 'The payment page did not open. Nothing was paid. Please try again in a moment.'.($this->stripe->isTest() && $problem instanceof StripeRefused ? " For the SRE team, Stripe says: {$problem->getMessage()}" : '')]);
         }
 
         // While the person is paying, we do not try the saved card as well.

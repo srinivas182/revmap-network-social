@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $about
  * @property string|null $phone
  * @property string|null $website
+ * @property string|null $email
+ * @property string|null $contact the person whom SRE and customers ask for
  * @property string|null $address
  */
 final class AgencyProfile extends Model
@@ -23,7 +25,7 @@ final class AgencyProfile extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['logo' => null, 'colour' => null, 'about' => null, 'phone' => null, 'website' => null, 'address' => null];
+    protected $attributes = ['logo' => null, 'colour' => null, 'about' => null, 'phone' => null, 'website' => null, 'address' => null, 'email' => null, 'contact' => null];
 
     protected function casts(): array
     {

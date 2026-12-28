@@ -98,7 +98,8 @@ final readonly class MomentsController
         [$card, $made] = $this->made($user, $request, $one);
         $one->update(['shared_at' => $one->shared_at ?? now(), 'seen_at' => $one->seen_at ?? now()]);
 
-        return response()->json([...$made, 'title' => $card['title'], 'tag' => $card['post']->tag, 'texts' => $card['texts'], 'reel' => $this->features->enabled('sharing.reels', $user), 'ai' => ['on' => false, 'left' => 0, 'costs' => (object) []],
+        return response()->json([...$made, 'title' => $card['title'], 'tag' => $card['post']->tag, 'texts' => $card['texts'], 'social' => null, 'card' => null,
+            'posts' => $this->studio->words($card['title'], $card['texts']['facebook'], '', '', [], ['AustralianProperty'], $made['ad'], $user->name), 'reel' => $this->features->enabled('sharing.reels', $user), 'ai' => ['on' => false, 'left' => 0, 'costs' => (object) []],
             'pictures' => array_map(fn (string $shape): string => URL::temporarySignedRoute('moment.picture', now()->addDay(), array_filter(['id' => $one->id, 'shape' => $shape, 'ad' => $made['ad'] === null ? null : 1])), array_combine($shapes = ['square', 'story', 'wide'], $shapes))]);
     }
 

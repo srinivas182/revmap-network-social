@@ -9,9 +9,9 @@ import { SelectField, TextField } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 
 type Person = { id: number; name: string; email: string; paused: boolean; joinedAt: string; seenAt: string | null; roles: string[] };
-type Props = { search: string; chosenRole: string | null; people: Person[]; older: string | null; newer: string | null; total: number; week: number; active: number; paused: number; byRole: { key: string; label: string; value: number }[] };
+type Props = { search: string; chosenRole: string | null; people: Person[]; noRole: number; older: string | null; newer: string | null; total: number; week: number; active: number; paused: number; byRole: { key: string; label: string; value: number }[] };
 
-export default function People({ search, chosenRole, people, older, newer, total, week, active, paused, byRole }: Props) {
+export default function People({ search, chosenRole, people, older, newer, total, week, active, paused, byRole, noRole }: Props) {
     const [text, setText] = useState(search);
     const go = (find: string, which: string) => router.get('/admin/people', { ...(find && { search: find }), ...(which && { role: which }) }, { preserveState: true, preserveScroll: true });
     return (
@@ -19,7 +19,7 @@ export default function People({ search, chosenRole, people, older, newer, total
             <Head title="People" />
             <PageTitle title="People">Everyone with an account, and every role they hold.</PageTitle>
             <KpiGrid items={[
-                { label: 'Everyone', value: formatNumber(total), note: 'Accounts', tone: 'plain' }, { label: 'Joined', value: formatNumber(week), note: 'Last 7 days', tone: week ? 'good' : 'plain' },
+                { label: 'Everyone', value: formatNumber(total), note: noRole > 0 ? `${formatNumber(noRole)} ${noRole === 1 ? 'is' : 'are'} SRE staff only` : 'Accounts', tone: 'plain' }, { label: 'Joined', value: formatNumber(week), note: 'Last 7 days', tone: week ? 'good' : 'plain' },
                 { label: 'Active', value: formatNumber(active), note: 'Last 30 days', tone: 'plain' }, { label: 'Paused', value: formatNumber(paused), note: 'By the SRE team', tone: paused ? 'warn' : 'plain' },
             ]} />
             <div className="grid gap-4 xl:grid-cols-[1.9fr_1fr] xl:items-start xl:gap-5">
@@ -37,7 +37,7 @@ export default function People({ search, chosenRole, people, older, newer, total
                     ]} />
                     {(older || newer) && <div className="mt-4 flex justify-between gap-3">{newer ? <ButtonLink look="line" href={newer}>Newer</ButtonLink> : <span />}{older && <ButtonLink look="line" href={older}>Older</ButtonLink>}</div>}
                 </Card>
-                <Card title="People by role"><RankBars items={[...byRole].sort((a, b) => b.value - a.value)} /></Card>
+                <Card title="People by role"><RankBars items={[...byRole].sort((a, b) => b.value - a.value)} /><p className="mt-3 text-sm text-ink-soft">One person can have more than one role, so these add up to more than Everyone. {noRole > 0 && 'An SRE staff account has no member role.'}</p></Card>
             </div>
         </>
     );

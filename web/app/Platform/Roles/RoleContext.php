@@ -7,6 +7,11 @@ namespace App\Platform\Roles;
 /** The role a person is using now, and what it lets them do. */
 final readonly class RoleContext
 {
+    /** SRE paused this role. Unlike a licence that ended, nothing in it works until SRE opens it again. */
+    public const STOPPED = 'stopped';
+
+    public const STOPPED_WORDS = 'SRE paused this role. Nothing is deleted. Please write to SRE Support.';
+
     /**
      * @param  string  $id  "admin", or the membership's number
      * @param  list<string>|null  $permissions  null means everything the role allows
@@ -37,6 +42,11 @@ final readonly class RoleContext
     public function maySpend(): bool
     {
         return $this->permissions === null || in_array(Permission::Billing->value, $this->permissions, true);
+    }
+
+    public function isStopped(): bool
+    {
+        return $this->status === self::STOPPED;
     }
 
     public function label(): string

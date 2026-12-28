@@ -20,7 +20,7 @@ function Told({ one }: { one: Moment }) {
     const [sharing, setSharing] = useState(false);
     const close = () => { setOpen(false); void postJson(`/moments/${one.id}/seen`); };
     return (
-        <Dialog title={sharing ? 'Share it' : one.title} open={open} onClose={close}>
+        <Dialog wide={sharing} title={sharing ? 'Share it' : one.title} open={open} onClose={close}>
             {sharing ? <MomentKit one={one} /> : (
                 <div>
                     <img src={one.photo} alt="" className="mx-auto max-h-80 rounded-card border border-line bg-canvas" />

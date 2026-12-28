@@ -28,9 +28,10 @@ export function leftWords(ms: number): string {
     const [days, hours, minutes] = [Math.floor(seconds / 86400), Math.floor((seconds % 86400) / 3600), Math.floor((seconds % 3600) / 60)];
     const some = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
     if (seconds <= 0) return 'Closed';
-    if (days > 0) return `${some(days, 'day')} ${some(hours, 'hour')}`;
-    if (hours > 0) return `${some(hours, 'hour')} ${minutes} min`;
-    return `${minutes}:${String(seconds % 60).padStart(2, '0')}`;
+    // The seconds move, so everyone sees that the clock runs.
+    const two = (value: number) => String(value).padStart(2, '0');
+    const clock = `${hours > 0 || days > 0 ? `${two(hours)}:` : ''}${two(minutes)}:${two(seconds % 60)}`;
+    return days > 0 ? `${some(days, 'day')} ${clock}` : clock;
 }
 
 /** The key makes it start again when the server gives a new time. */

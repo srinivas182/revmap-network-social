@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\People;
+
+use App\Models\User;
+use App\Modules\Messages\Contracts\Alert;
+use App\Modules\Messages\Contracts\AlertKind;
+use App\Modules\Messages\Contracts\Notifier;
+use App\Modules\People\Contracts\AgencyDirectory;
+use App\Platform\Audit\Audit;
+use App\Platform\Roles\Role;
+use Illuminate\Support\Facades\DB;
+
+/** The other way round from an invitation: the agent asks, and the owner of the agency decides. */
+final readonly class AgencyRequests
+{
+    public const ROLES = [Role::Agent, Role::PropertyManager];
+
+    public function __construct(private People $people, private AgencyDirectory $directory, private Notifier $notifier, private Audit $audit) {}
+
+    /** @return list<array{id: int, name: string}> agencies that SRE approved */
+    public function find(string $words): array
+    {
+        $words = trim($words);
+
+        return mb_strlen($words) < 2 ? [] : array_values(Agency::query()->whereLike('name', '%'.addcslashes($words, '%_\\').'%')->whereHas('memberships', fn ($one) => $one->where(['role' => Role::Agency->value, 'status' => 'active']))
+            ->orderBy('name')->limit(8)->get()->map(fn (Agency $one): array => ['id' => $one->id, 'name' => $one->name])->all());
+    }
+
+    public function ask(Membership $membership, int $agencyId): AgencyRequest
+    {
+        abort_unless($membership->agency_id === null && in_array($membership->role, self::ROLES, true), 422, 'This role is in an agency already.');
+        $owner = $this->directory->owner($agencyId) ?? abort(404);
+        $request = DB::transaction(function () use ($membership, $agencyId): AgencyRequest {
+            AgencyRequest::query()->where(['membership_id' => $membership->id, 'status' => 'waiting'])->where('agency_id', '<>', $agencyId)->delete();
+            $request = AgencyRequest::query()->firstOrCreate(['membership_id' => $membership->id, 'agency_id' => $agencyId, 'status' => 'waiting']);
+            $request->wasRecentlyCreated && $this->audit->record('team.asked', "agency:{$agencyId}", after: ['role' => $membership->role->value]);
+
+            return $request;
+        });
+
+        $user = User::query()->find($owner);
+        $user === null || $this->notifier->tell($user, new Alert(AlertKind::Team, "team.asked.{$request->id}", "{$membership->user->name} says they work for you", 'Say yes or no in Team.', '/team'));
+
+        return $request;
+    }
+
+    public function decide(int $agencyId, int $id, bool $yes, User $by): AgencyRequest
+    {
+        return DB::transaction(function () use ($agencyId, $id, $yes, $by): AgencyRequest {
+            $request = AgencyRequest::query()->with(['membership.user', 'agency'])->where(['agency_id' => $agencyId, 'status' => 'waiting'])->lockForUpdate()->findOrFail($id);
+            $request->update(['status' => $yes ? 'yes' : 'no', 'decided_by' => $by->id, 'decided_at' => now()]);
+            $own = $request->membership;
+
+            if ($yes) {
+                // SRE has seen the licence for the role on their own, so it counts here too.
+                $isApproved = $own->status === 'active';
+                $new = $this->people->add($own->user, $own->role, $request->agency, $isApproved ? 'active' : 'todo', []);
+                $isApproved && $new->update(['approved_at' => now(), 'licence_expires_on' => $own->licence_expires_on]);
+            }
+
+            $this->audit->record($yes ? 'team.joined' : 'team.asked-no', "agency:{$agencyId}", after: ['role' => $own->role->value, 'person' => $own->user_id]);
+            $this->notifier->tell($own->user, new Alert(AlertKind::Team, "team.answer.{$request->id}", $yes ? "You are in the team of {$request->agency->name}" : "{$request->agency->name} did not say yes", $yes ? 'Choose it under Login As.' : 'Please ask the owner, or choose another agency.', $yes ? '/roles' : "/checks/{$own->id}"));
+
+            return $request;
+        });
+    }
+}

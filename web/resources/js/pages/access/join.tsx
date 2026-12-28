@@ -72,6 +72,7 @@ function Code({ email, test }: { email: string; test: boolean }) {
                 <CodeField value={form.data.code} onChange={(code) => form.setData('code', code)} onDone={send} error={form.errors.code} />
                 <Button type="submit" busy={form.processing} busyText="Checking" className="min-h-12 w-full text-lg">Finish</Button>
             </form>
+            <p className="mt-4 rounded-control bg-canvas px-4 py-3">Do you already have an account with this email? <Link href="/login" className="font-semibold text-action-dark underline">Sign in</Link>. You can add another role there.</p>
             <div className="mt-1 flex flex-wrap items-center justify-between gap-x-5"><TextButton onClick={() => router.post('/join/again')}>Send a new code</TextButton><TextButton onClick={() => router.post('/join/change')}><ArrowLeft size={18} aria-hidden />Change my email</TextButton></div>
         </WelcomeFrame>
     );

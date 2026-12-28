@@ -46,11 +46,12 @@ export function Ways({ path, title, end = '' }: { path: string; title: string; e
                 <a className={way} href={`mailto:?subject=${encodeURIComponent(title)}&body=${text('e')}`}><Mail size={20} aria-hidden />Email</a>
             </div>
             <div className="grid gap-2.5">
-                <Button onClick={() => copy(words, 'Copied')}>{done === 'Copied' ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />}<span aria-live="polite">{done === 'Copied' ? 'Copied' : ad ? 'Copy words and link' : 'Copy the link'}</span></Button>
+                <Button onClick={() => copy(link, 'Copied')}>{done === 'Copied' ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />}<span aria-live="polite">{done === 'Copied' ? 'Copied' : 'Copy the link'}</span></Button>
+                <Button look="line" onClick={() => copy(words, 'Words')}>{done === 'Words' ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />}<span aria-live="polite">{done === 'Words' ? 'Copied' : 'Copy words and link'}</span></Button>
                 {signedIn && page.earn && home && <ButtonLink href={`/share/homes?home=${home}`} look="line"><ImageDown size={18} aria-hidden />Words and pictures for a post</ButtonLink>}
                 {'share' in navigator && <Button look="line" onClick={() => navigator.share({ title, text: words }).catch(() => undefined)}><Ellipsis size={18} aria-hidden />More ways</Button>}
             </div>
-            {done && done !== 'Copied' && <p role="status" className="font-medium">{done}</p>}
+            {done && done !== 'Copied' && done !== 'Words' && <p role="status" className="font-medium">{done}</p>}
             {ad && ad.length > 3 && <p className="rounded-control bg-canvas px-4 py-3">Your message starts with: <strong className="font-semibold">{ad}</strong></p>}
             <p className="text-ink-soft">{signedIn && !own ? 'Anyone with this link can see the page.' : signedIn ? <>This is your own link. See who opened it under <Link href="/shares" className="font-medium text-action-dark underline">My shares</Link>.</> : <><Link href="/login" className="font-medium text-action-dark underline">Sign in</Link> first, and we remember that you shared it.</>}</p>
         </div>

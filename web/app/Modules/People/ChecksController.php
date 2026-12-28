@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Platform\Audit\Audit;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\StaffArea;
 use Closure;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -39,13 +40,34 @@ final class ChecksController
 
         return Inertia::render('people/check', [
             'membership' => ['id' => $membership->id, 'role' => $membership->role->label(), 'status' => $membership->status, 'agency' => $membership->agency?->name, 'needsName' => in_array($membership->role, [Role::Agency, Role::Community, Role::Advertiser], true), 'needsLicence' => $membership->role->needsLicence(), 'needsProof' => $membership->role === Role::Community],
+            'asked' => $membership->agency_id !== null || ! in_array($membership->role, AgencyRequests::ROLES, true) ? null : ['open' => true, 'now' => ($ask = AgencyRequest::query()->with('agency')->where('membership_id', $membership->id)->latest('id')->first()) === null ? null : ['name' => $ask->agency->name, 'status' => $ask->status]],
+            'others' => Membership::query()->with('checks')->where('user_id', $user->id)->whereKeyNot($membership->id)->where('status', 'waiting')->get()->map(fn (Membership $one): array => ['id' => $one->id, 'role' => $one->role->label(), 'sentAt' => $one->checks->last()?->created_at->toIso8601String()]),
             'last' => $last === null ? null : [
                 'status' => $last->status, 'reason' => $last->reason, 'sentAt' => $last->created_at->toIso8601String(),
-                'businessName' => $last->business_name, 'abn' => $last->abn, 'licenceNumber' => $last->licence_number, 'licenceState' => $last->licence_state, 'licenceEnds' => $last->licence_expires_on?->toDateString(),
+                'businessName' => $last->business_name, 'tradingName' => $last->trading_name, 'title' => $last->title, 'abn' => $last->abn, 'licenceNumber' => $last->licence_number, 'licenceState' => $last->licence_state, 'licenceEnds' => $last->licence_expires_on?->toDateString(),
                 'documents' => $last->documents->map(fn (CheckDocument $file): array => ['id' => $file->id, 'kind' => $file->kind, 'name' => $file->name]),
             ],
             'states' => self::STATES,
         ]);
+    }
+
+    public function agencies(Request $request, AgencyRequests $requests): JsonResponse
+    {
+        return response()->json($requests->find($request->string('q')->limit(80, '')->toString()));
+    }
+
+    public function agency(Request $request, #[CurrentUser] User $user, AgencyRequests $requests, int $id): RedirectResponse
+    {
+        $request = $requests->ask($this->own($user, $id), (int) $request->validate(['agency' => ['required', 'integer']])['agency']);
+
+        return back()->with('message', "We asked {$request->agency->name}. You hear from us when they answer.");
+    }
+
+    public function noAgency(#[CurrentUser] User $user, int $id): RedirectResponse
+    {
+        AgencyRequest::query()->where(['membership_id' => $this->own($user, $id)->id, 'status' => 'waiting'])->delete();
+
+        return back()->with('message', 'Taken back.');
     }
 
     public function abn(Request $request, AbnRegister $register): JsonResponse
@@ -58,6 +80,7 @@ final class ChecksController
     public function store(Request $request, #[CurrentUser] User $user, Checks $checks, int $id): RedirectResponse
     {
         $membership = $this->own($user, $id);
+        abort_if($membership->status === RoleContext::STOPPED, 403, RoleContext::STOPPED_WORDS);
         $licence = $membership->role->needsLicence();
         $named = in_array($membership->role, [Role::Agency, Role::Community, Role::Advertiser], true);
         $file = ['file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'];
@@ -67,6 +90,7 @@ final class ChecksController
             'abn' => ['required', 'string', function (string $name, mixed $value, Closure $fail): void {
                 Abn::tidy((string) $value) ?? $fail('That is not a valid ABN. Check the 11 numbers.');
             }],
+            'trading_name' => ['nullable', 'string', 'max:120'], 'title' => [$membership->role === Role::Community ? 'required' : 'nullable', 'string', 'max:80'],
             'licence_number' => [$licence ? 'required' : 'nullable', 'string', 'max:40'],
             'licence_state' => [$licence ? 'required' : 'nullable', Rule::in(self::STATES)],
             'licence_expires_on' => [$licence ? 'required' : 'nullable', 'date_format:Y-m-d', 'after:today'],
@@ -77,7 +101,7 @@ final class ChecksController
 
         $files = array_filter(['licence' => $request->file('licence'), 'proof' => $request->file('proof'), 'id' => $request->file('id')], fn ($one): bool => $one instanceof UploadedFile);
         $check = $checks->send($membership, [
-            'business_name' => $input['business_name'] ?? null, 'abn' => (string) Abn::tidy($input['abn']),
+            'business_name' => $input['business_name'] ?? null, 'trading_name' => $input['trading_name'] ?? null, 'title' => $input['title'] ?? null, 'abn' => (string) Abn::tidy($input['abn']),
             'licence_number' => $input['licence_number'] ?? null, 'licence_state' => $input['licence_state'] ?? null, 'licence_expires_on' => $input['licence_expires_on'] ?? null,
         ], $files);
 

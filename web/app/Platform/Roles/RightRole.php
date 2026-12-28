@@ -37,14 +37,14 @@ final readonly class RightRole
         $rank = [];
 
         foreach ($this->current->all($user) as $at => $one) {
-            if ($one->role === Role::Admin || ! in_array(self::ANY, $roles, true) && ! in_array($one->role->value, $roles, true)) {
+            if ($one->role === Role::Admin || $one->isStopped() || ! in_array(self::ANY, $roles, true) && ! in_array($one->role->value, $roles, true)) {
                 continue;
             }
 
             $says = $this->current->as($one, fn (): ?bool => $this->says($user, $path));
 
             if ($says !== false) {
-                $rank[] = [[$says === true ? 0 : 1, $one->id === $now?->id ? 0 : 1, $one->approved ? 0 : 1, $at], $one];
+                $rank[] = [[$says === true ? 0 : 1, $one->id === $now?->id ? 0 : 1, $one->approved ? 0 : ($one->status === 'waiting' ? 1 : 2), $at], $one];
             }
         }
 

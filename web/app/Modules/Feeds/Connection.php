@@ -24,6 +24,7 @@ use Illuminate\Support\Str;
  * @property string|null $paused_by
  * @property Crm $crm
  * @property string $code
+ * @property string|null $named which one "Another CRM" is
  * @property string|null $token_hash
  * @property bool $is_on
  * @property CarbonImmutable|null $last_received_at
@@ -46,7 +47,7 @@ final class Connection extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['is_on' => true, 'token_hash' => null, 'last_received_at' => null, 'last_applied_at' => null, 'token' => null, 'first_received_at' => null, 'asked_at' => null, 'ready_at' => null, 'account' => null, 'compared' => null, 'usual_hours' => null, 'alert' => null, 'alert_at' => null, 'user_id' => null, 'collect_from' => null, 'ftp' => null, 'collected_at' => null, 'collected_hash' => null, 'collect_problem' => null, 'collect_fails' => 0, 'paused_by' => null, 'box_user' => null, 'box_password' => null, 'box_login_at' => null];
+    protected $attributes = ['named' => null, 'is_on' => true, 'token_hash' => null, 'last_received_at' => null, 'last_applied_at' => null, 'token' => null, 'first_received_at' => null, 'asked_at' => null, 'ready_at' => null, 'account' => null, 'compared' => null, 'usual_hours' => null, 'alert' => null, 'alert_at' => null, 'user_id' => null, 'collect_from' => null, 'ftp' => null, 'collected_at' => null, 'collected_hash' => null, 'collect_problem' => null, 'collect_fails' => 0, 'paused_by' => null, 'box_user' => null, 'box_password' => null, 'box_login_at' => null];
 
     protected $hidden = ['token', 'collect_from', 'ftp', 'box_password'];
 
@@ -67,6 +68,12 @@ final class Connection extends Model
     public function collectsFrom(): ?string
     {
         return $this->ftp['host'] ?? ($this->collect_from === null ? null : (string) parse_url($this->collect_from, PHP_URL_HOST));
+    }
+
+    /** What the agency calls it. */
+    public function label(): string
+    {
+        return $this->named ?? $this->crm->label();
     }
 
     /** The name that homes from this link carry. */

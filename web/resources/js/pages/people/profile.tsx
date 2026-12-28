@@ -8,11 +8,12 @@ import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Notice, PageTitle } from '@/ui/card';
 import { TextField, Toggle } from '@/ui/field';
 import { FileField } from '@/ui/file-field';
+import { AddressParts } from '@/ui/address-parts';
 import { TextArea } from '@/ui/text-area';
 
 type Me = { name: string; email: string; mobile: string | null; isPublic: boolean; headline: string | null; about: string | null; phone: string | null; address: string | null; calendar_link: string | null; links: Record<string, string>; is_shown: boolean; photo: string | null; page: string };
 type Signature = { look: string; closing: string; name: string; title: string; line: string | null; phone: string | null; email: string; address: string | null; calendar: string | null; photo: string | null; logo: string | null; colour: string; agency: string | null; links: Record<string, string> };
-type Agency = { name: string; about: string | null; phone: string | null; website: string | null; address: string | null; colour: string | null; logo: string | null; page: string };
+type Agency = { email: string | null; contact: string | null; name: string; about: string | null; phone: string | null; website: string | null; address: string | null; colour: string | null; logo: string | null; page: string };
 type Props = { me: Me; agency: Agency | null; ai: AiOffer; approved: boolean; signature: { on: boolean; card: Signature }; kinds: Record<string, string> };
 
 export default function Profile({ me, agency, ai, approved, signature, kinds }: Props) {
@@ -101,7 +102,7 @@ function MyPage({ me, kinds, ...ai }: { me: Me; kinds: Record<string, string> } 
                 <div className="grid gap-2.5 sm:grid-cols-2"><Locked label="Email you signed up with" value={me.email} />{me.mobile && <Locked label="Mobile you signed up with" value={me.mobile} />}</div>
                 <div><TextField label="One line about you" maxLength={120} placeholder="Such as: Homes on the Bellarine" value={form.data.headline} onChange={(event) => form.setData('headline', event.target.value)} error={form.errors.headline} />{ai.ai.on && <Button look="line" className="mt-2" busy={writing} busyText="Writing" onClick={line}><Sparkles size={17} aria-hidden />Write it with AI</Button>}{problem && <div className="mt-2"><Notice tone="warn">{problem}</Notice></div>}</div>
                 <TextField label="Phone people may call" type="tel" autoComplete="tel" value={form.data.phone} onChange={(event) => form.setData('phone', event.target.value)} error={form.errors.phone} />
-                <TextField label="Address" autoComplete="street-address" help="It stands in your signature. Leave it empty if you like." maxLength={160} value={form.data.address} onChange={(event) => form.setData('address', event.target.value)} error={form.errors.address} />
+                <AddressParts label="Address" help="It stands in your signature. Leave it empty if you like." value={form.data.address} onChange={(address) => form.setData('address', address)} error={form.errors.address} />
                 <TextField label="Link where people book a time" type="url" placeholder="https://calendly.com/you" value={form.data.calendar_link} onChange={(event) => form.setData('calendar_link', event.target.value)} error={form.errors.calendar_link} />
                 <fieldset><legend className="mb-2 font-bold">Your social pages</legend><div className="grid gap-3 sm:grid-cols-2">{Object.entries(kinds).map(([key, label]) => <TextField key={key} label={label} type="url" placeholder="https://" value={form.data.links[key] ?? ''} onChange={(event) => form.setData('links', { ...form.data.links, [key]: event.target.value })} error={errors[`links.${key}`]} />)}</div></fieldset>
                 <About who="me" value={form.data.about} onChange={(text) => form.setData('about', text)} error={form.errors.about} {...ai} />
@@ -113,16 +114,18 @@ function MyPage({ me, kinds, ...ai }: { me: Me; kinds: Record<string, string> } 
 }
 
 function AgencyPage({ agency, ...ai }: { agency: Agency } & Ai) {
-    const form = useForm<{ about: string; phone: string; website: string; address: string; colour: string; logo: File | null }>({ about: agency.about ?? '', phone: agency.phone ?? '', website: agency.website ?? '', address: agency.address ?? '', colour: agency.colour ?? '#241f20', logo: null });
+    const form = useForm<{ about: string; phone: string; website: string; email: string; contact: string; address: string; colour: string; logo: File | null }>({ about: agency.about ?? '', phone: agency.phone ?? '', website: agency.website ?? '', email: agency.email ?? '', contact: agency.contact ?? '', address: agency.address ?? '', colour: agency.colour ?? '#241f20', logo: null });
     return (
         <Card title={agency.name}>
             <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post('/profile/agency', { forceFormData: true, preserveScroll: true, onSuccess: () => form.setData('logo', null) }); }}>
                 <div style={{ backgroundColor: form.data.colour }} className="grid h-18 place-items-center rounded-control px-4 text-lg font-semibold text-white">{agency.logo ? <img src={agency.logo} alt="Your logo now" className="h-11 w-auto" /> : agency.name}</div>
                 <FileField label={agency.logo ? 'Change your logo' : 'Your logo'} help="Best: white or light, on a clear background" accept="image/jpeg,image/png,image/webp" file={form.data.logo} onChange={(file) => form.setData('logo', file)} error={form.errors.logo} />
                 <div><label className="flex min-h-12 items-center justify-between gap-4 rounded-control border border-line-strong px-3.5 font-medium">Strip colour<input type="color" value={form.data.colour} onChange={(event) => form.setData('colour', event.target.value)} className="h-11 w-16 cursor-pointer" /></label>{form.errors.colour && <p role="alert" className="mt-1.5 text-sm font-medium text-bad">{form.errors.colour}</p>}</div>
-                <TextField label="Phone" type="tel" value={form.data.phone} onChange={(event) => form.setData('phone', event.target.value)} error={form.errors.phone} />
+                <TextField label="Main contact" placeholder="Name of the person to ask for" maxLength={120} value={form.data.contact} onChange={(event) => form.setData('contact', event.target.value)} error={form.errors.contact} />
+                <TextField label="Office email" type="email" value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} error={form.errors.email} />
+                <TextField label="Office phone" type="tel" value={form.data.phone} onChange={(event) => form.setData('phone', event.target.value)} error={form.errors.phone} />
                 <TextField label="Website" type="url" placeholder="https://" value={form.data.website} onChange={(event) => form.setData('website', event.target.value)} error={form.errors.website} />
-                <TextField label="Office address" value={form.data.address} onChange={(event) => form.setData('address', event.target.value)} error={form.errors.address} />
+                <AddressParts label="Office address" value={form.data.address} onChange={(address) => form.setData('address', address)} error={form.errors.address} />
                 <About who="agency" value={form.data.about} onChange={(text) => form.setData('about', text)} error={form.errors.about} {...ai} />
                 <Button type="submit" busy={form.processing} className="w-full">Save</Button>
             </form>

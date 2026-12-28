@@ -52,12 +52,13 @@ function Mine({ role, onDrop }: { role: MyRole; onDrop: () => void }) {
                 {role.isNow ? <Badge tone="info">In use</Badge> : role.isOpen ? <Badge tone="good">Ready</Badge> : <Status value={role.status} />}
             </div>
             {role.waiting > 0 && <p className="mt-3.5 rounded-control bg-warn-soft px-3.5 py-2.5 text-warn"><strong>{role.waiting} {role.waiting === 1 ? 'thing' : 'things'} to do.</strong> {role.first}</p>}
+            {role.status === 'stopped' && <p className="mt-3.5 rounded-control bg-bad-soft px-3.5 py-2.5 text-bad">SRE paused this role. Nothing is deleted.</p>}
             <div className="mt-3.5 grid flex-1 content-start gap-x-5 gap-y-3.5 sm:grid-cols-2">
                 <div className={needs.length === 0 ? 'sm:col-span-2' : ''}><h3 className="font-semibold">{role.isOpen ? 'You can' : 'You will be able to'}</h3><ul className="mt-1 space-y-1">{role.can.map((one) => <li key={one} className="text-ink-soft">{one}</li>)}</ul></div>
                 {needs.length > 0 && <div><h3 className="font-semibold">What it needs</h3><ul className="mt-1 space-y-1.5">{needs.map((one) => { const Sign = needIcon[one.state]; return <li key={one.title} className="flex items-start gap-2"><Sign size={19} aria-hidden className={`mt-0.5 shrink-0 ${one.state === 'done' ? 'text-good' : one.state === 'waiting' ? 'text-action-dark' : 'text-warn'}`} /><span>{one.title}<span className="block text-sm text-ink-soft">{needWord[one.state]}</span></span></li>; })}</ul>{role.mayDrop && <button type="button" onClick={onDrop} className="min-h-11 font-medium text-action-dark hover:underline">Remove this role</button>}</div>}
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2.5">
-                {role.isNow ? <ButtonLink href={role.key === 'admin' ? '/admin' : '/dashboard'} look="line" className={checks ? '' : 'col-span-2'}>Open my dashboard</ButtonLink> : <Button onClick={use} look={checks ? 'line' : 'action'} className={checks ? '' : 'col-span-2'}>{checks ? 'Look around' : 'Use this role'}</Button>}
+                {role.isNow ? <ButtonLink href={role.key === 'admin' ? '/admin' : '/dashboard'} look="line" className={checks ? '' : 'col-span-2'}>Open my dashboard</ButtonLink> : role.status === 'stopped' ? <ButtonLink href="/help" look="line" className="col-span-2">Write to SRE Support</ButtonLink> : <Button onClick={use} look={checks ? 'line' : 'action'} className={checks ? '' : 'col-span-2'}>{checks ? 'Look around' : 'Use this role'}</Button>}
                 {checks && role.href && <ButtonLink href={role.href}>{checks}</ButtonLink>}
             </div>
         </section>

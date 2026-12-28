@@ -64,6 +64,8 @@ function Page(props: Props) {
     ];
     const compare = (home: Card) => setCompared((all) => (all.some((one) => one.id === home.id) ? all.filter((one) => one.id !== home.id) : [...all, home].slice(-3)));
     const isSplit = map !== null && view === 'split';
+    // One home in each row leaves the most room for the map.
+    const isSingle = map !== null && view === 'list';
     const trail = [families.find(([key]) => key === familyOf(filters.kinds))?.[1] ?? '', markets.find(([key]) => key === filters.market)?.[1] ?? '', ...props.places.slice(0, 2).map((one) => one.label.split(',')[0] ?? one.label), ...(school ? [school.name] : [])];
     return (
         <div className="min-h-dvh bg-surface">
@@ -76,7 +78,7 @@ function Page(props: Props) {
                 {heard && <div className="mt-4"><Notice tone={heard.left.length > 0 && !heard.ai ? 'warn' : 'info'}>{heard.ai && <Sparkles size={18} aria-hidden className="mr-1.5 inline" />}This is what we understood. Change it in the bar above, then press Search.{heard.left.length > 0 && !heard.ai && <> We could not use: <strong>{heard.left.join(', ')}</strong>.</>}</Notice></div>}
                 {school && !school.zoned && <p className="mt-4 text-ink-soft">Within 2 km of {school.name}. We do not have its zone, or it has none.</p>}
                 <h1 className="sr-only">{name}</h1>
-                <div className={isSplit ? 'lg:grid lg:grid-cols-[1fr_31rem] lg:gap-5' : ''}>
+                <div className={isSplit ? 'lg:grid lg:grid-cols-[1fr_31rem] lg:gap-5' : isSingle ? 'lg:grid lg:grid-cols-[27rem_1fr] lg:gap-5' : ''}>
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
                             <ol className="flex flex-wrap items-center text-[0.85rem] text-ink-soft">{trail.filter(Boolean).map((one, index) => <li key={one} className="flex items-center">{index > 0 && <ChevronRight size={13} aria-hidden className="mx-1.5" />}{one}</li>)}</ol>
@@ -88,12 +90,12 @@ function Page(props: Props) {
                         <div className={view === 'map' ? 'max-lg:hidden' : ''}>
                             {homes.length === 0 && <Nothing chips={[...bar, ...chips]} alerts={alerts} all={() => visit({ market: filters.market })} />}
                             {featured && <section aria-label="Featured" className="mb-4"><FeaturedHome home={featured} /></section>}
-                            <ul className={`grid gap-4 *:min-w-0 sm:grid-cols-2 ${isSplit ? '' : 'lg:grid-cols-3'}`}>{homes.map((home) => <li key={home.id}><HomeCard home={home} saved={props.saved.includes(home.id)} compared={compared.some((one) => one.id === home.id)} onCompare={() => compare(home)} /></li>)}</ul>
+                            <ul className={`grid gap-4 *:min-w-0 sm:grid-cols-2 ${isSplit ? '' : isSingle ? 'lg:grid-cols-1' : 'lg:grid-cols-3'}`}>{homes.map((home) => <li key={home.id}><HomeCard home={home} saved={props.saved.includes(home.id)} compared={compared.some((one) => one.id === home.id)} onCompare={() => compare(home)} /></li>)}</ul>
                             {unpriced > 0 && <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 sm:p-5"><p><strong className="block text-lg">{unpriced > countTo ? `${formatNumber(countTo)}+` : unpriced} more {unpriced === 1 ? 'home gives' : 'homes give'} no price</strong><span className="text-ink-soft">They fit everything else. We keep them apart, so your price always holds.</span></p><ButtonLink look="line" href={`/search?${toQuery({ ...filters, unpriced: true })}`}>See them</ButtonLink></div>}
                             <div className="mt-7 flex justify-center"><Pages page={page} last={Math.min(100, Math.ceil(total / perPage))} more={total > countTo} go={(to) => go({}, { page: to })} /></div>
                         </div>
                     </div>
-                    {map && isHere && view !== 'list' && <div className={view === 'map' ? 'h-[70dvh] lg:sticky lg:top-32 lg:mt-3 lg:h-[calc(100dvh-9rem)]' : 'max-lg:hidden lg:sticky lg:top-32 lg:mt-3 lg:h-[calc(100dvh-9rem)]'}><Suspense fallback={<div className="grid h-full place-items-center rounded-card border border-line bg-canvas text-ink-soft">Opening the map</div>}><HomeMap map={map} filters={filters} onArea={(area) => go({ area, places: area ? undefined : filters.places })} /></Suspense></div>}
+                    {map && isHere && <div className={view === 'map' ? 'h-[70dvh] lg:sticky lg:top-32 lg:mt-3 lg:h-[calc(100dvh-9rem)]' : 'max-lg:hidden lg:sticky lg:top-32 lg:mt-3 lg:h-[calc(100dvh-9rem)]'}><Suspense key={view === 'list' ? 'wide' : 'side'} fallback={<div className="grid h-full place-items-center rounded-card border border-line bg-canvas text-ink-soft">Opening the map</div>}><HomeMap map={map} filters={filters} onArea={(area) => go({ area, places: area ? undefined : filters.places })} /></Suspense></div>}
                 </div>
                 <p className="mt-8 text-sm text-ink-soft">Address places: G-NAF Core © Geoscape Australia, used under the Open G-NAF Core End User Licence Agreement.</p>
             </main>

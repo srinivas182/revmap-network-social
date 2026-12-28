@@ -29,6 +29,8 @@ export function Photos({ listing, media, locked }: { listing: number; media: Pho
         if (one !== undefined) order.splice(to, 0, one);
         router.put(`/listings/${listing}/photos`, { order }, { preserveScroll: true, preserveState: true });
     };
+    const [held, setHeld] = useState<number | null>(null);
+    const [over, setOver] = useState<number | null>(null);
     const tool = 'grid size-11 place-items-center rounded-control bg-surface/95 text-ink shadow hover:bg-canvas disabled:opacity-40';
     return (
         <div>
@@ -39,10 +41,11 @@ export function Photos({ listing, media, locked }: { listing: number; media: Pho
                 </label>
             )}
             {problem && <p role="alert" className="mt-2 font-medium text-bad">{problem}</p>}
+            {!locked && media.length > 1 && <p className="mt-3 text-ink-soft">Drag a photo to another place, or use the arrows.</p>}
             <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
                 {media.map((one, index) => (
-                    <li key={one.id} className="relative overflow-hidden rounded-card border border-line bg-canvas">
-                        {one.urls ? <img src={one.urls.s} alt={one.caption ?? `Photo ${index + 1}`} loading="lazy" className="aspect-4/3 w-full object-cover" /> : <div className="grid aspect-4/3 place-items-center p-3 text-center text-sm text-ink-soft">{one.status === 'failed' ? one.error : 'Getting it ready'}</div>}
+                    <li key={one.id} className={`relative overflow-hidden rounded-card border bg-canvas ${held === index ? 'opacity-50' : ''} ${over === index && held !== index ? 'border-action ring-2 ring-action' : 'border-line'}`}>
+                        <button type="button" tabIndex={-1} aria-hidden={!locked} disabled={locked} draggable={!locked} onDragStart={(event) => { setHeld(index); event.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => { setHeld(null); setOver(null); }} onDragOver={(event) => { if (held === null) return; event.preventDefault(); if (over !== index) setOver(index); }} onDrop={(event) => { if (held === null) return; event.preventDefault(); if (held !== index) move(held, index); setHeld(null); setOver(null); }} className={`block w-full ${locked ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'}`}>{one.urls ? <img src={one.urls.s} alt={one.caption ?? `Photo ${index + 1}`} loading="lazy" draggable={false} className="aspect-4/3 w-full object-cover" /> : <span className="grid aspect-4/3 place-items-center p-3 text-center text-sm text-ink-soft">{one.status === 'failed' ? one.error : 'Getting it ready'}</span>}</button>
                         {(index === 0 || one.kind === 'floorplan') && <span className="absolute top-2 left-2"><Badge tone="info">{one.kind === 'floorplan' ? 'Floor plan' : <><Star size={14} aria-hidden />Main</>}</Badge></span>}
                         {!locked && <div className="flex justify-between p-1.5">
                             <button type="button" className={tool} disabled={index === 0} aria-label={`Move photo ${index + 1} earlier`} onClick={() => move(index, index - 1)}><ArrowLeft size={18} aria-hidden /></button>

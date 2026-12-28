@@ -6,6 +6,7 @@ namespace App\Modules\Leads;
 
 use App\Models\User;
 use App\Modules\Inbox\Contracts\Conversations;
+use App\Platform\Support\PhoneNumber;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,9 +34,9 @@ final class AskController
     {
         $target = Target::find($kind, $id) ?? abort(404);
         $input = $request->validate([
-            'name' => ['required', 'string', 'max:80'], 'email' => ['nullable', 'required_without:phone', 'email:rfc', 'max:190'], 'phone' => ['nullable', 'string', 'regex:/^[0-9+() -]{8,20}$/'], 'message' => ['nullable', 'string', 'max:2000', Rule::requiredIf(fn (): bool => $request->input('wants', []) === [] || in_array('question', (array) $request->input('wants', []), true))],
+            'name' => ['required', 'string', 'max:80'], 'email' => ['nullable', 'required_without:phone', 'email:rfc', 'max:190'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'message' => ['nullable', 'string', 'max:2000', Rule::requiredIf(fn (): bool => $request->input('wants', []) === [] || in_array('question', (array) $request->input('wants', []), true))],
             'wants' => ['array', 'max:4'], 'wants.*' => [Rule::in(array_keys(self::WANTS))], 'agree' => ['accepted'], 'agreement' => ['required', Rule::in([$target->agreement()])],
-        ], ['email.required_without' => 'Give an email or a phone number.', 'phone.regex' => 'This does not look like a phone number.', 'message.required' => 'Write what you want to know.', 'agree.accepted' => 'Tick the box, so we may send it.', 'agreement.in' => 'Something changed on this page. Please open the form again.']);
+        ], ['name.required' => 'Write your name.', 'email.required_without' => 'Give an email or a phone number.', 'message.required' => 'Write what you want to know.', 'agree.accepted' => 'Tick the box, so we may send it.', 'agreement.in' => 'Something changed on this page. Please open the form again.']);
 
         // People never see this box. A program that fills in every box does.
         if (filled($request->input('company_url'))) {

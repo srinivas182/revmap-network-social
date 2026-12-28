@@ -13,7 +13,7 @@ export default function Print({ link, title, ad, home }: Props) {
             <Head title="QR code" />
             <div className="mx-auto mb-5 flex max-w-2xl items-center justify-between gap-3 print:hidden"><Link href="/shares" className="inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />My shares</Link><Button onClick={() => window.print()}><Printer size={18} aria-hidden />Print</Button></div>
             <main className="mx-auto flex max-w-2xl flex-col items-center gap-6 rounded-card border border-line bg-white p-6 text-center text-ink sm:p-10 print:max-w-none print:border-0 print:p-6">
-                {ad && <p className="w-full rounded-control border border-line-strong px-4 py-2.5 font-semibold">{ad}</p>}
+                {ad && <p className="w-full text-left text-sm text-ink-soft">{ad.length < 4 ? `${ad}: the person who shares this may earn a reward` : ad}</p>}
                 {home?.photo && <img src={home.photo} alt="" className="aspect-3/2 w-full rounded-card object-cover" />}
                 <div><h1 className="text-2xl font-bold sm:text-3xl">{home ? home.price : title}</h1>{home && <p className="mt-1.5 text-lg">{title}</p>}{rooms && <p className="mt-1 text-lg font-semibold">{rooms}</p>}</div>
                 <div role="img" aria-label={`QR code for ${title}`} className="size-60 [&_svg]:size-full" dangerouslySetInnerHTML={{ __html: renderSVG(`${link}?p=q`, { border: 1 }) }} />

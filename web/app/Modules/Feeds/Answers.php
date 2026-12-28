@@ -43,6 +43,7 @@ final class Answers
 
         foreach ($asked as $one) {
             $question = Question::query()->createOrFirst(['connection_id' => $connection->id, 'kind' => $one['kind'], 'key' => mb_substr($one['key'], 0, 160)], ['asked' => mb_substr($one['asked'], 0, 160)]);
+            $question->wasRecentlyCreated && $this->start($question, $connection, is_array($agent) ? $agent : []);
             $ids[] = $question->id;
             $answer = $this->fields($question, $connection->agency_id);
 
@@ -84,6 +85,40 @@ final class Answers
 
             return $this->intake->correct($connection->agency_id, $homes, $this->fields($question, $connection->agency_id), Question::note($question->kind, $question->asked), $by, $connection->source());
         });
+    }
+
+    /**
+     * Nobody is asked what we know already: an answer from another CRM of this agency counts here too,
+     * and an agent whom we do not know is simply not on Social Real Estate yet.
+     *
+     * @param  array{name?: string, email?: string, phone?: string}  $agent
+     */
+    private function start(Question $question, Connection $connection, array $agent): void
+    {
+        $known = Question::query()->where(['kind' => $question->kind, 'key' => $question->key])->whereKeyNot($question->id)->whereNotNull('answer')
+            ->whereIn('connection_id', Connection::query()->select('id')->where('agency_id', $connection->agency_id))->latest('answered_at')->first();
+
+        if ($known !== null) {
+            $question->update($known->only(['answer', 'answered_by', 'answered_at']));
+
+            return;
+        }
+
+        if ($question->kind === 'agent') {
+            $same = array_keys(array_filter($this->directory->team($connection->agency_id), fn (string $name): bool => Str::lower($name) === Str::lower(trim($agent['name'] ?? ''))));
+            $question->update(['answer' => count($same) === 1 ? (string) $same[0] : self::NOBODY, 'answered_at' => now()]);
+        }
+    }
+
+    /** Someone whom a CRM named before has joined the agency. Their homes become theirs. */
+    public function joined(User $user, int $agencyId): void
+    {
+        $waiting = Question::query()->where(['kind' => 'agent', 'answer' => self::NOBODY])->whereNull('answered_by')->whereIn('key', [Str::lower($user->email), Str::lower($user->name)])
+            ->whereIn('connection_id', Connection::query()->select('id')->where('agency_id', $agencyId))->get();
+
+        foreach ($waiting as $question) {
+            $this->answer($question, Connection::query()->findOrFail($question->connection_id), (string) $user->id, $user);
+        }
     }
 
     /** @return array<int|string, string> value => label */

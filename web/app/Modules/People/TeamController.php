@@ -42,6 +42,7 @@ final class TeamController
             'invitations' => Invitation::query()->where('agency_id', $agency)->whereNull('accepted_at')->whereNull('ended_at')->where('expires_at', '>', now())->latest('id')->get()->map(fn (Invitation $one): array => [
                 'id' => $one->id, 'email' => $one->email, 'role' => $one->role->label(), 'ends' => $one->expires_at->toIso8601String(),
             ]),
+            'asked' => AgencyRequest::query()->with('membership.user')->where(['agency_id' => $agency, 'status' => 'waiting'])->orderBy('id')->get()->map(fn (AgencyRequest $one): array => ['id' => $one->id, 'name' => $one->membership->user->name, 'email' => $one->membership->user->email, 'role' => $one->membership->role->label(), 'approved' => $one->membership->status === 'active']),
             'permissions' => array_map(fn (Permission $one): array => ['key' => $one->value, 'label' => $one->label()], Permission::cases()),
             'kits' => Kit::forAgency($agency), 'mine' => $this->current->get()?->permissions,
         ]);
@@ -65,6 +66,15 @@ final class TeamController
     }
 
     /** Rights under a name, for the next person who does the same work. */
+    /** Someone says that they work here. */
+    public function answer(Request $request, #[CurrentUser] User $user, AgencyRequests $requests, int $id): RedirectResponse
+    {
+        $yes = (bool) $request->validate(['yes' => ['required', 'boolean']])['yes'];
+        $name = $requests->decide($this->agency(), $id, $yes, $user)->membership->user->name;
+
+        return back()->with('message', $yes ? "{$name} is in your team now." : "We told {$name}.");
+    }
+
     public function keepKit(Request $request): RedirectResponse
     {
         $agency = $this->agency();
