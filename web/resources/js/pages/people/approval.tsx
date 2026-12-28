@@ -8,7 +8,7 @@ import { Status } from '@/ui/status';
 import type { Row } from './approvals';
 
 type Check = Row & {
-    status: string; reason: string | null; abn: string; register: { found: boolean; active: boolean; name: string | null; type: string | null; state: string | null; gst: boolean } | null;
+    tradingName: string | null; title: string | null; status: string; reason: string | null; abn: string; register: { found: boolean; active: boolean; name: string | null; type: string | null; state: string | null; gst: boolean } | null;
     licenceNumber: string | null; licenceState: string | null; licenceEnds: string | null; keeper: string | null; needsLicence: boolean; documents: { id: string; kind: string; name: string; size: number }[];
 };
 const kinds: Record<string, string> = { licence: 'Licence', id: 'Photo ID', proof: 'Proof for the group' };
@@ -19,6 +19,7 @@ export default function Approval({ check }: { check: Check }) {
     const open = ['waiting', 'more'].includes(check.status);
     const facts: [string, string | null, string | null][] = [
         ['Name', check.business ?? check.name, check.register?.name ?? null], ['ABN', check.abn, check.register ? (check.register.active ? 'Active' : check.register.found ? 'Not active' : 'Not found') : null],
+        ...(check.tradingName ? [['Known as', check.tradingName, null] as [string, string | null, string | null]] : []), ...(check.title ? [['Their title', check.title, null] as [string, string | null, string | null]] : []),
         ['Kind', check.role, check.register?.type ?? null], ['State', check.licenceState, check.register?.state ?? null],
     ];
     return (

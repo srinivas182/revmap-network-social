@@ -101,7 +101,7 @@ final class SupportController
 
         if (isset($input['done'])) {
             $thread->update($input['done'] ? ['closed_at' => now(), 'waits_since' => null, 'due_at' => null] : ['closed_at' => null]);
-            $input['done'] && $post->write($thread, Side::Event, null, 'SRE Support marked this as done. Did it help?', 'done.'.now()->timestamp);
+            $input['done'] && $post->done($thread);
         }
 
         return back()->with('message', 'Saved.');

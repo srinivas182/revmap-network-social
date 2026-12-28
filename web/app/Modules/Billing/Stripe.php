@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Billing;
 
 use App\Modules\Integrations\Contracts\Credentials;
+use App\Modules\Integrations\Contracts\StripeVersion;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -12,13 +13,17 @@ use Illuminate\Support\Facades\Http;
 /** Talks to Stripe. A card or account number never passes through here: people type it on Stripe's own page. */
 final class Stripe
 {
-    private const VERSION = '2026-12-16.endive';
-
     public function __construct(private readonly Credentials $credentials) {}
 
     public function isReady(): bool
     {
         return isset($this->credentials->for('stripe')['secret_key']);
+    }
+
+    /** With a test key the person at the screen is a tester, and may read what Stripe said. */
+    public function isTest(): bool
+    {
+        return preg_match('/^(sk|rk)_test_/', $this->credentials->for('stripe')['secret_key'] ?? '') === 1;
     }
 
     /** @return array<string, mixed> */
@@ -67,7 +72,7 @@ final class Stripe
 
     private function http(): PendingRequest
     {
-        return Http::withToken($this->credentials->for('stripe')['secret_key'] ?? throw new StripeRefused('Stripe is not switched on.'))->withHeaders(['Stripe-Version' => self::VERSION])->timeout(30)->connectTimeout(8)->withoutRedirecting();
+        return Http::withToken($this->credentials->for('stripe')['secret_key'] ?? throw new StripeRefused('Stripe is not switched on.'))->withHeaders(['Stripe-Version' => StripeVersion::NOW])->timeout(30)->connectTimeout(8)->withoutRedirecting();
     }
 
     /** @return array<string, mixed> */

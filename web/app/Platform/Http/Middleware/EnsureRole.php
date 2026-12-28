@@ -28,6 +28,11 @@ final readonly class EnsureRole
         $user = $request->user();
         $roles = array_values($roles);
         $now = $this->current->get();
+
+        if ($now?->isStopped()) {
+            return $request->is('api/*') || $request->expectsJson() && ! $request->header('X-Inertia') ? response()->json(['message' => RoleContext::STOPPED_WORDS, 'code' => 'role-paused'], 403) : redirect('/roles')->with('message', RoleContext::STOPPED_WORDS);
+        }
+
         $fits = $now !== null && (in_array(RightRole::ANY, $roles, true) || in_array($now->role->value, $roles, true));
 
         if (! $user instanceof User || count($this->current->all($user)) < 2 || ! $this->right->isOn($user)) {
@@ -84,7 +89,7 @@ final readonly class EnsureRole
      */
     private function otherRole(Request $request, User $user, array $roles): Response
     {
-        $one = array_values(array_filter($this->current->all($user), fn (RoleContext $held): bool => in_array($held->role->value, $roles, true)))[0] ?? abort(404);
+        $one = array_values(array_filter($this->current->all($user), fn (RoleContext $held): bool => ! $held->isStopped() && in_array($held->role->value, $roles, true)))[0] ?? abort(404);
         $words = "This needs your {$one->label()} role, and you are using another one now. Nothing was changed.";
 
         return $request->expectsJson() || $request->is('api/*') ? response()->json(['message' => $words, 'code' => 'other-role'], 409) : back()->with('message', $words);

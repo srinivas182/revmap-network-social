@@ -79,6 +79,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 final class Listing extends Model
 {
+    /** How people shorten a street, and how they write out a state. */
+    private const SHORT = ['rd' => 'Road', 'av' => 'Ave', 'cres' => 'Cr', 'pde' => 'Parade', 'hwy' => 'Highway', 'victoria' => 'VIC', 'queensland' => 'QLD', 'tasmania' => 'TAS'];
+
     protected $guarded = [];
 
     protected $attributes = ['status' => 'draft', 'is_rental' => false, 'features' => '[]', 'notes' => '[]', 'show_address' => true, 'show_price' => true, 'show_sold_price' => true, 'held_at' => null, 'held_why' => null, 'by_owner' => false, 'pay_by' => null, 'with_agents' => '[]', 'guide' => null];
@@ -109,6 +112,22 @@ final class Listing extends Model
     public function events(): HasMany
     {
         return $this->hasMany(ListingEvent::class)->latest('id');
+    }
+
+    /**
+     * Finds a home by any part of its address, in any order: "VIC 3224", "Bay Road Geelong" or "2/14 Bay Rd, Geelong VIC 3220".
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function matching(Builder $query, string $search): void
+    {
+        $words = array_slice(array_filter((array) preg_split('/[\s,\/]+/u', $search)), 0, 10);
+
+        foreach ($words as $word) {
+            $word = self::SHORT[mb_strtolower((string) $word)] ?? (string) $word;
+            $query->whereRaw("concat_ws(' ', unit, street_number, street, suburb, state, postcode, headline, external_id) ilike ?", ['%'.addcslashes($word, '%_\\').'%']);
+        }
     }
 
     /** @return BelongsTo<User, $this> */

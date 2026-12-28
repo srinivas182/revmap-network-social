@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /** Finds the role in use. What it reads is kept on the request, never longer. */
 final class CurrentRole
@@ -52,13 +53,14 @@ final class CurrentRole
 
         foreach ([$chosen, $user->last_role] as $id) {
             foreach ($all as $context) {
-                if ($id !== null && $context->id === $id) {
+                if ($id !== null && $context->id === $id && ! $context->isStopped()) {
                     return $context;
                 }
             }
         }
 
-        return $all[0] ?? null;
+        // A role that SRE paused is used only when there is no other: then its pages say so.
+        return array_values(array_filter($all, fn (RoleContext $one): bool => ! $one->isStopped()))[0] ?? $all[0] ?? null;
     }
 
     /**
@@ -88,6 +90,10 @@ final class CurrentRole
 
         foreach ($this->all($user) as $context) {
             if ($context->id === $id) {
+                if ($context->isStopped()) {
+                    throw ValidationException::withMessages(['id' => RoleContext::STOPPED_WORDS]);
+                }
+
                 $this->request()->session()->put(self::KEY, $id);
                 $user->forceFill(['last_role' => $id])->save();
 

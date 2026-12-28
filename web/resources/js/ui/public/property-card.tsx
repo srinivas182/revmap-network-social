@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Bath, BedDouble, Building, CarFront, ChevronLeft, ChevronRight, CircleHelpFull, Ellipsis, Heart, HeartFull, House, Share2, SquareDashed, Sun, type LucideIcon } from '@/ui/icons';
+import { ArrowLeftRight, Bath, BedDouble, Building, CarFront, ChevronLeft, ChevronRight, CircleHelpFull, Ellipsis, Gavel, Heart, HeartFull, House, Share2, SquareDashed, Sun, type LucideIcon } from '@/ui/icons';
 import { useRef, useState, type ReactNode } from 'react';
 import { Dialog } from '@/ui/dialog';
 
@@ -24,10 +24,10 @@ export type Property = {
 const initials = (name: string) => name.split(' ').slice(0, 2).map((part) => part[0]).join('');
 const signs: Record<string, LucideIcon> = { House, Townhouse: House, Unit: Building, Apartment: Building };
 
-type Actions = { saved?: boolean; onSave?: (on: boolean) => void; onShare?: () => void; compared?: boolean; onCompare?: () => void };
+type Actions = { saved?: boolean; onSave?: (on: boolean) => void; onShare?: () => void; compared?: boolean; onCompare?: () => void; offer?: string };
 
 /** The card of the website: the bar of the agency, photos with dots, and arrows that come with the mouse. */
-export function PropertyCard({ property, saved: savedFirst = false, onSave, onShare, compared, onCompare }: { property: Property } & Actions) {
+export function PropertyCard({ property, saved: savedFirst = false, onSave, onShare, compared, onCompare, offer }: { property: Property } & Actions) {
     const [saved, setSaved] = useState(savedFirst);
     const [at, setAt] = useState(0);
     const [why, setWhy] = useState(false);
@@ -66,6 +66,7 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                 <div className="relative z-10 flex min-h-9 items-center justify-end gap-0.5">
                     {property.mark && <span className="mr-auto rounded-pill bg-ink px-2.5 py-0.5 text-xs font-semibold text-white">{property.mark}</span>}
                     {property.bonus && <button type="button" onClick={() => setWhy(true)} className="mr-1.5 flex items-center gap-1.5 rounded-pill border border-[#b7ebd0] bg-[#e8f8ee] px-2.5 py-[3px] text-xs font-semibold text-[#17683a] hover:bg-[#d4f5e0]">SNB: {property.bonus}<CircleHelpFull size={14} aria-hidden /><span className="sr-only">What is this?</span></button>}
+                    {offer && <a href={offer} aria-label={`Make an offer for ${property.address}`} title="Make an offer" className="grid size-11 place-items-center rounded-pill text-ink hover:bg-canvas md:size-9"><Gavel size={18} aria-hidden /></a>}
                     {onCompare && <IconButton label="Compare" pressed={compared} onClick={onCompare}><ArrowLeftRight size={18} aria-hidden /></IconButton>}
                     {onShare && <IconButton label="Share" onClick={onShare}><Share2 size={17} aria-hidden /></IconButton>}
                     <IconButton label="Save" pressed={saved} onClick={() => { setSaved(!saved); onSave?.(!saved); }}>{saved ? <HeartFull size={18} aria-hidden className="text-[#dc3545]" /> : <Heart size={18} aria-hidden />}</IconButton>

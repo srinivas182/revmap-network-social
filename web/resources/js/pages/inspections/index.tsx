@@ -17,6 +17,9 @@ type Open = Extract<Stop, { kind: 'open' }>;
 type Private = Extract<Stop, { kind: 'private' }>;
 type Hours = { is_on: boolean; days: Record<string, [string, string]>; minutes: number; notice_hours: number };
 type Props = { days: { day: string; stops: Stop[]; google: string | null; apple: string | null }[]; asks: number; toThank: number; weeks: { at: string; total: number }[]; month: { came: number; said: number; likes: number }; homes: Record<string, string>; calendar: CalendarLink; hours: Hours };
+/** The day in Perth starts last, so no home in Australia loses a day that is still open. */
+const firstDay = () => clockDate(new Date().toISOString(), 'Australia/Perth');
+const lastDay = () => clockDate(new Date(Date.now() + 183 * 86400000).toISOString(), 'Australia/Perth');
 const lengths = [15, 20, 30, 45, 60].map((one) => ({ value: String(one), label: `${one} minutes` }));
 
 export default function Inspections({ days, asks, toThank, weeks, month, homes, calendar, hours }: Props) {
@@ -75,8 +78,8 @@ function AddTime({ homes, done }: { homes: Props['homes']; done: () => void }) {
     return (
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post('/inspections/times', { preserveScroll: true, onSuccess: done }); }}>
             <SelectField label="Home" options={Object.entries(homes).map(([value, label]) => ({ value, label }))} value={form.data.home} onChange={(event) => form.setData('home', event.target.value)} error={form.errors.home} help="Homes from your CRM get their times there" />
-            <TextField label="Day" type="date" required value={form.data.day} onChange={(event) => form.setData('day', event.target.value)} error={form.errors.day} />
-            <div className="grid grid-cols-2 gap-3"><TextField label="Starts" type="time" required value={form.data.start} onChange={(event) => form.setData('start', event.target.value)} error={form.errors.start} /><SelectField label="For" options={lengths} value={form.data.minutes} onChange={(event) => form.setData('minutes', event.target.value)} /></div>
+            <TextField label="Day" type="date" required min={firstDay()} max={lastDay()} value={form.data.day} onChange={(event) => form.setData('day', event.target.value)} error={form.errors.day} />
+            <div className="grid grid-cols-2 gap-3"><TextField label="Starts" type="time" required value={form.data.start} onChange={(event) => form.setData('start', event.target.value)} error={form.errors.start} help="By the clock at the home" /><SelectField label="For" options={lengths} value={form.data.minutes} onChange={(event) => form.setData('minutes', event.target.value)} /></div>
             <SelectField label="Repeat" options={[{ value: '1', label: 'Once' }, ...[2, 3, 4, 6, 8].map((one) => ({ value: String(one), label: `Each week, ${one} times` }))]} value={form.data.weeks} onChange={(event) => form.setData('weeks', event.target.value)} />
             <Button type="submit" busy={form.processing} className="w-full">Add</Button>
         </form>
@@ -89,8 +92,8 @@ function MoveTime({ stop, done }: { stop: Open; done: () => void }) {
     return (
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.put(`/inspections/times/${stop.id}`, { preserveScroll: true, onSuccess: done }); }}>
             {stop.booked > 0 && <Notice>{stop.booked} booked. Each gets an email, and their calendar changes.</Notice>}
-            <TextField label="Day" type="date" required value={form.data.day} onChange={(event) => form.setData('day', event.target.value)} error={form.errors.day} />
-            <div className="grid grid-cols-2 gap-3"><TextField label="Starts" type="time" required value={form.data.start} onChange={(event) => form.setData('start', event.target.value)} error={form.errors.start} /><SelectField label="For" options={lengths} value={form.data.minutes} onChange={(event) => form.setData('minutes', event.target.value)} /></div>
+            <TextField label="Day" type="date" required min={firstDay()} max={lastDay()} value={form.data.day} onChange={(event) => form.setData('day', event.target.value)} error={form.errors.day} />
+            <div className="grid grid-cols-2 gap-3"><TextField label="Starts" type="time" required value={form.data.start} onChange={(event) => form.setData('start', event.target.value)} error={form.errors.start} help="By the clock at the home" /><SelectField label="For" options={lengths} value={form.data.minutes} onChange={(event) => form.setData('minutes', event.target.value)} /></div>
             <Button type="submit" busy={form.processing} className="w-full">Save the new time</Button>
             <Button look="line" className="w-full text-bad" onClick={() => router.delete(`/inspections/times/${stop.id}`, { preserveScroll: true, onSuccess: done })}>Take this open home away</Button>
         </form>
@@ -99,7 +102,7 @@ function MoveTime({ stop, done }: { stop: Open; done: () => void }) {
 
 function OtherTime({ stop, done }: { stop: Private; done: () => void }) {
     const form = useForm({ day: clockDate(stop.start, stop.zone), time: '10:00' });
-    return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/inspections/${stop.id}/confirm`, { preserveScroll: true, onSuccess: done }); }}><p>Agree on it by phone first{stop.phone && <>: <a href={`tel:${stop.phone.replace(/[^\d+]/g, '')}`} className="font-semibold text-action-dark underline">{stop.phone}</a></>}.</p><div className="grid grid-cols-2 gap-3"><TextField label="Day" type="date" required value={form.data.day} onChange={(event) => form.setData('day', event.target.value)} error={form.errors.day} /><TextField label="Time" type="time" required value={form.data.time} onChange={(event) => form.setData('time', event.target.value)} error={form.errors.time} /></div><Button type="submit" busy={form.processing} className="w-full">Book this time</Button></form>;
+    return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/inspections/${stop.id}/confirm`, { preserveScroll: true, onSuccess: done }); }}><p>Agree on it by phone first{stop.phone && <>: <a href={`tel:${stop.phone.replace(/[^\d+]/g, '')}`} className="font-semibold text-action-dark underline">{stop.phone}</a></>}.</p><div className="grid grid-cols-2 gap-3"><TextField label="Day" type="date" required min={firstDay()} max={lastDay()} value={form.data.day} onChange={(event) => form.setData('day', event.target.value)} error={form.errors.day} /><TextField label="Time" type="time" required value={form.data.time} onChange={(event) => form.setData('time', event.target.value)} error={form.errors.time} /></div><Button type="submit" busy={form.processing} className="w-full">Book this time</Button></form>;
 }
 
 const week = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];

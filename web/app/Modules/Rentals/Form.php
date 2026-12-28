@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Rentals;
 
+use App\Platform\Support\PhoneNumber;
+
 /**
  * The questions. They follow the standard form of Victoria, the strictest state, and are the same everywhere:
  * who you are, where you work, what you earn, where you lived and who knows you. There is no box for anything else.
@@ -20,7 +22,7 @@ final class Form
     /** @return array<string, list<mixed>> */
     public static function rules(): array
     {
-        $phone = ['string', 'max:20', 'regex:/^[0-9+() ]{6,20}$/'];
+        $phone = ['string', 'max:20', new PhoneNumber];
 
         return [
             'name' => ['required', 'string', 'max:120'], 'born' => ['required', 'date_format:Y-m-d', 'before:'.today()->subYears(15)->toDateString(), 'after:1900-01-01'], 'phone' => ['required', ...$phone], 'address' => ['required', 'string', 'max:200'],

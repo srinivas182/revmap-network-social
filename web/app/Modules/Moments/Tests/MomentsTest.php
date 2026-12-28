@@ -163,3 +163,10 @@ it('gives a picture and a reel link to the person it is for', function (): void 
     $this->get($kit['pictures']['story'])->assertOk()->assertHeader('Content-Type', 'image/jpeg');
     $this->get(strtok($kit['pictures']['story'], '?'))->assertForbidden();
 });
+
+it('gives the share window everything it shows', function (): void {
+    ($this->sells)($home = ($this->home)());
+    ($this->sold)($home);
+    $kit = ($this->kit)($this->agent);
+    expect($kit)->toHaveKeys(['link', 'title', 'texts', 'pictures', 'posts'])->and($kit['posts'])->toHaveKeys(['facebook', 'instagram', 'linkedin', 'x', 'whatsapp', 'text', 'email', 'subject'])->and($kit['posts']['whatsapp'])->toContain('{link}');
+});

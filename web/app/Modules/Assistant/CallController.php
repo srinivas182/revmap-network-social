@@ -10,6 +10,7 @@ use App\Modules\People\Contracts\PublicPeople;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Platform\Answers\Asker;
 use App\Platform\Roles\CurrentRole;
+use App\Platform\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -24,7 +25,7 @@ use Inertia\Response;
 /** For the visitor: who can call, when, and the page of a booked call. No account is needed. */
 final class CallController
 {
-    private const SAY = ['name.regex' => 'Write your name with letters only.', 'phone.required' => 'We need a number to call you.', 'phone.regex' => 'This does not look like a phone number.', 'at.required' => 'Choose a time.', 'agree.accepted' => 'Tick the box, so we may send it.', 'agreement.in' => 'Something changed on this page. Please open the form again.'];
+    private const SAY = ['name.regex' => 'Write your name with letters only.', 'phone.required' => 'We need a number to call you.', 'at.required' => 'Choose a time.', 'agree.accepted' => 'Tick the box, so we may send it.', 'agreement.in' => 'Something changed on this page. Please open the form again.'];
 
     public function __construct(private readonly Booker $booker, private readonly PublicPeople $people, private readonly VideoRooms $rooms) {}
 
@@ -75,7 +76,7 @@ final class CallController
     {
         $to = $this->booker->to($kind, $id) ?? abort(404);
         $input = $request->validate([
-            'name' => ['required', 'string', 'max:80', 'regex:/^[\pL\pM \'’.-]+$/u'], 'phone' => ['required', 'string', 'regex:/^[0-9+() -]{8,20}$/'], 'email' => ['nullable', 'email:rfc', 'max:190'], 'words' => ['nullable', 'string', 'max:500'],
+            'name' => ['required', 'string', 'max:80', 'regex:/^[\pL\pM \'’.-]+$/u'], 'phone' => ['required', 'string', 'max:20', new PhoneNumber], 'email' => ['nullable', 'email:rfc', 'max:190'], 'words' => ['nullable', 'string', 'max:500'],
             'about' => ['required', Rule::in(array_keys(Wish::ABOUT))], 'at' => ['required', 'date'], 'chat' => ['nullable', 'string', 'regex:/^[A-Za-z0-9-]{8,40}$/'], 'agree' => ['accepted'], 'agreement' => ['required', Rule::in([$to['agreement']])], 'video' => ['nullable', 'boolean'],
         ], self::SAY);
 

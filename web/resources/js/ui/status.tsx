@@ -3,7 +3,7 @@ import type { Tone } from './tone';
 
 const looks: Record<string, [Tone, string]> = {
     active: ['good', 'Approved'], waiting: ['info', 'Being checked'], todo: ['warn', 'Needs details'], more: ['warn', 'One more thing'],
-    refused: ['bad', 'Not approved'], paused: ['bad', 'Paused'], ended: ['plain', 'Ended'], approved: ['good', 'Approved'], replaced: ['plain', 'Replaced'],
+    refused: ['bad', 'Not approved'], paused: ['bad', 'Paused'], stopped: ['bad', 'Paused by SRE'], ended: ['plain', 'Ended'], approved: ['good', 'Approved'], replaced: ['plain', 'Replaced'],
 };
 
 export function Status({ value }: { value: string }) {

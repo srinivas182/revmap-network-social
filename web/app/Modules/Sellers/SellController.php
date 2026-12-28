@@ -14,6 +14,7 @@ use App\Modules\People\Contracts\PublicPeople;
 use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Platform\Features\Features;
+use App\Platform\Support\PhoneNumber;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -196,7 +197,7 @@ final class SellController
     {
         $card = $this->find($user, $id);
         $agent = $this->people->agents([$request->integer('agent')])[$request->integer('agent')] ?? throw ValidationException::withMessages(['ask' => 'We did not find this agent.']);
-        $input = $request->validate(['phone' => ['nullable', 'string', 'regex:/^[0-9+() -]{8,20}$/'], 'message' => ['nullable', 'string', 'max:1000'], 'agree' => ['accepted'], 'agreement' => ['required', Rule::in([Desk::agreement($agent['name'])])]], ['agree.accepted' => 'Tick the box, so we may send it.', 'phone.regex' => 'This does not look like a phone number.', 'agreement.in' => 'Please open the form again.']);
+        $input = $request->validate(['phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'message' => ['nullable', 'string', 'max:1000'], 'agree' => ['accepted'], 'agreement' => ['required', Rule::in([Desk::agreement($agent['name'])])]], ['agree.accepted' => 'Tick the box, so we may send it.', 'agreement.in' => 'Please open the form again.']);
         $desk->ask($card, $agent['id'], $agent['agencyId'], $agent['name'], ['name' => $user->name, 'email' => $user->email, 'phone' => $input['phone'] ?? null], $input['message'] ?? null);
 
         return back()->with('message', "Sent to {$agent['name']}. You hear from us when they answer.");

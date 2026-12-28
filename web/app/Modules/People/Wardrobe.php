@@ -32,7 +32,7 @@ final readonly class Wardrobe
             return [
                 'id' => $one->id, 'key' => $one->role->value, 'label' => $one->label(), 'agency' => $one->agencyName, 'purpose' => $one->role->purpose(), 'can' => $one->role->can(),
                 'status' => $one->status, 'isOpen' => $one->approved, 'isNow' => $one->id === $now?->id, 'waiting' => count($tasks), 'first' => $tasks[0]->title ?? null,
-                'needs' => $this->needs($one, $isStrong), 'href' => $one->role->needsAbn() ? "/checks/{$one->id}" : null, 'mayDrop' => self::mayDrop($one),
+                'needs' => $this->needs($one, $isStrong), 'href' => $one->role->needsAbn() && ! $one->isStopped() ? "/checks/{$one->id}" : null, 'mayDrop' => self::mayDrop($one),
             ];
         }, $all);
     }
@@ -58,6 +58,10 @@ final readonly class Wardrobe
     /** @return list<array{title: string, state: string}> */
     private function needs(RoleContext $one, bool $isStrong): array
     {
+        if ($one->isStopped()) {
+            return [];
+        }
+
         $state = match (true) {
             $one->approved => 'done',
             $one->status === 'waiting' => 'waiting',

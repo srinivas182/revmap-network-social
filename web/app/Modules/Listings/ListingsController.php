@@ -9,6 +9,7 @@ use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Billing\Contracts\PackageLife;
 use App\Modules\Billing\Contracts\Packages;
 use App\Modules\Files\Contracts\FileStore;
+use App\Modules\Leads\Contracts\HomeBuyers;
 use App\Modules\Listings\Contracts\Kind;
 use App\Modules\Offers\Contracts\HomeOffers;
 use App\Modules\People\Contracts\AgencyDirectory;
@@ -16,6 +17,7 @@ use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
 use App\Platform\Support\HomeTime;
+use App\Platform\Support\PhoneNumber;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -23,6 +25,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -36,23 +39,28 @@ final class ListingsController
         $role = $this->current->get();
         $status = Status::tryFrom((string) $request->string('show'));
         $search = trim((string) $request->string('search')->limit(80, ''));
+        $kind = Kind::tryFrom((string) $request->string('kind'));
+        $for = in_array($request->query('for'), ['sale', 'rent'], true) ? $request->query('for') : null;
+        $agent = $request->integer('agent');
         $mine = fn () => Listing::query()->ownedBy($user, $role);
+        // Someone who sees only their own homes has nobody to choose from.
+        $agents = in_array($role?->role, [Role::Agency, Role::Staff], true) ? User::query()->whereIn('id', $mine()->whereNotNull('agent_id')->select('agent_id'))->orderBy('name')->pluck('name', 'id')->all() : [];
 
-        $page = $mine()->with(['agent:id,name', 'media' => fn ($media) => $media->where('kind', 'photo')->where('status', 'ready')])
+        $chosen = fn () => $mine()->when($search !== '', fn ($query) => $query->matching($search))->when($kind !== null, fn ($query) => $query->where('kind', $kind?->value))->when($for !== null, fn ($query) => $query->where('is_rental', $for === 'rent'))->when(isset($agents[$agent]), fn ($query) => $query->where('agent_id', $agent));
+
+        $page = $chosen()->with(['agent:id,name', 'media' => fn ($media) => $media->where('kind', 'photo')->where('status', 'ready')])
             ->when($status !== null, fn ($query) => $query->where('status', $status?->value))
-            ->when($search !== '', function ($query) use ($search): void {
-                $like = '%'.addcslashes($search, '%_\\').'%';
-                $query->where(fn ($inner) => $inner->whereLike('street', $like)->orWhereLike('suburb', $like)->orWhereLike('postcode', $like)->orWhereLike('headline', $like));
-            })
             ->latest('updated_at')->orderByDesc('id')->cursorPaginate(24)->withQueryString();
 
         $counts = $mine()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
         $weeks = $mine()->toBase()->where('published_at', '>=', now()->subWeeks(7)->startOfWeek())->selectRaw("date_trunc('week', published_at)::date as week, count(*) as total")->groupBy('week')->pluck('total', 'week');
 
         return Inertia::render('listings/index', [
-            'search' => $search, 'show' => $status?->value,
+            'search' => $search, 'show' => $status?->value, 'kind' => $kind?->value, 'for' => $for, 'agent' => isset($agents[$agent]) ? $agent : null, 'agents' => (object) $agents, 'kinds' => array_map(fn (Kind $one): array => ['value' => $one->value, 'label' => $one->label()], Kind::cases()),
+            'waits' => $role !== null && ! $role->approved && $role->role->needsAbn() ? ['id' => $role->id, 'status' => $role->status] : null,
             'listings' => array_map(fn (Listing $one): array => $this->card($one), $page->items()),
             'older' => $page->nextPageUrl(), 'newer' => $page->previousPageUrl(),
+            'pills' => (object) $chosen()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status')->map(fn (mixed $total): int => (int) $total)->all(),
             'statuses' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label(), 'value' => (int) ($counts[$one->value] ?? 0)], Status::cases()),
             'photosFailed' => Media::query()->where('status', 'failed')->whereIn('listing_id', $mine()->select('id'))->count(),
             'byWeek' => array_map(function (int $ago) use ($weeks): array {
@@ -67,6 +75,7 @@ final class ListingsController
     public function store(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
         $input = $request->validate(['kind' => ['required', Rule::enum(Kind::class)], 'is_rental' => ['required', 'boolean'], ...Arr::only(ListingInput::rules(), ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode'])]);
+        $this->refuseTwin(new Listing($input), $user);
         $listing = $this->listings->save(new Listing(['agency_id' => $this->current->get()?->agencyId, 'agent_id' => $user->id, 'created_by' => $user->id]), $input, $user);
 
         return redirect("/listings/{$listing->id}/edit?step=details");
@@ -80,8 +89,7 @@ final class ListingsController
     public function edit(#[CurrentUser] User $user, AiDesk $desk, int $id): Response
     {
         $listing = $this->find($user, $id)->load(['media', 'visits']);
-        $same = $listing->street === null || ! $listing->status->isPublic() && $listing->status !== Status::Draft ? null : Listing::query()->ownedBy($user, $this->current->get())->whereKeyNot($listing->id)
-            ->where(['street' => $listing->street, 'street_number' => $listing->street_number, 'unit' => $listing->unit, 'postcode' => $listing->postcode, 'is_rental' => $listing->is_rental])->whereIn('status', Status::live())->value('id');
+        $same = ! $listing->status->isPublic() && $listing->status !== Status::Draft ? null : $this->twin($listing, $user);
 
         return Inertia::render('listings/edit', ['listing' => $this->full($listing), 'options' => $this->options(), 'same' => $same, 'ai' => $desk->offer($user, $this->current->get()?->agencyId)]);
     }
@@ -91,6 +99,7 @@ final class ListingsController
         $listing = $this->find($user, $id)->load(['media', 'visits', 'agent:id,name']);
 
         return Inertia::render('listings/show', [
+            'asked' => $listing->is_rental ? (object) [] : (object) app(HomeBuyers::class)->asked($listing->id), 'buyer' => app(HomeBuyers::class)->of($listing->id),
             'helper' => app(Features::class)->enabled('listings.helper', $user),
             'team' => $listing->agency_id === null || $listing->by_owner ? [] : array_diff_key(app(AgencyDirectory::class)->team($listing->agency_id), [$listing->agent_id => 1]), 'withAgents' => $listing->with_agents,
             'guide' => $listing->guide === null ? null : ['name' => $listing->guide['name'], 'on' => $listing->guide['on'], 'link' => $this->files->url($listing->guide['place'], $listing->guide['path'])], 'needsGuide' => $listing->guide === null && $listing->state === 'VIC' && $listing->kind === Kind::Residential && ! $listing->is_rental && in_array($listing->status, [Status::Active, Status::ComingSoon, Status::Draft], true),
@@ -107,6 +116,7 @@ final class ListingsController
     {
         $listing = $this->find($user, $id);
         abort_if($listing->fromCrm(), 409, 'Change this in your CRM. It arrives here by itself.');
+        abort_if(in_array($listing->status, [Status::Withdrawn, Status::OffMarket], true), 409, 'This home is off the market. Open it as a draft first.');
         // What the owner proved stays as it was proved.
         $this->listings->save($listing, Arr::except($request->validate(ListingInput::rules()), $listing->by_owner ? ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'is_rental'] : []), $user);
 
@@ -116,9 +126,14 @@ final class ListingsController
     public function move(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         $listing = $this->find($user, $id);
-        $input = $request->validate(['status' => ['required', Rule::enum(Status::class)], 'sold_price' => ['nullable', 'integer', 'min:1', 'max:2000000000'], 'show_sold_price' => ['nullable', 'boolean'], 'sold_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today']]);
+        $input = $request->validate(['status' => ['required', Rule::enum(Status::class)], 'sold_price' => ['nullable', 'integer', 'min:1', 'max:2000000000'], 'show_sold_price' => ['nullable', 'boolean'], 'sold_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'buyer' => ['nullable', 'array:lead,name,email,phone'], 'buyer.lead' => ['nullable', 'integer', Rule::in(array_keys(app(HomeBuyers::class)->asked($listing->id)))], 'buyer.name' => ['nullable', 'required_with:buyer.email,buyer.phone', 'string', 'max:120'], 'buyer.email' => ['nullable', 'email:rfc', 'max:190'], 'buyer.phone' => ['nullable', 'string', 'max:25', new PhoneNumber]], ['buyer.name.required_with' => 'Write the name of the buyer.']);
         $to = Status::from($input['status']);
         abort_if($listing->fromCrm() && ! in_array($to, $this->moves($listing), true), 409, 'Change this in your CRM. It arrives here by itself.');
+
+        if (in_array($to->value, Status::live(), true) && ! in_array($listing->status->value, Status::live(), true)) {
+            $this->refuseTwin($listing, $user, 'status');
+        }
 
         // A home that is ready but has no package yet: open the packages with this home chosen, in place of saying no.
         if (in_array($to->value, Status::live(), true) && in_array($to, $listing->status->next($listing->is_rental), true) && $listing->missing() === [] && $this->listings->needsPackage($listing)) {
@@ -126,6 +141,10 @@ final class ListingsController
         }
 
         $this->listings->move($listing, $to, $user, $to === Status::Sold ? ['sold_price' => $input['sold_price'] ?? null, 'show_sold_price' => $input['show_sold_price'] ?? true, 'sold_on' => $input['sold_on'] ?? today()->toDateString()] : []);
+
+        if ($to === Status::Sold && (isset($input['buyer']['lead']) || filled($input['buyer']['name'] ?? null))) {
+            app(HomeBuyers::class)->keep($listing->id, $input['buyer'], $input['sold_price'] ?? null, $user);
+        }
 
         return redirect("/listings/{$listing->id}")->with('message', $to === Status::Active ? 'Your listing is live.' : "Changed to {$to->label()}.");
     }
@@ -229,6 +248,27 @@ final class ListingsController
         return back();
     }
 
+    /** Another home of theirs at the same address that is on the site now. */
+    private function twin(Listing $home, User $user): ?int
+    {
+        if ($home->street === null || $home->postcode === null) {
+            return null;
+        }
+
+        $query = Listing::query()->ownedBy($user, $this->current->get())->whereIn('status', Status::live())->where(['postcode' => $home->postcode, 'is_rental' => $home->is_rental]);
+
+        $same = fn (?string $words): string => mb_strtolower(trim((string) $words));
+        $query->whereRaw("lower(trim(coalesce(unit, ''))) = ? and lower(trim(coalesce(street_number, ''))) = ? and lower(trim(street)) = ?", [$same($home->unit), $same($home->street_number), $same($home->street)]);
+
+        return $home->exists ? $query->whereKeyNot($home->id)->value('id') : $query->value('id');
+    }
+
+    private function refuseTwin(Listing $home, User $user, string $field = 'street'): void
+    {
+        $twin = $this->twin($home, $user);
+        $twin === null || throw ValidationException::withMessages([$field => 'You already have a live listing at this address.', 'same' => (string) $twin]);
+    }
+
     private function find(User $user, int $id): Listing
     {
         return Listing::query()->ownedBy($user, $this->current->get())->findOrFail($id);
@@ -248,7 +288,14 @@ final class ListingsController
         return [
             'kinds' => array_map(fn (Kind $kind): array => ['key' => $kind->value, 'label' => $kind->label(), 'categories' => $kind->categories(), 'rooms' => $kind->hasRooms()], Kind::cases()),
             'states' => ListingInput::STATES,
-            'features' => ['Air conditioning', 'Heating', 'Solar panels', 'Built-in robes', 'Dishwasher', 'Study', 'Second living area', 'Outdoor entertaining', 'Fenced yard', 'Pool', 'Shed', 'Garage', 'Balcony', 'Ensuite', 'Fireplace', 'Pets allowed'],
+            'features' => [
+                ['label' => 'Inside', 'items' => ['Ensuite', 'Built-in robes', 'Walk-in robe', 'Study', 'Second living area', 'Dishwasher', 'Gas cooking', 'Laundry', 'Floorboards', 'Furnished']],
+                ['label' => 'Outside', 'items' => ['Outdoor entertaining', 'Balcony', 'Courtyard', 'Garden', 'Fenced yard', 'Pool', 'Spa', 'Shed', 'Tennis court', 'Water views']],
+                ['label' => 'Parking', 'items' => ['Garage', 'Carport', 'Off-street parking', 'Remote garage', 'Electric car charger']],
+                ['label' => 'Heating and cooling', 'items' => ['Air conditioning', 'Heating', 'Ducted heating', 'Ducted cooling', 'Ceiling fans', 'Fireplace']],
+                ['label' => 'Energy and water', 'items' => ['Solar panels', 'Battery', 'Solar hot water', 'Water tank', 'Double glazing', 'NBN']],
+                ['label' => 'Safety and access', 'items' => ['Alarm system', 'Intercom', 'Lift', 'No steps', 'Wheelchair access', 'Pets allowed']],
+            ],
         ];
     }
 

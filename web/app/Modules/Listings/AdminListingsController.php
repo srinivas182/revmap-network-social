@@ -18,10 +18,7 @@ final class AdminListingsController
         $search = trim((string) $request->string('search')->limit(80, ''));
         $page = Listing::query()->with('agent:id,name')->withCount(['media as photos' => fn ($media) => $media->where('status', 'ready')])
             ->when($status !== null, fn ($query) => $query->where('status', $status?->value))
-            ->when($search !== '', function ($query) use ($search): void {
-                $like = '%'.addcslashes($search, '%_\\').'%';
-                $query->where(fn ($inner) => $inner->whereLike('street', $like)->orWhereLike('suburb', $like)->orWhere('postcode', $search)->orWhere('external_id', $search));
-            })->latest('id')->cursorPaginate(30)->withQueryString();
+            ->when($search !== '', fn ($query) => $query->matching($search))->latest('id')->cursorPaginate(30)->withQueryString();
         $names = $directory->names(array_values(array_unique(array_filter(array_column($page->items(), 'agency_id')))));
         $counts = Listing::query()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
 

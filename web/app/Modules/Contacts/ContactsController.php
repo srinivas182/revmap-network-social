@@ -13,6 +13,7 @@ use App\Platform\Known\Known;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
+use App\Platform\Support\PhoneNumber;
 use App\Platform\Support\Sheet;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
@@ -184,10 +185,10 @@ final readonly class ContactsController
         $role = $this->role();
         $day = ['nullable', 'date_format:Y-m-d', 'after:1950-01-01', 'before:+6 years'];
         $input = $request->validate([
-            'name' => ['required', 'string', 'max:120'], 'email' => ['nullable', 'required_without:phone', 'email:rfc', 'max:190'], 'phone' => ['nullable', 'string', 'regex:/^[0-9+() -]{6,25}$/'], 'suburb' => ['nullable', 'string', 'max:80'],
+            'name' => ['required', 'string', 'max:120'], 'email' => ['nullable', 'required_without:phone', 'email:rfc', 'max:190'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'suburb' => ['nullable', 'string', 'max:80'],
             'tags' => ['nullable', 'array', 'max:20'], 'tags.*' => ['string', 'max:40'], 'birthday' => ['nullable', 'string', 'max:20'], 'bought_on' => $day, 'sold_on' => $day, 'appraised_on' => $day, 'lease_from' => $day, 'lease_until' => $day, 'agree' => ['required', Rule::in(array_keys(Contact::AGREE))],
             'agent_id' => ['nullable', Rule::in(array_keys($this->team()))], 'listing_id' => ['nullable', Rule::in(array_keys($this->homes->sales($user, $role)))],
-        ], ['name.required' => 'Write a name.', 'email.required_without' => 'Give an email or a phone number.', 'email.email' => 'This does not look like an email.', 'phone.regex' => 'This does not look like a phone number.', '*.date_format' => 'Choose a date.']);
+        ], ['name.required' => 'Write a name.', 'email.required_without' => 'Give an email or a phone number.', 'email.email' => 'This does not look like an email.', '*.date_format' => 'Choose a date.']);
         $input['email'] = Contact::mail($input['email'] ?? null);
         $input['phone_key'] = Contact::key($input['phone'] ?? null);
         $input['tags'] = Book::tags($input['tags'] ?? [], array_filter($input, fn (mixed $value): bool => $value !== null));

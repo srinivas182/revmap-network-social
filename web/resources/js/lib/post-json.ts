@@ -17,6 +17,8 @@ export async function sendForm<Answer>(address: string, body: Record<string, unk
     try {
         const answer = await fetch(address, { method, headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': token }, body: JSON.stringify(body) });
         if (answer.ok) return { ok: true, answer: (await answer.json()) as Answer };
+        // The fields show again what is still wrong, after the page has the new answer.
+        setTimeout(() => window.dispatchEvent(new Event('form-answer')), 60);
         if (answer.status === 422) return { ok: false, errors: Object.fromEntries(Object.entries(((await answer.json()) as { errors: Record<string, string[]> }).errors).map(([key, words]) => [key, words[0] ?? ''])) };
         return { ok: false, errors: { form: answer.status === 429 ? 'That was too fast. Please wait a minute.' : 'That did not work. Please try again.' } };
     } catch {

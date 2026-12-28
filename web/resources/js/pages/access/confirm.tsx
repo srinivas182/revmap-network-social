@@ -18,7 +18,7 @@ export default function Confirm({ email, hasPassword, hasPasskey, hasApp, canEma
     const usePasskey = async () => {
         try {
             await Passkeys.verify({ routes: { options: '/passkeys/confirm/options', submit: '/passkeys/confirm' } });
-            router.visit('/account/security');
+            router.visit('/account/confirm?done=1');
         } catch { setProblem(true); }
     };
     return (

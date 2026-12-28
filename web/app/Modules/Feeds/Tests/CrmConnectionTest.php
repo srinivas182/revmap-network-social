@@ -351,3 +351,38 @@ it('takes a file from a CRM that is not open yet, and tells the agency when it o
     $this->post("/crm/{$link->id}/upload", ['file' => UploadedFile::fake()->createWithContent('rex.txt', 'x')])->assertSessionHasErrors('file');
     expect(Listing::query()->count())->toBe(1)->and($link->asked_at)->toBeNull()->and(Wish::query()->count())->toBe(1);
 });
+
+it('does not ask who someone is, and gives them their homes when they join', function (): void {
+    ($this->link)();
+    $agent = '<listingAgent id="1"><name>Wes Hill</name><email>wes@hill.test</email></listingAgent>';
+    ($this->take)(($this->home)('1', $agent));
+    $question = Question::query()->sole();
+    expect($question->answer)->toBe('nobody')->and($question->answered_by)->toBeNull();
+    $this->actingAs($this->owner)->get('/crm')->assertInertia(fn ($page) => $page->where('questions.0.answer', 'nobody'));
+
+    $wes = User::factory()->create(['name' => 'Wes Hill', 'email' => 'wes@hill.test']);
+    $role = app(People::class)->add($wes, Role::Agent, $this->agency, 'todo');
+    app(People::class)->setStatus($role, 'active');
+    expect(Listing::query()->sole()->agent_id)->toBe($wes->id);
+});
+
+it('uses an answer for every CRM of the agency', function (): void {
+    ($this->link)();
+    ($this->link)('other', 'BAY2');
+    ($this->take)(($this->home)('1', category: 'Granny Palace'));
+    $this->actingAs($this->owner)->put('/crm/questions/'.Question::query()->sole()->id, ['answer' => 'Studio']);
+    ($this->take)(($this->home)('2', code: 'BAY2', category: 'Granny Palace'));
+    expect(Question::query()->whereNull('answer')->count())->toBe(0)->and(Question::query()->latest('id')->value('answer'))->toBe('Studio')->and(Question::query()->count())->toBe(2);
+});
+
+it('knows the name of another CRM, and takes many files at once', function (): void {
+    app(Features::class)->change('feeds.other', Audience::Everyone, 'test');
+    $this->actingAs($this->owner)->post('/crm', ['crm' => 'other', 'name' => 'Box+Dice'])->assertRedirect();
+    $connection = Connection::query()->sole();
+    $this->get('/crm')->assertInertia(fn ($page) => $page->where('connections.0.crm', 'Box+Dice'));
+
+    $file = fn (string $id): UploadedFile => UploadedFile::fake()->createWithContent("{$id}.xml", ($this->home)($id, code: $connection->code));
+    $this->post("/crm/{$connection->id}/upload", ['files' => [$file('1'), UploadedFile::fake()->createWithContent('empty.xml', ' ')]])->assertSessionHasErrors(['file' => 'empty.xml is empty. Take it out and try again.']);
+    $this->post("/crm/{$connection->id}/upload", ['files' => [$file('1'), $file('2')]])->assertSessionHas('message', 'We have your 2 files. The homes appear in a moment.');
+    expect(Listing::query()->count())->toBe(2);
+});

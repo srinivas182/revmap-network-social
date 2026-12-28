@@ -25,7 +25,7 @@ export default function Moments({ moments, kinds }: { moments: Moment[]; kinds: 
                     </li>
                 ))}</ul>
             )}
-            <Dialog title="Share it" open={one !== undefined} onClose={() => setOpen(null)}>{one && <div><MomentKit one={one} /><AddressChoice one={one} /></div>}</Dialog>
+            <Dialog wide title="Share it" open={one !== undefined} onClose={() => setOpen(null)}>{one && <div><MomentKit one={one} /><AddressChoice one={one} /></div>}</Dialog>
             <Dialog title="Choose what I hear" open={choosing} onClose={() => setChoosing(false)}>{choosing && <Choose kinds={kinds} done={() => setChoosing(false)} />}</Dialog>
         </>
     );

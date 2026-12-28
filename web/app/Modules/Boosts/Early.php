@@ -36,8 +36,10 @@ final readonly class Early
         $phase = Phase::query()->find($listingId);
 
         if ($status === 'early_access' && $phase === null) {
-            $early = now()->toImmutable()->addDays((int) $this->settings->get('early.days'));
-            Phase::query()->create(['listing_id' => $listingId, 'started_at' => now(), 'early_until' => $early, 'soon_until' => $early->addDays((int) $this->settings->get('early.soon-days'))]);
+            $plan = DB::table('home_phase_plans')->where('listing_id', $listingId)->first();
+            $early = now()->toImmutable()->addDays((int) ($plan->early_days ?? $this->settings->get('early.days')));
+            Phase::query()->create(['listing_id' => $listingId, 'started_at' => now(), 'early_until' => $early, 'soon_until' => $early->addDays((int) ($plan->soon_days ?? $this->settings->get('early.soon-days')))]);
+            DB::table('home_phase_plans')->where('listing_id', $listingId)->delete();
         } elseif (! in_array($status, ['early_access', 'coming_soon'], true)) {
             $phase?->delete();
         }

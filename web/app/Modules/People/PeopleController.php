@@ -9,6 +9,7 @@ use App\Modules\Access\Contracts\AccountGuard;
 use App\Platform\Audit\Audit;
 use App\Platform\Audit\AuditEntry;
 use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -44,6 +45,7 @@ final class PeopleController
                 'roles' => array_values($roles->get($user->id, collect())->map(fn (Membership $one): string => $one->role->label())->all()),
             ], $people->items()),
             'older' => $people->nextPageUrl(), 'newer' => $people->previousPageUrl(),
+            'noRole' => User::query()->where('is_group', false)->whereNotIn('id', Membership::query()->select('user_id')->where('status', '<>', 'ended'))->count(),
             'total' => User::query()->where('is_group', false)->count(), 'week' => User::query()->where('is_group', false)->where('created_at', '>=', now()->subDays(7))->count(), 'active' => User::query()->where('last_seen_at', '>=', now()->subDays(30))->count(), 'paused' => User::query()->whereNotNull('suspended_at')->count(),
             'byRole' => array_map(fn (Role $one): array => ['key' => $one->value, 'label' => $one->label(), 'value' => (int) ($counts[$one->value] ?? 0)], [...Role::open(), Role::Staff]),
         ]);
@@ -55,8 +57,8 @@ final class PeopleController
             'id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'phone' => $user->phone, 'paused' => $user->suspended_at !== null, 'staff' => $user->is_staff,
             'joinedAt' => $user->created_at->toIso8601String(), 'seenAt' => $user->last_seen_at?->toIso8601String(),
             'introducedBy' => $user->introduced_by === null ? null : User::query()->whereKey($user->introduced_by)->value('name'),
-            'introduced' => User::query()->where('introduced_by', $user->id)->count(),
-            'roles' => Membership::query()->with('agency')->where('user_id', $user->id)->orderBy('id')->get()->map(fn (Membership $one): array => [
+            'introduced' => User::query()->where('introduced_by', $user->id)->count(), 'brought' => User::query()->where('introduced_by', $user->id)->latest('id')->limit(50)->get(['id', 'name', 'email', 'created_at'])->map(fn (User $one): array => ['id' => $one->id, 'name' => $one->name, 'email' => $one->email, 'joinedAt' => $one->created_at->toIso8601String()]),
+            'roles' => Membership::query()->with('agency')->where('user_id', $user->id)->orderByRaw("status = 'ended'")->latest('id')->get()->map(fn (Membership $one): array => [
                 'id' => $one->id, 'label' => $one->role->label(), 'agency' => $one->agency?->name, 'status' => $one->status, 'isOwner' => $one->role === Role::Agency, 'licenceEnds' => $one->licence_expires_on?->toDateString(),
             ]),
             'history' => AuditEntry::query()->with('user:id,name')->where(fn ($query) => $query->where('user_id', $user->id)->orWhere('subject', 'user:'.$user->id))->latest('id')->limit(20)->get()->map(fn (AuditEntry $entry): array => [
@@ -71,6 +73,8 @@ final class PeopleController
         abort_if($user->id === $by->id, 403, 'Ask another person at SRE to do this for you.');
         abort_if($user->is_staff && $by->staff_areas !== null, 403, 'Only a full Admin can change another SRE person.');
 
+        $ended = $guard->signedIn($user);
+
         match ($input['do']) {
             'pause' => $user->forceFill(['suspended_at' => now()])->save(),
             'open' => $user->forceFill(['suspended_at' => null])->save(),
@@ -80,7 +84,12 @@ final class PeopleController
 
         $audit->record("person.admin-{$input['do']}", 'user:'.$user->id, reason: $input['reason']);
 
-        return back()->with('message', 'Done.');
+        return back()->with('message', match ($input['do']) {
+            'pause' => "{$user->firstName()} is signed out and cannot sign in.",
+            'open' => "{$user->firstName()} can sign in again.",
+            'reset' => "Sign-in is reset. {$user->firstName()} signs in with an email code and sets up again.",
+            default => $ended === 0 ? "{$user->firstName()} was not signed in anywhere." : "{$user->firstName()} is signed out on {$ended} ".($ended === 1 ? 'device.' : 'devices.'),
+        });
     }
 
     /** Pauses one role, or a whole agency when it is the owner's. Their listings stay as they are. */
@@ -88,9 +97,9 @@ final class PeopleController
     {
         $input = $request->validate(['do' => ['required', Rule::in(['pause', 'open'])], 'reason' => ['required', 'string', 'min:5', 'max:300']]);
         $role = Membership::query()->whereKey($id)->firstOrFail();
-        [$from, $to] = $input['do'] === 'pause' ? ['active', 'paused'] : ['paused', 'active'];
-        abort_if($role->status !== $from, 409, 'This role is not '.$from.' any more.');
-        $all = $role->role === Role::Agency && $role->agency_id !== null ? Membership::query()->where(['agency_id' => $role->agency_id, 'status' => $from])->get() : collect([$role]);
+        [$from, $to] = $input['do'] === 'pause' ? [['active', 'paused'], RoleContext::STOPPED] : [['paused', RoleContext::STOPPED], 'active'];
+        abort_if(! in_array($role->status, $from, true), 409, 'Someone has already changed this role.');
+        $all = $role->role === Role::Agency && $role->agency_id !== null ? Membership::query()->where('agency_id', $role->agency_id)->whereIn('status', $from)->get() : collect([$role]);
         $changed = 0;
 
         DB::transaction(function () use ($all, $role, $to, $input, $people, &$changed): void {
@@ -105,6 +114,6 @@ final class PeopleController
             }
         });
 
-        return back()->with('message', ($to === 'paused' ? 'Paused' : 'Open again').($changed > 1 ? " for {$changed} people." : '.'));
+        return back()->with('message', ($to === 'active' ? 'Open again' : 'Paused').($changed > 1 ? " for {$changed} people." : ": {$role->role->label()}.").($to === 'active' ? '' : ' It stops at their next press.'));
     }
 }

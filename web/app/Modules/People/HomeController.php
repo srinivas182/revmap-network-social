@@ -25,8 +25,8 @@ final class HomeController
     {
         $role = $current->get();
 
-        if ($role === null || $role->role === Role::Admin) {
-            return redirect($role === null ? '/roles' : '/admin');
+        if ($role === null || $role->role === Role::Admin || $role->isStopped()) {
+            return redirect($role?->role === Role::Admin ? '/admin' : '/roles');
         }
 
         $weeks = DB::table('users')->where('introduced_by', $user->id)->where('created_at', '>=', now()->subWeeks(7)->startOfWeek())

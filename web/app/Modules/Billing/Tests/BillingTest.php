@@ -33,6 +33,7 @@ use App\Platform\Http\Middleware\EnsureRecentSignIn;
 use App\Platform\Roles\Role;
 use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
+use Closure;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -53,6 +54,9 @@ final class FakeStripe
 
     public string $session = 'paid';
 
+    /** @var (Closure(array<string, mixed>): ?string)|null why it says no to a payment page */
+    public ?Closure $refuses = null;
+
     /** @var array<string, array<string, mixed>> */
     public array $payments = [];
 
@@ -64,6 +68,7 @@ final class FakeStripe
         $card = ['id' => 'pm_1', 'type' => 'card', 'card' => ['brand' => 'visa', 'last4' => '4242']];
 
         return match (true) {
+            $path === 'checkout/sessions' && ($why = $this->refuses === null ? null : ($this->refuses)($with)) !== null => Http::response(['error' => ['message' => $why, 'code' => 'parameter_invalid']], 400),
             $path === 'customers' => Http::response(['id' => 'cus_1']),
             $path === 'checkout/sessions' => Http::response(['id' => 'cs_'.$with['client_reference_id'], 'url' => 'https://checkout.stripe.com/c/'.$with['client_reference_id']]),
             str_ends_with($path, '/expire') => Http::response(['status' => $this->session === 'paid' ? 'complete' : 'expired'], $this->session === 'paid' ? 400 : 200),
@@ -565,4 +570,28 @@ it('never takes money for a home that is not complete, also when a CRM sent it',
     $this->get('/listings')->assertInertia(fn ($page) => $page->where('forPackage', 0));
     $home->update(['street_number' => '1', 'street' => 'Bay Road']);
     $this->get('/listings')->assertInertia(fn ($page) => $page->where('forPackage', 1));
+});
+
+it('opens the payment page with a card when Stripe refuses another way to pay', function (): void {
+    ($this->sell)('extended_sale');
+    app(Settings::class)->set('billing.debit', true, 'test');
+    $this->stripe->refuses = fn (array $with): ?string => in_array('au_becs_debit', $with['payment_method_types'] ?? [], true) ? 'The payment method type provided: au_becs_debit is invalid.' : null;
+    ($this->buy)(($this->home)(), 'extended_sale');
+    expect(array_column(array_column($this->stripe->to('checkout/sessions'), 'with'), 'payment_method_types'))->toBe([['card', 'au_becs_debit'], ['card']]);
+});
+
+it('says why with a test key when the payment page cannot open', function (): void {
+    ($this->sell)('extended_sale');
+    $this->stripe->refuses = fn (array $with): ?string => 'Your account cannot do this yet.';
+    $home = ($this->home)();
+    $this->actingAs($this->owner)->post('/publish', ['homes' => [$home->id], 'campaign' => 'extended_sale'])->assertSessionHasErrors(['order' => 'The payment page did not open. Nothing was paid. Please try again in a moment. For the SRE team, Stripe says: Your account cannot do this yet.']);
+});
+
+it('keeps the days of a phased release until the home starts', function (): void {
+    ($this->sell)('phased_release');
+    $home = ($this->home)();
+    $bill = ($this->buy)($home, 'phased_release', ['early_days' => 5, 'soon_days' => 2]);
+    ($this->paid)($bill);
+    $phase = DB::table('home_phases')->where('listing_id', $home->id)->first();
+    expect($phase)->not->toBeNull()->and((int) CarbonImmutable::parse($phase->started_at)->diffInDays($phase->early_until))->toBe(5)->and((int) CarbonImmutable::parse($phase->early_until)->diffInDays($phase->soon_until))->toBe(2);
 });

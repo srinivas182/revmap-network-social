@@ -9,6 +9,15 @@ use App\Models\User;
 /** Makes pictures and reels to share. It shows the real photos of a home and changes nothing in them. */
 interface Studio
 {
+    /**
+     * The post, written the way each place likes it. {link} is where the link goes.
+     *
+     * @param  list<string>  $points
+     * @param  list<string>  $tags
+     * @return array<string, string>
+     */
+    public function words(string $title, string $hook, string $words, string $ask, array $points, array $tags, ?string $ad, string $name): array;
+
     /** @param string $shape square, story or wide */
     public function picture(Post $post, string $shape): string;
 

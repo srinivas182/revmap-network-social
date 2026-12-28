@@ -96,7 +96,7 @@ function Answer({ now, test }: { now: Now; test: boolean }) {
             : <>We sent a code to <strong className="font-semibold text-ink">{now.sentTo}</strong>.</>;
     return (
         <WelcomeFrame title="Sign in" heading={heads[now.step]} text={text}>
-            {test && <TestServer />}
+            {test && (now.step === 'email' || now.step === 'text') && <TestServer />}
             {now.second && <p className="mb-4 font-medium text-ink-soft">Step 2 of 2</p>}
             {now.passkey && supported && <Button onClick={usePasskey} look={now.step === 'passkey' ? 'action' : 'line'} className="mb-5 min-h-14 w-full text-lg"><Fingerprint size={24} aria-hidden />Use face or fingerprint</Button>}
             {problem && <div className="mb-4"><Notice tone="warn">That did not work. Try again, or use another way.</Notice></div>}

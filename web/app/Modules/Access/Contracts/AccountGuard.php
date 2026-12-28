@@ -22,4 +22,7 @@ interface AccountGuard
      * @return list<string> those that are still signed in
      */
     public function live(array $ids): array;
+
+    /** On how many devices this person is signed in now. */
+    public function signedIn(User $user): int;
 }

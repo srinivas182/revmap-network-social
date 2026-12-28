@@ -5,14 +5,14 @@ import { formatDate, formatMoney, formatNumber } from '@/lib/format';
 import { useMayOpen } from '@/lib/may-open';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
-import { TextField } from '@/ui/field';
+import { SelectField, TextField } from '@/ui/field';
 
 type Fee = { now: number; full: number } | null;
 type Home = { id: number; address: string; rental: boolean; kindLabel: string; price: string; photo: string | null; missing: string[]; fromCrm: boolean; value: number | null; needsValue: boolean; ready: boolean; fees: Record<string, Fee | undefined>; paid: { name: string; until: string; rest: number; mine: boolean } | null };
 type Campaign = { key: string; name: string; summary: string | null; points: string[]; words: string; rental: boolean; credits: number };
-type Props = { open: boolean; codes: boolean; mayPay: boolean; chosen: number[]; saved: string | null; self: boolean; monthly: number | null; campaigns: Campaign[]; homes: Home[]; months: number; backDays: number; isOwner: boolean };
+type Props = { usual: { early: number; soon: number }; open: boolean; codes: boolean; mayPay: boolean; chosen: number[]; saved: string | null; self: boolean; monthly: number | null; campaigns: Campaign[]; homes: Home[]; months: number; backDays: number; isOwner: boolean };
 
-export default function Publish({ open, codes, mayPay, chosen, self, monthly, campaigns, homes, months, backDays, isOwner }: Props) {
+export default function Publish({ open, codes, mayPay, chosen, self, monthly, campaigns, homes, months, backDays, isOwner, usual }: Props) {
     const mayOpen = useMayOpen();
     const errors = usePage().props.errors as Record<string, string>;
     const first = homes.find((one) => chosen.includes(one.id)) ?? homes[0];
@@ -24,6 +24,9 @@ export default function Publish({ open, codes, mayPay, chosen, self, monthly, ca
     const [ids, setIds] = useState<number[]>(chosen);
     const [values, setValues] = useState<Record<number, string>>({});
     const [code, setCode] = useState('');
+    const [early, setEarly] = useState(String(usual.early));
+    const [later, setLater] = useState(String(usual.soon));
+    const phased = campaign?.key === 'phased_release';
     const [busy, setBusy] = useState(false);
     const shown = homes.filter((one) => one.rental === rental);
     const fits = (one: Home) => one.ready && one.paid === null && campaign !== undefined && one.fees[campaign.key] !== undefined;
@@ -38,7 +41,7 @@ export default function Publish({ open, codes, mayPay, chosen, self, monthly, ca
     const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
     // The fee appears while they type, with no button to press.
     const type = (id: number, text: string) => { const more = { ...values, [id]: text.replace(/\D/g, '').slice(0, 10) }; setValues(more); clearTimeout(soon.current); soon.current = setTimeout(() => price(more), 500); };
-    const pay = (onBill = false) => router.post('/publish', { monthly: onBill, homes: cart.map((one) => one.id), campaign: campaign?.key ?? '', values, code }, { preserveScroll: true, onStart: () => setBusy(true), onError: () => setBusy(false) });
+    const pay = (onBill = false) => router.post('/publish', { monthly: onBill, homes: cart.map((one) => one.id), campaign: campaign?.key ?? '', values, code, ...(phased && { early_days: early, soon_days: later }) }, { preserveScroll: true, onStart: () => setBusy(true), onError: () => setBusy(false) });
     if (homes.length === 0) return <><Head title="Choose a package" /><PageTitle title="Choose a package" /><Card><Empty title="No homes are waiting">New homes from your CRM, and drafts you write here, appear on this page.</Empty><div className="flex justify-center pb-4">{mayOpen('/listings') ? <ButtonLink href="/listings">My listings</ButtonLink> : <ButtonLink href="/sell">My home</ButtonLink>}</div></Card></>;
     return (
         <>
@@ -60,6 +63,7 @@ export default function Publish({ open, codes, mayPay, chosen, self, monthly, ca
                     </label>
                 ); })}
             </div></fieldset>
+            {phased && <div className="mb-5"><Card title="How long is each phase?"><p className="text-ink-soft">You can change the days later, on the page of the home.</p><div className="mt-3.5 grid gap-4 sm:grid-cols-2"><SelectField label="1. Early Access" help="Only Early Access VIP members and the people you invite see it" options={days([1, 3, 5, 7, 10, 14, 21, 30], usual.early)} value={early} onChange={(event) => setEarly(event.target.value)} /><SelectField label="2. Coming soon" help="Everyone sees it, and Socialisers share it. Then it is live" options={days([0, 2, 3, 5, 7, 10, 14], usual.soon)} value={later} onChange={(event) => setLater(event.target.value)} /></div></Card></div>}
             <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr] lg:items-start lg:gap-5">
                 <Card title="Homes" note={`${shown.length} waiting`}>
                     {all.length > 1 && <label className="flex min-h-12 cursor-pointer items-center gap-3 border-b border-line pb-2 font-medium"><input type="checkbox" className="size-5.5 accent-action" checked={cart.length === all.length} onChange={(event) => setIds(event.target.checked ? all.map((one) => one.id) : [])} />All {all.length} homes</label>}
@@ -97,6 +101,8 @@ export default function Publish({ open, codes, mayPay, chosen, self, monthly, ca
         </>
     );
 }
+
+const days = (some: number[], now: number) => [...new Set([...some, now])].sort((a, b) => a - b).map((one) => ({ value: String(one), label: one === 0 ? 'Skip this phase' : one === 1 ? '1 day' : `${one} days` }));
 
 /** A package that the owner paid before. It costs nothing to use it again. */
 function Paid({ home }: { home: Home }) {

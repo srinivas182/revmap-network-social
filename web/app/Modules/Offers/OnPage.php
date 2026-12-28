@@ -31,4 +31,9 @@ final readonly class OnPage implements HomeOffers
 
         return ['round' => $round->id, 'endsAt' => $round->ends_at->toIso8601String(), 'now' => now()->toIso8601String(), 'takes' => $round->takesOffers(), ...$this->view->others($round), 'mine' => $mine?->status, 'isMine' => $mine !== null];
     }
+
+    public function among(array $listingIds): array
+    {
+        return $listingIds === [] || ! $this->isOpen() ? [] : Round::query()->whereIn('listing_id', $listingIds)->where('status', 'open')->get()->filter(fn (Round $one): bool => $one->takesOffers())->mapWithKeys(fn (Round $one): array => [$one->listing_id => $one->id])->all();
+    }
 }

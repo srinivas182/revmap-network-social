@@ -13,6 +13,10 @@ final class EnsureRecentSignIn
 {
     public const SESSION = 'auth.password_confirmed_at';
 
+    public const AGAIN = 'auth.press_again';
+
+    public const AGAIN_WORDS = 'Thank you, it is you. Now press the button once more. Nothing was changed yet.';
+
     private const SECONDS = 1800;
 
     public function handle(Request $request, Closure $next): Response
@@ -25,6 +29,8 @@ final class EnsureRecentSignIn
             abort(423, 'Please confirm it is you.');
         }
 
+        // What they pressed is not done yet. They hear that when they are back on the page.
+        $request->session()->put(self::AGAIN, ! $request->isMethod('GET'));
         $request->session()->put('url.intended', $request->isMethod('GET') ? $request->fullUrl() : url()->previous());
 
         return redirect('/account/confirm');

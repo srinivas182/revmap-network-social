@@ -41,7 +41,7 @@ final class ApprovalsController
         return Inertia::render('people/approval', ['check' => [
             ...$this->row($check),
             'status' => $check->status, 'reason' => $check->reason,
-            'abn' => $check->abn, 'register' => $check->abn_result, 'licenceNumber' => $check->licence_number, 'licenceState' => $check->licence_state,
+            'tradingName' => $check->trading_name, 'title' => $check->title, 'abn' => $check->abn, 'register' => $check->abn_result, 'licenceNumber' => $check->licence_number, 'licenceState' => $check->licence_state,
             'licenceEnds' => $check->licence_expires_on?->toDateString(), 'keeper' => self::REGISTERS[$check->licence_state] ?? null,
             'needsLicence' => $check->membership->role->needsLicence(),
             'documents' => $check->documents->map(fn (CheckDocument $file): array => ['id' => $file->id, 'kind' => $file->kind, 'name' => $file->name, 'size' => $file->size]),

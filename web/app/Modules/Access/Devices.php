@@ -157,6 +157,11 @@ final class Devices implements AccountGuard
         $this->audit->record('device.all-ended', 'user:'.$user->id);
     }
 
+    public function signedIn(User $user): int
+    {
+        return Device::query()->where('user_id', $user->id)->whereNull('ended_at')->count();
+    }
+
     public function resetSignIn(User $user): void
     {
         $user->passkeys()->delete();

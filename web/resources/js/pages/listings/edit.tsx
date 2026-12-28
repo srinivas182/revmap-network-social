@@ -57,11 +57,13 @@ const text = (value: string | number | null | undefined) => (value === null || v
 
 function NewHome({ options }: { options: Options }) {
     const form = useForm({ kind: 'residential', is_rental: false, unit: '', street_number: '', street: '', suburb: '', state: 'VIC', postcode: '' });
+    const twin = (form.errors as Record<string, string>).same;
     return (
         <form onSubmit={(event) => { event.preventDefault(); form.post('/listings'); }} className="space-y-5">
             <Choice label="What is it?" value={form.data.kind} onChange={(kind) => form.setData('kind', kind)} options={options.kinds.map((kind) => [kind.key, kind.label])} />
             <Choice label="For sale or rent?" value={form.data.is_rental ? 'rent' : 'sale'} onChange={(value) => form.setData('is_rental', value === 'rent')} options={[['sale', 'Sale'], ['rent', 'Rent']]} />
             <AddressFields data={form.data} set={(key, value) => form.setData(key, value)} fill={(address) => form.setData({ ...form.data, ...address })} errors={form.errors} states={options.states} />
+            {twin && <Notice tone="warn">You already have a live listing at this address. <Link href={`/listings/${twin}`} className="font-semibold underline">Open it</Link></Notice>}
             <Save busy={form.processing} />
         </form>
     );
@@ -101,16 +103,30 @@ function Counter({ label, value, onChange }: { label: string; value: string; onC
     return <div role="group" aria-label={label}><p className="mb-1.5 font-medium">{label}</p><div className="flex items-center gap-3"><button type="button" className={button} disabled={!now} aria-label={`Fewer ${label.toLowerCase()}`} onClick={() => onChange(String((now ?? 1) - 1))}>−</button><output className="min-w-7 text-center text-xl font-bold">{now ?? '–'}</output><button type="button" className={button} aria-label={`More ${label.toLowerCase()}`} onClick={() => onChange(String((now ?? 0) + 1))}>+</button></div></div>;
 }
 
+const units: Record<string, [string, number]> = { m2: ['m²', 1], ha: ['Hectares', 10000], acre: ['Acres', 4046.8564224], sqft: ['Square feet', 0.09290304] };
+
+/** People think in different sizes. SRE keeps square metres, so search and every page agree. */
+function Area({ label, value, onChange, error, start }: { label: string; value: string; onChange: (value: string) => void; error?: string; start: string }) {
+    const [unit, setUnit] = useState(start);
+    const size = (metres: string, key: string) => (metres === '' ? '' : String(+(Number(metres) / (units[key]?.[1] ?? 1)).toFixed(key === 'm2' || key === 'sqft' ? 0 : 3)));
+    const [typed, setTyped] = useState(() => size(value, start));
+    const put = (words: string, key: string) => { const number = Number(words.replace(/,/g, '')); onChange(words.trim() === '' ? '' : Number.isFinite(number) ? String(Math.round(number * (units[key]?.[1] ?? 1))) : words); };
+    return <div className="grid grid-cols-[1fr_8.5rem] items-start gap-2.5"><TextField label={label} inputMode="decimal" value={typed} onChange={(event) => { setTyped(event.target.value); put(event.target.value, unit); }} error={error} help={unit !== 'm2' && Number(value) > 0 ? `That is ${Number(value).toLocaleString('en-AU')} m²` : undefined} /><SelectField label="In" aria-label={`${label} in`} options={Object.entries(units).map(([key, [word]]) => ({ value: key, label: word }))} value={unit} onChange={(event) => { setUnit(event.target.value); setTyped(size(value, event.target.value)); }} /></div>;
+}
+
 function Details({ listing, options }: { listing: Listing; options: Options }) {
     const kind = options.kinds.find((one) => one.key === listing.kind);
     const form = useForm({ category: listing.category ?? '', beds: text(listing.beds), baths: text(listing.baths), cars: text(listing.cars), land_m2: text(listing.land_m2), building_m2: text(listing.building_m2), features: listing.features, go: 'photos' });
+    const known = options.features.flatMap((group) => group.items);
+    const others = [...new Set([...listing.features, ...form.data.features])].filter((one) => !known.includes(one));
+    const groups = [...options.features, ...(others.length > 0 ? [{ label: 'Also', items: others }] : [])];
     const flip = (feature: string) => form.setData('features', form.data.features.includes(feature) ? form.data.features.filter((one) => one !== feature) : [...form.data.features, feature]);
     return (
         <form onSubmit={(event) => send(event, listing, form.put)} className="space-y-6">
             <SelectField label="Type" required options={[{ value: '', label: 'Choose one' }, ...(kind?.categories ?? []).map((one) => ({ value: one, label: one }))]} value={form.data.category} onChange={(event) => form.setData('category', event.target.value)} error={form.errors.category} />
             {kind?.rooms && <div className="flex flex-wrap gap-x-10 gap-y-5"><Counter label="Bedrooms" value={form.data.beds} onChange={(value) => form.setData('beds', value)} /><Counter label="Bathrooms" value={form.data.baths} onChange={(value) => form.setData('baths', value)} /><Counter label="Car spaces" value={form.data.cars} onChange={(value) => form.setData('cars', value)} /></div>}
-            <div className="grid gap-4 sm:grid-cols-2"><TextField label="Land size (m²)" inputMode="numeric" value={form.data.land_m2} onChange={(event) => form.setData('land_m2', event.target.value)} error={form.errors.land_m2} />{listing.kind !== 'land' && <TextField label="Building size (m²)" inputMode="numeric" value={form.data.building_m2} onChange={(event) => form.setData('building_m2', event.target.value)} error={form.errors.building_m2} />}</div>
-            {listing.kind !== 'land' && <fieldset><legend className="mb-1.5 font-medium">Features</legend><div className="flex flex-wrap gap-2">{[...new Set([...options.features, ...form.data.features])].map((one) => <label key={one} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-pill border border-line-strong px-4 has-checked:border-action has-checked:bg-action has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action"><input type="checkbox" className="sr-only" checked={form.data.features.includes(one)} onChange={() => flip(one)} />{form.data.features.includes(one) && <Check size={16} aria-hidden />}{one}</label>)}</div></fieldset>}
+            <div className="grid gap-4 sm:grid-cols-2"><Area label="Land size" value={form.data.land_m2} onChange={(value) => form.setData('land_m2', value)} error={form.errors.land_m2} start={listing.kind === 'rural' ? 'ha' : 'm2'} />{listing.kind !== 'land' && <Area label="Building size" value={form.data.building_m2} onChange={(value) => form.setData('building_m2', value)} error={form.errors.building_m2} start="m2" />}</div>
+            {listing.kind !== 'land' && <div className="space-y-4"><p className="text-lg font-semibold">Features</p>{groups.map((group) => <fieldset key={group.label}><legend className="mb-1.5 font-medium">{group.label}</legend><div className="flex flex-wrap gap-2">{group.items.map((one) => <label key={one} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-pill border border-line-strong px-4 has-checked:border-action has-checked:bg-action has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action"><input type="checkbox" className="sr-only" checked={form.data.features.includes(one)} onChange={() => flip(one)} />{form.data.features.includes(one) && <Check size={16} aria-hidden />}{one}</label>)}</div></fieldset>)}</div>}
             <Save busy={form.processing} listing={listing} />
         </form>
     );
