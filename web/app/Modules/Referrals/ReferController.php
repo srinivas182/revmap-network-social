@@ -13,16 +13,18 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use stdClass;
 
 /** The page of a member: send somebody, see what became of them, and answer what SRE offers. */
 final readonly class ReferController
 {
     private const SRE = 'Social Real Estate';
 
-    public function __construct(private Desk $desk, private PublicPeople $people, private CurrentRole $current, private OpenTimes $homes) {}
+    public function __construct(private Desk $desk, private PublicPeople $people, private CurrentRole $current, private OpenTimes $homes, private Bonuses $bonuses) {}
 
     public function index(#[CurrentUser] User $user): Response
     {
@@ -34,12 +36,14 @@ final readonly class ReferController
 
         return Inertia::render('referrals/index', [
             'kinds' => array_map(fn (Kind $one): array => ['key' => $one->value, 'label' => $one->label(), 'help' => $one->help(), 'toSre' => $one->goesToSre()], Kind::cases()), 'steps' => Referral::STEPS, 'toSre' => Desk::agreement(self::SRE),
-            'counts' => array_map(intval(...), (array) $sum), 'homes' => $homes,
+            'counts' => array_map(intval(...), (array) $sum), 'homes' => $homes, 'least' => $this->bonuses->isOn() ? $this->bonuses->least() : null,
+            'bonuses' => ! $this->bonuses->isOn() ? [] : DB::table('seller_bonus_parts as part')->join('seller_bonuses as bonus', 'bonus.id', '=', 'seller_bonus_id')->join('referrals', 'referrals.id', '=', 'bonus.referral_id')->where('part.user_id', $user->id)->orderByDesc('part.id')->limit(50)->get(['part.id', 'part.level', 'part.share', 'part.cents', 'bonus.ready_at', 'bonus.paid_at', 'referrals.suburb'])
+                ->map(fn (stdClass $one): array => ['id' => $one->id, 'level' => (int) $one->level, 'share' => Bonuses::percent((int) $one->share), 'cents' => (int) $one->cents, 'suburb' => $one->suburb, 'readyAt' => $one->ready_at, 'paidAt' => $one->paid_at]),
             'sent' => $sent->map(fn (Referral $one): array => ['id' => $one->id, 'kind' => $one->kind->label(), 'name' => $one->name, 'place' => $one->place(), 'step' => $one->step, 'agent' => $one->step === 'offered' ? null : $one->agent?->name, 'why' => $one->step === 'lost' ? $one->ended_why : null, 'at' => $one->created_at->toIso8601String()]),
             // Before a yes, an agent sees a first name and a suburb, no more.
             'mine' => $mine->map(fn (Referral $one): array => $one->step === 'offered'
-                ? ['id' => $one->id, 'kind' => $one->kind->label(), 'step' => $one->step, 'name' => strtok($one->name, ' ') ?: 'Someone', 'place' => trim("{$one->suburb} {$one->postcode}"), 'lead' => null, 'mayList' => false, 'at' => ($one->offered_at ?? $one->created_at)->toIso8601String()]
-                : ['id' => $one->id, 'kind' => $one->kind->label(), 'step' => $one->step, 'name' => $one->name, 'place' => $one->place(), 'lead' => $one->lead_id, 'mayList' => $one->step === 'working' && $one->kind->goesToSre(), 'at' => $one->created_at->toIso8601String()]),
+                ? ['id' => $one->id, 'kind' => $one->kind->label(), 'step' => $one->step, 'name' => strtok($one->name, ' ') ?: 'Someone', 'place' => trim("{$one->suburb} {$one->postcode}"), 'lead' => null, 'toSre' => $one->kind->goesToSre(), 'mayList' => false, 'at' => ($one->offered_at ?? $one->created_at)->toIso8601String()]
+                : ['id' => $one->id, 'kind' => $one->kind->label(), 'step' => $one->step, 'name' => $one->name, 'place' => $one->place(), 'lead' => $one->lead_id, 'mayList' => $one->step === 'working' && $one->kind->goesToSre(), 'rate' => $one->rate === null ? null : Bonuses::percent($one->rate), 'at' => $one->created_at->toIso8601String()]),
         ]);
     }
 
@@ -72,6 +76,9 @@ final readonly class ReferController
     {
         $one = Referral::query()->where(['agent_id' => $user->id, 'step' => 'offered'])->findOrFail($id);
         $yes = (bool) $request->validate(['yes' => ['required', 'boolean']])['yes'];
+        $hasBonus = $yes && $this->bonuses->isOn() && $one->kind->goesToSre();
+        $rate = $hasBonus ? (int) $request->validate(['rate' => ['required', 'integer', 'min:'.$this->bonuses->least(), 'max:500'], 'agree' => ['accepted']], ['rate.min' => 'At least '.Bonuses::percent($this->bonuses->least()).' of the sold price.', 'rate.max' => 'At most 5% of the sold price.', 'agree.accepted' => 'Tick the box to agree to the fee.'])['rate'] : null;
+        $rate === null || $one->update(['rate' => $rate]);
         $this->desk->answer($one, $user, $yes);
 
         return $yes && $one->lead_id !== null ? redirect("/leads/{$one->lead_id}")->with('message', 'It is yours. Call them soon.') : back()->with('message', 'All right. We ask somebody else.');

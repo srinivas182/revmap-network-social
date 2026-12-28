@@ -31,6 +31,11 @@ final class Waiting implements HomesToPublish
             })->all());
     }
 
+    public function soldFor(int $id): ?int
+    {
+        return Listing::query()->find($id)?->sold_price;
+    }
+
     public function value(int $id): ?int
     {
         $home = Listing::query()->find($id);

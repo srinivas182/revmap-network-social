@@ -31,6 +31,7 @@ use Illuminate\Support\Facades\DB;
  * @property int|null $agency_id
  * @property int|null $lead_id
  * @property int|null $listing_id
+ * @property int|null $rate hundredths of a percent of the sold price that the agent agreed to pay
  * @property string|null $ended_why
  * @property CarbonImmutable|null $offered_at
  * @property CarbonImmutable|null $ended_at
@@ -46,7 +47,7 @@ final class Referral extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['step' => 'new', 'email' => null, 'phone' => null, 'street' => null, 'suburb' => null, 'state' => null, 'postcode' => null, 'words' => null, 'agent_id' => null, 'agency_id' => null, 'lead_id' => null, 'listing_id' => null, 'ended_why' => null, 'offered_at' => null, 'ended_at' => null, 'cleared_at' => null];
+    protected $attributes = ['step' => 'new', 'email' => null, 'phone' => null, 'street' => null, 'suburb' => null, 'state' => null, 'postcode' => null, 'words' => null, 'agent_id' => null, 'agency_id' => null, 'lead_id' => null, 'listing_id' => null, 'rate' => null, 'ended_why' => null, 'offered_at' => null, 'ended_at' => null, 'cleared_at' => null];
 
     protected function casts(): array
     {

@@ -1,6 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, formatMoney } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, PageTitle } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
@@ -14,12 +14,14 @@ import { Track, type Steps } from './track';
 type Kind = { key: string; label: string; help: string; toSre: boolean };
 type Agent = { id: number; name: string; agency: string | null; agreement: string };
 type Sent = { id: number; kind: string; name: string; place: string; step: string; agent: string | null; why: string | null; at: string };
-type Mine = { id: number; kind: string; step: string; name: string; place: string; lead: number | null; mayList: boolean; at: string };
-type Props = { kinds: Kind[]; steps: Steps; toSre: string; counts: { total: number; waiting: number; working: number; won: number }; homes: Record<string, string>; sent: Sent[]; mine: Mine[] };
+type Mine = { id: number; kind: string; step: string; name: string; place: string; lead: number | null; mayList: boolean; rate: string | null; toSre: boolean; at: string };
+type Part = { id: number; level: number; share: string; cents: number; suburb: string | null; readyAt: string | null; paidAt: string | null };
+type Props = { least: number | null; bonuses: Part[]; kinds: Kind[]; steps: Steps; toSre: string; counts: { total: number; waiting: number; working: number; won: number }; homes: Record<string, string>; sent: Sent[]; mine: Mine[] };
 const signs: Record<string, LucideIcon> = { buyer: Search, tenant: KeyRound, seller: House, investor: TrendingUp };
 
 /** Somebody you know wants to buy, rent, sell or invest: send them here, and follow what happens. */
-export default function Refer({ kinds, steps, toSre, counts, homes, sent, mine }: Props) {
+export default function Refer({ kinds, steps, toSre, counts, homes, sent, mine, least, bonuses }: Props) {
+    const [taking, setTaking] = useState<Mine | null>(null);
     const [open, setOpen] = useState<string | null>(null);
     const [listing, setListing] = useState<Mine | null>(null);
     const kind = kinds.find((one) => one.key === open);
@@ -33,10 +35,12 @@ export default function Refer({ kinds, steps, toSre, counts, homes, sent, mine }
                 { label: 'With an agent', value: String(counts.working), note: 'Someone helps them now', tone: 'good' }, { label: 'Done', value: String(counts.won), note: 'Thank you', tone: 'good' },
             ]} />
             <div className="grid gap-4 xl:gap-5">
-                {mine.length > 0 && <Card title="People for you" note={String(mine.length)}><ul>{mine.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-3 border-t border-line py-3.5 first:border-0 first:pt-0"><div className="min-w-0 flex-1 basis-56"><p className="font-semibold">{one.name} <Badge tone="info">{one.kind}</Badge></p><p className="text-ink-soft">{[one.place, formatDateTime(one.at)].filter(Boolean).join(', ')}</p>{one.step === 'offered' && <p className="mt-1">SRE thought of you. Say yes, and you see the whole name and how to reach them.</p>}</div>
-                    <div className="flex flex-wrap gap-2.5">{one.step === 'offered' ? <><Button onClick={() => router.put(`/refer/${one.id}/answer`, { yes: true })}>Yes, I take it</Button><Button look="line" onClick={() => router.put(`/refer/${one.id}/answer`, { yes: false }, { preserveScroll: true })}>Not now</Button></> : <>{one.lead && <ButtonLink look="line" href={`/leads/${one.lead}`}>Open the lead</ButtonLink>}{one.mayList && <Button onClick={() => setListing(one)}>It is listed</Button>}{one.step === 'listed' && <Badge tone="good">{steps.listed}</Badge>}</>}</div></li>)}</ul></Card>}
+                {mine.length > 0 && <Card title="People for you" note={String(mine.length)}><ul>{mine.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-3 border-t border-line py-3.5 first:border-0 first:pt-0"><div className="min-w-0 flex-1 basis-56"><p className="font-semibold">{one.name} <Badge tone="info">{one.kind}</Badge></p><p className="text-ink-soft">{[one.place, formatDateTime(one.at)].filter(Boolean).join(', ')}</p>{one.rate && <p className="text-sm text-ink-soft">You agreed to {one.rate} of the sold price</p>}{one.step === 'offered' && <p className="mt-1">SRE thought of you. Say yes, and you see the whole name and how to reach them.</p>}</div>
+                    <div className="flex flex-wrap gap-2.5">{one.step === 'offered' ? <><Button onClick={() => (least !== null && one.toSre ? setTaking(one) : router.put(`/refer/${one.id}/answer`, { yes: true }))}>Yes, I take it</Button><Button look="line" onClick={() => router.put(`/refer/${one.id}/answer`, { yes: false }, { preserveScroll: true })}>Not now</Button></> : <>{one.lead && <ButtonLink look="line" href={`/leads/${one.lead}`}>Open the lead</ButtonLink>}{one.mayList && <Button onClick={() => setListing(one)}>It is listed</Button>}{one.step === 'listed' && <Badge tone="good">{steps.listed}</Badge>}</>}</div></li>)}</ul></Card>}
                 <Card title="People you sent" note={sent.length > 0 ? String(sent.length) : undefined}>{sent.length === 0 ? <Empty title="Nobody yet" icon={UserPlus}>Choose above what they want. It takes a minute, and you see here what happens.</Empty> : <ul>{sent.map((one) => <li key={one.id} className="grid gap-x-6 gap-y-3 border-t border-line py-4 first:border-0 first:pt-0 lg:grid-cols-[1fr_1.3fr] lg:items-center"><div className="min-w-0"><p className="font-semibold">{one.name} <Badge tone="info">{one.kind}</Badge></p><p className="text-ink-soft">{[one.place, one.agent && `with ${one.agent}`].filter(Boolean).join(', ')}</p><p className="text-sm text-ink-soft">Sent {formatDateTime(one.at)}</p>{one.why && <p className="mt-1">{one.why}</p>}</div><Track step={one.step} steps={steps} /></li>)}</ul>}</Card>
+                {bonuses.length > 0 && <Card title="Your seller bonuses" note={formatMoney(bonuses.reduce((sum, one) => sum + one.cents, 0))}><p className="mb-1 text-ink-soft">This is a test. No real money is paid.</p><ul>{bonuses.map((one) => <li key={one.id} className="flex items-center justify-between gap-3 border-t border-line py-3 first:border-0"><span><strong className="font-semibold">{one.level === 1 ? `You sent the seller${one.suburb ? ` in ${one.suburb}` : ''}` : 'Somebody in your network sent a seller'}</strong><span className="block text-sm text-ink-soft">Level {one.level}, {one.share}{one.readyAt && `. Ready ${formatDateTime(one.readyAt)}`}</span></span><strong className="tabular-nums">{formatMoney(one.cents)}</strong></li>)}</ul></Card>}
             </div>
+            <Dialog title="The fee when it is sold" open={taking !== null} onClose={() => setTaking(null)}>{taking && least !== null && <Take key={taking.id} one={taking} least={least} />}</Dialog>
             <Dialog title={kind ? `Refer a ${kind.label.toLowerCase()}` : ''} open={kind !== undefined} onClose={() => setOpen(null)}>{kind && <Send key={kind.key} kind={kind} toSre={toSre} done={() => setOpen(null)} />}</Dialog>
             <Dialog title="Which home is it?" open={listing !== null} onClose={() => setListing(null)}>{listing && <Listed key={listing.id} one={listing} homes={homes} done={() => setListing(null)} />}</Dialog>
         </>
@@ -60,6 +64,25 @@ function Send({ kind, toSre, done }: { kind: Kind; toSre: string; done: () => vo
             <TextArea label="What should we know?" help="Such as when to call, or what they look for." rows={3} maxLength={600} value={form.data.words} onChange={(event) => form.setData('words', event.target.value)} error={form.errors.words} />
             {form.data.agreement !== '' && <div><label className="flex cursor-pointer items-start gap-3"><input type="checkbox" checked={form.data.agree} onChange={(event) => form.setData('agree', event.target.checked)} aria-invalid={!!form.errors.agree} className="mt-0.5 size-6 shrink-0 accent-action" /><span>{form.data.agreement}</span></label>{(form.errors.agree ?? form.errors.agreement) && <p role="alert" className="mt-1.5 text-sm font-medium text-bad">{form.errors.agree ?? form.errors.agreement}</p>}</div>}
             <Button type="submit" className="min-h-13 w-full" busy={form.processing} busyText="Sending">Send</Button>
+        </form>
+    );
+}
+
+/** The agent sees what it costs before they say yes, with an example in dollars. */
+function Take({ one, least }: { one: Mine; least: number }) {
+    const [text, setText] = useState(String(least / 100));
+    const [example, setExample] = useState('900000');
+    const form = useForm({ yes: true, rate: least, agree: false });
+    const rate = Math.round(Number(text.replace(',', '.')) * 100);
+    const cost = Number.isFinite(rate) ? Math.round(Number(example.replace(/\D/g, '')) * rate / 100) : 0;
+    return (
+        <form noValidate className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.transform((data) => ({ ...data, rate: Number.isFinite(rate) ? rate : 0 })); form.put(`/refer/${one.id}/answer`); }}>
+            <p>You pay only when the home of {one.name} is sold. Then you get an invoice from SRE, to pay in 14 days.</p>
+            <TextField label="Your fee, % of the sold price" help={`At least ${least / 100}%. You may offer more.`} inputMode="decimal" value={text} onChange={(event) => setText(event.target.value)} error={form.errors.rate} />
+            <TextField label="Example: sold for, $" inputMode="numeric" value={example} onChange={(event) => setExample(event.target.value)} />
+            <p aria-live="polite" className="rounded-control bg-action-soft px-4 py-3">You would pay <strong>{formatMoney(cost)}</strong>, with GST.</p>
+            <div><label className="flex cursor-pointer items-start gap-3"><input type="checkbox" checked={form.data.agree} onChange={(event) => form.setData('agree', event.target.checked)} aria-invalid={!!form.errors.agree} className="mt-0.5 size-6 shrink-0 accent-action" /><span>I agree to pay this part of the sold price when this home is sold.</span></label>{form.errors.agree && <p role="alert" className="mt-1.5 text-sm font-medium text-bad">{form.errors.agree}</p>}</div>
+            <Button type="submit" className="w-full" busy={form.processing}>Yes, I take it</Button>
         </form>
     );
 }

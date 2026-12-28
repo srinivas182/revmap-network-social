@@ -20,7 +20,7 @@ const parts: [string, string[]][] = [
     ['Homes', ['/compare', '/listings', '/inspections', '/video', '/offers', '/applications', '/sellers', '/boosts', '/publish', '/sell', '/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/admin/listings', '/admin/sellers', '/admin/offers', '/admin/boosts']],
     ['People', ['/admin/people', '/admin/referrals', '/admin/groups', '/admin/rooms', '/admin/reviews', '/admin/top-sharers', '/admin/regions', '/admin/team']],
     ['Share and earn', ['/refer', '/group', '/rooms', '/share', '/network', '/share/invite', '/network/tree', '/shares', '/social', '/wallet', '/rewards', '/moments', '/top-sharers']],
-    ['Money', ['/admin/money', '/admin/packages', '/admin/adverts', '/admin/rewards', '/admin/ledger', '/admin/payouts', '/admin/reports']],
+    ['Money', ['/admin/money', '/admin/packages', '/admin/adverts', '/admin/rewards', '/admin/seller-bonus', '/admin/ledger', '/admin/payouts', '/admin/reports']],
     ['My business', ['/team', '/reviews', '/my-adverts', '/results', '/reports', '/billing', '/crm']],
     ['AI and automation', ['/campaigns', '/workflows', '/helper', '/my-assistant', '/admin/ai', '/ai-credits']],
     ['Website and emails', ['/admin/pages', '/admin/enquiry-types', '/admin/help', '/admin/emails', '/admin/ideas']],
