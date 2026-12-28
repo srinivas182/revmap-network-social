@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Files\Contracts\PictureMaker;
 use App\Modules\People\Contracts\Faces;
 use App\Platform\Roles\Role;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -37,6 +38,18 @@ final readonly class Portraits implements Faces
         }
 
         return $found;
+    }
+
+    public function find(Role $role, string $words, array $not, int $most): array
+    {
+        $isPublic = in_array($role, [Role::Agency, Role::Agent, Role::PropertyManager, Role::BuyersAgent, Role::Community, Role::Advertiser], true);
+        $like = addcslashes($words, '%_\\');
+
+        return array_values(User::query()->where('is_staff', false)->whereNull('closes_at')->whereNull('suspended_at')->whereNotNull('email_verified_at')->whereNotIn('id', $not)
+            ->whereIn('id', Membership::query()->where(['role' => $role->value, 'status' => 'active'])->select('user_id'))
+            ->when($words !== '' && $isPublic, fn (Builder $query) => $query->where(fn (Builder $any) => $any->whereLike('name', "%{$like}%")->orWhereIn('id', Membership::query()->whereHas('agency', fn (Builder $agency) => $agency->whereLike('name', "%{$like}%"))->select('user_id'))))
+            ->when($words !== '' && ! $isPublic, fn (Builder $query) => $query->whereRaw("split_part(name, ' ', 1) ilike ?", ["{$like}%"]))
+            ->orderByRaw('lower(name)')->orderBy('id')->limit($most)->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
     }
 
     public function keep(int $userId, string $picture): void

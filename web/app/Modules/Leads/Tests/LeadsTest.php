@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Adverts\Advert;
 use App\Modules\Adverts\Contracts\AdvertSpots;
 use App\Modules\Assistant\Contracts\Writer;
+use App\Modules\Leads\AskTypes;
 use App\Modules\Leads\Board;
 use App\Modules\Leads\Lead;
 use App\Modules\Listings\Listing;
@@ -197,4 +198,14 @@ it('forgets people after two years, and keeps the numbers', function (): void {
     $this->travel(25)->months();
     $this->artisan('leads:forget');
     expect($lead->refresh()->only(['name', 'email', 'phone', 'message']))->toBe(['name' => 'Removed', 'email' => null, 'phone' => null, 'message' => null])->and(DB::table('lead_events')->whereNotNull('words')->count())->toBe(0);
+});
+
+it('shows the enquiry types that SRE chose', function (): void {
+    $admin = User::factory()->create(['is_staff' => true, 'staff_areas' => null]);
+    $types = $this->actingAs($admin)->get('/admin/enquiry-types')->assertOk()->inertiaProps('places.0.types');
+    $types[0]['on'] = false;
+    $types[] = ['id' => null, 'label' => 'Body corporate', 'needsWords' => true, 'on' => true];
+    $this->put('/admin/enquiry-types', ['place' => 'home', 'types' => $types])->assertSessionHasNoErrors();
+    expect(array_column(app(AskTypes::class)->of('home'), 'label'))->toBe(['Price guide', 'Contract', 'Ask something', 'Body corporate'])->and(app(AskTypes::class)->label('visit'))->toBe('See it')->and(array_column(app(AskTypes::class)->of('agent'), 'key'))->toContain('appraisal');
+    $this->put('/admin/enquiry-types', ['place' => 'home', 'types' => [[...$types[1], 'label' => '']]])->assertSessionHasErrors('types.0.label');
 });

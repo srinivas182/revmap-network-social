@@ -23,7 +23,7 @@ final class ContactsModule extends Module
 
     public function description(): string
     {
-        return 'The people of an agency or agent: from the file of their CRM, from leads or typed in, with tags, dates and notes. Campaigns write to them.';
+        return 'The people that a member knows, or the people of an agency: from a file, from leads or typed in, with tags, dates and notes. One person has one book for all their own roles. The book of an agency stays with the agency.';
     }
 
     public function menuFor(RoleContext $role): array

@@ -26,13 +26,19 @@ final readonly class Book
     /** How long someone from a lead stays after the last note. */
     public const MONTHS = 24;
 
-    private const ROLES = [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser];
+    /** For these it is work, so the owner of an agency decides who may see people. Everyone else has a book of their own. */
+    private const WORK = [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser];
 
     public function __construct(private ModuleRegistry $modules, private Container $container, private Features $features, private AgencyDirectory $directory) {}
 
     public static function mayUse(?RoleContext $role): bool
     {
-        return $role !== null && $role->status === 'active' && in_array($role->role, self::ROLES, true) && $role->can(Permission::Leads);
+        return $role !== null && $role->status === 'active' && $role->role !== Role::Admin && (! in_array($role->role, self::WORK, true) || $role->can(Permission::Leads));
+    }
+
+    public static function isWork(?RoleContext $role): bool
+    {
+        return $role !== null && in_array($role->role, self::WORK, true);
     }
 
     /** The owner and the office see everyone, and may bring in and take away many. */

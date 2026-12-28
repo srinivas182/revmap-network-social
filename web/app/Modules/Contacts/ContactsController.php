@@ -49,12 +49,12 @@ final readonly class ContactsController
         $missing = $this->book->missing($user, $role);
 
         return Inertia::render('contacts/index', [
-            'search' => $search, 'tag' => $tag, 'agent' => $agent, 'team' => $team, 'tagWords' => Contact::TAGS, 'agree' => Contact::AGREE, 'homes' => $this->homes->sales($user, $role), 'rents' => $role->role === Role::PropertyManager || $all()->whereNotNull('lease_until')->exists(), 'hasAgency' => $role->agencyId !== null,
+            'search' => $search, 'tag' => $tag, 'agent' => $agent, 'team' => $team, 'tagWords' => Contact::TAGS, 'agree' => Contact::AGREE, 'homes' => $this->homes->sales($user, $role), 'rents' => $role->role === Role::PropertyManager || $all()->whereNotNull('lease_until')->exists(), 'hasAgency' => $role->agencyId !== null, 'isWork' => Book::isWork($role),
             'people' => array_map(fn (Contact $one): array => $this->card($one, $team), $page->items()), 'found' => $page->total(), 'older' => $page->nextPageUrl(), 'newer' => $page->previousPageUrl(),
             'counts' => array_map(intval(...), (array) $sum), 'tags' => $tags->map(fn (stdClass $one): array => ['label' => $one->tag, 'value' => (int) $one->total]),
             'byAgent' => $team === [] ? [] : $all()->toBase()->whereNotNull('agent_id')->selectRaw('agent_id, count(*) as total')->groupBy('agent_id')->orderByDesc('total')->limit(10)->get()->map(fn (stdClass $one): array => ['label' => $team[$one->agent_id] ?? 'Someone who left', 'value' => (int) $one->total]),
             'missing' => ['total' => count($missing), 'some' => array_map(fn (Known $one): array => ['name' => $one->name, 'from' => $one->from], array_slice($missing, 0, 5))],
-            'hasCampaigns' => $this->features->enabled('module.campaigns', $user), 'hasTasks' => $this->features->enabled('module.tasks', $user), 'mayExport' => Book::runs($role),
+            'hasCampaigns' => Book::isWork($role) && $this->features->enabled('module.campaigns', $user), 'hasTasks' => $this->features->enabled('module.tasks', $user), 'mayExport' => Book::runs($role),
             'opened' => $request->integer('open') > 0 && ($one = $all()->find($request->integer('open'))) !== null ? $this->whole($one, $team) : null,
         ]);
     }

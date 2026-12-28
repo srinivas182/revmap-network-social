@@ -7,6 +7,7 @@ namespace App\Modules\Leads;
 use App\Modules\Leads\Contracts\CallLeads;
 use App\Modules\Leads\Contracts\HomeBuyers;
 use App\Modules\Leads\Contracts\LeadFacts;
+use App\Modules\Leads\Contracts\ReferredLeads;
 use App\Modules\Leads\Contracts\VisitLeads;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
@@ -15,6 +16,7 @@ use App\Platform\Modules\Module;
 use App\Platform\Roles\Permission;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
+use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
 use Illuminate\Console\Scheduling\Schedule;
 
@@ -63,12 +65,16 @@ final class LeadsModule extends Module
 
     public function menuFor(RoleContext $role): array
     {
+        if ($role->role === Role::Admin) {
+            return [new MenuItem('Enquiry types', '/admin/enquiry-types', 'help', 53, StaffArea::Pages)];
+        }
+
         return in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) && app(Features::class)->enabled('leads.on', auth()->user()) ? [new MenuItem('Leads', '/leads', 'leads', 12, permission: Permission::Leads)] : [];
     }
 
     public function bindings(): array
     {
-        return [LeadFacts::class => Facts::class, VisitLeads::class => Visits::class, CallLeads::class => Calls::class, HomeBuyers::class => Buyers::class];
+        return [LeadFacts::class => Facts::class, VisitLeads::class => Visits::class, CallLeads::class => Calls::class, HomeBuyers::class => Buyers::class, ReferredLeads::class => Referred::class];
     }
 
     public function listeners(): array

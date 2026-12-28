@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Ban, Check, EllipsisVertical, Flag, House, Inbox, LifeBuoy, MessageSquareText, PencilLine, Search, Sparkles, ThumbsDown, ThumbsUp } from '@/ui/icons';
+import { ArrowLeft, Ban, Check, EllipsisVertical, Flag, House, Inbox, LifeBuoy, MessageSquareText, PencilLine, Plus, Search, Sparkles, ThumbsDown, ThumbsUp } from '@/ui/icons';
 import { useCallback, useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { useNews } from '@/lib/live';
@@ -11,15 +11,17 @@ import { Dialog } from '@/ui/dialog';
 import { TextArea } from '@/ui/text-area';
 import { ago } from '../leads/parts';
 import { Conversation, type Batch, type Draft } from './conversation';
+import { NewMessage, type RoleName } from './new-message';
 
 type Row = { id: number; kind: string; name: string; about: string; words: string | null; isOurs: boolean; at: string; isNew: boolean; waits: string | null; isGuest: boolean; with: string | null };
 type Thread = Batch & { id: number; kind: string; side: string; name: string; about: string; isClosed: boolean; isBlocked: boolean; dueAt: string | null; helped: boolean | null; home: string | null; lead: string | null; guest: string | null; canBlock: boolean; isWork: boolean; waitsForAnswer: boolean; seenTo: number };
 type Reply = { id: number; title: string; words: string };
-type Props = { show: string; search: string; hasMore: boolean; threads: Row[]; thread: Thread | null; replies?: Reply[]; ai?: AiOffer | null; role?: { key: string } | null; help?: boolean };
+type Props = { show: string; search: string; hasMore: boolean; threads: Row[]; thread: Thread | null; replies?: Reply[]; ai?: AiOffer | null; role?: { key: string } | null; help?: boolean; isOpen: boolean; to: number | null; roles: RoleName[] };
 const tabs = [['open', 'Open'], ['waiting', 'Needs an answer'], ['done', 'Done']] as const;
 const agents = ['agent', 'agency', 'staff', 'property-manager', 'buyers-agent', 'advertiser'];
 
-export default function InboxPage({ show, search, hasMore, threads, thread, replies = [], ai = null, role, help }: Props) {
+export default function InboxPage({ show, search, hasMore, threads, thread, replies = [], ai = null, role, help, isOpen, to, roles }: Props) {
+    const [writing, setWriting] = useState(to !== null);
     const isAgent = agents.includes(role?.key ?? '');
     const query = `${show === 'open' ? '' : `show=${show}`}${search ? `&search=${encodeURIComponent(search)}` : ''}`;
     useNews(thread ? null : 'alerts', () => router.reload({ only: ['threads', 'news'] }), 30);
@@ -29,7 +31,8 @@ export default function InboxPage({ show, search, hasMore, threads, thread, repl
             <div className="relative lg:-mb-14 lg:grid lg:h-[calc(100dvh-8.25rem)] lg:grid-cols-[360px_1fr] lg:overflow-hidden lg:rounded-card lg:border lg:border-line lg:bg-surface">
                 <section aria-label="Conversations" className={`min-h-0 flex-col lg:flex lg:border-r lg:border-line ${thread ? 'hidden' : 'flex'}`}>
                     <div className="lg:border-b lg:border-line lg:p-4">
-                        <div className="mb-3 flex items-center justify-between gap-3"><h1 className="text-2xl font-bold">Messages</h1>{isAgent && <Link href="/messages/replies" className="inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><PencilLine size={18} aria-hidden />Saved replies</Link>}</div>
+                        <div className="mb-3 flex items-center justify-between gap-3"><h1 className="text-2xl font-bold">Messages</h1><Button className="px-4" onClick={() => setWriting(true)}><Plus size={18} aria-hidden />New</Button></div>
+                        <div className="mb-3 empty:hidden">{isAgent && <Link href="/messages/replies" className="inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><PencilLine size={18} aria-hidden />Saved replies</Link>}</div>
                         <form role="search" onSubmit={(event) => { event.preventDefault(); const words = String(new FormData(event.currentTarget).get('search') ?? ''); router.get('/messages', { ...(show === 'open' ? {} : { show }), ...(words ? { search: words } : {}) }); }} className="relative"><input name="search" type="search" aria-label="Search messages" placeholder="Name, address or words" defaultValue={search} className="min-h-12 w-full rounded-control border border-line-strong bg-surface pr-12 pl-3.5" /><button type="submit" aria-label="Search" className="absolute inset-y-0 right-0 grid w-12 place-items-center"><Search size={20} aria-hidden /></button></form>
                         <div className="mt-3 flex gap-2" role="group" aria-label="Which ones">{tabs.filter(([key]) => isAgent || key !== 'waiting').map(([key, label]) => <Link key={key} href={key === 'open' ? '/messages' : `/messages?show=${key}`} aria-current={show === key ? 'true' : undefined} className={`flex min-h-11 flex-1 items-center justify-center rounded-pill px-3 text-center font-medium whitespace-nowrap ${show === key ? 'bg-action text-white' : 'border border-line-strong bg-surface hover:bg-canvas'}`}>{label}</Link>)}</div>
                     </div>
@@ -40,6 +43,7 @@ export default function InboxPage({ show, search, hasMore, threads, thread, repl
                         </Link></li>)}{hasMore && <li className="px-4 py-3 text-ink-soft">These are the newest 60. Search to find an older one.</li>}</ul>
                     )}
                 </section>
+                <Dialog title="New message" open={writing} onClose={() => setWriting(false)}><NewMessage roles={roles} to={to} isOpen={isOpen} /></Dialog>
                 {thread ? <Talk key={thread.id} thread={thread} replies={replies} ai={ai} back={`/messages${query ? `?${query.replace(/^&/, '')}` : ''}`} /> : <Nobody threads={threads} isAgent={isAgent} />}
             </div>
         </>

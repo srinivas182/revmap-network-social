@@ -22,7 +22,7 @@ final class Alerts
         $user = $target->tell === null ? null : User::query()->whereKey($target->tell)->first();
 
         if ($user !== null) {
-            $wants = array_map(fn (string $one): string => AskController::label($one), $lead->wants);
+            $wants = array_map(fn (string $one): string => app(AskTypes::class)->label($one), $lead->wants);
             $lines = array_values(array_filter([$lead->about, implode(', ', array_filter([$lead->phone, $lead->email])), $wants === [] ? null : 'Wants: '.implode(', ', $wants), $lead->message]));
             $title = ($isNew ? 'New lead: ' : 'Asked again: ').$lead->name;
             $letter = new Letter($title, $isNew ? "{$lead->name} is waiting for you" : "{$lead->name} asked again", $user->firstName(), $lines, button: 'Open the lead', link: url("/leads/{$lead->id}"), note: 'Whoever answers first is often the one who gets the job.', replyTo: $lead->email, key: 'leads.new');
