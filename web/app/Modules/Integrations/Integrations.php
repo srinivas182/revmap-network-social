@@ -165,6 +165,13 @@ final class Integrations implements Credentials, DataFiles, KeyAges, ServiceNote
         return null;
     }
 
+    public function given(string $service, array $values, string $note): void
+    {
+        $saved = Integration::query()->find($service) ?? new Integration(['service' => $service, 'credentials' => []]);
+        $saved->fill(['credentials' => [...$saved->credentials, ...$values], 'is_on' => true, 'test_ok' => true, 'test_message' => 'The file was sent by hand and is in use.', 'tested_at' => now(), 'note' => mb_substr($note, 0, 300)])->save();
+        $this->audit->record('integration.given', $service, after: ['fields' => array_keys($values)]);
+    }
+
     public function ages(): array
     {
         // The row also changes with each test, so the history says when a key was typed.

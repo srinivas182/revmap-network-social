@@ -16,8 +16,8 @@ final readonly class PlacesRegion implements ProvidesRegion
         $count = fn (string $table): int => DB::table($table)->whereIn('postcode', $area->postcodes)->count();
 
         return [
-            new Step('suburbs', 'Suburbs we know', DB::table('place_suburbs')->whereIn('postcode', $area->postcodes)->distinct()->count('postcode'), count($area->postcodes), 'Search and the map need a suburb for each postcode.', '/admin/schools', true, 10),
-            new Step('addresses', 'Addresses loaded', $count('place_addresses'), 1000, 'Then an agent types a few letters and picks the address.', '/admin/schools', order: 12),
+            new Step('suburbs', 'Suburbs we know', DB::table('place_suburbs')->whereIn('postcode', $area->postcodes)->distinct()->count('postcode'), count($area->postcodes), 'Search and the map need a suburb for each postcode.', '/admin/addresses', true, 10),
+            new Step('addresses', 'Addresses loaded', $count('place_addresses'), 1000, 'Then an agent types a few letters and picks the address.', '/admin/addresses', order: 12),
             new Step('schools', 'Schools loaded', $count('place_schools'), 1, 'Families search by school.', '/admin/schools', order: 14),
         ];
     }

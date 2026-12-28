@@ -10,6 +10,7 @@ use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
 use App\Platform\Roles\StaffArea;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -37,12 +38,12 @@ final class PlacesModule extends Module
 
     public function menu(): array
     {
-        return [new MenuItem('Schools and zones', '/admin/schools', 'schools', 25, StaffArea::Integrations)];
+        return [new MenuItem('Addresses', '/admin/addresses', 'addresses', 24, StaffArea::Integrations), new MenuItem('Schools and zones', '/admin/schools', 'schools', 25, StaffArea::Integrations)];
     }
 
     public function commands(): array
     {
-        return [LoadPlaces::class, LoadSchools::class];
+        return [LoadPlaces::class, LoadSchools::class, ForgetPlaceFiles::class];
     }
 
     public function bindings(): array
@@ -59,6 +60,11 @@ final class PlacesModule extends Module
     {
         // One request for each few letters typed, so this allows more than a form does.
         RateLimiter::for('places', fn (Request $request): Limit => Limit::perMinute(240)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+    }
+
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->command('places:tidy')->dailyAt('03:20')->onOneServer();
     }
 
     public function region(): string
