@@ -39,7 +39,13 @@ final class SavedController
         ]);
     }
 
-    /** The heart: saves a home, or takes it out. */
+    /** The folders this person can put a home in. */
+    public function folders(#[CurrentUser] User $user): JsonResponse
+    {
+        return response()->json(Folder::query()->openTo($user)->orderBy('id')->limit(60)->get(['id', 'name']));
+    }
+
+    /** The heart: saves a home in the first folder, in one of the others or in a new one, or takes it out. */
     public function heart(#[CurrentUser] User $user, Request $request, int $listing): JsonResponse
     {
         $mine = Folder::query()->where('user_id', $user->id)->select('id');
@@ -51,9 +57,22 @@ final class SavedController
         }
 
         abort_unless(DB::table('search_homes')->where('listing_id', $listing)->exists(), 404);
-        DB::table('saved_homes')->insertOrIgnore(['folder_id' => Folder::firstOf($user)->id, 'listing_id' => $listing, 'user_id' => $user->id, 'created_at' => now()]);
+        $input = $request->validate(['folder' => ['nullable', 'integer'], 'name' => ['nullable', 'string', 'max:60']], ['name.max' => 'A shorter name, please: 60 letters at most.']);
+        $name = trim((string) ($input['name'] ?? ''));
 
-        return response()->json(['saved' => true]);
+        if ($name !== '') {
+            abort_if(Folder::query()->where('user_id', $user->id)->count() >= 50, 422, 'You have 50 folders. Please remove one first.');
+            Folder::firstOf($user);
+        }
+
+        $folder = match (true) {
+            $name !== '' => Folder::query()->firstOrCreate(['user_id' => $user->id, 'name' => $name]),
+            isset($input['folder']) => Folder::query()->openTo($user)->findOrFail((int) $input['folder']),
+            default => Folder::firstOf($user),
+        };
+        DB::table('saved_homes')->insertOrIgnore(['folder_id' => $folder->id, 'listing_id' => $listing, 'user_id' => $user->id, 'created_at' => now()]);
+
+        return response()->json(['saved' => true, 'folder' => $folder->name]);
     }
 
     public function addFolder(#[CurrentUser] User $user, Request $request): RedirectResponse

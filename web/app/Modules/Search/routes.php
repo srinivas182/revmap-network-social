@@ -9,8 +9,10 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('module:search.site')->group(function (): void {
     Route::controller(SearchController::class)->group(function (): void {
         Route::get('/search', 'index');
+        Route::get('/search/compare', 'compare');
         Route::post('/search/words', 'words')->middleware('throttle:form');
         Route::middleware('throttle:map')->group(function (): void {
+            Route::get('/search/features', 'features');
             Route::get('/search/pins', 'pins');
             Route::get('/search/edges', 'edges');
             Route::get('/search/near', 'near');
@@ -22,6 +24,7 @@ Route::middleware('module:search.site')->group(function (): void {
 
         Route::middleware('auth')->group(function (): void {
             Route::get('/saved', 'index');
+            Route::get('/saved/folders', 'folders');
             Route::post('/saved/homes/{listing}', 'heart')->whereNumber('listing');
             Route::put('/saved/homes/{id}', 'changeHome')->whereNumber('id');
             Route::delete('/saved/homes/{id}', 'removeHome')->whereNumber('id');

@@ -1,6 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import { ArrowLeft, Printer } from '@/ui/icons';
-import { renderSVG } from 'uqr';
+import { Qr } from '@/ui/qr';
 import { Button } from '@/ui/button';
 
 type Props = { link: string; title: string; ad: string | null; home: { photo: string | null; price: string; beds: number | null; baths: number | null; cars: number | null } | null };
@@ -16,7 +16,7 @@ export default function Print({ link, title, ad, home }: Props) {
                 {ad && <p className="w-full text-left text-sm text-ink-soft">{ad.length < 4 ? `${ad}: the person who shares this may earn a reward` : ad}</p>}
                 {home?.photo && <img src={home.photo} alt="" className="aspect-3/2 w-full rounded-card object-cover" />}
                 <div><h1 className="text-2xl font-bold sm:text-3xl">{home ? home.price : title}</h1>{home && <p className="mt-1.5 text-lg">{title}</p>}{rooms && <p className="mt-1 text-lg font-semibold">{rooms}</p>}</div>
-                <div role="img" aria-label={`QR code for ${title}`} className="size-60 [&_svg]:size-full" dangerouslySetInnerHTML={{ __html: renderSVG(`${link}?p=q`, { border: 1 }) }} />
+                <Qr link={`${link}?p=q`} label={`QR code for ${title}`} className="size-60" />
                 <p className="text-lg"><strong className="block text-xl font-bold">Point your camera here</strong><span className="wrap-anywhere">{link.replace(/^https?:\/\//, '')}</span></p>
                 <img src="/brand/logo.webp" alt="Social Real Estate" className="h-12 w-auto" />
             </main>

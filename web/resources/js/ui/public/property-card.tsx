@@ -24,11 +24,13 @@ export type Property = {
 const initials = (name: string) => name.split(' ').slice(0, 2).map((part) => part[0]).join('');
 const signs: Record<string, LucideIcon> = { House, Townhouse: House, Unit: Building, Apartment: Building };
 
-type Actions = { saved?: boolean; onSave?: (on: boolean) => void; onShare?: () => void; compared?: boolean; onCompare?: () => void; offer?: string };
+type Actions = { saved?: boolean; /** False when a window asks first. */ onSave?: (on: boolean) => unknown; onShare?: () => void; compared?: boolean; onCompare?: () => void; offer?: string; /** Beside a map: a press on the card shows the home there, and the photo or the address opens its page. */ onPick?: () => void; picked?: boolean };
 
 /** The card of the website: the bar of the agency, photos with dots, and arrows that come with the mouse. */
-export function PropertyCard({ property, saved: savedFirst = false, onSave, onShare, compared, onCompare, offer }: { property: Property } & Actions) {
+export function PropertyCard({ property, saved: savedFirst = false, onSave, onShare, compared, onCompare, offer, onPick, picked = false }: { property: Property } & Actions) {
     const [saved, setSaved] = useState(savedFirst);
+    const [was, setWas] = useState(savedFirst);
+    if (was !== savedFirst) { setWas(savedFirst); setSaved(savedFirst); }
     const [at, setAt] = useState(0);
     const [why, setWhy] = useState(false);
     const finger = useRef<number | null>(null);
@@ -41,7 +43,9 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
     const arrow = 'absolute top-1/2 z-10 hidden size-7.5 -translate-y-1/2 place-items-center rounded-pill bg-black/50 text-white opacity-0 transition group-hover:opacity-80 hover:opacity-100 focus-visible:opacity-100 md:grid';
 
     return (
-        <article className="relative flex h-full flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-[0_1px_4px_#00000029] transition hover:shadow-[0_12px_26px_#0f1b2d24]">
+        <article className={`relative flex h-full flex-col overflow-hidden rounded-lg border bg-surface ${picked ? 'border-action ring-2 ring-action' : 'border-line'} shadow-[0_1px_4px_#00000029] transition hover:shadow-[0_12px_26px_#0f1b2d24]`}>
+            {/* It lies under the photo, the address and the small buttons, and takes every other press. */}
+            {onPick && <button type="button" aria-pressed={picked} aria-label={`Show ${property.address} on the map`} onClick={onPick} className="absolute inset-0" />}
             <div style={property.agency.colour ? { backgroundColor: property.agency.colour } : undefined} className="relative flex h-11 items-center justify-between gap-3 bg-strip pr-20 pl-4 text-white">
                 {property.agency.logo ? <img src={property.agency.logo} alt={property.agency.name} className="h-7 w-auto" /> : <strong className="min-w-0 truncate text-sm font-bold">{property.agency.name}</strong>}
                 {property.agent.name !== property.agency.name && <span className="truncate text-sm font-semibold">{property.agent.name}</span>}
@@ -69,11 +73,11 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                     {offer && <a href={offer} aria-label={`Make an offer for ${property.address}`} title="Make an offer" className="grid size-11 place-items-center rounded-pill text-ink hover:bg-canvas md:size-9"><Gavel size={18} aria-hidden /></a>}
                     {onCompare && <IconButton label="Compare" pressed={compared} onClick={onCompare}><ArrowLeftRight size={18} aria-hidden /></IconButton>}
                     {onShare && <IconButton label="Share" onClick={onShare}><Share2 size={17} aria-hidden /></IconButton>}
-                    <IconButton label="Save" pressed={saved} onClick={() => { setSaved(!saved); onSave?.(!saved); }}>{saved ? <HeartFull size={18} aria-hidden className="text-[#dc3545]" /> : <Heart size={18} aria-hidden />}</IconButton>
+                    <IconButton label="Save" pressed={saved} onClick={() => { if (onSave?.(!saved) !== false) setSaved(!saved); }}>{saved ? <HeartFull size={18} aria-hidden className="text-[#dc3545]" /> : <Heart size={18} aria-hidden />}</IconButton>
                 </div>
                 <p className="text-[1.25rem] leading-snug font-bold text-[#132544]">{property.price}</p>
                 {/* The link covers the card, so the whole card opens the home. */}
-                <h3 className="text-[0.94rem] font-semibold max-sm:line-clamp-2 sm:truncate"><a href={property.href} title={property.address} className="after:absolute after:inset-0">{property.address}</a></h3>
+                <h3 className="text-[0.94rem] font-semibold max-sm:line-clamp-2 sm:truncate"><a href={property.href} title={property.address} className={onPick ? 'relative z-10 hover:underline' : 'after:absolute after:inset-0'}>{property.address}</a></h3>
                 <ul className="mt-2 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.88rem] text-[#5c6670]">
                     {facts.map(([Icon, value, label]) => <li key={label} className="flex items-center gap-1.5"><Icon size={19} aria-hidden /><span className="sr-only">{label}: </span>{value}</li>)}
                 </ul>

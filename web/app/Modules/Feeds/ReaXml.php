@@ -230,6 +230,7 @@ final class ReaXml
         }
 
         return ['beds' => $this->number($rooms->bedrooms), 'baths' => $this->number($rooms->bathrooms), 'cars' => $cars === [] ? null : min(99, array_sum($cars)),
+            'is_new' => ($new = $this->text($node->newConstruction)) === null ? null : ! $this->no($new) && $new !== '0',
             'rooms' => array_filter(['toilets' => $this->number($rooms->toilets), 'ensuites' => $this->number($rooms->ensuite), 'living' => $this->number($rooms->livingAreas), 'garages' => $this->number($rooms->garages), 'carports' => $this->number($rooms->carports), 'open' => $this->number($rooms->openSpaces)]) ?: null, 'features' => array_slice(array_values(array_unique($features)), 0, 60)];
     }
 

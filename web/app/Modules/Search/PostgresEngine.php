@@ -31,13 +31,14 @@ final class PostgresEngine implements SearchEngine
         $slug = Str::slug("{$home->suburb} {$home->state} {$home->postcode}");
 
         DB::statement('
-            insert into search_homes (listing_id, market, status, kind, category, price, beds, baths, cars, land, suburb, state, postcode, exact, next_visit, since, card, agent_id, with_agents, agency_id, ended_on, place, features, marks, words)
-            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?, case when ?::float8 is null then null else point(?::float8, ?::float8) end, array(select jsonb_array_elements_text(?::jsonb)), ?, to_tsvector(\'english\', ?))
+            insert into search_homes (listing_id, market, status, kind, category, price, beds, baths, cars, land, suburb, state, postcode, exact, next_visit, since, card, agent_id, with_agents, agency_id, ended_on, place, features, marks, words, floor, auction, is_new)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?, case when ?::float8 is null then null else point(?::float8, ?::float8) end, array(select jsonb_array_elements_text(?::jsonb)), ?, to_tsvector(\'english\', ?), ?, ?, ?)
             on conflict (listing_id) do update set market = excluded.market, status = excluded.status, kind = excluded.kind, category = excluded.category, price = excluded.price, beds = excluded.beds, baths = excluded.baths, cars = excluded.cars,
-                land = excluded.land, suburb = excluded.suburb, state = excluded.state, postcode = excluded.postcode, exact = excluded.exact, next_visit = excluded.next_visit, since = excluded.since, card = excluded.card, agent_id = excluded.agent_id, with_agents = excluded.with_agents, agency_id = excluded.agency_id, ended_on = excluded.ended_on, place = excluded.place, features = excluded.features, marks = excluded.marks, words = excluded.words',
+                land = excluded.land, suburb = excluded.suburb, state = excluded.state, postcode = excluded.postcode, exact = excluded.exact, next_visit = excluded.next_visit, since = excluded.since, card = excluded.card, agent_id = excluded.agent_id, with_agents = excluded.with_agents, agency_id = excluded.agency_id, ended_on = excluded.ended_on, place = excluded.place, features = excluded.features, marks = excluded.marks, words = excluded.words, floor = excluded.floor, auction = excluded.auction, is_new = excluded.is_new',
             [
                 $home->id, $home->market, $home->status, $home->kind, $home->category, $home->price, $home->beds, $home->baths, $home->cars, $home->land, $slug, $home->state, $home->postcode, $exact ? 'true' : 'false', $home->nextVisit, $home->since,
                 json_encode($home->card, JSON_THROW_ON_ERROR), $home->agentId, json_encode($home->withAgents, JSON_THROW_ON_ERROR), $home->agencyId, $home->endedOn, $lng, $lng, $lat, json_encode($home->features, JSON_THROW_ON_ERROR), Marks::of($home->features), mb_substr($home->words.' '.implode(' ', $home->features), 0, 20000),
+                $home->floor, $home->isAuction ? 'true' : 'false', $home->isNew === null ? null : ($home->isNew ? 'true' : 'false'),
             ]);
     }
 
@@ -108,6 +109,18 @@ final class PostgresEngine implements SearchEngine
         return DB::query()->fromSub($this->query($filters)->select('listing_id')->limit(self::COUNT_TO + 1), 'found')->count();
     }
 
+    public function spots(array $ids): array
+    {
+        return DB::table('search_homes')->whereIn('listing_id', $ids)->whereNotNull('place')->selectRaw('listing_id, place[0] as lng, place[1] as lat')->get()
+            ->mapWithKeys(fn (stdClass $one): array => [(int) $one->listing_id => [round((float) $one->lng, 6), round((float) $one->lat, 6)]])->all();
+    }
+
+    public function features(Filters $filters): array
+    {
+        return Cache::flexible('feature-counts:'.hash('xxh128', json_encode($filters->toArray(), JSON_THROW_ON_ERROR)), [300, 3600], fn (): array => DB::query()
+            ->fromSub($this->query($filters)->select('features')->limit(20000), 'found')->selectRaw('unnest(features) as name, count(*) as total')->groupBy('name')->limit(500)->pluck('total', 'name')->map(fn (mixed $total): int => (int) $total)->all());
+    }
+
     public function pins(Filters $filters, array $box): array
     {
         [$west, $south, $east, $north] = $box;
@@ -176,10 +189,17 @@ final class PostgresEngine implements SearchEngine
             ->when($filters->unpriced, fn (Builder $query) => $query->whereNull('price'), fn (Builder $query) => $query
                 ->when($filters->min !== null, fn (Builder $query) => $query->where('price', '>=', $filters->min))
                 ->when($filters->max !== null, fn (Builder $query) => $query->where('price', '<=', $filters->max)))
-            ->when($filters->beds !== null, fn (Builder $query) => $query->where('beds', '>=', $filters->beds))
-            ->when($filters->baths !== null, fn (Builder $query) => $query->where('baths', '>=', $filters->baths))
-            ->when($filters->cars !== null, fn (Builder $query) => $query->where('cars', '>=', $filters->cars))
+            ->when($filters->beds !== null, fn (Builder $query) => $query->where('beds', in_array('beds', $filters->exact, true) ? '=' : '>=', $filters->beds))
+            ->when($filters->baths !== null, fn (Builder $query) => $query->where('baths', in_array('baths', $filters->exact, true) ? '=' : '>=', $filters->baths))
+            ->when($filters->cars !== null, fn (Builder $query) => $query->where('cars', in_array('cars', $filters->exact, true) ? '=' : '>=', $filters->cars))
             ->when($filters->land !== null, fn (Builder $query) => $query->where('land', '>=', $filters->land))
+            ->when($filters->landmax !== null, fn (Builder $query) => $query->where('land', '<=', $filters->landmax))
+            ->when($filters->floor !== null, fn (Builder $query) => $query->where('floor', '>=', $filters->floor))
+            ->when($filters->floormax !== null, fn (Builder $query) => $query->where('floor', '<=', $filters->floormax))
+            ->when($filters->age !== null, fn (Builder $query) => $query->where('is_new', $filters->age === 'new'))
+            ->when($filters->method !== null, fn (Builder $query) => $query->where('auction', $filters->method === 'auction'))
+            ->when($filters->firm, fn (Builder $query) => $query->where('status', '<>', 'under_offer'))
+            ->when($filters->box !== [], fn (Builder $query) => $query->whereRaw('place <@ box(point(?, ?), point(?, ?))', $filters->box))
             ->when($filters->days !== null, fn (Builder $query) => $query->where('since', '>=', now()->subDays((int) $filters->days)))
             ->when($filters->snb, fn (Builder $query) => $query->whereRaw("card->>'bonus' is not null"))
             // By best match, the wishes only decide the order.

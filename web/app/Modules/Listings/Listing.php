@@ -52,6 +52,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $land_m2
  * @property int|null $building_m2
  * @property array<string, int|float>|null $rooms see Contracts\Rooms
+ * @property bool|null $is_new a new home, or one that somebody lived in; null when nobody said it
  * @property string|null $headline
  * @property string|null $description
  * @property list<string> $features
@@ -94,7 +95,7 @@ final class Listing extends Model
             'kind' => Kind::class, 'status' => Status::class, 'is_rental' => 'boolean', 'show_address' => 'boolean', 'show_price' => 'boolean', 'show_sold_price' => 'boolean', 'by_owner' => 'boolean',
             'features' => 'array', 'with_agents' => 'array', 'guide' => 'array', 'notes' => 'array', 'crm_agent' => 'array', 'source_modified_at' => 'immutable_datetime', 'auction_at' => 'immutable_datetime', 'published_at' => 'immutable_datetime',
             'available_on' => 'immutable_date', 'sold_on' => 'immutable_date', 'held_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime',
-            'price' => 'integer', 'rent_week' => 'integer', 'bond' => 'integer', 'beds' => 'integer', 'baths' => 'integer', 'cars' => 'integer', 'land_m2' => 'integer', 'building_m2' => 'integer', 'rooms' => 'array', 'sold_price' => 'integer', 'bonus' => 'integer',
+            'price' => 'integer', 'rent_week' => 'integer', 'bond' => 'integer', 'beds' => 'integer', 'baths' => 'integer', 'cars' => 'integer', 'is_new' => 'boolean', 'land_m2' => 'integer', 'building_m2' => 'integer', 'rooms' => 'array', 'sold_price' => 'integer', 'bonus' => 'integer',
         ];
     }
 

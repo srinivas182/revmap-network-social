@@ -12,24 +12,39 @@ const json = <Answer,>(address: string) => fetch(address, { headers: { Accept: '
 const australia: [number, number, number, number] = [113, -44, 154, -10];
 
 /** The server joins close homes into one circle, so an older phone never draws more than about a hundred. */
-export default function HomeMap({ map: spec, filters, onArea }: { map: MapSpec; filters: Filters; onArea: (area: string | undefined) => void }) {
+export default function HomeMap({ map: spec, filters, onArea, picked = null, onSight }: { picked?: { id: number; at: [number, number] } | null; onSight?: (box: string) => void; map: MapSpec; filters: Filters; onArea: (area: string | undefined) => void }) {
     const box = useRef<HTMLDivElement>(null);
     const map = useRef<MapView | null>(null);
     const markers = useRef<Marker[]>([]);
     const [near, setNear] = useState<Card[]>([]);
     const [line, setLine] = useState<Point[] | null>(null);
     const [problem, setProblem] = useState<string | null>(null);
-    const query = toQuery({ ...filters, sort: undefined });
+    const query = toQuery({ ...filters, sort: undefined, box: undefined });
+    const sight = useRef(onSight);
+    useEffect(() => { sight.current = onSight; });
+    // Only a move that the person made changes the list. The map also moves by itself, to show everything or one home.
+    const own = useRef(false);
+    const first = useRef(filters.box);
+    const [ready, setReady] = useState<{ view: MapView; Pin: typeof Marker } | null>(null);
 
     useEffect(() => {
         let gone = false;
         let asked = 0;
         const start = async () => {
-            const edges = await json<number[]>(`/search/edges?${query}`);
+            const kept = first.current?.split(',').map(Number);
+            const edges = kept ?? (await json<number[]>(`/search/edges?${query}`));
             if (gone || !box.current) return;
-            const { view, Pin: Pinned } = await openMap(box.current, spec, { bounds: Array.isArray(edges) && edges.length === 4 ? (edges as [number, number, number, number]) : australia, fitBoundsOptions: { padding: { top: 110, bottom: 50, left: 45, right: 60 }, maxZoom: 15 } });
+            const { view, Pin: Pinned } = await openMap(box.current, spec, { bounds: Array.isArray(edges) && edges.length === 4 ? (edges as [number, number, number, number]) : australia, fitBoundsOptions: kept ? { padding: 0 } : { padding: { top: 110, bottom: 50, left: 45, right: 60 }, maxZoom: 15 } });
             if (gone) { view.remove(); return; }
             map.current = view;
+            setReady({ view, Pin: Pinned });
+            let wait: ReturnType<typeof setTimeout> | undefined;
+            view.on('moveend', (event) => {
+                if (!own.current && !(event as { originalEvent?: unknown }).originalEvent) return;
+                own.current = false;
+                clearTimeout(wait);
+                wait = setTimeout(() => { if (gone) return; const edge = view.getBounds(); sight.current?.([edge.getWest(), edge.getSouth(), edge.getEast(), edge.getNorth()].map((one) => one.toFixed(5)).join(',')); }, 350);
+            });
             view.on('error', () => { if (!view.isStyleLoaded()) setProblem('The map background did not load. The homes are still in the right places.'); });
             const draw = async () => {
                 const edge = view.getBounds();
@@ -45,7 +60,7 @@ export default function HomeMap({ map: spec, filters, onArea }: { map: MapSpec; 
                     button.textContent = pin.count === 1 ? short(pin.price) : pin.count > 999 ? `${Math.round(pin.count / 1000)}k` : String(pin.count);
                     button.setAttribute('aria-label', pin.count === 1 ? `Home, ${pin.price}` : `${pin.count} homes. Move closer`);
                     button.addEventListener('click', async () => {
-                        if (pin.count > 1 && view.getZoom() < 16.5) { view.easeTo({ center: [pin.lng, pin.lat], zoom: Math.min(17.5, view.getZoom() + 2) }); return; }
+                        if (pin.count > 1 && view.getZoom() < 16.5) { own.current = true; view.easeTo({ center: [pin.lng, pin.lat], zoom: Math.min(17.5, view.getZoom() + 2) }); return; }
                         const step = 0.0008;
                         const found = await json<Card[]>(pin.count === 1 ? `/search/near?id=${pin.id}&box=0,0,1,1` : `/search/near?${query}&box=${[pin.lng - step, pin.lat - step, pin.lng + step, pin.lat + step].join(',')}`);
                         if (!gone) setNear(found ?? []);
@@ -65,8 +80,21 @@ export default function HomeMap({ map: spec, filters, onArea }: { map: MapSpec; 
             });
         };
         void start().catch(() => setProblem('This phone or browser cannot show the map. The list has the same homes.'));
-        return () => { gone = true; markers.current = []; map.current?.remove(); map.current = null; setNear([]); };
+        return () => { gone = true; markers.current = []; map.current?.remove(); map.current = null; setReady(null); setNear([]); };
     }, [spec, query, filters.area]);
+
+    // The home of the card that was pressed gets a red pin of its own.
+    useEffect(() => {
+        if (!ready || !picked) return;
+        const sign = document.createElement('div');
+        sign.className = 'pointer-events-none z-10';
+        sign.setAttribute('role', 'img');
+        sign.setAttribute('aria-label', 'The home you chose');
+        sign.innerHTML = '<svg width="38" height="48" viewBox="0 0 38 48" aria-hidden="true"><path d="M19 1C9 1 1 9 1 19c0 13 18 28 18 28s18-15 18-28C37 9 29 1 19 1z" fill="#dc3545" stroke="#fff" stroke-width="2"/><circle cx="19" cy="18.500" r="6.500" fill="#fff"/></svg>';
+        const pin = new ready.Pin({ element: sign, anchor: 'bottom' }).setLngLat(picked.at).addTo(ready.view);
+        ready.view.easeTo({ center: picked.at, zoom: Math.max(ready.view.getZoom(), 14) });
+        return () => { pin.remove(); };
+    }, [ready, picked]);
 
     const point = (event: PointerEvent<HTMLElement>): Point => { const edge = event.currentTarget.getBoundingClientRect(); return { x: event.clientX - edge.left, y: event.clientY - edge.top }; };
     const finish = () => {
@@ -77,7 +105,7 @@ export default function HomeMap({ map: spec, filters, onArea }: { map: MapSpec; 
         const every = Math.ceil(all.length / 60);
         onArea(all.filter((_, index) => index % every === 0).map(({ x, y }) => view.unproject([x, y])).map(({ lng, lat }) => `${lng.toFixed(5)},${lat.toFixed(5)}`).join('~'));
     };
-    const locate = () => navigator.geolocation.getCurrentPosition(({ coords }) => map.current?.flyTo({ center: [coords.longitude, coords.latitude], zoom: 13 }), () => setProblem('We could not see where you are. Allow location in your browser, or type a suburb.'), { maximumAge: 60_000, timeout: 10_000 });
+    const locate = () => navigator.geolocation.getCurrentPosition(({ coords }) => { own.current = true; map.current?.flyTo({ center: [coords.longitude, coords.latitude], zoom: 13 }); }, () => setProblem('We could not see where you are. Allow location in your browser, or type a suburb.'), { maximumAge: 60_000, timeout: 10_000 });
 
     return (
         <section aria-label="Map of homes" className="relative h-full overflow-hidden rounded-card border border-line bg-canvas">

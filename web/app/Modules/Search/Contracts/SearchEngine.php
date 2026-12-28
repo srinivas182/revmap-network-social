@@ -63,5 +63,16 @@ interface SearchEngine
     /** @return array{0: float, 1: float, 2: float, 3: float}|null the smallest box around every result */
     public function edges(Filters $filters): ?array;
 
+    /**
+     * Where these homes stand on the map: longitude first. A home with a hidden address stands in the middle of its suburb.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, array{0: float, 1: float}>
+     */
+    public function spots(array $ids): array;
+
+    /** @return array<string, int> how many of these homes have each feature */
+    public function features(Filters $filters): array;
+
     public function fits(Filters $filters, int $listingId): bool;
 }

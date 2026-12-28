@@ -72,6 +72,7 @@ final class OpenHomes implements PublicHomes
                 'photos' => array_values(array_filter($home->media->take(self::PHOTOS)->map(fn (Media $one): ?string => $one->toView($this->files)['urls']['m'] ?? null)->all())), 'photoCount' => $home->media->count(),
             ],
             $person['id'] ?? null, $agency['id'] ?? null, $home->sold_on?->toDateString(), $home->by_owner ? $home->agent_id : null, $home->by_owner || $home->with_agents === [] ? [] : array_keys($this->people->agents($home->with_agents)),
+            $home->building_m2, $home->auction_at !== null || strtolower((string) $home->authority) === 'auction', $home->is_new,
         );
     }
 

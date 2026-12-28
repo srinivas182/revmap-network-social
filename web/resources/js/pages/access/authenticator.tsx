@@ -1,7 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
 import { Copy, Download, Printer } from '@/ui/icons';
 import { useState } from 'react';
-import { renderSVG } from 'uqr';
+import { Qr } from '@/ui/qr';
 import { Button } from '@/ui/button';
 import { Notice } from '@/ui/card';
 import { CodeField } from '@/ui/code-field';
@@ -19,7 +19,7 @@ export function AppSetup({ setup, onDone }: { setup: Setup; onDone?: () => void 
             <div>
                 <p><strong>1.</strong> Open Google Authenticator, Microsoft Authenticator or your password manager, and scan this.</p>
                 <div className="mt-3 grid justify-items-center gap-2 rounded-card border border-line bg-white p-4">
-                    <div role="img" aria-label="QR code for your authenticator app" className="size-44 [&_svg]:size-full" dangerouslySetInnerHTML={{ __html: renderSVG(setup.link, { border: 1 }) }} />
+                    <Qr link={setup.link} label="QR code for your authenticator app" className="size-44" />
                     <a href={setup.link} className="inline-flex min-h-11 items-center font-medium text-action-dark hover:underline">Open the app on this phone</a>
                     {shown ? <p className="text-center font-mono text-sm break-all">{setup.secret.match(/.{1,4}/g)?.join(' ')}</p> : <TextButton onClick={() => setShown(true)}>I cannot scan it</TextButton>}
                 </div>

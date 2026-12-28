@@ -240,3 +240,42 @@ it('shows the newest first, and filters by day, bonus and best match only when a
 it('says nowhere with an empty list when no home fits, so the map shows Australia', function (): void {
     expect($this->getJson('/search/edges?beds=5&max=1')->assertOk()->getContent())->toBe('[]');
 });
+
+it('finds an exact number, a floor size, an auction, a new home and a part of the map', function (): void {
+    $two = ($this->home)(['beds' => 2, 'building_m2' => 80, 'is_new' => true]);
+    $three = ($this->home)(['beds' => 3, 'street_number' => '5', 'building_m2' => 200, 'auction_at' => now()->addWeek(), 'is_new' => false]);
+    $offer = ($this->home)(['beds' => 4, 'street_number' => '9', 'status' => 'under_offer', 'land_m2' => 900]);
+    expect(($this->find)(['beds' => 2]))->toEqualCanonicalizing([$two->id, $three->id, $offer->id])->and(($this->find)(['beds' => 2, 'exact' => 'beds']))->toBe([$two->id])
+        ->and(($this->find)(['floor' => 100]))->toBe([$three->id])->and(($this->find)(['floormax' => 100]))->toBe([$two->id])->and(($this->find)(['landmax' => 1000, 'land' => 800]))->toBe([$offer->id])
+        ->and(($this->find)(['method' => 'auction']))->toBe([$three->id])->and(($this->find)(['method' => 'private']))->toEqualCanonicalizing([$two->id, $offer->id])
+        ->and(($this->find)(['age' => 'new']))->toBe([$two->id])->and(($this->find)(['age' => 'established']))->toBe([$three->id])->and(($this->find)(['firm' => '1']))->toEqualCanonicalizing([$two->id, $three->id]);
+
+    // Only what is in sight on the map.
+    $lara = ($this->home)(['suburb' => 'Lara', 'postcode' => '3212']);
+    expect(($this->find)(['box' => '144.38,-38.05,144.44,-38.0']))->toBe([$lara->id])->and(Filters::from(['box' => '1,2,3'])->box)->toBe([])->and(Filters::from(['exact' => 'beds'])->exact)->toBe([]);
+});
+
+it('counts the homes with each feature, whatever is ticked already', function (): void {
+    ($this->home)(['features' => ['Pool', 'Wine cellar']]);
+    ($this->home)(['street_number' => '5', 'features' => ['Pool']]);
+    $this->getJson('/search/features?features=Wine%20cellar')->assertOk()->assertExactJson(['Pool' => 2, 'Wine cellar' => 1]);
+    $this->get('/search')->assertInertia(fn ($page) => $page->where('features.0.label', 'Indoor')->has('features', 6)->has('spots', 2));
+});
+
+it('puts homes side by side for everybody, four at most', function (): void {
+    $home = ($this->home)(['features' => ['Pool', 'Own words'], 'building_m2' => 180]);
+    $gone = ($this->home)(['status' => 'draft']);
+    $this->get("/search/compare?homes={$home->id},{$gone->id},x")->assertOk()->assertInertia(fn ($page) => $page->component('search/compare')->has('homes', 1)->where('homes.0.floor', 180)->where('homes.0.groups', [['label' => 'Outdoor', 'items' => ['Pool']], ['label' => 'General', 'items' => ['Own words']]]));
+    $this->get('/search/compare')->assertOk()->assertInertia(fn ($page) => $page->has('homes', 0));
+});
+
+it('keeps a home in a chosen folder or a new one, and never in the folder of someone else', function (): void {
+    $home = ($this->home)();
+    $this->actingAs($me = User::factory()->create());
+    $this->postJson("/saved/homes/{$home->id}", ['on' => true])->assertOk()->assertJson(['folder' => 'Saved homes']);
+    $this->postJson("/saved/homes/{$home->id}", ['on' => true, 'name' => 'Near Mum'])->assertOk()->assertJson(['folder' => 'Near Mum']);
+    expect(array_column($this->getJson('/saved/folders')->assertOk()->json(), 'name'))->toBe(['Saved homes', 'Near Mum']);
+    $theirs = Folder::firstOf(User::factory()->create());
+    $this->postJson("/saved/homes/{$home->id}", ['on' => true, 'folder' => $theirs->id])->assertNotFound();
+    expect(DB::table('saved_homes')->where('user_id', $me->id)->count())->toBe(2);
+});
