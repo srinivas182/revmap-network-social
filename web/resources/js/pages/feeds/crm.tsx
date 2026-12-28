@@ -262,8 +262,10 @@ function Connected({ one, server, ports }: { one: Connection; server: string | n
 function AddFile({ id, done }: { id: number; done?: () => void }) {
     const form = useForm<{ files: File[] }>({ files: [] });
     const errors = form.errors as Record<string, string>;
-    const wrong = errors.file ?? errors.files ?? Object.entries(errors).find(([key]) => key.startsWith('files.'))?.[1];
-    return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/crm/${id}/upload`, { forceFormData: true, preserveScroll: true, onSuccess: () => { form.reset(); done?.(); } }); }}><FileField label="ReaXML files" help="One or many, up to 20. Each ends in .xml, up to 50 MB" accept=".xml,text/xml" file={form.data.files[0] ?? null} count={form.data.files.length} onMany={(files) => form.setData('files', files)} onChange={(file) => form.setData('files', file ? [file] : [])} error={wrong} /><Button type="submit" disabled={form.data.files.length === 0} busy={form.processing} className="w-full">Bring in the homes</Button></form>;
+    const most = 20;
+    const isTooMany = form.data.files.length > most;
+    const wrong = isTooMany ? `You chose ${form.data.files.length} files. Add ${most} at a time.` : errors.file ?? errors.files ?? Object.entries(errors).find(([key]) => key.startsWith('files.'))?.[1];
+    return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/crm/${id}/upload`, { forceFormData: true, preserveScroll: true, onSuccess: () => { form.reset(); done?.(); } }); }}><FileField label="ReaXML files" help="One or many, up to 20. Each ends in .xml, up to 50 MB" accept=".xml,text/xml" file={form.data.files[0] ?? null} count={form.data.files.length} onMany={(files) => form.setData('files', files)} onChange={(file) => form.setData('files', file ? [file] : [])} error={wrong} /><Button type="submit" disabled={form.data.files.length === 0 || isTooMany} busy={form.processing} className="w-full">Bring in the homes</Button></form>;
 }
 
 function Address({ one, done }: { one: Connection; done?: () => void }) {

@@ -73,7 +73,7 @@ beforeEach(function (): void {
         return Ask::query()->latest('id')->firstOrFail();
     };
     $this->offer = ['way' => 'percent', 'percent' => 2, 'marketing' => 3000, 'days' => 60, 'answer' => 'Happy to help.'];
-    $this->finish = fn (int $id) => Listing::query()->findOrFail($id)->update(['headline' => 'A bright home near the bay', 'description' => str_repeat('Bright rooms and a quiet garden near the bay. ', 5)]) && Listing::query()->findOrFail($id)->media()->create(['kind' => 'photo', 'source' => 'x', 'source_key' => 'x', 'position' => 0, 'status' => 'ready', 'path' => 'x', 'width' => 100, 'height' => 100]);
+    $this->finish = fn (int $id) => Listing::query()->findOrFail($id)->update(['headline' => 'A bright home near the bay', 'description' => str_repeat('Bright rooms and a quiet garden near the bay. ', 5)]) && Listing::query()->findOrFail($id)->media()->createMany(array_map(fn (int $at): array => ['kind' => 'photo', 'source' => 'x', 'source_key' => "x{$at}", 'position' => $at, 'status' => 'ready', 'path' => 'x', 'width' => 100, 'height' => 100], [0, 1, 2]));
 });
 
 it('keeps a card private, and fixes the address once the papers are in', function (): void {

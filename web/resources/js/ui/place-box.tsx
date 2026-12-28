@@ -1,13 +1,16 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 /** A text box that suggests while someone types. Arrow keys, Enter and Escape work as people expect. */
-export function PlaceBox<Item>({ label, hideLabel = false, small = false, value, onChange, address, words, onPick, onEnter, placeholder, className = '', children }: {
+export function PlaceBox<Item>({ label, hideLabel = false, small = false, value, onChange, address, words, onPick, onEnter, placeholder, className = '', children, none }: {
+    /** What to say when nothing has that name. */
+    none?: string;
     label: string; hideLabel?: boolean; small?: boolean; value: string; onChange: (value: string) => void; address: string; words: (item: Item) => string; onPick: (item: Item) => void; onEnter?: () => void; placeholder?: string; className?: string; children?: ReactNode;
 }) {
     const id = useId();
     const [items, setItems] = useState<Item[]>([]);
     const [at, setAt] = useState(-1);
     const [open, setOpen] = useState(false);
+    const [isEmpty, setEmpty] = useState(false);
     const typed = useRef(false);
     useEffect(() => {
         if (!typed.current || value.trim().length < 2) return;
@@ -15,7 +18,7 @@ export function PlaceBox<Item>({ label, hideLabel = false, small = false, value,
         const timer = setTimeout(() => {
             fetch(`${address}${address.includes('?') ? '&' : '?'}q=${encodeURIComponent(value.trim())}`, { headers: { Accept: 'application/json' }, signal: stop.signal })
                 .then((answer) => (answer.ok ? (answer.json() as Promise<Item[]>) : []))
-                .then((found) => { setItems(found); setAt(-1); setOpen(found.length > 0); })
+                .then((found) => { setItems(found); setAt(-1); setOpen(found.length > 0); setEmpty(found.length === 0); })
                 .catch(() => undefined);
         }, 160);
         return () => { clearTimeout(timer); stop.abort(); };
@@ -34,9 +37,10 @@ export function PlaceBox<Item>({ label, hideLabel = false, small = false, value,
         <div className={`relative ${className}`}>
             <label htmlFor={id} className={hideLabel ? 'sr-only' : 'font-medium'}>{label}</label>
             <input id={id} type="text" role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-list`} aria-activedescendant={open && at >= 0 ? `${id}-${at}` : undefined} value={value} placeholder={placeholder}
-                onChange={(event) => { typed.current = true; onChange(event.target.value); if (event.target.value.trim().length < 2) setOpen(false); }} onKeyDown={key} onBlur={() => setOpen(false)}
+                onChange={(event) => { typed.current = true; setEmpty(false); onChange(event.target.value); if (event.target.value.trim().length < 2) setOpen(false); }} onKeyDown={key} onBlur={() => setOpen(false)}
                 className={small ? 'block min-h-10 w-full bg-transparent px-2.5 text-ink outline-none placeholder:text-ink-soft lg:min-h-7.5 lg:text-[0.82rem]' : hideLabel ? 'block min-h-12 w-full bg-transparent px-4 text-ink outline-none placeholder:text-ink-soft' : 'mt-1.5 block min-h-12 w-full rounded-control border border-line-strong bg-surface px-3.5 text-ink placeholder:text-ink-soft'} />
             {children}
+            {none && isEmpty && value.trim().length > 1 && <p role="status" className="mt-1.5 text-sm font-medium text-warn">{none}</p>}
             {/* The keyboard works from the box above, as the combobox pattern asks. */}
             <div id={`${id}-list`} role="listbox" aria-label={label} hidden={!open} className="absolute top-full right-0 left-0 z-40 min-w-64 mt-1.5 overflow-hidden rounded-card border border-line bg-surface py-1.5 shadow-lg">
                 {items.map((item, index) => <div key={words(item)} id={`${id}-${index}`} role="option" tabIndex={-1} onKeyDown={key} aria-selected={index === at} onPointerDown={(event) => event.preventDefault()} onClick={() => pick(item)} className={`flex min-h-11 cursor-pointer items-center px-4 py-2 text-left ${index === at ? 'bg-action-soft' : 'hover:bg-canvas'}`}>{words(item)}</div>)}

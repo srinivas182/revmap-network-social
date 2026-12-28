@@ -126,6 +126,11 @@ final class Talks implements Conversations
             ->where(['topic' => Thread::PERSON, 'me.user_id' => $userId])->whereIn('them.user_id', $others)->where('them.user_id', '<>', $userId)->orderBy('threads.id')->pluck('threads.id', 'them.user_id')->map(fn (mixed $id): int => (int) $id)->all();
     }
 
+    public function unread(int $userId): int
+    {
+        return DB::table('thread_people as me')->join('threads', 'threads.id', '=', 'me.thread_id')->where('me.user_id', $userId)->whereNull('threads.closed_at')->whereColumn('threads.last_id', '>', 'me.read_to')->whereColumn('threads.last_side', '!=', 'me.side')->count();
+    }
+
     public function mayWrite(int $userId): bool
     {
         return DB::table('thread_stops')->where('user_id', $userId)->doesntExist();

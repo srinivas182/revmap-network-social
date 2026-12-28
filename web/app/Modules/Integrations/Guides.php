@@ -326,7 +326,7 @@ final class Guides
             'gnaf' => new Guide(
                 'Every address in Australia: finding an address, and each home at its place on the map.', 15, 'Free.',
                 [
-                    new Step('Open G-NAF Core at Geoscape and fill in the short form. They send you the file or its address. Copy the address of the newest file.', ['Open G-NAF Core', 'https://geoscape.com.au/data/g-naf-core/']),
+                    new Step('Open the form for G-NAF Core at Geoscape and fill it in. It is not the page named only G-NAF. They give you a link to the file. Copy the link of the newest one.', ['Open the form', 'https://geoscape.com.au/request-g-naf-core/']),
                     new Step('Paste it here and choose your states. Start with one: it loads faster.', copy: [['label' => 'To start', 'value' => 'VIC']]),
                     new Step('Press Save, then Test, then switch it on. Loading runs in the background and can take an hour. The result shows on this page.'),
                 ],

@@ -49,7 +49,7 @@ export default function Show({ listing, moves, history, needsPackage, life, pack
             <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     {helper && <Helper key={`${listing.id}-${listing.status}`} id={listing.id} />}
-                    <Card title="Photos">{listing.media.length === 0 && listing.fromCrm ? <Empty title="No photos yet">They arrive with the next update.</Empty> : <Photos listing={listing.id} media={listing.media} locked={listing.fromCrm || isOff} />}</Card>
+                    <Card title="Photos">{listing.media.length === 0 && listing.fromCrm ? <Empty title="No photos yet">They arrive with the next update.</Empty> : <Photos listing={listing.id} media={listing.media} locked={listing.fromCrm || isOff || isOver} />}</Card>
                     <Card title="Description"><p className="whitespace-pre-line">{listing.description ?? 'Nothing written yet.'}</p>{listing.features.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">{listing.features.map((one) => <li key={one} className="rounded-pill bg-canvas px-3.5 py-1.5">{one}</li>)}</ul>}</Card>
                 </div>
                 <div className="grid gap-4 lg:gap-5">
@@ -57,9 +57,9 @@ export default function Show({ listing, moves, history, needsPackage, life, pack
                     {listing.status === 'early_access' && <EarlyCard key={listing.status} home={listing.id} zone={zone} />}
                     {boosting && !listing.is_rental && ['active', 'coming_soon', 'under_offer'].includes(listing.status) && <Card title="Be seen first"><p>Show this home on top of search, and see each day what it did.</p><ButtonLink href={`/boosts?home=${listing.id}`} look="line" className="mt-4 w-full">Boost it</ButtonLink></Card>}
                     {offering && !listing.is_rental && listing.publishedAt !== null && !['sold', 'draft', 'withdrawn', 'off_market'].includes(listing.status) && <OffersCard home={listing.id} offers={offers} zone={zone} />}
-                    {sellers && !listing.byOwner && !listing.is_rental && <Owner key={listing.id} id={listing.id} />}
-                    {!listing.byOwner && <WithAgents key={withAgents.join()} id={listing.id} first={listing.agent} team={team} chosen={withAgents} />}
-                    {!listing.is_rental && !['sold', 'let'].includes(listing.status) && <PriceGuide key={guide?.link} id={listing.id} guide={guide} isNeeded={needsGuide} />}
+                    {sellers && !listing.byOwner && !listing.is_rental && !isOff && !isOver && <Owner key={listing.id} id={listing.id} />}
+                    {!listing.byOwner && !isOff && !isOver && <WithAgents key={withAgents.join()} id={listing.id} first={listing.agent} team={team} chosen={withAgents} />}
+                    {!listing.is_rental && !isOver && !isOff && <PriceGuide key={guide?.link} id={listing.id} guide={guide} isNeeded={needsGuide} />}
                     {buyer && <Card title="Who bought it" note="only you see this"><p className="font-semibold">{buyer.lead ? <Link href={`/leads/${buyer.lead}`} className="text-action-dark hover:underline">{buyer.name}</Link> : buyer.name}</p>{(buyer.email ?? buyer.phone) && <p className="text-ink-soft wrap-anywhere">{[buyer.phone, buyer.email].filter(Boolean).join(', ')}</p>}</Card>}
                     {listing.visits.length > 0 && <Card title="Open times"><ul>{listing.visits.map((visit) => <li key={visit.start} className="border-t border-line py-2.5 font-medium first:border-0">{formatDateTime(visit.start)}</li>)}</ul></Card>}
                     <Card title="History"><ol>{history.map((event) => <li key={event.id} className="border-t border-line py-2.5 first:border-0 first:pt-0"><p className="font-semibold">{event.kind === 'created' ? 'Added' : event.kind === 'status' ? `Now ${(event.changes.status?.[1] ?? '').replace('_', ' ')}` : `Changed ${Object.keys(event.changes).map(name).join(', ').toLowerCase()}`}</p>{event.kind === 'changed' && Object.entries(event.changes).filter(([key]) => ['price', 'price_text', 'rent_week', 'headline'].includes(key)).map(([key, [before, after]]) => <p key={key} className="text-ink-soft wrap-anywhere">{before ?? 'Empty'} to {after ?? 'empty'}</p>)}<p className="text-sm text-ink-soft">{event.who}, {formatDateTime(event.at)}</p></li>)}</ol></Card>

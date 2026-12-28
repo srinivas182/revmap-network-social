@@ -89,7 +89,7 @@ final class ListingsModule extends Module
 
     public function settings(): array
     {
-        return [new SettingDefinition('listings.report-hours', 'Look at a reported home within this many hours', 'People may pay for a home that is not real.', 'integer', 12, ['min:1', 'max:72'])];
+        return [new SettingDefinition('listings.photos', 'Photos that a residential home needs', 'Before it can go live. Other kinds of property need one. A home from a CRM needs one too.', 'integer', 3, ['min:1', 'max:20'], normal: [1, 6]), new SettingDefinition('listings.report-hours', 'Look at a reported home within this many hours', 'People may pay for a home that is not real.', 'integer', 12, ['min:1', 'max:72'])];
     }
 
     public function answers(): string

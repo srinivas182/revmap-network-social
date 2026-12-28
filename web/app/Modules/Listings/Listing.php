@@ -9,6 +9,7 @@ use App\Modules\Listings\Contracts\Kind;
 use App\Modules\Listings\Contracts\OwnerGate;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
+use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -50,6 +51,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $cars
  * @property int|null $land_m2
  * @property int|null $building_m2
+ * @property array<string, int|float>|null $rooms see Contracts\Rooms
  * @property string|null $headline
  * @property string|null $description
  * @property list<string> $features
@@ -92,7 +94,7 @@ final class Listing extends Model
             'kind' => Kind::class, 'status' => Status::class, 'is_rental' => 'boolean', 'show_address' => 'boolean', 'show_price' => 'boolean', 'show_sold_price' => 'boolean', 'by_owner' => 'boolean',
             'features' => 'array', 'with_agents' => 'array', 'guide' => 'array', 'notes' => 'array', 'crm_agent' => 'array', 'source_modified_at' => 'immutable_datetime', 'auction_at' => 'immutable_datetime', 'published_at' => 'immutable_datetime',
             'available_on' => 'immutable_date', 'sold_on' => 'immutable_date', 'held_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime',
-            'price' => 'integer', 'rent_week' => 'integer', 'bond' => 'integer', 'beds' => 'integer', 'baths' => 'integer', 'cars' => 'integer', 'land_m2' => 'integer', 'building_m2' => 'integer', 'sold_price' => 'integer', 'bonus' => 'integer',
+            'price' => 'integer', 'rent_week' => 'integer', 'bond' => 'integer', 'beds' => 'integer', 'baths' => 'integer', 'cars' => 'integer', 'land_m2' => 'integer', 'building_m2' => 'integer', 'rooms' => 'array', 'sold_price' => 'integer', 'bonus' => 'integer',
         ];
     }
 
@@ -186,10 +188,22 @@ final class Listing extends Model
             'A price, or words such as Contact agent' => ! $this->is_rental && $this->price === null && ! $this->price_text,
             'A headline' => ! $this->headline,
             'A description of 20 words or more' => str_word_count((string) $this->description) < 20,
-            'One photo or more' => ! $this->media->contains(fn (Media $one): bool => $one->kind === 'photo' && $one->status !== 'failed'),
+            $this->photosNeeded() === 1 ? 'One photo or more' : "{$this->photosNeeded()} photos or more" => $this->media->filter(fn (Media $one): bool => $one->kind === 'photo' && $one->status !== 'failed')->count() < $this->photosNeeded(),
         ]));
 
         return $this->by_owner ? [...$needs, ...app(OwnerGate::class)->missing((int) $this->id, $this->state)] : $needs;
+    }
+
+    /** A residential home needs some photos, everything else one. A CRM decides for itself. */
+    public function photosNeeded(): int
+    {
+        return $this->kind === Kind::Residential && ! $this->fromCrm() ? max(1, (int) app(Settings::class)->get('listings.photos')) : 1;
+    }
+
+    /** Off the market: it can be read, and not changed. */
+    public function isPutAway(): bool
+    {
+        return in_array($this->status, [Status::Withdrawn, Status::OffMarket], true);
     }
 
     /** People can see it. The one place that decides it. */

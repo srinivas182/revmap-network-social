@@ -58,10 +58,10 @@ function MyAgency({ id, now }: { id: number; now: { name: string; status: string
     return (
         <Card title="Your agency">
             {waits ? <><p><strong className="font-semibold">We asked {now.name}.</strong> The owner says yes or no, and you get an email.</p><Button look="line" className="mt-4" onClick={() => router.delete(`/checks/${id}/agency`, { preserveScroll: true })}>Take it back</Button></> : <>
-                {now?.status === 'yes' && <div className="mb-3"><Notice tone="good">{now.name} said yes. Choose it under Login As.</Notice></div>}
+                {now?.status === 'yes' && <div className="mb-3"><Notice tone="good">{now.name} said yes. Choose it under Login As. Do you work for another agency too? Look for it below.</Notice></div>}
                 {now?.status === 'no' && <div className="mb-3"><Notice tone="warn">{now.name} did not say yes. Please ask the owner.</Notice></div>}
                 <p className="mb-3 text-ink-soft">Do you work for an agency? Choose it, and the owner says yes. On your own? Leave this empty.</p>
-                <PlaceBox<{ id: number; name: string }> label="Find your agency" placeholder="Type its name" value={find} onChange={setFind} address="/checks/agencies" words={(one) => one.name} onPick={(one) => { setFind(one.name); router.post(`/checks/${id}/agency`, { agency: one.id }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) }); }} />
+                <PlaceBox<{ id: number; name: string }> label="Find your agency" placeholder="Type the first letters, such as Sam for Sample Coast Realty" none="No approved agency has this name. Check the spelling." value={find} onChange={setFind} address="/checks/agencies" words={(one) => one.name} onPick={(one) => { setFind(one.name); router.post(`/checks/${id}/agency`, { agency: one.id }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) }); }} />
                 <p role="status" className="mt-2 text-sm text-ink-soft">{busy ? 'One moment' : 'Not in the list? Ask the owner to join SRE first, or to invite you from Team.'}</p>
             </>}
         </Card>

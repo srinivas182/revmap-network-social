@@ -26,7 +26,7 @@ export default function DesignGuide() {
     return (
         <>
             <Head title="Design guide" />
-            <PageTitle title="Design guide">The approved Social Real Estate parts. Build every screen from these. Figures here are samples.</PageTitle>
+            <PageTitle title="Design guide">For designers and developers: the approved colours, letters and buttons of Social Real Estate. Every screen is built from these. Nothing here changes the website, and the figures are samples.</PageTitle>
             <KpiGrid items={[
                 { label: 'Views this week', value: '242', note: '+18% on last week', tone: 'good', trend: [96, 118, 131, 149, 162, 181, 205, 242] },
                 { label: 'Enquiries', value: '17', note: '4 this week', tone: 'plain' },

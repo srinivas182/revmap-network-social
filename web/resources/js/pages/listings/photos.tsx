@@ -5,7 +5,13 @@ import { Badge } from '@/ui/card';
 import type { Photo } from './types';
 
 /** Add many at once, drag them in, move with buttons. Works by touch, mouse and keyboard. */
-export function Photos({ listing, media, locked }: { listing: number; media: Photo[]; locked: boolean }) {
+/** Photos first, floor plans in a part of their own. */
+export function Photos({ listing, media, locked, needed = 1 }: { listing: number; media: Photo[]; locked: boolean; needed?: number }) {
+    const [photos, plans] = [media.filter((one) => one.kind !== 'floorplan'), media.filter((one) => one.kind === 'floorplan')];
+    return <><Some listing={listing} media={photos} all={media} kind="photo" locked={locked} needed={needed} />{(plans.length > 0 || !locked) && <section className="mt-6 border-t border-line pt-5"><h3 className="mb-3 font-semibold">Floor plan</h3><Some listing={listing} media={plans} all={media} kind="floorplan" locked={locked} needed={0} /></section>}</>;
+}
+
+function Some({ listing, media, all, kind, locked, needed }: { listing: number; media: Photo[]; all: Photo[]; kind: Photo['kind']; locked: boolean; needed: number }) {
     const [progress, setProgress] = useState<number | null>(null);
     const [problem, setProblem] = useState<string | null>(null);
     const input = useRef<HTMLInputElement>(null);
@@ -18,15 +24,17 @@ export function Photos({ listing, media, locked }: { listing: number; media: Pho
     const add = (files: FileList | null) => {
         if (!files?.length) return;
         setProblem(null);
-        router.post(`/listings/${listing}/photos`, { photos: [...files] }, {
+        router.post(`/listings/${listing}/photos`, { photos: [...files], kind }, {
             forceFormData: true, preserveScroll: true, preserveState: true, onProgress: (event) => setProgress(event?.percentage ?? 0), onFinish: () => { setProgress(null); if (input.current) input.current.value = ''; },
             onError: (errors) => setProblem(Object.values(errors)[0] ?? 'Please try again.'),
         });
     };
     const move = (from: number, to: number) => {
-        const order = media.map((one) => one.id);
-        const [one] = order.splice(from, 1);
-        if (one !== undefined) order.splice(to, 0, one);
+        const mine = media.map((one) => one.id);
+        const [one] = mine.splice(from, 1);
+        if (one !== undefined) mine.splice(to, 0, one);
+        const rest = all.filter((some) => some.kind !== kind).map((some) => some.id);
+        const order = kind === 'photo' ? [...mine, ...rest] : [...rest, ...mine];
         router.put(`/listings/${listing}/photos`, { order }, { preserveScroll: true, preserveState: true });
     };
     const [held, setHeld] = useState<number | null>(null);
@@ -36,17 +44,17 @@ export function Photos({ listing, media, locked }: { listing: number; media: Pho
         <div>
             {!locked && (
                 <label className="relative flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-line-strong bg-canvas p-5 text-center focus-within:border-action hover:border-action">
-                    <ImagePlus size={30} aria-hidden className="text-action" /><span className="text-lg font-semibold">{progress === null ? 'Add photos' : `Sending ${Math.round(progress)}%`}</span><span className="text-ink-soft">Choose many at once, or drop them here. The first one is the main photo.</span>
+                    <ImagePlus size={30} aria-hidden className="text-action" /><span className="text-lg font-semibold">{progress === null ? (kind === 'photo' ? 'Add photos' : 'Add a floor plan') : `Sending ${Math.round(progress)}%`}</span><span className="text-ink-soft">{kind === 'photo' ? `Choose many at once, or drop them here. The first one is the main photo.${needed > 1 ? ` This home needs ${needed} or more.` : ''}` : 'A picture of the plan: JPG, PNG or WebP.'}</span>
                     <input ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp" className="absolute inset-0 cursor-pointer opacity-0" onChange={(event) => add(event.target.files)} />
                 </label>
             )}
             {problem && <p role="alert" className="mt-2 font-medium text-bad">{problem}</p>}
-            {!locked && media.length > 1 && <p className="mt-3 text-ink-soft">Drag a photo to another place, or use the arrows.</p>}
+            {!locked && media.length > 1 && <p className="mt-3 text-ink-soft">Drag one to another place, or use the arrows.</p>}
             <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
                 {media.map((one, index) => (
                     <li key={one.id} className={`relative overflow-hidden rounded-card border bg-canvas ${held === index ? 'opacity-50' : ''} ${over === index && held !== index ? 'border-action ring-2 ring-action' : 'border-line'}`}>
                         <button type="button" tabIndex={-1} aria-hidden={!locked} disabled={locked} draggable={!locked} onDragStart={(event) => { setHeld(index); event.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => { setHeld(null); setOver(null); }} onDragOver={(event) => { if (held === null) return; event.preventDefault(); if (over !== index) setOver(index); }} onDrop={(event) => { if (held === null) return; event.preventDefault(); if (held !== index) move(held, index); setHeld(null); setOver(null); }} className={`block w-full ${locked ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'}`}>{one.urls ? <img src={one.urls.s} alt={one.caption ?? `Photo ${index + 1}`} loading="lazy" draggable={false} className="aspect-4/3 w-full object-cover" /> : <span className="grid aspect-4/3 place-items-center p-3 text-center text-sm text-ink-soft">{one.status === 'failed' ? one.error : 'Getting it ready'}</span>}</button>
-                        {(index === 0 || one.kind === 'floorplan') && <span className="absolute top-2 left-2"><Badge tone="info">{one.kind === 'floorplan' ? 'Floor plan' : <><Star size={14} aria-hidden />Main</>}</Badge></span>}
+                        {((index === 0 && kind === 'photo') || one.kind === 'floorplan') && <span className="absolute top-2 left-2"><Badge tone="info">{one.kind === 'floorplan' ? 'Floor plan' : <><Star size={14} aria-hidden />Main</>}</Badge></span>}
                         {!locked && <div className="flex justify-between p-1.5">
                             <button type="button" className={tool} disabled={index === 0} aria-label={`Move photo ${index + 1} earlier`} onClick={() => move(index, index - 1)}><ArrowLeft size={18} aria-hidden /></button>
                             {one.status === 'failed' && <button type="button" className={tool} aria-label={`Try photo ${index + 1} again`} onClick={() => router.put(`/listings/${listing}/photos/${one.id}`, { again: true }, { preserveScroll: true })}><RotateCw size={18} aria-hidden /></button>}

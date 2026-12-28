@@ -114,9 +114,9 @@ function Box({ one, campaigns, kinds, icon: Icon, colour, open }: { one: Product
     const base = 'flex min-h-11 items-center justify-center gap-1.5 rounded-control border px-2 font-semibold';
     return (
         <li className="flex"><Card className="flex w-full flex-col">
-            <div className="flex items-start gap-3.5"><span aria-hidden className={`grid size-12 shrink-0 place-items-center rounded-xl ${colour}`}><Icon size={23} /></span><div className="min-w-0 flex-1"><h2 className="text-lg leading-tight font-bold">{one.name}</h2><p className="mt-1.5">{one.on ? <Badge tone="good"><BadgeCheck size={15} aria-hidden />On sale</Badge> : price === null ? <Badge tone="warn">Set a price first</Badge> : <Badge>Not on sale</Badge>}</p></div><Toggle on={one.on} label={`${one.name} on sale`} disabled={price === null && !one.on} onChange={(on) => turn(one.id, on)} /></div>
+            <div className="flex items-start gap-3.5"><span aria-hidden className={`grid size-12 shrink-0 place-items-center rounded-xl ${colour}`}><Icon size={23} /></span><div className="min-w-0 flex-1"><h2 className="text-lg leading-tight font-bold">{one.name}</h2><p className="mt-1.5">{one.on ? <Badge tone="good"><BadgeCheck size={15} aria-hidden />On sale</Badge> : price === null ? <Badge tone="warn">Set a price first</Badge> : <Badge>Not on sale</Badge>}</p></div><Toggle on={one.on} label={`${one.name} on sale`} onChange={(on) => (price === null && on ? open({ what: 'price', product: one }) : turn(one.id, on))} /></div>
             <p className="mt-4 text-2xl font-bold tracking-tight">{price ?? '–'}</p>
-            <p className="text-sm text-ink-soft">{price === null ? 'No price yet' : one.kind === 'listing' ? `By the ${campaign?.rental ? 'weekly rent' : 'price of the home'}, with GST` : 'With GST'}{next && <span className="block font-medium text-action-dark">New price from {formatDay(next.from)}</span>}</p>
+            <p className="text-sm text-ink-soft">{price === null ? 'Set a price first. Then you can switch it on.' : one.kind === 'listing' ? `By the ${campaign?.rental ? 'weekly rent' : 'price of the home'}, with GST` : 'With GST'}{next && <span className="block font-medium text-action-dark">New price from {formatDay(next.from)}</span>}</p>
             {one.kind === 'listing' && <p className="mt-3">{one.words}</p>}
             <dl className="mt-3 mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">{[...facts, ['Sold, 30 days', one.sold === 0 ? 'None' : `${formatNumber(one.sold)}, ${formatMoney(one.taken)}`]].map(([name, value]) => <div key={name} className="col-span-2 grid grid-cols-subgrid"><dt className="text-ink-soft">{name}</dt><dd className="text-right font-medium">{value}</dd></div>)}</dl>
             <div className="mt-auto grid grid-cols-3 gap-2">
@@ -137,6 +137,7 @@ function Sold({ name, summary, points, credits, price, rental, words }: { name: 
             {words && <p className="mb-3 text-sm text-ink-soft">{words}</p>}
             <ul className="grid gap-2">{[...points, ...(credits > 0 ? [`${formatNumber(credits)} AI credits`] : [])].map((one) => <li key={one} className="flex gap-2.5"><Check size={19} aria-hidden className="mt-0.5 shrink-0 text-good" />{one}</li>)}</ul>
             <span aria-hidden className="mt-4 grid min-h-12 place-items-center rounded-control bg-action font-semibold text-white">{rental ? 'List this rental' : 'Choose this'}</span>
+            <p className="mt-2 text-center text-sm text-ink-soft">Only a picture of the button. It works on the page where people choose.</p>
         </div>
     );
 }
