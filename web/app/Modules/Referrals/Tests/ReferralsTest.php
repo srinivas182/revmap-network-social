@@ -186,3 +186,18 @@ it('takes the invoice back when the sale falls through, and shows parts without 
     $bonuses->look((int) $first->bill_id);
     expect((int) DB::table('seller_bonus_parts')->where('level', 1)->value('cents'))->toBeGreaterThan(0)->and(DB::table('ledger_lines')->count())->toBe(0);
 });
+
+it('makes the listing of a referred owner with one press', function (string $kind, bool $isRental): void {
+    ($this->send)(['kind' => $kind, 'street' => '2/14 Sample Street'])->assertSessionHasNoErrors();
+    $one = Referral::query()->sole();
+    app(Desk::class)->offer($one, $this->noah->id, $this->hq);
+    $this->actingAs($this->noah)->post("/refer/{$one->id}/listing")->assertNotFound();
+    $this->put("/refer/{$one->id}/answer", ['yes' => true]);
+    expect($this->get("/leads/{$one->refresh()->lead_id}")->inertiaProps('lead.mayList'))->toBe($one->id);
+    $this->post("/refer/{$one->id}/listing")->assertRedirect();
+    $home = Listing::query()->sole();
+    expect($home->only(['unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'is_rental', 'agent_id', 'agency_id']))->toBe(['unit' => '2', 'street_number' => '14', 'street' => 'Sample Street', 'suburb' => 'Torquay', 'state' => 'VIC', 'postcode' => '3228', 'is_rental' => $isRental, 'agent_id' => $this->noah->id, 'agency_id' => $this->agency->id])
+        ->and($one->refresh()->only(['step', 'listing_id']))->toBe(['step' => 'listed', 'listing_id' => $home->id]);
+    $this->get("/listings/{$home->id}/edit")->assertOk();
+    $this->post("/refer/{$one->id}/listing")->assertNotFound();
+})->with([['seller', false], ['investor', true]]);

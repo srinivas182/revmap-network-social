@@ -36,9 +36,9 @@ final readonly class SellerHomes implements OwnerHomes
         return $this->listings->save(new Listing(['agent_id' => $owner->id, 'created_by' => $owner->id, 'by_owner' => true, 'is_rental' => false]), $fields, $owner)->id;
     }
 
-    public function forAgent(int $agentId, ?int $agencyId, array $fields, User $by): int
+    public function forAgent(int $agentId, ?int $agencyId, array $fields, User $by, bool $isRental = false): int
     {
-        return $this->listings->save(new Listing(['agent_id' => $agentId, 'agency_id' => $agencyId, 'created_by' => $by->id, 'is_rental' => false]), $fields, $by)->id;
+        return $this->listings->save(new Listing(['agent_id' => $agentId, 'agency_id' => $agencyId, 'created_by' => $by->id, 'is_rental' => $isRental]), $fields, $by)->id;
     }
 
     public function hand(int $id, int $agentId, ?int $agencyId, User $by): void

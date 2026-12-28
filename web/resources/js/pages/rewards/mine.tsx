@@ -54,7 +54,7 @@ function Again({ id, done }: { id: number; done: () => void }) {
     const form = useForm({ words: '' });
     return (
         <form className="space-y-3 border-t border-line pt-4" onSubmit={(event) => { event.preventDefault(); form.post(`/rewards/${id}/again`, { preserveScroll: true, onSuccess: done }); }}>
-            <TextArea label="Do you think this is not right?" help="Tell us why. You can ask once, and another person looks at it." rows={3} maxLength={500} value={form.data.words} onChange={(event) => form.setData('words', event.target.value)} error={form.errors.words} />
+            <TextArea required label="Do you think this is not right?" help="Tell us why. You can ask once, and another person looks at it." rows={3} maxLength={500} value={form.data.words} onChange={(event) => form.setData('words', event.target.value)} error={form.errors.words} />
             <Button type="submit" busy={form.processing} className="w-full">Ask us to look again</Button>
         </form>
     );

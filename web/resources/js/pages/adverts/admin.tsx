@@ -101,7 +101,7 @@ function PauseMany({ spots, done }: { spots: Option[]; done: () => void }) {
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.transform((now) => ({ ...now, spot: now.spot || null, postcode: now.postcode || null })); form.post('/admin/adverts/pauses', { preserveScroll: true, onSuccess: done }); }}>
             {!form.data.spot && !form.data.postcode && <Notice tone="warn">This pauses every advert on the site.</Notice>}
             <SelectField label="Spot" options={[{ value: '', label: 'Every spot' }, ...spots]} value={form.data.spot} onChange={(event) => form.setData('spot', event.target.value)} error={form.errors.spot} />
-            <TextField label="Postcode" help="Leave empty for every postcode" inputMode="numeric" maxLength={4} value={form.data.postcode} onChange={(event) => form.setData('postcode', event.target.value)} error={form.errors.postcode} />
+            <TextField required label="Postcode" help="Leave empty for every postcode" inputMode="numeric" maxLength={4} value={form.data.postcode} onChange={(event) => form.setData('postcode', event.target.value)} error={form.errors.postcode} />
             <TextField label="Why?" help="Kept in the history" required value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} />
             <Button type="submit" busy={form.processing} className="w-full">Pause</Button>
         </form>

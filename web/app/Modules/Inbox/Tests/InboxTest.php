@@ -72,7 +72,8 @@ it('turns a question into a conversation that only the right people can open', f
     $this->postJson("/messages/{$thread->id}", ['words' => 'Hello', 'key' => 'abcdefgh'])->assertNotFound();
     $this->getJson("/messages/{$thread->id}/news")->assertNotFound();
     // The owner of the agency reads along, and is not named as the agent until they write.
-    $this->actingAs($this->owner)->get('/messages')->assertInertia(fn ($page) => $page->has('threads', 1)->where('threads.0.with', 'Mia Chen'));
+    $this->actingAs($this->owner)->get('/messages')->assertInertia(fn ($page) => $page->has('threads', 0));
+    $this->get('/enquiries')->assertInertia(fn ($page) => $page->has('threads', 1)->where('area', 'enquiries')->where('threads.0.with', 'Mia Chen'));
     ($this->say)($this->owner, $thread, 'I can help too.')->assertOk();
     $this->actingAs($this->ben)->get("/messages/{$thread->id}")->assertInertia(fn ($page) => $page->where('thread.side', 'asker')->has('thread.messages', 3)->where('thread.messages.2.who', 'Olivia Owner')->where('thread.lead', null));
     $other = User::factory()->create();

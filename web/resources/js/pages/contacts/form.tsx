@@ -1,6 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import { Button } from '@/ui/button';
 import { SelectField, TextField } from '@/ui/field';
+import { PlaceBox } from '@/ui/place-box';
 import { TextArea } from '@/ui/text-area';
 import type { Agree, Choices, Whole } from './parts';
 
@@ -21,7 +22,7 @@ export function ContactForm({ one, choices, done }: { one?: Whole; choices: Choi
             <fieldset><legend className="mb-2 font-medium">Tags</legend><div className="flex flex-wrap gap-2">{tags.map((tag) => { const on = data.tags.includes(tag); return <button key={tag} type="button" aria-pressed={on} onClick={() => setData('tags', on ? data.tags.filter((other) => other !== tag) : [...data.tags, tag])} className={`min-h-11 rounded-pill border px-4 font-medium ${on ? 'border-action bg-action-soft text-action-dark' : 'border-line-strong hover:bg-canvas'}`}>{tag}</button>; })}</div></fieldset>
             <fieldset><legend className="mb-1 font-medium">Dates</legend><p className="mb-3 text-sm text-ink-soft">Your campaigns use them.</p><div className="grid gap-4 sm:grid-cols-2"><TextField label="Birthday" placeholder="12 April" maxLength={20} {...text('birthday')} /><TextField label="Appraisal" type="date" {...text('appraised_on')} /><TextField label="Bought a home" type="date" {...text('bought_on')} /><TextField label="Sold a home" type="date" {...text('sold_on')} />{(choices.rents || data.lease_until !== '') && <><TextField label="Lease from" type="date" {...text('lease_from')} /><TextField label="Lease until" type="date" {...text('lease_until')} /></>}</div></fieldset>
             <div className="grid gap-4 sm:grid-cols-2">
-                <TextField label="Suburb" maxLength={80} {...text('suburb')} />
+                <PlaceBox<{ slug: string; label: string }> label="Suburb" placeholder="Type a few letters" value={data.suburb} onChange={(value) => setData('suburb', value)} address="/places/suburbs" words={(one) => one.label} onPick={(one) => setData('suburb', one.label.replace(/,?\s+[A-Z]{2,3}(\s+\d{4})?$/, ''))} />
                 {team.length > 1 && <SelectField label="Agent" value={data.agent_id} onChange={(event) => setData('agent_id', event.target.value)} error={errors.agent_id} options={[{ value: '', label: one ? 'Nobody' : 'Me' }, ...team.map(([value, label]) => ({ value, label }))]} />}
                 {homes.length > 0 && <SelectField label="Sells this home with us" value={data.listing_id} onChange={(event) => setData('listing_id', event.target.value)} error={errors.listing_id} options={[{ value: '', label: 'None' }, ...homes.map(([value, label]) => ({ value, label }))]} />}
             </div>

@@ -60,6 +60,12 @@ final class Thread extends Model
         return $this->kind === 'support';
     }
 
+    /** Somebody asks about a home, an agent or an advert. */
+    public function isEnquiry(): bool
+    {
+        return $this->kind === 'chat' && ! $this->isPersonal();
+    }
+
     public function isPersonal(): bool
     {
         return $this->topic === self::PERSON;

@@ -24,12 +24,17 @@ const lengths = [15, 20, 30, 45, 60].map((one) => ({ value: String(one), label: 
 
 export default function Inspections({ days, asks, toThank, weeks, month, homes, calendar, hours }: Props) {
     const [adding, setAdding] = useState(false);
+    const [find, setFind] = useState('');
+    const [which, setWhich] = useState('');
+    const [most, setMost] = useState(5);
     const [moving, setMoving] = useState<Open | null>(null);
     const [answering, setAnswering] = useState<Private | null>(null);
     const [no, setNo] = useState<Private | null>(null);
     const today = clockDate(new Date().toISOString(), 'Australia/Melbourne');
     const stops = days.flatMap((one) => one.stops);
     const now = days.find((one) => one.day === today)?.stops.length ?? 0;
+    const words = find.trim().toLowerCase();
+    const shown = days.map((one) => ({ ...one, stops: one.stops.filter((stop) => (which === '' || (which === 'asked' ? stop.kind === 'private' && stop.status === 'asked' : stop.kind === which)) && (words === '' || `${stop.address} ${stop.kind === 'private' ? `${stop.name} ${stop.phone ?? ''}` : ''}`.toLowerCase().includes(words))) })).filter((one) => one.stops.length > 0);
     const waiting = stops.filter((one): one is Private => one.kind === 'private' && one.status === 'asked');
     return (
         <>
@@ -44,8 +49,14 @@ export default function Inspections({ days, asks, toThank, weeks, month, homes, 
             <div className="grid gap-4 xl:grid-cols-[1.9fr_1fr] xl:items-start xl:gap-5">
                 <div className="grid min-w-0 gap-4 xl:gap-5">
                     {waiting.length > 0 && <Card title="They ask for a time"><ul>{waiting.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-3 border-t border-line py-3 first:border-0 first:pt-0 last:pb-0"><div className="min-w-0 flex-1 basis-60"><p className="font-semibold">{one.name}</p><p>{plainDay(clockDate(one.start, one.zone))}, {clockSpan(one.start, one.end, one.zone)}</p><p className="text-ink-soft">{one.address}</p></div><div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto"><Button className="px-3 sm:w-32" aria-label={`Yes to ${one.name}`} onClick={() => router.post(`/inspections/${one.id}/confirm`, {}, { preserveScroll: true })}>Yes</Button><Button look="line" className="px-2 sm:w-32" aria-label={`Another time for ${one.name}`} onClick={() => setAnswering(one)}>Other time</Button><Button look="line" className="px-3 sm:w-32" aria-label={`No to ${one.name}`} onClick={() => setNo(one)}>No</Button></div></li>)}</ul></Card>}
+                    <div className="grid grid-cols-[1fr_auto] gap-2.5 sm:grid-cols-[1fr_12rem_auto]">
+                        <input type="search" aria-label="Find a home or a person" placeholder="Find a home or a person" value={find} onChange={(event) => { setFind(event.target.value); setMost(5); }} className="min-h-12 min-w-0 rounded-control border border-line-strong bg-surface px-3.5 placeholder:text-ink-soft max-sm:col-span-2" />
+                        <select aria-label="Which visits" value={which} onChange={(event) => { setWhich(event.target.value); setMost(5); }} className="min-h-12 rounded-control border border-line-strong bg-surface px-3"><option value="">Every visit</option><option value="open">Open homes</option><option value="private">Private visits</option><option value="asked">To answer</option></select>
+                        <ButtonLink look="line" href="/inspections/past" className="min-h-12">Past visits</ButtonLink>
+                    </div>
+                    {days.length > 0 && shown.length === 0 && <Card><Empty title="Nothing found">Try another name, or look under Past visits.</Empty></Card>}
                     {days.length === 0 && <Card><Empty title="No visits are planned">Add an open home, or let buyers ask for a time.</Empty></Card>}
-                    {days.map((one) => <Card key={one.day} title={one.day === today ? 'Today' : plainDay(one.day)}>
+                    {shown.slice(0, most).map((one) => <Card key={one.day} title={one.day === today ? 'Today' : plainDay(one.day)}>
                         {(one.google ?? one.apple) && <div className="mb-3 grid grid-cols-2 gap-2.5 sm:flex">{one.google && <a href={one.google} target="_blank" rel="noopener" className="flex min-h-11 items-center justify-center gap-2 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas"><Navigation size={18} aria-hidden />Google route</a>}{one.apple && <a href={one.apple} target="_blank" rel="noopener" className="flex min-h-11 items-center justify-center gap-2 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas"><Navigation size={18} aria-hidden />Apple route</a>}</div>}
                         <ul>{one.stops.map((stop) => <li key={`${stop.kind}${stop.id}`} className="border-t border-line py-3 first:border-0 first:pt-0 last:pb-0">
                             {stop.gap !== null && stop.gap < 15 && <p className="mb-2 flex items-center gap-2 font-medium text-warn"><Clock3 size={17} aria-hidden />{stop.gap < 0 ? 'At the same time as the one before' : `Only ${stop.gap} minutes to get here`}</p>}
@@ -57,6 +68,7 @@ export default function Inspections({ days, asks, toThank, weeks, month, homes, 
                             </div>
                         </li>)}</ul>
                     </Card>)}
+                    {shown.length > most && <Button look="line" onClick={() => setMost(most + 10)}>Show more days ({shown.length - most})</Button>}
                 </div>
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-1 xl:gap-5">
                     <HoursCard hours={hours} />

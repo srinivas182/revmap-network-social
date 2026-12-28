@@ -16,6 +16,8 @@ type Props = {
 };
 type Register = { valid: boolean; result: { found: boolean; active: boolean; name: string | null } | null };
 
+const titles = ['President', 'Chairperson', 'Secretary', 'Treasurer', 'Committee member', 'Principal', 'Manager', 'Coordinator', 'Volunteer'];
+
 const words: Record<string, [string, string]> = {
     todo: ['Get approved', 'About two minutes. Have your ABN and licence ready.'], waiting: ['We are checking your details', 'We will email you. You can look around while you wait.'],
     more: ['We need one more thing', 'Add it below and send again.'], refused: ['We could not approve this', 'Correct the details and send again.'], paused: ['Send your new licence', 'Your role starts again after we check it.'], active: ['You are approved', 'Send a new licence before the old one ends, and nothing stops.'],
@@ -98,7 +100,7 @@ function Details({ membership, last, states }: Pick<Props, 'membership' | 'last'
         <Card title={membership.agency ? `${membership.role}, ${membership.agency}` : membership.role}>
             <form onSubmit={submit} className="space-y-5">
                 {membership.needsName && <TextField label={membership.needsProof ? 'Legal name of the group' : 'Business name'} required value={form.data.business_name} onChange={(event) => form.setData('business_name', event.target.value)} error={form.errors.business_name} />}
-                {membership.needsProof && <div className="grid gap-5 sm:grid-cols-2"><TextField label="Name people know" help="Only when it is another name" maxLength={120} value={form.data.trading_name} onChange={(event) => form.setData('trading_name', event.target.value)} error={form.errors.trading_name} /><TextField label="Your title in the group" placeholder="Such as treasurer" required maxLength={80} value={form.data.title} onChange={(event) => form.setData('title', event.target.value)} error={form.errors.title} /></div>}
+                {membership.needsProof && <div className="grid gap-5 sm:grid-cols-2"><TextField label="Name people know" help="Only when it is another name" maxLength={120} value={form.data.trading_name} onChange={(event) => form.setData('trading_name', event.target.value)} error={form.errors.trading_name} /><SelectField label="Your title in the group" required options={[{ value: '', label: 'Choose one' }, ...[...new Set([...titles, ...(form.data.title ? [form.data.title] : [])])].map((one) => ({ value: one, label: one }))]} value={form.data.title} onChange={(event) => form.setData('title', event.target.value)} error={form.errors.title} /></div>}
                 <div>
                     <TextField label="ABN" inputMode="numeric" placeholder="11 numbers" help={membership.needsProof ? 'Money can only go to a group with an ABN. A club can get one for free at abr.gov.au' : undefined} required value={form.data.abn} onChange={(event) => form.setData('abn', event.target.value)} error={form.errors.abn ?? (seen && !seen.valid ? 'Check the 11 numbers. This is not a valid ABN.' : undefined)} />
                     {seen?.valid && seen.result && <p role="status" className={`mt-2 flex items-center gap-2 font-medium ${seen.result.active ? 'text-good' : 'text-warn'}`}>{seen.result.active ? <><CircleCheck size={19} aria-hidden />{seen.result.name}</> : 'The register says this ABN is not active.'}</p>}

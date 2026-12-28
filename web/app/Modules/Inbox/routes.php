@@ -14,6 +14,8 @@ use App\Modules\Inbox\SupportController;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/enquiries', [InboxController::class, 'enquiries'])->middleware(['auth', 'role:agent,agency,staff,property-manager,buyers-agent,advertiser']);
+
 Route::middleware('auth')->prefix('messages')->group(function (): void {
     Route::controller(MembersController::class)->group(function (): void {
         Route::get('/people', 'find')->middleware('throttle:places');

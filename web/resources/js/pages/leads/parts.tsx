@@ -29,6 +29,26 @@ export function EndDialog({ lead, stage, close }: { lead: { id: number; name: st
     return <Dialog title={stage ? `${lead.name}: ${stage.name}` : ''} open={stage !== null} onClose={close}>{stage && <EndForm lead={lead} stage={stage} close={close} />}</Dialog>;
 }
 
+/** A visit needs a day. "Not yet" moves the lead and leaves the day for later. */
+export function DayDialog({ lead, stage, close }: { lead: { id: number; name: string } | null; stage: Stage | null; close: () => void }) {
+    return <Dialog title={lead ? `When does ${lead.name.split(' ')[0]} come?` : ''} open={lead !== null && stage !== null} onClose={close}>{lead && stage && <DayForm key={lead.id} lead={lead} stage={stage} close={close} />}</Dialog>;
+}
+
+function DayForm({ lead, stage, close }: { lead: { id: number; name: string }; stage: Stage; close: () => void }) {
+    const form = useForm({ stage: stage.id, day: '', time: '' });
+    const errors = form.errors as Record<string, string>;
+    const send = (at: string | null) => { form.transform((now) => ({ stage: now.stage, at })); form.put(`/leads/${lead.id}/stage`, { preserveScroll: true, onSuccess: close }); };
+    return (
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); send(`${form.data.day}T${form.data.time}`); }}>
+            <div className="grid grid-cols-2 gap-3"><TextField label="Day" type="date" required min={new Date().toISOString().slice(0, 10)} value={form.data.day} onChange={(event) => form.setData('day', event.target.value)} error={errors.at} /><TextField label="Time" type="time" required help="By the clock at the home" value={form.data.time} onChange={(event) => form.setData('time', event.target.value)} /></div>
+            <p className="text-ink-soft">It shows under Inspections. They get an email, and we remind you two hours before.</p>
+            <div className="grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => send(null)}>No day yet</Button><Button type="submit" busy={form.processing} busyText="Saving">Save the day</Button></div>
+        </form>
+    );
+}
+
+export const needsDay = (stage: Stage) => stage.kind === 'open' && /inspection|visit/i.test(stage.name);
+
 const whys = ['Too expensive', 'Chose someone else', 'No answer', 'Not a real question', 'Changed their mind'];
 
 function EndForm({ lead, stage, close }: { lead: { id: number; name: string; kind: LeadCard['kind']; value: number | null }; stage: Stage; close: () => void }) {

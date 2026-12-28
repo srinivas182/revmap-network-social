@@ -11,7 +11,7 @@ type Member = { id: number; name: string; label: string; photo: string | null; t
 const get = <Answer,>(address: string, signal: AbortSignal) => fetch(address, { headers: { Accept: 'application/json' }, signal }).then((answer) => (answer.ok ? (answer.json() as Promise<Answer>) : null)).catch(() => null);
 
 /** First the role, then the person, then one message. */
-export function NewMessage({ roles, to, isOpen }: { roles: RoleName[]; to: number | null; isOpen: boolean }) {
+export function NewMessage({ roles, to, isOpen, done }: { roles: RoleName[]; to: number | null; isOpen: boolean; done: () => void }) {
     const [role, setRole] = useState<string | null>(null);
     const [find, setFind] = useState('');
     const [people, setPeople] = useState<Member[] | null>(null);
@@ -28,7 +28,7 @@ export function NewMessage({ roles, to, isOpen }: { roles: RoleName[]; to: numbe
         const timer = setTimeout(() => void get<Member[]>(`/messages/people?role=${role}&q=${encodeURIComponent(find.trim())}`, stop.signal).then((found) => { if (!stop.signal.aborted) setPeople(found ?? []); }), 200);
         return () => { clearTimeout(timer); stop.abort(); };
     }, [role, find]);
-    if (person) return <Words person={person} back={() => setPerson(null)} />;
+    if (person) return <Words person={person} back={() => setPerson(null)} done={done} />;
     return (
         <div>
             <fieldset><legend className="mb-2 font-medium">Who do you want to write to?</legend><div className="flex flex-wrap gap-2">{roles.map((one) => <label key={one.key} className="flex min-h-11 cursor-pointer items-center rounded-pill border border-line-strong px-4 font-medium has-checked:border-action has-checked:bg-action has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action"><input type="radio" name="role" className="sr-only" checked={role === one.key} onChange={() => { setRole(one.key); setPeople(null); }} />{one.label}</label>)}</div></fieldset>
@@ -39,11 +39,11 @@ export function NewMessage({ roles, to, isOpen }: { roles: RoleName[]; to: numbe
     );
 }
 
-function Words({ person, back }: { person: Member; back: () => void }) {
+function Words({ person, back, done }: { person: Member; back: () => void; done: () => void }) {
     const form = useForm({ words: '' });
     const first = person.name.split(' ')[0];
     return (
-        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/messages/people/${person.id}`); }}>
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/messages/people/${person.id}`, { onSuccess: done }); }}>
             <button type="button" onClick={back} className="inline-flex min-h-11 items-center gap-2 font-medium text-action-dark"><ArrowLeft size={18} aria-hidden />Choose someone else</button>
             <p className="flex items-center gap-3"><span aria-hidden className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-pill bg-action-soft font-semibold text-action-dark">{person.photo ? <img src={person.photo} alt="" className="size-full object-cover" /> : person.name.slice(0, 1).toUpperCase()}</span><span><strong className="block">{person.name}</strong><span className="text-ink-soft">{person.label}</span></span></p>
             <TextArea label="Your message" required rows={4} maxLength={600} value={form.data.words} onChange={(event) => form.setData('words', event.target.value)} error={form.errors.words} />

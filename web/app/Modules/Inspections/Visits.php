@@ -66,6 +66,28 @@ final class Visits
         return $booking;
     }
 
+    /**
+     * The agent and the visitor agreed on this time already, so nobody has to say yes again. A second day moves the visit.
+     *
+     * @param  array{name: string, email: string|null, phone: string|null, person: int|null, agreed: string}  $who
+     */
+    public function agree(VisitHome $home, CarbonImmutable $start, array $who, int $leadId): Booking
+    {
+        $booking = Booking::query()->where(['lead_id' => $leadId, 'listing_id' => $home->id, 'is_private' => true])->whereNull('came_at')->coming()->first();
+
+        if ($booking !== null) {
+            $this->confirm($booking, $home, $start);
+        } else {
+            $user = $who['person'] === null ? null : User::query()->find($who['person']);
+            $booking = $this->make($home, $start, $start->addMinutes($this->minutes($home)), $who, $user, ['is_private' => true, 'status' => 'booked', 'agreed' => $who['agreed'], 'people' => 1, 'lead_id' => $leadId]);
+            $this->post->booked($booking, $home);
+        }
+
+        $this->tell($booking, $home, 'booked', Booking::when($booking->starts_at, $booking->ends_at, $home->zone));
+
+        return $booking;
+    }
+
     /** @return list<CarbonImmutable> when the agent of this home can show it to one person */
     public function slots(VisitHome $home, ?int $except = null): array
     {

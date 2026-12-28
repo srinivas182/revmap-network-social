@@ -11,6 +11,7 @@ use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\People\Contracts\Signatures;
 use App\Platform\Events\EventRecorder;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -37,6 +38,21 @@ final readonly class LeadWork
             };
             $was !== ($stage->kind === 'won') && $this->events->record(new LeadWon($lead->id, $lead->kind, $lead->subject_id, ! $was));
             ($moved || $isEnd) && $lead->note('moved', $words, $by->id);
+        });
+    }
+
+    /** The day of the inspection. For a home it also becomes a visit under Inspections, and the visitor gets an email. */
+    public function inspect(Lead $lead, CarbonImmutable $at, User $by): void
+    {
+        DB::transaction(function () use ($lead, $at, $by): void {
+            $before = $at->subHours(2);
+            $lead->update(['remind_at' => $before->isFuture() ? $before->utc() : $at->utc(), 'remind_of' => 'Inspection '.$at->format('g:i a'), 'reminded_at' => null]);
+
+            if ($lead->kind === 'home' && $lead->subject_id !== null) {
+                $this->events->record(new InspectionChosen($lead->id, $lead->subject_id, $at->utc()->toIso8601String()));
+            } else {
+                $lead->note('booked', $at->format('l j F, g:i a'), $by->id);
+            }
         });
     }
 

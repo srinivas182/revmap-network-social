@@ -13,10 +13,10 @@ export function RegionForm({ form, button, onSend }: { form: InertiaFormProps<Fi
     return (
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); onSend(); }}>
             <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
-                <TextField label="Name" required value={form.data.name} onChange={set('name')} error={form.errors.name} />
-                <SelectField label="State" value={form.data.state} onChange={set('state')} options={['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'].map((one) => ({ value: one, label: one }))} />
+                <TextField label="Name" placeholder="Such as Geelong" required value={form.data.name} onChange={set('name')} error={form.errors.name} />
+                <SelectField label="State" value={form.data.state} onChange={set('state')} required error={form.errors.state} options={[...(form.data.state === '' ? [{ value: '', label: 'Select state' }] : []), ...['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'].map((one) => ({ value: one, label: one }))]} />
             </div>
-            <TextField label="Postcodes" required help="Such as 3211-3228, 3230." value={form.data.postcodes} onChange={set('postcodes')} error={form.errors.postcodes} />
+            <TextField label="Postcodes" placeholder="3211-3228, 3230" required help="One by one, or from and until." value={form.data.postcodes} onChange={set('postcodes')} error={form.errors.postcodes} />
             <TextField label="Opens on" type="date" value={form.data.opens_on} onChange={set('opens_on')} error={form.errors.opens_on} />
             <fieldset><legend className="mb-2 font-semibold">Goals before it opens</legend>
                 <div className="grid grid-cols-2 items-end gap-3">{goals.map(([key, label]) => <TextField key={key} label={label} required inputMode="numeric" value={form.data[key]} onChange={set(key)} error={form.errors[key]} />)}</div>

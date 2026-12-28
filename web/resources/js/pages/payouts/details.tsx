@@ -59,23 +59,23 @@ export default function Details({ kinds, states, percent, over, days, now, me }:
                     {step === 2 && <>
                         <h2 className="text-xl font-semibold">Name and address for the papers</h2>
                         {seen?.name && <Notice tone="good">{`The register knows this ABN: ${seen.name}${seen.gst ? ', registered for GST' : ''}.`}</Notice>}
-                        <TextField label={isPerson ? 'Your full legal name' : 'Legal name'} autoComplete={isPerson ? 'name' : 'organization'} {...field('name')} />
-                        <TextField label="Street and number" autoComplete="street-address" {...field('street')} />
-                        <TextField label="Suburb" autoComplete="address-level2" {...field('suburb')} />
-                        <div className="grid grid-cols-2 gap-3"><SelectField label="State" options={[{ value: '', label: 'Choose' }, ...states.map((one) => ({ value: one, label: one }))]} value={data.state} onChange={(event) => form.setData('state', event.target.value)} error={errors.state} /><TextField label="Postcode" inputMode="numeric" maxLength={4} autoComplete="postal-code" {...field('postcode')} /></div>
+                        <TextField required label={isPerson ? 'Your full legal name' : 'Legal name'} autoComplete={isPerson ? 'name' : 'organization'} {...field('name')} />
+                        <TextField required label="Street and number" autoComplete="street-address" {...field('street')} />
+                        <TextField required label="Suburb" autoComplete="address-level2" {...field('suburb')} />
+                        <div className="grid grid-cols-2 gap-3"><SelectField label="State" options={[{ value: '', label: 'Choose' }, ...states.map((one) => ({ value: one, label: one }))]} value={data.state} onChange={(event) => form.setData('state', event.target.value)} error={errors.state} /><TextField required label="Postcode" inputMode="numeric" maxLength={4} autoComplete="postal-code" {...field('postcode')} /></div>
                     </>}
                     {step === 3 && <>
                         <h2 className="text-xl font-semibold">Where should the money go?</h2>
                         {!newBank && now ? <><p className="text-lg">Your account ending in <strong>{now.bankEnd}</strong></p><Button look="line" className="w-full" onClick={() => setNewBank(true)}>Use another account</Button></> : <>
-                            <TextField label="Name on the account" help="It must be your own account, or that of the organisation." autoComplete="off" {...field('holder')} />
-                            <div className="grid gap-4 sm:grid-cols-2"><TextField label="BSB" placeholder="000-000" inputMode="numeric" maxLength={7} autoComplete="off" {...field('bsb')} /><TextField label="Account number" inputMode="numeric" maxLength={12} autoComplete="off" {...field('number')} /></div>
+                            <TextField required label="Name on the account" help="It must be your own account, or that of the organisation." autoComplete="off" {...field('holder')} />
+                            <div className="grid gap-4 sm:grid-cols-2"><TextField required label="BSB" placeholder="000-000" inputMode="numeric" maxLength={7} autoComplete="off" {...field('bsb')} /><TextField required label="Account number" inputMode="numeric" maxLength={12} autoComplete="off" {...field('number')} /></div>
                             <Notice>{`We pay a new account after ${days} days, and tell you by email. So a thief who changes it gets nothing.`}</Notice>
                         </>}
                     </>}
                     {step === 4 && <>
                         <h2 className="text-xl font-semibold">Read and sign</h2>
                         <blockquote className="rounded-control bg-canvas p-4">{seen?.words}</blockquote>
-                        <TextField label="Type your full name to sign" autoComplete="off" {...field('signed')} />
+                        <TextField required label="Type your full name to sign" autoComplete="off" {...field('signed')} />
                         <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1.5"><input type="checkbox" checked={data.agree} onChange={(event) => form.setData('agree', event.target.checked)} className="mt-0.5 size-6 shrink-0 accent-action" /><span>I read this, and it is true.</span></label>
                         {errors.agree && <Wrong>{errors.agree}</Wrong>}
                     </>}

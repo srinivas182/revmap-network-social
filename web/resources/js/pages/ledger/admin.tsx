@@ -59,9 +59,9 @@ function Correct({ done }: { done: () => void }) {
     return (
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post('/admin/ledger/correct', { preserveScroll: true, onSuccess: done }); }}>
             <p>This writes a new entry. Nothing old changes. If you have a second person at SRE, they must agree first.</p>
-            <TextField label="Member's email" type="email" value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} error={form.errors.email} />
-            <TextField label="Amount ($)" help="With a minus, it is taken away." inputMode="text" value={form.data.amount} onChange={(event) => form.setData('amount', event.target.value)} error={form.errors.amount} />
-            <TextField label="Why?" help="The member reads this." maxLength={250} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} />
+            <TextField required label="Member's email" type="email" value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} error={form.errors.email} />
+            <TextField required label="Amount ($)" help="With a minus, it is taken away." inputMode="text" value={form.data.amount} onChange={(event) => form.setData('amount', event.target.value)} error={form.errors.amount} />
+            <TextField required label="Why?" help="The member reads this." maxLength={250} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} />
             <Button type="submit" busy={form.processing} className="w-full">Write the correction</Button>
         </form>
     );

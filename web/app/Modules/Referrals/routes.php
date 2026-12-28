@@ -13,6 +13,7 @@ Route::middleware('auth')->prefix('refer')->controller(ReferController::class)->
     Route::post('/', 'store')->middleware('throttle:form');
     Route::put('/{id}/answer', 'answer')->whereNumber('id');
     Route::put('/{id}/home', 'home')->whereNumber('id');
+    Route::post('/{id}/listing', 'listing')->whereNumber('id')->middleware('role:agent,agency,property-manager');
 });
 
 Route::middleware(['auth', 'staff:money'])->prefix('admin/seller-bonus')->controller(BonusController::class)->group(function (): void {

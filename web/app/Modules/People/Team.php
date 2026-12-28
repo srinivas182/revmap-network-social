@@ -58,7 +58,7 @@ final class Team
             $open->update(['accepted_at' => now()]);
 
             // The agency vouches for office staff. An agent still shows a licence.
-            $membership = $this->people->add($user, $open->role, $invitation->agency, $open->role === Role::Staff ? 'active' : 'todo', $open->permissions, $open->office_id, $open->pays);
+            $membership = $this->people->bring($user, $open->role, $invitation->agency ?? abort(410), $open->permissions, $open->office_id, $open->pays);
             $user->forceFill(['last_role' => (string) $membership->id])->save();
             $this->audit->record('team.joined', 'agency:'.$open->agency_id, after: ['role' => $open->role->value]);
 

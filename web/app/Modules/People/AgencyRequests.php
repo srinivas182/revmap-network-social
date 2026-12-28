@@ -64,10 +64,7 @@ final readonly class AgencyRequests
             $own = $request->membership;
 
             if ($yes) {
-                // SRE has seen the licence for the role on their own, so it counts here too.
-                $isApproved = $own->status === 'active';
-                $new = $this->people->add($own->user, $own->role, $request->agency, $isApproved ? 'active' : 'todo', []);
-                $isApproved && $new->update(['approved_at' => now(), 'licence_expires_on' => $own->licence_expires_on]);
+                $this->people->bring($own->user, $own->role, $request->agency, []);
             }
 
             $this->audit->record($yes ? 'team.joined' : 'team.asked-no', "agency:{$agencyId}", after: ['role' => $own->role->value, 'person' => $own->user_id]);

@@ -3,6 +3,7 @@ import { ChevronRight, Plus } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDay, formatNumber, formatShortDay } from '@/lib/format';
 import { Button } from '@/ui/button';
+import { HowItWorks } from '@/ui/how-it-works';
 import { Badge, Card, Empty, PageTitle } from '@/ui/card';
 import { Donut, RankBars } from '@/ui/charts';
 import { Dialog } from '@/ui/dialog';
@@ -15,11 +16,19 @@ export default function Regions({ regions, goals, waiting }: { regions: Region[]
     const open = regions.filter((one) => one.openedAt);
     const ready = regions.filter((one) => !one.openedAt && one.must === 0);
     const next = regions.find((one) => !one.openedAt && one.opensOn);
-    const form = useForm({ name: regions.length ? '' : 'Geelong', state: 'VIC', postcodes: regions.length ? '' : '3211-3228', opens_on: '', agencies: String(goals.agencies), homes: String(goals.homes), buyers: String(goals.buyers), adverts: String(goals.adverts) });
+    const form = useForm({ name: '', state: '', postcodes: '', opens_on: '', agencies: String(goals.agencies), homes: String(goals.homes), buyers: String(goals.buyers), adverts: String(goals.adverts) });
     return (
         <>
             <Head title="Regions" />
             <PageTitle title={ready.length ? `${ready[0]?.name} is ready to open` : 'Regions'} actions={<Button onClick={() => setAdding(true)}><Plus size={18} aria-hidden />Add a region</Button>}>One list of steps for every region. What Geelong teaches us is used for the next one.</PageTitle>
+            <HowItWorks lines={[
+                ['A region', 'One area where SRE opens, such as Geelong with its postcodes. We open Australia area by area, not all at once.'],
+                ['The steps', 'Things that must be ready first: agencies, homes, buyers and local businesses. Most of them count themselves. A person ticks the rest.'],
+                ['Goals', 'How many agencies, homes, buyers and businesses you want before the area opens. You choose them for each region.'],
+                ['Opens on', 'The day you plan. The region does not open by itself: a person presses Open region.'],
+                ['When it opens', 'Everyone who asked to be told about a suburb there gets one email.'],
+                ['What it does not do', 'It never hides homes. A home outside an open region still shows.'],
+            ]} />
             <KpiGrid items={[
                 { label: 'Open', value: formatNumber(open.length), note: open.length ? open.map((one) => one.name).join(', ') : 'None yet', tone: open.length ? 'good' : 'plain' },
                 { label: 'Getting ready', value: formatNumber(regions.length - open.length), note: 'Steps still open', tone: 'plain' },

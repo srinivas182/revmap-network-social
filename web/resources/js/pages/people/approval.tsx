@@ -43,7 +43,7 @@ export default function Approval({ check }: { check: Check }) {
                             {check.needsLicence && <div><label className="flex items-start gap-3"><input type="checkbox" checked={form.data.checked} onChange={(event) => form.setData('checked', event.target.checked)} className="mt-0.5 size-6 shrink-0 accent-action" /><span>I found this licence in the state register, and the name and date match.</span></label>{form.errors.checked && <p role="alert" className="mt-1.5 font-medium text-bad">{form.errors.checked}</p>}</div>}
                             <Button className="min-h-13 w-full" busy={form.processing} onClick={() => decide('approved')}>Approve</Button>
                             <hr className="border-line" />
-                            <TextField label="Message to them" help="Needed when you ask for more or refuse. They get it by email." value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} />
+                            <TextField required label="Message to them" help="Needed when you ask for more or refuse. They get it by email." value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} />
                             <div className="grid grid-cols-2 gap-2.5"><Button look="line" className="px-3" disabled={form.processing} onClick={() => decide('more')}>Ask for more</Button><Button look="line" className="px-3 text-bad" disabled={form.processing} onClick={() => decide('refused')}>Refuse</Button></div>
                         </div>
                     )}

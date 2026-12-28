@@ -6,6 +6,7 @@ namespace App\Modules\Referrals;
 
 use App\Models\User;
 use App\Modules\Listings\Contracts\OpenTimes;
+use App\Modules\Listings\Contracts\OwnerHomes;
 use App\Modules\People\Contracts\PublicPeople;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Support\PhoneNumber;
@@ -85,6 +86,24 @@ final readonly class ReferController
     }
 
     /** Which of the agent's homes came from this person. */
+    /** One press: the lead becomes a draft listing with the address that is known already. */
+    public function listing(#[CurrentUser] User $user, OwnerHomes $owners, int $id): RedirectResponse
+    {
+        $home = DB::transaction(function () use ($user, $owners, $id): int {
+            $one = Referral::query()->where(['agent_id' => $user->id, 'step' => 'working'])->lockForUpdate()->findOrFail($id);
+            abort_unless($one->kind->goesToSre(), 404);
+            preg_match('/^\s*(?:(?<unit>[\w-]+)\s*\/\s*)?(?<number>\d+\w*(?:\s*-\s*\d+\w*)?)\s+(?<street>.+)$/u', (string) $one->street, $said, PREG_UNMATCHED_AS_NULL);
+            $home = $owners->forAgent($user->id, $one->agency_id, [
+                'kind' => 'residential', 'unit' => $said['unit'] ?? null, 'street_number' => $said['number'] ?? null, 'street' => $said['street'] ?? $one->street, 'suburb' => $one->suburb, 'state' => $one->state, 'postcode' => $one->postcode,
+            ], $user, $one->kind === Kind::Investor);
+            $this->desk->listed($one, $home, $user);
+
+            return $home;
+        });
+
+        return redirect("/listings/{$home}/edit")->with('message', 'The listing is started with what we know. Fill in the rest.');
+    }
+
     public function home(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         $one = Referral::query()->where(['agent_id' => $user->id, 'step' => 'working'])->findOrFail($id);

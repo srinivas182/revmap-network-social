@@ -17,6 +17,7 @@ export function SiteHeader({ middle }: { middle?: ReactNode }) {
             {middle && <div className="max-md:hidden">{middle}</div>}
             <Link href="/" aria-label="Social Real Estate home" className={`grid min-h-11 place-items-center ${middle ? 'md:hidden' : ''}`}><img src="/brand/logo.webp" alt="" width="480" height="133" className="h-9 w-auto md:h-12" /></Link>
             <div className="flex items-center justify-end gap-1 md:gap-0">
+                {user && <Link href="/dashboard" className={`${link} font-semibold`}>Dashboard</Link>}
                 {user ? <Link href="/dashboard" className={`${link} max-w-44`}><span className="min-w-0 text-right leading-tight"><span className="block truncate">{user.name.split(' ')[0]}</span>{role && <span className="block truncate text-[0.8em] text-ink-soft">{role.label}</span>}</span></Link> : <><Link href="/join" className={link}>Join Now</Link>
                 <span aria-hidden className="h-4.5 w-px bg-line-strong max-md:hidden" />
                 <Link href="/login" className={link}>Login</Link></>}

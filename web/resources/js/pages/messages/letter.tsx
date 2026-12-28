@@ -59,7 +59,7 @@ export default function EditLetter({ letter, example, marks, ai, canEmail, email
             <div className="grid gap-4 xl:grid-cols-[1.75fr_1fr] xl:items-start xl:gap-5">
                 <div className="min-w-0">
                     <Card className="mb-4">
-                        <div className={letter.isOwn ? 'grid gap-4 sm:grid-cols-[1fr_2fr]' : ''}>{letter.isOwn && <TextField label="Name" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} error={errors.name} />}<TextField label="Subject" maxLength={160} value={subject} onFocus={keep} onChange={(event) => setSubject(event.target.value)} error={errors.subject} help={subject.includes('{') ? `People see: ${filled(subject, example)}` : `${subject.length} letters. A phone shows about 40.`} /></div>
+                        <div className={letter.isOwn ? 'grid gap-4 sm:grid-cols-[1fr_2fr]' : ''}>{letter.isOwn && <TextField required label="Name" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} error={errors.name} />}<TextField label="Subject" maxLength={160} value={subject} onFocus={keep} onChange={(event) => setSubject(event.target.value)} error={errors.subject} help={subject.includes('{') ? `People see: ${filled(subject, example)}` : `${subject.length} letters. A phone shows about 40.`} /></div>
                     </Card>
                     <div className="mb-4 xl:hidden"><Parts add={(kind) => add(kind, at)} row /></div>
                     <Canvas parts={parts} example={example} chosen={chosen} choose={(id) => { if (id !== null) keep(); setChosen(id); }} change={change} add={add} errors={errors} form={(part) => <Fields key={part.id} part={part} set={(more) => set(part.id, more)} marks={marks} usual={example.button} />} />

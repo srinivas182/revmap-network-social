@@ -113,6 +113,19 @@ it('moves a lead to sold with its price, and back', function (): void {
     $this->put("/leads/{$lead->id}/stage", ['stage' => $foreign->id])->assertSessionHasErrors('stage');
 });
 
+it('gives an inspection a day, and makes it a visit', function (): void {
+    app(Features::class)->change('inspections.on', Audience::Everyone, 'test');
+    $lead = ($this->lead)();
+    $stage = ($this->stage)($lead, 'Inspection');
+    $this->actingAs($this->mia)->put("/leads/{$lead->id}/stage", ['stage' => $stage, 'at' => '2027-01-30T10:00'])->assertSessionHasErrors('at');
+    $this->put("/leads/{$lead->id}/stage", ['stage' => $stage, 'at' => '2027-02-03T10:00'])->assertSessionHasNoErrors();
+    $visit = DB::table('bookings')->where('lead_id', $lead->id)->sole();
+    expect(CarbonImmutable::parse($visit->starts_at)->equalTo(CarbonImmutable::parse('2027-02-03 10:00', 'Australia/Melbourne')))->toBeTrue()->and($visit->status)->toBe('booked')->and($lead->refresh()->stage_id)->toBe($stage);
+    $this->travelTo(CarbonImmutable::parse('2027-02-05 01:00', 'UTC'));
+    expect($this->get('/inspections/past?find='.urlencode(explode(' ', $lead->name)[0]))->assertOk()->inertiaProps('found'))->toBe(1);
+    expect($this->get('/inspections/past?result=came')->inertiaProps('found'))->toBe(0);
+});
+
 it('lets the agency make its own stages, and loses nobody', function (): void {
     $lead = ($this->lead)();
     $lead->update(['stage_id' => ($this->stage)($lead, 'Inspection')]);

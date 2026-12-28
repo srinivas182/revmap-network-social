@@ -88,7 +88,7 @@ function Live({ id, ready, prize, today, others, signature }: { id: number; read
             <summary className="flex min-h-13 cursor-pointer items-center px-5 font-semibold">Thank them now, without watching</summary>
             <form className="space-y-4 px-5 pb-5" onSubmit={(event) => { event.preventDefault(); form.post(`/admin/ideas/${id}/live`, { preserveScroll: true }); }}>
                 <div><TextArea label="Thank-you" help="Everyone can read this on the wall. Do not say what it was about." required rows={3} maxLength={300} value={form.data.message} onChange={(event) => form.setData('message', event.target.value)} error={form.errors.message} /><button type="button" onClick={() => form.setData('message', ready[(at + 1) % ready.length] ?? '')} className="min-h-11 font-medium text-action-dark hover:underline">Other words</button></div>
-                <TextField label="Live since" type="date" max={today} value={form.data.on} onChange={(event) => form.setData('on', event.target.value)} error={form.errors.on} />
+                <TextField required label="Live since" type="date" max={today} value={form.data.on} onChange={(event) => form.setData('on', event.target.value)} error={form.errors.on} />
                 <p className="rounded-control bg-canvas px-4 py-3">{prize === null ? 'Give it a score first. The score decides the credits.' : `The first person gets ${creditWords(prize)}${others > 0 ? `, and ${others === 1 ? 'the other one gets' : `the other ${others} get`} a thank-you` : ''}.`} The email is signed by: {signature}.</p>
                 <Button type="submit" busy={form.processing} busyText="Thanking them" disabled={prize === null} className="w-full">Thank them now</Button>
             </form>
