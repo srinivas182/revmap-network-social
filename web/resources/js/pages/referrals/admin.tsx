@@ -39,7 +39,7 @@ export default function AdminReferrals({ step, kind, search, steps, kinds, rows,
                     <p role="status" className="mb-2 text-ink-soft">{formatNumber(found)} {found === 1 ? 'person' : 'people'}</p>
                     <DataTable caption="Leads" rows={rows} rowKey={(one) => one.id} empty={<Empty title="Nobody here" icon={UserPlus}>When a member sends somebody, they come here.</Empty>} columns={[
                         { key: 'name', label: 'Person', cell: (one) => <button type="button" onClick={() => go({ open: one.id })} className="min-h-11 text-left font-semibold text-action-dark hover:underline">{one.name}<span className="block text-sm font-normal text-ink-soft">{one.place}</span></button> },
-                        { key: 'kind', label: 'Wants', cell: (one) => one.kind }, { key: 'step', label: 'Step', cell: (one) => <Badge tone={tone(one.step)}>{steps[one.step]}</Badge> },
+                        { key: 'kind', label: 'Wants', cell: (one) => <span className="whitespace-nowrap">{one.kind}</span> }, { key: 'step', label: 'Step', cell: (one) => <Badge tone={tone(one.step)}>{steps[one.step]}</Badge> },
                         { key: 'agent', label: 'Agent', cell: (one) => (one.agent ? <span>{one.agent}<span className="block text-sm text-ink-soft">{one.agency}</span></span> : null) }, { key: 'from', label: 'Sent by', cell: (one) => (one.fromId ? <Link href={`/admin/people/${one.fromId}`} className="text-action-dark hover:underline">{one.from}</Link> : one.from) }, { key: 'at', label: 'Came', cell: (one) => formatDateTime(one.at) },
                     ]} />
                     <PageNumbers page={page} pages={pages} go={(to) => go({ page: to })} />
