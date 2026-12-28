@@ -35,7 +35,7 @@ final class AgencyCrmController
 
     public function index(#[CurrentUser] User $user, AgencyListings $listings, Answers $answers, Soldly $soldly, Box $box, Calendars $calendars): Response
     {
-        if ($this->current->get()?->agencyId === null) {
+        if ($this->desk->isAlone()) {
             return Inertia::render('feeds/alone');
         }
 
