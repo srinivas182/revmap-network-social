@@ -20,7 +20,9 @@ use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\RoleSource;
 use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Event;
 use Inertia\Inertia;
 
 final class PeopleModule extends Module
@@ -92,6 +94,7 @@ final class PeopleModule extends Module
 
     public function boot(): void
     {
+        Event::listen(Login::class, FirstRole::class);
         Inertia::share('photo', function (): ?string {
             $id = auth()->id();
 
@@ -114,7 +117,11 @@ final class PeopleModule extends Module
 
     public function settings(): array
     {
-        return [new SettingDefinition('people.check-hours', 'Check new members within this many hours', 'Agents, agencies, groups and new licences.', 'integer', 24, ['min:1', 'max:120'])];
+        return [
+            new SettingDefinition('people.check-hours', 'Check new members within this many hours', 'Agents, agencies, groups and new licences.', 'integer', 24, ['min:1', 'max:120']),
+            new SettingDefinition('people.highest-first', 'Open the highest role after sign-in', 'Off: someone starts in the role they used last. On: they start in the first role of the list below that they have.', 'boolean', false),
+            new SettingDefinition('people.role-order', 'The order of the roles, the highest first', 'With commas between them. A role that is not named comes last.', 'text', FirstRole::ORDER, ['regex:/^[a-z-]+( ?, ?[a-z-]+)*$/']),
+        ];
     }
 
     public function work(): string

@@ -56,6 +56,7 @@ final class InboxModule extends Module
             new SettingDefinition('support.hours', 'Answer help requests within this many hours', 'People see this time when they ask.', 'integer', 24, ['min:1', 'max:120']),
             new SettingDefinition('support.urgent-hours', 'Answer about safety within this many hours', 'Such as a payment trick.', 'integer', 2, ['min:1', 'max:48']),
             new SettingDefinition('support.report-hours', 'Decide about a reported message within this many hours', 'A scam can reach someone else while it waits.', 'integer', 12, ['min:1', 'max:72']),
+            new SettingDefinition('inbox.new-people', 'New people that a member may write to in a day', 'Until the other one answers, one message is all. This keeps spam out.', 'integer', 10, ['min:0', 'max:200'], normal: [3, 30]),
             new SettingDefinition('inbox.keep-months', 'Keep conversations for this many months', 'Counted from the last message. Then the words and files are removed.', 'integer', 24, ['min:3', 'max:84']),
             new SettingDefinition('inbox.reply-domain', 'Domain for answers by email', 'Such as reply.socialrealestate.ai. Leave empty until Brevo receives email for it. The steps are on the Help pages page.', 'text', null, ['regex:/^[a-z0-9.-]+\.[a-z]{2,}$/']),
         ];

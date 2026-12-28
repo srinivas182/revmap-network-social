@@ -41,7 +41,7 @@ final class ModulesController
     private const GROUPS = [
         'safety' => ['Sign-in and safety', 'Who gets in, what stops attackers, and copies of the data.', ['access', 'shield', 'control', 'watchover', 'backups', 'health', 'scale']],
         'homes' => ['Homes and search', 'Listings, the website, the map and what CRMs send.', ['listings', 'feeds', 'search', 'site', 'market', 'tools', 'regions', 'places', 'files']],
-        'clients' => ['Enquiries and clients', 'From the first question to a client for years.', ['leads', 'inbox', 'inspections', 'contacts', 'campaigns', 'clients', 'meet', 'reviews', 'tasks', 'workflows']],
+        'clients' => ['Enquiries and clients', 'From the first question to a client for years.', ['leads', 'referrals', 'inbox', 'inspections', 'contacts', 'campaigns', 'clients', 'meet', 'reviews', 'tasks', 'workflows']],
         'selling' => ['Selling and renting', 'Owners, offers and rental forms.', ['sellers', 'offers', 'rentals']],
         'sharing' => ['Sharing and community', 'Share links, social accounts, groups and the network.', ['sharing', 'social', 'moments', 'network', 'groups', 'rooms']],
         'money' => ['Money', 'What people pay, and what members earn.', ['billing', 'boosts', 'adverts', 'rewards', 'ledger', 'payouts']],

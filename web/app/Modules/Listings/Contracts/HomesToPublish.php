@@ -21,6 +21,9 @@ interface HomesToPublish
     /** The price or weekly rent in dollars. */
     public function value(int $id): ?int;
 
+    /** What it was sold for, in dollars, when that is written down. Also when visitors may not see it. */
+    public function soldFor(int $id): ?int;
+
     /** @param list<int> $ids
      * @return array<int, string>
      */

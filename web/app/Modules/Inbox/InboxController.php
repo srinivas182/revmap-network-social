@@ -12,6 +12,7 @@ use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
+use App\Platform\Roles\Role;
 use App\Platform\Roles\StaffArea;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
@@ -196,7 +197,8 @@ final class InboxController
         $agents = DB::table('thread_people')->join('users', 'users.id', '=', 'user_id')->whereIn('thread_id', $rows->modelKeys())->where('side', 'agent')->orderBy('user_id')->get(['thread_id', 'users.name'])->groupBy('thread_id');
 
         return [
-            'show' => $show, 'search' => $search, 'hasMore' => $rows->count() > 60,
+            'show' => $show, 'search' => $search, 'hasMore' => $rows->count() > 60, 'isOpen' => DB::table('chat_closed')->where('user_id', $user->id)->doesntExist(), 'to' => $request->integer('to') ?: null,
+            'roles' => array_map(fn (Role $one): array => ['key' => $one->value, 'label' => $one->label()], [Role::Agent, Role::Agency, Role::BuyersAgent, Role::PropertyManager, Role::Buyer, Role::Seller, Role::Socialiser, Role::Community, Role::Advertiser]),
             'threads' => $rows->take(60)->map(function (Thread $one) use ($agents): array {
                 $mine = $one->getAttribute('my_side') ?? 'agent';
                 $names = $agents->get($one->id)?->pluck('name')->all() ?? [];

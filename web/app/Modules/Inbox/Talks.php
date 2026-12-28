@@ -9,12 +9,13 @@ use App\Modules\Inbox\Contracts\Conversations;
 use App\Modules\Inbox\Contracts\Question;
 use App\Modules\Sellers\Contracts\HomeOwners;
 use App\Platform\Features\Features;
+use App\Platform\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 final class Talks implements Conversations
 {
-    public function __construct(private readonly Features $features, private readonly Post $post, private readonly HomeOwners $owners) {}
+    public function __construct(private readonly Features $features, private readonly Post $post, private readonly HomeOwners $owners, private readonly Settings $settings) {}
 
     public function open(Question $question, bool $isOpening = true): ?int
     {
@@ -103,12 +104,16 @@ final class Talks implements Conversations
         }
 
         // Two presses at the same moment make one conversation.
-        return DB::transaction(function () use ($from, $to, $words): int {
+        return DB::transaction(function () use ($from, $to, $words): ?int {
             DB::select('select pg_advisory_xact_lock(?, ?)', [min($from->id, $to->id), max($from->id, $to->id)]);
             $known = $this->with($from->id, [$to->id])[$to->id] ?? null;
 
             if ($known !== null) {
                 return $known;
+            }
+
+            if ($this->whyNot($from, $to) !== null) {
+                return null;
             }
 
             $thread = Thread::query()->create(['kind' => 'chat', 'topic' => Thread::PERSON, 'about' => 'Your network', 'name' => $from->name, 'last_at' => now()]);
@@ -118,6 +123,31 @@ final class Talks implements Conversations
 
             return $thread->id;
         });
+    }
+
+    /** Why a first message cannot go. It never says who blocked whom. */
+    public function whyNot(User $from, User $to): ?string
+    {
+        if ($from->id === $to->id || ! $this->features->enabled('inbox.on') || $to->suspended_at !== null || $to->closes_at !== null || $this->areApart($from->id, $to->id)) {
+            return 'You cannot write to this person now.';
+        }
+
+        if (! $this->mayWrite($from->id)) {
+            return 'You cannot write to others now. Ask SRE Support why.';
+        }
+
+        if (isset($this->with($from->id, [$to->id])[$to->id])) {
+            return null;
+        }
+
+        if (DB::table('chat_closed')->where('user_id', $to->id)->exists()) {
+            return 'This person does not take new messages.';
+        }
+
+        $most = (int) $this->settings->get('inbox.new-people');
+        $today = DB::table('threads')->join('thread_people as me', 'me.thread_id', '=', 'threads.id')->where(['topic' => Thread::PERSON, 'me.user_id' => $from->id, 'me.side' => Side::Asker->value])->where('threads.created_at', '>=', now()->subDay())->count();
+
+        return $today >= $most ? "You wrote to {$most} new people today. You can write to more tomorrow." : null;
     }
 
     public function with(int $userId, array $others): array

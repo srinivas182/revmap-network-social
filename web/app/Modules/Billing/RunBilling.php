@@ -22,11 +22,11 @@ final class RunBilling extends Command
             rescue(fn () => $this->write((int) $payer, $book, $post, $settings));
         }
 
-        // Someone opened the payment page and left. We go on trying their saved card.
-        Bill::query()->where('status', 'open')->whereNull('try_at')->where('tries', '<', 5)->where('updated_at', '<', now()->subMinutes(40))->whereHas('payer', fn ($payer) => $payer->whereNotNull('method'))->update(['try_at' => now()]);
+        // Someone opened the payment page and left. We go on trying their saved card. A referral fee is never taken by itself.
+        Bill::query()->where('status', 'open')->where('kind', '<>', Kind::Referral->value)->whereNull('try_at')->where('tries', '<', 5)->where('updated_at', '<', now()->subMinutes(40))->whereHas('payer', fn ($payer) => $payer->whereNotNull('method'))->update(['try_at' => now()]);
         $stripe->isReady() && Bill::query()->where('status', 'open')->where('try_at', '<=', now())->pluck('id')->each(fn (int $id) => Charge::dispatch($id));
 
-        Bill::query()->with(['payer', 'lines'])->where('status', 'open')->whereNull('try_at')->where('due_on', '<', $today)->whereHas('payer', fn ($payer) => $payer->whereNull('method'))->each(function (Bill $bill) use ($post): void {
+        Bill::query()->with(['payer', 'lines'])->where('status', 'open')->whereNull('try_at')->where('due_on', '<', $today)->where(fn ($any) => $any->where('kind', Kind::Referral->value)->orWhereHas('payer', fn ($payer) => $payer->whereNull('method')))->each(function (Bill $bill) use ($post): void {
             $bill->update(['status' => 'late']);
             $post->late($bill);
         });

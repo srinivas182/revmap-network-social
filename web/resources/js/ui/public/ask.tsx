@@ -7,8 +7,7 @@ import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
 import { TextArea } from '@/ui/text-area';
 
-type To = { to: string; agreement: string; name: string | null; email: string | null; phone: string | null };
-const wants = [['visit', 'See it'], ['price', 'Price guide'], ['contract', 'Contract'], ['question', 'Ask something']] as const;
+type To = { to: string; agreement: string; types: { key: string; label: string; needsWords: boolean }[]; name: string | null; email: string | null; phone: string | null };
 
 /** One short form for a home, an agent and an advert. The box starts empty, and the words beside it are the ones we keep. */
 export function AskForm({ kind, id, rental = false, words = '', done }: { kind: 'home' | 'agent' | 'advert'; id: number; rental?: boolean; words?: string; done: () => void }) {
@@ -41,8 +40,8 @@ export function AskForm({ kind, id, rental = false, words = '', done }: { kind: 
     const turn = (key: string) => setForm({ ...form, wants: form.wants.includes(key) ? form.wants.filter((one) => one !== key) : [...form.wants, key] });
     return (
         <form onSubmit={send} className="space-y-4" noValidate>
-            {kind === 'home' && <fieldset><legend className="mb-2 font-medium">What do you want?</legend><div className="flex flex-wrap gap-2">{wants.filter(([key]) => !rental || key !== 'contract').map(([key, label]) => <label key={key} className="flex min-h-11 cursor-pointer items-center rounded-pill border border-line-strong px-4 font-medium has-checked:border-action has-checked:bg-action has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action"><input type="checkbox" className="sr-only" checked={form.wants.includes(key)} onChange={() => turn(key)} />{label}</label>)}</div></fieldset>}
-            <TextArea label={kind === 'advert' ? 'What do you need?' : 'Your message'} rows={3} maxLength={2000} value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} error={errors.message} />
+            {to.types.length > 0 && <fieldset><legend className="mb-2 font-medium">What do you want?</legend><div className="flex flex-wrap gap-2">{to.types.filter(({ key }) => !rental || key !== 'contract').map(({ key, label }) => <label key={key} className="flex min-h-11 cursor-pointer items-center rounded-pill border border-line-strong px-4 font-medium has-checked:border-action has-checked:bg-action has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action"><input type="checkbox" className="sr-only" checked={form.wants.includes(key)} onChange={() => turn(key)} />{label}</label>)}</div></fieldset>}
+            <TextArea label={kind === 'advert' ? 'What do you need?' : 'Your message'} rows={3} maxLength={2000} required={form.wants.length === 0 || to.types.some((one) => one.needsWords && form.wants.includes(one.key))} value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} error={errors.message} />
             <TextField label="Name" required autoComplete="name" maxLength={80} {...text('name')} />
             <div className="grid gap-4 sm:grid-cols-2"><TextField label="Phone" type="tel" autoComplete="tel" {...text('phone')} /><TextField label="Email" type="email" autoComplete="email" {...text('email')} /></div>
             <div aria-hidden className="absolute -left-[9999px]"><label>Leave this empty<input tabIndex={-1} autoComplete="off" value={form.company_url} onChange={(event) => setForm({ ...form, company_url: event.target.value })} /></label></div>

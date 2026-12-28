@@ -14,12 +14,12 @@ import { ContactWhole } from './whole';
 
 type Props = Choices & {
     search: string; tag: string | null; agent: number | null; hasAgency: boolean; people: Row[]; found: number; older: string | null; newer: string | null; tags: { label: string; value: number }[]; byAgent: { label: string; value: number }[]; missing: { total: number; some: { name: string; from: string }[] };
-    counts: { total: number; may: number; birthdays: number; dates: number; fresh: number; ask: number; nobody: number }; opened: Whole | null; hasCampaigns: boolean; hasTasks: boolean; mayExport: boolean;
+    counts: { total: number; may: number; birthdays: number; dates: number; fresh: number; ask: number; nobody: number }; opened: Whole | null; hasCampaigns: boolean; hasTasks: boolean; mayExport: boolean; isWork: boolean;
 };
 
 /** Everyone the agency knows: from its CRM, from its leads, and by hand. */
 export default function Contacts(props: Props) {
-    const { search, tag, agent, team, people, found, older, newer, counts, tags, byAgent, missing, opened, hasCampaigns, hasTasks, mayExport } = props;
+    const { search, tag, agent, team, people, found, older, newer, counts, tags, byAgent, missing, opened, hasCampaigns, hasTasks, mayExport, isWork } = props;
     const isNew = usePage().url.includes('new=1');
     const [words, setWords] = useState(search);
     const [one, setOne] = useState<Whole | null>(opened);
@@ -33,8 +33,8 @@ export default function Contacts(props: Props) {
     return (
         <>
             <Head title="Contacts" />
-            <PageTitle title="Contacts" actions={<>{hasCampaigns && <ButtonLink look="line" href="/campaigns"><Megaphone size={18} aria-hidden />Campaigns</ButtonLink>}<Button look="line" onClick={() => setForm('import')}><Upload size={18} aria-hidden />From your CRM</Button><Button onClick={() => setForm('new')}><Plus size={18} aria-hidden />New contact</Button></>}>{props.hasAgency && agents.length === 0 ? 'The people you look after.' : 'Everyone you know, in one place.'}</PageTitle>
-            {isEmpty ? <Card><Empty title="Bring your contacts" icon={UsersRound}>Export them from your CRM and choose the file here. Names, tags, birthdays and dates come with them.</Empty><Button className="mx-auto mb-4 flex" onClick={() => setForm('import')}><Upload size={18} aria-hidden />Choose the file</Button></Card> : <>
+            <PageTitle title="Contacts" actions={<>{hasCampaigns && <ButtonLink look="line" href="/campaigns"><Megaphone size={18} aria-hidden />Campaigns</ButtonLink>}<Button look="line" onClick={() => setForm('import')}><Upload size={18} aria-hidden />{isWork ? 'From your CRM' : 'From a file'}</Button><Button onClick={() => setForm('new')}><Plus size={18} aria-hidden />New contact</Button></>}>{props.hasAgency && agents.length === 0 ? 'The people you look after.' : 'Everyone you know, in one place.'}</PageTitle>
+            {isEmpty ? <Card><Empty title="Bring your contacts" icon={UsersRound}>{isWork ? 'Export them from your CRM and choose the file here. Names, tags, birthdays and dates come with them.' : 'Add the people you know, one by one or from a file of your phone or email. You see the same people in every role you have, and nobody else sees them.'}</Empty><div className="mb-4 flex flex-wrap justify-center gap-2.5">{!isWork && <Button onClick={() => setForm('new')}><Plus size={18} aria-hidden />New contact</Button>}<Button look={isWork ? 'action' : 'line'} onClick={() => setForm('import')}><Upload size={18} aria-hidden />Choose the file</Button></div></Card> : <>
                 <KpiGrid items={[
                     { label: 'Contacts', value: formatNumber(counts.total), note: `${formatNumber(counts.fresh)} new in 28 days`, tone: 'plain' },
                     { label: 'May get campaigns', value: formatNumber(counts.may), note: counts.ask > 0 ? `${formatNumber(counts.ask)} not known yet` : 'Everyone is clear', tone: counts.may > 0 ? 'good' : 'warn' },

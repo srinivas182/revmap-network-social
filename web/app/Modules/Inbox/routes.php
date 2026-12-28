@@ -7,6 +7,7 @@ use App\Modules\Inbox\GuestController;
 use App\Modules\Inbox\HelpController;
 use App\Modules\Inbox\Inbound;
 use App\Modules\Inbox\InboxController;
+use App\Modules\Inbox\MembersController;
 use App\Modules\Inbox\RepliesController;
 use App\Modules\Inbox\ReportsController;
 use App\Modules\Inbox\SupportController;
@@ -14,6 +15,12 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->prefix('messages')->group(function (): void {
+    Route::controller(MembersController::class)->group(function (): void {
+        Route::get('/people', 'find')->middleware('throttle:places');
+        Route::get('/people/{id}', 'one')->whereNumber('id')->middleware('throttle:places');
+        Route::post('/people/{id}', 'write')->whereNumber('id')->middleware('throttle:form');
+        Route::put('/open', 'choose');
+    });
     Route::controller(InboxController::class)->group(function (): void {
         Route::get('/', 'index');
         Route::get('/files/{id}', 'download')->whereNumber('id');

@@ -13,6 +13,7 @@ use App\Modules\People\Contracts\Memberships;
 use App\Modules\People\People;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
+use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
@@ -109,11 +110,20 @@ it('brings in people from leads, who get no campaigns until they agree', functio
     $this->get('/contacts')->assertInertia(fn ($page) => $page->where('missing.total', 0));
 });
 
-it('is not there for a buyer, a seller or a socialiser', function (Role $role): void {
+it('gives everybody one book for all their own roles, apart from the one of an agency', function (): void {
     $user = User::factory()->create();
-    app(Memberships::class)->join($user, $role);
-    $this->actingAs($user)->get('/contacts')->assertNotFound();
-})->with([Role::Buyer, Role::Seller, Role::Socialiser]);
+    app(Memberships::class)->join($user, Role::Buyer);
+    $this->actingAs($user)->post('/contacts', ['name' => 'Aunt May', 'phone' => '0400 111 222', 'agree' => 'no'])->assertSessionHasNoErrors();
+    app(Memberships::class)->join($user, Role::Socialiser);
+    app(CurrentRole::class)->refresh();
+    $this->get('/contacts')->assertOk()->assertInertia(fn ($page) => $page->where('people.0.name', 'Aunt May')->where('isWork', false)->where('hasAgency', false));
+
+    // As an agent of an agency, only the people of the agency are there.
+    $member = app(People::class)->add($user, Role::Agent, $this->agency, 'active');
+    $user->forceFill(['last_role' => (string) $member->id])->save();
+    app(CurrentRole::class)->refresh();
+    $this->get('/contacts')->assertOk()->assertInertia(fn ($page) => $page->has('people', 0)->where('hasAgency', true));
+});
 
 it('gives the owner a file that a spreadsheet cannot run', function (): void {
     Contact::query()->create(['agency_id' => $this->agency->id, 'name' => '=HYPERLINK("x")', 'phone' => '+61 412 000 111', 'agree' => 'yes']);

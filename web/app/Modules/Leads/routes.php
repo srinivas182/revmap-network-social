@@ -3,9 +3,15 @@
 declare(strict_types=1);
 
 use App\Modules\Leads\AskController;
+use App\Modules\Leads\AskTypesController;
 use App\Modules\Leads\CallsController;
 use App\Modules\Leads\LeadsController;
 use Illuminate\Support\Facades\Route;
+
+Route::middleware(['auth', 'staff:pages'])->prefix('admin/enquiry-types')->controller(AskTypesController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::put('/', 'save');
+});
 
 Route::middleware('module:leads.on')->group(function (): void {
     Route::get('/ask/{kind}/{id}', [AskController::class, 'show'])->whereIn('kind', ['home', 'agent', 'advert'])->whereNumber('id')->middleware('throttle:form');
