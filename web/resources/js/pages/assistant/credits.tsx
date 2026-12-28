@@ -1,4 +1,4 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { Plus } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime, formatDay, formatMoney, formatNumber } from '@/lib/format';
@@ -19,6 +19,8 @@ type Props = {
 
 export default function Credits({ free, extra, freeEachMonth, used, renews, on, shared, mayManage, asked, myLimit, tasks, days, people, history, packs }: Props) {
     const [buying, setBuying] = useState(false);
+    const [paying, setPaying] = useState(false);
+    const wrong = (usePage().props.errors as Record<string, string>).order;
     const [person, setPerson] = useState<Person | null>(null);
     const left = free + extra;
     return (
@@ -27,7 +29,7 @@ export default function Credits({ free, extra, freeEachMonth, used, renews, on, 
             <PageTitle title="AI credits" actions={packs.length > 0 ? <Button onClick={() => setBuying(true)}><Plus size={19} aria-hidden />Buy credits</Button> : mayManage || !shared ? <Button disabled={asked} onClick={() => router.post('/ai-credits/more', {}, { preserveScroll: true })}><Plus size={19} aria-hidden />{asked ? 'We have your request' : 'Ask for more'}</Button> : undefined}>{shared ? 'Everyone in your agency shares these.' : 'Use them to write faster.'}</PageTitle>
             {!on && <div className="mb-4"><Notice>AI is not switched on yet. Your credits wait for you.</Notice></div>}
             {myLimit !== null && <div className="mb-4"><Notice>Your agency gives you up to {formatNumber(myLimit)} credits a month.</Notice></div>}
-            <Dialog title="Buy credits" open={buying} onClose={() => setBuying(false)}><p className="mb-4 text-ink-soft">Bought credits never end. Your free ones are used first.</p><ul className="grid gap-2.5">{packs.map((one) => <li key={one.id}><Button look="line" className="w-full justify-between! px-4" onClick={() => router.post('/ai-credits/buy', { pack: one.id })}><span>{formatNumber(one.credits)} credits</span><strong>{one.price === null ? '' : formatMoney(one.price)}</strong></Button></li>)}</ul></Dialog>
+            <Dialog title="Buy credits" open={buying} onClose={() => setBuying(false)}><p className="mb-4 text-ink-soft">Bought credits never end. Your free ones are used first.</p>{wrong && <div className="mb-4"><Notice tone="bad">{wrong}</Notice></div>}<ul className="grid gap-2.5">{packs.map((one) => <li key={one.id}><Button look="line" className="w-full justify-between! px-4" disabled={paying} onClick={() => router.post('/ai-credits/buy', { pack: one.id }, { preserveScroll: true, preserveState: true, onStart: () => setPaying(true), onError: () => setPaying(false) })}><span>{formatNumber(one.credits)} credits</span><strong>{one.price === null ? '' : formatMoney(one.price)}</strong></Button></li>)}</ul></Dialog>
             <KpiGrid items={[
                 { label: 'Left', value: formatNumber(left), note: left < 10 ? 'Running low' : 'Ready to use', tone: left < 10 ? 'warn' : 'good' },
                 { label: 'Used this month', value: formatNumber(used), note: shared && !mayManage ? 'By you' : shared ? 'By your agency' : 'By you', tone: 'plain' },
