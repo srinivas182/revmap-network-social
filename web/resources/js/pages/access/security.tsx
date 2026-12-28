@@ -87,7 +87,7 @@ export default function Security(props: Props) {
             <Dialog title="Your ten backup codes" open={codes !== null} onClose={() => setCodes(null)}>{codes && <BackupCodes codes={codes} onClose={() => setCodes(null)} />}</Dialog>
             <Dialog title="Your mobile" open={open === 'phone'} onClose={() => setOpen(null)}>
                 {phoneWaiting ? <CodeField value={code.data.code} onChange={(value) => code.setData('code', value)} onDone={(value) => { code.transform(() => ({ code: value })); code.post('/account/phone/code', { preserveScroll: true, onSuccess: () => setOpen(null), onError: () => code.setData('code', '') }); }} error={code.errors.code} />
-                    : <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); mobile.post('/account/phone', { preserveScroll: true }); }}><TextField label="Mobile" type="tel" autoComplete="tel" placeholder="0412 345 678" value={mobile.data.phone} onChange={(event) => mobile.setData('phone', event.target.value)} error={mobile.errors.phone ?? (mobile.errors as Record<string, string>).code} /><Button type="submit" busy={mobile.processing} className="w-full">Send me a code</Button></form>}
+                    : <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); mobile.post('/account/phone', { preserveScroll: true }); }}><TextField required label="Mobile" type="tel" autoComplete="tel" placeholder="0412 345 678" value={mobile.data.phone} onChange={(event) => mobile.setData('phone', event.target.value)} error={mobile.errors.phone ?? (mobile.errors as Record<string, string>).code} /><Button type="submit" busy={mobile.processing} className="w-full">Send me a code</Button></form>}
             </Dialog>
         </>
     );

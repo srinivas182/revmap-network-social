@@ -3,6 +3,7 @@ import { Check, Circle, Copy } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDay, formatDateTime, formatNumber } from '@/lib/format';
 import { Button } from '@/ui/button';
+import { HowItWorks } from '@/ui/how-it-works';
 import { Badge, Card, PageTitle } from '@/ui/card';
 import { RankBars } from '@/ui/charts';
 import { Dialog } from '@/ui/dialog';
@@ -30,6 +31,14 @@ export default function Launch({ lines, day, daysLeft }: { lines: Line[]; day: s
         <>
             <Head title="Launch" />
             <PageTitle title={open.length === 0 ? 'Ready to open' : `${open.length} ${open.length === 1 ? 'thing' : 'things'} before we open`} actions={<Button look="line" onClick={() => setChoosing(true)}>{day ? 'Change the day' : 'Choose the day'}</Button>}>We count what we can see. The rest is done when a person says so, with name and time.</PageTitle>
+            <HowItWorks lines={[
+                ['This page', 'The last checks before the public can use SRE. It is for the SRE team only.'],
+                ['Who does what', 'Every line has an owner. Lines with numbers count themselves, the others need one press when they are done.'],
+                ['First agencies', 'A few agencies use the real site before everyone else and tell us each day how it went. That is the pilot.'],
+                ['Open in waves', 'One press opens a group of functions, first for the pilot agencies and later for everyone.'],
+                ['From the old site', 'Brings the members, homes and links over. A practice run changes nothing.'],
+                ['The day', 'The date is a plan. Nothing opens by itself on that day.'],
+            ]} />
             <LaunchTabs now="/admin/launch" />
             <KpiGrid items={[
                 { label: 'Ready', value: `${done} of ${lines.length}`, note: 'Everything together', tone: open.length === 0 ? 'good' : 'info' },

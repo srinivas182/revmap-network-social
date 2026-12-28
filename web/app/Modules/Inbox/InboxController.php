@@ -36,7 +36,23 @@ final class InboxController
     {
         $this->claim($user);
 
-        return Inertia::render('inbox/index', [...$this->list($user, $request), 'thread' => null]);
+        return Inertia::render('inbox/index', [...$this->list($user, $request, $this->splits() ? false : null), 'thread' => null]);
+    }
+
+    /** What people ask about homes, agents and adverts. The chats between members stay under Messages. */
+    public function enquiries(#[CurrentUser] User $user, Request $request): Response
+    {
+        $this->claim($user);
+
+        return Inertia::render('inbox/index', [...$this->list($user, $request, true), 'thread' => null]);
+    }
+
+    /** Who gets enquiries has a page for them. Everyone else finds their own questions under Messages. */
+    private function splits(): bool
+    {
+        $role = $this->current->get()?->role;
+
+        return $role !== null && in_array($role, InboxModule::ASKED, true);
     }
 
     public function show(#[CurrentUser] User $user, Request $request, Post $post, Replies $replies, AiDesk $desk, Features $features, int $id): Response
@@ -50,7 +66,7 @@ final class InboxController
         $isAgent = $side === Side::Agent && ! $thread->isPersonal();
 
         return Inertia::render('inbox/index', [
-            ...$this->list($user, $request),
+            ...$this->list($user, $request, $this->splits() ? $side === Side::Agent && $thread->isEnquiry() : null),
             'thread' => [
                 'id' => $thread->id, 'kind' => $thread->kind, 'side' => $side->value, 'name' => $this->title($thread, $side), 'about' => $thread->about, 'isClosed' => $thread->closed_at !== null, 'isBlocked' => $thread->is_blocked, 'dueAt' => $thread->isSupport() && $thread->waits_since !== null ? $thread->due_at?->toIso8601String() : null, 'helped' => $thread->helped,
                 'home' => $thread->topic === 'home' && $thread->subject_id !== null ? "/property/{$thread->subject_id}" : null, 'lead' => $isAgent && $thread->lead_id !== null && $features->enabled('leads.on', $user) ? "/leads/{$thread->lead_id}" : null, 'guest' => $isAgent ? $thread->guest_email : null, 'canBlock' => ! $thread->isSupport(), 'waitsForAnswer' => $thread->waitsForAnswer($side),
@@ -184,12 +200,16 @@ final class InboxController
     }
 
     /** @return array<string, mixed> */
-    private function list(User $user, Request $request): array
+    private function list(User $user, Request $request, ?bool $isAsked): array
     {
         $show = in_array($request->query('show'), ['waiting', 'done'], true) ? $request->query('show') : 'open';
         $search = trim((string) $request->string('search')->limit(60, ''));
         $like = '%'.addcslashes($search, '%_\\').'%';
         $rows = $this->door->threads($user)->leftJoin('thread_people as me', fn ($join) => $join->on('me.thread_id', '=', 'threads.id')->where('me.user_id', $user->id))
+            ->when($isAsked !== null, function (Builder $query) use ($isAsked): void {
+                $enquiry = fn (Builder $one): Builder => $one->where('threads.kind', 'chat')->where('threads.topic', '<>', Thread::PERSON)->where(fn (Builder $any) => $any->whereNull('me.side')->orWhere('me.side', 'agent'));
+                $isAsked ? $query->where($enquiry) : $query->whereNot($enquiry);
+            })
             ->when($show === 'done', fn (Builder $query) => $query->whereNotNull('closed_at'), fn (Builder $query) => $search === '' ? $query->whereNull('closed_at') : $query)
             ->when($show === 'waiting', fn (Builder $query) => $query->whereNotNull('waits_since')->where('kind', 'chat')->where(fn (Builder $any) => $any->whereNull('me.side')->orWhere('me.side', 'agent')))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $any) => $any->whereLike('about', $like)->orWhereLike('name', $like)->orWhereExists(fn ($said) => $said->from('thread_messages')->whereColumn('thread_id', 'threads.id')->whereNull('removed_at')->where('side', '!=', 'note')->whereLike('words', $like))))
@@ -197,7 +217,7 @@ final class InboxController
         $agents = DB::table('thread_people')->join('users', 'users.id', '=', 'user_id')->whereIn('thread_id', $rows->modelKeys())->where('side', 'agent')->orderBy('user_id')->get(['thread_id', 'users.name'])->groupBy('thread_id');
 
         return [
-            'show' => $show, 'search' => $search, 'hasMore' => $rows->count() > 60, 'isOpen' => DB::table('chat_closed')->where('user_id', $user->id)->doesntExist(), 'to' => $request->integer('to') ?: null,
+            'area' => $isAsked === true ? 'enquiries' : 'messages', 'show' => $show, 'search' => $search, 'hasMore' => $rows->count() > 60, 'isOpen' => DB::table('chat_closed')->where('user_id', $user->id)->doesntExist(), 'to' => $request->integer('to') ?: null,
             'roles' => array_map(fn (Role $one): array => ['key' => $one->value, 'label' => $one->label()], [Role::Agent, Role::Agency, Role::BuyersAgent, Role::PropertyManager, Role::Buyer, Role::Seller, Role::Socialiser, Role::Community, Role::Advertiser]),
             'threads' => $rows->take(60)->map(function (Thread $one) use ($agents): array {
                 $mine = $one->getAttribute('my_side') ?? 'agent';

@@ -23,7 +23,7 @@ enum Kind: string
             self::Buyer => 'Looks for a home to buy. Goes to the agent you choose.',
             self::Tenant => 'Looks for a home to rent. Goes to the agent you choose.',
             self::Seller => 'Wants to sell a home. SRE finds the right agent.',
-            self::Investor => 'Wants to buy or sell as an investment. SRE finds the right agent.',
+            self::Investor => 'Owns a home and wants to let it. SRE finds the right agent.',
         };
     }
 

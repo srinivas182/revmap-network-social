@@ -3,11 +3,11 @@ export type Item = { label: string; href: string; icon: string };
 /** What a role opens every day. It stands on top, without a title. */
 const daily: Record<string, string[]> = {
     admin: ['/admin', '/admin/work', '/tasks', '/admin/support'],
-    agent: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/tasks'],
-    agency: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/tasks'],
-    staff: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/tasks'],
-    'property-manager': ['/dashboard', '/applications', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/tasks'],
-    'buyers-agent': ['/dashboard', '/clients', '/contacts', '/leads', '/search', '/messages', '/tasks'],
+    agent: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/tasks'],
+    agency: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/tasks'],
+    staff: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/tasks'],
+    'property-manager': ['/dashboard', '/applications', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/tasks'],
+    'buyers-agent': ['/dashboard', '/clients', '/contacts', '/leads', '/search', '/enquiries', '/messages', '/tasks'],
     buyer: ['/dashboard', '/search', '/saved', '/my-visits', '/messages', '/contacts', '/tasks'],
     seller: ['/dashboard', '/sell', '/offers', '/leads', '/inspections', '/messages', '/contacts', '/tasks'],
     community: ['/dashboard', '/group', '/share', '/messages', '/contacts', '/tasks'],

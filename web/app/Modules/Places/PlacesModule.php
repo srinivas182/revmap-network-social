@@ -64,7 +64,7 @@ final class PlacesModule extends Module
 
     public function schedule(Schedule $schedule): void
     {
-        $schedule->command('places:tidy')->dailyAt('03:20')->onOneServer();
+        $schedule->command('places:tidy')->everyFiveMinutes()->onOneServer();
     }
 
     public function region(): string

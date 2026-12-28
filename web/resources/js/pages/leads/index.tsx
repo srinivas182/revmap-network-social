@@ -9,7 +9,7 @@ import { Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
 import { KpiGrid, type KpiData } from '@/ui/kpi';
-import { ago, dollars, EndDialog, Heat, type LeadCard, type Stage } from './parts';
+import { ago, DayDialog, dollars, EndDialog, Heat, needsDay, type LeadCard, type Stage } from './parts';
 
 type Props = {
     stages: Stage[]; leads: LeadCard[]; team: Record<string, string>; mayChange: boolean; most: number; isAdvert: boolean; calls: boolean; show: 'all' | 'late'; lateHours: number;
@@ -27,6 +27,7 @@ export default function Leads({ stages, leads, team, mayChange, most, isAdvert, 
     const [over, setOver] = useState<number | null>(null);
     const [ending, setEnding] = useState<{ lead: LeadCard; stage: Stage } | null>(null);
     const [back, setBack] = useState<{ lead: LeadCard; stage: Stage; was: Stage } | null>(null);
+    const [coming, setComing] = useState<{ lead: LeadCard; stage: Stage } | null>(null);
     const [editing, setEditing] = useState(false);
     const find = words.trim().toLowerCase();
     const shown = leads.filter((one) => (filter === 'all' || (filter === 'late' ? one.late : one.heat === 'hot')) && (who === '' || one.agent === who) && (find === '' || `${one.name} ${one.about} ${one.phone ?? ''}`.toLowerCase().includes(find))).sort((a, b) => Number(b.late) - Number(a.late));
@@ -36,6 +37,7 @@ export default function Leads({ stages, leads, team, mayChange, most, isAdvert, 
         const was = stages.find((one) => one.id === lead.stage);
         if (stage.kind !== 'open') setEnding({ lead, stage });
         else if (was && was.kind !== 'open') setBack({ lead, stage, was });
+        else if (needsDay(stage)) setComing({ lead, stage });
         else router.put(`/leads/${lead.id}/stage`, { stage: id }, { preserveScroll: true, preserveState: true });
     };
     const drop = (id: number) => { const lead = leads.find((one) => one.id === dragged); setOver(null); setDragged(null); if (lead) move(lead, id); };
@@ -82,6 +84,7 @@ export default function Leads({ stages, leads, team, mayChange, most, isAdvert, 
                 {mayChange && <Button look="line" className="mt-4 w-full lg:hidden" onClick={() => setEditing(true)}><Settings2 size={18} aria-hidden />Change your stages</Button>}
             </>}
             <Dialog title={back ? `Move ${back.lead.name} back?` : ''} open={back !== null} onClose={() => setBack(null)}>{back && <><p>This lead is under <strong>{back.was.name}</strong>{back.was.kind === 'won' ? ', so it is counted as sold. Moving it back takes it out of your sold numbers.' : '.'} The history of the lead keeps both steps.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setBack(null)}>Leave it</Button><Button onClick={() => router.put(`/leads/${back.lead.id}/stage`, { stage: back.stage.id }, { preserveScroll: true, preserveState: true, onSuccess: () => setBack(null) })}>Move to {back.stage.name}</Button></div></>}</Dialog>
+            <DayDialog lead={coming?.lead ?? null} stage={coming?.stage ?? null} close={() => setComing(null)} />
             {ending && <EndDialog lead={ending.lead} stage={ending.stage} close={() => setEnding(null)} />}
             <Dialog title="Your stages" open={editing} onClose={() => setEditing(false)}><Stages stages={stages} most={most} done={() => setEditing(false)} /></Dialog>
         </>

@@ -148,7 +148,7 @@ final class ListingsController
 
         // Both or neither: a home is never sold with its buyer lost on the way.
         DB::transaction(function () use ($listing, $to, $user, $input, $price): void {
-            $this->listings->move($listing, $to, $user, $to === Status::Sold ? ['sold_price' => $price, 'show_sold_price' => $input['show_sold_price'] ?? true, 'sold_on' => $input['sold_on'] ?? today()->toDateString()] : []);
+            $this->listings->move($listing, $to, $user, $to === Status::Sold ? ['sold_price' => $price, 'show_sold_price' => $input['show_sold_price'] ?? true, 'sold_on' => $input['sold_on'] ?? now(HomeTime::zone($listing->state))->toDateString()] : []);
 
             if ($to === Status::Sold && (isset($input['buyer']['lead']) || filled($input['buyer']['name'] ?? null))) {
                 app(HomeBuyers::class)->keep($listing->id, $input['buyer'], $price, $user);

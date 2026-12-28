@@ -152,6 +152,7 @@ it('lets a role that was never approved look, and change nothing', function (Rol
 })->with([Role::Agent, Role::Agency, Role::PropertyManager, Role::BuyersAgent]);
 
 it('shows every role with what it does and what it still needs', function (): void {
+    app(Settings::class)->set('people.community-alone', false, 'test');
     $buyer = ($this->hold)(Role::Buyer);
     ($this->use)($buyer);
     $this->actingAs($this->person)->post('/roles', ['role' => 'community'])->assertRedirect();

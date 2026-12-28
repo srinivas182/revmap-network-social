@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\People;
 
 use App\Models\User;
+use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\People\Contracts\Arrivals;
 use App\Modules\People\Contracts\Memberships;
 use App\Platform\Audit\Audit;
@@ -18,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 /** Adds, reads and ends roles. */
 final class People implements Arrivals, Memberships, RoleSource
 {
-    public function __construct(private readonly EventRecorder $events, private readonly Audit $audit) {}
+    public function __construct(private readonly EventRecorder $events, private readonly Audit $audit, private readonly RoleRules $rules) {}
 
     public function with(?Role $role): Builder
     {
@@ -28,9 +29,9 @@ final class People implements Arrivals, Memberships, RoleSource
     public function join(User $user, Role $role): void
     {
         DB::transaction(function () use ($user, $role): void {
-            // Everyone can look for a home, so every account starts as a member.
-            $member = $this->add($user, Role::Buyer);
-            $chosen = $role === Role::Buyer ? $member : $this->add($user, $role);
+            // Everyone can look for a home, so every account starts as a member. Only a group stands alone.
+            $chosen = $role === Role::Community && $this->rules->communityIsAlone() ? $this->add($user, $role) : $this->add($user, Role::Buyer);
+            $chosen = $role === $chosen->role ? $chosen : $this->add($user, $role);
             $user->forceFill(['last_role' => (string) $chosen->id])->save();
         });
     }
@@ -71,6 +72,36 @@ final class People implements Arrivals, Memberships, RoleSource
             $this->audit->record('role.added', 'user:'.$user->id, after: ['role' => $role->value]);
 
             return $membership;
+        });
+    }
+
+    /**
+     * Someone comes to work for an agency. The role they have on their own goes with them, so there is one record.
+     * Only an agent who still sells homes alone keeps both, until those homes are done.
+     *
+     * @param  list<string>|null  $permissions
+     */
+    public function bring(User $user, Role $role, Agency $agency, ?array $permissions = null, ?int $office = null, string $pays = 'agency'): Membership
+    {
+        return DB::transaction(function () use ($user, $role, $agency, $permissions, $office, $pays): Membership {
+            $there = Membership::query()->where(['user_id' => $user->id, 'role' => $role->value, 'agency_id' => $agency->id])->where('status', '<>', 'ended')->first();
+            $own = Membership::query()->where(['user_id' => $user->id, 'role' => $role->value])->whereNull('agency_id')->where('status', '<>', 'ended')->first();
+
+            if ($there !== null || $own === null || $own->status === 'paused') {
+                return $there ?? $this->add($user, $role, $agency, $role === Role::Staff ? 'active' : 'todo', $permissions, $office, $pays);
+            }
+
+            if ($own->status === 'active' && app(OpenTimes::class)->sales($user, $own->context()) !== []) {
+                $new = $this->add($user, $role, $agency, 'active', $permissions, $office, $pays);
+                $new->update(['approved_at' => now(), 'licence_expires_on' => $own->licence_expires_on]);
+
+                return $new;
+            }
+
+            $own->update(['agency_id' => $agency->id, 'permissions' => $permissions, 'office_id' => $office, 'pays' => $pays]);
+            $this->audit->record('role.moved', 'user:'.$user->id, after: ['role' => $role->value, 'agency' => $agency->id]);
+
+            return $own;
         });
     }
 

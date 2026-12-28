@@ -11,10 +11,10 @@ import { ExternalLink, MapPinned } from '@/ui/icons';
 import { KpiGrid } from '@/ui/kpi';
 
 type Sent = { id: number; name: string; size: number; got: number; states: string; status: 'sending' | 'reading' | 'done' | 'failed'; note: string | null; at: string };
-type Props = { total: number; suburbs: number; piece: number; states: Record<string, number>; all: string[]; file: Sent | null };
+type Props = { total: number; suburbs: number; piece: number; states: Record<string, number>; all: string[]; millions: Record<string, number>; free: number; file: Sent | null };
 
 /** One file with every address of Australia. It comes from the admin's own computer, in pieces. */
-export default function Addresses({ total, suburbs, piece, states, all, file }: Props) {
+export default function Addresses({ total, suburbs, piece, states, all, millions, free, file }: Props) {
     const [chosen, setChosen] = useState<File | null>(null);
     const [wanted, setWanted] = useState<string[]>(file?.states.split(',') ?? ['VIC']);
     const [got, setGot] = useState<number | null>(null);
@@ -23,6 +23,8 @@ export default function Addresses({ total, suburbs, piece, states, all, file }: 
     const [problem, setProblem] = useState<string | null>(null);
     const stopped = useRef(false);
     const busy = got !== null;
+    const count = wanted.reduce((sum, one) => sum + (millions[one] ?? 0), 0);
+    const needs = Math.ceil((2 * (chosen?.size ?? 1.2 * 1024 ** 3)) / 1024 ** 3 + 3 + 0.5 * count);
     const reading = file?.status === 'reading';
     usePoll(reading ? 5000 : 60000);
     useEffect(() => {
@@ -66,7 +68,7 @@ export default function Addresses({ total, suburbs, piece, states, all, file }: 
             ]} />
             <div className="grid gap-4 *:min-w-0 lg:grid-cols-[1.35fr_1fr] lg:items-start lg:gap-5">
                 <Card title="Send the file">
-                    {reading ? <Notice tone="info">The file is here. We are reading the addresses of {file.states}. This can take half an hour. You may close this page.</Notice> : busy && chosen ? (
+                    {reading ? <Notice tone="info">The file is here. We are reading the addresses of {file.states}. All of Australia takes an hour or two. You may close this page.{file?.note && <strong className="mt-1 block">{file.note}</strong>}</Notice> : busy && chosen ? (
                         <div aria-live="polite">
                             <p className="flex justify-between gap-3"><strong className="font-semibold">{share}%</strong><span className="text-ink-soft">{formatBytes(got)} of {formatBytes(chosen.size)}</span></p>
                             <div role="progressbar" aria-label="Sending the file" aria-valuenow={share} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-3 overflow-hidden rounded-pill bg-line"><div className="h-full rounded-pill bg-chart-3" style={{ width: `${share}%` }} /></div>
@@ -78,7 +80,7 @@ export default function Addresses({ total, suburbs, piece, states, all, file }: 
                             {file?.note && <Notice tone={file.status === 'done' ? 'good' : 'bad'}>{file.note}</Notice>}
                             {half && <Notice tone="info">{Math.floor((half.got / half.size) * 100)}% of {half.name} is here already. Choose the same file again, and it goes on from there.</Notice>}
                             <FileField label="The ZIP file from Geoscape" help="G-NAF-CORE, about 1 GB. Leave it closed." accept=".zip,.psv" file={chosen} onChange={(one) => { setChosen(one); setProblem(null); }} error={problem ?? undefined} />
-                            <fieldset><legend className="font-medium">Which states?</legend><p className="text-sm text-ink-soft">Start with one: it is ready sooner. You can send the file again for more.</p><div className="mt-2 grid grid-cols-4 gap-2">{all.map((one) => <label key={one} className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-control border font-medium ${wanted.includes(one) ? 'border-action bg-action-soft text-action-dark' : 'border-line-strong'}`}><input type="checkbox" className="size-4 accent-action" checked={wanted.includes(one)} onChange={() => setWanted(wanted.includes(one) ? wanted.filter((old) => old !== one) : [...wanted, one])} />{one}</label>)}</div></fieldset>
+                            <fieldset><legend className="font-medium">Which states?</legend><p className="text-sm text-ink-soft">Fewer states are ready sooner. You can send the file again for more.</p><div className="mt-2 grid grid-cols-4 gap-2">{all.map((one) => <label key={one} className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-control border font-medium ${wanted.includes(one) ? 'border-action bg-action-soft text-action-dark' : 'border-line-strong'}`}><input type="checkbox" className="size-4 accent-action" checked={wanted.includes(one)} onChange={() => setWanted(wanted.includes(one) ? wanted.filter((old) => old !== one) : [...wanted, one])} />{one}</label>)}</div><p className={`mt-2 text-sm ${needs > free ? 'font-medium text-bad' : 'text-ink-soft'}`}>About {count.toFixed(1)} million addresses. Needs {needs} GB of room, and {free} GB are free.{needs > free && ' Choose fewer states.'}</p></fieldset>
                             <Button className="w-full" disabled={!chosen || wanted.length === 0} onClick={() => void send()}>Send the file</Button>
                             {half && <Button look="line" className="w-full" onClick={() => router.delete(`/admin/addresses/${half.id}`, { preserveScroll: true })}>Throw away the half file</Button>}
                         </div>

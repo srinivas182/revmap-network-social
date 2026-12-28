@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Assistant\Contracts\Task;
 use App\Modules\Inbox\Contracts\Conversations;
+use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\Messages\Contracts\Notifier;
@@ -63,7 +64,7 @@ final class LeadsController
         $team = $this->board->agency() !== null && $this->board->seesAll() ? $directory->team((int) $this->board->agency()) : [];
 
         return Inertia::render('leads/show', [
-            'lead' => [...$this->card($lead, $late, $team), 'email' => $lead->email, 'message' => $lead->message, 'wants' => array_map(fn (string $one): string => app(AskTypes::class)->label($one), $lead->wants), 'reasons' => $lead->reasons, 'agreed' => $lead->agreed, 'remindOf' => $lead->remind_of, 'agentId' => $lead->agent_id, 'lostWhy' => $lead->lost_why, 'link' => $lead->kind === 'home' ? "/property/{$lead->subject_id}" : null, 'cleared' => $lead->cleared_at !== null],
+            'lead' => [...$this->card($lead, $late, $team), 'email' => $lead->email, 'message' => $lead->message, 'wants' => array_map(fn (string $one): string => app(AskTypes::class)->label($one), $lead->wants), 'reasons' => $lead->reasons, 'agreed' => $lead->agreed, 'remindOf' => $lead->remind_of, 'agentId' => $lead->agent_id, 'lostWhy' => $lead->lost_why, 'link' => $lead->kind === 'home' ? "/property/{$lead->subject_id}" : null, 'cleared' => $lead->cleared_at !== null, 'mayList' => $lead->kind === 'referral' && $lead->ended_at === null && preg_match('/^Referred (seller|investor)/', $lead->about) === 1 ? $lead->subject_id : null, 'home' => $lead->kind === 'home' ? $lead->subject_id : null],
             'stages' => Board::stages($lead->board)->map(fn (Stage $one): array => ['id' => $one->id, 'name' => $one->name, 'kind' => $one->kind]), 'team' => $team, 'ai' => $desk->offer($user, $this->board->agency()), 'canEmail' => app(Messenger::class)->canEmail(), 'talk' => $talks->ofLead($lead->id),
             'events' => DB::table('lead_events')->leftJoin('users', 'users.id', '=', 'user_id')->where('lead_id', $lead->id)->orderByDesc('lead_events.id')->limit(100)->get(['lead_events.id', 'lead_events.kind', 'words', 'lead_events.created_at', 'users.name'])->map(fn (stdClass $one): array => ['id' => $one->id, 'kind' => $one->kind, 'words' => $one->words, 'at' => CarbonImmutable::parse($one->created_at)->toIso8601String(), 'who' => $one->name]),
         ]);
@@ -72,11 +73,24 @@ final class LeadsController
     public function move(#[CurrentUser] User $user, Request $request, LeadWork $work, int $id): RedirectResponse
     {
         $lead = $this->board->find($user, $id);
-        $input = $request->validate(['stage' => ['required', 'integer', Rule::in(Board::stages($lead->board)->modelKeys())], 'value' => ['nullable', 'integer', 'min:0', 'max:999999999'], 'why' => ['nullable', 'string', 'max:60']]);
+        $input = $request->validate(['stage' => ['required', 'integer', Rule::in(Board::stages($lead->board)->modelKeys())], 'value' => ['nullable', 'integer', 'min:0', 'max:999999999'], 'why' => ['nullable', 'string', 'max:60'], 'at' => ['nullable', 'date_format:Y-m-d\TH:i']]);
         $stage = Stage::query()->findOrFail((int) $input['stage']);
-        $work->move($lead, $stage, $user, isset($input['value']) ? (int) $input['value'] : null, $input['why'] ?? null);
+        $at = isset($input['at']) ? CarbonImmutable::createFromFormat('Y-m-d\TH:i', $input['at'], $this->zone($lead)) : null;
 
-        return back()->with('message', "{$lead->name} is now in {$stage->name}.");
+        if ($at !== null && $at->isPast()) {
+            throw ValidationException::withMessages(['at' => 'This time is over. Choose a day and a time still to come.']);
+        }
+
+        $work->move($lead, $stage, $user, isset($input['value']) ? (int) $input['value'] : null, $input['why'] ?? null);
+        $at !== null && $work->inspect($lead, $at, $user);
+
+        return back()->with('message', $at === null ? "{$lead->name} is now in {$stage->name}." : "{$lead->name} is now in {$stage->name}: {$at->format('l j F, g:i a')}.");
+    }
+
+    /** The clock of the home, or of Melbourne when there is no home. */
+    private function zone(Lead $lead): string
+    {
+        return ($lead->kind === 'home' && $lead->subject_id !== null ? app(OpenTimes::class)->home($lead->subject_id)?->zone : null) ?? 'Australia/Melbourne';
     }
 
     public function note(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse

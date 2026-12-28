@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
@@ -12,12 +12,13 @@ type Person = { id: number; name: string; email: string; paused: boolean; joined
 type Props = { search: string; chosenRole: string | null; people: Person[]; noRole: number; older: string | null; newer: string | null; total: number; week: number; active: number; paused: number; byRole: { key: string; label: string; value: number }[] };
 
 export default function People({ search, chosenRole, people, older, newer, total, week, active, paused, byRole, noRole }: Props) {
+    const maySet = usePage<{ menu: { href: string }[] }>().props.menu.some((one) => one.href === '/admin/modules');
     const [text, setText] = useState(search);
     const go = (find: string, which: string) => router.get('/admin/people', { ...(find && { search: find }), ...(which && { role: which }) }, { preserveState: true, preserveScroll: true });
     return (
         <>
             <Head title="People" />
-            <PageTitle title="People">Everyone with an account, and every role they hold.</PageTitle>
+            <PageTitle title="People" actions={maySet ? <ButtonLink look="line" href="/admin/modules?find=people">Role rules</ButtonLink> : undefined}>Everyone with an account, and every role they hold.</PageTitle>
             <KpiGrid items={[
                 { label: 'Everyone', value: formatNumber(total), note: noRole > 0 ? `${formatNumber(noRole)} ${noRole === 1 ? 'is' : 'are'} SRE staff only` : 'Accounts', tone: 'plain' }, { label: 'Joined', value: formatNumber(week), note: 'Last 7 days', tone: week ? 'good' : 'plain' },
                 { label: 'Active', value: formatNumber(active), note: 'Last 30 days', tone: 'plain' }, { label: 'Paused', value: formatNumber(paused), note: 'By the SRE team', tone: paused ? 'warn' : 'plain' },

@@ -89,7 +89,7 @@ function Answer({ one, offer, reasons }: { one: About; offer: AiOffer; reasons: 
             {one.complaint && <p className="mt-2 rounded-control bg-canvas px-4 py-3">{one.complaint.status === 'open' ? 'You reported this review. A person at SRE looks at it.' : `SRE: ${one.complaint.answer}`}</p>}
             {open ? (
                 <form className="mt-4 space-y-3" onSubmit={(event) => { event.preventDefault(); form.post(`/reviews/${one.id}/reply`, { preserveScroll: true, onSuccess: () => setOpen(false) }); }}>
-                    <TextArea label="Your answer" help="Everyone can read it." rows={4} maxLength={800} value={form.data.reply} onChange={(event) => form.setData('reply', event.target.value)} error={form.errors.reply ?? problem ?? undefined} />
+                    <TextArea required label="Your answer" help="Everyone can read it." rows={4} maxLength={800} value={form.data.reply} onChange={(event) => form.setData('reply', event.target.value)} error={form.errors.reply ?? problem ?? undefined} />
                     <AiTools offer={{ ...offer, costs: { 'reply-draft': offer.costs['lead-reply'] ?? 1 } }} task="reply" hasText={false} busy={busy} left={left} draft={draft} improve={() => undefined} undo={null} />
                     <div className="grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setOpen(false)}>Back</Button><Button type="submit" busy={form.processing}>Post my answer</Button></div>
                 </form>

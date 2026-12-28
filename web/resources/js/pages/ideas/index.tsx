@@ -107,7 +107,7 @@ function Give({ most, done }: { most: number; done: () => void }) {
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.transform((now) => ({ credits: Number(now.credits), kind: to.kind, id: to.id, name: to.name })); form.post('/ideas/give', { preserveScroll: true, onSuccess: done }); }}>
             <p>To <strong>{to.name}</strong>, {to.detail}. This cannot be undone.</p>
             {to.kind === 'group' && <p className="rounded-control bg-canvas px-4 py-3">Groups can use credits when their AI tools open. Until then the credits wait for them.</p>}
-            <TextField label="How many?" help={`You have ${formatNumber(most)}.`} inputMode="numeric" value={form.data.credits} onChange={(event) => form.setData('credits', event.target.value.replace(/\D/g, ''))} error={errors.credits ?? errors.id} />
+            <TextField required label="How many?" help={`You have ${formatNumber(most)}.`} inputMode="numeric" value={form.data.credits} onChange={(event) => form.setData('credits', event.target.value.replace(/\D/g, ''))} error={errors.credits ?? errors.id} />
             <div className="grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setTo(null)}>Back</Button><Button type="submit" busy={form.processing} disabled={form.data.credits === ''}>Give them</Button></div>
         </form>
     );

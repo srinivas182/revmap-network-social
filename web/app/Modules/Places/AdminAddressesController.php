@@ -11,6 +11,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Validation\Rule;
@@ -30,13 +31,18 @@ final class AdminAddressesController
 
     private const PIECE = 8 * 1024 ** 2;
 
+    /** Millions of addresses in each state, and what a million needs in the database: 0.5 GB. */
+    public const MILLIONS = ['VIC' => 4.1, 'NSW' => 4.8, 'QLD' => 3.1, 'WA' => 1.6, 'SA' => 1.2, 'TAS' => 0.4, 'ACT' => 0.3, 'NT' => 0.2];
+
+    private const GB = 1024 ** 3;
+
     public function index(): Response
     {
         $last = PlaceFile::query()->latest('id')->first();
 
         return Inertia::render('places/addresses', [
             'total' => (int) DB::table('place_addresses')->count(), 'suburbs' => (int) DB::table('place_suburbs')->count(), 'piece' => self::PIECE,
-            'states' => DB::table('place_suburbs')->selectRaw('state, sum(homes) as total')->groupBy('state')->orderByDesc('total')->pluck('total', 'state')->map(fn (mixed $one): int => (int) $one), 'all' => self::STATES,
+            'states' => DB::table('place_suburbs')->selectRaw('state, sum(homes) as total')->groupBy('state')->orderByDesc('total')->pluck('total', 'state')->map(fn (mixed $one): int => (int) $one), 'all' => self::STATES, 'millions' => self::MILLIONS, 'free' => (int) floor(disk_free_space(storage_path('app')) / self::GB),
             'file' => $last === null ? null : [...$last->only(['id', 'name', 'size', 'got', 'states', 'status', 'note']), 'at' => $last->updated_at->toIso8601String()],
         ]);
     }
@@ -61,9 +67,11 @@ final class AdminAddressesController
             return response()->json(['id' => $same->id, 'got' => $same->got]);
         }
 
-        // The file, the one inside it, and room for everything else on the server.
-        if (disk_free_space(storage_path('app')) < 2 * (int) $input['size'] + 4 * 1024 ** 3) {
-            throw ValidationException::withMessages(['name' => 'The server has too little room for this file. Please tell the technical team.']);
+        // The file, the one inside it, the addresses, and room for everything else on the server.
+        $needs = 2 * (int) $input['size'] + self::GB * (3 + 0.5 * array_sum(Arr::only(self::MILLIONS, $input['states'])));
+
+        if (disk_free_space(storage_path('app')) < $needs) {
+            throw ValidationException::withMessages(['name' => 'The server needs '.ceil($needs / self::GB).' GB of free room for this. Choose fewer states, or make room first.']);
         }
 
         PlaceFile::query()->where('status', 'sending')->get()->each(fn (PlaceFile $old) => $old->stop('failed', 'Another file took its place.'));

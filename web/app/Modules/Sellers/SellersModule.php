@@ -55,7 +55,7 @@ final class SellersModule extends Module
 
         return match (true) {
             $role->role === Role::Admin => [new MenuItem('Sellers', '/admin/sellers', 'sellers', 16, StaffArea::Listings)],
-            $role->role === Role::Seller => [new MenuItem('My home', '/sell', 'sellers', 11), ...($runs && $on('leads.on') ? [new MenuItem('Leads', '/leads', 'leads', 12)] : []), ...($runs && $on('inspections.on') ? [new MenuItem('Visits', '/inspections', 'visits', 13)] : [])],
+            $role->role === Role::Seller => [new MenuItem('My home', '/sell', 'sellers', 11), ...($runs ? [new MenuItem('My listings', '/listings', 'listings', 11)] : []), ...($runs && $on('leads.on') ? [new MenuItem('Leads', '/leads', 'leads', 12)] : []), ...($runs && $on('inspections.on') ? [new MenuItem('Visits', '/inspections', 'visits', 13)] : [])],
             in_array($role->role, [Role::Agent, Role::Agency], true) => [new MenuItem('Sellers', '/sellers', 'sellers', 16, permission: Permission::Listings)],
             default => [],
         };

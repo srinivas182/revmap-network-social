@@ -47,7 +47,7 @@ export default function RulePage({ rule, form: start, who, releases, states, res
                 <form className="grid gap-4 lg:gap-5" onSubmit={(event) => { event.preventDefault(); save(); }}>
                     <Card title="1. Which money">
                         <div className="grid gap-4 sm:grid-cols-2">
-                            <div className="sm:col-span-2"><TextField label="Name" value={now.name} maxLength={60} onChange={(event) => set({ name: event.target.value })} error={errors.name} /></div>
+                            <div className="sm:col-span-2"><TextField required label="Name" value={now.name} maxLength={60} onChange={(event) => set({ name: event.target.value })} error={errors.name} /></div>
                             <SelectField label="When someone pays for" value={now.kind} onChange={(event) => kind(event.target.value)} options={[{ value: 'listing', label: 'A listing package' }, { value: 'advert', label: 'A local advert' }, { value: 'credits', label: 'AI credits' }]} />
                             {isHome && <SelectField label="Divide" value={now.part} onChange={(event) => set({ part: event.target.value })} error={errors.part} options={[{ value: 'social', label: 'The social fee' }, { value: 'fee', label: 'The listing fee' }, { value: 'whole', label: 'The whole price' }]} />}
                         </div>
@@ -63,9 +63,9 @@ export default function RulePage({ rule, form: start, who, releases, states, res
                     <Card title="3. When">
                         <div className="grid gap-4 sm:grid-cols-2">
                             {isHome && <div className="sm:col-span-2"><SelectField label="It is earned" value={now.release} onChange={(event) => set({ release: event.target.value })} error={errors.release} options={Object.entries(releases).map(([value, label]) => ({ value, label }))} /></div>}
-                            <TextField label="Then wait, days" type="number" min={0} max={180} inputMode="numeric" value={now.days} onChange={(event) => set({ days: event.target.value })} error={errors.days} help="Time for refunds and checks." />
+                            <TextField required label="Then wait, days" type="number" min={0} max={180} inputMode="numeric" value={now.days} onChange={(event) => set({ days: event.target.value })} error={errors.days} help="Time for refunds and checks." />
                             {introduces && <TextField label="Introducers earn for, months" type="number" min={1} max={120} inputMode="numeric" value={now.months ?? ''} onChange={(event) => set({ months: event.target.value === '' ? null : event.target.value })} error={errors.months} help="After the first payment. Empty is always." />}
-                            {isHome && now.release !== 'paid' && <TextField label="Not sold after, days" type="number" min={30} max={1095} inputMode="numeric" value={now.wait} onChange={(event) => set({ wait: event.target.value })} error={errors.wait} help="Then nobody earns, and it stays with SRE." />}
+                            {isHome && now.release !== 'paid' && <TextField required label="Not sold after, days" type="number" min={30} max={1095} inputMode="numeric" value={now.wait} onChange={(event) => set({ wait: event.target.value })} error={errors.wait} help="Then nobody earns, and it stays with SRE." />}
                         </div>
                     </Card>
                     {shares && <Card title="4. If people shared the home">

@@ -37,6 +37,7 @@ Route::middleware(['auth', 'module:inspections.on', 'role:agency,agent,staff,pro
     });
     Route::controller(AgentController::class)->group(function (): void {
         Route::get('/', 'index');
+        Route::get('/past', 'past');
         Route::put('/hours', 'hours');
         Route::post('/calendar', 'renew');
         Route::post('/times', 'add');

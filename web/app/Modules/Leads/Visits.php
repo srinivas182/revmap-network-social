@@ -49,4 +49,11 @@ final class Visits implements VisitLeads
             return $lead->id;
         });
     }
+
+    public function who(int $leadId): ?array
+    {
+        $lead = Lead::query()->whereNull('cleared_at')->find($leadId);
+
+        return $lead === null ? null : ['name' => $lead->name, 'email' => $lead->email, 'phone' => $lead->phone, 'person' => $lead->person_id, 'agreed' => $lead->agreed];
+    }
 }

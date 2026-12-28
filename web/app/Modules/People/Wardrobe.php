@@ -14,7 +14,7 @@ use App\Platform\Roles\RoleContext;
 /** Every role of one person: what it does, what waits in it, and what it still needs. */
 final readonly class Wardrobe
 {
-    public function __construct(private CurrentRole $current, private AccountGuard $guard, private Today $today) {}
+    public function __construct(private CurrentRole $current, private AccountGuard $guard, private Today $today, private RoleRules $rules) {}
 
     /** @return list<array{id: string, key: string, label: string, agency: string|null, purpose: string, can: list<string>, status: string, isOpen: bool, isNow: bool, waiting: int, first: string|null, needs: list<array{title: string, state: string}>, href: string|null, mayDrop: bool}> */
     public function mine(User $user): array
@@ -40,13 +40,13 @@ final readonly class Wardrobe
     /** @return list<array{key: string, label: string, purpose: string, checked: bool}> roles this person can add */
     public function open(User $user): array
     {
-        return array_values(array_map($this->choice(...), array_filter(Role::open(), fn (Role $role): bool => ! in_array($role, $this->held($user), true))));
+        return array_values(array_map($this->choice(...), array_filter(Role::open(), fn (Role $role): bool => ! in_array($role, $this->held($user), true) && $this->rules->against($user, $role) === null)));
     }
 
     /** @return list<array{key: string, label: string, purpose: string, checked: bool}> the two that fit someone in this role best */
     public function next(User $user, Role $role): array
     {
-        return array_slice(array_values(array_map($this->choice(...), array_filter($role->next(), fn (Role $one): bool => ! in_array($one, $this->held($user), true)))), 0, 2);
+        return array_slice(array_values(array_map($this->choice(...), array_filter($role->next(), fn (Role $one): bool => ! in_array($one, $this->held($user), true) && $this->rules->against($user, $one) === null))), 0, 2);
     }
 
     /** A role that never opened leaves nothing behind. */

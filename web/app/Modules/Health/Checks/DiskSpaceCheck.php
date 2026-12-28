@@ -17,7 +17,8 @@ final class DiskSpaceCheck implements Check
 
     public function run(): CheckResult
     {
-        $free = (int) floor(disk_free_space(storage_path()) / max(1, (float) disk_total_space(storage_path())) * 100);
+        $bytes = (float) disk_free_space(storage_path());
+        $free = (int) floor($bytes / max(1, (float) disk_total_space(storage_path())) * 100);
 
         return new CheckResult(
             match (true) {
@@ -25,7 +26,7 @@ final class DiskSpaceCheck implements Check
                 $free < 15 => Status::Warn,
                 default => Status::Ok,
             },
-            "{$free}% free",
+            "{$free}% free, ".number_format($bytes / 1024 ** 3).' GB',
         );
     }
 }

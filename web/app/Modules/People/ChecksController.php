@@ -90,7 +90,7 @@ final class ChecksController
             'abn' => ['required', 'string', function (string $name, mixed $value, Closure $fail): void {
                 Abn::tidy((string) $value) ?? $fail('That is not a valid ABN. Check the 11 numbers.');
             }],
-            'trading_name' => ['nullable', 'string', 'max:120'], 'title' => [$membership->role === Role::Community ? 'required' : 'nullable', 'string', 'max:80'],
+            'trading_name' => ['nullable', 'string', 'max:120'], 'title' => [$membership->role === Role::Community ? 'required' : 'nullable', 'string', 'max:80', 'not_regex:/\d/'],
             'licence_number' => [$licence ? 'required' : 'nullable', 'string', 'max:40'],
             'licence_state' => [$licence ? 'required' : 'nullable', Rule::in(self::STATES)],
             'licence_expires_on' => [$licence ? 'required' : 'nullable', 'date_format:Y-m-d', 'after:today'],

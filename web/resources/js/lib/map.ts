@@ -4,9 +4,12 @@ import type { LngLatBoundsLike, Map as MapView, MapOptions, Marker, StyleSpecifi
 export type MapSpec = { style: string | StyleSpecification; google: string | null };
 export type OpenMap = { view: MapView; Pin: typeof Marker };
 
+/** The map code is big, so a page asks for it as early as it can. */
+export const fetchMap = () => Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'), import('maplibre-gl/dist/maplibre-gl.css')]);
+
 /** Every map on the site starts here, so a new map service is one change. */
 export async function openMap(box: HTMLElement, spec: MapSpec, options: Partial<MapOptions> & { bounds?: LngLatBoundsLike } = {}): Promise<OpenMap> {
-    const [{ Map: MapLibre, Marker: Pin, NavigationControl, AttributionControl, setWorkerUrl }, worker] = await Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'), import('maplibre-gl/dist/maplibre-gl.css')]);
+    const [{ Map: MapLibre, Marker: Pin, NavigationControl, AttributionControl, setWorkerUrl }, worker] = await fetchMap();
     setWorkerUrl(worker.default);
     const view = new MapLibre({ container: box, style: spec.style, dragRotate: false, attributionControl: false, fadeDuration: 0, ...options });
     view.addControl(new NavigationControl({ showCompass: false }), 'top-right');

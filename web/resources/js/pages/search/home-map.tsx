@@ -1,5 +1,5 @@
 import type { Map as MapView, Marker } from 'maplibre-gl';
-import { openMap, type MapSpec } from '@/lib/map';
+import { fetchMap, openMap, type MapSpec } from '@/lib/map';
 import { Check, LocateFixed, PencilLine, X } from '@/ui/icons';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Button } from '@/ui/button';
@@ -31,6 +31,7 @@ export default function HomeMap({ map: spec, filters, onArea, picked = null, onS
         let gone = false;
         let asked = 0;
         const start = async () => {
+            void fetchMap();
             const kept = first.current?.split(',').map(Number);
             const edges = kept ?? (await json<number[]>(`/search/edges?${query}`));
             if (gone || !box.current) return;

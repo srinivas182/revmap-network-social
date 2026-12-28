@@ -26,7 +26,7 @@ interface OwnerHomes
      *
      * @param  array<string, mixed>  $fields
      */
-    public function forAgent(int $agentId, ?int $agencyId, array $fields, User $by): int;
+    public function forAgent(int $agentId, ?int $agencyId, array $fields, User $by, bool $isRental = false): int;
 
     /** The home goes from the owner to an agent, with its photos, its package and its visitors. */
     public function hand(int $id, int $agentId, ?int $agencyId, User $by): void;

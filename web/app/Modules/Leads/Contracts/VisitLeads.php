@@ -16,4 +16,7 @@ interface VisitLeads
      * @param  bool  $needsAnswer  someone must call or write back
      */
     public function note(int $homeId, array $person, ?int $userId, string $kind, ?string $words, string $agreed, array $wants = [], bool $needsAnswer = false, ?int $by = null): ?int;
+
+    /** @return array{name: string, email: string|null, phone: string|null, person: int|null, agreed: string}|null who the lead is, while we still have it */
+    public function who(int $leadId): ?array;
 }
