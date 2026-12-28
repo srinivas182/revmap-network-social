@@ -68,6 +68,8 @@ final class FakeStripe
         $card = ['id' => 'pm_1', 'type' => 'card', 'card' => ['brand' => 'visa', 'last4' => '4242']];
 
         return match (true) {
+            // Stripe took this field away on 30 September 2026. The real one says no as well.
+            array_key_exists('payment_method_types', $with) => Http::response(['error' => ['message' => 'The `payment_method_types` parameter is no longer supported.', 'code' => 'payment_method_types_no_longer_supported']], 400),
             $path === 'checkout/sessions' && ($why = $this->refuses === null ? null : ($this->refuses)($with)) !== null => Http::response(['error' => ['message' => $why, 'code' => 'parameter_invalid']], 400),
             $path === 'customers' => Http::response(['id' => 'cus_1']),
             $path === 'checkout/sessions' => Http::response(['id' => 'cs_'.$with['client_reference_id'], 'url' => 'https://checkout.stripe.com/c/'.$with['client_reference_id']]),
@@ -158,7 +160,7 @@ it('holds a CRM home as a draft, keeps it fresh, and publishes it when the packa
     $this->get('/publish')->assertInertia(fn ($page) => $page->where('homes.0.fees.extended_sale', ['now' => 40000, 'full' => 80000])->where('homes.0.ready', true));
     $bill = ($this->buy)($home, 'extended_sale');
     expect($bill->status)->toBe('cart')->and($bill->number)->toBeNull()->and($home->refresh()->status)->toBe(Status::Draft)
-        ->and($this->stripe->to('checkout/sessions')[0]['with'])->toMatchArray(['mode' => 'payment', 'customer' => 'cus_1', 'payment_method_types' => ['card']])
+        ->and($this->stripe->to('checkout/sessions')[0]['with'])->toMatchArray(['mode' => 'payment', 'customer' => 'cus_1', 'allowed_payment_method_types' => ['card']])
         ->and($this->stripe->to('checkout/sessions')[0]['with']['payment_method_options']['card']['setup_future_usage'])->toBe('off_session');
 
     $bill = ($this->paid)($bill);
@@ -575,9 +577,9 @@ it('never takes money for a home that is not complete, also when a CRM sent it',
 it('opens the payment page with a card when Stripe refuses another way to pay', function (): void {
     ($this->sell)('extended_sale');
     app(Settings::class)->set('billing.debit', true, 'test');
-    $this->stripe->refuses = fn (array $with): ?string => in_array('au_becs_debit', $with['payment_method_types'] ?? [], true) ? 'The payment method type provided: au_becs_debit is invalid.' : null;
+    $this->stripe->refuses = fn (array $with): ?string => in_array('au_becs_debit', $with['allowed_payment_method_types'] ?? [], true) ? 'The payment method type provided: au_becs_debit is invalid.' : null;
     ($this->buy)(($this->home)(), 'extended_sale');
-    expect(array_column(array_column($this->stripe->to('checkout/sessions'), 'with'), 'payment_method_types'))->toBe([['card', 'au_becs_debit'], ['card']]);
+    expect(array_column(array_column($this->stripe->to('checkout/sessions'), 'with'), 'allowed_payment_method_types'))->toBe([['card', 'au_becs_debit'], ['card']]);
 });
 
 it('says why with a test key when the payment page cannot open', function (): void {
@@ -594,4 +596,18 @@ it('keeps the days of a phased release until the home starts', function (): void
     ($this->paid)($bill);
     $phase = DB::table('home_phases')->where('listing_id', $home->id)->first();
     expect($phase)->not->toBeNull()->and((int) CarbonImmutable::parse($phase->started_at)->diffInDays($phase->early_until))->toBe(5)->and((int) CarbonImmutable::parse($phase->early_until)->diffInDays($phase->soon_until))->toBe(2);
+});
+
+it('sends no field that Stripe took away, for a payment page and for a saved card', function (): void {
+    ($this->sell)('extended_sale');
+    ($this->paid)(($this->buy)(($this->home)(), 'extended_sale'));
+    ($this->on)('2027-02-19');
+
+    expect($this->stripe->to('checkout/sessions')[0]['with']['allowed_payment_method_types'])->toBe(['card'])
+        ->and($this->stripe->to('payment_intents')[0]['with']['allowed_payment_method_types'])->toBe(['card'])
+        ->and(Bill::query()->latest('id')->first()?->status)->toBe('paid');
+
+    foreach ($this->stripe->asked as $one) {
+        expect($one['with'])->not->toHaveKey('payment_method_types');
+    }
 });

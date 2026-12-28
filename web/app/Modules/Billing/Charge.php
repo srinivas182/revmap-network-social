@@ -36,7 +36,7 @@ final class Charge implements ShouldBeUnique, ShouldQueue
 
         try {
             $intent = $stripe->post('payment_intents', [
-                'amount' => $bill->total, 'currency' => 'aud', 'customer' => $bill->payer->stripe_customer, 'payment_method' => $method['id'], 'payment_method_types' => [$method['type']], 'mandate' => $method['mandate'],
+                'amount' => $bill->total, 'currency' => 'aud', 'customer' => $bill->payer->stripe_customer, 'payment_method' => $method['id'], 'allowed_payment_method_types' => [$method['type']], 'mandate' => $method['mandate'],
                 'confirm' => true, 'off_session' => true, 'description' => mb_substr("{$bill->number}: {$bill->words()}", 0, 240), 'metadata' => ['bill' => $bill->id, 'try' => $bill->tries], 'expand' => ['payment_method', 'latest_charge'],
             ], "bill-{$bill->id}-try-{$bill->tries}");
         } catch (StripeRefused $problem) {

@@ -161,7 +161,7 @@ final class Checkout implements Packages, Till
 
         return $this->stripe->post('checkout/sessions', [
             'mode' => 'payment', 'customer' => $bill->payer->stripe_customer, 'client_reference_id' => $bill->id, 'expires_at' => now()->addMinutes(31)->getTimestamp(),
-            'success_url' => url("/billing/{$bill->id}/done"), 'cancel_url' => url($back), 'payment_method_types' => $ways, 'metadata' => ['bill' => $bill->id],
+            'success_url' => url("/billing/{$bill->id}/done"), 'cancel_url' => url($back), 'allowed_payment_method_types' => $ways, 'metadata' => ['bill' => $bill->id],
             'line_items' => [['quantity' => 1, 'price_data' => ['currency' => 'aud', 'unit_amount' => $bill->total, 'product_data' => ['name' => mb_substr($bill->words(), 0, 240)]]]],
             'payment_intent_data' => ['description' => mb_substr($bill->words(), 0, 240), 'metadata' => ['bill' => $bill->id, 'try' => 'page']],
             'payment_method_options' => $again === null ? null : array_intersect_key(['card' => ['setup_future_usage' => $again], 'au_becs_debit' => ['setup_future_usage' => $again], 'payto' => ['setup_future_usage' => $again, 'mandate_options' => ['amount' => max($later, $bill->total), 'amount_type' => 'maximum', 'payment_schedule' => 'adhoc']]], array_flip($ways)),

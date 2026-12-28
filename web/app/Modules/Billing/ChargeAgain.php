@@ -40,7 +40,7 @@ final class ChargeAgain implements ShouldBeUnique, ShouldQueue
         try {
             // No answer throws, and the next try asks with the same key, so it can never be taken twice.
             $intent = $stripe->post('payment_intents', [
-                'amount' => $bill->total, 'currency' => 'aud', 'customer' => $bill->payer->stripe_customer, 'payment_method' => $method['id'], 'payment_method_types' => [$method['type']], 'confirm' => true, 'off_session' => true,
+                'amount' => $bill->total, 'currency' => 'aud', 'customer' => $bill->payer->stripe_customer, 'payment_method' => $method['id'], 'allowed_payment_method_types' => [$method['type']], 'confirm' => true, 'off_session' => true,
                 'description' => mb_substr($bill->words(), 0, 240), 'metadata' => ['bill' => $bill->id, 'try' => 'again'], 'expand' => ['payment_method', 'latest_charge'],
             ], "bill-{$bill->id}-again");
         } catch (StripeRefused) {
