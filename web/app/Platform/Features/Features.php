@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Platform\Features;
 
+use App\Models\User;
 use App\Platform\Audit\Audit;
 use App\Platform\Modules\ModuleRegistry;
+use App\Platform\Roles\RoleSource;
 use Illuminate\Cache\CacheManager;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -13,6 +15,8 @@ use InvalidArgumentException;
 final class Features
 {
     private const CACHE_KEY = 'platform.feature-switches';
+
+    private const LISTS_KEY = 'features.lists';
 
     /** @var array<string, Feature>|null one page asks about twenty times */
     private ?array $definitions = null;
@@ -61,7 +65,34 @@ final class Features
 
     public function enabled(string $key, ?FeatureSubject $subject = null): bool
     {
-        return $this->audience($key)->includes($subject);
+        $audience = $this->audience($key);
+
+        return $audience->includes($subject) || ($audience === Audience::Chosen && $subject instanceof User && $this->isChosen($key, $subject));
+    }
+
+    /** @return array{roles: list<string>, agencies: list<int>, people: list<int>} who may use a switch that is for a few */
+    public function chosen(string $key): array
+    {
+        $list = $this->lists()[$key] ?? [];
+
+        return ['roles' => $list['roles'] ?? [], 'agencies' => $list['agencies'] ?? [], 'people' => $list['people'] ?? []];
+    }
+
+    private function isChosen(string $key, User $user): bool
+    {
+        $list = $this->chosen($key);
+
+        if (in_array($user->id, $list['people'], true)) {
+            return true;
+        }
+
+        foreach ($list['roles'] === [] && $list['agencies'] === [] ? [] : app(RoleSource::class)->all($user) as $role) {
+            if (in_array($role->role->value, $list['roles'], true) || ($role->agencyId !== null && in_array($role->agencyId, $list['agencies'], true))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Someone changed this switch at least once. */
@@ -70,29 +101,36 @@ final class Features
         return isset($this->saved()[$key]);
     }
 
-    public function change(string $key, Audience $audience, string $reason): void
+    /** @param array{roles: list<string>, agencies: list<int>, people: list<int>}|null $chosen */
+    public function change(string $key, Audience $audience, string $reason, ?array $chosen = null): void
     {
         $before = $this->audience($key);
+        $chosen = $audience === Audience::Chosen ? ($chosen ?? $this->chosen($key)) : null;
+        $list = $before === Audience::Chosen ? $this->chosen($key) : null;
 
-        if ($before === $audience) {
+        if ($before === $audience && $chosen === $list) {
             return;
         }
 
-        DB::transaction(function () use ($key, $audience, $before, $reason): void {
-            FeatureSwitch::query()->updateOrCreate(['key' => $key], ['audience' => $audience]);
+        DB::transaction(function () use ($key, $audience, $before, $reason, $chosen, $list): void {
+            FeatureSwitch::query()->updateOrCreate(['key' => $key], ['audience' => $audience, 'chosen' => $chosen]);
 
             $this->audit->record(
                 action: 'switch.changed',
                 subject: $key,
-                before: ['audience' => $before->value],
-                after: ['audience' => $audience->value],
+                before: ['audience' => $before->value, ...($list === null ? [] : ['chosen' => $list])],
+                after: ['audience' => $audience->value, ...($chosen === null ? [] : ['chosen' => $chosen])],
                 reason: $reason,
             );
         });
 
         $this->cache->memo()->forget(self::CACHE_KEY);
+        $this->cache->memo()->forget(self::LISTS_KEY);
         // Inside a longer job, a page that opens now would remember the old value again. So once more when it is saved.
-        DB::afterCommit(fn () => $this->cache->memo()->forget(self::CACHE_KEY));
+        DB::afterCommit(function (): void {
+            $this->cache->memo()->forget(self::CACHE_KEY);
+            $this->cache->memo()->forget(self::LISTS_KEY);
+        });
     }
 
     /** @return array<string, string> */
@@ -103,5 +141,11 @@ final class Features
             60,
             fn (): array => FeatureSwitch::query()->toBase()->pluck('audience', 'key')->all(),
         );
+    }
+
+    /** @return array<string, array{roles?: list<string>, agencies?: list<int>, people?: list<int>}> */
+    private function lists(): array
+    {
+        return $this->cache->memo()->remember(self::LISTS_KEY, 60, fn (): array => FeatureSwitch::query()->whereNotNull('chosen')->get()->mapWithKeys(fn (FeatureSwitch $one): array => [$one->key => $one->chosen ?? []])->all());
     }
 }

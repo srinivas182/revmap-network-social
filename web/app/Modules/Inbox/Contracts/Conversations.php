@@ -52,6 +52,9 @@ interface Conversations
     /** Conversations with something this person has not read. */
     public function unread(int $userId): int;
 
+    /** Why a first message to this person cannot go, or null when it can. The same rules for chat and mail. */
+    public function whyNot(User $from, User $to): ?string;
+
     /** False after SRE stopped someone from writing to others. */
     public function mayWrite(int $userId): bool;
 

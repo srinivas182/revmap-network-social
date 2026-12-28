@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'staff:switches'])->prefix('admin')->group(function (): void {
     Route::get('/modules', [ModulesController::class, 'index'])->name('modules.index');
+    Route::get('/switch-people', [ModulesController::class, 'find'])->middleware('throttle:places');
     Route::put('/switches/{key}', [ModulesController::class, 'updateSwitch'])->name('switches.update');
     Route::put('/settings/{key}', [ModulesController::class, 'updateSetting'])->name('settings.update');
     Route::get('/changes-before', [ModulesController::class, 'history']);

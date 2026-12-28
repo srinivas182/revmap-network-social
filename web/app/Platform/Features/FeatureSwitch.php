@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * @property string $key
  * @property Audience $audience
+ * @property array{roles?: list<string>, agencies?: list<int>, people?: list<int>}|null $chosen
  */
 final class FeatureSwitch extends Model
 {
@@ -18,10 +19,10 @@ final class FeatureSwitch extends Model
 
     public $incrementing = false;
 
-    protected $fillable = ['key', 'audience'];
+    protected $fillable = ['key', 'audience', 'chosen'];
 
     protected function casts(): array
     {
-        return ['audience' => Audience::class];
+        return ['audience' => Audience::class, 'chosen' => 'array'];
     }
 }
