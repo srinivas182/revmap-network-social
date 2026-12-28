@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\Control;
 
 use App\Models\User;
+use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Audit\AuditEntry;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Modules\ModuleRegistry;
+use App\Platform\Roles\Role;
 use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
 use App\Platform\Settings\Settings;
@@ -20,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use InvalidArgumentException;
@@ -41,7 +44,7 @@ final class ModulesController
     private const GROUPS = [
         'safety' => ['Sign-in and safety', 'Who gets in, what stops attackers, and copies of the data.', ['access', 'shield', 'control', 'watchover', 'backups', 'health', 'scale']],
         'homes' => ['Homes and search', 'Listings, the website, the map and what CRMs send.', ['listings', 'feeds', 'search', 'site', 'market', 'tools', 'regions', 'places', 'files']],
-        'clients' => ['Enquiries and clients', 'From the first question to a client for years.', ['leads', 'referrals', 'inbox', 'inspections', 'contacts', 'campaigns', 'clients', 'meet', 'reviews', 'tasks', 'workflows']],
+        'clients' => ['Enquiries and clients', 'From the first question to a client for years.', ['leads', 'referrals', 'inbox', 'mailbox', 'inspections', 'contacts', 'campaigns', 'clients', 'meet', 'reviews', 'tasks', 'workflows']],
         'selling' => ['Selling and renting', 'Owners, offers and rental forms.', ['sellers', 'offers', 'rentals']],
         'sharing' => ['Sharing and community', 'Share links, social accounts, groups and the network.', ['sharing', 'social', 'moments', 'network', 'groups', 'rooms']],
         'money' => ['Money', 'What people pay, and what members earn.', ['billing', 'subscriptions', 'boosts', 'adverts', 'rewards', 'ledger', 'payouts']],
@@ -77,7 +80,7 @@ final class ModulesController
                     'key' => $feature->key,
                     'name' => $feature->name,
                     'description' => $feature->description,
-                    'audience' => $features->audience($feature->key)->value, 'usual' => $feature->default->value,
+                    'audience' => $features->audience($feature->key)->value, 'chosen' => $features->audience($feature->key) === Audience::Chosen ? $this->people($features->chosen($feature->key)) : null, 'usual' => $feature->default->value,
                     'wholeModule' => $feature->key === $module->switchKey(), 'first' => self::FIRST[$feature->key] ?? null,
                 ], $switches)),
                 'settings' => array_map(fn ($setting): array => [
@@ -97,7 +100,32 @@ final class ModulesController
             'audiences' => array_map(fn (Audience $audience): array => [
                 'value' => $audience->value, 'label' => $audience->label(),
             ], Audience::cases()),
+            'roles' => array_map(fn (Role $one): array => ['key' => $one->value, 'label' => $one->label()], [...Role::open(), Role::Staff]),
         ]);
+    }
+
+    /** People and agencies for a switch that is for a few. */
+    public function find(Request $request, AgencyDirectory $agencies): JsonResponse
+    {
+        $words = trim((string) $request->string('q')->limit(60, ''));
+        $like = '%'.addcslashes($words, '%_\\').'%';
+        $found = array_filter($agencies->approved(), fn (string $name): bool => str_contains(mb_strtolower($name), mb_strtolower($words)));
+
+        return response()->json(mb_strlen($words) < 2 ? [] : [
+            ...array_map(fn (int $id, string $name): array => ['kind' => 'agencies', 'id' => $id, 'name' => $name, 'words' => "{$name}, agency"], array_keys(array_slice($found, 0, 5, true)), array_slice($found, 0, 5, true)),
+            ...User::query()->where('is_group', false)->where(fn ($any) => $any->whereLike('name', $like)->orWhereLike('email', $like))->orderBy('name')->limit(8)->get(['id', 'name', 'email'])->map(fn (User $one): array => ['kind' => 'people', 'id' => $one->id, 'name' => $one->name, 'words' => "{$one->name}, {$one->email}"])->all(),
+        ]);
+    }
+
+    /**
+     * @param  array{roles: list<string>, agencies: list<int>, people: list<int>}  $list
+     * @return array{roles: list<string>, agencies: list<array{id: int, name: string}>, people: list<array{id: int, name: string}>}
+     */
+    private function people(array $list): array
+    {
+        $names = fn (array $all): array => array_map(fn (int $id, string $name): array => ['id' => $id, 'name' => $name], array_keys($all), array_values($all));
+
+        return ['roles' => $list['roles'], 'agencies' => $names($list['agencies'] === [] ? [] : app(AgencyDirectory::class)->names($list['agencies'])), 'people' => $names($list['people'] === [] ? [] : User::query()->whereKey($list['people'])->pluck('name', 'id')->all())];
     }
 
     public function updateSwitch(#[CurrentUser] User $user, Request $request, Features $features, SecondPerson $second, string $key): RedirectResponse
@@ -107,9 +135,15 @@ final class ModulesController
         $input = $request->validate([
             'audience' => ['required', Rule::enum(Audience::class)],
             'reason' => ['required', 'string', 'min:3', 'max:300'],
+            'roles' => ['array', 'max:12'], 'roles.*' => [Rule::enum(Role::class)], 'agencies' => ['array', 'max:200'], 'agencies.*' => ['integer', 'exists:agencies,id'], 'people' => ['array', 'max:500'], 'people.*' => ['integer', 'exists:users,id'],
         ]);
 
         $audience = Audience::from($input['audience']);
+        $chosen = $audience === Audience::Chosen ? ['roles' => array_values($input['roles'] ?? []), 'agencies' => array_map(intval(...), array_values($input['agencies'] ?? [])), 'people' => array_map(intval(...), array_values($input['people'] ?? []))] : null;
+
+        if ($chosen !== null && array_filter($chosen) === []) {
+            throw ValidationException::withMessages(['audience' => 'Choose at least one role, agency or person.']);
+        }
 
         // Nobody switches off the second person alone.
         if ($key === 'control.second-person' && $second->isNeeded($user, StaffArea::Switches)) {
@@ -118,7 +152,7 @@ final class ModulesController
             return back()->with('message', 'Another person must agree. It is in their list.');
         }
 
-        $features->change($key, $audience, $input['reason']);
+        $features->change($key, $audience, $input['reason'], $chosen);
 
         return back()->with('message', "{$features->definitions()[$key]->name}: {$audience->label()}.");
     }

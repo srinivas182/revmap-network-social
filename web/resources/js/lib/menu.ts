@@ -3,16 +3,16 @@ export type Item = { label: string; href: string; icon: string };
 /** What a role opens every day. It stands on top, without a title. */
 const daily: Record<string, string[]> = {
     admin: ['/admin', '/admin/work', '/tasks', '/admin/support'],
-    agent: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/tasks'],
-    agency: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/tasks'],
-    staff: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/tasks'],
-    'property-manager': ['/dashboard', '/applications', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/tasks'],
-    'buyers-agent': ['/dashboard', '/clients', '/contacts', '/leads', '/search', '/enquiries', '/messages', '/tasks'],
-    buyer: ['/dashboard', '/search', '/saved', '/my-visits', '/messages', '/contacts', '/tasks'],
-    seller: ['/dashboard', '/sell', '/offers', '/leads', '/inspections', '/messages', '/contacts', '/tasks'],
-    community: ['/dashboard', '/group', '/share', '/messages', '/contacts', '/tasks'],
-    socialiser: ['/dashboard', '/share', '/shares', '/wallet', '/messages', '/contacts', '/tasks'],
-    advertiser: ['/dashboard', '/my-adverts', '/leads', '/contacts', '/messages', '/tasks'],
+    agent: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/mail', '/tasks'],
+    agency: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/mail', '/tasks'],
+    staff: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/mail', '/tasks'],
+    'property-manager': ['/dashboard', '/applications', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/mail', '/tasks'],
+    'buyers-agent': ['/dashboard', '/clients', '/contacts', '/leads', '/search', '/enquiries', '/messages', '/mail', '/tasks'],
+    buyer: ['/dashboard', '/search', '/saved', '/my-visits', '/messages', '/mail', '/contacts', '/tasks'],
+    seller: ['/dashboard', '/sell', '/offers', '/leads', '/inspections', '/messages', '/mail', '/contacts', '/tasks'],
+    community: ['/dashboard', '/group', '/share', '/messages', '/mail', '/contacts', '/tasks'],
+    socialiser: ['/dashboard', '/share', '/shares', '/wallet', '/messages', '/mail', '/contacts', '/tasks'],
+    advertiser: ['/dashboard', '/my-adverts', '/leads', '/contacts', '/messages', '/mail', '/tasks'],
 };
 
 /** The rest, by what someone wants to do. The same page is under the same title for every role. One that is not named goes under More, so nothing gets lost. */
@@ -23,14 +23,14 @@ const parts: [string, string[]][] = [
     ['Money', ['/admin/money', '/admin/subscriptions', '/admin/packages', '/admin/adverts', '/admin/rewards', '/admin/seller-bonus', '/admin/ledger', '/admin/payouts', '/admin/reports']],
     ['My business', ['/team', '/reviews', '/my-adverts', '/results', '/reports', '/subscription', '/billing', '/crm']],
     ['AI and automation', ['/campaigns', '/workflows', '/helper', '/my-assistant', '/admin/ai', '/ai-credits']],
-    ['Website and emails', ['/admin/pages', '/admin/enquiry-types', '/admin/help', '/admin/emails', '/admin/ideas']],
+    ['Website and emails', ['/admin/pages', '/admin/enquiry-types', '/admin/help', '/admin/mail-reports', '/admin/emails', '/admin/ideas']],
     ['Data and connections', ['/admin/integrations', '/admin/feeds', '/admin/addresses', '/admin/schools', '/admin/market', '/admin/duty']],
     ['Platform', ['/admin/launch', '/admin/modules', '/admin/health', '/admin/trials', '/admin/security', '/admin/backups', '/admin/activity', '/admin/design-guide']],
     ['My account', ['/profile', '/account/security', '/reviews', '/calculators', '/ideas', '/help']],
 ];
 
 export function groupMenu(role: string, menu: Item[]): { title: string; items: Item[] }[] {
-    const top = daily[role] ?? ['/dashboard', '/messages', '/tasks'];
+    const top = daily[role] ?? ['/dashboard', '/messages', '/mail', '/tasks'];
     const rest = menu.filter((item) => !top.includes(item.href));
     // The number of someone's own check is in its address.
     const isOwn = (item: Item, page: string) => item.href === page || (page === '/profile' && item.href.startsWith('/checks/'));

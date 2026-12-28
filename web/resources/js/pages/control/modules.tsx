@@ -7,21 +7,25 @@ import { Badge, Card, Empty, PageTitle, Notice } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField, Toggle } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
+import { PlaceBox } from '@/ui/place-box';
 import type { Tone } from '@/ui/tone';
 
 type Value = string | number | boolean | null;
-type Switch = { key: string; name: string; description: string; audience: string; usual: string; wholeModule: boolean; first: string | null };
+type Named = { id: number; name: string };
+type Few = { roles: string[]; agencies: Named[]; people: Named[] };
+type Found = Named & { kind: 'agencies' | 'people'; words: string };
+type Switch = { key: string; name: string; description: string; audience: string; chosen: Few | null; usual: string; wholeModule: boolean; first: string | null };
 type Setting = { key: string; label: string; help: string; type: string; value: Value; trial: Value; isTried: boolean; sensitive: boolean; usual: Value; normal: [number, number] | null };
 type Module = { key: string; name: string; description: string; core: boolean; switches: Switch[]; settings: Setting[]; failedEvents: number };
 type Group = { key: string; name: string; words: string; modules: string[] };
 type Option = { value: string; label: string };
 type Before = { id: number; at: string; who: string; why: string | null; before: Value; after: Value };
 
-const tones: Record<string, Tone> = { off: 'plain', team: 'info', pilot: 'warn', everyone: 'good' };
+const tones: Record<string, Tone> = { off: 'plain', team: 'info', pilot: 'warn', chosen: 'info', everyone: 'good' };
 const counts = [['everyone', 'On for everyone', 'Parts and features'], ['pilot', 'With pilots', 'Being tried'], ['team', 'Only the team', 'Not public yet'], ['off', 'Off', 'Ready when you are']] as const;
 const plain = (value: Value) => (value === null || value === '' ? 'Not set' : value === true ? 'Yes' : value === false ? 'No' : String(value));
 
-export default function Modules({ modules, groups, audiences }: { modules: Module[]; groups: Group[]; audiences: Option[] }) {
+export default function Modules({ modules, groups, audiences, roles }: { modules: Module[]; groups: Group[]; audiences: Option[]; roles: { key: string; label: string }[] }) {
     const { url } = usePage();
     const [change, setChange] = useState<Switch | Setting | null>(null);
     const [text, setText] = useState(() => new URLSearchParams(url.split('?')[1] ?? '').get('find') ?? '');
@@ -69,7 +73,7 @@ export default function Modules({ modules, groups, audiences }: { modules: Modul
             </div>
             <Dialog title={change ? ('audience' in change ? change.name : change.label) : ''} open={change !== null} onClose={() => setChange(null)}>
                 {change && ('audience' in change
-                    ? <SwitchForm key={change.key} item={change} start={goal ?? change.audience} audiences={audiences} done={() => setChange(null)} />
+                    ? <SwitchForm key={change.key} item={change} start={goal ?? change.audience} audiences={audiences} roles={roles} done={() => setChange(null)} />
                     : <SettingForm key={change.key} item={change} done={() => setChange(null)} />)}
             </Dialog>
         </>
@@ -136,15 +140,18 @@ function SwitchList({ title, audience, modules, open }: { title: string; audienc
     );
 }
 
-function SwitchForm({ item, start, audiences, done }: { item: Switch; start: string; audiences: Option[]; done: () => void }) {
+function SwitchForm({ item, start, audiences, roles, done }: { item: Switch; start: string; audiences: Option[]; roles: { key: string; label: string }[]; done: () => void }) {
+    const [few, setFew] = useState<Few>(item.chosen ?? { roles: [], agencies: [], people: [] });
+    const isSame = JSON.stringify(few) === JSON.stringify(item.chosen ?? { roles: [], agencies: [], people: [] });
     const form = useForm({ audience: start, reason: start === item.audience ? '' : start === 'off' ? 'Turned off' : 'Turned on' });
-    const submit = (event: FormEvent) => { event.preventDefault(); form.put(`/admin/switches/${item.key}`, { preserveScroll: true, onSuccess: done }); };
+    const submit = (event: FormEvent) => { event.preventDefault(); form.transform((now) => ({ ...now, roles: few.roles, agencies: few.agencies.map((one) => one.id), people: few.people.map((one) => one.id) })); form.put(`/admin/switches/${item.key}`, { preserveScroll: true, onSuccess: done }); };
     return (
         <form onSubmit={submit} className="space-y-4">
             <p className="text-ink-soft">{item.description}</p>
             <SelectField label="Who can see it" options={audiences} value={form.data.audience} onChange={(event) => form.setData('audience', event.target.value)} error={form.errors.audience} />
+            {form.data.audience === 'chosen' && <FewPicker few={few} setFew={setFew} roles={roles} />}
             <TextField required label="Why are you changing it?" help="Kept in the activity history." value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} />
-            <Button type="submit" busy={form.processing} disabled={form.data.audience === item.audience} className="w-full">Save</Button>
+            <Button type="submit" busy={form.processing} disabled={form.data.audience === item.audience && (form.data.audience !== 'chosen' || isSame)} className="w-full">Save</Button>
             <History kind="switch" at={item.key} words={(value) => audiences.find((one) => one.value === value)?.label ?? plain(value)} now={form.data.audience} put={(value) => form.setData({ audience: String(value), reason: 'Put back to what it was' })} />
         </form>
     );
@@ -182,5 +189,20 @@ function History({ kind, at, words, now, put }: { kind: 'setting' | 'switch'; at
             <h3 className="mb-1 font-semibold">Changes before</h3>
             <ul>{list.map((one) => <li key={one.id} className="flex items-center gap-3 border-t border-line py-2.5 first:border-0"><div className="min-w-0 flex-1"><p className="wrap-anywhere">{words(one.before)} to <strong>{words(one.after)}</strong></p><p className="text-sm text-ink-soft">{one.who}, {formatDateTime(one.at)}{one.why && `. ${one.why}`}</p></div><Button look="line" className="shrink-0 px-3" aria-label={`Put back ${words(one.before)}`} disabled={String(one.before ?? '') === String(now ?? '')} onClick={() => put(one.before)}><Undo2 size={17} aria-hidden />Put back</Button></li>)}</ul>
         </section>
+    );
+}
+
+/** Roles, agencies and people for a switch that is only for a few. */
+function FewPicker({ few, setFew, roles }: { few: Few; setFew: (few: Few) => void; roles: { key: string; label: string }[] }) {
+    const [find, setFind] = useState('');
+    const names = [...few.agencies.map((one) => ({ ...one, kind: 'agencies' as const })), ...few.people.map((one) => ({ ...one, kind: 'people' as const }))];
+    return (
+        <fieldset className="rounded-card border border-line p-3.5">
+            <legend className="px-1 font-medium">Only these</legend>
+            <p className="mb-2 text-sm text-ink-soft">Everyone with one of these roles</p>
+            <div className="flex flex-wrap gap-2">{roles.map(({ key, label }) => { const isOn = few.roles.includes(key); return <button key={key} type="button" aria-pressed={isOn} onClick={() => setFew({ ...few, roles: isOn ? few.roles.filter((one) => one !== key) : [...few.roles, key] })} className="min-h-11 rounded-pill border border-line-strong px-3.5 font-medium aria-pressed:border-action aria-pressed:bg-action-soft aria-pressed:text-action-dark">{label}</button>; })}</div>
+            <div className="mt-4"><PlaceBox<Found> label="And these agencies and people" placeholder="Type a name or an email" none="Nobody found." value={find} onChange={setFind} address="/admin/switch-people" words={(one) => one.words} onPick={(one) => { setFind(''); if (!few[one.kind].some((two) => two.id === one.id)) setFew({ ...few, [one.kind]: [...few[one.kind], { id: one.id, name: one.name }] }); }} /></div>
+            {names.length > 0 && <ul className="mt-3 flex flex-wrap gap-2">{names.map((one) => <li key={`${one.kind}${one.id}`}><button type="button" aria-label={`Take off ${one.name}`} onClick={() => setFew({ ...few, [one.kind]: few[one.kind].filter((two) => two.id !== one.id) })} className="flex min-h-11 items-center gap-2 rounded-pill bg-action-soft px-3.5 font-medium text-action-dark">{one.name}<X size={15} aria-hidden /></button></li>)}</ul>}
+        </fieldset>
     );
 }
