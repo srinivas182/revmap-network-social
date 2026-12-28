@@ -251,7 +251,7 @@ final class Catalogue
     private function testStripe(array $keys): TestResult
     {
         $stripe = fn (): PendingRequest => $this->http()->withToken($keys['secret_key'])->withHeaders(['Stripe-Version' => StripeVersion::NOW])->asForm();
-        $page = $stripe()->post('https://api.stripe.com/v1/checkout/sessions', ['mode' => 'payment', 'success_url' => url('/'), 'payment_method_types' => ['card'], 'line_items' => [['quantity' => 1, 'price_data' => ['currency' => 'aud', 'unit_amount' => 100, 'product_data' => ['name' => 'Test by SRE']]]]]);
+        $page = $stripe()->post('https://api.stripe.com/v1/checkout/sessions', ['mode' => 'payment', 'success_url' => url('/'), 'allowed_payment_method_types' => ['card'], 'line_items' => [['quantity' => 1, 'price_data' => ['currency' => 'aud', 'unit_amount' => 100, 'product_data' => ['name' => 'Test by SRE']]]]]);
 
         if ($page->clientError() && $page->status() !== 429) {
             return new TestResult(false, 'Stripe says: '.mb_substr((string) $page->json('error.message', 'no reason given'), 0, 200));
