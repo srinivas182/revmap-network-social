@@ -72,7 +72,7 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                 </div>
                 <p className="text-[1.25rem] leading-snug font-bold text-[#132544]">{property.price}</p>
                 {/* The link covers the card, so the whole card opens the home. */}
-                <h3 className="truncate text-[0.94rem] font-semibold"><a href={property.href} title={property.address} className="after:absolute after:inset-0">{property.address}</a></h3>
+                <h3 className="text-[0.94rem] font-semibold max-sm:line-clamp-2 sm:truncate"><a href={property.href} title={property.address} className="after:absolute after:inset-0">{property.address}</a></h3>
                 <ul className="mt-2 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.88rem] text-[#5c6670]">
                     {facts.map(([Icon, value, label]) => <li key={label} className="flex items-center gap-1.5"><Icon size={19} aria-hidden /><span className="sr-only">{label}: </span>{value}</li>)}
                 </ul>
