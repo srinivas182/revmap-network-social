@@ -55,6 +55,19 @@ it('says what is wrong with another file, and keeps what was there', function ()
     ($this->start)('x', ['size' => 6 * 1024 ** 3])->assertJsonValidationErrors('size');
 });
 
+it('goes on by itself after it was cut off', function (): void {
+    $body = ($this->zip)(['australia_gnaf_core.psv' => $this->rows, 'australia_gnaf_core_retired.psv' => 'x']);
+    $id = ($this->start)($body, ['states' => ['VIC', 'NSW']])->json('id');
+    $one = PlaceFile::query()->find($id);
+    file_put_contents($one->path(), $body);
+    $one->update(['status' => 'reading', 'got' => strlen($body), 'note' => '2,000 addresses are in.']);
+    $this->artisan('places:tidy')->assertSuccessful();
+    expect($one->refresh()->status)->toBe('reading');
+    $this->travel(7)->minutes();
+    $this->artisan('places:tidy')->assertSuccessful();
+    expect($one->refresh()->status)->toBe('done')->and(DB::table('place_addresses')->count())->toBe(2);
+});
+
 it('is for people of SRE only, and throws a half file away', function (): void {
     $id = ($this->start)('0123456789')->json('id');
     ($this->piece)($id, 0, '01234');
