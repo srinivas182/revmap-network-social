@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Modules\Integrations\Catalogue;
 use App\Modules\Integrations\Contracts\Credentials;
 use App\Modules\Integrations\Guides;
 use App\Modules\Integrations\Integrations;
 use App\Modules\Integrations\Service;
+use App\Modules\Integrations\TestResult;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
@@ -109,4 +111,18 @@ it('says when the AI account has no credits', function (): void {
     Http::fake(['api.anthropic.com/*' => Http::response(['error' => ['message' => 'Your credit balance is too low']], 400)]);
     $this->put('/admin/integrations/anthropic', ['api_key' => 'sk-ant-api-x'])->assertSessionHasNoErrors();
     $this->post('/admin/integrations/anthropic/test')->assertSessionHas('message', fn (string $said): bool => str_contains($said, 'no credits'));
+});
+
+it('tests every Stripe key that Stripe can answer for, and says when no webhook comes to us', function (): void {
+    $known = 'pk_test_right';
+    Http::fake(fn ($request) => match (true) {
+        str_ends_with($request->url(), '/v1/tokens') => Http::response(['error' => ['message' => 'x']], $request->hasHeader('Authorization', "Bearer {$known}") ? 400 : 401),
+        str_contains($request->url(), '/webhook_endpoints') => Http::response(['data' => [['url' => 'https://other.test', 'status' => 'enabled']]]),
+        default => Http::response(['id' => 'cs_1', 'status' => 'open']),
+    });
+    $test = fn (string $publishable): TestResult => (collect(app(Catalogue::class)->all())->firstWhere('key', 'stripe')->test)(['publishable_key' => $publishable, 'secret_key' => 'sk_test_1', 'webhook_secret' => 'whsec_1']);
+
+    expect($test('pk_test_wrongwords'))->ok->toBeFalse()->message->toContain('publishable key')
+        ->and($test('pk_live_right'))->ok->toBeFalse()->message->toContain('live mode')
+        ->and($test($known))->ok->toBeTrue()->message->toContain('no webhook in Stripe has the address');
 });

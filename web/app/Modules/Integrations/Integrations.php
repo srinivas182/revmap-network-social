@@ -61,7 +61,7 @@ final class Integrations implements Credentials, DataFiles, KeyAges, ServiceNote
             }
 
             $saved->fill([
-                'credentials' => $after, 'is_on' => false, 'test_ok' => null, 'test_message' => null, 'tested_at' => null,
+                'credentials' => $after, 'is_on' => false, 'test_ok' => null, 'test_message' => null, 'tested_at' => null, 'note' => null,
             ])->save();
 
             // Field names only. The values never leave the encrypted column.
@@ -121,6 +121,11 @@ final class Integrations implements Credentials, DataFiles, KeyAges, ServiceNote
     public function write(string $service, string $note): void
     {
         Integration::query()->whereKey($service)->update(['note' => mb_substr($note, 0, 300)]);
+    }
+
+    public function has(string $service): bool
+    {
+        return Integration::query()->whereKey($service)->whereNotNull('note')->exists();
     }
 
     public function state(string $service): array

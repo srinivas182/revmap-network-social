@@ -8,4 +8,6 @@ namespace App\Modules\Integrations\Contracts;
 interface ServiceNotes
 {
     public function write(string $service, string $note): void;
+
+    public function has(string $service): bool;
 }

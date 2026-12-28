@@ -31,12 +31,31 @@ final class RunBilling extends Command
             $post->late($bill);
         });
 
-        // Stripe says when a page is closed. This is for the day that message is lost.
-        Bill::query()->where('status', 'cart')->where('updated_at', '<', now()->subHours(3))->pluck('id')->each(fn (int $id) => $book->drop($id));
+        $this->lookAtOpen($stripe, $book);
 
         $this->remind($post);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Stripe tells us when someone paid. This is for the day that its message is lost: we ask, and an order that was
+     * paid is never thrown away.
+     */
+    private function lookAtOpen(Stripe $stripe, Book $book): void
+    {
+        foreach (Bill::query()->whereIn('status', ['cart', 'open', 'late'])->whereNotNull('session')->where('updated_at', '<', now()->subMinutes(5))->where('updated_at', '>', now()->subDays(3))->oldest('id')->limit(100)->get() as $bill) {
+            $page = $stripe->isReady() ? rescue(fn (): array => $stripe->get('checkout/sessions/'.rawurlencode((string) $bill->session))) : null;
+            $payment = (string) ($page['payment_intent'] ?? '');
+            $payment === '' || rescue(fn (): string => NewsController::look($bill, $payment, $stripe, $book));
+
+            if ($bill->refresh()->status === 'cart' && ($page['status'] ?? null) === 'expired') {
+                $book->drop($bill->id);
+            }
+        }
+
+        // Nobody opened a page for these, or nobody could be asked for three days.
+        Bill::query()->where('status', 'cart')->where(fn ($old) => $old->where(fn ($none) => $none->whereNull('session')->where('updated_at', '<', now()->subHours(3)))->orWhere('updated_at', '<', now()->subDays(3)))->pluck('id')->each(fn (int $id) => $book->drop($id));
     }
 
     /** Nobody is surprised by money that leaves their account: three days before, we say how much and for what. */

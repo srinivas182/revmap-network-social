@@ -103,7 +103,8 @@ final class Listings implements ListingIntake
     /** Nobody sees a home before its package is paid. One that is already on the site stays there. */
     public function needsPackage(Listing $listing): bool
     {
-        return $listing->package === null && ! in_array($listing->status->value, Status::live(), true) && $this->packages->needed($listing->agency_id, $listing->is_rental, $listing->kind->value);
+        // A home that is live has one already, and a home that is sold or let is finished.
+        return $listing->package === null && ! in_array($listing->status->value, [...Status::live(), Status::Sold->value, Status::Let->value], true) && $this->packages->needed($listing->agency_id, $listing->is_rental, $listing->kind->value);
     }
 
     public function publish(Listing $listing, string $package, bool $early, ?User $by): void

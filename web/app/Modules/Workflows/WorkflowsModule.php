@@ -6,6 +6,7 @@ namespace App\Modules\Workflows;
 
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
+use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use Illuminate\Console\Scheduling\Schedule;
 
@@ -33,7 +34,8 @@ final class WorkflowsModule extends Module
 
     public function menuFor(RoleContext $role): array
     {
-        return [new MenuItem('Workflows', '/workflows', 'workflows', 13)];
+        // The page opens once SRE said yes to the role. Until then it is not in the menu.
+        return $role->status === 'active' || $role->role === Role::Admin ? [new MenuItem('Workflows', '/workflows', 'workflows', 13)] : [];
     }
 
     public function listeners(): array

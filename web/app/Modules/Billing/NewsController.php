@@ -17,7 +17,13 @@ final class NewsController
     public function __invoke(Request $request, Stripe $stripe, Book $book, Refunds $refunds, Audit $audit, ServiceNotes $notes): JsonResponse
     {
         $news = $stripe->news($request->getContent(), (string) $request->header('Stripe-Signature'));
-        abort_if($news === null || ! isset($news['id'], $news['type']), 400);
+
+        if ($news === null || ! isset($news['id'], $news['type'])) {
+            // Said once, and never over good news, because anybody can knock here.
+            $request->hasHeader('Stripe-Signature') && ! $notes->has('stripe') && $notes->write('stripe', 'Something reaches this address, but the signing secret (whsec_) saved here does not fit. Copy it again from the webhook in Stripe.');
+
+            abort(400);
+        }
 
         DB::transaction(function () use ($news, $stripe, $book, $refunds, $audit): void {
             if (DB::table('stripe_news')->insertOrIgnore(['id' => $news['id'], 'type' => mb_substr((string) $news['type'], 0, 80), 'created_at' => now()]) === 0) {

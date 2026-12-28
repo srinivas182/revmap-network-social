@@ -51,7 +51,7 @@ export default function Integration({ service }: { service: Service & { guide: G
                             <Toggle on={service.on} label={`Use ${service.name}`} disabled={!service.saved} onChange={(on) => router.put(`${base}/switch`, { on }, { preserveScroll: true })} />
                         </div>
                         {service.onlyOne && <p className="mt-2 text-ink-soft">One at a time: switching this on switches the others in {service.group} off.</p>}
-                        {service.note && <div className="mt-3"><Notice tone={service.note.startsWith('It did not load') ? 'bad' : service.note.startsWith('Loading') ? 'info' : 'good'}>{service.note}</Notice></div>}
+                        {service.note && <div className="mt-3"><Notice tone={service.note.startsWith('It did not load') || service.note.startsWith('Something reaches') ? 'bad' : service.note.startsWith('Loading') ? 'info' : 'good'}>{service.note}</Notice></div>}
                         {service.guide?.listens && service.on && !service.note && <div className="mt-3"><Notice tone="warn">{service.name} has not sent us news yet. After the first payment this must change. If it does not, look at the webhook steps.</Notice></div>}
                         {errors.on && <p role="alert" className="mt-2 font-medium text-bad">{errors.on}</p>}
                         {service.testMessage && <div className="mt-3"><Notice tone={service.testOk ? 'good' : 'bad'}>{service.testMessage}</Notice></div>}

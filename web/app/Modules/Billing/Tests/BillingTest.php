@@ -611,3 +611,25 @@ it('sends no field that Stripe took away, for a payment page and for a saved car
         expect($one['with'])->not->toHaveKey('payment_method_types');
     }
 });
+
+it('writes the bill of an agent who may not spend for the agency on their own name, so they can open it', function (): void {
+    $agent = User::factory()->create(['name' => 'Noah Agent']);
+    $member = app(People::class)->add($agent, Role::Agent, $this->agency, 'active');
+    $member->update(['permissions' => ['listings']]);
+
+    $payer = Payer::for($agent, $member->refresh()->context());
+    expect($payer->user_id)->toBe($agent->id)->and(Payer::seenBy($agent, $member->context()))->toBe([$payer->id])
+        // What the whole agency shares stays on its name.
+        ->and(Payer::for($agent, $member->context(), true)->agency_id)->toBe($this->agency->id);
+});
+
+it('asks Stripe before an order is thrown away, for the day its message is lost', function (): void {
+    ($this->sell)('extended_sale');
+    $home = ($this->home)();
+    $bill = ($this->buy)($home, 'extended_sale');
+    $this->stripe->pay($bill);
+    $this->travel(4)->hours();
+    $this->artisan('billing:run');
+
+    expect($bill->refresh()->status)->toBe('paid')->and($home->refresh()->status)->toBe(Status::Active);
+});

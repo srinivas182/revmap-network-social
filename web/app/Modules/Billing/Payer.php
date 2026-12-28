@@ -37,7 +37,8 @@ final class Payer extends Model
     /** @param bool $forAgency for things the whole agency shares, such as AI credits */
     public static function for(User $user, ?RoleContext $role, bool $forAgency = false): self
     {
-        $agency = $role === null || ($role->paysOwn && ! $forAgency) ? null : $role->agencyId;
+        // Someone who may not spend the agency's money pays with their own, and the bill is theirs to open.
+        $agency = $role === null || (($role->paysOwn || ! $role->maySpend()) && ! $forAgency) ? null : $role->agencyId;
 
         return self::query()->createOrFirst($agency === null ? ['user_id' => $user->id] : ['agency_id' => $agency], ['name' => $agency === null ? $user->name : (string) $role->agencyName, 'email' => $user->email]);
     }

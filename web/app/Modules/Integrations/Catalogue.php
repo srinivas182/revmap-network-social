@@ -259,7 +259,40 @@ final class Catalogue
 
         $page->successful() && rescue(fn () => $stripe()->post("https://api.stripe.com/v1/checkout/sessions/{$page->json('id')}/expire"), report: false);
 
-        return $this->read($page, 'Stripe accepted the key and opened a payment page.');
+        $result = $this->read($page, 'Stripe accepted the keys. We opened a payment page and closed it again, so you see no page here.');
+
+        if (! $result->ok) {
+            return $result;
+        }
+
+        if (str_contains($keys['publishable_key'], '_live_') !== str_contains($keys['secret_key'], '_live_')) {
+            return new TestResult(false, 'One key is for test mode and the other for live mode. Take both from the same mode.');
+        }
+
+        // The publishable key can do almost nothing. Stripe still says 401 when it does not know it, and 400 when it does.
+        if ($this->http()->withToken($keys['publishable_key'])->asForm()->post('https://api.stripe.com/v1/tokens')->status() === 401) {
+            return new TestResult(false, 'Stripe does not know the publishable key. Copy it again. The secret key is right.');
+        }
+
+        return new TestResult(true, $result->message.$this->stripeHook($keys['secret_key']));
+    }
+
+    /** Stripe never shows a signing secret again, so we can only look whether it knows our address. */
+    private function stripeHook(string $key): string
+    {
+        $all = $this->http()->withToken($key)->withHeaders(['Stripe-Version' => StripeVersion::NOW])->get('https://api.stripe.com/v1/webhook_endpoints', ['limit' => 100]);
+
+        if (! $all->successful()) {
+            return '';
+        }
+
+        $ours = collect((array) $all->json('data'))->firstWhere('url', url('/stripe/news'));
+
+        return match (true) {
+            $ours === null => ' But no webhook in Stripe has the address '.url('/stripe/news').'. Do the webhook steps on this page.',
+            ($ours['status'] ?? '') !== 'enabled' => ' But the webhook is switched off in Stripe. Switch it on there.',
+            default => ' The webhook is there too. The first payment shows whether its signing secret is right.',
+        };
     }
 
     /**
