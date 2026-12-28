@@ -32,7 +32,7 @@ it('draws words as a page only where the server made them safe', function (): vo
         // The server took every tag out that it did not make itself.
         'ui/public/words.tsx',
         // A square code, drawn in the browser from an address.
-        'pages/access/authenticator.tsx', 'pages/inspections/run.tsx', 'pages/sharing/post-kit.tsx', 'pages/sharing/print.tsx',
+        'ui/qr.tsx',
     ];
     $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(resource_path('js')));
     $found = [];

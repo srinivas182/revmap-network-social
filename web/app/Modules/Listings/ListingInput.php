@@ -27,6 +27,7 @@ final class ListingInput
             'suburb' => ['sometimes', 'nullable', 'string', 'max:80'], 'state' => ['sometimes', 'nullable', Rule::in(self::STATES)], 'postcode' => ['sometimes', 'nullable', 'digits:4'], 'show_address' => ['sometimes', 'boolean'],
             'price' => $money(2_000_000_000), 'price_text' => ['sometimes', 'nullable', 'string', 'max:80'], 'show_price' => ['sometimes', 'boolean'], 'rent_week' => $money(1_000_000), 'bond' => $number(10_000_000), 'available_on' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'beds' => $number(99), 'baths' => $number(99), 'cars' => $number(99), 'land_m2' => $number(100_000_000_000), 'building_m2' => $number(10_000_000),
+            'is_new' => ['sometimes', 'nullable', 'boolean'],
             'rooms' => ['sometimes', 'nullable', 'array:'.implode(',', array_keys(Rooms::NAMES))], 'rooms.*' => ['nullable', 'integer', 'min:0', 'max:99'], 'rooms.energy' => ['nullable', 'numeric', 'min:0', 'max:10'],
             'headline' => ['sometimes', 'nullable', 'string', 'max:150'], 'description' => ['sometimes', 'nullable', 'string', 'max:10000'],
             'features' => ['sometimes', 'array', 'max:130'], 'features.*' => ['string', 'max:60', 'distinct'], 'video_url' => $link, 'tour_url' => $link,

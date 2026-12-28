@@ -318,7 +318,7 @@ final class ListingsController
     private function full(Listing $listing): array
     {
         return [
-            ...$listing->only(['id', 'category', 'is_rental', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'show_address', 'price', 'price_text', 'show_price', 'rent_week', 'bond', 'beds', 'baths', 'cars', 'land_m2', 'building_m2', 'rooms', 'headline', 'description', 'features', 'video_url', 'tour_url', 'sold_price', 'notes']),
+            ...$listing->only(['id', 'category', 'is_rental', 'is_new', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'show_address', 'price', 'price_text', 'show_price', 'rent_week', 'bond', 'beds', 'baths', 'cars', 'land_m2', 'building_m2', 'rooms', 'headline', 'description', 'features', 'video_url', 'tour_url', 'sold_price', 'notes']),
             'available_on' => $listing->available_on?->toDateString(), 'kind' => $listing->kind->value, 'status' => $listing->status->value, 'statusLabel' => $listing->status->label(), 'address' => $listing->address(), 'priceLabel' => $listing->priceLabel(),
             'fromCrm' => $listing->fromCrm(), 'byOwner' => $listing->by_owner, 'missing' => $listing->missing(), 'photosNeeded' => $listing->photosNeeded(), 'agent' => $listing->agent->name ?? $listing->crm_agent['name'] ?? null,
             'media' => $listing->media->map(fn (Media $one): array => $one->toView($this->files))->values(),

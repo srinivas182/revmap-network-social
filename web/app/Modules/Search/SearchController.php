@@ -6,6 +6,7 @@ namespace App\Modules\Search;
 
 use App\Models\User;
 use App\Modules\Integrations\Contracts\MapSource;
+use App\Modules\Listings\Contracts\HomeFeatures;
 use App\Modules\Listings\Contracts\Kind;
 use App\Modules\Offers\Contracts\HomeOffers;
 use App\Modules\Places\Contracts\PlaceFinder;
@@ -53,16 +54,36 @@ final class SearchController
             preg_match('/bot|crawl|spider|slurp|preview|curl|wget|python|monitor/i', (string) $request->userAgent()) === 1 || $this->paid->shown($tops, $featured);
         }
 
+        $ids = array_column($homes, 'id');
+
         return Inertia::render('search/index', [
+            'spots' => (object) $this->engine->spots($featured === null ? $ids : [...$ids, $featured]),
             'filters' => (object) $filters->toArray(), 'homes' => $homes, 'offering' => (object) app(HomeOffers::class)->among(array_column($homes, 'id')), 'featured' => $featured === null ? null : (($card = $this->lists->some([$featured])[0] ?? null) === null ? null : [...$card, 'mark' => 'Featured']), 'total' => $total, 'countTo' => SearchEngine::COUNT_TO, 'page' => $filters->page, 'perPage' => Filters::PAGE, 'unpriced' => $unpriced,
             'places' => array_map(fn (string $slug): array => ['slug' => $slug, 'label' => $names[$slug] ?? Str::upper($slug)], $filters->places),
             'name' => $filters->name(array_map(fn (string $slug): string => Str::before($names[$slug] ?? Str::upper($slug), ','), $filters->places), $school['name'] ?? null),
             'types' => ['residential' => Kind::Residential->categories(), 'land' => Kind::Land->categories(), 'rural' => Kind::Rural->categories(), 'commercial' => Kind::Commercial->categories(), 'business' => Kind::Business->categories(), 'holiday' => Kind::Holiday->categories()],
-            'features' => Marks::NAMES,
+            'features' => Marks::NAMES, 'groups' => HomeFeatures::groups(), 'folders' => $user === null ? 0 : Folder::query()->openTo($user)->count(),
             'saved' => $user === null ? [] : DB::table('saved_homes')->join('saved_folders', 'saved_folders.id', '=', 'folder_id')->where('saved_folders.user_id', $user->id)->whereIn('listing_id', array_column($homes, 'id'))->distinct()->pluck('listing_id'),
             'map' => $map, 'plain' => $this->features->enabled('search.plain-words', $user), 'alerts' => $this->features->enabled('search.alerts', $user), 'often' => SavedSearch::OFTEN,
             'heard' => session('heard'), 'school' => $school === null ? null : ['name' => $school['name'], 'slug' => $school['slug'], 'zoned' => ($this->schools->reach($school['slug'])['zones'] ?? []) !== []],
         ]);
+    }
+
+    /** How many of the homes that fit have each feature. The other wishes do not count here, so a person sees what each one brings. */
+    public function features(Request $request): JsonResponse
+    {
+        return response()->json((object) $this->engine->features(Filters::from($request->query())->with(['features' => [], 'sort' => 'new', 'page' => 1])));
+    }
+
+    /** Up to four homes side by side. Everybody can open it, so it can be shared. */
+    public function compare(Request $request): Response
+    {
+        $ids = array_slice(array_values(array_unique(array_map(intval(...), array_filter(explode(',', (string) $request->string('homes')->limit(80, '')), ctype_digit(...))))), 0, 4);
+        $user = $request->user();
+        $features = DB::table('search_homes')->whereIn('listing_id', $ids)->selectRaw('listing_id, to_jsonb(features) as list, floor')->get()->keyBy('listing_id');
+        $homes = array_map(fn (array $home): array => [...$home, 'floor' => $features[$home['id']]->floor ?? null, 'groups' => HomeFeatures::sort(json_decode($features[$home['id']]->list ?? '[]', true, flags: JSON_THROW_ON_ERROR))], $this->lists->some($ids));
+
+        return Inertia::render('search/compare', ['homes' => $homes, 'saved' => $user instanceof User ? DB::table('saved_homes')->join('saved_folders', 'saved_folders.id', '=', 'folder_id')->where('saved_folders.user_id', $user->id)->whereIn('listing_id', $ids)->distinct()->pluck('listing_id') : []]);
     }
 
     public function words(Request $request, PlainWords $reader): RedirectResponse

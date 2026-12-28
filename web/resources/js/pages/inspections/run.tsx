@@ -1,7 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, Check, CloudOff, Maximize2, UserPlus } from '@/ui/icons';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { renderSVG } from 'uqr';
+import { Qr } from '@/ui/qr';
 import { clockDay, clockSpan, clockTime } from '@/lib/clock';
 import { sendForm } from '@/lib/post-json';
 import { keepWaiting, newKey, readWaiting, type Waiting } from '@/lib/waiting-list';
@@ -48,7 +48,7 @@ export default function Run({ visit, people }: Props) {
     const held = waiting.filter((one) => !people.some((person) => person.key === one.key));
     const inside = came.reduce((sum, one) => sum + one.people, 0) + held.reduce((sum, one) => sum + one.people, 0);
     const mark = async (one: Person) => { setHere([...here, one.id]); const answer = await sendForm(`/inspections/${one.id}/came`, {}); if (!answer.ok) { setHere((now) => now.filter((id) => id !== one.id)); setProblem(`${one.name} is not marked yet. Try again when you have signal.`); } };
-    const code = (size: string) => <div role="img" aria-label="Code to check in" className={`${size} rounded-card bg-white p-2 [&_svg]:size-full`} dangerouslySetInnerHTML={{ __html: renderSVG(visit.link, { border: 1 }) }} />;
+    const code = (size: string) => <div className={`${size} rounded-card bg-white p-2`}><Qr link={visit.link} label="Code to check in" className="size-full" /></div>;
     return (
         <>
             <Head title={`Open home, ${visit.address}`} />
