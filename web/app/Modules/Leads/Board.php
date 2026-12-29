@@ -18,6 +18,7 @@ final class Board
     /** Where everyone starts. They can change the names, the order and how many there are. */
     private const START = [
         'home' => [['New', 'open'], ['Contacted', 'open'], ['Inspection', 'open'], ['Offer', 'open'], ['Sold', 'won'], ['Not going ahead', 'lost']],
+        'own' => [['New', 'open'], ['Contacted', 'open'], ['Appointment', 'open'], ['Proposal', 'open'], ['Won', 'won'], ['Not going ahead', 'lost']],
         'advert' => [['New', 'open'], ['Contacted', 'open'], ['Quoted', 'open'], ['Won', 'won'], ['Lost', 'lost']],
     ];
 
@@ -73,21 +74,21 @@ final class Board
     }
 
     /** @return Collection<int, Stage> in order; made the first time they are needed */
-    public static function stages(string $board): Collection
+    public static function stages(string $board, string $list = 'ask'): Collection
     {
-        $find = fn (): Collection => Stage::query()->where('board', $board)->orderBy('position')->orderBy('id')->get();
+        $find = fn (): Collection => Stage::query()->where(['board' => $board, 'list' => $list])->orderBy('position')->orderBy('id')->get();
         $stages = $find();
 
         if ($stages->isNotEmpty()) {
             return $stages;
         }
 
-        return DB::transaction(function () use ($board, $find): Collection {
+        return DB::transaction(function () use ($board, $list, $find): Collection {
             DB::select('select pg_advisory_xact_lock(hashtext(?))', ["leads.board.{$board}"]);
 
             if ($find()->isEmpty()) {
-                foreach (self::START[str_ends_with($board, ':advert') ? 'advert' : 'home'] as $at => [$name, $kind]) {
-                    Stage::query()->create(['board' => $board, 'name' => $name, 'kind' => $kind, 'position' => $at]);
+                foreach (self::START[$list === 'own' ? 'own' : (str_ends_with($board, ':advert') ? 'advert' : 'home')] as $at => [$name, $kind]) {
+                    Stage::query()->create(['board' => $board, 'list' => $list, 'name' => $name, 'kind' => $kind, 'position' => $at]);
                 }
             }
 

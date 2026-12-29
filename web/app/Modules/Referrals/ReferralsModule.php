@@ -49,7 +49,13 @@ final class ReferralsModule extends Module
 
     public function menuFor(RoleContext $role): array
     {
-        return $role->role === Role::Admin ? [new MenuItem('Leads', '/admin/referrals', 'leads', 13, StaffArea::People), new MenuItem('Seller bonus', '/admin/seller-bonus', 'rewards', 20, StaffArea::Money)] : ($role->status === 'active' ? [new MenuItem('Refer someone', '/refer', 'refer', 24)] : []);
+        return $role->role === Role::Admin ? [new MenuItem('Leads', '/admin/referrals', 'leads', 13, StaffArea::People), new MenuItem('Seller bonus', '/admin/seller-bonus', 'rewards', 20, StaffArea::Money)] : ($role->status === 'active' ? [self::hasBoard($role->role) ? new MenuItem('Refer someone', '/refer', 'refer', 24) : new MenuItem('Leads', '/refer', 'leads', 24)] : []);
+    }
+
+    /** Whoever has a board of leads sends a person to a colleague here. For everyone else this page is their leads. */
+    public static function hasBoard(Role $role): bool
+    {
+        return in_array($role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true);
     }
 
     public function commands(): array

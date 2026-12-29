@@ -73,7 +73,7 @@ it('turns a question into a conversation that only the right people can open', f
     $this->getJson("/messages/{$thread->id}/news")->assertNotFound();
     // The owner of the agency reads along, and is not named as the agent until they write.
     $this->actingAs($this->owner)->get('/messages')->assertInertia(fn ($page) => $page->has('threads', 0));
-    $this->get('/enquiries')->assertInertia(fn ($page) => $page->has('threads', 1)->where('area', 'enquiries')->where('threads.0.with', 'Mia Chen'));
+    $this->get('/enquiries/chats')->assertInertia(fn ($page) => $page->has('threads', 1)->where('area', 'enquiries')->where('threads.0.with', 'Mia Chen'));
     ($this->say)($this->owner, $thread, 'I can help too.')->assertOk();
     $this->actingAs($this->ben)->get("/messages/{$thread->id}")->assertInertia(fn ($page) => $page->where('thread.side', 'asker')->has('thread.messages', 3)->where('thread.messages.2.who', 'Olivia Owner')->where('thread.lead', null));
     $other = User::factory()->create();
@@ -176,7 +176,7 @@ it('lets someone without an account answer on a private page and by email', func
     $gina = ($this->as)(User::factory()->create(['email' => 'guest@example.test', 'email_verified_at' => null]), Role::Buyer);
     $this->actingAs($gina)->get('/messages')->assertInertia(fn ($page) => $page->has('threads', 0));
     $gina->forceFill(['email_verified_at' => now()])->save();
-    $this->get('/messages')->assertInertia(fn ($page) => $page->has('threads', 1));
+    $this->get('/enquiries/chats')->assertInertia(fn ($page) => $page->has('threads', 1));
     $this->get($path)->assertRedirect("/messages/{$thread->id}");
 });
 

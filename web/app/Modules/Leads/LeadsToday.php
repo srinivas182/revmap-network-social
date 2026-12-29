@@ -38,8 +38,8 @@ final class LeadsToday implements ProvidesPanels, ProvidesToday
         $trend = array_map(fn (int $ago): int => (int) ($days[today()->subDays($ago)->toDateString()] ?? 0), range(13, 0));
 
         return [
-            new Kpi('Waiting for you', number_format($waiting), $late === 0 ? 'None is late' : "{$late} late", $late === 0 ? 'good' : 'bad', $late === 0 ? '/leads' : '/leads?show=late', order: 10),
-            new Kpi('New leads', number_format(array_sum(array_slice($trend, 7))), 'Last 7 days', 'plain', '/leads', $trend, 11),
+            new Kpi('Waiting for you', number_format($waiting), $late === 0 ? 'None is late' : "{$late} late", $late === 0 ? 'good' : 'bad', $late === 0 ? '/enquiries' : '/enquiries?show=late', order: 10),
+            new Kpi('New people', number_format(array_sum(array_slice($trend, 7))), 'Enquiries and leads, 7 days', 'plain', '/enquiries', $trend, 11),
         ];
     }
 
@@ -53,11 +53,11 @@ final class LeadsToday implements ProvidesPanels, ProvidesToday
 
         foreach ($this->board->leads($user)->unanswered()->orderByDesc('score')->orderBy('id')->limit(5)->get() as $one) {
             $isLate = $one->created_at->lt($this->late());
-            $tasks[] = new Task(($one->phone === null ? 'Write to ' : 'Call ').$one->name, $one->about.($one->reasons === [] ? '' : '. '.array_last($one->reasons)), $one->phone === null ? 'Write' : 'Call', "/leads/{$one->id}", $isLate ? 'bad' : ($one->heat() === 'hot' ? 'warn' : 'info'), $isLate ? 1 : ($one->heat() === 'hot' ? 2 : 4));
+            $tasks[] = new Task(($one->phone === null ? 'Write to ' : 'Call ').$one->name, $one->about.($one->reasons === [] ? '' : '. '.array_last($one->reasons)), $one->phone === null ? 'Write' : 'Call', $one->link(), $isLate ? 'bad' : ($one->heat() === 'hot' ? 'warn' : 'info'), $isLate ? 1 : ($one->heat() === 'hot' ? 2 : 4));
         }
 
         foreach ($this->board->leads($user)->whereNull('ended_at')->whereNotNull('answered_at')->where('remind_at', '<=', now('Australia/Melbourne')->endOfDay()->utc())->where('remind_at', '>', now()->subDays(3))->whereRaw('(reminded_at is null or moved_at < remind_at)')->orderBy('remind_at')->limit(5)->get() as $one) {
-            $tasks[] = new Task($one->remind_of ?? "Talk to {$one->name}", "{$one->name}. {$one->about}", 'Open', "/leads/{$one->id}", 'warn', 3);
+            $tasks[] = new Task($one->remind_of ?? "Talk to {$one->name}", "{$one->name}. {$one->about}", 'Open', $one->link(), 'warn', 3);
         }
 
         return $tasks;
@@ -80,8 +80,8 @@ final class LeadsToday implements ProvidesPanels, ProvidesToday
         }
 
         $stages = Board::stages($this->board->key($user));
-        $counts = $this->board->leads($user)->toBase()->where('created_at', '>', now()->subDays(90))->selectRaw('stage_id, count(*) as total')->groupBy('stage_id')->pluck('total', 'stage_id');
+        $counts = $this->board->leads($user)->toBase()->where('created_at', '>', now()->subDays(90))->where('list', 'ask')->selectRaw('stage_id, count(*) as total')->groupBy('stage_id')->pluck('total', 'stage_id');
 
-        return [new Panel('Where your leads stand', 'bars', array_values($stages->map(fn (Stage $one): array => ['label' => $one->name, 'value' => (int) ($counts[$one->id] ?? 0)])->all()), note: 'last 90 days', action: 'Open leads', href: '/leads', order: 10)];
+        return [new Panel('Where your enquiries stand', 'bars', array_values($stages->map(fn (Stage $one): array => ['label' => $one->name, 'value' => (int) ($counts[$one->id] ?? 0)])->all()), note: 'last 90 days', action: 'Open enquiries', href: '/enquiries', order: 10)];
     }
 }

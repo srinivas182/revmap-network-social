@@ -1,5 +1,5 @@
 import { useForm } from '@inertiajs/react';
-import { Flame } from '@/ui/icons';
+import { Flame, House, KeyRound, Search, TrendingUp, type LucideIcon } from '@/ui/icons';
 import { formatNumber } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Badge } from '@/ui/card';
@@ -7,7 +7,16 @@ import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
 
 export type Stage = { id: number; name: string; kind: 'open' | 'won' | 'lost' };
-export type LeadCard = { id: number; stage: number; kind: 'home' | 'agent' | 'advert'; name: string; about: string; phone: string | null; heat: 'hot' | 'warm' | 'new'; score: number; why: string | null; at: string; waiting: boolean; late: boolean; value: number | null; remindAt: string | null; agent: string | null };
+export type LeadCard = { id: number; link: string; type: string | null; stage: number; kind: 'home' | 'agent' | 'advert' | 'referral' | 'own'; name: string; about: string; phone: string | null; heat: 'hot' | 'warm' | 'new'; score: number; why: string | null; at: string; waiting: boolean; late: boolean; value: number | null; remindAt: string | null; agent: string | null };
+export const types: [string, string, string, LucideIcon][] = [['buyer', 'Buyer', 'Looks for a home to buy', Search], ['seller', 'Seller', 'Wants to sell a home', House], ['tenant', 'Tenant', 'Looks for a home to rent', KeyRound], ['investor', 'Investor', 'Owns a home to let', TrendingUp]];
+
+/** What they want, as four big buttons. */
+export function TypePicker({ value, onChange, error }: { value: string; onChange: (type: string) => void; error?: string }) {
+    return (
+        <fieldset><legend className="mb-1.5 font-medium">What do they want?</legend><div className="grid grid-cols-2 gap-2">{types.map(([key, label, words, Icon]) => <label key={key} className="flex min-h-18 cursor-pointer items-center gap-2.5 rounded-control border border-line-strong px-3 py-2 has-checked:border-action has-checked:bg-action-soft has-focus-visible:outline-3 has-focus-visible:outline-action"><input type="radio" name="type" className="sr-only" checked={value === key} onChange={() => onChange(key)} /><Icon size={20} aria-hidden className="shrink-0 text-action" /><span className="leading-tight"><strong className="block">{label}</strong><span className="text-sm text-ink-soft">{words}</span></span></label>)}</div>{error && <p role="alert" className="mt-1.5 text-sm font-medium text-bad">{error}</p>}</fieldset>
+    );
+}
+
 export const dollars = (value: number) => `$${formatNumber(value)}`;
 
 /** Short words for a wait: "20 min", "5 hours", "3 days". */

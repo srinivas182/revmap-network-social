@@ -61,7 +61,7 @@ final class LeadsSamples implements ProvidesSamples
             return;
         }
 
-        $stages = Board::stages($lead->board)->values();
+        $stages = $lead->stages()->values();
         $stage = $stages[1 + $at % ($stages->count() - 1)] ?? $stages->firstOrFail();
         $answered = $came->addMinutes(20 + $at * 13 % 200);
         $lead->note('call', 'Spoke for ten minutes. Very interested.', $target->tell);

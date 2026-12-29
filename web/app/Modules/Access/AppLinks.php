@@ -12,7 +12,7 @@ final readonly class AppLinks
 {
     private const string APP = 'ai.socialrealestate.app';
 
-    private const array PATHS = ['/property/*', '/messages/*', '/visit/*', '/in/*', '/leads/*', '/alerts'];
+    private const array PATHS = ['/property/*', '/messages/*', '/visit/*', '/in/*', '/leads/*', '/enquiries/*', '/alerts'];
 
     public function __construct(private Settings $settings) {}
 

@@ -26,6 +26,8 @@ final class Intake
             $phone = $input['phone'] ?? null;
             // The same person who asks again about the same thing is one lead, not two.
             $lead = Lead::query()->where(['board' => $target->board, 'kind' => $target->kind, 'subject_id' => $target->subject])->whereNull('ended_at')->whereNull('cleared_at')->where('created_at', '>', now()->subDays(30))
+                // Two people can share a phone. Two members are two leads, whatever they type.
+                ->when($user !== null, fn ($query) => $query->where(fn ($any) => $any->whereNull('person_id')->orWhere('person_id', $user?->id)))
                 ->where(fn ($any) => $any->when($email !== null, fn ($query) => $query->orWhere('email', $email))->when($phone !== null, fn ($query) => $query->orWhere('phone', $phone)))->latest('id')->first();
             $isNew = $lead === null;
             $wants = array_values($input['wants'] ?? []);

@@ -1,6 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
-import { formatDay, formatNumber, formatShortDay } from '@/lib/format';
+import { formatDate, formatDay, formatMoney, formatNumber, formatShortDay } from '@/lib/format';
 import { ButtonLink } from '@/ui/button';
 import { Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { ColumnChart, Donut } from '@/ui/charts';
@@ -12,12 +12,14 @@ import { Chips, ShareTabs } from '../sharing/tabs';
 import { MessageButton } from './message';
 
 type Row = Person & { at: string; from: string | null; brought: number; thread: number | null };
-type Props = { period: string; role: string | null; search: string; page: number; pages: number; found: number; all: number; now: number; before: number | null; further: number; here: number; opened: number; roles: { key: string; label: string; total: number }[]; weeks: { at: string; total: number }[]; people: Row[]; link: string; ad: string | null; mayWrite: boolean; forGroups: Record<string, number> };
+type Paid = { id: number; person: string; label: string; level: number; share: string; cents: number; at: string; readyAt: string; isReady: boolean };
+type Subscriptions = { levels: string[]; ready: number; coming: number; payments: Paid[] };
+type Props = { subscriptions: Subscriptions | null; period: string; role: string | null; search: string; page: number; pages: number; found: number; all: number; now: number; before: number | null; further: number; here: number; opened: number; roles: { key: string; label: string; total: number }[]; weeks: { at: string; total: number }[]; people: Row[]; link: string; ad: string | null; mayWrite: boolean; forGroups: Record<string, number> };
 const periods = [{ key: '30', label: '30 days' }, { key: '90', label: '90 days' }, { key: '365', label: 'Year' }, { key: 'all', label: 'Ever' }];
 
 /** Everyone who joined after the link of this member: who they are, when, after which page, and whom they brought. */
 export default function Network(props: Props) {
-    const { period, role, search, page, pages, found, all, now, before, further, here, opened, roles, weeks, people, link, ad, mayWrite, forGroups } = props;
+    const { period, role, search, page, pages, found, all, now, before, further, here, opened, roles, weeks, people, link, ad, mayWrite, forGroups, subscriptions } = props;
     const [words, setWords] = useState(search);
     const go = (change: Record<string, string | number | null>) => router.get('/network', Object.fromEntries(Object.entries({ period, role, search, ...change }).filter(([, value]) => value !== null && value !== '')) as Record<string, string>, { preserveState: true, preserveScroll: true });
     const change = before === null ? 'Since you started' : before === 0 ? (now > 0 ? 'All new' : 'Nobody yet') : now === before ? 'The same as before' : `${now > before ? '+' : ''}${now - before} against before`;
@@ -34,6 +36,7 @@ export default function Network(props: Props) {
                 { label: 'Here this month', value: formatNumber(here), note: all === 0 ? 'Nobody yet' : `${Math.round((here / all) * 100)}% of your people`, tone: 'plain' },
             ]} />
             {Object.keys(forGroups).length > 0 && <div className="mb-4"><Notice>{Object.entries(forGroups).map(([name, total]) => `${formatNumber(total)} ${total === 1 ? 'person' : 'people'} joined through links you shared for ${name}. They count for the group, so they are not in your list.`).join(' ')} When you share, choose Me to count people for yourself.</Notice></div>}
+            {subscriptions && <FromSubscriptions {...subscriptions} />}
             {all === 0 ? (
                 <Card><Empty title="Nobody joined yet" icon={UserPlus} action={{ label: 'Choose a post to share', href: '/share/invite' }}>Share your link with people who may like it. Everyone who joins comes here by themselves.</Empty><div className="mx-auto max-w-md rounded-control bg-canvas p-4 text-center">{ad && <p className="mb-1 text-sm">{ad}</p>}<p className="mb-3 font-medium wrap-anywhere">{link}</p><CopyButton text={[ad, link].filter(Boolean).join('\n')} name="my link" label="Copy my link" /></div></Card>
             ) : (
@@ -57,6 +60,18 @@ export default function Network(props: Props) {
                 </>
             )}
         </>
+    );
+}
+
+/** Money from the subscriptions of people under you, with the step they stand on. */
+function FromSubscriptions({ levels, ready, coming, payments }: Subscriptions) {
+    return (
+        <Card title="From subscriptions" note={levels.length > 0 ? `${levels.join(', ')} for steps 1 to ${levels.length}` : undefined} className="mb-4 lg:mb-5">
+            {payments.length === 0 ? <p className="text-ink-soft">When an agent or an agency that joined with your link pays a subscription, your part shows here. Free days bring nothing yet.</p> : <>
+                <p className="mb-3">Ready: <strong>{formatMoney(ready)}</strong>. On its way: <strong>{formatMoney(coming)}</strong>.</p>
+                <ul>{payments.map((one) => <li key={one.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line py-3"><span><strong className="font-semibold">{one.person}</strong><span className="block text-sm text-ink-soft">{one.label}, step {one.level}, {one.share} of the payment, {formatDate(one.at)}</span></span><span className="text-right"><strong className="tabular-nums">{formatMoney(one.cents)}</strong><span className={`block text-sm ${one.isReady ? 'text-good' : 'text-ink-soft'}`}>{one.isReady ? 'In your wallet' : `Ready on ${formatDate(one.readyAt)}`}</span></span></li>)}</ul>
+            </>}
+        </Card>
     );
 }
 

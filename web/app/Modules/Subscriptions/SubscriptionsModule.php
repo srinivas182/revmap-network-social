@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Subscriptions;
 
 use App\Modules\Subscriptions\Contracts\Subscribers;
+use App\Modules\Subscriptions\Contracts\SubscriptionShares;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
@@ -48,6 +49,7 @@ final class SubscriptionsModule extends Module
     {
         return [
             new SettingDefinition('subscriptions.needed', 'A subscription is needed to publish a new home', 'Off: agents can go on without paying. Homes that are on the site always stay there.', 'boolean', true),
+            new SettingDefinition('subscriptions.locks', 'Without a subscription, the work pages of agents are closed', 'Dashboard, leads, contacts, campaigns and more wait until it is paid. Enquiries, messages, visits and homes stay open, so buyers get their answers.', 'boolean', true),
             new SettingDefinition('subscriptions.grace', 'Days to pay after a card did not work', 'Everything works as before in these days.', 'integer', 7, ['min:1', 'max:60'], normal: [3, 21]),
             new SettingDefinition('subscriptions.wait-days', 'Days before a share is ready', 'Counted from the payment, in case money goes back.', 'integer', 14, ['min:0', 'max:120'], normal: [7, 60]),
         ];
@@ -66,7 +68,7 @@ final class SubscriptionsModule extends Module
 
     public function bindings(): array
     {
-        return [Subscribers::class => Subscriptions::class];
+        return [Subscribers::class => Subscriptions::class, SubscriptionShares::class => MyShares::class];
     }
 
     public function listeners(): array

@@ -7,6 +7,7 @@ namespace App\Modules\Leads;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
@@ -40,13 +41,17 @@ use Illuminate\Support\Facades\DB;
  * @property CarbonImmutable $moved_at
  * @property CarbonImmutable|null $cleared_at
  * @property CarbonImmutable $created_at
+ * @property string $list ask: somebody asked on SRE; own: a lead that somebody brought
+ * @property string|null $type what a lead wants
  * @property-read Stage $stage
  */
 final class Lead extends Model
 {
+    public const TYPES = ['buyer', 'seller', 'tenant', 'investor'];
+
     protected $guarded = [];
 
-    protected $attributes = ['subject_id' => null, 'agent_id' => null, 'person_id' => null, 'email' => null, 'phone' => null, 'message' => null, 'wants' => '[]', 'score' => 0, 'reasons' => '[]', 'answered_at' => null, 'late_told_at' => null, 'nudged_at' => null, 'remind_at' => null, 'remind_of' => null, 'reminded_at' => null, 'value' => null, 'lost_why' => null, 'ended_at' => null, 'cleared_at' => null];
+    protected $attributes = ['list' => 'ask', 'type' => null, 'subject_id' => null, 'agent_id' => null, 'person_id' => null, 'email' => null, 'phone' => null, 'message' => null, 'wants' => '[]', 'score' => 0, 'reasons' => '[]', 'answered_at' => null, 'late_told_at' => null, 'nudged_at' => null, 'remind_at' => null, 'remind_of' => null, 'reminded_at' => null, 'value' => null, 'lost_why' => null, 'ended_at' => null, 'cleared_at' => null];
 
     protected function casts(): array
     {
@@ -77,6 +82,23 @@ final class Lead extends Model
     public function answered(): void
     {
         $this->answered_at === null && $this->update(['answered_at' => now()]);
+    }
+
+    /** @return Collection<int, Stage> the stages of the list it is in */
+    public function stages(): Collection
+    {
+        return Board::stages($this->board, $this->list);
+    }
+
+    /** What it is called, and where its page is. */
+    public function word(): string
+    {
+        return $this->list === 'own' ? 'lead' : 'enquiry';
+    }
+
+    public function link(): string
+    {
+        return ($this->list === 'own' ? '/leads/' : '/enquiries/').$this->id;
     }
 
     public function heat(): string

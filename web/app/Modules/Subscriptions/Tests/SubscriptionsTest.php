@@ -155,3 +155,70 @@ it('lets the agency pay for its agents, and SRE change everything', function ():
     $this->post('/admin/subscriptions/'.Subscription::query()->sole()->id.'/days', ['days' => 10])->assertSessionHasNoErrors();
     expect(Subscription::query()->sole()->until()->toDateString())->toBe('2027-02-10');
 });
+
+it('changes from monthly to yearly for the difference, and back to monthly without losing a day', function (): void {
+    $this->actingAs($this->noah)->get('/subscription');
+    ($this->on)('2027-02-10');
+    $this->post('/subscription', ['cycle' => 'month'], ['X-Inertia' => 'true'])->assertStatus(409);
+    ($this->pay)();
+    ($this->on)('2027-02-20');
+    // 18 paid days are left until 10 March: 18 x 49 x 12 / 365.
+    $credit = (int) round(18 * 4900 * 12 / 365);
+    $this->get('/subscription')->assertInertia(fn ($page) => $page->where('one.more.pay', 49000 - $credit)->where('one.more.from', '2027-02-20'));
+    $this->post('/subscription', ['cycle' => 'year'], ['X-Inertia' => 'true'])->assertStatus(409);
+    $one = Subscription::query()->sole();
+    // The payment page is open, and nothing has changed yet.
+    expect($one->cycle)->toBe('month')->and($one->paid_until->toDateString())->toBe('2027-03-10');
+    expect(($this->pay)()->total)->toBe(49000 - $credit)->and($one->refresh()->cycle)->toBe('year')->and($one->paid_until->toDateString())->toBe('2028-02-20');
+
+    $this->post('/subscription', ['cycle' => 'month'])->assertSessionHasErrors('cycle');
+    $this->put('/subscription/next', ['cycle' => 'month'])->assertSessionHasNoErrors();
+    $this->get('/subscription')->assertInertia(fn ($page) => $page->where('one.next', 4900)->where('one.nextCycle', 'month')->where('one.more', null));
+    ($this->on)('2028-02-20');
+    expect($one->refresh()->only(['cycle', 'next_cycle', 'status']))->toBe(['cycle' => 'month', 'next_cycle' => null, 'status' => 'active'])->and($one->paid_until->toDateString())->toBe('2028-03-20');
+    expect(Bill::query()->latest('id')->value('total'))->toBe(4900);
+});
+
+it('keeps the month of someone who closed the payment page of the year', function (): void {
+    $this->actingAs($this->noah)->get('/subscription');
+    ($this->on)('2027-02-10');
+    $this->post('/subscription', ['cycle' => 'month'], ['X-Inertia' => 'true']);
+    ($this->pay)();
+    $this->post('/subscription', ['cycle' => 'year'], ['X-Inertia' => 'true']);
+    ($this->on)('2027-03-10');
+    expect(Subscription::query()->sole())->cycle->toBe('month')->paid_until->toDateString()->toBe('2027-04-10');
+});
+
+it('closes the work pages when nothing is paid, and leaves buyers their answers', function (): void {
+    foreach (['leads.on', 'inbox.on'] as $switch) {
+        app(Features::class)->change($switch, Audience::Everyone, 'test');
+    }
+
+    $this->actingAs($this->noah)->get('/dashboard')->assertOk();
+    $this->get('/subscription');
+    ($this->on)('2027-02-05');
+    $this->get('/dashboard')->assertRedirect('/subscription')->assertSessionHas('tone', 'bad');
+    $this->post('/leads', [])->assertRedirect('/subscription');
+    $this->getJson('/contacts')->assertStatus(402);
+    foreach (['/enquiries', '/messages', '/subscription', '/profile'] as $page) {
+        $this->get($page)->assertOk();
+    }
+    $this->post('/subscription', ['cycle' => 'month'], ['X-Inertia' => 'true']);
+    ($this->pay)();
+    $this->get('/dashboard')->assertOk();
+
+    ($this->on)('2027-04-20');
+    $this->get('/dashboard')->assertRedirect();
+    app(Settings::class)->set('subscriptions.locks', false, 'test');
+    $this->get('/dashboard')->assertOk();
+});
+
+it('shows a member who paid under them, and what they get', function (): void {
+    app(Features::class)->change('module.network', Audience::Everyone, 'test');
+    $this->actingAs($this->noah)->get('/subscription');
+    $this->post('/subscription', ['cycle' => 'month'], ['X-Inertia' => 'true']);
+    ($this->pay)();
+    $this->up[1]->forceFill(['last_role' => (string) app(People::class)->add($this->up[1], Role::Socialiser, null, 'active')->id])->save();
+    $props = $this->actingAs($this->up[1])->get('/network')->assertOk()->inertiaProps('subscriptions');
+    expect($props['coming'])->toBe(891)->and($props['payments'])->toHaveCount(1)->and($props['payments'][0])->toMatchArray(['person' => 'Noah Reid', 'level' => 1, 'share' => '20%', 'cents' => 891, 'isReady' => false]);
+});

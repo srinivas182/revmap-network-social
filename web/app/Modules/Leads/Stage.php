@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $name
  * @property string $kind
  * @property int $position
+ * @property string $list ask or own
  */
 final class Stage extends Model
 {
@@ -19,7 +20,7 @@ final class Stage extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['kind' => 'open'];
+    protected $attributes = ['kind' => 'open', 'list' => 'ask'];
 
     protected function casts(): array
     {

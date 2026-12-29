@@ -161,10 +161,10 @@ final class Talks implements Conversations
         return DB::table('thread_people as me')->join('threads', 'threads.id', '=', 'me.thread_id')->where('me.user_id', $userId)->whereNull('threads.closed_at')->whereColumn('threads.last_id', '>', 'me.read_to')->whereColumn('threads.last_side', '!=', 'me.side')->count();
     }
 
-    /** The part of them that somebody asked about a home, an agent or an advert of this person. */
-    public function unreadAsked(int $userId): int
+    /** The part of them that somebody asked about a home, an agent or an advert of this person, or that this person asked. */
+    public function unreadAsked(int $userId, Side $side = Side::Agent): int
     {
-        return DB::table('thread_people as me')->join('threads', 'threads.id', '=', 'me.thread_id')->where('me.user_id', $userId)->whereNull('threads.closed_at')->whereColumn('threads.last_id', '>', 'me.read_to')->whereColumn('threads.last_side', '!=', 'me.side')->where('threads.kind', 'chat')->where('threads.topic', '<>', Thread::PERSON)->where('me.side', 'agent')->count();
+        return DB::table('thread_people as me')->join('threads', 'threads.id', '=', 'me.thread_id')->where('me.user_id', $userId)->whereNull('threads.closed_at')->whereColumn('threads.last_id', '>', 'me.read_to')->whereColumn('threads.last_side', '!=', 'me.side')->where('threads.kind', 'chat')->where('threads.topic', '<>', Thread::PERSON)->where('me.side', $side->value)->count();
     }
 
     public function mayWrite(int $userId): bool

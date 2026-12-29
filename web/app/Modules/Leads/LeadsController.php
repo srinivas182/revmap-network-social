@@ -13,14 +13,17 @@ use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\AgencyDirectory;
+use App\Modules\People\Contracts\Faces;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
+use App\Platform\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -34,13 +37,25 @@ final class LeadsController
 
     public function __construct(private readonly Board $board, private readonly Settings $settings) {}
 
+    /** What people asked on SRE. */
+    public function enquiries(#[CurrentUser] User $user, Request $request, AgencyDirectory $directory, Features $features): Response
+    {
+        return $this->board('ask', $user, $request, $directory, $features);
+    }
+
+    /** Who the agent, the agency or a member brought. */
     public function index(#[CurrentUser] User $user, Request $request, AgencyDirectory $directory, Features $features): Response
     {
+        return $this->board('own', $user, $request, $directory, $features);
+    }
+
+    private function board(string $list, User $user, Request $request, AgencyDirectory $directory, Features $features): Response
+    {
         $key = $this->board->key($user);
-        $stages = Board::stages($key);
+        $stages = Board::stages($key, $list);
         $late = now()->subHours((int) $this->settings->get('leads.late-hours'));
         $ended = $stages->where('kind', '!=', 'open')->modelKeys();
-        $mine = fn () => $this->board->leads($user);
+        $mine = fn () => $this->board->leads($user)->where('list', $list);
         $leads = $mine()->with('stage')->whereNotIn('stage_id', $ended)->orderByRaw('answered_at is null desc')->orderByDesc('score')->orderByDesc('id')->limit(400)->get()
             ->concat($mine()->with('stage')->whereIn('stage_id', $ended)->where('ended_at', '>', now()->subDays(60))->orderByDesc('ended_at')->limit(100)->get());
         $team = $this->board->agency() !== null && $this->board->seesAll() ? $directory->team((int) $this->board->agency()) : [];
@@ -50,13 +65,13 @@ final class LeadsController
 
         return Inertia::render('leads/index', [
             'stages' => $stages->map(fn (Stage $one): array => ['id' => $one->id, 'name' => $one->name, 'kind' => $one->kind]), 'leads' => $leads->map(fn (Lead $one): array => $this->card($one, $late, $team)), 'team' => $team, 'mayChange' => $this->board->seesAll(), 'most' => Board::MOST_STAGES,
-            'isAdvert' => str_ends_with($key, ':advert'), 'calls' => $features->enabled('leads.calls', $user), 'show' => $request->query('show') === 'late' ? 'late' : 'all', 'lateHours' => (int) $this->settings->get('leads.late-hours'),
+            'list' => $list, 'chats' => $features->enabled('inbox.on', $user), 'isAdvert' => str_ends_with($key, ':advert'), 'calls' => $features->enabled('leads.calls', $user), 'show' => $request->query('show') === 'late' ? 'late' : 'all', 'lateHours' => (int) $this->settings->get('leads.late-hours'),
             'numbers' => ['late' => $mine()->unanswered()->where('created_at', '<', $late)->count(), 'waiting' => $mine()->unanswered()->count(), 'came' => (int) $month->came, 'wait' => $month->wait === null ? null : (int) round((float) $month->wait / 60), 'won' => (int) $won->total, 'value' => (int) $won->value],
             'weeks' => array_map(fn (int $ago): array => ['at' => $week = now()->subWeeks($ago)->startOfWeek()->toDateString(), 'total' => (int) ($weeks[$week] ?? 0)], range(7, 0)),
         ]);
     }
 
-    public function show(#[CurrentUser] User $user, AiDesk $desk, AgencyDirectory $directory, Notifier $notifier, Conversations $talks, int $id): Response
+    public function show(#[CurrentUser] User $user, AiDesk $desk, AgencyDirectory $directory, Notifier $notifier, Conversations $talks, PublicHomes $homes, Faces $faces, int $id): Response
     {
         $lead = $this->board->find($user, $id);
         $notifier->seen($user->id, "lead.{$lead->id}.");
@@ -64,8 +79,9 @@ final class LeadsController
         $team = $this->board->agency() !== null && $this->board->seesAll() ? $directory->team((int) $this->board->agency()) : [];
 
         return Inertia::render('leads/show', [
-            'lead' => [...$this->card($lead, $late, $team), 'email' => $lead->email, 'message' => $lead->message, 'wants' => array_map(fn (string $one): string => app(AskTypes::class)->label($one), $lead->wants), 'reasons' => $lead->reasons, 'agreed' => $lead->agreed, 'remindOf' => $lead->remind_of, 'agentId' => $lead->agent_id, 'lostWhy' => $lead->lost_why, 'link' => $lead->kind === 'home' ? "/property/{$lead->subject_id}" : null, 'cleared' => $lead->cleared_at !== null, 'mayList' => $lead->kind === 'referral' && $lead->ended_at === null && preg_match('/^Referred (seller|investor)/', $lead->about) === 1 ? $lead->subject_id : null, 'home' => $lead->kind === 'home' ? $lead->subject_id : null],
-            'stages' => Board::stages($lead->board)->map(fn (Stage $one): array => ['id' => $one->id, 'name' => $one->name, 'kind' => $one->kind]), 'team' => $team, 'ai' => $desk->offer($user, $this->board->agency()), 'canEmail' => app(Messenger::class)->canEmail(), 'talk' => $talks->ofLead($lead->id),
+            'lead' => [...$this->card($lead, $late, $team), 'email' => $lead->email, 'message' => $lead->message, 'wants' => array_map(fn (string $one): string => app(AskTypes::class)->label($one), $lead->wants), 'reasons' => $lead->reasons, 'agreed' => $lead->agreed, 'remindOf' => $lead->remind_of, 'agentId' => $lead->agent_id, 'lostWhy' => $lead->lost_why, 'link' => $lead->kind === 'home' ? "/property/{$lead->subject_id}" : null, 'cleared' => $lead->cleared_at !== null, 'mayList' => $lead->kind === 'referral' && $lead->ended_at === null && preg_match('/^Referred (seller|investor)/', $lead->about) === 1 ? $lead->subject_id : null, 'home' => $lead->kind === 'home' ? $lead->subject_id : null, 'list' => $lead->list],
+            'house' => $this->house($lead, $homes), 'person' => $this->person($lead, $user, $faces),
+            'stages' => $lead->stages()->map(fn (Stage $one): array => ['id' => $one->id, 'name' => $one->name, 'kind' => $one->kind]), 'team' => $team, 'ai' => $desk->offer($user, $this->board->agency()), 'canEmail' => app(Messenger::class)->canEmail(), 'talk' => $talks->ofLead($lead->id),
             'events' => DB::table('lead_events')->leftJoin('users', 'users.id', '=', 'user_id')->where('lead_id', $lead->id)->orderByDesc('lead_events.id')->limit(100)->get(['lead_events.id', 'lead_events.kind', 'words', 'lead_events.created_at', 'users.name'])->map(fn (stdClass $one): array => ['id' => $one->id, 'kind' => $one->kind, 'words' => $one->words, 'at' => CarbonImmutable::parse($one->created_at)->toIso8601String(), 'who' => $one->name]),
         ]);
     }
@@ -73,7 +89,7 @@ final class LeadsController
     public function move(#[CurrentUser] User $user, Request $request, LeadWork $work, int $id): RedirectResponse
     {
         $lead = $this->board->find($user, $id);
-        $input = $request->validate(['stage' => ['required', 'integer', Rule::in(Board::stages($lead->board)->modelKeys())], 'value' => ['nullable', 'integer', 'min:0', 'max:999999999'], 'why' => ['nullable', 'string', 'max:60'], 'at' => ['nullable', 'date_format:Y-m-d\TH:i']]);
+        $input = $request->validate(['stage' => ['required', 'integer', Rule::in($lead->stages()->modelKeys())], 'value' => ['nullable', 'integer', 'min:0', 'max:999999999'], 'why' => ['nullable', 'string', 'max:60'], 'at' => ['nullable', 'date_format:Y-m-d\TH:i']]);
         $stage = Stage::query()->findOrFail((int) $input['stage']);
         $at = isset($input['at']) ? CarbonImmutable::createFromFormat('Y-m-d\TH:i', $input['at'], $this->zone($lead)) : null;
 
@@ -163,12 +179,78 @@ final class LeadsController
         return response()->json(['text' => $reply->text === null ? null : trim($reply->text), 'left' => $reply->left, 'problem' => $reply->problem()]);
     }
 
+    /** Somebody the agent met, or who called. */
+    public function store(#[CurrentUser] User $user, Request $request, AgencyDirectory $directory): RedirectResponse
+    {
+        $key = $this->board->key($user);
+        $team = $this->board->agency() !== null && $this->board->seesAll() ? $directory->team((int) $this->board->agency()) : [];
+        $input = $request->validate([
+            'type' => ['required', Rule::in(Lead::TYPES)], 'name' => ['required', 'string', 'max:80'], 'email' => ['nullable', 'required_without:phone', 'email:rfc', 'max:190'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber],
+            'place' => ['nullable', 'string', 'max:120'], 'money' => ['nullable', 'integer', 'min:0', 'max:999999999'], 'words' => ['nullable', 'string', 'max:2000'], 'agent' => ['nullable', 'integer', Rule::in(array_keys($team))], 'agree' => ['accepted'],
+        ], ['type.required' => 'Choose what they want.', 'name.required' => 'Write their name.', 'email.required_without' => 'Give an email or a phone number.', 'agree.accepted' => 'Ask them first, then tick the box.']);
+        $email = isset($input['email']) ? Str::lower($input['email']) : null;
+        $phone = $input['phone'] ?? null;
+        $old = $this->board->leads($user)->where(['list' => 'own', 'type' => $input['type']])->whereNull('ended_at')->whereNull('cleared_at')->where(fn ($any) => $any->when($email !== null, fn ($query) => $query->orWhere('email', $email))->when($phone !== null, fn ($query) => $query->orWhere('phone', $phone)))->first();
+
+        if ($old !== null) {
+            return redirect($old->link())->with('message', "You have {$old->name} already. Here they are.");
+        }
+
+        $about = ucfirst($input['type']).implode('', array_map(fn (string $one): string => ", {$one}", array_filter([$input['place'] ?? null, isset($input['money']) ? '$'.number_format((int) $input['money']) : null])));
+        $lead = DB::transaction(function () use ($key, $input, $about, $email, $phone, $user): Lead {
+            // Whoever writes someone down has spoken to them, so nobody is late.
+            $lead = Lead::query()->create([
+                'board' => $key, 'list' => 'own', 'type' => $input['type'], 'kind' => 'own', 'stage_id' => Board::stages($key, 'own')->firstOrFail()->id, 'about' => mb_substr($about, 0, 200), 'agent_id' => $input['agent'] ?? ($this->board->seesAll() && $this->board->agency() !== null ? null : $user->id),
+                'name' => $input['name'], 'email' => $email, 'phone' => $phone, 'message' => $input['words'] ?? null, 'agreed' => "{$user->name} wrote them down, and asked them first.", 'answered_at' => now(), 'moved_at' => now(),
+            ]);
+            $lead->note('added', $input['words'] ?? null, $user->id);
+
+            return $lead;
+        });
+
+        return redirect($lead->link())->with('message', "{$lead->name} is on your board.");
+    }
+
+    /** An enquiry that became real goes to the leads, with everything that was said. */
+    public function turn(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $lead = $this->board->find($user, $id);
+        abort_unless($lead->list === 'ask' && $lead->ended_at === null, 409);
+        $type = $request->validate(['type' => ['required', Rule::in(Lead::TYPES)]], ['type.required' => 'Choose what they want.'])['type'];
+        DB::transaction(function () use ($lead, $type, $user): void {
+            $lead->update(['list' => 'own', 'type' => $type, 'stage_id' => Board::stages($lead->board, 'own')->firstOrFail()->id, 'moved_at' => now()]);
+            $lead->note('turned', ucfirst($type), $user->id);
+        });
+
+        return redirect($lead->link())->with('message', "{$lead->name} is under Leads now.");
+    }
+
+    /** @return array<string, mixed>|null what the agent wants to see of the home while they talk */
+    private function house(Lead $lead, PublicHomes $homes): ?array
+    {
+        $home = $lead->kind === 'home' && $lead->subject_id !== null ? $homes->find($lead->subject_id) : null;
+
+        return $home === null ? null : ['address' => $home->card['address'], 'href' => "/property/{$home->id}", 'photo' => $home->card['photos'][0] ?? null, 'price' => $home->card['price'], 'status' => $home->card['statusLabel'], 'category' => $home->category, 'beds' => $home->beds, 'baths' => $home->baths, 'cars' => $home->cars, 'land' => $home->land, 'since' => $home->since];
+    }
+
+    /** @return array<string, mixed>|null the member who asked; null for a guest */
+    private function person(Lead $lead, User $user, Faces $faces): ?array
+    {
+        $member = $lead->person_id === null || $lead->cleared_at !== null ? null : User::query()->whereKey($lead->person_id)->first();
+
+        return $member === null ? null : [
+            'photo' => $faces->of([$member->id])[$member->id]['photo'] ?? null, 'role' => $faces->of([$member->id])[$member->id]['label'] ?? 'Member', 'since' => $member->created_at->toIso8601String(),
+            'others' => $this->board->leads($user)->where('person_id', $member->id)->whereKeyNot($lead->id)->latest('id')->limit(5)->get()->map(fn (Lead $one): array => ['id' => $one->id, 'about' => $one->about, 'link' => $one->link(), 'at' => $one->created_at->toIso8601String()]),
+        ];
+    }
+
     /** All stages at once: their names, their order, new ones, and ones that go. */
     public function stages(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
         abort_unless($this->board->seesAll(), 403);
         $key = $this->board->key($user);
-        $now = Board::stages($key);
+        $list = $request->validate(['list' => ['nullable', Rule::in(['ask', 'own'])]])['list'] ?? 'ask';
+        $now = Board::stages($key, $list);
         $input = $request->validate(['stages' => ['required', 'array', 'min:3', 'max:'.Board::MOST_STAGES], 'stages.*.id' => ['nullable', 'integer', 'distinct', Rule::in($now->modelKeys())], 'stages.*.name' => ['required', 'string', 'max:30', 'distinct:ignore_case'], 'stages.*.kind' => ['required', Rule::in(['open', 'won', 'lost'])]], ['stages.*.name.required' => 'Every stage needs a name.', 'stages.*.name.distinct' => 'Two stages have the same name.'])['stages'];
         $kinds = array_count_values(array_column($input, 'kind'));
 
@@ -176,13 +258,13 @@ final class LeadsController
             throw ValidationException::withMessages(['stages' => 'Keep one stage for won and one for lost, and start with an open one.']);
         }
 
-        DB::transaction(function () use ($key, $now, $input): void {
+        DB::transaction(function () use ($key, $list, $now, $input): void {
             $kept = [];
 
             foreach ($input as $at => $one) {
                 $stage = isset($one['id']) ? $now->firstWhere('id', (int) $one['id']) : null;
                 // What won and lost mean stays, whatever they are called.
-                $kept[] = $stage === null ? Stage::query()->create(['board' => $key, 'name' => $one['name'], 'kind' => $one['kind'], 'position' => $at])->id : (int) tap($stage)->update(['name' => $one['name'], 'position' => $at])->id;
+                $kept[] = $stage === null ? Stage::query()->create(['board' => $key, 'list' => $list, 'name' => $one['name'], 'kind' => $one['kind'], 'position' => $at])->id : (int) tap($stage)->update(['name' => $one['name'], 'position' => $at])->id;
             }
 
             $gone = $now->whereNotIn('id', $kept);
@@ -208,7 +290,7 @@ final class LeadsController
         $waiting = $one->answered_at === null && $one->ended_at === null;
 
         return [
-            'id' => $one->id, 'stage' => $one->stage_id, 'kind' => $one->kind, 'name' => $one->name, 'about' => $one->about, 'phone' => $one->phone, 'heat' => $one->heat(), 'score' => $one->score, 'why' => array_last($one->reasons), 'at' => $one->created_at->toIso8601String(), 'waiting' => $waiting, 'late' => $waiting && $one->created_at->lt($late),
+            'id' => $one->id, 'link' => $one->link(), 'type' => $one->type, 'stage' => $one->stage_id, 'kind' => $one->kind, 'name' => $one->name, 'about' => $one->about, 'phone' => $one->phone, 'heat' => $one->heat(), 'score' => $one->score, 'why' => array_last($one->reasons), 'at' => $one->created_at->toIso8601String(), 'waiting' => $waiting, 'late' => $waiting && $one->created_at->lt($late),
             'value' => $one->value, 'remindAt' => $one->reminded_at === null ? $one->remind_at?->toIso8601String() : null, 'agent' => $one->agent_id === null ? null : ($team[$one->agent_id] ?? null),
         ];
     }

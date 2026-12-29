@@ -13,6 +13,6 @@ it('puts what a role does every day on top, every page once, and an unknown one 
 });
 
 it('gives each role its own four places, and fills them when a page is off', () => {
-    expect(tabsFor('agent', ['/dashboard', '/helper', '/search', '/messages', '/leads', '/inspections'].map(item)).map((one) => one.href)).toEqual(['/dashboard', '/leads', '/inspections', '/messages']);
+    expect(tabsFor('agent', ['/dashboard', '/helper', '/search', '/messages', '/enquiries', '/inspections'].map(item)).map((one) => one.href)).toEqual(['/dashboard', '/enquiries', '/inspections', '/messages']);
     expect(tabsFor('agent', ['/dashboard', '/helper', '/search'].map(item)).map((one) => one.href)).toEqual(['/dashboard', '/helper', '/search']);
 });

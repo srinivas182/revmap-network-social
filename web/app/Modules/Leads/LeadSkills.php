@@ -139,7 +139,7 @@ final readonly class LeadSkills implements ProvidesSkills
         $user = $this->user($asker);
         $this->may($asker) || throw new NotClear('Leads are not open for you in this role.');
         $lead = $this->board->leads($user)->with('stage')->whereNull('cleared_at')->find((int) $exact['id']) ?? throw new NotClear('This lead is gone.');
-        $open = ['Open the lead', "/leads/{$lead->id}"];
+        $open = ["Open the {$lead->word()}", $lead->link()];
 
         switch ($skill) {
             case 'leads.note':
@@ -174,7 +174,7 @@ final readonly class LeadSkills implements ProvidesSkills
     /** @param array<string, string> $said */
     private function toStage(Lead $lead, Asker $asker, array $said): Plan
     {
-        $stage = $this->stage($asker, $said['stage'] ?? '') ?? throw new NotClear('To which stage? You have '.Board::stages($lead->board)->pluck('name')->implode(', ').'.', 'stage');
+        $stage = $this->stage($asker, $said['stage'] ?? '', $lead) ?? throw new NotClear('To which stage? You have '.$lead->stages()->pluck('name')->implode(', ').'.', 'stage');
         $stage->id === $lead->stage_id && throw new NotClear("{$lead->name} is already in {$stage->name}.");
         $value = $stage->kind === 'won' ? (int) preg_replace('/\D/', '', $said['value'] ?? '') : 0;
         $why = $stage->kind === 'lost' ? mb_substr(trim($said['why'] ?? ''), 0, 60) : '';
@@ -202,7 +202,7 @@ final readonly class LeadSkills implements ProvidesSkills
         $name = trim((string) preg_replace('/\b(the|this|lead|my|him|her|them)\b/i', '', $name));
 
         // "Add a note: wants a garden", while the lead is open on the screen.
-        if ($name === '' && preg_match('#^/leads/(\d+)#', $asker->at, $part) === 1) {
+        if ($name === '' && preg_match('#^/(?:leads|enquiries)/(\d+)#', $asker->at, $part) === 1) {
             $open = $this->board->leads($this->user($asker))->with('stage')->whereNull('cleared_at')->whereKey((int) $part[1])->get();
 
             if ($open->isNotEmpty()) {
@@ -216,10 +216,10 @@ final readonly class LeadSkills implements ProvidesSkills
         return $leads->isEmpty() ? throw new NotClear("I found no lead called {$name}.") : $leads;
     }
 
-    private function stage(Asker $asker, string $name): ?Stage
+    private function stage(Asker $asker, string $name, ?Lead $lead = null): ?Stage
     {
         $name = Str::lower(trim($name));
-        $stages = Board::stages($this->board->key($this->user($asker)));
+        $stages = $lead?->stages() ?? Board::stages($this->board->key($this->user($asker)));
 
         return $name === '' ? null : ($stages->first(fn (Stage $one): bool => Str::lower($one->name) === $name) ?? $stages->first(fn (Stage $one): bool => $one->kind === $name) ?? $stages->first(fn (Stage $one): bool => mb_strlen($name) > 2 && str_starts_with(Str::lower($one->name), $name)));
     }
