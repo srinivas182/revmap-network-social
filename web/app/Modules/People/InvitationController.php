@@ -17,7 +17,7 @@ use Inertia\Response;
 /** The page behind the link in an invitation. */
 final class InvitationController
 {
-    public function show(string $token, Request $request): Response
+    public function show(string $token, Request $request, RoleRules $rules): Response
     {
         $invitation = Invitation::findOpen($token);
         $user = $request->user();
@@ -25,6 +25,8 @@ final class InvitationController
         return Inertia::render('people/invitation', [
             'token' => $token,
             'invitation' => $invitation === null ? null : ['agency' => $invitation->agency->name, 'role' => $invitation->role->label(), 'email' => $invitation->email],
+            // Said before they press, with the way out.
+            'other' => $invitation !== null && $user instanceof User && in_array($invitation->role, RoleRules::AGENTS, true) ? $rules->agencyOf($user->id, $invitation->agency_id) : null,
             'signedInAs' => $user instanceof User ? $user->email : null,
         ]);
     }

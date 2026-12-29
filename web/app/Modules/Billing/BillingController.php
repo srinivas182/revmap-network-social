@@ -8,7 +8,9 @@ use App\Models\User;
 use App\Modules\Billing\Contracts\Till;
 use App\Modules\Listings\Contracts\HomesToPublish;
 use App\Platform\Roles\CurrentRole;
+use App\Platform\Roles\Permission;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -145,7 +147,11 @@ final class BillingController
 
     private function mine(User $user, int $id): Bill
     {
-        return Bill::query()->with(['lines', 'refunds', 'payer'])->whereIn('payer_id', Payer::seenBy($user, $this->current->get()))->findOrFail($id);
+        $role = $this->current->get();
+
+        // Whoever bought something opens that bill, also when the agency pays and they do not see its other bills.
+        return Bill::query()->with(['lines', 'refunds', 'payer'])->where(fn (Builder $any) => $any->whereIn('payer_id', Payer::seenBy($user, $role))
+            ->when($role?->agencyId !== null && $role->can(Permission::Publish), fn (Builder $query) => $query->orWhere(fn (Builder $own) => $own->where('user_id', $user->id)->where('agency_id', $role?->agencyId))))->findOrFail($id);
     }
 
     private function mayAsk(Bill $bill, ?RefundAsk $last): bool

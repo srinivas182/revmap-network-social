@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\People\Agency;
 use App\Modules\People\AgencyRequests;
 use App\Modules\People\Contracts\Memberships;
+use App\Modules\People\Invitation;
 use App\Modules\People\Membership;
 use App\Modules\People\People;
 use App\Platform\Roles\Role;
@@ -64,4 +65,17 @@ it('shows HQ who waits for approval, with a button', function (): void {
     $own->update(['status' => 'waiting']);
     $check = $own->checks()->create(['abn' => '51824753556', 'status' => 'waiting']);
     $this->actingAs(User::factory()->create(['is_staff' => true, 'staff_areas' => null]))->get('/admin/people')->assertInertia(fn ($page) => $page->where('toApprove', 1)->where("waiting.{$this->noah->id}", $check->id));
+});
+
+it('says on the invitation why an agent of another agency cannot accept yet', function (): void {
+    $this->people->bring($this->noah, Role::Agent, $this->agency);
+    $boss = User::factory()->create();
+    $hill = Agency::query()->create(['name' => 'Hill Homes', 'owner_id' => $boss->id]);
+    $token = str_repeat('a', 48);
+    Invitation::query()->create(['agency_id' => $hill->id, 'email' => $this->noah->email, 'role' => Role::Agent, 'permissions' => [], 'pays' => 'agency', 'token_hash' => hash('sha256', $token), 'invited_by' => $boss->id, 'expires_at' => now()->addDay()]);
+    $this->actingAs($this->noah)->get("/invite/{$token}")->assertInertia(fn ($page) => $page->where('other', 'Coast Realty'));
+    $this->post("/invite/{$token}")->assertSessionHasErrors('agency');
+    Membership::query()->where(['user_id' => $this->noah->id, 'agency_id' => $this->agency->id])->update(['status' => 'ended']);
+    $this->get("/invite/{$token}")->assertInertia(fn ($page) => $page->where('other', null));
+    $this->post("/invite/{$token}")->assertSessionHasNoErrors();
 });

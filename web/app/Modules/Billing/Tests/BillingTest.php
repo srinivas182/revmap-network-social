@@ -645,6 +645,14 @@ it('lets an agent pay with the money of the agency, and ask the owner when the a
     $this->post('/publish/ask', ['homes' => [$home->id]])->assertConflict();
     $this->post('/publish', ['homes' => [$home->id], 'campaign' => 'extended_sale'], ['X-Inertia' => 'true'])->assertStatus(409);
     expect(Bill::query()->sole()->payer->agency_id)->toBe($this->agency->id);
+    // The page after paying opens for whoever paid, and only for them.
+    $bill = Bill::query()->sole();
+    $this->get("/billing/{$bill->id}/done")->assertRedirect();
+    $this->get("/billing/{$bill->id}")->assertOk();
+    $jack = User::factory()->create();
+    $jack->forceFill(['last_role' => (string) app(People::class)->add($jack, Role::Agent, $this->agency, 'active', array_column(Permission::usual(Role::Agent), 'value'))->id])->save();
+    $this->actingAs($jack)->get("/billing/{$bill->id}")->assertNotFound();
+    $this->actingAs($mia->refresh());
     // Paying for a home does not open the books of the agency.
     $this->get('/billing')->assertForbidden();
 

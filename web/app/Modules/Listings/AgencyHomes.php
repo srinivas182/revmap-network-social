@@ -120,6 +120,11 @@ final class AgencyHomes implements AgencyListings
         return $found;
     }
 
+    public function besides(int $agentId): array
+    {
+        return array_values(array_map(intval(...), Listing::query()->whereJsonContains('with_agents', $agentId)->pluck('id')->all()));
+    }
+
     /** @return Builder<Listing> */
     private function fromCrm(int $agencyId): Builder
     {
