@@ -28,5 +28,8 @@ interface PlaceFinder
     /** @return array{lat: float, lng: float, exact: bool}|null exact is false when only the suburb is known */
     public function locate(?string $unit, ?string $number, ?string $street, string $suburb, string $state, string $postcode): ?array;
 
+    /** @return list<string> the states where this postcode is, or none when we do not know it */
+    public function statesOf(string $postcode): array;
+
     public function slug(string $suburb, string $state, string $postcode): string;
 }

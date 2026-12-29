@@ -9,7 +9,7 @@ import { Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
 import { KpiGrid, type KpiData } from '@/ui/kpi';
-import { ago, DayDialog, dollars, EndDialog, Heat, needsDay, type LeadCard, type Stage } from './parts';
+import { Ago, DayDialog, dollars, EndDialog, Heat, needsDay, type LeadCard, type Stage } from './parts';
 
 type Props = {
     stages: Stage[]; leads: LeadCard[]; team: Record<string, string>; mayChange: boolean; most: number; isAdvert: boolean; calls: boolean; show: 'all' | 'late'; lateHours: number;
@@ -101,7 +101,7 @@ function Mover({ lead, stages, move }: { lead: LeadCard; stages: Stage[]; move: 
 }
 
 const Call = ({ lead }: { lead: LeadCard }) => (lead.phone ? <a href={`tel:${lead.phone.replace(/[^\d+]/g, '')}`} aria-label={`Call ${lead.name}`} className="grid size-11 shrink-0 place-items-center rounded-control bg-[#e3f5ec] text-[#12805c] hover:bg-[#cdebdd] lg:size-8.5"><Phone size={16} aria-hidden /></a> : null);
-const Since = ({ lead }: { lead: LeadCard }) => <span className={`inline-flex items-center gap-1 rounded-pill px-2 py-0.5 text-sm font-medium ${lead.late ? 'bg-bad-soft text-bad' : lead.waiting ? 'bg-warn-soft text-warn' : 'bg-canvas text-ink-soft'}`}><Clock3 size={13} aria-hidden />{lead.waiting ? `Waits ${ago(lead.at)}` : formatDateTime(lead.at)}</span>;
+const Since = ({ lead }: { lead: LeadCard }) => <span className={`inline-flex items-center gap-1 rounded-pill px-2 py-0.5 text-sm font-medium ${lead.late ? 'bg-bad-soft text-bad' : lead.waiting ? 'bg-warn-soft text-warn' : 'bg-canvas text-ink-soft'}`}><Clock3 size={13} aria-hidden />{lead.waiting ? <>Waits <Ago at={lead.at} /></> : formatDateTime(lead.at)}</span>;
 
 function Lead({ lead, stages, move }: { lead: LeadCard; stages: Stage[]; move: (lead: LeadCard, stage: number) => void }) {
     return (

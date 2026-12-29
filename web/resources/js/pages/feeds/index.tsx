@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/copy';
 import { Head, router, useForm, usePoll } from '@inertiajs/react';
 import { Copy, Plus, Upload } from '@/ui/icons';
 import { useState } from 'react';
@@ -90,5 +91,5 @@ function Send({ done }: { done: () => void }) {
 
 function LinkOnce({ link }: { link: string }) {
     const [copied, setCopied] = useState(false);
-    return <div className="space-y-4"><Notice tone="warn">Copy it now. Anyone who has it can send listings for this agency.</Notice><code className="block rounded-control bg-canvas p-3.5 text-sm wrap-anywhere">{link}</code><Button className="w-full" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true))}><Copy size={18} aria-hidden /><span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span></Button></div>;
+    return <div className="space-y-4"><Notice tone="warn">Copy it now. Anyone who has it can send listings for this agency.</Notice><code className="block rounded-control bg-canvas p-3.5 text-sm wrap-anywhere">{link}</code><Button className="w-full" onClick={() => copyText(link).then(() => setCopied(true))}><Copy size={18} aria-hidden /><span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span></Button></div>;
 }

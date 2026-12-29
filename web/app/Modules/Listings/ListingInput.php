@@ -6,6 +6,7 @@ namespace App\Modules\Listings;
 
 use App\Modules\Listings\Contracts\Kind;
 use App\Modules\Listings\Contracts\Rooms;
+use App\Modules\Places\Contracts\PostcodeInState;
 use Illuminate\Validation\Rule;
 
 /** The checks for what a person types about a listing. */
@@ -24,8 +25,8 @@ final class ListingInput
         return [
             'kind' => ['sometimes', Rule::enum(Kind::class)], 'is_rental' => ['sometimes', 'boolean'], 'category' => ['sometimes', 'nullable', 'string', 'max:40'],
             'unit' => ['sometimes', 'nullable', 'string', 'max:20'], 'street_number' => ['sometimes', 'nullable', 'string', 'max:30'], 'street' => ['sometimes', 'nullable', 'string', 'max:120'],
-            'suburb' => ['sometimes', 'nullable', 'string', 'max:80'], 'state' => ['sometimes', 'nullable', Rule::in(self::STATES)], 'postcode' => ['sometimes', 'nullable', 'digits:4'], 'show_address' => ['sometimes', 'boolean'],
-            'price' => $money(2_000_000_000), 'price_text' => ['sometimes', 'nullable', 'string', 'max:80'], 'show_price' => ['sometimes', 'boolean'], 'rent_week' => $money(1_000_000), 'bond' => $number(10_000_000), 'available_on' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'suburb' => ['sometimes', 'nullable', 'string', 'max:80'], 'state' => ['sometimes', 'nullable', Rule::in(self::STATES)], 'postcode' => ['sometimes', 'nullable', 'digits:4', new PostcodeInState], 'show_address' => ['sometimes', 'boolean'],
+            'price' => $money(2_000_000_000), 'price_text' => ['sometimes', 'nullable', 'string', 'max:80', 'not_regex:/^[\\s$\\d.,]+$/'], 'show_price' => ['sometimes', 'boolean'], 'rent_week' => $money(1_000_000), 'bond' => $number(10_000_000), 'available_on' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'beds' => $number(99), 'baths' => $number(99), 'cars' => $number(99), 'land_m2' => $number(100_000_000_000), 'building_m2' => $number(10_000_000),
             'is_new' => ['sometimes', 'nullable', 'boolean'],
             'rooms' => ['sometimes', 'nullable', 'array:'.implode(',', array_keys(Rooms::NAMES))], 'rooms.*' => ['nullable', 'integer', 'min:0', 'max:99'], 'rooms.energy' => ['nullable', 'numeric', 'min:0', 'max:10'],
@@ -34,5 +35,5 @@ final class ListingInput
         ];
     }
 
-    public const WORDS = ['price.min' => 'The price must be more than zero. Leave it empty to show no price.', 'rent_week.min' => 'The rent must be more than zero.', 'rooms.energy.max' => 'An energy rating goes from 0 to 10 stars.'];
+    public const WORDS = ['price.min' => 'The price must be more than zero. Leave it empty to show no price.', 'price_text.not_regex' => 'This box is for words, such as Contact agent. Type the number in the price box.', 'rent_week.min' => 'The rent must be more than zero.', 'rooms.energy.max' => 'An energy rating goes from 0 to 10 stars.'];
 }

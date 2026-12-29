@@ -62,6 +62,11 @@ return Application::configure(basePath: dirname(__DIR__))
                 return back()->with('message', 'Your page was open for a long time. Please try again.');
             }
 
+            // Someone was a moment too late, or too early. They see the page as it is now, and why.
+            if (in_array($status, [400, 409, 410, 413, 422], true) && $request->header('X-Inertia') && ! $request->is('api/*') && ! $request->isMethod('GET')) {
+                return back()->with('message', $error->getMessage() ?: 'Something changed here in the meantime. This is how it is now.');
+            }
+
             // A program gets words that it can read. Never the names of our own parts.
             if ($response instanceof JsonResponse && ($status === 404 || $status === 500 && ! config('app.debug'))) {
                 return $response->setData(['message' => $status === 404 ? 'We cannot find this.' : 'Something went wrong on our side. We have been told.']);

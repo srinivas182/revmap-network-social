@@ -9,7 +9,7 @@ import { Badge, Card, Notice } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
 import { TextArea } from '@/ui/text-area';
-import { ago, DayDialog, dollars, EndDialog, Heat, needsDay, type LeadCard, type Stage } from './parts';
+import { Ago, DayDialog, dollars, EndDialog, Heat, needsDay, type LeadCard, type Stage } from './parts';
 
 type Event = { id: number; kind: string; words: string | null; at: string; who: string | null };
 type Full = LeadCard & { email: string | null; message: string | null; wants: string[]; reasons: string[]; agreed: string; remindOf: string | null; agentId: number | null; lostWhy: string | null; link: string | null; cleared: boolean; mayList: number | null; home: number | null };
@@ -32,7 +32,7 @@ export default function LeadPage({ lead, stages, team, ai, canEmail, talk, event
         <>
             <Head title={lead.name} />
             <Link href="/leads" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Leads</Link>
-            <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1"><h1 className="text-2xl font-bold wrap-anywhere sm:text-3xl">{lead.name}</h1><Heat lead={lead} />{lead.waiting && <Badge tone={lead.late ? 'bad' : 'info'}>Waits {ago(lead.at)}</Badge>}{lead.value !== null && <Badge tone="good">{dollars(lead.value)}</Badge>}</div>
+            <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1"><h1 className="text-2xl font-bold wrap-anywhere sm:text-3xl">{lead.name}</h1><Heat lead={lead} />{lead.waiting && <Badge tone={lead.late ? 'bad' : 'info'}>Waits <Ago at={lead.at} /></Badge>}{lead.value !== null && <Badge tone="good">{dollars(lead.value)}</Badge>}</div>
             <ol aria-label="Stage" className="mb-5 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">{stages.map((stage) => { const here = stage.id === lead.stage; return <li key={stage.id} className="min-w-28 flex-1"><button type="button" aria-current={here ? 'step' : undefined} onClick={() => !here && move(stage)} className={`min-h-11 w-full rounded-control px-3 font-medium whitespace-nowrap ${here ? (stage.kind === 'won' ? 'bg-good text-white' : stage.kind === 'lost' ? 'bg-ink-soft text-white' : 'bg-action text-white') : 'border border-line-strong bg-surface hover:bg-canvas'}`}>{stage.name}</button></li>; })}</ol>
             <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Platform\Overview;
 
 use App\Models\User;
+use App\Platform\Features\Audience;
+use App\Platform\Features\Features;
 use App\Platform\Modules\ModuleRegistry;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
@@ -16,7 +18,7 @@ final readonly class Waiting
 {
     private const SECONDS = 60;
 
-    public function __construct(private Today $today, private ModuleRegistry $modules, private Container $container) {}
+    public function __construct(private Today $today, private ModuleRegistry $modules, private Container $container, private Features $features) {}
 
     /**
      * @param  list<string>  $pages  the addresses in the menu
@@ -57,7 +59,7 @@ final readonly class Waiting
         $tasks = [];
 
         foreach ($this->modules->all() as $module) {
-            $source = $module->overview() === null ? null : $this->container->make($module->overview());
+            $source = $module->overview() === null || ! $module->isCore() && $this->features->audience($module->switchKey()) === Audience::Off ? null : $this->container->make($module->overview());
             $source instanceof ProvidesOverview && array_push($tasks, ...$source->tasks());
         }
 

@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/copy';
 import { router, useForm } from '@inertiajs/react';
 import { Copy, Download, Printer } from '@/ui/icons';
 import { useState } from 'react';
@@ -35,7 +36,7 @@ export const startApp = () => router.post('/account/authenticator', {}, { preser
 export function BackupCodes({ codes, onClose }: { codes: string[]; onClose: () => void }) {
     const [copied, setCopied] = useState(false);
     const text = `Social Real Estate backup codes\nEach code works once.\n\n${codes.join('\n')}\n`;
-    const copy = () => void navigator.clipboard.writeText(text).then(() => setCopied(true));
+    const copy = () => void copyText(text).then(() => setCopied(true));
     const save = () => {
         const link = document.createElement('a');
         link.href = `data:text/plain;charset=utf-8,${encodeURIComponent(text)}`;

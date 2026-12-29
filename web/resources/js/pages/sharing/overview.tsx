@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/copy';
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 import { formatDay, formatMoney, formatNumber } from '@/lib/format';
@@ -25,7 +26,7 @@ const count = (total: number, one: string, many: string) => `${formatNumber(tota
 export default function Overview({ steps, hasShared, links, days, money, joined, joinedLately, link, ad, earns, groups, places, best, people, next }: Props) {
     const [open, setOpen] = useState<Next | null>(null);
     const [copied, setCopied] = useState(false);
-    const copy = () => navigator.clipboard.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); });
+    const copy = () => copyText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); });
     const opened = steps.opened ?? 0;
     const week = days.slice(-7).reduce((sum, one) => sum + one.total, 0);
     const before = days.slice(-14, -7).reduce((sum, one) => sum + one.total, 0);

@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/copy';
 import { Check, Copy, Share2, Sparkles } from '@/ui/icons';
 import { useEffect, useState } from 'react';
 import { formatDay, formatNumber } from '@/lib/format';
@@ -58,7 +59,7 @@ function Post({ id, path, ai }: { id: number; path: string | null; ai: AiOffer }
     const cost = ai.costs['post-draft'] ?? 0;
     const write = async () => { setBusy(true); const answer = await postJson<Reply>(`/listings/${id}/helper/post`, { where }); setBusy(false); if (answer?.left != null) setLeft(answer.left); if (answer?.text) setText(answer.text); setNote(answer?.problem && answer.text ? 'The AI did not answer now, so this is a simple start from your listing. No credit was used.' : answer?.problem ?? (answer?.byAi ? 'Written by AI. Read it and change anything that is not right.' : answer?.text ? 'A simple start from your listing. Change it as you like.' : 'That did not work. Please try again.')); };
     const whole = [text.trim(), link].filter(Boolean).join('\n\n');
-    const copy = () => navigator.clipboard.writeText(whole).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); });
+    const copy = () => copyText(whole).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); });
     return (
         <div className="space-y-4">
             <div role="group" aria-label="Where" className="grid grid-cols-3 gap-2">{places.map(([key, label]) => <button key={key} type="button" aria-pressed={where === key} onClick={() => setWhere(key)} className={`min-h-11 rounded-control border px-1 font-medium ${where === key ? 'border-action bg-action text-white' : 'border-line-strong hover:bg-canvas'}`}>{label}</button>)}</div>

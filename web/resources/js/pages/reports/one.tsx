@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/copy';
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, Copy, Download, Link2, Trash2 } from '@/ui/icons';
 import { useState } from 'react';
@@ -16,7 +17,7 @@ export default function One({ report, sheet }: { report: Report; sheet: SheetDat
             <Head title={report.title} />
             <Link href="/reports" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Reports</Link>
             <div className="mx-auto grid max-w-4xl gap-4">
-                <div className={`grid gap-2.5 grid-cols-2 ${report.mayShare ? 'sm:grid-cols-3 *:first:max-sm:col-span-2' : ''}`}>{report.mayShare && (report.link ? <Button onClick={() => { void navigator.clipboard.writeText(report.link ?? '').then(() => setCopied(true)); }}><Copy size={18} aria-hidden />{copied ? 'Copied' : 'Copy the link'}</Button> : <Button onClick={() => share(true)}><Link2 size={18} aria-hidden />Make a link</Button>)}<ButtonLink href={`/reports/${report.id}/pdf`} look="line" plain><Download size={18} aria-hidden />PDF</ButtonLink><Button look="line" onClick={() => setSure(true)}><Trash2 size={18} aria-hidden />Delete</Button></div>
+                <div className={`grid gap-2.5 grid-cols-2 ${report.mayShare ? 'sm:grid-cols-3 *:first:max-sm:col-span-2' : ''}`}>{report.mayShare && (report.link ? <Button onClick={() => { void copyText(report.link ?? '').then(() => setCopied(true)); }}><Copy size={18} aria-hidden />{copied ? 'Copied' : 'Copy the link'}</Button> : <Button onClick={() => share(true)}><Link2 size={18} aria-hidden />Make a link</Button>)}<ButtonLink href={`/reports/${report.id}/pdf`} look="line" plain><Download size={18} aria-hidden />PDF</ButtonLink><Button look="line" onClick={() => setSure(true)}><Trash2 size={18} aria-hidden />Delete</Button></div>
                 {report.link && <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3"><p>{report.opened > 0 && report.openedAt ? `Opened ${report.opened} ${report.opened === 1 ? 'time' : 'times'}, last on ${formatDateTime(report.openedAt)}.` : 'Nobody opened it yet.'} {report.until && <span className="text-ink-soft">It works until {formatWholeDay(report.until)}.</span>}</p><Button look="line" onClick={() => share(false)}>Switch the link off</Button></div>}
                 <Sheet sheet={sheet} />
             </div>

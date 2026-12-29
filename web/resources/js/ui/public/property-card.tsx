@@ -62,7 +62,7 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                         <button type="button" aria-label="Photo before" onClick={() => turn(-1)} className={`${arrow} left-2.5`}><ChevronLeft size={18} aria-hidden /></button>
                         <button type="button" aria-label="Next photo" onClick={() => turn(1)} className={`${arrow} right-2.5`}><ChevronRight size={18} aria-hidden /></button>
                         <span className="sr-only" aria-live="polite">Photo {at + 1} of {photos.length}</span>
-                        <span aria-hidden className="absolute inset-x-0 bottom-1.5 flex justify-center">{photos.map((one, index) => <button key={one} type="button" tabIndex={-1} onClick={() => setAt(index)} className="grid h-6 w-3.5 place-items-center"><span className={`rounded-pill bg-white ${index === at ? 'size-2' : 'size-1.75 opacity-50'}`} /></button>)}</span>
+                        <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-1.5 z-10 flex justify-center *:pointer-events-auto">{photos.map((one, index) => <button key={one} type="button" tabIndex={-1} onClick={() => setAt(index)} className="grid h-6 w-3.5 place-items-center"><span className={`rounded-pill bg-white ${index === at ? 'size-2' : 'size-1.75 opacity-50'}`} /></button>)}</span>
                     </>}
                 </div>
                 : <div className="grid aspect-16/9 place-items-center bg-[linear-gradient(135deg,#c9d6e5,#9fb3c8)] text-ink">Photo coming soon</div>}

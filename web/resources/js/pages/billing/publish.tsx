@@ -42,7 +42,7 @@ export default function Publish({ open, codes, mayPay, chosen, self, monthly, ca
     // The fee appears while they type, with no button to press.
     const type = (id: number, text: string) => { const more = { ...values, [id]: text.replace(/\D/g, '').slice(0, 10) }; setValues(more); clearTimeout(soon.current); soon.current = setTimeout(() => price(more), 500); };
     const pay = (onBill = false) => router.post('/publish', { monthly: onBill, homes: cart.map((one) => one.id), campaign: campaign?.key ?? '', values, code, ...(phased && { early_days: early, soon_days: later }) }, { preserveScroll: true, onStart: () => setBusy(true), onError: () => setBusy(false) });
-    if (homes.length === 0) return <><Head title="Choose a package" /><PageTitle title="Choose a package" /><Card><Empty title="No homes are waiting">New homes from your CRM, and drafts you write here, appear on this page.</Empty><div className="flex justify-center pb-4">{mayOpen('/listings') ? <ButtonLink href="/listings">My listings</ButtonLink> : <ButtonLink href="/sell">My home</ButtonLink>}</div></Card></>;
+    if (homes.length === 0) return <><Head title="Choose a package" /><PageTitle title="Choose a package" /><Card><Empty title="No homes are waiting">New homes from your CRM, and drafts you write here, appear on this page.</Empty><div className="flex justify-center pb-4">{mayOpen('/listings') ? <ButtonLink href="/listings">My listings</ButtonLink> : mayOpen('/sell') ? <ButtonLink href="/sell">My home</ButtonLink> : <ButtonLink href="/dashboard">Dashboard</ButtonLink>}</div></Card></>;
     return (
         <>
             <Head title="Choose a package" />

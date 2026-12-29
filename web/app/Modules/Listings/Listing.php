@@ -174,7 +174,10 @@ final class Listing extends Model
             return '$'.number_format($this->rent_week).' per week';
         }
 
-        return $this->price_text ?: ($this->show_price && $this->price !== null ? '$'.number_format($this->price) : ($this->by_owner ? 'Contact owner' : 'Contact agent'));
+        // A CRM can send the price as plain numbers in the box for words.
+        $words = preg_match('/^\d{4,}$/', (string) $this->price_text) === 1 ? '$'.number_format((int) $this->price_text) : $this->price_text;
+
+        return $words ?: ($this->show_price && $this->price !== null ? '$'.number_format($this->price) : ($this->by_owner ? 'Contact owner' : 'Contact agent'));
     }
 
     /** @return list<string> what is still needed before it can be published */
