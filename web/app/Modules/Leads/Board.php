@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Leads;
 
 use App\Models\User;
+use App\Modules\Listings\Contracts\AgencyListings;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Permission;
 use App\Platform\Roles\Role;
@@ -24,7 +25,7 @@ final class Board
 
     public const MOST_STAGES = 10;
 
-    public function __construct(private readonly CurrentRole $current) {}
+    public function __construct(private readonly CurrentRole $current, private readonly AgencyListings $homes) {}
 
     public static function ofAgency(int $agency): string
     {
@@ -49,7 +50,7 @@ final class Board
         };
     }
 
-    /** An agent sees their own leads. The owner and office staff see all of the agency's. */
+    /** An agent sees their own leads, and what people ask about homes they sell with a colleague. The owner and office staff see all of the agency's. */
     public function seesAll(): bool
     {
         $role = $this->current->get();
@@ -65,7 +66,8 @@ final class Board
     /** @return Builder<Lead> */
     public function leads(User $user): Builder
     {
-        return Lead::query()->where('board', $this->key($user))->when(! $this->seesAll(), fn (Builder $query) => $query->where('agent_id', $user->id));
+        return Lead::query()->where('board', $this->key($user))->when(! $this->seesAll(), fn (Builder $query) => $query->where(fn (Builder $any) => $any->where('agent_id', $user->id)
+            ->orWhere(fn (Builder $shared) => $shared->where(['list' => 'ask', 'kind' => 'home'])->whereIn('subject_id', $this->homes->besides($user->id)))));
     }
 
     public function find(User $user, int $id): Lead

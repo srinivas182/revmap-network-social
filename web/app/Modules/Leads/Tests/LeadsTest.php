@@ -274,3 +274,16 @@ it('makes two enquiries of two members who share a phone, and one of a member wh
     $this->actingAs($bob)->get('/enquiries/chats')->assertOk()->assertInertia(fn ($page) => $page->where('area', 'enquiries')->has('threads', app(Features::class)->enabled('inbox.on', $bob) ? 1 : 0));
     $this->get('/enquiries')->assertNotFound();
 });
+
+it('shows an enquiry to every agent of the home, and a new one after the old became a lead', function (): void {
+    $lead = ($this->lead)();
+    $this->actingAs($this->tom)->get("/enquiries/{$lead->id}")->assertNotFound();
+    $this->home->update(['with_agents' => [$this->tom->id]]);
+    $this->get("/enquiries/{$lead->id}")->assertOk();
+    $this->get('/enquiries')->assertInertia(fn ($page) => $page->has('leads', 1));
+    $this->actingAs($this->mia)->post("/enquiries/{$lead->id}/lead", ['type' => 'buyer'])->assertRedirect();
+    // A lead belongs to who works it.
+    $this->actingAs($this->tom)->get('/leads')->assertInertia(fn ($page) => $page->has('leads', 0));
+    ($this->ask)()->assertOk();
+    $this->actingAs($this->mia)->get('/enquiries')->assertInertia(fn ($page) => $page->has('leads', 1));
+});

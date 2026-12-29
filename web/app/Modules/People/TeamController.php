@@ -62,7 +62,11 @@ final class TeamController
             $this->team->invite($this->agency(), $user, $email, Role::from($input['role']), $input['permissions'], $input['office'] ?? null, $input['pays'] ?? 'agency');
         }
 
-        return back()->with('message', count($emails) === 1 ? "We sent an invitation to {$emails[0]}." : 'We sent '.count($emails).' invitations.');
+        $busy = in_array($input['role'], array_column(RoleRules::AGENTS, 'value'), true)
+            ? User::query()->whereIn('email', $emails)->get()->filter(fn (User $one): bool => app(RoleRules::class)->agencyOf($one->id, $this->agency()) !== null)->pluck('email')->all() : [];
+
+        return back()->with('message', (count($emails) === 1 ? "We sent an invitation to {$emails[0]}." : 'We sent '.count($emails).' invitations.')
+            .($busy === [] ? '' : ' '.implode(', ', $busy).' works for another agency now, and can say yes after leaving it.'));
     }
 
     /** Rights under a name, for the next person who does the same work. */
