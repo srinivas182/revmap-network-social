@@ -21,7 +21,7 @@ final class Facts implements LeadFacts
     public function people(int $listingId, CarbonImmutable $from, CarbonImmutable $to): array
     {
         return array_values(Lead::query()->where(['kind' => 'home', 'subject_id' => $listingId])->whereBetween('created_at', [$from, $to])->orderBy('id')->limit(2000)->get(['id', 'person_id', 'wants', 'created_at'])
-            ->map(fn (Lead $one): array => ['user' => $one->person_id, 'day' => $one->created_at?->toDateString() ?? '', 'did' => array_values(array_filter([array_intersect($one->wants, ['visit', 'offer']) === [] || count($one->wants) > 1 ? 'asked' : null, in_array('visit', $one->wants, true) ? 'visit' : null, in_array('offer', $one->wants, true) ? 'offer' : null]))])->all());
+            ->map(fn (Lead $one): array => ['user' => $one->person_id, 'day' => $one->created_at->toDateString(), 'did' => array_values(array_filter([array_intersect($one->wants, ['visit', 'offer']) === [] || count($one->wants) > 1 ? 'asked' : null, in_array('visit', $one->wants, true) ? 'visit' : null, in_array('offer', $one->wants, true) ? 'offer' : null]))])->all());
     }
 
     public function clients(int $agentId): array
