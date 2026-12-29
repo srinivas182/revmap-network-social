@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Offers;
+
+use App\Models\User;
+use App\Modules\Listings\Contracts\OpenTimes;
+use App\Modules\Listings\Contracts\PublicHomes;
+use App\Modules\Listings\Contracts\VisitHome;
+use App\Modules\People\Contracts\AgencyDirectory;
+use App\Platform\Roles\CurrentRole;
+use App\Platform\Support\PhoneNumber;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** Six short steps before buyers can offer. Each one is kept, so an agent can go on tomorrow or on the phone. */
+final readonly class SetupController
+{
+    private const STATES = ['open', 'agreed'];
+
+    public function __construct(private View $view, private OpenTimes $homes, private CurrentRole $current, private OnPage $page, private AgencyDirectory $directory) {}
+
+    public function show(#[CurrentUser] User $user, PublicHomes $public, int $home): Response|RedirectResponse
+    {
+        $one = $this->home($user, $home);
+        $running = Round::query()->where('listing_id', $home)->whereIn('status', self::STATES)->value('id');
+
+        if ($running !== null) {
+            return redirect("/offers/{$running}");
+        }
+
+        $plan = Plan::query()->where('listing_id', $home)->first();
+        $state = State::ofAddress($one->fullAddress);
+
+        return Inertia::render('offers/setup', [
+            'home' => ['id' => $one->id, 'address' => $one->fullAddress, 'price' => $one->price, 'link' => $one->link, 'zone' => $one->zone, 'host' => $one->host, 'photo' => $public->find($home)->card['photos'][0] ?? null],
+            'data' => $plan?->data, 'savedAt' => $plan?->updated_at->toIso8601String(), 'now' => now()->toIso8601String(), 'mayShowBest' => $state->may_show_best ?? false, 'isClosedHere' => $state !== null && ! $state->is_open ? $state->state : null,
+            'agent' => $one->agentId === null ? null : User::query()->whereKey($one->agentId)->value('name'), 'team' => (object) $this->team($one), 'conditions' => Round::CONDITIONS, 'late' => Rules::late(),
+        ]);
+    }
+
+    /** Kept after each step, whatever is still missing. */
+    public function save(#[CurrentUser] User $user, Request $request, int $home): RedirectResponse
+    {
+        $one = $this->home($user, $home);
+        $data = $request->validate(self::rules(array_keys($this->team($one)), isWhole: false));
+        Plan::query()->updateOrCreate(['listing_id' => $home], ['user_id' => $user->id, 'data' => $data]);
+
+        return back();
+    }
+
+    public function drop(#[CurrentUser] User $user, int $home): RedirectResponse
+    {
+        $this->home($user, $home);
+        Plan::query()->where('listing_id', $home)->delete();
+
+        return redirect('/offers')->with('message', 'The draft is gone.');
+    }
+
+    /**
+     * @param  list<int>  $team
+     * @return array<string, list<mixed>>
+     */
+    public static function rules(array $team, bool $isWhole): array
+    {
+        $must = $isWhole ? 'required' : 'nullable';
+
+        return [
+            'method' => [$isWhole ? 'nullable' : 'sometimes', Rule::in(array_keys(Round::METHODS))], 'type' => ['nullable', Rule::in(array_keys(Round::TYPES))],
+            'helpers' => ['nullable', 'array', 'max:3'], 'helpers.*' => ['integer', 'distinct', Rule::in($team)],
+            'legal' => ['nullable', 'array:firm,name,email,phone,address,reference'], 'legal.firm' => ['nullable', 'string', 'max:120'], 'legal.name' => ['nullable', 'string', 'max:80'], 'legal.email' => ['nullable', 'email:rfc', 'max:190'], 'legal.phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'legal.address' => ['nullable', 'string', 'max:200'], 'legal.reference' => ['nullable', 'string', 'max:80'],
+            'startDay' => ['nullable', 'date_format:Y-m-d'], 'startTime' => ['nullable', 'date_format:H:i', 'required_with:startDay'], 'clock' => ['nullable', 'boolean'], 'tells' => ['nullable', 'boolean'],
+            'day' => [$must, 'date_format:Y-m-d'], 'time' => [$must, 'date_format:H:i'], 'late' => [$must, 'boolean'], 'early' => [$must, 'boolean'], 'shows' => [$must, Rule::in(['none', 'count', 'best'])], 'id' => [$must, 'boolean'],
+            'deposit' => [$must, 'integer', 'min:0', 'max:20'], 'days' => [$must, 'integer', 'min:7', 'max:365'], 'conditions' => ['nullable', 'array'], 'conditions.*' => [Rule::in(array_keys(Round::CONDITIONS))], 'note' => ['nullable', 'string', 'max:300'],
+        ];
+    }
+
+    /** @return array<int, string> colleagues who can help, without the agent of the home */
+    public function team(VisitHome $home): array
+    {
+        return $home->agencyId === null ? [] : array_diff_key($this->directory->everyone($home->agencyId), [(int) $home->agentId => true]);
+    }
+
+    private function home(User $user, int $home): VisitHome
+    {
+        abort_unless($this->page->isOpen($user) && $this->view->isHost($user, $this->current->get(), $home), 404);
+        $one = $this->homes->home($home) ?? abort(404);
+        abort_if($one->isRental || ! $one->isOpen, 404);
+
+        return $one;
+    }
+}

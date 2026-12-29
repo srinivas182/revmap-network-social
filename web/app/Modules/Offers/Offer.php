@@ -27,6 +27,7 @@ use LogicException;
  * @property int|null $cleared_by
  * @property CarbonImmutable|null $cleared_at
  * @property int|null $lead_id
+ * @property array<string, string|null>|null $legal
  * @property CarbonImmutable $created_at
  * @property-read Round $round
  * @property-read Collection<int, Version> $versions oldest first
@@ -36,11 +37,11 @@ final class Offer extends Model
 {
     protected $guarded = [];
 
-    protected $attributes = ['status' => 'in', 'person' => null, 'id_files' => null, 'id_at' => null, 'id_gone_at' => null, 'flag' => null, 'cleared_by' => null, 'cleared_at' => null, 'lead_id' => null];
+    protected $attributes = ['status' => 'in', 'person' => null, 'id_files' => null, 'id_at' => null, 'id_gone_at' => null, 'flag' => null, 'cleared_by' => null, 'cleared_at' => null, 'lead_id' => null, 'legal' => null];
 
     protected function casts(): array
     {
-        return ['person' => 'array', 'id_files' => 'array', ...array_fill_keys(['id_at', 'id_gone_at', 'cleared_at', 'created_at'], 'immutable_datetime')];
+        return ['person' => 'array', 'legal' => 'encrypted:array', 'id_files' => 'array', ...array_fill_keys(['id_at', 'id_gone_at', 'cleared_at', 'created_at'], 'immutable_datetime')];
     }
 
     /** @return BelongsTo<Round, $this> */
