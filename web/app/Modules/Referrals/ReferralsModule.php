@@ -41,6 +41,7 @@ final class ReferralsModule extends Module
     public function settings(): array
     {
         return [
+            new SettingDefinition('referrals.code', 'The person gives a code before a lead goes out', 'On: a code goes to the mobile of the buyer, tenant, seller or investor. They read it to the sender, so we know they are real and agree. It needs the text service.', 'boolean', true),
             new SettingDefinition('referrals.hours', 'Hours to find an agent for a referred seller', 'Then it is late in the list of SRE.', 'integer', 24, ['min:1', 'max:240']),
             new SettingDefinition('referrals.least', 'Lowest seller bonus, in hundredths of a percent of the sold price', 'Such as 25 for 0.25%. An agent can agree to more, never to less.', 'integer', 25, ['min:1', 'max:500'], normal: [10, 100]),
             new SettingDefinition('referrals.wait-days', 'Days before a seller bonus is ready', 'Counted from the day the invoice is paid, in case money goes back.', 'integer', 14, ['min:0', 'max:120'], normal: [7, 60]),

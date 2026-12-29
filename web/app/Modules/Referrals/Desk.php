@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Referrals;
 
 use App\Models\User;
+use App\Modules\Access\Contracts\MobileProof;
 use App\Modules\Leads\Contracts\ReferredLeads;
 use App\Modules\Messages\Contracts\Alert;
 use App\Modules\Messages\Contracts\AlertKind;
@@ -12,6 +13,7 @@ use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\PublicPeople;
 use App\Platform\Roles\Role;
+use App\Platform\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -22,7 +24,7 @@ final readonly class Desk
     /** In one day, so nobody fills the lists of others. */
     public const MOST_A_DAY = 20;
 
-    public function __construct(private PublicPeople $people, private ReferredLeads $leads, private Notifier $notifier) {}
+    public function __construct(private PublicPeople $people, private ReferredLeads $leads, private Notifier $notifier, private MobileProof $proof, private Settings $settings) {}
 
     /** The words beside the box. The person who sends it says that they may. */
     public static function agreement(string $to): string
@@ -30,35 +32,100 @@ final readonly class Desk
         return "This person knows that I give their name and details to {$to}, and is happy to be called or emailed about it.";
     }
 
-    /** @param array<string, mixed> $input checked already */
-    public function send(User $by, Role $role, Kind $kind, array $input, ?int $agentId): Referral
+    /** Whether the person gets a code on their own mobile before anybody hears of them. */
+    public function asksCode(): bool
     {
-        if (Referral::query()->where('user_id', $by->id)->where('created_at', '>=', now()->subDay())->count() >= self::MOST_A_DAY) {
+        return $this->settings->get('referrals.code') === true && $this->proof->canAsk();
+    }
+
+    /**
+     * Keeps what was typed, for the sender alone.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    public function draft(User $by, Role $role, Kind $kind, array $input, ?Referral $old): Referral
+    {
+        $one = $old ?? new Referral(['user_id' => $by->id, 'agreed' => '']);
+        abort_if($old === null && Referral::query()->where('user_id', $by->id)->whereIn('step', array_keys(Referral::UNSENT))->count() >= self::MOST_A_DAY, 422, 'You have many drafts. Send or remove one first.');
+        $one->fill([...self::fields($input), 'role' => $role->value, 'kind' => $kind, 'step' => 'draft', 'proved_at' => null])->save();
+
+        return $one;
+    }
+
+    /** The code goes to the person, not to the sender. The person reads it out, so we know that they agree. */
+    public function code(Referral $one, ?string $ip): void
+    {
+        $this->proof->send("referral.{$one->id}", (string) $one->phone, "Give it to {$one->user?->firstName()}, who sends your details to an agent on Social Real Estate. You did not ask for this? Then tell nobody.", $ip);
+    }
+
+    public function prove(Referral $one, string $code): void
+    {
+        $this->proof->check("referral.{$one->id}", (string) $one->phone, $code) || throw ValidationException::withMessages(['code' => 'This is not the right code, or it is too old. Ask them again, or send a new one.']);
+        DB::transaction(function () use ($one): void {
+            $one = Referral::query()->lockForUpdate()->findOrFail($one->id);
+
+            if ($one->step === 'code') {
+                $one->update(['proved_at' => now()]);
+                $this->start($one);
+            }
+        });
+    }
+
+    /** From here on somebody else knows of it. */
+    private function start(Referral $one): void
+    {
+        DB::table('referral_steps')->insert(['referral_id' => $one->id, 'user_id' => $one->user_id, 'step' => 'new', 'words' => $one->proved_at === null ? null : 'The person gave the code from their mobile', 'created_at' => now()]);
+        $one->update(['step' => 'new']);
+        $agent = $one->wish_id;
+        $agent === null || $one->kind->goesToSre() || $this->ask($one, $agent, (int) $one->user_id);
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private static function fields(array $input): array
+    {
+        return [...array_fill_keys(['name', 'phone', 'street', 'suburb', 'state', 'postcode', 'words', 'details', 'home_id', 'home_words', 'wish_id'], null), ...array_intersect_key($input, array_flip(['name', 'phone', 'street', 'suburb', 'state', 'postcode', 'words', 'details', 'home_id', 'home_words', 'wish_id'])), 'email' => isset($input['email']) ? Str::lower((string) $input['email']) : null];
+    }
+
+    /** @param array<string, mixed> $input checked already */
+    public function send(User $by, Role $role, Kind $kind, array $input, ?int $agentId, ?Referral $draft = null, ?string $ip = null, bool $asksCode = false): Referral
+    {
+        if (Referral::query()->sent()->where('user_id', $by->id)->where('created_at', '>=', now()->subDay())->count() >= self::MOST_A_DAY) {
             throw ValidationException::withMessages(['name' => 'That is enough for one day. Please send the next one tomorrow.']);
         }
 
-        return DB::transaction(function () use ($by, $role, $kind, $input, $agentId): Referral {
+        $one = DB::transaction(function () use ($by, $role, $kind, $input, $agentId, $draft, $asksCode): Referral {
             // Two presses at the same moment make one.
             DB::select('select pg_advisory_xact_lock(hashtext(?))', ["referrals.{$by->id}"]);
             $email = isset($input['email']) ? Str::lower((string) $input['email']) : null;
             $phone = $input['phone'] ?? null;
-            $same = Referral::query()->where('user_id', $by->id)->where('kind', $kind->value)->whereNull('ended_at')->where('created_at', '>', now()->subDays(90))
+            $same = Referral::query()->where('user_id', $by->id)->sent()->where('kind', $kind->value)->whereNull('ended_at')->where('created_at', '>', now()->subDays(90))
                 ->where(fn ($any) => $any->when($email !== null, fn ($query) => $query->orWhere('email', $email))->when($phone !== null, fn ($query) => $query->orWhere('phone', $phone)))->exists();
 
             if ($same) {
                 throw ValidationException::withMessages(['name' => 'You sent this person already. You find them in the list below.']);
             }
 
-            $one = Referral::query()->create([...array_intersect_key($input, array_flip(['name', 'phone', 'street', 'suburb', 'state', 'postcode', 'words'])), 'email' => $email, 'user_id' => $by->id, 'role' => $role->value, 'kind' => $kind, 'agreed' => $input['agreement']]);
-            DB::table('referral_steps')->insert(['referral_id' => $one->id, 'user_id' => $by->id, 'step' => 'new', 'words' => null, 'created_at' => now()]);
-            $agentId === null || $kind->goesToSre() || $this->hand($one, $agentId, $by->id);
+            $one = $draft ?? new Referral(['user_id' => $by->id]);
+            $one->fill([...self::fields($input), 'wish_id' => $agentId, 'role' => $role->value, 'kind' => $kind, 'agreed' => $input['agreement'], 'step' => $asksCode ? 'code' : 'draft', 'created_at' => now()])->save();
+            $asksCode || $this->start($one);
 
             return $one;
         });
+        $asksCode && $this->code($one, $ip);
+
+        return $one;
     }
 
     /** SRE asks an agent to take it. Only the suburb and the first name are shown until the agent says yes. */
     public function offer(Referral $one, int $agentId, User $by): void
+    {
+        $this->ask($one, $agentId, $by->id);
+    }
+
+    private function ask(Referral $one, int $agentId, int $by): void
     {
         $agent = $this->people->agents([$agentId])[$agentId] ?? null;
         $user = User::query()->find($agentId);
@@ -71,10 +138,10 @@ final readonly class Desk
             throw ValidationException::withMessages(['agent' => 'This agent sent it. Choose somebody else, or give it back to them by hand.']);
         }
 
-        $one->go('offered', $by->id, $agent['name'], ['agent_id' => $agentId, 'agency_id' => $agent['agencyId'], 'offered_at' => now()]);
+        $one->go('offered', $by, $agent['name'], ['agent_id' => $agentId, 'agency_id' => $agent['agencyId'], 'offered_at' => now()]);
         $where = $one->suburb ?? 'your area';
-        $title = "SRE has a {$one->kind->value} for you in {$where}";
-        $this->notifier->tell($user, new Alert(AlertKind::Lead, "referral.{$one->id}.offered.{$agentId}", $title, 'Say yes, and you see who it is.', '/refer', new Letter($title, $title, $user->firstName(), ["Somebody in {$where} wants to talk to an agent, and SRE thought of you.", 'Say yes, and you see the name and the phone number. Say no, and we ask somebody else.'], button: 'Look and decide', link: url('/refer'), key: 'referrals.offered')));
+        $title = $one->home_words === null ? "SRE has a {$one->kind->value} for you in {$where}" : "A {$one->kind->value} for {$one->home_words}";
+        $this->notifier->tell($user, new Alert(AlertKind::Lead, "referral.{$one->id}.offered.{$agentId}", $title, 'Say yes, and you see who it is.', '/refer', new Letter($title, $title, $user->firstName(), [$one->kind->goesToSre() ? "Somebody in {$where} wants to talk to an agent, and SRE thought of you." : "{$one->user?->firstName()} sends you a {$one->kind->value}.", 'Say yes, and you see the name and the phone number. Say no, and we ask somebody else.'], button: 'Look and decide', link: url('/refer'), key: 'referrals.offered')));
     }
 
     public function answer(Referral $one, User $agent, bool $yes): void
@@ -86,7 +153,9 @@ final readonly class Desk
             return;
         }
 
-        $one->go('new', $agent->id, 'The agent said no', ['agent_id' => null, 'agency_id' => null, 'offered_at' => null]);
+        // Nobody gets lost: SRE finds another agent, and the sender knows.
+        $one->go('new', $agent->id, "{$agent->name} said no", ['agent_id' => null, 'agency_id' => null, 'offered_at' => null]);
+        $one->kind->goesToSre() || $this->news($one, "{$agent->name} cannot take {$one->name} now", 'SRE finds another agent. You do not have to do anything.');
     }
 
     /** From now on it is a lead of this agent, on their own board. */
@@ -94,8 +163,18 @@ final readonly class Desk
     {
         $agent = $this->people->agents([$agentId])[$agentId] ?? throw ValidationException::withMessages(['agent' => 'This agent cannot take people now. Choose another one.']);
         $about = "Referred {$one->kind->value}".($one->place() === '' ? '' : ": {$one->place()}");
-        $lead = $this->leads->take($one->id, $agentId, $agent['agencyId'], $about, $one->name, $one->email, $one->phone, $one->words, $one->agreed);
+        $lead = $this->leads->take($one->id, $agentId, $agent['agencyId'], $about, $one->name, $one->email, $one->phone, self::said($one), $one->agreed);
         $one->go('working', $by, $agent['name'], ['agent_id' => $agentId, 'agency_id' => $agent['agencyId'], 'lead_id' => $lead]);
+    }
+
+    /** What the sender wrote, with the answers under it, so the lead has all of it. */
+    private static function said(Referral $one): ?string
+    {
+        $lines = array_map(fn (array $line): string => "{$line['label']}: {$line['value']}", Details::lines($one->kind, $one->details));
+        $one->home_words === null || array_unshift($lines, "About: {$one->home_words}");
+        $one->words === null || $lines[] = $one->words;
+
+        return $lines === [] ? null : mb_substr(implode("\n", $lines), 0, 2000);
     }
 
     public function end(Referral $one, bool $isWon, ?string $why, ?User $by): void

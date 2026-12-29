@@ -20,7 +20,7 @@ final readonly class Links implements ShareLinks
 
     /**
      * @param  int|null  $for  a group, 0 for themselves, or null for what they chose last
-     * @return array{link: string, ad: string|null, for: int|null, groups: list<array{id: int, name: string}>}
+     * @return array{id: int, link: string, ad: string|null, for: int|null, groups: list<array{id: int, name: string}>}
      */
     public function make(User $user, string $path, string $title, ?int $for, bool $remember = true): array
     {
@@ -34,7 +34,9 @@ final readonly class Links implements ShareLinks
         $key = ['user_id' => $group['account'] ?? $user->id, 'by_user_id' => $group === null ? null : $user->id, 'path' => $path];
         DB::table('share_links')->insertOrIgnore([...$key, 'token' => Str::random(10), 'title' => $title, 'created_at' => now()]);
 
-        return ['link' => url('/s/'.DB::table('share_links')->where($key)->value('token')), 'ad' => $this->ad($user, $group['name'] ?? null, $path), 'for' => $group['id'] ?? null, 'groups' => array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name']], $groups)];
+        $link = DB::table('share_links')->where($key)->first(['id', 'token']);
+
+        return ['id' => (int) $link?->id, 'link' => url("/s/{$link?->token}"), 'ad' => $this->ad($user, $group['name'] ?? null, $path), 'for' => $group['id'] ?? null, 'groups' => array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name']], $groups)];
     }
 
     /** Only who can get money from this page has something to say. */

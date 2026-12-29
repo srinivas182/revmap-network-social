@@ -6,6 +6,8 @@ namespace App\Modules\Referrals;
 
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +34,11 @@ use Illuminate\Support\Facades\DB;
  * @property int|null $lead_id
  * @property int|null $listing_id
  * @property int|null $rate hundredths of a percent of the sold price that the agent agreed to pay
+ * @property array<string, mixed>|null $details
+ * @property int|null $home_id the home that a buyer or a tenant wants
+ * @property string|null $home_words
+ * @property int|null $wish_id the agent that the sender would like
+ * @property CarbonImmutable|null $proved_at
  * @property string|null $ended_why
  * @property CarbonImmutable|null $offered_at
  * @property CarbonImmutable|null $ended_at
@@ -39,19 +46,23 @@ use Illuminate\Support\Facades\DB;
  * @property CarbonImmutable $created_at
  * @property-read User|null $user
  * @property-read User|null $agent
+ * @property-read User|null $wish
  */
 final class Referral extends Model
 {
     /** The steps, in order, and what people read. */
     public const STEPS = ['new' => 'With SRE', 'offered' => 'Offered to an agent', 'working' => 'An agent looks after it', 'listed' => 'The home is listed', 'won' => 'Done', 'lost' => 'Not going ahead'];
 
+    /** Only the sender sees these. Nobody was told yet. */
+    public const UNSENT = ['draft' => 'Not sent yet', 'code' => 'Waits for the code'];
+
     protected $guarded = [];
 
-    protected $attributes = ['step' => 'new', 'email' => null, 'phone' => null, 'street' => null, 'suburb' => null, 'state' => null, 'postcode' => null, 'words' => null, 'agent_id' => null, 'agency_id' => null, 'lead_id' => null, 'listing_id' => null, 'rate' => null, 'ended_why' => null, 'offered_at' => null, 'ended_at' => null, 'cleared_at' => null];
+    protected $attributes = ['step' => 'new', 'email' => null, 'phone' => null, 'street' => null, 'suburb' => null, 'state' => null, 'postcode' => null, 'words' => null, 'details' => null, 'home_id' => null, 'home_words' => null, 'wish_id' => null, 'proved_at' => null, 'agent_id' => null, 'agency_id' => null, 'lead_id' => null, 'listing_id' => null, 'rate' => null, 'ended_why' => null, 'offered_at' => null, 'ended_at' => null, 'cleared_at' => null];
 
     protected function casts(): array
     {
-        return ['kind' => Kind::class, ...array_fill_keys(['offered_at', 'ended_at', 'cleared_at', 'created_at'], 'immutable_datetime')];
+        return ['kind' => Kind::class, 'details' => 'array', ...array_fill_keys(['proved_at', 'offered_at', 'ended_at', 'cleared_at', 'created_at'], 'immutable_datetime')];
     }
 
     /** @return BelongsTo<User, $this> */
@@ -64,6 +75,23 @@ final class Referral extends Model
     public function agent(): BelongsTo
     {
         return $this->belongsTo(User::class, 'agent_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function wish(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'wish_id');
+    }
+
+    /**
+     * Everything that was sent. A draft belongs to its writer alone.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function sent(Builder $query): void
+    {
+        $query->whereNotIn('step', array_keys(self::UNSENT));
     }
 
     public function place(): string

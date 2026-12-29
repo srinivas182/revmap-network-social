@@ -26,20 +26,20 @@ final readonly class AdminReferralsController
         $kind = Kind::tryFrom((string) $request->query('kind'));
         $search = trim((string) $request->string('search')->limit(80, ''));
         $like = '%'.addcslashes($search, '%_\\').'%';
-        $page = Referral::query()->with(['user:id,name', 'agent:id,name'])->when($step !== null, fn ($query) => $query->where('step', $step))->when($kind !== null, fn ($query) => $query->where('kind', $kind?->value))
+        $page = Referral::query()->sent()->with(['user:id,name', 'agent:id,name', 'wish:id,name'])->when($step !== null, fn ($query) => $query->where('step', $step))->when($kind !== null, fn ($query) => $query->where('kind', $kind?->value))
             ->when($search !== '', fn ($query) => $query->where(fn ($any) => $any->whereLike('name', $like)->orWhereLike('suburb', $like)->orWhereLike('postcode', $like)->orWhereLike('email', $like)))
             ->orderByRaw("step = 'new' desc")->latest('id')->paginate(30)->withQueryString();
         $names = $this->agencies->names(array_values(array_unique(array_filter(array_column($page->items(), 'agency_id')))));
-        $steps = Referral::query()->toBase()->selectRaw('step, count(*) as total')->groupBy('step')->pluck('total', 'step');
-        $kinds = Referral::query()->toBase()->selectRaw('kind, count(*) as total')->groupBy('kind')->pluck('total', 'kind');
-        $open = Referral::query()->with(['user:id,name', 'agent:id,name'])->find($request->integer('open'));
+        $steps = Referral::query()->sent()->toBase()->selectRaw('step, count(*) as total')->groupBy('step')->pluck('total', 'step');
+        $kinds = Referral::query()->sent()->toBase()->selectRaw('kind, count(*) as total')->groupBy('kind')->pluck('total', 'kind');
+        $open = Referral::query()->sent()->with(['user:id,name', 'agent:id,name', 'wish:id,name'])->find($request->integer('open'));
 
         return Inertia::render('referrals/admin', [
             'step' => $step, 'kind' => $kind?->value, 'search' => $search, 'steps' => Referral::STEPS, 'kinds' => array_map(fn (Kind $one): array => ['value' => $one->value, 'label' => $one->label()], Kind::cases()),
             'rows' => array_map(fn (Referral $one): array => $this->row($one, $names), $page->items()), 'page' => $page->currentPage(), 'pages' => $page->lastPage(), 'found' => $page->total(),
             'byStep' => array_map(fn (string $key): int => (int) ($steps[$key] ?? 0), array_combine(array_keys(Referral::STEPS), array_keys(Referral::STEPS))),
             'byKind' => array_map(fn (Kind $one): array => ['label' => $one->label(), 'value' => (int) ($kinds[$one->value] ?? 0)], Kind::cases()),
-            'open' => $open === null ? null : [...$this->row($open, $names), 'email' => $open->email, 'phone' => $open->phone, 'words' => $open->words, 'agreed' => $open->agreed, 'why' => $open->ended_why,
+            'open' => $open === null ? null : [...$this->row($open, $names), 'email' => $open->email, 'phone' => $open->phone, 'words' => $open->words, 'home' => $open->home_words, 'lines' => Details::lines($open->kind, $open->details), 'proved' => $open->proved_at !== null, 'wish' => $open->wish === null || $open->wish_id === $open->agent_id ? null : ['id' => $open->wish->id, 'name' => $open->wish->name], 'agreed' => $open->agreed, 'why' => $open->ended_why,
                 'history' => DB::table('referral_steps')->leftJoin('users', 'users.id', '=', 'referral_steps.user_id')->where('referral_id', $open->id)->orderBy('referral_steps.id')->get(['referral_steps.*', 'users.name'])->map(fn (stdClass $one): array => ['id' => $one->id, 'label' => Referral::STEPS[$one->step] ?? $one->step, 'words' => $one->words, 'who' => $one->name, 'at' => $one->created_at])],
         ]);
     }
@@ -55,7 +55,7 @@ final readonly class AdminReferralsController
 
     public function end(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
-        $one = Referral::query()->whereNull('ended_at')->findOrFail($id);
+        $one = Referral::query()->sent()->whereNull('ended_at')->findOrFail($id);
         $input = $request->validate(['won' => ['required', 'boolean'], 'why' => ['required', 'string', 'max:200']], ['why.required' => 'Say why, in a few words.']);
         $this->desk->end($one, (bool) $input['won'], $input['why'], $user);
         $this->audit->record('referral.ended', "referral:{$one->id}", after: ['step' => $one->step]);
