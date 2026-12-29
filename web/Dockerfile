@@ -55,4 +55,5 @@ USER www-data
 EXPOSE 8080
 ENTRYPOINT ["/app/docker/start.sh"]
 CMD ["frankenphp", "run", "--config", "/app/docker/Caddyfile"]
-HEALTHCHECK --interval=10s --timeout=5s --start-period=20s CMD curl -fsS http://127.0.0.1:8080/up || exit 1
+# A shared server can be busy when ten containers start together, so the first minute does not count against it.
+HEALTHCHECK --interval=10s --timeout=5s --start-period=60s --retries=5 CMD curl -fsS http://127.0.0.1:8080/up || exit 1

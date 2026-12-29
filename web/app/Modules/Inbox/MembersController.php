@@ -40,7 +40,7 @@ final readonly class MembersController
         return response()->json($this->cards($user, [$id])[0] ?? abort(404));
     }
 
-    public function write(#[CurrentUser] User $user, Request $request, Conversations $talks, int $id): RedirectResponse
+    public function write(#[CurrentUser] User $user, Request $request, Conversations $talks, int $id): RedirectResponse|JsonResponse
     {
         $words = trim((string) $request->validate(['words' => ['required', 'string', 'min:2', 'max:600']], ['words.required' => 'Write something first.', 'words.min' => 'Write a little more.'])['words']);
         $person = User::query()->where('is_staff', false)->findOrFail($id);
@@ -48,7 +48,7 @@ final readonly class MembersController
         $why === null || throw ValidationException::withMessages(['words' => $why]);
         $thread = $talks->between($user, $person, $words) ?? throw ValidationException::withMessages(['words' => 'You cannot write to this person now.']);
 
-        return redirect("/messages/{$thread}");
+        return $request->expectsJson() && ! $request->header('X-Inertia') ? response()->json(['thread' => $thread]) : redirect("/messages/{$thread}");
     }
 
     /** Whether people may write to me first. Conversations that are there already go on. */
