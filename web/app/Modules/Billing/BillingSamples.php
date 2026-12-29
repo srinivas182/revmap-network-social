@@ -42,15 +42,25 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
     /** One free plan and one that costs money, so testers can try both ways. What HQ changed later stays as it is. */
     public function add(): void
     {
-        if (Product::query()->where('kind', Kind::Offers->value)->exists()) {
-            return;
+        if (! Product::query()->where('kind', Kind::Offers->value)->exists()) {
+            $this->packages->offers($this->audit);
+
+            foreach (Product::query()->where('kind', Kind::Offers->value)->get() as $plan) {
+                $this->sell($plan, $plan->rules()->days > 30 ? 7900 : 0);
+            }
         }
 
-        $this->packages->offers($this->audit);
-
-        foreach (Product::query()->where('kind', Kind::Offers->value)->get() as $plan) {
-            $plan->prices()->create(['starts_on' => today()->subDay()->toDateString(), 'rows' => [['amount' => $plan->rules()->days > 30 ? 7900 : 0]]]);
-            $plan->update(['is_on' => true]);
+        // The four memberships of Wes, for buyers and for people who share.
+        if (! Product::query()->where(['kind' => Kind::Early->value, 'is_on' => true])->exists()) {
+            foreach ([['Early Access, monthly', 30, 1995], ['Early Access, quarterly', 91, 4900], ['Early Access, half-yearly', 182, 7900], ['Early Access, annual', 365, 11_900]] as $at => [$name, $days, $cents]) {
+                $this->sell(Product::query()->create(['kind' => Kind::Early, 'name' => $name, 'position' => 210 + $at, 'rule' => (new Rule(days: $days))->toArray()]), $cents);
+            }
         }
+    }
+
+    private function sell(Product $plan, int $cents): void
+    {
+        $plan->prices()->create(['starts_on' => today()->subDay()->toDateString(), 'rows' => [['amount' => $cents]]]);
+        $plan->update(['is_on' => true]);
     }
 }

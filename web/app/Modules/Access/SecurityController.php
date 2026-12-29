@@ -14,6 +14,7 @@ use App\Platform\Audit\Audit;
 use App\Platform\Features\Features;
 use App\Platform\Http\Middleware\EnsureRecentSignIn;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -183,20 +184,22 @@ final class SecurityController
         return $request->session()->pull(EnsureRecentSignIn::AGAIN) === true ? $back->with('message', EnsureRecentSignIn::AGAIN_WORDS) : $back;
     }
 
-    public function confirm(#[CurrentUser] User $user, Request $request): Response|RedirectResponse
+    public function confirm(#[CurrentUser] User $user, Request $request): Response|RedirectResponse|JsonResponse
     {
         // A face or a fingerprint was just enough.
         if ($request->boolean('done') && now()->getTimestamp() - (int) $request->session()->get(EnsureRecentSignIn::SESSION, 0) < 60) {
             return $this->backToWork($request);
         }
 
-        return Inertia::render('access/confirm', [
+        $ways = [
             'email' => $user->email, 'hasPassword' => $user->password !== null, 'hasApp' => $this->proofs->hasApp($user),
             'hasPasskey' => $user->hasPasskeysEnabled(), 'canEmail' => $this->mayConfirmByEmail($user),
-        ]);
+        ];
+
+        return $request->wantsJson() ? response()->json($ways) : Inertia::render('access/confirm', $ways);
     }
 
-    public function sendConfirm(#[CurrentUser] User $user, Request $request): RedirectResponse
+    public function sendConfirm(#[CurrentUser] User $user, Request $request): RedirectResponse|JsonResponse
     {
         abort_unless($this->mayConfirmByEmail($user), 404);
         $this->codes->limit($user->email, $request->ip());
@@ -208,10 +211,10 @@ final class SecurityController
             key: 'access.confirm',
         ));
 
-        return back()->with('message', 'We sent a code to your email.');
+        return $request->wantsJson() ? response()->json(['ok' => true]) : back()->with('message', 'We sent a code to your email.');
     }
 
-    public function storeConfirm(#[CurrentUser] User $user, Request $request): RedirectResponse
+    public function storeConfirm(#[CurrentUser] User $user, Request $request): RedirectResponse|JsonResponse
     {
         $input = $request->validate(['way' => ['required', 'in:email,password,app'], 'answer' => ['required', 'string', 'max:200']]);
         $key = 'confirm:'.$user->id;
@@ -234,7 +237,7 @@ final class SecurityController
         RateLimiter::clear($key);
         $request->session()->put(EnsureRecentSignIn::SESSION, now()->getTimestamp());
 
-        return $this->backToWork($request);
+        return $request->wantsJson() ? response()->json(['ok' => true]) : $this->backToWork($request);
     }
 
     /** Who holds money or details of others proves it with something stronger than their inbox, once they have that. */

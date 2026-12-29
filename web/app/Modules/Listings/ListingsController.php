@@ -85,7 +85,7 @@ final class ListingsController
 
     public function store(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
-        $input = $request->validate(['kind' => ['required', Rule::enum(Kind::class)], 'is_rental' => ['required', 'boolean'], ...Arr::only(ListingInput::rules(), ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode'])]);
+        $input = $request->validate(['kind' => ['required', Rule::enum(Kind::class)], 'is_rental' => ['required', 'boolean'], ...Arr::only(ListingInput::rules(), ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode'])], ListingInput::WORDS);
         $this->refuseTwin(new Listing($input), $user);
         $listing = $this->listings->save(new Listing(['agency_id' => $this->current->get()?->agencyId, 'agent_id' => $user->id, 'created_by' => $user->id]), $input, $user);
 
@@ -136,15 +136,28 @@ final class ListingsController
         }
 
         // What the owner proved stays as it was proved.
-        $this->listings->save($listing, Arr::except(self::terms($listing, $input), $listing->by_owner ? ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'is_rental'] : []), $user);
+        $change = Arr::except(self::terms($listing, $input), $listing->by_owner ? ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'is_rental'] : []);
+
+        // Buyers are looking at a home that is live, so it cannot lose what it needed to go live.
+        if ($listing->status !== Status::Draft) {
+            $had = array_column($listing->load('media')->gaps(), 'field');
+            self::ask(array_filter((clone $listing)->fill($change)->gaps(), fn (array $one): bool => ! in_array($one['field'], $had, true)));
+        }
+
+        $this->listings->save($listing, $change, $user);
 
         // The words are kept first, so nothing is lost. Then the page says what this step still needs.
         if ($request->boolean('must') && $listing->status === Status::Draft) {
-            $gaps = array_filter($listing->load('media')->gaps(), fn (array $one): bool => $one['step'] === $request->string('at')->toString());
-            $gaps === [] || throw ValidationException::withMessages(array_map(fn (array $one): string => self::NEEDS[$one['field']] ?? $one['words'].'.', array_column($gaps, null, 'field')));
+            self::ask(array_filter($listing->load('media')->gaps(), fn (array $one): bool => $one['step'] === $request->string('at')->toString()));
         }
 
         return $request->filled('go') ? redirect("/listings/{$listing->id}/edit?step=".urlencode($request->string('go')->limit(12, '')->toString())) : back()->with('message', 'Saved.');
+    }
+
+    /** @param array<int, array{field: string, step: string, words: string}> $gaps */
+    private static function ask(array $gaps): void
+    {
+        $gaps === [] || throw ValidationException::withMessages(array_map(fn (array $one): string => self::NEEDS[$one['field']] ?? $one['words'].'.', array_column($gaps, null, 'field')));
     }
 
     public function move(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse

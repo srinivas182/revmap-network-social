@@ -16,12 +16,14 @@ use App\Platform\Roles\Role;
 use App\Platform\Support\PhoneNumber;
 use App\Platform\Support\PublicWebsite;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -57,8 +59,9 @@ final class ProfileController
 
     public function update(#[CurrentUser] User $user, Request $request, PictureMaker $pictures): RedirectResponse
     {
-        $input = $request->validate(['headline' => ['nullable', 'string', 'max:120'], 'about' => ['nullable', 'string', 'max:3000'], 'phone' => $this->phone(), 'is_shown' => ['required', 'boolean'], 'address' => ['nullable', 'string', 'max:160'], 'calendar_link' => ['nullable', 'url:https', 'max:250'], 'links' => ['nullable', 'array:'.implode(',', array_keys(SignatureMaker::LINKS))], 'links.*' => ['nullable', 'url:https,http', 'max:250', new PublicWebsite], 'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:15360']]);
-        $this->ownPages($input['links'] ?? []);
+        $rules = ['headline' => ['nullable', 'string', 'max:120'], 'about' => ['nullable', 'string', 'max:3000'], 'phone' => $this->phone(), 'is_shown' => ['required', 'boolean'], 'address' => ['nullable', 'string', 'max:160'], 'calendar_link' => ['nullable', 'url:https', 'max:250'], 'links' => ['nullable', 'array:'.implode(',', array_keys(SignatureMaker::LINKS))], 'links.*' => ['nullable', 'url:https,http', 'max:250', new PublicWebsite], 'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:15360']];
+        // Every wrong link shows at once.
+        $input = Validator::make($request->all(), $rules)->after(fn (ValidatorContract $check) => self::addAll($check, self::ownPages((array) $request->input('links', []))))->validate();
         $this->ownMobile($user, $input['phone'] ?? null);
         $picture = $this->picture($request, 'photo', $pictures, "people/{$user->id}", self::PHOTO);
         AgentProfile::query()->updateOrCreate(['user_id' => $user->id], [...Arr::except($input, ['photo', 'links']), ...(isset($input['links']) ? ['links' => array_filter($input['links'])] : []), ...($picture === null ? [] : ['photo' => $picture])]);
@@ -133,14 +136,15 @@ final class ProfileController
     /**
      * A Facebook link leads to Facebook. Anything else confuses whoever presses it.
      *
-     * @param  array<string, string|null>  $links
+     * @param  array<array-key, mixed>  $links
+     * @return array<string, string>
      */
-    private function ownPages(array $links): void
+    private static function ownPages(array $links): array
     {
         $wrong = [];
 
         foreach (['facebook' => ['facebook.com', 'fb.com'], 'instagram' => ['instagram.com'], 'linkedin' => ['linkedin.com'], 'youtube' => ['youtube.com', 'youtu.be'], 'tiktok' => ['tiktok.com']] as $key => $homes) {
-            $link = (string) ($links[$key] ?? '');
+            $link = is_string($links[$key] ?? null) ? $links[$key] : '';
             $host = strtolower((string) parse_url($link, PHP_URL_HOST));
             $path = trim((string) parse_url($link, PHP_URL_PATH), '/');
 
@@ -150,7 +154,15 @@ final class ProfileController
             }
         }
 
-        $wrong === [] || throw ValidationException::withMessages($wrong);
+        return $wrong;
+    }
+
+    /** @param array<string, string> $wrong */
+    private static function addAll(ValidatorContract $check, array $wrong): void
+    {
+        foreach ($wrong as $field => $words) {
+            $check->errors()->has($field) || $check->errors()->add($field, $words);
+        }
     }
 
     /** A mobile belongs to one person. Colleagues may share the number of their office. */

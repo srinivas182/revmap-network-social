@@ -1,3 +1,4 @@
+import { IsItYou } from './is-it-you';
 import { MyMenu } from './my-menu';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { Link, router, usePage } from '@inertiajs/react';
@@ -112,6 +113,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
             {/* Good news waits on the dashboard. It never opens over a form that someone is filling in. */}
             {/^\/(dashboard|admin)?([?#]|$)/.test(url) && (props.thanked ? <ThanksDialog fresh={props.thanked} /> : <MomentDialog fresh={props.moment} />)}
+            <IsItYou />
             <Toast message={props.flash.message} tone={props.flash.tone} visit={url} />
         </div>
     );

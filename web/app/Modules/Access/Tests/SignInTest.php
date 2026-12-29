@@ -155,6 +155,15 @@ it('asks who you are again before a sensitive change', function (): void {
     $this->getJson('/user/passkeys/options')->assertOk()->assertJsonPath('options.authenticatorSelection.userVerification', 'required');
 });
 
+it('asks on the spot when the page can show a window, so nothing that was typed is lost', function (): void {
+    $user = User::factory()->create();
+    $this->actingAs($user)->from('/account/security')->put('/account/password', ['password' => 'a-long-password'], ['X-Ask-Here' => '1'])->assertRedirect('/account/security')->assertSessionHasErrors('is_it_you');
+    $this->getJson('/account/confirm')->assertOk()->assertJson(['email' => $user->email, 'hasPassword' => true]);
+    $this->postJson('/account/confirm', ['way' => 'password', 'answer' => 'wrong'])->assertJsonValidationErrors('answer');
+    $this->postJson('/account/confirm', ['way' => 'password', 'answer' => 'password'])->assertOk()->assertExactJson(['ok' => true]);
+    $this->put('/account/password', ['password' => 'a-long-password'], ['X-Ask-Here' => '1'])->assertSessionHasNoErrors();
+});
+
 it('keeps visitors and members out of every Admin page', function (string $page): void {
     $this->get($page)->assertRedirect('/login');
     $member = User::factory()->create();

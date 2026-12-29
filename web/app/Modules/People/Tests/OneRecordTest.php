@@ -76,6 +76,10 @@ it('says on the invitation why an agent of another agency cannot accept yet', fu
     $this->actingAs($this->noah)->get("/invite/{$token}")->assertInertia(fn ($page) => $page->where('other', 'Coast Realty'));
     $this->post("/invite/{$token}")->assertSessionHasErrors('agency');
     Membership::query()->where(['user_id' => $this->noah->id, 'agency_id' => $this->agency->id])->update(['status' => 'ended']);
+    Membership::query()->where(['user_id' => $this->noah->id, 'agency_id' => $this->agency->id])->sole()->checks()->create(['abn' => '51824753556', 'licence_number' => '0123', 'licence_state' => 'VIC', 'licence_expires_on' => '2030-01-01', 'status' => 'approved']);
     $this->get("/invite/{$token}")->assertInertia(fn ($page) => $page->where('other', null));
     $this->post("/invite/{$token}")->assertSessionHasNoErrors();
+    // The new agency gets the same ABN and licence, and nobody types them twice.
+    $new = Membership::query()->where(['user_id' => $this->noah->id, 'agency_id' => $hill->id])->sole();
+    $this->get("/checks/{$new->id}")->assertInertia(fn ($page) => $page->where('last', null)->where('before.abn', '51824753556')->where('before.licence_expires_on', '2030-01-01'));
 });

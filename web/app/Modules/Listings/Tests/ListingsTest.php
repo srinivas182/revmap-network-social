@@ -196,6 +196,19 @@ it('saves an active home again and again without touching its status', function 
     expect($home->refresh())->status->toBe(Status::Active)->beds->toBe(5)->headline->toBe('New words');
 });
 
+it('keeps the price, the words and the address of a home that is live', function (): void {
+    $this->actingAs($agent = agent());
+    $home = home($agent, ['status' => 'active', 'published_at' => now()]);
+    $was = $home->refresh()->only(['price', 'headline', 'suburb']);
+
+    foreach (['price' => 'price', 'headline' => 'words', 'suburb' => 'address'] as $field => $step) {
+        $this->put("/listings/{$home->id}", [$field => null, 'at' => $step, 'must' => true, 'go' => 'check'])->assertSessionHasErrors($field === 'suburb' ? 'street' : $field);
+        $this->put("/listings/{$home->id}", [$field => null, 'go' => 'details'])->assertSessionHasErrors();
+    }
+
+    expect($home->refresh()->only(['price', 'headline', 'suburb']))->toBe($was);
+});
+
 it('keeps what was typed, says what a step still needs, and brings nobody further without it', function (): void {
     $this->actingAs($agent = agent());
     $home = home($agent, ['headline' => null, 'description' => null, 'price' => null, 'land_m2' => null]);

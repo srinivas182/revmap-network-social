@@ -127,7 +127,7 @@ it('can be for a few only', function (): void {
     $this->actingAs($this->tom)->get('/mail')->assertNotFound();
     $put(['roles' => ['buyer']])->assertSessionHasNoErrors();
     $this->actingAs($this->mia)->get('/mail')->assertOk();
-    expect($this->actingAs($staff)->getJson('/admin/switch-people?q=noah')->json('0.name'))->toBe('Noah Reid');
+    expect($this->actingAs($staff)->getJson('/admin/switch-people?q=noah')->json('*.name'))->toContain('Noah Reid');
     app(Features::class)->change('module.mailbox', Audience::Everyone, 'test');
     $this->actingAs($this->tom)->get('/mail')->assertOk();
 });

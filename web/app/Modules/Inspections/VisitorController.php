@@ -142,7 +142,7 @@ final class VisitorController
         // A member types one number, and we know the rest. The answer says no name, so nobody can look somebody up here.
         if (filled($request->input('member'))) {
             $request->validate(['member' => ['string', 'max:30'], 'key' => ['required', 'uuid'], ...Arr::only(self::person($time->home), ['agree', 'agreement'])], self::SAY);
-            $member = User::ofMember((string) $request->input('member')) ?? throw ValidationException::withMessages(['member' => 'We do not find this code or mobile. Check it, or choose No and type your name.']);
+            $member = User::ofMember((string) $request->input('member')) ?? throw ValidationException::withMessages(['member' => 'We do not find this. Type the member code from My profile. A mobile only works when you have confirmed it there. Or choose No and type your name.']);
             $this->visits->arrive($time, ['name' => $member->name, 'email' => $member->email, 'phone' => $member->phone, 'people' => max(1, min(20, $request->integer('people', 1)))], $member, 'qr', true, (string) $request->input('key'));
 
             return response()->json(['ok' => true]);
@@ -150,6 +150,8 @@ final class VisitorController
 
         $input = $request->validate([...self::person($time->home), 'email' => ['nullable', 'required_without:phone', 'email:rfc,filter', 'max:190'], 'people' => ['nullable', 'integer', 'min:1', 'max:20'], 'key' => ['required', 'uuid']], self::SAY);
         filled($request->input('company_url')) || $this->visits->arrive($time, self::who($input), $user, 'qr', true, $input['key']);
+        // Who joins at the door comes back to this home.
+        $user !== null || $request->session()->put('url.intended', url($time->home->link));
 
         return response()->json(['ok' => true]);
     }

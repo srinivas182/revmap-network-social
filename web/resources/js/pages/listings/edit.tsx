@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Lock } from '@/ui/icons';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { clockDate } from '@/lib/clock';
 import { postJson } from '@/lib/post-json';
 import { AiTools, type AiOffer } from '@/ui/ai-tools';
 import { Button } from '@/ui/button';
@@ -43,7 +44,7 @@ export default function Edit({ listing, options, same, ai, sellers, zone }: { ai
             {same && <div className="mb-4"><Notice tone="warn">You already have a live listing at this address. <Link href={`/listings/${same}`} className="font-semibold underline">Open it</Link></Notice></div>}
             {status && step !== 'check' && <div role="alert" className="mb-4"><Notice tone="warn">{status}</Notice></div>}
             <div className="mx-auto max-w-3xl"><Card key={step} title={steps[now]?.[1]}>
-                {!listing ? <NewHome options={options} /> : step === 'address' && listing.byOwner ? <><p className="text-lg font-semibold">{listing.address}</p><p className="mt-1">SRE checked this address with your papers, so it stays as it is.</p><Button className="mt-5 min-h-13 w-full text-lg" onClick={() => router.visit(`/listings/${listing.id}/edit?step=details`)}>Continue</Button></> : step === 'address' ? <Address listing={listing} options={options} /> : step === 'details' ? <Details listing={listing} options={options} /> : step === 'photos' ? <PhotoStep listing={listing} /> : step === 'words' ? <Words listing={listing} ai={ai ?? { on: false, left: 0, costs: {} }} /> : step === 'price' ? <Price listing={listing} options={options} /> : <Review listing={listing} sellers={sellers} zone={zone} />}
+                {!listing ? <NewHome options={options} /> : step === 'address' && listing.byOwner ? <><p className="text-lg font-semibold">{listing.address}</p><p className="mt-1">SRE checked this address with your papers, so it stays as it is.</p><Button className="mt-5 min-h-13 w-full text-lg" onClick={() => router.visit(`/listings/${listing.id}/edit?step=details`)}>Continue</Button></> : step === 'address' ? <Address listing={listing} options={options} /> : step === 'details' ? <Details listing={listing} options={options} /> : step === 'photos' ? <PhotoStep listing={listing} /> : step === 'words' ? <Words listing={listing} ai={ai ?? { on: false, left: 0, costs: {} }} /> : step === 'price' ? <Price listing={listing} options={options} zone={zone} /> : <Review listing={listing} sellers={sellers} zone={zone} />}
             </Card>{listing && step === 'photos' && papers && <div className="mt-4"><HomePapers home={listing.id} /></div>}{listing && step === 'check' && sellers && !listing.byOwner && !listing.is_rental && <div className="mt-4"><Owner id={listing.id} note="if you like, also later" /></div>}</div>
         </>
     );
@@ -257,13 +258,13 @@ function Words({ listing, ai }: { listing: Listing; ai: AiOffer }) {
 const says = [['price', 'The price'], ['words', 'My own words'], ['contact', 'Contact agent']] as const;
 type Says = (typeof says)[number][0];
 
-function Price({ listing, options }: { listing: Listing; options: Options }) {
+function Price({ listing, options, zone }: { listing: Listing; options: Options; zone: string | null }) {
     const plain = /^contact (agent|owner)\.?$/i.test(listing.price_text ?? '');
     const form = useForm({ price: text(listing.price), price_text: plain ? '' : (listing.price_text ?? ''), says: (listing.price_text && !plain ? 'words' : listing.show_price && !plain ? 'price' : 'contact') as Says, rent_week: text(listing.rent_week), bond: text(listing.bond), available_on: listing.available_on ?? '', authority: listing.authority ?? '', auction_on: listing.auction_on ?? '',
         terms: { show: text(listing.terms.show) || 'week', lease: text(listing.terms.lease), lease_words: text(listing.terms.lease_words), rent_year: text(listing.terms.rent_year), psm_from: text(listing.terms.psm_from), psm_to: text(listing.terms.psm_to), outgoings: text(listing.terms.outgoings), lease_term: text(listing.terms.lease_term), lease_ends: text(listing.terms.lease_ends), auction_place: text(listing.terms.auction_place) } });
     const errors = form.errors as Record<string, string>;
     const isShop = listing.kind === 'commercial';
-    const today = new Date().toLocaleDateString('en-CA');
+    const today = clockDate(new Date().toISOString(), zone ?? 'Australia/Melbourne');
     const term = (key: keyof typeof form.data.terms, value: string) => form.setData('terms', { ...form.data.terms, [key]: value });
     const sum = (key: 'rent_year' | 'psm_from' | 'psm_to' | 'outgoings', label: string, example: string, must = false) => <TextField label={label} placeholder={example} aria-required={must || undefined} inputMode="numeric" value={form.data.terms[key] === '' ? '' : Number(form.data.terms[key]).toLocaleString('en-AU')} onChange={(event) => term(key, event.target.value.replace(/\D/g, ''))} error={errors[`terms.${key}`] ?? (key === 'rent_year' ? errors.rent_week : undefined)} />;
     const month = form.data.rent_week === '' ? null : Math.round((Number(form.data.rent_week) * 52) / 12);
