@@ -1,4 +1,5 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Activity } from '@/ui/icons';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowLeft, ExternalLink, Lightbulb, MessageCircle, Phone, Share2 } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDate, formatDay, formatNumber } from '@/lib/format';
@@ -26,7 +27,7 @@ export default function Follow({ home, numbers, days, agent, visits, zone, note,
         <>
             <Head title={home.address} />
             <Link href="/sell" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />My home</Link>
-            <PageTitle title={home.address} actions={home.link ? <><ButtonLink href={home.link} look="line"><ExternalLink size={18} aria-hidden />See the page</ButtonLink><Button onClick={() => setSharing(true)}><Share2 size={18} aria-hidden />Share it</Button></> : undefined}>{home.price}. {home.isLive && home.days !== null ? `On the site for ${people(home.days, 'day', 'days')}.` : home.isDraft ? 'Not on the site yet.' : `${home.statusLabel}.`}</PageTitle>
+            <PageTitle title={home.address} actions={home.link ? <>{(usePage().props as unknown as { pulse?: boolean }).pulse && <ButtonLink href={`/pulse/${home.id}`} look="line"><Activity size={18} aria-hidden />Property pulse</ButtonLink>}<ButtonLink href={home.link} look="line"><ExternalLink size={18} aria-hidden />See the page</ButtonLink><Button onClick={() => setSharing(true)}><Share2 size={18} aria-hidden />Share it</Button></> : undefined}>{home.price}. {home.isLive && home.days !== null ? `On the site for ${people(home.days, 'day', 'days')}.` : home.isDraft ? 'Not on the site yet.' : `${home.statusLabel}.`}</PageTitle>
             {home.askedToPay && <div className="mb-4 lg:mb-5"><Card title="Ready to go live"><p>Your agent has the home ready. Choose a package and pay, and people can see it at once.</p><ButtonLink href={`/publish?homes=${home.id}`} className="mt-4 w-full sm:w-60">Choose a package</ButtonLink></Card></div>}
             <KpiGrid items={[{ label: 'People looked', value: formatNumber(numbers.people), note: 'In 7 days', tone: 'plain', trend: days.map((one) => one.total) }, { label: 'Asked', value: formatNumber(numbers.questions), note: `In 7 days, ${formatNumber(numbers.all)} in all`, tone: numbers.questions > 0 ? 'good' : 'plain' }, { label: 'Visits booked', value: formatNumber(numbers.booked), note: `${formatNumber(numbers.came)} came`, tone: numbers.booked > 0 ? 'good' : 'plain' }, { label: 'Shared', value: people(numbers.shares, 'time', 'times'), note: `${people(numbers.brought)} came from it`, tone: 'plain' }]} />
             <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-5">

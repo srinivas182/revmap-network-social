@@ -25,6 +25,11 @@ final class Views implements HomeViews
         return ['people' => (int) ($sum->people ?? 0), 'views' => (int) ($sum->views ?? 0)];
     }
 
+    public function each(int $listingId, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        return DB::table('listing_views')->where('listing_id', $listingId)->whereBetween('day', [$from->toDateString(), $to->toDateString()])->pluck('views', 'day')->map(fn (mixed $views): int => (int) $views)->all();
+    }
+
     public function days(int $listingId, int $days): array
     {
         $found = DB::table('listing_views')->where('listing_id', $listingId)->where('day', '>', today()->subDays($days)->toDateString())->pluck('people', 'day');

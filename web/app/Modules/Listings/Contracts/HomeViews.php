@@ -15,6 +15,9 @@ interface HomeViews
     /** @return array{people: int, views: int} */
     public function between(int $listingId, CarbonImmutable $from, CarbonImmutable $to): array;
 
+    /** @return array<string, int> day => times the page was opened; a day without any is left out */
+    public function each(int $listingId, CarbonImmutable $from, CarbonImmutable $to): array;
+
     /** @return array<string, int> day => people */
     public function days(int $listingId, int $days): array;
 }

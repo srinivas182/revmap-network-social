@@ -13,12 +13,12 @@ export type Made = { id?: number; link: string; ad: string | null; for: number |
 
 /** A signed-in person gets their own link, so SRE knows who brought each visitor. */
 /** With ask, the link opens the assistant too, and whoever comes through it stays with this person. */
-export function ShareDialog({ open, onClose, path, title, ask = false }: { open: boolean; onClose: () => void; path: string; title: string; ask?: boolean }) {
-    return <Dialog title={ask ? 'Share your assistant' : path.startsWith('/property/') ? 'Share this property' : 'Share this page'} open={open} onClose={onClose}><Ways path={path} title={title} end={ask ? '?ask=1' : ''} /></Dialog>;
+export function ShareDialog({ open, onClose, path, title, ask = false, onWay }: { open: boolean; onClose: () => void; path: string; title: string; ask?: boolean; onWay?: (way: string) => void }) {
+    return <Dialog title={ask ? 'Share your assistant' : path.startsWith('/property/') ? 'Share this property' : 'Share this page'} open={open} onClose={onClose}><Ways path={path} title={title} end={ask ? '?ask=1' : ''} onWay={onWay} /></Dialog>;
 }
 
 /** The first line says that someone may earn. It is part of every message, because the law asks for it. */
-export function Ways({ path, title, end = '' }: { path: string; title: string; end?: string }) {
+export function Ways({ path, title, end = '', onWay }: { path: string; title: string; end?: string; onWay?: (way: string) => void }) {
     const page = usePage().props as unknown as { auth: { user: unknown }; earn: boolean };
     const signedIn = page.auth.user !== null;
     const plain = `${window.location.origin}${path}${end}`;
@@ -56,13 +56,13 @@ export function Ways({ path, title, end = '' }: { path: string; title: string; e
         <div className="space-y-4">
             <p className="text-lg font-semibold">{title}</p>
             <ForWhom made={made} choose={(id) => void get(id)} />
-            <ul className="grid grid-cols-4 gap-x-2 gap-y-3.5">{ways.map((one) => { const inside = <><span aria-hidden className="grid size-13 place-items-center rounded-pill text-white transition group-hover:scale-105" style={{ background: one.colour }}>{one.icon}</span><span className="mt-1.5 block text-center text-sm leading-tight">{one.label}</span></>; const look = 'group flex w-full flex-col items-center rounded-control'; return <li key={one.key}>{one.href ? <a href={one.href} target={one.key === 'email' ? undefined : '_blank'} rel="noopener" className={look}>{inside}</a> : <button type="button" onClick={one.go} aria-expanded={one.key === 'member' ? member : undefined} className={look}>{inside}</button>}</li>; })}</ul>
+            <ul className="grid grid-cols-4 gap-x-2 gap-y-3.5">{ways.map((one) => { const inside = <><span aria-hidden className="grid size-13 place-items-center rounded-pill text-white transition group-hover:scale-105" style={{ background: one.colour }}>{one.icon}</span><span className="mt-1.5 block text-center text-sm leading-tight">{one.label}</span></>; const look = 'group flex w-full flex-col items-center rounded-control'; return <li key={one.key}>{one.href ? <a href={one.href} target={one.key === 'email' ? undefined : '_blank'} rel="noopener" onClick={() => onWay?.(one.key)} className={look}>{inside}</a> : <button type="button" onClick={() => { onWay?.(one.key); one.go?.(); }} aria-expanded={one.key === 'member' ? member : undefined} className={look}>{inside}</button>}</li>; })}</ul>
             {member && (signedIn ? <ToMember words={[ad, title, from('s')].filter(Boolean).join('\n')} done={() => { setMember(false); setDone('Sent. The answer comes in your messages.'); }} /> : <p className="rounded-control bg-canvas px-4 py-3"><Link href="/login" className="font-medium text-action-dark underline">Sign in</Link> first, then send it to a member of SRE.</p>)}
-            <div className="flex items-center gap-2 rounded-control border border-line p-2 pl-3.5"><span className="min-w-0 flex-1 truncate text-ink-soft">{link}</span><Button className="shrink-0 px-4" onClick={() => copy(link, 'Copied')}>{done === 'Copied' ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />}<span aria-live="polite">{done === 'Copied' ? 'Copied' : 'Copy link'}</span></Button></div>
-            <div className="grid justify-items-center gap-2 border-y border-line py-4 text-center"><Qr link={from('q')} label={`QR code for ${title}`} className="size-36" /><p className="max-w-full truncate text-sm text-ink-soft">{link.replace(/^https?:\/\//, '')}</p><Button look="line" onClick={() => void saveQr(from('q'), title, title)}><Download size={18} aria-hidden />Download QR</Button></div>
+            <div className="flex items-center gap-2 rounded-control border border-line p-2 pl-3.5"><span className="min-w-0 flex-1 truncate text-ink-soft">{link}</span><Button className="shrink-0 px-4" onClick={() => { onWay?.('link'); void copy(link, 'Copied'); }}>{done === 'Copied' ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />}<span aria-live="polite">{done === 'Copied' ? 'Copied' : 'Copy link'}</span></Button></div>
+            <div className="grid justify-items-center gap-2 border-y border-line py-4 text-center"><Qr link={from('q')} label={`QR code for ${title}`} className="size-36" /><p className="max-w-full truncate text-sm text-ink-soft">{link.replace(/^https?:\/\//, '')}</p><Button look="line" onClick={() => { onWay?.('qr'); void saveQr(from('q'), title, title); }}><Download size={18} aria-hidden />Download QR</Button></div>
             <div className="grid gap-2.5 sm:grid-cols-2">
-                <a className={way} href={`sms:?&body=${text('m')}`}><MessageSquareText size={20} aria-hidden />Text message</a>
-                <button type="button" className={way} onClick={() => copy(words, 'Words')}>{done === 'Words' ? <Check size={20} aria-hidden /> : <Copy size={20} aria-hidden />}<span aria-live="polite">{done === 'Words' ? 'Copied' : 'Copy words and link'}</span></button>
+                <a className={way} onClick={() => onWay?.('sms')} href={`sms:?&body=${text('m')}`}><MessageSquareText size={20} aria-hidden />Text message</a>
+                <button type="button" className={way} onClick={() => { onWay?.('link'); void copy(words, 'Words'); }}>{done === 'Words' ? <Check size={20} aria-hidden /> : <Copy size={20} aria-hidden />}<span aria-live="polite">{done === 'Words' ? 'Copied' : 'Copy words and link'}</span></button>
                 {signedIn && page.earn && home && <ButtonLink href={`/share/homes?home=${home}`} look="line"><ImageDown size={18} aria-hidden />Words and pictures</ButtonLink>}
                 {'share' in navigator && <Button look="line" onClick={() => navigator.share({ title, text: words }).catch(() => undefined)}><Ellipsis size={18} aria-hidden />More ways</Button>}
             </div>

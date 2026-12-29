@@ -57,6 +57,13 @@ interface LeadFacts
      */
     public function ofHome(int $listingId): array;
 
+    /**
+     * Everyone who asked about a home in these days, without names.
+     *
+     * @return list<array{user: int|null, day: string, did: list<string>}> did: asked, visit or offer
+     */
+    public function people(int $listingId, CarbonImmutable $from, CarbonImmutable $to): array;
+
     /** @return array<string, int> day => people who asked about this home */
     public function days(int $listingId, int $days): array;
 
