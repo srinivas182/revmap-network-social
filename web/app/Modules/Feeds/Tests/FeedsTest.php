@@ -65,6 +65,14 @@ it('reads a full home the way a CRM sends it', function (): void {
         ->and(Media::query()->orderBy('position')->pluck('source')->map(fn (string $url): string => basename($url))->all())->toBe(['m.jpg', 'a.jpg', 'b.jpg', 'plan.jpg']);
 });
 
+it('counts the garage as a car space, and keeps the land apart from the house', function (): void {
+    ($this->connect)('SAMPLE1');
+    // A home with one garage and no other place for a car. The old website showed 0 cars, and the size of the house as the land.
+    send(change('2026-12-29-08:00:00', '<address display="yes"><streetNumber>21</streetNumber><street>Sample Road</street><suburb>Geelong</suburb><state>VIC</state><postcode>3220</postcode></address><category name="House"/><landDetails><area unit="squareMeter">290</area></landDetails><buildingDetails><area unit="squareMeter">130</area></buildingDetails><features><bedrooms>3</bedrooms><bathrooms>2</bathrooms><garages>1</garages><carports>0</carports><openSpaces>0</openSpaces></features>'));
+
+    expect(Listing::query()->sole()->only(['cars', 'land_m2', 'building_m2']))->toBe(['cars' => 1, 'land_m2' => 290, 'building_m2' => 130]);
+});
+
 it('reads rentals, land, farms and commercial, and asks about a type it does not know', function (): void {
     ($this->connect)('SAMPLE1');
     ($this->connect)('SAMPLE2');
