@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Overview;
 
 use App\Platform\Audit\AuditEntry;
+use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Modules\ModuleRegistry;
 use App\Platform\Overview\Kpi;
@@ -28,7 +29,8 @@ final class OverviewController
         $tasks = [];
 
         foreach ($modules->all() as $module) {
-            if ($module->overview() !== null) {
+            // A part that is switched off has no page to open, so no number either.
+            if ($module->overview() !== null && ($module->isCore() || $features->audience($module->switchKey()) !== Audience::Off)) {
                 $source = $container->make($module->overview());
                 array_push($kpis, ...$source->kpis());
                 array_push($tasks, ...$source->tasks());

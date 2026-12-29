@@ -56,6 +56,11 @@ final class Places implements PlaceFinder
             ->orderByRaw('(lat - ?) ^ 2 + ((lng - ?) * 0.8) ^ 2', [$suburb->lat, $suburb->lng])->limit($most));
     }
 
+    public function statesOf(string $postcode): array
+    {
+        return array_values(DB::table('place_suburbs')->where('postcode', $postcode)->distinct()->orderBy('state')->pluck('state')->map(fn (mixed $one): string => (string) $one)->all());
+    }
+
     public function locate(?string $unit, ?string $number, ?string $street, string $suburb, string $state, string $postcode): ?array
     {
         if ($number !== null && $street !== null) {

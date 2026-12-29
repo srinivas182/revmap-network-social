@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/copy';
 import { Head } from '@inertiajs/react';
 import { Check, ChevronRight, Copy, Sparkles } from '@/ui/icons';
 import { useEffect, useState } from 'react';
@@ -51,7 +52,7 @@ function Help({ topic, ai, onLeft }: { topic: Topic; ai: Props['ai']; onLeft: (l
         void postJson<Answer>('/helper/make', { topic: topic.key, ai: false }).then((got) => { if (!on) return; setFailed(got === null); setAnswer(got); setWords(got?.text ?? ''); });
         return () => { on = false; };
     }, [topic.key]);
-    const copy = () => void navigator.clipboard.writeText(words).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); });
+    const copy = () => void copyText(words).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); });
     const vote = (helped: boolean) => { setTold(true); void postJson('/helper/vote', { topic: topic.key, helped, byAi: answer?.byAi ?? false }); };
     if (failed && !answer) return <Notice tone="bad">That did not work. Close this and try again.</Notice>;
     if (!answer) return <p role="status" className="py-6 text-center text-ink-soft">Looking at your numbers</p>;

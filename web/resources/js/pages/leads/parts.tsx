@@ -19,6 +19,9 @@ export function ago(iso: string, now = Date.now()): string {
     return `${Math.round(hours / 24)} days`;
 }
 
+/** The minutes on the server and in the browser can differ by one. That is fine, and no reason to draw the page again. */
+export const Ago = ({ at }: { at: string }) => <span suppressHydrationWarning>{ago(at)}</span>;
+
 export function Heat({ lead }: { lead: { heat: LeadCard['heat']; score: number } }) {
     if (lead.heat === 'new') return null;
     return <Badge tone={lead.heat === 'hot' ? 'bad' : 'warn'}>{lead.heat === 'hot' && <Flame size={15} aria-hidden />}{lead.heat === 'hot' ? 'Hot' : 'Warm'}</Badge>;

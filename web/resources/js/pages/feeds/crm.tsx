@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/copy';
 import { Head, Link, router, useForm, usePage, usePoll } from '@inertiajs/react';
 import { Check, Copy, FolderSync, Link2, LogIn, Mail, Plus, RefreshCw, Unplug, Upload, ChevronLeft } from '@/ui/icons';
 import { useEffect, useRef, useState } from 'react';
@@ -356,7 +357,7 @@ function EmailSteps({ id, done }: { id: number; done: () => void }) {
 
 function CopyButton({ text, label, name }: { text: string; label: string; name?: string }) {
     const [copied, setCopied] = useState(false);
-    return <Button look="line" className={name ? 'shrink-0 px-3.5' : ''} aria-label={name ? `Copy ${name}` : undefined} onClick={() => navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); })}>{copied ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />}<span aria-live="polite">{copied ? 'Copied' : label}</span></Button>;
+    return <Button look="line" className={name ? 'shrink-0 px-3.5' : ''} aria-label={name ? `Copy ${name}` : undefined} onClick={() => copyText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); })}>{copied ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />}<span aria-live="polite">{copied ? 'Copied' : label}</span></Button>;
 }
 
 /** Many homes would leave the site at once. The agency says if that is right, because a stolen login could do it too. */

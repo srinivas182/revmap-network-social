@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\OwnerHomes;
 use App\Modules\People\Contracts\PublicPeople;
+use App\Modules\Places\Contracts\PostcodeInState;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Support\PhoneNumber;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -64,7 +65,7 @@ final readonly class ReferController
         $agent = $kind->goesToSre() ? null : ($this->people->agents([$request->integer('agent')])[$request->integer('agent')] ?? null);
         $input = $request->validate([
             'name' => ['required', 'string', 'max:80'], 'email' => ['nullable', 'required_without:phone', 'email:rfc', 'max:190'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'street' => ['nullable', 'string', 'max:120'],
-            'suburb' => [Rule::requiredIf($kind->goesToSre()), 'nullable', 'string', 'max:100'], 'state' => ['nullable', Rule::in(['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'])], 'postcode' => ['nullable', 'digits:4'], 'words' => ['nullable', 'string', 'max:600'],
+            'suburb' => [Rule::requiredIf($kind->goesToSre()), 'nullable', 'string', 'max:100'], 'state' => ['nullable', Rule::in(['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'])], 'postcode' => ['nullable', 'digits:4', new PostcodeInState], 'words' => ['nullable', 'string', 'max:600'],
             'agent' => [Rule::requiredIf(! $kind->goesToSre()), 'nullable', 'integer', fn (string $key, mixed $value, callable $fail) => $agent === null || $agent['id'] === $user->id ? $fail('Choose an agent from the list.') : null],
             'agree' => ['accepted'], 'agreement' => ['required', Rule::in([Desk::agreement($agent['name'] ?? self::SRE)])],
         ], ['name.required' => 'Write their name.', 'email.required_without' => 'Give an email or a phone number.', 'suburb.required' => 'Write the suburb of the home.', 'agent.required' => 'Choose an agent.', 'agree.accepted' => 'Ask them first, then tick the box.', 'agreement.in' => 'Something changed on this page. Please open it again.']);

@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/copy';
 import { Head, Link, router } from '@inertiajs/react';
 import { CircleCheck, Copy, Sparkles } from '@/ui/icons';
 import { useState } from 'react';
@@ -87,7 +88,7 @@ function Notes({ days, office, ai }: { days: number; office: number | null; ai: 
     };
     return (
         <Card title="Team meeting">
-            {text ? <><textarea aria-label="Meeting notes" rows={11} value={text} onChange={(event) => setText(event.target.value)} className="w-full rounded-control border border-line-strong p-3.5" /><p className="mt-1 text-sm text-ink-soft">Written by AI from these numbers. Read it before you use it.</p><Button className="mt-3 w-full" onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => setProblem('Copying did not work. Select the words and copy them.'))}><Copy size={18} aria-hidden />{copied ? 'Copied' : 'Copy'}</Button></>
+            {text ? <><textarea aria-label="Meeting notes" rows={11} value={text} onChange={(event) => setText(event.target.value)} className="w-full rounded-control border border-line-strong p-3.5" /><p className="mt-1 text-sm text-ink-soft">Written by AI from these numbers. Read it before you use it.</p><Button className="mt-3 w-full" onClick={() => copyText(text).then(() => setCopied(true), () => setProblem('Copying did not work. Select the words and copy them.'))}><Copy size={18} aria-hidden />{copied ? 'Copied' : 'Copy'}</Button></>
                 : <><p>Get short notes for your meeting: what goes well, what to talk about, and what to do this week.</p><Button look="line" className="mt-4 w-full border-action text-action-dark" busy={busy} busyText="Writing" disabled={left < cost} onClick={draft}><Sparkles size={18} aria-hidden />Draft the notes</Button><p className="mt-1.5 text-sm text-ink-soft">Uses {cost} credits. {left} left. The AI sees numbers, not names.</p></>}
             {problem && <p role="alert" className="mt-3 font-medium text-bad">{problem}</p>}
         </Card>

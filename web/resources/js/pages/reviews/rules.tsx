@@ -10,7 +10,7 @@ const never = ['Take a review off because it has few stars', 'Take money for a b
 export default function Rules({ numbers, reasons }: Props) {
     return (
         <SiteShell title="How reviews work">
-            <Section title="How reviews work" text="Stars are only useful when you can believe them. These are our rules.">
+            <Section first title="How reviews work" text="Stars are only useful when you can believe them. These are our rules.">
                 <ul className="grid gap-4 sm:grid-cols-2">{yes.map(([title, text]) => <li key={title} className="flex gap-3.5 rounded-2xl border border-line p-5"><CircleCheck size={24} aria-hidden className="text-good" /><div><h2 className="text-lg font-semibold">{title}</h2><p className="mt-1 text-ink-soft">{text}</p></div></li>)}</ul>
             </Section>
             <Section grey title="What we never do"><ul className="grid gap-3 sm:grid-cols-2">{never.map((one) => <li key={one} className="flex items-center gap-3 rounded-card bg-surface px-5 py-4 font-medium"><X size={20} aria-hidden className="text-bad" />{one}</li>)}</ul></Section>

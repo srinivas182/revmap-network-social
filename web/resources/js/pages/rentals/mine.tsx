@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/copy';
 import { Head, Link, router } from '@inertiajs/react';
 import { Check, Circle, Copy, ShieldCheck } from '@/ui/icons';
 import { useState } from 'react';
@@ -52,7 +53,7 @@ function One({ one }: { one: Application }) {
             {one.status === 'offered' && <div className="mt-4 grid grid-cols-2 gap-2"><Button onClick={() => answer('accepted')}>Yes, I take it</Button><Button look="line" onClick={() => setAsking(true)}>No, thank you</Button></div>}
             <ol className="mt-4 border-t border-line pt-3">{one.steps.map((step, at) => <li key={at} className="flex gap-3 pb-2"><Circle size={12} aria-hidden className={`mt-1.5 shrink-0 ${at === one.steps.length - 1 ? 'fill-action text-action' : 'fill-line-strong text-line-strong'}`} /><span><span className="font-medium">{stepWords[step.step] ?? step.step}</span> <span className="text-ink-soft">{formatDateTime(step.at)}</span></span></li>)}</ol>
             {one.references.asked > 0 && <p className="text-ink-soft">{one.references.answered} of {one.references.asked} people who know you answered.</p>}
-            {one.code && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-control bg-canvas px-4 py-2.5"><span>Moving in with someone? They apply with code <strong className="tracking-wider">{one.code}</strong>.</span><Button look="line" className="w-28 px-3" onClick={() => void navigator.clipboard.writeText(one.code ?? '').then(() => setCopied(true))}><Copy size={17} aria-hidden />{copied ? 'Copied' : 'Copy'}</Button></div>}
+            {one.code && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-control bg-canvas px-4 py-2.5"><span>Moving in with someone? They apply with code <strong className="tracking-wider">{one.code}</strong>.</span><Button look="line" className="w-28 px-3" onClick={() => void copyText(one.code ?? '').then(() => setCopied(true))}><Copy size={17} aria-hidden />{copied ? 'Copied' : 'Copy'}</Button></div>}
             {one.isOpen && one.status !== 'offered' && <Button look="line" className="mt-3 w-full sm:w-auto" onClick={() => setAsking(true)}>Take it back</Button>}
             {one.wiped && <p className="mt-2 text-ink-soft">The agent does not have your form and papers any more.</p>}
             <Dialog title="Take your application back?" open={asking} onClose={() => setAsking(false)}><p>The agent knows at once. You can apply again while the home is for rent.</p><Button look="danger" className="mt-4 w-full" onClick={() => answer('withdrawn')}>Take it back</Button></Dialog>

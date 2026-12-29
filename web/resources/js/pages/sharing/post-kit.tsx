@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/copy';
 import { Check, Copy, Download, Envelope, FacebookSign, Instagram, Link2, LinkedInSign, MessageSquareText, PencilLine, Share2, Sparkles, WhatsApp, XSign } from '@/ui/icons';
 import { Qr } from '@/ui/qr';
 import { useEffect, useState } from 'react';
@@ -58,7 +59,7 @@ export function PostKit({ src, name, body = {}, reel }: { src: string; name: str
     const mark = (text: string) => (kit.ad === null ? text : kit.ad.length < 4 ? `${kit.ad} · ${text}` : `${kit.ad}\n\n${text}`);
     // The ready post of a place, or the person's own words with the link and the mark.
     const whole = (place: string, letter = '') => (own === null ? (kit.posts[place] ?? '') : place === 'email' ? `Hi,\n\n${own.trim()}\n\n{link}${kit.ad ? `\n\n${kit.ad}` : ''}` : mark(`${own.trim()}${place === 'instagram' ? '' : '\n\n{link}'}`)).replace('{link}', link(letter));
-    const copy = (what: string, which: string) => navigator.clipboard.writeText(what).then(() => { setCopied(which); setTimeout(() => setCopied(''), 2500); }, () => setNote('Your browser did not let us copy.'));
+    const copy = (what: string, which: string) => copyText(what).then(() => { setCopied(which); setTimeout(() => setCopied(''), 2500); }, () => setNote('Your browser did not let us copy.'));
     const phone = async (picture: Shape, place: string, letter = '') => { if (!(await shareFile(kit.pictures[picture], whole(place, letter), name))) setNote('Your phone did not open its share window. Press a place below.'); };
     const share = (place: Place) => {
         setNote(null);

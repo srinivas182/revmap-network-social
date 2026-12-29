@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/copy';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeftRight, Copy, FolderPlus, Search, Trash2, Users } from '@/ui/icons';
 import { useState } from 'react';
@@ -66,5 +67,5 @@ function Note({ home, done }: { home: Saved; done: () => void }) {
 
 function Share({ folder, link }: { folder: Folder; link: string }) {
     const [copied, setCopied] = useState(false);
-    return <div className="space-y-4"><p>Send this link to people you trust. They can see the homes, add their own and write notes.</p><code className="block rounded-control bg-canvas p-3.5 text-sm wrap-anywhere">{link}</code><Button className="w-full" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true))}><Copy size={18} aria-hidden /><span aria-live="polite">{copied ? 'Copied' : 'Copy the link'}</span></Button>{folder.people.length > 0 && <ul>{folder.people.map((one) => <li key={one.id} className="flex items-center justify-between border-t border-line py-2"><span>{one.name}</span><Button look="line" className="px-3.5" aria-label={`Remove ${one.name}`} onClick={() => router.delete(`/saved/folders/${folder.id}/people/${one.id}`, { preserveScroll: true })}>Remove</Button></li>)}</ul>}</div>;
+    return <div className="space-y-4"><p>Send this link to people you trust. They can see the homes, add their own and write notes.</p><code className="block rounded-control bg-canvas p-3.5 text-sm wrap-anywhere">{link}</code><Button className="w-full" onClick={() => copyText(link).then(() => setCopied(true))}><Copy size={18} aria-hidden /><span aria-live="polite">{copied ? 'Copied' : 'Copy the link'}</span></Button>{folder.people.length > 0 && <ul>{folder.people.map((one) => <li key={one.id} className="flex items-center justify-between border-t border-line py-2"><span>{one.name}</span><Button look="line" className="px-3.5" aria-label={`Remove ${one.name}`} onClick={() => router.delete(`/saved/folders/${folder.id}/people/${one.id}`, { preserveScroll: true })}>Remove</Button></li>)}</ul>}</div>;
 }

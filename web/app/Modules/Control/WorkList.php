@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Modules\Messages\Contracts\Alert;
 use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Notifier;
+use App\Platform\Features\Audience;
+use App\Platform\Features\Features;
 use App\Platform\Modules\ModuleRegistry;
 use App\Platform\Work\WorkItem;
 use Carbon\CarbonImmutable;
@@ -18,7 +20,7 @@ use Illuminate\Support\Facades\DB;
 /** Everything that waits for SRE, from every module, with one owner for each. */
 final class WorkList
 {
-    public function __construct(private readonly ModuleRegistry $modules, private readonly Container $container, private readonly Notifier $notifier) {}
+    public function __construct(private readonly ModuleRegistry $modules, private readonly Container $container, private readonly Notifier $notifier, private readonly Features $features) {}
 
     /** @return array<string, WorkItem> */
     public function items(): array
@@ -26,7 +28,7 @@ final class WorkList
         $items = [];
 
         foreach ($this->modules->all() as $module) {
-            foreach ($module->work() === null ? [] : $this->container->make($module->work())->waiting() as $item) {
+            foreach ($module->work() === null || ! $module->isCore() && $this->features->audience($module->switchKey()) === Audience::Off ? [] : $this->container->make($module->work())->waiting() as $item) {
                 $items[$item->key] = $item;
             }
         }

@@ -47,7 +47,7 @@ export default function Run({ visit, people }: Props) {
     const booked = people.filter((one) => one.came === null && !here.includes(one.id));
     const held = waiting.filter((one) => !people.some((person) => person.key === one.key));
     const inside = came.reduce((sum, one) => sum + one.people, 0) + held.reduce((sum, one) => sum + one.people, 0);
-    const mark = async (one: Person) => { setHere([...here, one.id]); const answer = await sendForm(`/inspections/${one.id}/came`, {}); if (!answer.ok) { setHere((now) => now.filter((id) => id !== one.id)); setProblem(`${one.name} is not marked yet. Try again when you have signal.`); } };
+    const mark = async (one: Person) => { setHere([...here, one.id]); const answer = await sendForm(`/inspections/${one.id}/came`, {}); if (!answer.ok) { setHere((now) => now.filter((id) => id !== one.id)); setProblem(answer.errors.form?.startsWith('You seem to be offline') ? `${one.name} is not marked yet. Try again when you have signal.` : answer.errors.form ?? 'That did not work. Please try again.'); } };
     const code = (size: string) => <div className={`${size} rounded-card bg-white p-2`}><Qr link={visit.link} label="Code to check in" className="size-full" /></div>;
     return (
         <>

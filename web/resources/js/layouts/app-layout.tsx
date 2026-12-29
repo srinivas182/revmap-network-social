@@ -1,9 +1,10 @@
 import { MyMenu } from './my-menu';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { Link, router, usePage } from '@inertiajs/react';
+import { Toast } from '@/ui/toast';
 import { Globe, ArrowLeftRight, Calculator, Star, Gauge, MapPinned, ChartNoAxesCombined, FileChartColumn, Rocket, Lock, Gavel, Bell, Lightbulb, CalendarDays, LifeBuoy, Mail, MessageCircle, MessageSquareText, ChartColumn, Inbox, GraduationCap, BookOpenCheck, HandCoins, HeartHandshake, KeyRound, Landmark, Package, Wallet, Activity, ArchiveRestore, FileText, IdCard, Megaphone, Share2, BadgeCheck, Building, Check, ChevronDown, HeartPulse, House, LogOut, Menu, Palette, Plug, Plus, ShieldAlert, ShieldCheck, Sparkles, Search, Heart, RefreshCw, ToggleRight, Users, UsersRound, PartyPopper, type LucideIcon, ClipboardList, UserSearch, WandSparkles, UserPlus, Tree, Trophy, ListUl, Kanban, Webcam, BookUser, Send, MessagesSquare } from '@/ui/icons';
 import { ChatMark } from '@/ui/chat-mark';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useNews, type News } from '@/lib/live';
 import { groupMenu, tabsFor, type Item } from '@/lib/menu';
 import { Button } from '@/ui/button';
@@ -108,7 +109,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <Link href="/roles" onClick={() => setSwitching(false)} className="mt-3 flex min-h-13 items-center gap-3 px-4 font-semibold text-action-dark hover:underline"><Plus size={20} aria-hidden />My roles, or add one</Link>
             </Dialog>
 
-            {props.thanked ? <ThanksDialog fresh={props.thanked} /> : !url.startsWith('/moments') && <MomentDialog fresh={props.moment} />}
+            {/* Good news waits on the dashboard. It never opens over a form that someone is filling in. */}
+            {/^\/(dashboard|admin)?([?#]|$)/.test(url) && (props.thanked ? <ThanksDialog fresh={props.thanked} /> : <MomentDialog fresh={props.moment} />)}
             <Toast message={props.flash.message} visit={url} />
         </div>
     );
@@ -179,21 +181,3 @@ function Trial({ labels }: { labels: string[] }) {
 
 const shortName: Record<string, string> = { early: 'Early', messages: 'Messages', enquiries: 'Enquiries', sremail: 'Mail', support: 'Help desk', help: 'Help', mail: 'Emails', visits: 'Visits', leads: 'Leads', schools: 'Schools', addresses: 'Addresses', money: 'Billing', subscriptions: 'Plan', packages: 'Packages', adverts: 'Adverts', pages: 'Pages', profile: 'My page', shares: 'Shares', rewards: 'Rewards', earn: 'Share', groups: 'My group', sellers: 'My home', ledger: 'Ledger', payouts: 'Payments', home: 'Home', plug: 'Services', switches: 'Switches', health: 'Health', speed: 'Speed', regions: 'Regions', team: 'Team', people: 'People', approvals: 'To decide', checks: 'Checks', listings: 'Listings', feeds: 'CRM', idea: 'Ideas', ideas: 'Ideas', ai: 'AI', assistant: 'Assistant', search: 'Search', saved: 'Saved', security: 'Security', shield: 'Attacks' };
 
-function Toast({ message, visit }: { message: string | null; visit: string }) {
-    const [text, setText] = useState<string | null>(null);
-    // A page that opened from a link outside may say something too. Coming back to it later does not say it again.
-    useEffect(() => {
-        const isFresh = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'navigate';
-        const timer = message && isFresh ? setTimeout(() => setText(message), 100) : undefined;
-        return () => clearTimeout(timer);
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- only for the first page
-    }, []);
-    useEffect(() => router.on('success', (event) => setText((event.detail.page.props as unknown as Shared).flash.message)), []);
-    useEffect(() => {
-        if (!text) return;
-        const timer = setTimeout(() => setText(null), 6000);
-        return () => clearTimeout(timer);
-    }, [text]);
-    const shown = text ?? (visit ? null : message);
-    return <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-22 z-30 flex justify-center lg:bottom-6">{shown && <p className="rounded-control bg-ink px-5 py-3.5 font-medium text-white shadow-xl">{shown}</p>}</div>;
-}

@@ -137,7 +137,8 @@ final class AgentController
     public function came(#[CurrentUser] User $user, int $id): JsonResponse|RedirectResponse
     {
         $booking = $this->booking($user, $id);
-        abort_unless($booking->status === 'booked' && $booking->starts_at->subHour()->isPast(), 409);
+        abort_unless($booking->status === 'booked', 409, 'This visit was cancelled.');
+        abort_unless($booking->starts_at->subHour()->isPast(), 409, 'You can mark visitors from one hour before the start.');
 
         if ($booking->came_at === null) {
             $booking->update(['came_at' => now(), 'came_by' => 'agent']);

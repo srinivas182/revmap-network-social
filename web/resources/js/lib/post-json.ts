@@ -20,6 +20,8 @@ export async function sendForm<Answer>(address: string, body: Record<string, unk
         // The fields show again what is still wrong, after the page has the new answer.
         setTimeout(() => window.dispatchEvent(new Event('form-answer')), 60);
         if (answer.status === 422) return { ok: false, errors: Object.fromEntries(Object.entries(((await answer.json()) as { errors: Record<string, string[]> }).errors).map(([key, words]) => [key, words[0] ?? ''])) };
+        // Too early, too late or done already: the server says it in words.
+        if (answer.status === 409) return { ok: false, errors: { form: ((await answer.json().catch(() => ({}))) as { message?: string }).message || 'Something changed here. Please open the page again.' } };
         return { ok: false, errors: { form: answer.status === 429 ? 'That was too fast. Please wait a minute.' : 'That did not work. Please try again.' } };
     } catch {
         return { ok: false, errors: { form: 'You seem to be offline. Your words are still here.' } };

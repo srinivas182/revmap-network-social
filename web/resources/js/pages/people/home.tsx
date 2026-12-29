@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/copy';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Check, ChevronRight, CircleAlert, CircleCheck, Clock3, Copy, Lightbulb, TriangleAlert, UserRound } from '@/ui/icons';
 import { useState } from 'react';
@@ -96,7 +97,7 @@ function ShareLink({ link }: { link: string }) {
     const words = [ad, link].filter(Boolean).join('\n');
     const share = async () => {
         if (navigator.share) { await navigator.share({ title: 'Social Real Estate', text: words }).catch(() => undefined); return; }
-        await navigator.clipboard.writeText(words);
+        await copyText(words);
         setCopied(true);
         setTimeout(() => setCopied(false), 3000);
     };

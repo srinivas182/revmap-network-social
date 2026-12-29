@@ -6,6 +6,7 @@ namespace App\Modules\Payouts;
 
 use App\Models\User;
 use App\Modules\Payouts\Contracts\OrganisationPayouts;
+use App\Modules\Places\Contracts\PostcodeInState;
 use App\Platform\Settings\Settings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -60,7 +61,7 @@ final readonly class Organisation implements OrganisationPayouts
 
     public function read(Request $request, array $organisation): array
     {
-        $input = $request->validate(['street' => ['required', 'string', 'max:200'], 'suburb' => ['required', 'string', 'max:100'], 'state' => ['required', Rule::in(self::STATES)], 'postcode' => ['required', 'digits:4'], 'holder' => ['required', 'string', 'max:100'], 'bsb' => ['required', 'regex:/^\d{3}[ -]?\d{3}$/'], 'number' => ['required', 'regex:/^[\d ]{5,12}$/'], 'signed' => ['required', 'string', 'min:3', 'max:120'], 'agree' => ['accepted']],
+        $input = $request->validate(['street' => ['required', 'string', 'max:200'], 'suburb' => ['required', 'string', 'max:100'], 'state' => ['required', Rule::in(self::STATES)], 'postcode' => ['required', 'digits:4', new PostcodeInState], 'holder' => ['required', 'string', 'max:100'], 'bsb' => ['required', 'regex:/^\d{3}[ -]?\d{3}$/'], 'number' => ['required', 'regex:/^[\d ]{5,12}$/'], 'signed' => ['required', 'string', 'min:3', 'max:120'], 'agree' => ['accepted']],
             ['street.required' => 'Type the street and number.', 'suburb.required' => 'Type the suburb.', 'state.required' => 'Choose the state.', 'postcode.required' => 'Type the postcode.', 'postcode.digits' => 'A postcode has 4 numbers.', 'holder.required' => 'Type the name on the account.', 'bsb.required' => 'Type the BSB.', 'bsb.regex' => 'A BSB has 6 numbers.', 'number.required' => 'Type the account number.', 'number.regex' => 'An account number has 5 to 10 numbers.', 'signed.required' => 'Type your name to sign.', 'agree.accepted' => 'Tick the box to agree.']);
 
         // A name that is not that of the organisation is refused, not only looked at. Nobody can put their own account here by mistake.

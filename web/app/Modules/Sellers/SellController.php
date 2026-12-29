@@ -12,6 +12,7 @@ use App\Modules\Listings\Contracts\OwnerHomes;
 use App\Modules\Listings\Contracts\SoldHome;
 use App\Modules\People\Contracts\PublicPeople;
 use App\Modules\Places\Contracts\PlaceFinder;
+use App\Modules\Places\Contracts\PostcodeInState;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Platform\Features\Features;
 use App\Platform\Support\PhoneNumber;
@@ -274,7 +275,7 @@ final class SellController
 
         return [
             'kind' => ['required', Rule::in(['residential', 'land', 'rural'])], 'category' => ['required', 'string', 'max:40'], 'unit' => ['nullable', 'string', 'max:20'], 'street_number' => ['required', 'string', 'max:30'], 'street' => ['required', 'string', 'max:120'],
-            'suburb' => ['required', 'string', 'max:80'], 'state' => ['required', Rule::exists('seller_states', 'state')], 'postcode' => ['required', 'digits:4'], 'beds' => $number(99), 'baths' => $number(99), 'cars' => $number(99), 'land_m2' => $number(100_000_000), 'hope' => ['nullable', 'integer', 'min:1000', 'max:2000000000'], 'sell_when' => ['required', Rule::in(['now', 'soon', 'later', 'unsure'])],
+            'suburb' => ['required', 'string', 'max:80'], 'state' => ['required', Rule::exists('seller_states', 'state')], 'postcode' => ['required', 'digits:4', new PostcodeInState], 'beds' => $number(99), 'baths' => $number(99), 'cars' => $number(99), 'land_m2' => $number(100_000_000), 'hope' => ['nullable', 'integer', 'min:1000', 'max:2000000000'], 'sell_when' => ['required', Rule::in(['now', 'soon', 'later', 'unsure'])],
         ];
     }
 

@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/copy';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Check, Circle, Copy } from '@/ui/icons';
 import { useState } from 'react';
@@ -25,7 +26,7 @@ export default function Launch({ lines, day, daysLeft }: { lines: Line[]; day: s
     const done = lines.filter((one) => one.done).length;
     const copy = (who: string) => {
         const words = lines.filter((one) => one.who === who && !one.done).map((one, index) => `${index + 1}. ${one.label}. ${one.words}`).join('\n');
-        void navigator.clipboard.writeText(`Social Real Estate, still needed from ${who}:\n${words}`).then(() => { setCopied(who); setTimeout(() => setCopied(null), 2500); });
+        void copyText(`Social Real Estate, still needed from ${who}:\n${words}`).then(() => { setCopied(who); setTimeout(() => setCopied(null), 2500); });
     };
     return (
         <>

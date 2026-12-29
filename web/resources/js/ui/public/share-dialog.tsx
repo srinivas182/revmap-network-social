@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/copy';
 import { Link, usePage } from '@inertiajs/react';
 import { Check, Copy, Ellipsis, ImageDown, Mail, MessageCircle, MessageSquareText, ThumbsUp } from '@/ui/icons';
 import { useEffect, useState } from 'react';
@@ -31,7 +32,7 @@ export function Ways({ path, title, end = '' }: { path: string; title: string; e
     // One letter says where the link went, so the member sees what works. Without it the link counts just the same.
     const from = (place: string) => `${link}${signedIn && own ? `${link.includes('?') ? '&' : '?'}p=${place}` : ''}`;
     const text = (place: string) => encodeURIComponent([ad, title, from(place)].filter(Boolean).join('\n'));
-    const copy = (what: string, said: string) => navigator.clipboard.writeText(what).then(() => { setDone(said); setTimeout(() => setDone(null), 6000); });
+    const copy = (what: string, said: string) => copyText(what).then(() => { setDone(said); setTimeout(() => setDone(null), 6000); });
     const home = /^\/property\/.*?(\d+)$/.exec(path)?.[1];
     // The link of a home brings its own picture and words to Facebook. For another page the words are copied.
     const facebook = () => { if (ad && !home) void copy([ad, title, from('f')].join('\n'), 'We copied your words. Paste them on Facebook.'); window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(from('f'))}`, '_blank', 'noopener'); };
