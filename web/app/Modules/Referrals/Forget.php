@@ -16,7 +16,9 @@ final class Forget extends Command
     public function handle(): int
     {
         $total = Referral::query()->whereNull('cleared_at')->where(fn ($any) => $any->where('ended_at', '<', now()->subYear())->orWhere('created_at', '<', now()->subYears(2)))
-            ->toBase()->update(['name' => 'Someone', 'email' => null, 'phone' => null, 'street' => null, 'words' => null, 'cleared_at' => now(), 'updated_at' => now()]);
+            ->toBase()->update(['name' => 'Someone', 'email' => null, 'phone' => null, 'street' => null, 'words' => null, 'details' => null, 'home_words' => null, 'cleared_at' => now(), 'updated_at' => now()]);
+        // A draft that nobody finished holds details of somebody who was never asked.
+        Referral::query()->whereIn('step', array_keys(Referral::UNSENT))->where('updated_at', '<', now()->subDays(30))->delete();
         $this->info("{$total} cleared.");
 
         return self::SUCCESS;

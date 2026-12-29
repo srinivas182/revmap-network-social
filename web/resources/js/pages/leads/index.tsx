@@ -9,6 +9,7 @@ import { Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
 import { KpiGrid, type KpiData } from '@/ui/kpi';
+import { WaitingLeads } from '../referrals/waiting';
 import { NewLead } from './new-lead';
 import { Ago, DayDialog, dollars, EndDialog, Heat, needsDay, types, type LeadCard, type Stage } from './parts';
 
@@ -60,6 +61,7 @@ export default function Leads({ list, chats, stages, leads, team, mayChange, mos
         <>
             <Head title={title} />
             <PageTitle title={title} actions={<>{mayChange && <Button look="line" className="max-lg:hidden" onClick={() => setEditing(true)}><Settings2 size={18} aria-hidden />Stages</Button>}{calls && <ButtonLink href="/leads/calls"><Phone size={18} aria-hidden />Start calling</ButtonLink>}{!isOwn && chats && <ButtonLink look="line" href="/enquiries/chats"><MessageCircle size={18} aria-hidden />Chats</ButtonLink>}{isOwn && <Button onClick={() => setAdding(true)}><Plus size={18} aria-hidden />New lead</Button>}</>}>{numbers.waiting > 0 ? `${numbers.waiting} ${numbers.waiting === 1 ? 'person waits' : 'people wait'} for you.` : isAdvert ? 'From your adverts. Only you get them.' : 'From your homes and your page. Nobody else gets them.'}</PageTitle>
+            {isOwn && <WaitingLeads />}
             <div className="max-lg:hidden"><KpiGrid items={kpis} /></div>
             {leads.length === 0 ? <Card><Empty title={isOwn ? 'No leads yet' : 'No enquiries yet'} icon={UsersRound}>{isOwn ? 'Press New lead for somebody you met. People that members refer to you come here too.' : isAdvert ? 'When someone asks for a quote, they show here at once, and you get an email.' : 'When someone asks about a home, they show here at once, and you get an email.'}</Empty></Card> : <>
                 <div className="mb-4 flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#edf0f5] bg-surface p-2.5 shadow-[0_1px_2px_#1018260a,0_6px_20px_#1018260d]">

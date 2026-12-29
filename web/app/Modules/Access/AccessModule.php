@@ -6,6 +6,7 @@ namespace App\Modules\Access;
 
 use App\Models\User;
 use App\Modules\Access\Contracts\AccountGuard;
+use App\Modules\Access\Contracts\MobileProof;
 use App\Modules\Access\Contracts\TeamProtection;
 use App\Platform\Audit\Audit;
 use App\Platform\Features\Feature;
@@ -85,7 +86,7 @@ final class AccessModule extends Module
 
     public function bindings(): array
     {
-        return [AccountGuard::class => Devices::class, TeamProtection::class => Team::class];
+        return [AccountGuard::class => Devices::class, TeamProtection::class => Team::class, MobileProof::class => TextProof::class];
     }
 
     public function menuFor(RoleContext $role): array

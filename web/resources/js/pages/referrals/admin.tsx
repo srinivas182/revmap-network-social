@@ -11,10 +11,11 @@ import { Mail, Phone, UserPlus, X } from '@/ui/icons';
 import { KpiGrid } from '@/ui/kpi';
 import { PageNumbers } from '@/ui/page-numbers';
 import { PlaceBox } from '@/ui/place-box';
+import { Lines, type Line } from './lines';
 import { Track, type Steps } from './track';
 
 type Row = { id: number; kind: string; toSre: boolean; name: string; place: string; step: string; from: string; fromId: number | null; agent: string | null; agency: string | null; listing: number | null; at: string };
-type Whole = Row & { email: string | null; phone: string | null; words: string | null; agreed: string; why: string | null; history: { id: number; label: string; words: string | null; who: string | null; at: string }[] };
+type Whole = Row & { home: string | null; lines: Line[]; proved: boolean; wish: { id: number; name: string } | null; email: string | null; phone: string | null; words: string | null; agreed: string; why: string | null; history: { id: number; label: string; words: string | null; who: string | null; at: string }[] };
 type Props = { step: string | null; kind: string | null; search: string; steps: Steps; kinds: { value: string; label: string }[]; rows: Row[]; page: number; pages: number; found: number; byStep: Record<string, number>; byKind: { label: string; value: number }[]; open: Whole | null };
 type Agent = { id: number; name: string; agency: string | null };
 const tone = (step: string) => ({ new: 'bad', offered: 'warn', working: 'info', listed: 'info', won: 'good' }[step] ?? 'plain') as 'bad' | 'warn' | 'info' | 'good' | 'plain';
@@ -27,7 +28,7 @@ export default function AdminReferrals({ step, kind, search, steps, kinds, rows,
     return (
         <>
             <Head title="Leads" />
-            <PageTitle title="Leads">People whom members sent to us. A seller and an investor wait for you. A buyer and a tenant are with their agent already.</PageTitle>
+            <PageTitle title="Leads">People whom members sent to us. A seller and an investor wait for you. A buyer and a tenant go to the agent that the member chose, and come to you when that agent says no.</PageTitle>
             <KpiGrid items={[
                 { label: 'Wait for you', value: formatNumber(byStep.new ?? 0), note: 'Find an agent', tone: (byStep.new ?? 0) > 0 ? 'bad' : 'good' }, { label: 'Offered', value: formatNumber(byStep.offered ?? 0), note: 'The agent has not answered', tone: 'plain' },
                 { label: 'With an agent', value: formatNumber((byStep.working ?? 0) + (byStep.listed ?? 0)), note: `${byStep.listed ?? 0} listed`, tone: 'plain' }, { label: 'Done', value: formatNumber(byStep.won ?? 0), note: total === 0 ? 'None yet' : `${Math.round(((byStep.won ?? 0) / total) * 100)}% of all`, tone: 'good' },
@@ -61,8 +62,10 @@ function One({ one, steps }: { one: Whole; steps: Steps }) {
     return (
         <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2"><Badge tone="info">{one.kind}</Badge><Badge tone={tone(one.step)}>{steps[one.step]}</Badge>{one.place && <span className="text-ink-soft">{one.place}</span>}</div>
-            <Track step={one.step} steps={steps} />
+            <Track step={one.step} steps={steps} toSre={one.toSre} />
             <div className="grid gap-2 sm:grid-cols-2">{one.phone && <a href={`tel:${one.phone.replace(/[^\d+]/g, '')}`} className="flex min-h-12 items-center justify-center gap-2 rounded-control border border-line-strong font-semibold"><Phone size={18} aria-hidden />{one.phone}</a>}{one.email && <a href={`mailto:${one.email}`} className="flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-control border border-line-strong px-3 font-semibold"><Mail size={18} aria-hidden className="shrink-0" /><span className="truncate">{one.email}</span></a>}</div>
+            <Lines home={one.home} lines={one.lines} proved={one.proved} />
+            {one.wish && ['new', 'offered'].includes(one.step) && <p className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-action-soft px-4 py-2"><span>{one.from} would like <strong>{one.wish.name}</strong></span><Button className="px-4" onClick={() => router.put(`/admin/referrals/${one.id}/offer`, { agent: one.wish?.id ?? 0 }, { preserveScroll: true })}>Ask {one.wish.name.split(' ')[0]}</Button></p>}
             {one.words && <blockquote className="border-l-4 border-line-strong pl-4 whitespace-pre-line">{one.words}</blockquote>}
             {['new', 'offered'].includes(one.step) && <form className="rounded-card border border-line p-4" onSubmit={(event) => { event.preventDefault(); offer.put(`/admin/referrals/${one.id}/offer`, { preserveScroll: true }); }}><h3 className="mb-2 font-bold">{one.step === 'offered' ? `Waits for ${one.agent ?? 'the agent'}. Ask somebody else?` : 'Give it to an agent'}</h3>
                 {agent ? <p className="mb-3 flex items-center justify-between gap-3 rounded-control bg-action-soft px-4 py-1.5"><span><strong>{agent.name}</strong>{agent.agency && `, ${agent.agency}`}</span><button type="button" aria-label="Choose another agent" onClick={() => { setAgent(null); offer.setData('agent', null); }} className="grid size-11 place-items-center"><X size={17} aria-hidden /></button></p> : <PlaceBox<Agent> label="Agent" placeholder="Name of an agent or agency" none="Nobody found. Try part of the name." value={find} onChange={setFind} address="/refer/agents" words={(found) => (found.agency ? `${found.name}, ${found.agency}` : found.name)} onPick={(found) => { setAgent(found); setFind(''); offer.setData('agent', found.id); }} />}
