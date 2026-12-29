@@ -96,7 +96,13 @@ expect "$(as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose exec -T app sh 
 expect "$(as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose --profile ftp exec -T ftp ls /app/storage/app" | tr -d '\r')" "feeds-in" "the FTP server sees the incoming files and nothing else"
 if as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose --profile ftp exec -T ftp nc -z -w 3 postgres 5432" 2>/dev/null; then echo "FAILED: the FTP server reaches the database"; exit 1; fi
 echo "PROVED: the FTP server cannot reach the database"
+# Somebody is on the site while a new version comes.
+touch /tmp/looking
+( while [[ -e /tmp/looking ]]; do curl -sk --max-time 90 --resolve stage.test:443:127.0.0.1 -o /dev/null -w '%{http_code}\n' https://stage.test/prices || true; sleep 0.3; done > /tmp/seen ) &
 as "SRE_IMAGE=sre-proof SRE_PULL=no deploy/deploy.sh two"
+rm /tmp/looking && wait
+echo "Pages opened during the deploy: $(sort /tmp/seen | uniq -c | tr -s ' \n' ' ')"
+expect "$(grep -vc '^200$' /tmp/seen || true)" 0 "a visitor sees no error while a new version starts"
 docker image prune -af >/dev/null
 as "SRE_IMAGE=sre-proof SRE_PULL=no deploy/deploy.sh --undo"
 expect "$(status -u "sre:$word" https://stage.test/)" 200 "undo works after the other project cleared the images"
