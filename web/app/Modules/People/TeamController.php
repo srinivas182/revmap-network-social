@@ -42,7 +42,7 @@ final class TeamController
             'invitations' => Invitation::query()->where('agency_id', $agency)->whereNull('accepted_at')->whereNull('ended_at')->where('expires_at', '>', now())->latest('id')->get()->map(fn (Invitation $one): array => [
                 'id' => $one->id, 'email' => $one->email, 'role' => $one->role->label(), 'ends' => $one->expires_at->toIso8601String(),
             ]),
-            'asked' => AgencyRequest::query()->with('membership.user')->where(['agency_id' => $agency, 'status' => 'waiting'])->orderBy('id')->get()->map(fn (AgencyRequest $one): array => ['id' => $one->id, 'name' => $one->membership->user->name, 'email' => $one->membership->user->email, 'role' => $one->membership->role->label(), 'approved' => $one->membership->status === 'active']),
+            'asked' => AgencyRequest::query()->with('membership.user')->where(['agency_id' => $agency, 'status' => 'waiting'])->orderBy('id')->get()->map(fn (AgencyRequest $one): array => ['id' => $one->id, 'name' => $one->membership->user->name, 'email' => $one->membership->user->email, 'role' => $one->membership->role->label(), 'approved' => $one->membership->status === 'active', 'vouches' => app(RoleRules::class)->throughAgency(), 'licence' => ($check = $one->membership->checks()->whereIn('status', ['waiting', 'approved'])->latest('id')->first()) === null ? null : ["{$check->licence_number}, {$check->licence_state}", $check->licence_expires_on?->format('j F Y')]]),
             'permissions' => array_map(fn (Permission $one): array => ['key' => $one->value, 'label' => $one->label()], Permission::cases()),
             'kits' => Kit::forAgency($agency), 'mine' => $this->current->get()?->permissions,
         ]);

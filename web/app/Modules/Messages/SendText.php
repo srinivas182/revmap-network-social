@@ -19,7 +19,10 @@ final class SendText implements ShouldBeEncrypted, ShouldQueue
     /** @var list<int> */
     public array $backoff = [5, 30];
 
-    public function __construct(private readonly string $phone, private readonly string $words) {}
+    public function __construct(private readonly string $phone, private readonly string $words)
+    {
+        $this->onQueue('letters');
+    }
 
     public function handle(Credentials $credentials, MessageLog $log): void
     {

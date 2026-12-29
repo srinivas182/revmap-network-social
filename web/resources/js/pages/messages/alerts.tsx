@@ -14,7 +14,7 @@ const icons: Record<string, LucideIcon> = { chat: MessageCircle, lead: Inbox, vi
 
 export default function Alerts({ alerts, older, newer, kinds, quiet, zones, texts, hasPhone }: Props) {
     const [choosing, setChoosing] = useState(false);
-    useNews('alerts', () => router.reload({ only: ['alerts', 'news'] }), 30);
+    useNews('alerts', () => router.reload({ only: ['alerts', 'myNews'] }), 30);
     return (
         <>
             <Head title="Alerts" />

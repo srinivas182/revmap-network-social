@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import { formatBytes } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { TextField } from '@/ui/field';
+import { fileProblem } from '@/ui/file-field';
 import { Paperclip, Send, X } from '@/ui/icons';
 import { PlaceBox } from '@/ui/place-box';
 import { TextArea } from '@/ui/text-area';
@@ -29,7 +30,8 @@ export function Compose({ start, done }: { start: Start; done: () => void }) {
         form.post('/mail', { forceFormData: true, preserveScroll: true, onSuccess: done });
     };
     const papers = kept.length + form.data.files.length;
-    const fileWrong = errors.files ?? Object.entries(errors).find(([key]) => key.startsWith('files.'))?.[1];
+    const [notTaken, setNotTaken] = useState<string>();
+    const fileWrong = notTaken ?? errors.files ?? Object.entries(errors).find(([key]) => key.startsWith('files.'))?.[1];
     return (
         <form noValidate className="grid gap-4" onSubmit={(event) => { event.preventDefault(); send(true); }}>
             <Names label="To" must people={people.to} set={(all) => change('to', all)} error={isShown ? wrong : undefined} />
@@ -37,8 +39,8 @@ export function Compose({ start, done }: { start: Start; done: () => void }) {
             <TextField label="Subject" required maxLength={150} value={form.data.subject} onChange={(event) => form.setData('subject', event.target.value)} error={errors.subject} />
             <TextArea label="Message" required rows={9} maxLength={20000} value={form.data.body} onChange={(event) => form.setData('body', event.target.value)} error={errors.body} />
             <div>
-                {papers > 0 && <ul className="mb-2 grid gap-2">{[...kept.map((one) => ({ key: `k${one.id}`, name: one.name, size: one.size, drop: () => setKept(kept.filter((two) => two.id !== one.id)) })), ...form.data.files.map((one, at) => ({ key: `n${at}${one.name}`, name: one.name, size: one.size, drop: () => form.setData('files', form.data.files.filter((_, index) => index !== at)) }))].map((one) => <li key={one.key} className="flex items-center gap-2 rounded-control border border-line pl-3"><Paperclip size={17} aria-hidden className="shrink-0 text-ink-soft" /><span className="min-w-0 flex-1 truncate">{one.name}</span><span className="text-sm text-ink-soft">{formatBytes(one.size)}</span><button type="button" onClick={one.drop} aria-label={`Take off ${one.name}`} className="grid size-11 place-items-center text-ink-soft"><X size={17} aria-hidden /></button></li>)}</ul>}
-                {papers < 5 && <label htmlFor={id} className="inline-flex min-h-11 cursor-pointer items-center gap-2 font-medium text-action-dark hover:underline has-focus-visible:outline-3 has-focus-visible:outline-action"><Paperclip size={18} aria-hidden />Add a file<input id={id} type="file" multiple accept=".pdf,image/*" className="sr-only" onChange={(event) => { form.setData('files', [...form.data.files, ...Array.from(event.target.files ?? [])].slice(0, 5 - kept.length)); event.target.value = ''; }} /></label>}
+                {papers > 0 && <ul className="mb-2 grid gap-2 *:min-w-0">{[...kept.map((one) => ({ key: `k${one.id}`, name: one.name, size: one.size, drop: () => setKept(kept.filter((two) => two.id !== one.id)) })), ...form.data.files.map((one, at) => ({ key: `n${at}${one.name}`, name: one.name, size: one.size, drop: () => form.setData('files', form.data.files.filter((_, index) => index !== at)) }))].map((one) => <li key={one.key} className="flex items-center gap-2 rounded-control border border-line pl-3"><FileSign name={one.name} /><span className="min-w-0 flex-1 truncate" title={one.name}>{shortName(one.name)}</span><span className="text-sm text-ink-soft">{formatBytes(one.size)}</span><button type="button" onClick={one.drop} aria-label={`Take off ${one.name}`} className="grid size-11 place-items-center text-ink-soft"><X size={17} aria-hidden /></button></li>)}</ul>}
+                {papers < 5 && <label htmlFor={id} className="inline-flex min-h-11 cursor-pointer items-center gap-2 font-medium text-action-dark hover:underline has-focus-visible:outline-3 has-focus-visible:outline-action"><Paperclip size={18} aria-hidden />Add a file<input id={id} type="file" multiple accept=".pdf,image/*" className="sr-only" onChange={(event) => { const all = Array.from(event.target.files ?? []); setNotTaken(all.map((one) => fileProblem(one, '.pdf,image/*', 10)).find(Boolean)); form.setData('files', [...form.data.files, ...all.filter((one) => !fileProblem(one, '.pdf,image/*', 10))].slice(0, 5 - kept.length)); event.target.value = ''; }} /></label>}
                 <p className="text-sm text-ink-soft">PDF or photo, 10 MB each, 5 at most.</p>
                 {fileWrong && <p role="alert" className="mt-1.5 text-sm font-medium text-bad">{fileWrong}</p>}
             </div>
@@ -47,6 +49,10 @@ export function Compose({ start, done }: { start: Start; done: () => void }) {
         </form>
     );
 }
+
+/** A long name keeps its start and its end, so the kind of file is always in sight. */
+export const shortName = (name: string) => (name.length <= 42 ? name : `${name.slice(0, 26)}…${name.slice(-12)}`);
+export const FileSign = ({ name }: { name: string }) => { const isPdf = /\.pdf$/i.test(name); return <span aria-hidden className={`grid h-7 w-11 shrink-0 place-items-center rounded text-xs font-bold text-white ${isPdf ? 'bg-[#c4283a]' : 'bg-[#0277a8]'}`}>{isPdf ? 'PDF' : 'PHOTO'}</span>; };
 
 function Names({ label, must, people, set, error }: { label: string; must?: boolean; people: Person[]; set: (people: Person[]) => void; error?: string }) {
     const [find, setFind] = useState('');

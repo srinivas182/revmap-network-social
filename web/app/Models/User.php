@@ -78,6 +78,16 @@ final class User extends Authenticatable implements FeatureSubject, PasskeyUser
         ];
     }
 
+    /** The member with this member code, or with this mobile that they proved. */
+    public static function ofMember(string $typed): ?self
+    {
+        $plain = Str::upper((string) preg_replace('/[^A-Za-z0-9]/', '', $typed));
+        $mobile = preg_match('/^(?:61|0)?(4\d{8})$/', $plain, $part) === 1 ? $part[1] : null;
+
+        return self::query()->where('is_staff', false)->whereNull('closes_at')->whereNull('suspended_at')
+            ->when($mobile === null, fn (Builder $query) => $query->where('share_code', $plain), fn (Builder $query) => $query->whereNotNull('phone_verified_at')->whereRaw("right(regexp_replace(phone, '[^0-9]', '', 'g'), 9) = ?", [$mobile]))->first();
+    }
+
     public function firstName(): string
     {
         return Str::before($this->name, ' ');

@@ -33,7 +33,7 @@ export default function Home({ panels, kpis: work, tasks, more, firstName, purpo
     ];
     const [first, ...rest] = tasks;
     const graphs = panels.filter((one) => one.kind !== 'homes');
-    const { role } = usePage().props as unknown as { role: { key: string } | null };
+    const { myRole: role } = usePage().props as unknown as { myRole: { key: string } | null };
     return (
         <>
             <Head title="Dashboard" />

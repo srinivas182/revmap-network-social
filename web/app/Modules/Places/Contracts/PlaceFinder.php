@@ -7,8 +7,8 @@ namespace App\Modules\Places\Contracts;
 /** Suburbs and addresses of Australia, kept in our own database. No outside service sees what people look for. */
 interface PlaceFinder
 {
-    /** @return list<Suburb> as someone types a name or postcode */
-    public function suburbs(string $typed, int $most = 8): array;
+    /** @return list<Suburb> as someone types a name or postcode, of one state when it is given */
+    public function suburbs(string $typed, int $most = 8, ?string $state = null): array;
 
     /**
      * @param  list<string>  $slugs

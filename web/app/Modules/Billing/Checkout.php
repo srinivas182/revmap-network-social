@@ -20,6 +20,8 @@ use Throwable;
 /** The till: makes an order and sends the person to Stripe's own page. */
 final class Checkout implements Packages, Till
 {
+    public const PAID = 'You paid for this already. Thank you. It is in order now, so you do not pay again.';
+
     public function __construct(private readonly Features $features, private readonly Settings $settings, private readonly Stripe $stripe, private readonly Book $book) {}
 
     public function isOpen(?User $user = null): bool
@@ -73,6 +75,10 @@ final class Checkout implements Packages, Till
         if (Bill::query()->where(['payer_id' => $payer->id, 'status' => 'late'])->exists()) {
             throw ValidationException::withMessages(['order' => 'An earlier invoice is overdue. Please pay it first, in Billing.']);
         }
+
+        $kind = Product::query()->whereKey($orders[0]->productId ?? 0)->first()?->kind;
+        // Before the new order starts to be written: what Stripe tells us here must stay, also when this order stops.
+        $kind === null || $this->clear($kind, array_values(array_filter(array_map(fn (Order $one): ?int => $one->subjectId, $orders))));
 
         if ($monthly) {
             DB::transaction(fn () => $this->book->account($this->write($user, $payer, $role, $orders, $code), Payer::query()->lockForUpdate()->findOrFail($payer->id)));
@@ -276,7 +282,11 @@ final class Checkout implements Packages, Till
             $isOpen = $old->status === 'cart' && ($old->session === null || rescue(fn (): bool => $this->stripe->post("checkout/sessions/{$old->session}/expire", [], "close-{$old->session}")['status'] === 'expired', fn (): bool => rescue(fn (): bool => $this->stripe->get("checkout/sessions/{$old->session}")['status'] === 'expired', false, false), false));
 
             if (! $isOpen) {
-                throw ValidationException::withMessages(['order' => 'This is being paid right now. Please look again in a minute.']);
+                // The person paid, and the news of it has not come. We ask Stripe ourselves, so nobody pays twice or waits.
+                $page = $old->session === null ? [] : rescue(fn (): array => $this->stripe->get('checkout/sessions/'.rawurlencode($old->session)), [], false);
+                $news = rescue(fn (): string => NewsController::look($old, (string) ($page['payment_intent'] ?? ''), $this->stripe, $this->book), 'waiting');
+
+                throw ValidationException::withMessages(['order' => $old->refresh()->status === 'paid' ? self::PAID : ($news === 'moving' ? 'Your bank is sending the money now. We tell you when it arrives.' : 'This is being paid right now. Please look again in a minute.')]);
             }
 
             $old->update(['status' => 'cancelled']);

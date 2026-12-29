@@ -20,6 +20,7 @@ export default function Approval({ check }: { check: Check }) {
     const facts: [string, string | null, string | null][] = [
         ['Name', check.business ?? check.name, check.register?.name ?? null], ['ABN', check.abn, check.register ? (check.register.active ? 'Active' : check.register.found ? 'Not active' : 'Not found') : null],
         ...(check.tradingName ? [['Known as', check.tradingName, null] as [string, string | null, string | null]] : []), ...(check.title ? [['Their title', check.title, null] as [string, string | null, string | null]] : []),
+        ...(check.agency ? [['Agency', check.agency, null] as [string, string | null, string | null]] : []),
         ['Kind', check.role, check.register?.type ?? null], ['State', check.licenceState, check.register?.state ?? null],
     ];
     return (
@@ -29,6 +30,7 @@ export default function Approval({ check }: { check: Check }) {
             <PageTitle title={check.business ?? check.name}>{check.role}, {check.name}, {check.email}. Sent {formatDateTime(check.sentAt)}.</PageTitle>
             <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid gap-4 lg:gap-5">
+                    {check.asks && <Notice><strong className="block">{check.asks} was asked too</strong>When the agency says yes, this person is approved by it and leaves this list. You can still decide first.</Notice>}
                     <Card title="They wrote, and the register says">
                         {check.sameAbn.length > 0 && <div className="mb-3"><Notice tone="warn"><strong className="block">Others use this ABN too</strong>{check.sameAbn.join('. ')}. That is fine when they work for the same agency. If not, ask first.</Notice></div>}
                         {!check.register && <div className="mb-3"><Notice tone="warn">ABN Lookup was off or not answering. Look this ABN up yourself at abr.business.gov.au.</Notice></div>}

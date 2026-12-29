@@ -82,5 +82,5 @@ function TickForm({ line, done }: { line: Line; done: () => void }) {
 
 function DayForm({ day, done }: { day: string | null; done: () => void }) {
     const form = useForm({ day: day ?? '' });
-    return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.put('/admin/launch/day', { preserveScroll: true, onSuccess: done }); }}><TextField label="Day" type="date" help="It only counts down. Nothing opens by itself." value={form.data.day} onChange={(event) => form.setData('day', event.target.value)} error={form.errors.day} /><Button type="submit" className="w-full" busy={form.processing}>Save</Button></form>;
+    return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.put('/admin/launch/day', { preserveScroll: true, onSuccess: done }); }}><TextField future label="Day" type="date" help="It only counts down. Nothing opens by itself." value={form.data.day} onChange={(event) => form.setData('day', event.target.value)} error={form.errors.day} /><Button type="submit" className="w-full" busy={form.processing}>Save</Button></form>;
 }

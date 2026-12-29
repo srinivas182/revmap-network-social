@@ -10,9 +10,9 @@ import { SelectField, TextField } from '@/ui/field';
 type Fee = { now: number; full: number } | null;
 type Home = { id: number; address: string; rental: boolean; kindLabel: string; price: string; photo: string | null; missing: string[]; fromCrm: boolean; value: number | null; needsValue: boolean; ready: boolean; fees: Record<string, Fee | undefined>; paid: { name: string; until: string; rest: number; mine: boolean } | null };
 type Campaign = { key: string; name: string; summary: string | null; points: string[]; words: string; rental: boolean; credits: number };
-type Props = { usual: { early: number; soon: number }; open: boolean; codes: boolean; mayPay: boolean; payer: string | null; runsTeam: boolean; chosen: number[]; saved: string | null; self: boolean; monthly: number | null; campaigns: Campaign[]; homes: Home[]; months: number; backDays: number; isOwner: boolean };
+type Props = { usual: { early: number; soon: number }; open: boolean; codes: boolean; mayPay: boolean; payer: string | null; mayChoose: boolean; runsTeam: boolean; chosen: number[]; saved: string | null; self: boolean; monthly: number | null; campaigns: Campaign[]; homes: Home[]; months: number; backDays: number; isOwner: boolean };
 
-export default function Publish({ open, codes, mayPay, payer, runsTeam, chosen, self, monthly, campaigns, homes, months, backDays, isOwner, usual }: Props) {
+export default function Publish({ open, codes, mayPay, payer, mayChoose, runsTeam, chosen, self, monthly, campaigns, homes, months, backDays, isOwner, usual }: Props) {
     const mayOpen = useMayOpen();
     const errors = usePage().props.errors as Record<string, string>;
     const first = homes.find((one) => chosen.includes(one.id)) ?? homes[0];
@@ -28,6 +28,9 @@ export default function Publish({ open, codes, mayPay, payer, runsTeam, chosen, 
     const [later, setLater] = useState(String(usual.soon));
     const phased = campaign?.key === 'phased_release';
     const [busy, setBusy] = useState(false);
+    /** Who pays, when an agent may choose: the agency now, the agent, or the owner after a yes. */
+    const [who, setWho] = useState<'agency' | 'me' | 'ask'>('agency');
+    const asks = !mayPay || (mayChoose && who === 'ask');
     const shown = homes.filter((one) => one.rental === rental);
     const fits = (one: Home) => one.ready && one.paid === null && campaign !== undefined && one.fees[campaign.key] !== undefined;
     const cart = shown.filter((one) => ids.includes(one.id) && fits(one));
@@ -41,7 +44,7 @@ export default function Publish({ open, codes, mayPay, payer, runsTeam, chosen, 
     const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
     // The fee appears while they type, with no button to press.
     const type = (id: number, text: string) => { const more = { ...values, [id]: text.replace(/\D/g, '').slice(0, 10) }; setValues(more); clearTimeout(soon.current); soon.current = setTimeout(() => price(more), 500); };
-    const pay = (onBill = false) => router.post('/publish', { monthly: onBill, homes: cart.map((one) => one.id), campaign: campaign?.key ?? '', values, code, ...(phased && { early_days: early, soon_days: later }) }, { preserveScroll: true, onStart: () => setBusy(true), onError: () => setBusy(false) });
+    const pay = (onBill = false) => router.post('/publish', { who: mayChoose ? who : null, monthly: onBill, homes: cart.map((one) => one.id), campaign: campaign?.key ?? '', values, code, ...(phased && { early_days: early, soon_days: later }) }, { preserveScroll: true, onStart: () => setBusy(true), onError: () => setBusy(false) });
     if (homes.length === 0) return <><Head title="Choose a package" /><PageTitle title="Choose a package" /><Card><Empty title="No homes are waiting">New homes from your CRM, and drafts you write here, appear on this page.</Empty><div className="flex justify-center pb-4">{mayOpen('/listings') ? <ButtonLink href="/listings">My listings</ButtonLink> : mayOpen('/sell') ? <ButtonLink href="/sell">My home</ButtonLink> : <ButtonLink href="/dashboard">Dashboard</ButtonLink>}</div></Card></>;
     return (
         <>
@@ -49,7 +52,7 @@ export default function Publish({ open, codes, mayPay, payer, runsTeam, chosen, 
             <PageTitle title="Choose a package">Pick the package, tick the homes, and see the whole cost before you pay.</PageTitle>
             {!open && <div className="mb-4"><Notice>Paying online opens soon. You can look at the packages now.</Notice></div>}
             {open && !mayPay && <div className="mb-4"><Notice>In your agency the owner pays for a package. Choose the package and the homes, then press <strong>Ask the owner to publish</strong>.</Notice></div>}
-            {mayPay && payer !== null && <div className="mb-4"><Notice>{payer} pays, and gets the invoice.{runsTeam && <> Your agents can publish too. <Link href="/team" className="font-semibold underline">Choose who may</Link></>}</Notice></div>}
+            {mayPay && !mayChoose && payer !== null && <div className="mb-4"><Notice>{payer} pays, and gets the invoice.{runsTeam && <> Your agents can publish too. <Link href="/team" className="font-semibold underline">Choose who may</Link></>}</Notice></div>}
             {self && <div className="mb-4"><Notice>You pay for your own homes. The invoice comes to you, not to your agency.</Notice></div>}
             {errors.order && <div className="mb-4"><Notice tone="bad">{errors.order}</Notice></div>}
             {homes.filter((one) => one.paid !== null).map((one) => <Paid key={one.id} home={one} />)}
@@ -94,9 +97,10 @@ export default function Publish({ open, codes, mayPay, payer, runsTeam, chosen, 
                         </>
                     )}
                     {unpriced.length > 0 && <div className="mt-3"><Badge tone="warn">Type a price for {unpriced.length} {unpriced.length === 1 ? 'home' : 'homes'}</Badge></div>}
-                    {!mayPay ? <><Button className="mt-4 min-h-13 w-full" busy={busy} busyText="Asking" disabled={cart.length === 0} onClick={() => router.post('/publish/ask', { homes: cart.map((one) => one.id), campaign: campaign?.key ?? '' }, { preserveScroll: true, preserveState: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) })}>Ask the owner to publish</Button><p className="mt-2.5 text-sm text-ink-soft">They get a task and a message with these homes, and one press to pay.</p></> : (
+                    {mayPay && mayChoose && <fieldset className="mt-4 border-t border-line pt-3.5"><legend className="float-left mb-2 w-full font-semibold">Who pays?</legend><div className="clear-both grid gap-2">{([['agency', `${payer ?? 'My agency'} pays now`, 'The invoice goes to the agency.'], ['me', 'I pay', 'The invoice goes to me. Nothing goes on the bill of the agency.'], ['ask', 'The owner looks first, then pays', 'They get a task, say yes and pay. Then it is live.']] as const).map(([key, word, text]) => <label key={key} aria-label={word} className="flex min-h-13 cursor-pointer items-start gap-3 rounded-control border border-line px-3.5 py-2.5 has-checked:border-action has-checked:bg-action-soft"><input type="radio" name="who" className="mt-1 size-4.5 accent-action" checked={who === key} onChange={() => setWho(key)} /><span><strong className="block font-semibold">{word}</strong><span className="text-sm text-ink-soft">{text}</span></span></label>)}</div></fieldset>}
+                    {asks ? <><Button className="mt-4 min-h-13 w-full" busy={busy} busyText="Asking" disabled={cart.length === 0} onClick={() => router.post('/publish/ask', { homes: cart.map((one) => one.id), campaign: campaign?.key ?? '' }, { preserveScroll: true, preserveState: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) })}>Ask the owner to publish</Button><p className="mt-2.5 text-sm text-ink-soft">They get a task and a message with these homes, and one press to pay.</p></> : (
                         <>
-                            {monthly !== null && <><Button className="mt-4 w-full min-h-13" busy={busy} disabled={!open || cart.length === 0 || unpriced.length > 0 || full > monthly} onClick={() => pay(true)}>Publish now, on the monthly bill</Button><p className="mt-1.5 text-sm text-ink-soft">{full > monthly ? `Over what is left of your limit: ${formatMoney(monthly)}.` : `Nothing to pay today. One bill on the first of next month. ${formatMoney(monthly)} left of your limit.`}</p></>}
+                            {monthly !== null && who !== 'me' && <><Button className="mt-4 w-full min-h-13" busy={busy} disabled={!open || cart.length === 0 || unpriced.length > 0 || full > monthly} onClick={() => pay(true)}>Publish now, on the monthly bill</Button><p className="mt-1.5 text-sm text-ink-soft">{full > monthly ? `Over what is left of your limit: ${formatMoney(monthly)}.` : `Nothing to pay today. One bill on the first of next month. ${formatMoney(monthly)} left of your limit.`}</p></>}
                             <Button look={monthly === null ? 'action' : 'line'} className="mt-4 w-full min-h-13" busy={busy} busyText="Opening the payment page" disabled={!open || cart.length === 0 || unpriced.length > 0} onClick={() => pay()}><Lock size={18} aria-hidden />{now === 0 && cart.length > 0 ? 'Publish' : `Pay ${cart.length > 0 ? formatMoney(now) : ''} and publish`}</Button>
                             <p className="mt-2.5 text-sm text-ink-soft">You pay on Stripe’s secure page. We never see your card.{full > now ? ' The later part uses the same card or account.' : ''}</p>
                         </>

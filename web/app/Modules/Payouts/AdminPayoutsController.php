@@ -98,7 +98,7 @@ final class AdminPayoutsController
     {
         $one = Profile::query()->with('user:id,name,email')->findOrFail($id);
 
-        return Inertia::render('payouts/person', ['person' => ['id' => $one->id, 'member' => $one->user->name, 'email' => $one->user->email, 'kind' => Profile::KINDS[$one->kind], 'name' => $one->name, 'address' => implode(', ', $one->address), 'abn' => $one->abn, 'abnName' => $one->abn_name, 'gst' => $one->gst, 'statement' => $one->statement, 'words' => $one->signed_words, 'signedBy' => $one->signed_by, 'signedAt' => $one->signed_at->toIso8601String(), 'bank' => $one->bank, 'status' => $one->status, 'doubts' => $one->doubts ?? [], 'reason' => $one->reason, 'askGst' => $one->abn !== null && $one->abn_name === null]]);
+        return Inertia::render('payouts/person', ['person' => ['id' => $one->id, 'member' => $one->user->name, 'email' => $one->user->email, 'kind' => Profile::KINDS[$one->kind], 'name' => $one->name, 'address' => implode(', ', $one->address), 'abn' => $one->abn, 'abnName' => $one->abn_name, 'gst' => $one->gst, 'statement' => $one->statement, 'words' => $one->signed_words, 'signedBy' => $one->signed_by, 'drawn' => $one->signed_drawing, 'signedAt' => $one->signed_at->toIso8601String(), 'bank' => $one->bank, 'status' => $one->status, 'doubts' => $one->doubts ?? [], 'reason' => $one->reason, 'askGst' => $one->abn !== null && $one->abn_name === null]]);
     }
 
     public function decide(#[CurrentUser] User $user, Request $request, Registry $registry, int $id): RedirectResponse

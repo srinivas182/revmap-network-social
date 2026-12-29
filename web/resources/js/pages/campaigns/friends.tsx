@@ -28,7 +28,7 @@ export function Move({ move }: { move: { day: string; address: string } | null }
     return (
         <Card title="My moving day">
             <form onSubmit={(event) => { event.preventDefault(); form.put('/campaigns/move', { preserveScroll: true }); }} className="grid gap-3">
-                <TextField label="Day" type="date" required value={form.data.day} onChange={(event) => form.setData('day', event.target.value)} error={form.errors.day} />
+                <TextField future label="Day" type="date" required value={form.data.day} onChange={(event) => form.setData('day', event.target.value)} error={form.errors.day} />
                 <TextField label="New address" required maxLength={160} autoComplete="off" help="Only the people who said yes see it." value={form.data.address} onChange={(event) => form.setData('address', event.target.value)} error={form.errors.address} />
                 <Button type="submit" className="w-full" disabled={!form.isDirty} busy={form.processing} busyText="Saving">Save</Button>
             </form>

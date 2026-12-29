@@ -13,7 +13,7 @@ use stdClass;
 
 final class Places implements PlaceFinder
 {
-    public function suburbs(string $typed, int $most = 8): array
+    public function suburbs(string $typed, int $most = 8, ?string $state = null): array
     {
         $typed = Words::plain($typed);
 
@@ -21,7 +21,7 @@ final class Places implements PlaceFinder
             return [];
         }
 
-        $query = DB::table('place_suburbs')->orderByDesc('homes')->orderBy('id')->limit($most);
+        $query = DB::table('place_suburbs')->when($state !== null, fn ($some) => $some->where('state', $state))->orderByDesc('homes')->orderBy('id')->limit($most);
 
         if (preg_match('/^\\d{2,4}$/', $typed) === 1) {
             return $this->make($query->whereLike('postcode', $typed.'%'));

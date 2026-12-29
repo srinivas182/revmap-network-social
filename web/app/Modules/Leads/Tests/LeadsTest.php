@@ -11,10 +11,12 @@ use App\Modules\Assistant\Contracts\Writer;
 use App\Modules\Leads\AskTypes;
 use App\Modules\Leads\Board;
 use App\Modules\Leads\Lead;
+use App\Modules\Leads\OnListingChanged;
 use App\Modules\Listings\Listing;
 use App\Modules\Messages\LetterMail;
 use App\Modules\People\Agency;
 use App\Modules\People\People;
+use App\Platform\Events\RecordedEvent;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Roles\Role;
@@ -286,4 +288,19 @@ it('shows an enquiry to every agent of the home, and a new one after the old bec
     $this->actingAs($this->tom)->get('/leads')->assertInertia(fn ($page) => $page->has('leads', 0));
     ($this->ask)()->assertOk();
     $this->actingAs($this->mia)->get('/enquiries')->assertInertia(fn ($page) => $page->has('leads', 1));
+});
+
+it('takes the enquiries along when an owner gives the home to an agent', function (): void {
+    $seller = User::factory()->create(['name' => 'Sue Seller']);
+    ($this->as)($seller, Role::Seller);
+    $this->home->update(['by_owner' => true, 'agency_id' => null, 'agent_id' => $seller->id]);
+    $lead = ($this->lead)();
+    expect($lead->board)->toStartWith('u:');
+
+    $this->home->update(['by_owner' => false, 'agency_id' => $this->agency->id, 'agent_id' => $this->mia->id]);
+    $tell = fn () => app(OnListingChanged::class)->handle(new RecordedEvent(['name' => 'listing.changed', 'payload' => ['listing_id' => $this->home->id]]));
+    $tell();
+    $tell();
+    expect($lead->refresh()->only(['board', 'agent_id']))->toBe(['board' => "a:{$this->agency->id}", 'agent_id' => $this->mia->id])
+        ->and(DB::table('lead_events')->where(['lead_id' => $lead->id, 'kind' => 'given'])->count())->toBe(1);
 });

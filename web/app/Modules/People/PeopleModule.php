@@ -96,7 +96,7 @@ final class PeopleModule extends Module
     public function boot(): void
     {
         Event::listen(Login::class, FirstRole::class);
-        Inertia::share('photo', function (): ?string {
+        Inertia::share('myPhoto', function (): ?string {
             $id = auth()->id();
 
             return $id === null ? null : app(Showcase::class)->address(AgentProfile::query()->find($id)?->photo, 's');
@@ -120,12 +120,14 @@ final class PeopleModule extends Module
     {
         return [
             new SettingDefinition('people.check-hours', 'Check new members within this many hours', 'Agents, agencies, groups and new licences.', 'integer', 24, ['min:1', 'max:120']),
+            new SettingDefinition('people.through-agency', 'Agents join through an agency', 'On: an agent chooses an agency, and the yes of the agency opens the role. SRE does not have to approve it, and can still pause it. Off: an agent can join with an agency or alone, and SRE approves whoever is alone.', 'boolean', true),
+            new SettingDefinition('people.closed-until-yes', 'Dashboard opens after approval', 'On: a new agent or agency sees how far the approval is, and the dashboard opens after the yes. Off: they can look around before.', 'boolean', true),
             new SettingDefinition('people.one-agent-type', 'One kind of agent for each person', 'On: a person is a listing agent, a buyers agent or a property manager. Off: one person can have all three.', 'boolean', true),
             new SettingDefinition('people.one-agency', 'An agent works for one agency', 'On: an agent leaves the first agency before joining another one. Off: an agent can work for two.', 'boolean', true),
             new SettingDefinition('people.community-alone', 'A community group has its own login', 'On: the group role cannot stand beside another role. Off: one login can have both. Who has both today keeps them.', 'boolean', true),
             new SettingDefinition('people.highest-first', 'Open the highest role after sign-in', 'Off: someone starts in the role they used last. On: they start in the first role of the list below that they have.', 'boolean', false),
             new SettingDefinition('people.group-titles', 'Titles in a community group', 'With commas between them. A person chooses one when their group asks to be checked. Taking one away changes nothing for who has it.', 'text', 'President, Chairperson, Secretary, Treasurer, Committee member, Principal, Manager, Coordinator, Volunteer', ['max:600', 'regex:/^[^\d<>]+$/']),
-            new SettingDefinition('people.role-order', 'The order of the roles, the highest first', 'With commas between them. A role that is not named comes last.', 'text', FirstRole::ORDER, ['regex:/^[a-z-]+( ?, ?[a-z-]+)*$/']),
+            new SettingDefinition('people.role-order', 'The order of the roles, the highest first', 'It counts while “Open the highest role after sign-in” is on, and only for roles that are approved. With commas between them. A role that is not named comes last.', 'text', FirstRole::ORDER, ['regex:/^[a-z-]+( ?, ?[a-z-]+)*$/']),
         ];
     }
 

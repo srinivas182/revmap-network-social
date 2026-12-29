@@ -32,7 +32,7 @@ final readonly class PilotController
         return Inertia::render('launch/mine', [
             'from' => (string) $mine->starts_on, 'steps' => array_map(fn (array $one): array => ['label' => $one['label'], 'done' => isset($one['days'][$id])], $this->pilot->steps([$id])),
             'today' => PilotDay::query()->where(['user_id' => $user->id, 'day' => Pilot::today()])->first()?->only(['mood', 'words']),
-            'days' => PilotDay::query()->with('user:id,name')->where('agency_id', $id)->latest('day')->latest('id')->limit(30)->get()->map(fn (PilotDay $one): array => ['id' => $one->id, 'day' => $one->day->toDateString(), 'who' => $one->user->firstName(), 'mood' => $one->mood, 'words' => $one->words, 'answer' => $one->answer]),
+            'days' => PilotDay::query()->with('user:id,name')->where('agency_id', $id)->latest('day')->latest('id')->limit(30)->get()->map(fn (PilotDay $one): array => ['id' => $one->id, 'day' => $one->day->toDateString(), 'who' => $one->user->firstName(), 'mood' => $one->mood, 'words' => $one->words, 'answer' => $one->answer, 'before' => $one->before ?? []]),
             'mayAgree' => $this->current->get()?->role === Role::Agency, 'agreedAt' => $mine->agreed_at === null ? null : CarbonImmutable::parse($mine->agreed_at)->toDateString(),
         ]);
     }
@@ -41,7 +41,15 @@ final readonly class PilotController
     {
         $mine = $this->mine();
         $input = $request->validate(['mood' => ['required', 'integer', 'between:1,3'], 'words' => ['nullable', 'string', 'max:1000', 'required_if:mood,1']], ['mood.required' => 'Choose one.', 'words.required_if' => 'Tell us what went wrong, so we can mend it.']);
-        PilotDay::query()->updateOrCreate(['user_id' => $user->id, 'day' => Pilot::today()], ['agency_id' => $mine->agency_id, 'mood' => (int) $input['mood'], 'words' => $input['words'] ?? null]);
+        $day = PilotDay::query()->firstOrNew(['user_id' => $user->id, 'day' => Pilot::today()]);
+        $new = ['mood' => (int) $input['mood'], 'words' => $input['words'] ?? null];
+
+        // A change keeps what stood there, so the agency and SRE read the whole story.
+        if ($day->exists && $day->only(['mood', 'words']) !== $new) {
+            $day->before = array_slice([...($day->before ?? []), ['at' => ($day->updated_at ?? $day->created_at)->toIso8601String(), 'mood' => $day->mood, 'words' => $day->words]], -20);
+        }
+
+        $day->fill(['agency_id' => $mine->agency_id, ...$new])->save();
 
         return back()->with('message', 'Thank you. We read it tomorrow morning.');
     }

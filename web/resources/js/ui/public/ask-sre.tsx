@@ -19,7 +19,7 @@ type Plan = { token: string; title: string; lines: { label: string; value: strin
 type Done = { text: string; label: string | null; href: string | null };
 type Person = CallTo & { name: string; photo: string | null };
 type Turn = { question: string; answer: Answer | null; problem?: string; vote?: boolean; home: number | null; done?: Done | 'no' };
-type Shared = { assistant: boolean; assistantCalls: boolean; assistantVoice: boolean; agent?: { id: number; name: string }; help: boolean; auth: { user: { email: string } | null }; role: { key: string } | null; home?: { id: number; address: string }; market?: string; menu?: { href: string }[] };
+type Shared = { assistant: boolean; assistantCalls: boolean; assistantVoice: boolean; agent?: { id: number; name: string }; help: boolean; auth: { user: { email: string } | null }; myRole: { key: string } | null; home?: { id: number; address: string }; market?: string; menu?: { href: string }[] };
 
 const KEEP = 'ask-sre';
 const TIP = 'ask-sre-tip';
@@ -102,7 +102,7 @@ function useStepAside(): boolean {
 }
 
 function Panel({ home, page, rental, office, close }: { home: { id: number; address: string } | null; page: { id: number; name: string } | null; rental: boolean; office: boolean; close: () => void }) {
-    const { auth, role, help, assistantCalls, assistantVoice, menu } = usePage<Shared & Record<string, unknown>>().props;
+    const { auth, myRole: role, help, assistantCalls, assistantVoice, menu } = usePage<Shared & Record<string, unknown>>().props;
     const who = auth.user?.email ?? '';
     const box = useRef<HTMLDialogElement>(null);
     const last = useRef<HTMLDivElement>(null);

@@ -103,7 +103,21 @@ final class Checks
             $this->decide($check, 'approved', null, null);
         }
 
+        $this->vouched($check->refresh());
+
         return $check;
+    }
+
+    /** The agency said yes to this agent, so the role opens with the details that are here. */
+    public function vouched(Check $check, ?User $by = null): void
+    {
+        $membership = $check->membership()->with('agency')->firstOrFail();
+
+        if ($check->status !== 'waiting' || $membership->agency_id === null || ! in_array($membership->role, AgencyRequests::ROLES, true) || ! app(RoleRules::class)->throughAgency()) {
+            return;
+        }
+
+        $this->decide($check, 'approved', "{$membership->agency?->name} said yes", $by);
     }
 
     public function decide(Check $check, string $decision, ?string $reason, ?User $by): void

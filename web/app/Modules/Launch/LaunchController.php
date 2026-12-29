@@ -100,7 +100,7 @@ final readonly class LaunchController
 
         return Inertia::render('launch/pilot', [
             'agencies' => $agencies, 'need' => (int) $settings->get('launch.pilot-agencies'), 'needDays' => (int) $settings->get('launch.pilot-days'), 'choices' => array_diff_key($directory->approved(), array_flip(array_column($agencies, 'id'))),
-            'days' => PilotDay::query()->with('user:id,name')->latest('day')->latest('id')->limit(60)->get()->map(fn (PilotDay $one): array => ['id' => $one->id, 'agency' => $one->agency_id, 'day' => $one->day->toDateString(), 'who' => $one->user->name, 'mood' => $one->mood, 'words' => $one->words, 'answer' => $one->answer]),
+            'days' => PilotDay::query()->with('user:id,name')->latest('day')->latest('id')->limit(60)->get()->map(fn (PilotDay $one): array => ['id' => $one->id, 'agency' => $one->agency_id, 'day' => $one->day->toDateString(), 'who' => $one->user->name, 'mood' => $one->mood, 'words' => $one->words, 'answer' => $one->answer, 'before' => $one->before ?? []]),
         ]);
     }
 

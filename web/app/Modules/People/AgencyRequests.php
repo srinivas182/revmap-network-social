@@ -22,7 +22,7 @@ final readonly class AgencyRequests
 
     public function __construct(private People $people, private AgencyDirectory $directory, private Notifier $notifier, private Audit $audit, private RoleRules $rules) {}
 
-    /** @return list<array{id: int, name: string}> agencies that SRE approved */
+    /** @return list<array{id: int, name: string, place: string}> agencies that SRE approved */
     public function find(string $words, ?int $userId = null): array
     {
         $words = trim($words);
@@ -31,7 +31,15 @@ final readonly class AgencyRequests
         $mine = $userId === null ? [] : Membership::query()->where('user_id', $userId)->whereNotNull('agency_id')->where('status', '<>', 'ended')->pluck('agency_id')->all();
 
         return mb_strlen($words) < 2 ? [] : array_values(Agency::query()->whereLike('name', '%'.addcslashes($words, '%_\\').'%')->whereKeyNot($mine)->whereHas('memberships', fn ($one) => $one->where(['role' => Role::Agency->value, 'status' => 'active']))
-            ->orderBy('name')->limit(8)->get()->map(fn (Agency $one): array => ['id' => $one->id, 'name' => $one->name])->all());
+            ->orderBy('name')->limit(8)->get()->map(fn (Agency $one): array => ['id' => $one->id, 'name' => $one->name, 'place' => $this->place($one)])->all());
+    }
+
+    /** Two agencies can have one name. Where they are, or the end of the ABN, tells them apart. */
+    private function place(Agency $agency): string
+    {
+        $address = trim((string) AgencyProfile::query()->whereKey($agency->id)->value('address'));
+
+        return $address !== '' ? $address : ($agency->abn === null ? "agency {$agency->id}" : 'ABN ends in '.substr($agency->abn, -4));
     }
 
     public function ask(Membership $membership, int $agencyId): AgencyRequest
@@ -69,7 +77,9 @@ final readonly class AgencyRequests
             $own = $request->membership;
 
             if ($yes) {
-                $this->people->bring($own->user, $own->role, $request->agency, array_column(Permission::usual($own->role), 'value'));
+                $here = $this->people->bring($own->user, $own->role, $request->agency, array_column(Permission::usual($own->role), 'value'));
+                $check = $here->checks()->where('status', 'waiting')->latest('id')->first();
+                $check === null || app(Checks::class)->vouched($check, $by);
             }
 
             $this->audit->record($yes ? 'team.joined' : 'team.asked-no', "agency:{$agencyId}", after: ['role' => $own->role->value, 'person' => $own->user_id]);

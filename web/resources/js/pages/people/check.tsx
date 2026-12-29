@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { CircleCheck, FileText } from '@/ui/icons';
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatDateTime } from '@/lib/format';
@@ -12,7 +12,7 @@ import { Status } from '@/ui/status';
 type Props = {
     membership: { id: number; role: string; status: string; agency: string | null; needsName: boolean; needsLicence: boolean; needsProof: boolean };
     last: { status: string; reason: string | null; sentAt: string; businessName: string | null; tradingName: string | null; title: string | null; abn: string; licenceNumber: string | null; licenceState: string | null; licenceEnds: string | null; documents: { id: string; kind: string; name: string }[] } | null;
-    states: string[]; titles: string[]; asked: { open: boolean; now: { name: string; status: string } | null } | null; others: { id: number; role: string; sentAt: string | null }[];
+    states: string[]; titles: string[]; asked: { open: boolean; must: boolean; now: { name: string; status: string } | null } | null; others: { id: number; role: string; sentAt: string | null }[];
 };
 type Register = { valid: boolean; result: { found: boolean; active: boolean; name: string | null } | null };
 
@@ -22,7 +22,9 @@ const words: Record<string, [string, string]> = {
 };
 
 export default function CheckPage({ membership, last, states, titles, asked, others }: Props) {
-    const [title, text] = words[membership.status] ?? ['Your checks', ''];
+    // The agency opens the role of its agents. For everyone else a person at SRE does.
+    const by = asked?.must ? (asked.now?.status === 'waiting' ? asked.now.name : 'your agency') : null;
+    const [title, text] = by !== null && membership.status === 'waiting' ? (asked?.now?.status === 'waiting' ? [`Waiting for ${by}`, 'We have your details. We email you when the owner says yes.'] : ['Choose your agency', 'We have your details. The yes of your agency opens your role.']) : (words[membership.status] ?? ['Your checks', '']);
     const [edit, setEdit] = useState(!['waiting', 'active'].includes(membership.status));
     return (
         <>
@@ -31,18 +33,18 @@ export default function CheckPage({ membership, last, states, titles, asked, oth
             {others.length > 0 && membership.status !== 'waiting' && <div className="mb-4"><Notice><strong className="block">Each role has its own check</strong>{others.map((one) => <span key={one.id} className="block">{one.role}: we have your details{one.sentAt && `, sent ${formatDateTime(one.sentAt)}`}, and check them now. <Link href={`/checks/${one.id}`} className="font-semibold underline">See what I sent</Link></span>)}This page is for your {membership.role} role.</Notice></div>}
             {last?.reason && ['more', 'refused'].includes(last.status) && <div className="mb-4"><Notice tone="warn"><strong className="block">From the SRE team</strong>{last.reason}</Notice></div>}
             <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5">
-                <div className="grid min-w-0 gap-4 lg:gap-5">{edit ? <Details {...{ membership, last, states, titles }} /> : (
+                <div className="grid min-w-0 gap-4 lg:gap-5">{asked?.must && <MyAgency key={asked.now?.status} id={membership.id} now={asked.now} must />}{edit ? <Details {...{ membership, last, states, titles }} /> : (
                     <Card title={membership.role}>
                         <Sent last={last} />
                         <Button look="line" onClick={() => setEdit(true)} className="mt-4">{membership.status === 'active' ? 'Send a new licence' : 'Change my details'}</Button>
                     </Card>
                 )}
-                {asked && <MyAgency key={asked.now?.status} id={membership.id} now={asked.now} />}</div>
+                {asked && !asked.must && <MyAgency key={asked.now?.status} id={membership.id} now={asked.now} />}</div>
                 <div className="grid min-w-0 gap-4 lg:gap-5"><Card title="What happens next">
-                    <ol className="space-y-3">{['We look up your ABN in the government register.', ...(membership.needsLicence ? ['A person at SRE looks up your licence with your state.'] : []), 'We email you the answer.', 'You can publish, invite people and withdraw money.'].map((step, index) => <li key={step} className="flex gap-3"><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-pill bg-action-soft text-sm font-semibold text-action-dark">{index + 1}</span><span className="pt-0.5">{step}</span></li>)}</ol>
+                    <ol className="space-y-3">{['We look up your ABN in the government register.', ...(by !== null ? [`The owner of ${by} says yes or no.`] : membership.needsLicence ? ['A person at SRE looks up your licence with your state.'] : []), 'We email you the answer.', 'You can publish, invite people and withdraw money.'].map((step, index) => <li key={step} className="flex gap-3"><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-pill bg-action-soft text-sm font-semibold text-action-dark">{index + 1}</span><span className="pt-0.5">{step}</span></li>)}</ol>
                     <p className="mt-4 text-ink-soft">Your files are encrypted. Only you and the person who approves you can open them.</p>
                 </Card>
-                {membership.status !== 'active' && <Card title="While we check"><p className="font-medium">You can already</p><ul className="mt-1 list-disc space-y-1 pl-5 text-ink-soft"><li>Look at every page of this role</li><li>Get your profile ready</li><li>Search, save and share homes</li></ul><p className="mt-3 font-medium">Opens after SRE says yes</p><ul className="mt-1 list-disc space-y-1 pl-5 text-ink-soft"><li>Add and publish homes</li><li>Your page in Compare Agents</li><li>Invite people, and withdraw money</li></ul></Card>}</div>
+                {membership.status !== 'active' && <Card title="While we check"><p className="font-medium">You can already</p><ul className="mt-1 list-disc space-y-1 pl-5 text-ink-soft"><li>Get your profile ready</li><li>Search, save and share homes</li><li>Use your other roles, at the top of the page</li></ul><p className="mt-3 font-medium">Opens after {by === null ? 'SRE' : by} says yes</p><ul className="mt-1 list-disc space-y-1 pl-5 text-ink-soft"><li>Your dashboard, enquiries and leads</li><li>Add and publish homes</li><li>Your page in Compare Agents</li><li>Invite people, and withdraw money</li></ul></Card>}</div>
             </div>
         </>
     );
@@ -51,18 +53,19 @@ export default function CheckPage({ membership, last, states, titles, asked, oth
 const tomorrow = () => { const day = new Date(Date.now() + 86400000); return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`; };
 
 /** An agent says where they work. The owner of the agency says yes, so nobody can use its name. */
-function MyAgency({ id, now }: { id: number; now: { name: string; status: string } | null }) {
+function MyAgency({ id, now, must = false }: { must?: boolean; id: number; now: { name: string; status: string } | null }) {
     const [find, setFind] = useState('');
     const [busy, setBusy] = useState(false);
     const waits = now?.status === 'waiting';
+    const wrong = (usePage().props.errors as Record<string, string>).agency;
     return (
-        <Card title="Your agency">
-            {waits ? <><p><strong className="font-semibold">We asked {now.name}.</strong> The owner says yes or no, and you get an email.</p><Button look="line" className="mt-4" onClick={() => router.delete(`/checks/${id}/agency`, { preserveScroll: true })}>Take it back</Button></> : <>
+        <Card title={must ? '1. Your agency' : 'Your agency'}>
+            {waits ? <><p><strong className="font-semibold">We asked {now.name}.</strong> {must ? 'Send your details below too. The owner says yes or no, and you get an email.' : 'The owner says yes or no, and you get an email.'}</p><Button look="line" className="mt-4" onClick={() => router.delete(`/checks/${id}/agency`, { preserveScroll: true })}>Take it back</Button></> : <>
                 {now?.status === 'yes' && <div className="mb-3"><Notice tone="good">{now.name} said yes. Choose it under Login As.</Notice></div>}
                 {now?.status === 'no' && <div className="mb-3"><Notice tone="warn">{now.name} did not say yes. Please ask the owner.</Notice></div>}
-                {now?.status !== 'yes' && <><p className="mb-3 text-ink-soft">Do you work for an agency? Choose it, and the owner says yes. On your own? Leave this empty.</p>
-                <PlaceBox<{ id: number; name: string }> label="Find your agency" placeholder="Type the first letters, such as Sam for Sample Coast Realty" none="No approved agency has this name. Check the spelling." value={find} onChange={setFind} address="/checks/agencies" words={(one) => one.name} onPick={(one) => { setFind(one.name); router.post(`/checks/${id}/agency`, { agency: one.id }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) }); }} />
-                <p role="status" className="mt-2 text-sm text-ink-soft">{busy ? 'One moment' : 'Not in the list? Ask the owner to join SRE first, or to invite you from Team.'}</p></>}
+                {now?.status !== 'yes' && <><p className="mb-3 text-ink-soft">{must ? 'Every agent works here through an agency. Choose yours. Its owner says yes, and then your role opens.' : 'Do you work for an agency? Choose it, and the owner says yes. On your own? Leave this empty.'}</p>
+                <PlaceBox<{ id: number; name: string; place: string }> must={must} label="Find your agency" placeholder="Type the first letters, such as Sam for Sample Coast Realty" none="No approved agency has this name. Check the spelling." value={find} onChange={setFind} address="/checks/agencies" words={(one) => `${one.name}, ${one.place}`} onPick={(one) => { setFind(one.name); router.post(`/checks/${id}/agency`, { agency: one.id }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) }); }} />
+                {wrong && <p role="alert" className="mt-1.5 text-sm font-medium text-bad">{wrong}</p>}<p role="status" className="mt-2 text-sm text-ink-soft">{busy ? 'One moment' : 'Not in the list? Ask the owner to join SRE first, or to invite you from Team.'}</p></>}
             </>}
         </Card>
     );
@@ -82,7 +85,7 @@ function Sent({ last }: { last: Props['last'] }) {
 
 function Details({ membership, last, states, titles }: Pick<Props, 'membership' | 'last' | 'states' | 'titles'>) {
     const form = useForm<{ business_name: string; abn: string; licence_number: string; licence_state: string; trading_name: string; title: string; licence_expires_on: string; licence: File | null; proof: File | null; id: File | null }>({
-        business_name: last?.businessName ?? '', abn: last?.abn ?? '', licence_number: last?.licenceNumber ?? '', licence_state: last?.licenceState ?? 'VIC', licence_expires_on: '', trading_name: last?.tradingName ?? '', title: last?.title ?? '', licence: null, proof: null, id: null,
+        business_name: last?.businessName ?? '', abn: last?.abn ?? '', licence_number: last?.licenceNumber ?? '', licence_state: last?.licenceState ?? 'VIC', licence_expires_on: last?.licenceEnds && last.licenceEnds >= tomorrow() ? last.licenceEnds : '', trading_name: last?.tradingName ?? '', title: last?.title ?? '', licence: null, proof: null, id: null,
     });
     const [register, setRegister] = useState<Register | null>(null);
     const digits = form.data.abn.replace(/\D/g, '');
@@ -93,6 +96,8 @@ function Details({ membership, last, states, titles }: Pick<Props, 'membership' 
         return () => stop.abort();
     }, [digits]);
     const seen = digits.length === 11 ? register : null;
+    /** A file that we have already. A new licence date needs the new licence. */
+    const kept = (kind: 'licence' | 'proof') => (kind === 'licence' && (last?.licenceEnds ?? '') < tomorrow() ? null : (last?.documents.find((one) => one.kind === kind)?.name ?? null));
     const submit = (event: FormEvent) => { event.preventDefault(); form.post(`/checks/${membership.id}`, { forceFormData: true, preserveScroll: true }); };
     return (
         <Card title={membership.agency ? `${membership.role}, ${membership.agency}` : membership.role}>
@@ -100,7 +105,7 @@ function Details({ membership, last, states, titles }: Pick<Props, 'membership' 
                 {membership.needsName && <TextField label={membership.needsProof ? 'Legal name of the group' : 'Business name'} required value={form.data.business_name} onChange={(event) => form.setData('business_name', event.target.value)} error={form.errors.business_name} />}
                 {membership.needsProof && <div className="grid gap-5 sm:grid-cols-2"><TextField label="Name people know" help="Only when it is another name" maxLength={120} value={form.data.trading_name} onChange={(event) => form.setData('trading_name', event.target.value)} error={form.errors.trading_name} /><SelectField label="Your title in the group" required options={[{ value: '', label: 'Choose one' }, ...[...new Set([...titles, ...(form.data.title ? [form.data.title] : [])])].map((one) => ({ value: one, label: one }))]} value={form.data.title} onChange={(event) => form.setData('title', event.target.value)} error={form.errors.title} /></div>}
                 <div>
-                    <TextField label="ABN" inputMode="numeric" placeholder="11 numbers" help={membership.needsProof ? 'Money can only go to a group with an ABN. A club can get one for free at abr.gov.au' : undefined} required value={form.data.abn} onChange={(event) => form.setData('abn', event.target.value)} error={form.errors.abn ?? (seen && !seen.valid ? 'Check the 11 numbers. This is not a valid ABN.' : undefined)} />
+                    <TextField label="ABN" inputMode="numeric" placeholder="11 numbers" help={membership.needsProof ? 'Money can only go to a group with an ABN. A club can get one for free at abr.gov.au' : undefined} required value={form.data.abn} onChange={(event) => form.setData('abn', event.target.value)} error={form.errors.abn ?? (seen && !seen.valid ? 'This is not a real ABN. Its numbers do not fit together, so one of them is wrong.' : undefined)} />
                     {seen?.valid && seen.result && <p role="status" className={`mt-2 flex items-center gap-2 font-medium ${seen.result.active ? 'text-good' : 'text-warn'}`}>{seen.result.active ? <><CircleCheck size={19} aria-hidden />{seen.result.name}</> : 'The register says this ABN is not active.'}</p>}
                 </div>
                 {membership.needsLicence && (
@@ -110,10 +115,10 @@ function Details({ membership, last, states, titles }: Pick<Props, 'membership' 
                             <TextField label="Licence number" required value={form.data.licence_number} onChange={(event) => form.setData('licence_number', event.target.value)} error={form.errors.licence_number} />
                         </div>
                         <TextField label="Licence ends on" type="date" min={tomorrow()} required value={form.data.licence_expires_on} onChange={(event) => form.setData('licence_expires_on', event.target.value)} error={form.errors.licence_expires_on} />
-                        <FileField label="Photo or PDF of your licence" help="Take a photo or choose a file, up to 10 MB" file={form.data.licence} onChange={(file) => form.setData('licence', file)} error={form.errors.licence} />
+                        <FileField label={kept('licence') ? 'Another photo or PDF of your licence' : 'Photo or PDF of your licence'} required={!kept('licence')} help={kept('licence') ? `We have ${kept('licence')}. Add a file only when it changed.` : 'Take a photo or choose a file, up to 10 MB'} file={form.data.licence} onChange={(file) => form.setData('licence', file)} error={form.errors.licence} />
                     </>
                 )}
-                {membership.needsProof && <FileField label="Something that shows you act for the group" help="Such as a letter or the minutes, up to 10 MB" file={form.data.proof} onChange={(file) => form.setData('proof', file)} error={form.errors.proof} />}
+                {membership.needsProof && <FileField label="Something that shows you act for the group" required={!kept('proof')} help={kept('proof') ? `We have ${kept('proof')}. Add a file only when it changed.` : 'Such as a letter or the minutes, up to 10 MB'} file={form.data.proof} onChange={(file) => form.setData('proof', file)} error={form.errors.proof} />}
                 <FileField label="Photo ID (if we asked for it)" help="Deleted 30 days after we decide" file={form.data.id} onChange={(file) => form.setData('id', file)} error={form.errors.id} />
                 <Button type="submit" busy={form.processing} busyText="Sending" className="min-h-13 w-full text-lg">Send for approval</Button>
             </form>

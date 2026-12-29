@@ -148,5 +148,5 @@ it('puts the next mails of an unwanted sender in Spam too, until one is taken ou
 it('tells two people with one name apart', function (): void {
     $other = ($this->person)('Zoe Park', Role::Agent, Agency::query()->create(['name' => 'Hill Homes', 'owner_id' => User::factory()->create()->id]));
     $found = collect($this->actingAs($this->mia)->getJson('/mail/people?q=Zoe')->json())->keyBy('id');
-    expect($found[$this->zoe->id]['more'])->toContain('Coast Realty', "No. {$this->zoe->id}")->and($found[$other->id]['more'])->toContain('Hill Homes');
+    expect($found[$this->zoe->id]['more'])->toContain('Coast Realty')->not->toContain('No. ')->and($found[$other->id]['more'])->toContain('Hill Homes');
 });

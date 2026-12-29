@@ -148,7 +148,14 @@ function apart(view: MapView, pins: Pin[]): Pin[] {
 }
 
 /** A marker has room for "$865k", not for "$840,000 to $890,000". */
+/** A rent says how often, so nobody reads $460 as the price of a home. */
 function short(price: string): string {
+    const often = / per week/i.test(price) ? ' pw' : / per month/i.test(price) ? ' pm' : / per year/i.test(price) ? ' pa' : '';
+    const words = plainShort(price);
+    return words === 'Home' ? words : words + often;
+}
+
+function plainShort(price: string): string {
     const sum = Number(/\$([\d,]+)/.exec(price)?.[1]?.replace(/,/g, '') ?? NaN);
-    return Number.isNaN(sum) ? 'Home' : sum >= 1_000_000 ? `$${+(sum / 1_000_000).toFixed(2)}m` : sum >= 10_000 ? `$${Math.round(sum / 1000)}k` : `$${sum}`;
+    return Number.isNaN(sum) ? 'Home' : sum >= 1_000_000 ? `$${+(sum / 1_000_000).toFixed(2)}m` : sum >= 10_000 ? `$${Math.round(sum / 1000)}k` : `$${sum.toLocaleString('en-AU')}`;
 }

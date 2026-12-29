@@ -62,7 +62,7 @@ final readonly class Registry
 
             return Profile::query()->updateOrCreate(['user_id' => $user->id], [
                 'kind' => $input['kind'], 'name' => $name, 'address' => ['street' => trim((string) $input['street']), 'suburb' => trim((string) $input['suburb']), 'state' => $input['state'], 'postcode' => $input['postcode']],
-                'abn' => $seen['abn'], 'abn_name' => $seen['found']['name'] ?? null, 'gst' => $seen['found']['gst'] ?? false, 'statement' => $seen['statement'], 'signed_words' => $seen['words'], 'signed_by' => trim((string) $input['signed']), 'signed_at' => now(),
+                'abn' => $seen['abn'], 'abn_name' => $seen['found']['name'] ?? null, 'gst' => $seen['found']['gst'] ?? false, 'statement' => $seen['statement'], 'signed_words' => $seen['words'], 'signed_by' => trim((string) $input['signed']), 'signed_drawing' => $input['drawn'] ?? null, 'signed_at' => now(),
                 'bank' => $bank, 'bank_end' => mb_substr($bank['number'], -3), 'bank_mark' => $mark, 'bank_at' => $isNew ? now() : $old->bank_at, 'status' => $doubts === [] ? 'ok' : 'waiting', 'doubts' => $doubts, 'reason' => null, 'decided_by' => null, 'decided_at' => null,
             ]);
         });

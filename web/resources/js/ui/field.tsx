@@ -56,7 +56,11 @@ export function useShownError(error?: string): [string | undefined, () => void] 
     return [hides ? undefined : error, () => { if (error) setEdited(true); }];
 }
 
-export function TextField({ label, help, error: said, className = '', onChange, ...rest }: Shared & InputHTMLAttributes<HTMLInputElement>) {
+/** Today as this person's own calendar has it, for days that must not be over. */
+export const today = () => new Date().toLocaleDateString('en-CA');
+
+/** With `future`, a day that is over cannot be chosen. */
+export function TextField({ label, help, error: said, className = '', onChange, future = false, ...rest }: Shared & { future?: boolean } & InputHTMLAttributes<HTMLInputElement>) {
     const id = useId();
     const [shown, edited] = useShownError(said);
     const [isLeft, setLeft] = useState(false);
@@ -64,7 +68,7 @@ export function TextField({ label, help, error: said, className = '', onChange, 
     const error = shown ?? (isFull ? 'An Australian number has 10 digits. For another country, start with +.' : rest.type === 'tel' ? phoneProblem(String(rest.value ?? ''), isLeft) : undefined);
     return (
         <Field {...{ label, help, error, id }} must={rest.required || rest['aria-required'] === true}>
-            <input id={id} aria-invalid={!!error} aria-describedby={error || help ? `${id}-note` : undefined} className={`${control} ${edge(error)} ${className}`} {...rest} onBlur={(event) => { setLeft(true); rest.onBlur?.(event); }} onChange={(event) => { if (rest.type === 'tel' && isTooLong(event.target.value, String(rest.value ?? ''))) { setLeft(true); setFull(true); return; } setFull(false); edited(); onChange?.(event); }} />
+            <input id={id} aria-invalid={!!error} aria-describedby={error || help ? `${id}-note` : undefined} className={`${control} ${edge(error)} ${className}`} {...(future && { min: rest.type === 'date' ? today() : `${today()}T00:00`, suppressHydrationWarning: true })} {...rest} onBlur={(event) => { setLeft(true); rest.onBlur?.(event); }} onChange={(event) => { if (rest.type === 'tel' && isTooLong(event.target.value, String(rest.value ?? ''))) { setLeft(true); setFull(true); return; } setFull(false); edited(); onChange?.(event); }} />
         </Field>
     );
 }

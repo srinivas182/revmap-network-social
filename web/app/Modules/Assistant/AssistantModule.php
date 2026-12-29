@@ -145,7 +145,7 @@ final class AssistantModule extends Module
         });
         Inertia::share('assistantVoice', fn (): bool => app(Features::class)->enabled('assistant.ask', auth()->user()) && app(Voice::class)->isOn(auth()->user()));
         Inertia::share('assistantCalls', fn (): bool => app(Features::class)->enabled('assistant.ask', auth()->user()) && app(Features::class)->enabled('assistant.calls', auth()->user()));
-        Inertia::share('credits', function (): ?array {
+        Inertia::share('myCredits', function (): ?array {
             $user = auth()->user();
             $role = app(CurrentRole::class)->get();
             $credits = app(Credits::class);

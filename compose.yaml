@@ -25,14 +25,14 @@ services:
 
   worker:
     <<: *app
-    command: ["php", "artisan", "queue:work", "--max-time=3600", "--timeout=7200", "--tries=3"]
+    command: ["php", "artisan", "queue:work", "--queue=letters,default", "--max-time=3600", "--timeout=7200", "--tries=3"]
     stop_grace_period: 2m
     healthcheck: { test: ["CMD-SHELL", "kill -0 1"], interval: 5s }
 
   # What follows from a change: the search first, then everything else that listens. Two at once.
   worker-events:
     <<: *app
-    command: ["php", "artisan", "queue:work", "--queue=search,events", "--max-time=3600", "--timeout=300"]
+    command: ["php", "artisan", "queue:work", "--queue=letters,search,events", "--max-time=3600", "--timeout=300"]
     deploy: { replicas: "${SRE_EVENT_WORKERS:-2}" }
     stop_grace_period: 2m
     healthcheck: { test: ["CMD-SHELL", "kill -0 1"], interval: 5s }

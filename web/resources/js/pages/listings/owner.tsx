@@ -11,7 +11,7 @@ import { TextButton } from '@/ui/text-button';
 type Now = { sellers: { id: number; name: string | null; email: string; isActive: boolean }[]; reads: boolean; note: string | null; canPay: boolean; ready: boolean; asked: boolean };
 
 /** The owner of this home: they follow it live, so the agent has less to report. */
-export function Owner({ id }: { id: number }) {
+export function Owner({ id, note }: { id: number; note?: string }) {
     const [now, setNow] = useState<Now | null>(null);
     const [open, setOpen] = useState<'invite' | 'note' | null>(null);
     const [typed, setTyped] = useState('');
@@ -28,7 +28,7 @@ export function Owner({ id }: { id: number }) {
     const show = (what: 'invite' | 'note') => { setTyped(what === 'note' ? (now.note ?? '') : ''); setError(null); setOpen(what); };
     const joined = now.sellers.some((one) => one.isActive);
     return (
-        <Card title="The owner">
+        <Card title="The owner" note={note}>
             {now.sellers.length === 0 ? <p>Invite the owner. They see how many people look, ask and visit, and get a report each Monday. You do nothing for it.</p> : <ul>{now.sellers.map((one) => <li key={one.id} className="flex min-h-14 items-center gap-3 border-t border-line py-2 first:border-0"><span className="min-w-0 flex-1"><strong className="block font-semibold wrap-anywhere">{one.name ?? one.email}</strong><span className="text-sm text-ink-soft wrap-anywhere">{one.isActive ? one.email : 'Invited'}</span></span><button type="button" aria-label={`Take away ${one.name ?? one.email}`} disabled={busy} onClick={() => void send(`/people/${one.id}`, {}, 'DELETE')} className="grid size-11 place-items-center rounded-control text-ink-soft hover:bg-canvas"><X size={20} aria-hidden /></button></li>)}</ul>}
             {joined && <div className="mt-3 border-t border-line pt-3"><div className="flex min-h-11 items-center justify-between gap-3"><span className="font-medium">They may read new chats</span><Toggle on={now.reads} label="They may read new chats" onChange={(on) => void send('', { reads: on }, 'PUT')} /></div><p className="text-sm text-ink-soft">Buyers are told before they write. Phone and email stay with you.</p></div>}
             {joined && now.note && <p className="mt-3 rounded-control bg-canvas px-4 py-3">{now.note}</p>}

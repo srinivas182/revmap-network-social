@@ -17,7 +17,7 @@ import { ThanksDialog, type Thank } from '@/pages/ideas/thanks';
 
 type Role = { id: string; key: string; label: string; agency: string | null; status: string; approved: boolean };
 type Purse = { left: number; used: number; all: number; on: boolean; isMoney: boolean };
-type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; role: Role | null; roles: Role[]; flash: { message: string | null; tone: 'good' | 'bad' | null }; photo: string | null; news: News | null; trial: string[]; thanked: Thank | null; moment: Moment | null; todo: Record<string, number>; askNews?: number; mailNews?: number | null; roomNews?: number; poweredBy: string; credits: Purse | null };
+type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; myRole: Role | null; myRoles: Role[]; flash: { message: string | null; tone: 'good' | 'bad' | null }; myPhoto: string | null; myNews: News | null; trial: string[]; thanked: Thank | null; moment: Moment | null; todo: Record<string, number>; askNews?: number; mailNews?: number | null; roomNews?: number; poweredBy: string; myCredits: Purse | null };
 
 const icons: Record<string, LucideIcon> = { refer: UserPlus, social: Share2, rooms: MessagesSquare, contacts: BookUser, campaigns: Send, reviews: Star, video: Webcam, duty: Calculator, compare: ArrowLeftRight, launch: Rocket, workflows: Kanban, moments: PartyPopper, helper: WandSparkles, clients: UserSearch, applications: ClipboardList, tasks: ListUl, market: ChartNoAxesCombined, reports: FileChartColumn, boosts: Rocket, early: Lock, offers: Gavel, messages: MessageCircle, enquiries: MessageSquareText, sremail: Mail, RefreshCw, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, addresses: MapPinned, money: Wallet, subscriptions: RefreshCw, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, joined: UserPlus, tree: Tree, invite: Megaphone, top: Trophy, shares: Share2, rewards: HandCoins, earn: HandCoins, groups: HeartHandshake, sellers: KeyRound, ledger: BookOpenCheck, payouts: Landmark, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, speed: Gauge, regions: MapPinned, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, idea: Lightbulb, ideas: Lightbulb, ai: Sparkles, assistant: ChatMark as LucideIcon, people: Users, team: UsersRound, security: ShieldCheck, shield: ShieldAlert };
 
@@ -31,15 +31,15 @@ export function AppLayout({ children }: { children: ReactNode }) {
     const { url, props } = usePage<Shared>();
     const [more, setMore] = useState(false);
     const [switching, setSwitching] = useState(false);
-    const home = props.role?.key === 'admin' ? '/admin' : '/dashboard';
+    const home = props.myRole?.key === 'admin' ? '/admin' : '/dashboard';
     const user = props.auth.user;
-    const tabs = tabsFor(props.role?.key ?? '', props.menu);
+    const tabs = tabsFor(props.myRole?.key ?? '', props.menu);
     // A new page brings its own numbers. In between, the live line does.
     const [fresh, setFresh] = useState<{ page: News | null; alerts: number; chats: number } | null>(null);
-    const count = fresh && fresh.page === props.news ? fresh : { alerts: props.news?.alerts ?? 0, chats: props.news?.chats ?? 0 };
-    useNews(props.news ? 'alerts' : null, async () => {
+    const count = fresh && fresh.page === props.myNews ? fresh : { alerts: props.myNews?.alerts ?? 0, chats: props.myNews?.chats ?? 0 };
+    useNews(props.myNews ? 'alerts' : null, async () => {
         const answer = await fetch('/alerts/count', { headers: { Accept: 'application/json' } }).catch(() => null);
-        if (answer?.ok) setFresh({ page: props.news, ...((await answer.json()) as { alerts: number; chats: number }) });
+        if (answer?.ok) setFresh({ page: props.myNews, ...((await answer.json()) as { alerts: number; chats: number }) });
     }, 60);
     const waits = (item: Item) => (item.icon === 'messages' ? Math.max(0, count.chats - (props.askNews ?? 0)) : item.icon === 'enquiries' ? (props.askNews ?? 0) : item.href === '/mail' ? (props.mailNews ?? 0) : item.icon === 'rooms' ? (props.roomNews ?? 0) : (props.todo?.[item.href] ?? 0));
     const dot = (item: Item) => (waits(item) > 0 ? <span className="grid h-6 min-w-6 place-items-center rounded-pill bg-search px-1.5 text-sm font-semibold text-white">{waits(item) > 99 ? '99+' : waits(item)}<span className="sr-only"> to do</span></span> : null);
@@ -48,28 +48,29 @@ export function AppLayout({ children }: { children: ReactNode }) {
     // The network tree is under the network, so the longest address that fits is the page someone is on.
     const here = props.menu.filter((item) => isHere(url, item.href)).sort((a, b) => b.href.length - a.href.length)[0];
 
+    const unfinished = props.myRoles.filter((role) => ['todo', 'more', 'refused'].includes(role.status) && role.id !== props.myRole?.id).length;
     return (
         <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[262px_1fr]">
             <a href="#main" className="sr-only z-50 rounded-control bg-surface p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to the page</a>
 
             <nav aria-label="Main" className="hidden bg-side text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
                 <a href="/" title="Open the website" className="flex h-18 shrink-0 items-center gap-3 px-5 text-lg font-semibold"><img src="/brand/mark.webp" alt="" width="36" height="32" className="h-8 w-auto" />Social Real Estate</a>
-                <div data-menu className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-3"><MenuList key={url.split('?')[0]} role={props.role?.key ?? ''} menu={props.menu} here={here} waits={waits} draw={(item) => {
+                <div data-menu className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-3"><MenuList key={url.split('?')[0]} role={props.myRole?.key ?? ''} menu={props.menu} here={here} waits={waits} draw={(item) => {
                     const Icon = icons[item.icon] ?? House;
                     const active = item.href === here?.href;
                     return <Link href={to(item)} ref={active ? show : undefined} prefetch={item.icon !== 'idea'} aria-current={active ? 'page' : undefined} className={`relative flex min-h-10 items-center gap-3 rounded-control px-3 transition-[padding,background-color] ${active ? 'bg-action font-semibold before:absolute before:left-0 before:h-3/5 before:w-[3px] before:rounded-r before:bg-white' : 'hover:bg-side-active hover:pl-4'}`}><Icon size={19} aria-hidden /><span className="flex-1">{item.label}</span>{dot(item)}</Link>;
                 }} dark /></div>
-                <div className="shrink-0 border-t border-white/10 p-2.5">{props.credits && <Credits {...props.credits} dark />}<button type="button" onClick={signOut} className="flex min-h-10 w-full items-center gap-3 rounded-control px-3 hover:bg-side-active"><LogOut size={19} aria-hidden />Sign out</button></div>
+                <div className="shrink-0 border-t border-white/10 p-2.5">{props.myCredits && <Credits {...props.myCredits} dark />}<button type="button" onClick={signOut} className="flex min-h-10 w-full items-center gap-3 rounded-control px-3 hover:bg-side-active"><LogOut size={19} aria-hidden />Sign out</button></div>
             </nav>
 
             <div className="flex min-h-dvh min-w-0 flex-col">
                 <header className="flex h-16 shrink-0 items-center gap-2 border-b border-line bg-surface px-4 sm:gap-3 lg:h-18 lg:px-7">
                     <Link href={home} className="grid min-h-11 min-w-11 place-items-center lg:hidden"><img src="/brand/mark.webp" alt="Home" width="36" height="32" className="h-8 w-auto" /></Link>
-                    <p className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">Hey {user?.name.split(' ')[0]}!</strong><span className="block truncate text-ink-soft"><span className="sm:hidden">{props.role?.label}{props.role?.agency && ', '}</span>{props.role?.agency ?? <span className="max-sm:hidden">{here?.label ?? props.role?.label}</span>}</span></p>
+                    <p className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">Hey {user?.name.split(' ')[0]}!</strong><span className="block truncate text-ink-soft"><span className="sm:hidden">{props.myRole?.label}{props.myRole?.agency && ', '}</span>{props.myRole?.agency ?? <span className="max-sm:hidden">{here?.label ?? props.myRole?.label}</span>}</span></p>
                     <a href="/" aria-label="Open the website" className="group relative grid size-11 shrink-0 place-items-center rounded-control hover:bg-canvas max-sm:hidden"><img src="/brand/mark.webp" alt="" width="30" height="27" className="h-6.5 w-auto" /><span aria-hidden className="pointer-events-none absolute top-full z-20 mt-1 rounded-control bg-ink px-2.5 py-1 text-sm font-medium whitespace-nowrap text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">Open the website</span></a>
                     <Link href="/alerts" aria-label={count.alerts > 0 ? `Alerts, ${count.alerts} new` : 'Alerts'} className="relative grid size-11 shrink-0 place-items-center rounded-control hover:bg-canvas"><Bell size={22} aria-hidden />{count.alerts > 0 && <span aria-hidden className="absolute top-0.5 right-0 grid h-5.5 min-w-5.5 place-items-center rounded-pill bg-search px-1 text-sm font-semibold text-white">{count.alerts > 99 ? '99+' : count.alerts}</span>}</Link>
-                    <button type="button" onClick={() => setSwitching(true)} className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-control border border-line-strong font-medium hover:bg-canvas sm:px-3"><Users size={20} aria-hidden className="shrink-0" /><span className="sr-only">Login As, now </span><span className="truncate max-sm:sr-only">{props.role?.label}</span><ChevronDown size={18} aria-hidden className="shrink-0 max-sm:hidden" /></button>
-                    <MyMenu face={<>{props.photo ? <img src={props.photo} alt="" className="size-full object-cover" /> : user?.name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</>} name={user?.name ?? ''} signOut={signOut} />
+                    <button type="button" onClick={() => setSwitching(true)} className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-control border border-line-strong font-medium hover:bg-canvas sm:px-3"><Users size={20} aria-hidden className="shrink-0" /><span className="sr-only">Login As, now </span><span className="truncate max-sm:sr-only">{props.myRole?.label}</span><ChevronDown size={18} aria-hidden className="shrink-0 max-sm:hidden" /></button>
+                    <MyMenu face={<>{props.myPhoto ? <img src={props.myPhoto} alt="" className="size-full object-cover" /> : user?.name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</>} name={user?.name ?? ''} signOut={signOut} />
                 </header>
                 {props.trial.length > 0 && <Trial labels={props.trial} />}
                 <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1760px] flex-1 px-4 pt-5 pb-40 outline-none lg:px-7 lg:pb-24">{children}</main>
@@ -89,8 +90,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <AskSre menu />
 
             <Dialog title="Menu" open={more} onClose={() => setMore(false)}>
-                {props.credits && <Credits {...props.credits} />}
-                <MenuList role={props.role?.key ?? ''} menu={props.menu} here={here} waits={waits} draw={(item) => {
+                {props.myCredits && <Credits {...props.myCredits} />}
+                <MenuList role={props.myRole?.key ?? ''} menu={props.menu} here={here} waits={waits} draw={(item) => {
                     const Icon = icons[item.icon] ?? House;
                     return <Link href={to(item)} onClick={() => setMore(false)} aria-current={item.href === here?.href ? 'page' : undefined} className="flex min-h-13 min-w-0 items-center gap-2 rounded-control border border-line px-2.5 leading-tight font-medium aria-[current]:border-action aria-[current]:bg-action-soft"><Icon size={20} aria-hidden className="shrink-0 text-action-dark" /><span className="min-w-0 flex-1">{item.label}</span>{dot(item)}</Link>;
                 }} />
@@ -99,14 +100,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
             </Dialog>
 
             <Dialog title="Login As" open={switching} onClose={() => setSwitching(false)}>
-                <ul className="space-y-2">{props.roles.map((role) => (
-                    <li key={role.id}><button type="button" disabled={role.status === 'stopped'} onClick={() => router.post('/roles/switch', { id: role.id }, { onSuccess: () => setSwitching(false) })} aria-current={role.id === props.role?.id ? 'true' : undefined} className={`flex min-h-15 w-full items-center gap-3 rounded-control border px-4 text-left disabled:opacity-60 ${role.id === props.role?.id ? 'border-action bg-action-soft' : 'border-line hover:bg-canvas'}`}>
+                <ul className="space-y-2">{props.myRoles.filter((role) => role.approved || role.status === 'waiting' || role.status === 'paused' || role.status === 'stopped' || role.id === props.myRole?.id).map((role) => (
+                    <li key={role.id}><button type="button" disabled={role.status === 'stopped'} onClick={() => router.post('/roles/switch', { id: role.id }, { onSuccess: () => setSwitching(false) })} aria-current={role.id === props.myRole?.id ? 'true' : undefined} className={`flex min-h-15 w-full items-center gap-3 rounded-control border px-4 text-left disabled:opacity-60 ${role.id === props.myRole?.id ? 'border-action bg-action-soft' : 'border-line hover:bg-canvas'}`}>
                         <RoleSign name={role.key} />
                         <span className="min-w-0 flex-1"><strong className="block font-semibold">{role.label}</strong><span className="block truncate text-ink-soft">{role.approved ? role.agency ?? 'Ready to use' : ({ waiting: 'We are checking it', paused: 'Needs your new licence', stopped: 'Paused by SRE', refused: 'Not approved' }[role.status] ?? 'Needs your details')}</span></span>
-                        {role.id === props.role?.id && <Check size={20} aria-hidden className="text-action-dark" />}
+                        {role.id === props.myRole?.id && <Check size={20} aria-hidden className="text-action-dark" />}
                     </button></li>
                 ))}</ul>
-                <Link href="/roles" onClick={() => setSwitching(false)} className="mt-3 flex min-h-13 items-center gap-3 px-4 font-semibold text-action-dark hover:underline"><Plus size={20} aria-hidden />My roles, or add one</Link>
+                <Link href="/roles" onClick={() => setSwitching(false)} className="mt-3 flex min-h-13 items-center gap-3 px-4 font-semibold text-action-dark hover:underline"><Plus size={20} aria-hidden /><span>My roles, or add one{unfinished > 0 && <span className="block font-normal text-ink-soft">{unfinished === 1 ? 'One role is started and not finished' : `${unfinished} roles are started and not finished`}</span>}</span></Link>
             </Dialog>
 
             {/* Good news waits on the dashboard. It never opens over a form that someone is filling in. */}

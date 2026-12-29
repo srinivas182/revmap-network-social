@@ -8,11 +8,11 @@ import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 import { TextArea } from '@/ui/text-area';
-import { Mood, moods } from './mood';
+import { Mood, moods, Before, type Earlier } from './mood';
 import { LaunchTabs } from './tabs';
 
 type Agency = { id: number; name: string; from: string; days: number; agreedAt: string | null; mood: number | null; bad: number; steps: { label: string; at: string | null }[]; moods: { at: string; mood: number | null }[] };
-type Day = { id: number; agency: number; day: string; who: string; mood: number; words: string | null; answer: string | null };
+type Day = { id: number; agency: number; day: string; who: string; mood: number; words: string | null; answer: string | null; before: Earlier[] };
 type Props = { agencies: Agency[]; need: number; needDays: number; choices: Record<string, string>; days: Day[] };
 
 export default function Pilot({ agencies, need, needDays, choices, days }: Props) {
@@ -45,7 +45,7 @@ export default function Pilot({ agencies, need, needDays, choices, days }: Props
                         </Card>
                     ))}
                 </div>
-                <Card title="What they say">{days.length === 0 ? <Empty title="Nothing yet">From 3 pm their dashboard asks how the day was.</Empty> : <ul>{days.map((one) => <li key={one.id} className="border-t border-line py-3.5 first:border-0 first:pt-0"><p className="flex flex-wrap items-center justify-between gap-2"><Mood value={one.mood} size={20} /><span className="text-sm text-ink-soft">{one.who}, {formatDay(one.day)}</span></p>{one.words && <p className="mt-1.5 whitespace-pre-line wrap-anywhere">{one.words}</p>}{one.answer ? <p className="mt-2 rounded-control bg-canvas px-3.5 py-2.5"><strong>SRE:</strong> {one.answer}</p> : one.words && <Button look="line" className="mt-2.5 w-full" onClick={() => setAnswer(one)}>Answer {one.who.split(' ')[0]}</Button>}</li>)}</ul>}</Card>
+                <Card title="What they say">{days.length === 0 ? <Empty title="Nothing yet">From 3 pm their dashboard asks how the day was.</Empty> : <ul>{days.map((one) => <li key={one.id} className="border-t border-line py-3.5 first:border-0 first:pt-0"><p className="flex flex-wrap items-center justify-between gap-2"><Mood value={one.mood} size={20} /><span className="text-sm text-ink-soft">{one.who}, {formatDay(one.day)}</span></p>{one.words && <p className="mt-1.5 whitespace-pre-line wrap-anywhere">{one.words}</p>}<Before all={one.before} />{one.answer ? <p className="mt-2 rounded-control bg-canvas px-3.5 py-2.5"><strong>SRE:</strong> {one.answer}</p> : one.words && <Button look="line" className="mt-2.5 w-full" onClick={() => setAnswer(one)}>Answer {one.who.split(' ')[0]}</Button>}</li>)}</ul>}</Card>
             </div>
             <Dialog title="Add a pilot agency" open={adding} onClose={() => setAdding(false)}><Add choices={choices} done={() => setAdding(false)} /></Dialog>
             <Dialog title={answer ? `Answer ${answer.who.split(' ')[0]}` : ''} open={answer !== null} onClose={() => setAnswer(null)}>{answer && <Answer key={answer.id} day={answer} done={() => setAnswer(null)} />}</Dialog>

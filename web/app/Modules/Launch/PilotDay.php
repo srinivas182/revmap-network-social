@@ -18,10 +18,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable $day
  * @property int $mood 1 bad, 2 fine, 3 good
  * @property string|null $words
+ * @property list<array{at: string, mood: int, words: string|null}>|null $before what they said before a change
  * @property string|null $answer
  * @property int|null $answered_by
  * @property CarbonImmutable|null $answered_at
  * @property CarbonImmutable $created_at
+ * @property CarbonImmutable|null $updated_at
  * @property-read User $user
  */
 final class PilotDay extends Model
@@ -30,7 +32,7 @@ final class PilotDay extends Model
 
     protected function casts(): array
     {
-        return ['day' => 'immutable_date', 'mood' => 'integer', 'answered_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime'];
+        return ['day' => 'immutable_date', 'mood' => 'integer', 'before' => 'array', 'answered_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime'];
     }
 
     /** @return BelongsTo<User, $this> */

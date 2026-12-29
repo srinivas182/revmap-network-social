@@ -15,13 +15,15 @@ it('switches role and menu on one account', function (): void {
     $user = User::factory()->create();
     app(People::class)->join($user, Role::Buyer);
     $this->actingAs($user)->post('/roles', ['role' => 'agent'])->assertRedirect();
-    $page = $this->get('/dashboard');
-    expect($page->inertiaProps('role.key'))->toBe('agent')->and(array_column($page->inertiaProps('menu'), 'label'))->toContain('My checks');
+    // Until the yes, the page with the details stands where the dashboard will be.
+    $page = $this->followingRedirects()->get('/dashboard');
+    $this->followRedirects = false;
+    expect($page->inertiaProps('myRole.key'))->toBe('agent')->and(array_column($page->inertiaProps('menu'), 'label'))->toContain('My checks');
 
     $buyer = Membership::query()->where(['user_id' => $user->id, 'role' => 'buyer'])->sole();
     $this->post('/roles/switch', ['id' => (string) $buyer->id])->assertRedirect('/dashboard');
     $page = $this->get('/dashboard');
-    expect($page->inertiaProps('role.key'))->toBe('buyer')->and(array_column($page->inertiaProps('menu'), 'label'))->not->toContain('My checks');
+    expect($page->inertiaProps('myRole.key'))->toBe('buyer')->and(array_column($page->inertiaProps('menu'), 'label'))->not->toContain('My checks');
 });
 
 it('refuses a role that belongs to someone else', function (): void {

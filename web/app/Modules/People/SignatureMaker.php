@@ -42,7 +42,7 @@ final readonly class SignatureMaker implements Signatures
         return [
             'look' => $choice['look'], 'closing' => $choice['closing'], 'name' => $user->name, 'title' => $first?->role->label() ?? 'Social Real Estate', 'line' => $profile->headline,
             'phone' => $profile->phone, 'email' => $user->email, 'address' => $profile->address ?? $brand?->address, 'calendar' => $profile->calendar_link,
-            'photo' => $picture($this->showcase->address($profile->photo, 's')), 'logo' => $picture($this->showcase->address($brand?->logo, 's')), 'colour' => $brand->colour ?? '#0d6efd', 'agency' => $agency?->name, 'links' => $profile->links ?? [],
+            'photo' => $picture($this->showcase->address($profile->photo, 's')), 'logo' => $agency === null ? asset('brand/email-logo-light.png') : $picture($this->showcase->address($brand?->logo, 's')), 'colour' => $brand->colour ?? '#0d6efd', 'agency' => $agency?->name, 'links' => $profile->links ?? [],
         ];
     }
 }

@@ -7,6 +7,7 @@ namespace App\Modules\Billing\Tests;
 use App\Models\User;
 use App\Modules\Billing\Bill;
 use App\Modules\Billing\Campaign;
+use App\Modules\Billing\Checkout;
 use App\Modules\Billing\Contracts\Till;
 use App\Modules\Billing\Coupon;
 use App\Modules\Billing\FeePart;
@@ -642,7 +643,6 @@ it('lets an agent pay with the money of the agency, and ask the owner when the a
     $mia->forceFill(['last_role' => (string) $member->id])->save();
     $home = ($this->home)(['agent_id' => $mia->id]);
     $this->actingAs($mia->refresh())->get('/publish')->assertInertia(fn ($page) => $page->where('mayPay', true)->where('payer', 'Bay Realty'));
-    $this->post('/publish/ask', ['homes' => [$home->id]])->assertConflict();
     $this->post('/publish', ['homes' => [$home->id], 'campaign' => 'extended_sale'], ['X-Inertia' => 'true'])->assertStatus(409);
     expect(Bill::query()->sole()->payer->agency_id)->toBe($this->agency->id);
     // The page after paying opens for whoever paid, and only for them.
@@ -664,4 +664,29 @@ it('lets an agent pay with the money of the agency, and ask the owner when the a
     $told = DB::table('alerts')->where('user_id', $this->owner->id)->pluck('title')->all();
     expect($told)->toHaveCount(1)->and($told[0])->toContain('Mia');
     $this->post('/publish/ask', ['homes' => [($this->home)(['agent_id' => $this->owner->id])->id]])->assertSessionHasErrors('order');
+});
+
+it('lets an agent choose who pays for a home', function (): void {
+    ($this->sell)('accelerated');
+    $mia = User::factory()->create(['name' => 'Mia Chen']);
+    $mia->forceFill(['last_role' => (string) app(People::class)->add($mia, Role::Agent, $this->agency, 'active')->id])->save();
+    $send = fn (string $who) => $this->actingAs($mia)->post('/publish', ['homes' => [($this->home)(['agent_id' => $mia->id])->id], 'campaign' => 'accelerated', 'who' => $who], ['X-Inertia' => 'true']);
+
+    $this->actingAs($mia)->get('/publish')->assertInertia(fn ($page) => $page->where('mayChoose', true));
+    $send('me')->assertStatus(409);
+    expect(Bill::query()->latest('id')->first()->payer->only(['user_id', 'agency_id']))->toBe(['user_id' => $mia->id, 'agency_id' => null]);
+    $send('agency')->assertStatus(409);
+    expect(Bill::query()->latest('id')->first()->payer->agency_id)->toBe($this->agency->id);
+
+    $this->post('/publish/ask', ['homes' => [($this->home)(['agent_id' => $mia->id])->id]])->assertSessionHas('message', 'Olivia Owner has it now. You hear when the home is live.');
+    $this->actingAs($this->owner)->get('/publish')->assertInertia(fn ($page) => $page->where('mayChoose', false));
+});
+
+it('asks Stripe itself when the news of a payment got lost, so nobody pays twice', function (): void {
+    ($this->sell)('extended_sale');
+    $home = ($this->home)();
+    $bill = ($this->buy)($home, 'extended_sale');
+    $this->stripe->pay($bill);
+    $this->actingAs($this->owner)->post('/publish', ['homes' => [$home->id], 'campaign' => 'extended_sale'], ['X-Inertia' => 'true'])->assertSessionHasErrors(['order' => Checkout::PAID]);
+    expect($bill->refresh()->status)->toBe('paid')->and($home->refresh()->status)->toBe(Status::Active)->and(Bill::query()->count())->toBe(1);
 });

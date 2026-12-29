@@ -8,6 +8,7 @@ import { SelectField, TextField } from '@/ui/field';
 import { House, KeyRound, Plus, Search, TrendingUp, UserPlus, X, type LucideIcon } from '@/ui/icons';
 import { KpiGrid } from '@/ui/kpi';
 import { PlaceBox } from '@/ui/place-box';
+import { PlaceFields } from '@/ui/place-fields';
 import { TextArea } from '@/ui/text-area';
 import { Track, type Steps } from './track';
 
@@ -48,7 +49,7 @@ export default function Refer({ isMine, kinds, steps, toSre, counts, homes, sent
 }
 
 function Send({ kind, toSre, done }: { kind: Kind; toSre: string; done: () => void }) {
-    const form = useForm({ kind: kind.key, name: '', phone: '', email: '', street: '', suburb: '', state: 'VIC', postcode: '', words: '', agent: null as number | null, agree: false, agreement: kind.toSre ? toSre : '' });
+    const form = useForm({ kind: kind.key, name: '', phone: '', email: '', street: '', suburb: '', state: '', postcode: '', words: '', agent: null as number | null, agree: false, agreement: kind.toSre ? toSre : '' });
     const [find, setFind] = useState('');
     const [agent, setAgent] = useState<Agent | null>(null);
     const text = (key: 'name' | 'phone' | 'email' | 'street' | 'suburb' | 'postcode') => ({ value: form.data[key], error: form.errors[key], onChange: (event: { target: { value: string } }) => form.setData(key, event.target.value) });
@@ -60,7 +61,7 @@ function Send({ kind, toSre, done }: { kind: Kind; toSre: string; done: () => vo
             <TextField label="Their name" required maxLength={80} {...text('name')} />
             <div className="grid gap-4 sm:grid-cols-2"><TextField label="Phone" type="tel" {...text('phone')} /><TextField label="Email" type="email" {...text('email')} /></div>
             {kind.key === 'seller' && <TextField label="Number and street of the home" maxLength={120} {...text('street')} />}
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-[1fr_7rem_7rem]"><div className="max-sm:col-span-2"><TextField label={kind.key === 'seller' ? 'Suburb' : 'Suburb they like'} required={kind.toSre} maxLength={100} {...text('suburb')} /></div><SelectField label="State" options={['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'].map((one) => ({ value: one, label: one }))} value={form.data.state} onChange={(event) => form.setData('state', event.target.value)} /><TextField label="Postcode" inputMode="numeric" maxLength={4} {...text('postcode')} /></div>
+            <PlaceFields label={kind.key === 'seller' ? 'Suburb' : 'Suburb they like'} required={kind.toSre} value={form.data} errors={form.errors} onChange={(place) => form.setData((now) => ({ ...now, ...place }))} />
             <TextArea label="What should we know?" help="Such as when to call, or what they look for." rows={3} maxLength={600} value={form.data.words} onChange={(event) => form.setData('words', event.target.value)} error={form.errors.words} />
             {form.data.agreement !== '' && <div><label className="flex cursor-pointer items-start gap-3"><input type="checkbox" checked={form.data.agree} onChange={(event) => form.setData('agree', event.target.checked)} aria-invalid={!!form.errors.agree} className="mt-0.5 size-6 shrink-0 accent-action" /><span>{form.data.agreement}</span></label>{(form.errors.agree ?? form.errors.agreement) && <p role="alert" className="mt-1.5 text-sm font-medium text-bad">{form.errors.agree ?? form.errors.agreement}</p>}</div>}
             <Button type="submit" className="min-h-13 w-full" busy={form.processing} busyText="Sending">Send</Button>

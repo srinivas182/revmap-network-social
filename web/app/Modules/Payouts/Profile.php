@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $statement
  * @property string $signed_words
  * @property string $signed_by
+ * @property string|null $signed_drawing the lines of a signature by hand
  * @property CarbonImmutable $signed_at
  * @property array{name: string, bsb: string, number: string} $bank
  * @property string $bank_end
@@ -48,7 +49,7 @@ final class Profile extends Model
 
     protected function casts(): array
     {
-        return ['address' => 'encrypted:array', 'bank' => 'encrypted:array', 'gst' => 'boolean', 'doubts' => 'array', 'signed_at' => 'immutable_datetime', 'bank_at' => 'immutable_datetime', 'decided_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime'];
+        return ['address' => 'encrypted:array', 'bank' => 'encrypted:array', 'signed_drawing' => 'encrypted', 'gst' => 'boolean', 'doubts' => 'array', 'signed_at' => 'immutable_datetime', 'bank_at' => 'immutable_datetime', 'decided_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime'];
     }
 
     /** @return BelongsTo<User, $this> */

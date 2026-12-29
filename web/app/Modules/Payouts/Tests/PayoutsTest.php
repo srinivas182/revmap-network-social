@@ -359,3 +359,13 @@ it('answers questions about money for the one who asks', function (): void {
     $asker = new Asker($user, app(CurrentRole::class)->get());
     expect(app(PayoutAnswers::class)->look('When do I get my money?', $asker)?->text)->toContain('$50', 'Waits for payment')->and(app(PayoutAnswers::class)->look('Why do you need my ABN?', $asker)?->text)->toContain('47%')->and(app(PayoutAnswers::class)->look('Homes in Lara', $asker))->toBeNull();
 });
+
+it('keeps a signature by hand encrypted, and asks who it is before each change', function (): void {
+    $user = User::factory()->create(['name' => 'Daniel Price']);
+    $this->actingAs($user)->withSession([EnsureRecentSignIn::SESSION => now()->getTimestamp()]);
+    $this->post('/payout/details', [...$this->form, 'drawn' => '<script>'])->assertSessionHasErrors('drawn');
+    $this->post('/payout/details', [...$this->form, 'drawn' => 'M10 20 L30 40'])->assertSessionHasNoErrors()->assertSessionMissing(EnsureRecentSignIn::SESSION);
+
+    expect(Profile::query()->sole()->signed_drawing)->toBe('M10 20 L30 40')
+        ->and(DB::table('tax_profiles')->value('signed_drawing'))->not->toContain('M10');
+});

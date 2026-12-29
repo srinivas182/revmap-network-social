@@ -35,7 +35,7 @@ async function start(news: News) {
  * Without the live line it looks every few seconds instead, and only while the page is on screen.
  */
 export function useNews(what: string | null, onNews: () => void, seconds: number) {
-    const news = (usePage().props as { news?: News | null }).news;
+    const news = (usePage().props as { myNews?: News | null }).myNews;
     const call = useRef(onNews);
     useEffect(() => { call.current = onNews; });
     useEffect(() => {

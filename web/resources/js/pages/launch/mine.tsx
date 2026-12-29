@@ -4,9 +4,9 @@ import { Button } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { StepsLine } from '@/ui/steps-line';
 import { TextArea } from '@/ui/text-area';
-import { Mood, moods } from './mood';
+import { Mood, moods, Before, type Earlier } from './mood';
 
-type Day = { id: number; day: string; who: string; mood: number; words: string | null; answer: string | null };
+type Day = { id: number; day: string; who: string; mood: number; words: string | null; answer: string | null; before: Earlier[] };
 type Props = { from: string; steps: { label: string; done: boolean }[]; today: { mood: number; words: string | null } | null; days: Day[]; mayAgree: boolean; agreedAt: string | null };
 const short: Record<string, string> = { Joined: 'Joined', 'CRM sends homes': 'Homes come in', 'First home live': 'A home is live', 'First lead': 'First lead' };
 
@@ -28,7 +28,7 @@ export default function MyPilot({ from, steps, today, days, mayAgree, agreedAt }
                 </Card>
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     {mayAgree && <Card title="Ready to go live?">{agreedAt ? <><Notice tone="good">You said yes on {formatDay(agreedAt)}. Thank you.</Notice><Button look="line" className="mt-4 w-full" onClick={() => router.post('/pilot/agree', { yes: false }, { preserveScroll: true })}>Not yet after all</Button></> : <><p>Press yes when you would show SRE to a friend who sells homes. We open for everyone only after that.</p><Button className="mt-4 w-full" onClick={() => router.post('/pilot/agree', { yes: true }, { preserveScroll: true })}>Yes, go live</Button></>}</Card>}
-                    <Card title="Your days">{days.length === 0 ? <Empty title="Nothing yet">Your answers, and ours, come here.</Empty> : <ul>{days.map((one) => <li key={one.id} className="border-t border-line py-3 first:border-0 first:pt-0"><p className="flex items-center justify-between gap-2"><Mood value={one.mood} size={20} /><span className="text-sm text-ink-soft">{one.who}, {formatDay(one.day)}</span></p>{one.words && <p className="mt-1 wrap-anywhere">{one.words}</p>}{one.answer && <p className="mt-2 rounded-control bg-canvas px-3.5 py-2.5"><Badge tone="info">SRE</Badge> {one.answer}</p>}</li>)}</ul>}</Card>
+                    <Card title="Your days">{days.length === 0 ? <Empty title="Nothing yet">Your answers, and ours, come here.</Empty> : <ul>{days.map((one) => <li key={one.id} className="border-t border-line py-3 first:border-0 first:pt-0"><p className="flex items-center justify-between gap-2"><Mood value={one.mood} size={20} /><span className="text-sm text-ink-soft">{one.who}, {formatDay(one.day)}</span></p>{one.words && <p className="mt-1 wrap-anywhere">{one.words}</p>}<Before all={one.before} />{one.answer && <p className="mt-2 rounded-control bg-canvas px-3.5 py-2.5"><Badge tone="info">SRE</Badge> {one.answer}</p>}</li>)}</ul>}</Card>
                 </div>
             </div>
         </>

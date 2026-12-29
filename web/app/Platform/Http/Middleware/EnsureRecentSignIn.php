@@ -19,9 +19,10 @@ final class EnsureRecentSignIn
 
     private const SECONDS = 1800;
 
-    public function handle(Request $request, Closure $next): Response
+    /** @param string|null $minutes a page about money asks for a sign-in that is newer than usual */
+    public function handle(Request $request, Closure $next, ?string $minutes = null): Response
     {
-        if (now()->getTimestamp() - (int) $request->session()->get(self::SESSION, 0) < self::SECONDS) {
+        if (now()->getTimestamp() - (int) $request->session()->get(self::SESSION, 0) < ($minutes === null ? self::SECONDS : (int) $minutes * 60)) {
             return $next($request);
         }
 

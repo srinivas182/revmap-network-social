@@ -93,7 +93,7 @@ final class MessagesModule extends Module
 
     public function boot(): void
     {
-        Inertia::share('news', function (): ?array {
+        Inertia::share('myNews', function (): ?array {
             $user = auth()->user();
 
             return $user instanceof User ? ['me' => $user->id, 'line' => LiveLine::door(), ...app(Bell::class)->numbers($user)] : null;
