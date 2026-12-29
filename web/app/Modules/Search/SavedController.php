@@ -10,7 +10,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -28,21 +27,36 @@ final class SavedController
         $searches = SavedSearch::query()->where('user_id', $user->id)->latest('id')->get();
         $new = DB::table('saved_search_homes')->whereIn('search_id', $searches->modelKeys())->where('status', '<>', 'seen')->where('created_at', '>', now()->subDays(7))->selectRaw('search_id, count(*) as total')->groupBy('search_id')->pluck('total', 'search_id');
 
+        $notes = FolderNote::query()->toBase()->whereIn('folder_id', $folders->modelKeys())->selectRaw('folder_id, count(*) as total')->groupBy('folder_id')->pluck('total', 'folder_id');
+        $files = FolderFile::query()->with([])->whereIn('folder_id', $folders->modelKeys())->get(['folder_id', 'user_id', 'is_shared'])->groupBy('folder_id');
+
         return Inertia::render('search/saved', [
-            'folders' => $folders->map(fn (Folder $folder): array => [
-                'id' => $folder->id, 'name' => $folder->name, 'mine' => $folder->user_id === $user->id, 'owner' => $folder->owner->name, 'people' => $folder->people->map(fn (User $one): array => ['id' => $one->id, 'name' => $one->name]), 'link' => $folder->user_id === $user->id ? url("/saved/join/{$folder->token}") : null,
-                // A home that left the market keeps its place here, so nobody wonders where it went.
-                'homes' => ($homes[$folder->id] ?? collect())->map(fn (stdClass $one): array => ['id' => $one->id, 'listing' => $one->listing_id, 'note' => $one->note, 'by' => $one->by, 'card' => $one->card === null ? null : json_decode($one->card, true, flags: JSON_THROW_ON_ERROR)])->values(),
-            ]),
+            'folders' => $folders->map(function (Folder $folder) use ($user, $homes, $notes, $files): array {
+                $level = $folder->user_id === $user->id ? 'owner' : (string) ($folder->people->firstWhere('id', $user->id)?->getRelationValue('pivot')?->getAttribute('level') ?? 'view');
+
+                return [
+                    'id' => $folder->id, 'name' => $folder->name, 'about' => $folder->about, 'mine' => $folder->user_id === $user->id, 'level' => $level, 'paused' => $folder->is_paused, 'until' => $folder->shared_until?->toIso8601String(), 'over' => $folder->shared_until?->isPast() ?? false,
+                    'owner' => $folder->owner->name, 'people' => $folder->people->map(fn (User $one): array => ['id' => $one->id, 'name' => $one->name]), 'link' => $folder->user_id === $user->id ? url("/saved/join/{$folder->token}") : null,
+                    'notes' => (int) ($notes[$folder->id] ?? 0), 'files' => ($files[$folder->id] ?? collect())->filter(fn (FolderFile $one): bool => $one->is_shared || $one->user_id === $user->id || in_array($level, ['owner', 'manage'], true))->count(),
+                    // A home that left the market keeps its place here, so nobody wonders where it went.
+                    'homes' => ($homes[$folder->id] ?? collect())->map(self::home(...))->values(),
+                ];
+            }),
             'searches' => $searches->map(fn (SavedSearch $one): array => ['id' => $one->id, 'name' => $one->name, 'often' => $one->often, 'link' => '/search?'.http_build_query($one->filters), 'new' => (int) ($new[$one->id] ?? 0), 'sentAt' => $one->sent_at?->toIso8601String()]),
             'often' => SavedSearch::OFTEN,
         ]);
     }
 
+    /** @return array<string, mixed> */
+    public static function home(stdClass $one): array
+    {
+        return ['id' => $one->id, 'listing' => $one->listing_id, 'note' => $one->note, 'by' => $one->by, 'card' => $one->card === null ? null : json_decode($one->card, true, flags: JSON_THROW_ON_ERROR)];
+    }
+
     /** The folders this person can put a home in. */
     public function folders(#[CurrentUser] User $user): JsonResponse
     {
-        return response()->json(Folder::query()->openTo($user)->orderBy('id')->limit(60)->get(['id', 'name']));
+        return response()->json(Folder::query()->addableBy($user)->orderBy('id')->limit(60)->get(['id', 'name']));
     }
 
     /** The heart: saves a home in the first folder, in one of the others or in a new one, or takes it out. */
@@ -67,7 +81,7 @@ final class SavedController
 
         $folder = match (true) {
             $name !== '' => Folder::query()->firstOrCreate(['user_id' => $user->id, 'name' => $name]),
-            isset($input['folder']) => Folder::query()->openTo($user)->findOrFail((int) $input['folder']),
+            isset($input['folder']) => Folder::query()->addableBy($user)->findOrFail((int) $input['folder']),
             default => Folder::firstOf($user),
         };
         DB::table('saved_homes')->insertOrIgnore(['folder_id' => $folder->id, 'listing_id' => $listing, 'user_id' => $user->id, 'created_at' => now()]);
@@ -79,27 +93,28 @@ final class SavedController
     {
         abort_if(Folder::query()->where('user_id', $user->id)->count() >= 50, 422, 'You have 50 folders. Please remove one first.');
         Folder::firstOf($user);
-        Folder::query()->create(['user_id' => $user->id, ...$request->validate(['name' => ['required', 'string', 'max:60']])]);
+        Folder::query()->create(['user_id' => $user->id, ...$request->validate(['name' => ['required', 'string', 'max:60'], 'about' => ['nullable', 'string', 'max:200']])]);
 
         return back()->with('message', 'Folder added.');
     }
 
-    public function removeFolder(#[CurrentUser] User $user, int $id): RedirectResponse
+    public function removeFolder(#[CurrentUser] User $user, FolderFiles $files, int $id): RedirectResponse
     {
         $folder = Folder::query()->openTo($user)->findOrFail($id);
+        $folder->user_id === $user->id && $files->dropAll($folder);
         // A guest leaves. Only the owner deletes.
         $folder->user_id === $user->id ? $folder->delete() : $folder->people()->detach($user->id);
 
-        return back()->with('message', $folder->user_id === $user->id ? 'Folder removed.' : 'You left the folder.');
+        return redirect('/saved')->with('message', $folder->user_id === $user->id ? 'Folder removed.' : 'You left the folder.');
     }
 
     public function changeHome(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
-        $home = $this->home($user, $id);
+        $home = $this->mine($user, $id);
         $input = $request->validate(['note' => ['sometimes', 'nullable', 'string', 'max:300'], 'folder' => ['sometimes', 'integer']]);
 
         if (isset($input['folder'])) {
-            $to = Folder::query()->openTo($user)->whereKey((int) $input['folder'])->firstOrFail();
+            $to = Folder::query()->addableBy($user)->whereKey((int) $input['folder'])->firstOrFail();
 
             // Already in that folder: one copy is enough.
             if (DB::table('saved_homes')->where(['folder_id' => $to->id, 'listing_id' => $home->listing_id])->where('id', '<>', $id)->exists()) {
@@ -116,31 +131,21 @@ final class SavedController
 
     public function removeHome(#[CurrentUser] User $user, int $id): RedirectResponse
     {
-        $this->drop($this->home($user, $id));
+        $this->drop($this->mine($user, $id));
 
         return back();
     }
 
     public function join(#[CurrentUser] User $user, string $token): RedirectResponse
     {
-        $folder = Folder::query()->where('token', $token)->firstOrFail();
+        $folder = Folder::query()->where('token', $token)->where('is_paused', false)->firstOrFail();
 
         if ($folder->user_id !== $user->id) {
             abort_if($folder->people()->count() >= 20, 422, 'This folder is full.');
             $folder->people()->syncWithoutDetaching([$user->id => ['created_at' => now()]]);
         }
 
-        return redirect('/saved')->with('message', "You can see {$folder->name} now.");
-    }
-
-    /** Removes one person, and makes a new link so the old one cannot bring them back. */
-    public function removePerson(#[CurrentUser] User $user, int $id, int $person): RedirectResponse
-    {
-        $folder = Folder::query()->where('user_id', $user->id)->findOrFail($id);
-        $folder->people()->detach($person);
-        $folder->update(['token' => Str::random(32)]);
-
-        return back()->with('message', 'They can no longer see this folder.');
+        return redirect("/saved/folders/{$folder->id}")->with('message', "You can see {$folder->name} now.");
     }
 
     public function saveSearch(#[CurrentUser] User $user, Request $request, Alerts $alerts, PostgresEngine $engine): RedirectResponse
@@ -181,9 +186,9 @@ final class SavedController
         return Inertia::render('search/stopped', ['name' => $search?->name]);
     }
 
-    private function home(User $user, int $id): stdClass
+    private function mine(User $user, int $id): stdClass
     {
-        return DB::table('saved_homes')->where('id', $id)->whereIn('folder_id', Folder::query()->openTo($user)->select('id'))->first() ?? abort(404);
+        return DB::table('saved_homes')->where('id', $id)->whereIn('folder_id', Folder::query()->addableBy($user)->select('id'))->first() ?? abort(404);
     }
 
     private function drop(stdClass $home): void

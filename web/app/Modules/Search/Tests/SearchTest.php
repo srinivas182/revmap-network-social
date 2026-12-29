@@ -191,7 +191,7 @@ it('shares a folder with people who have the link, and nobody else', function ()
     $this->actingAs($eve)->put("/saved/homes/{$saved}", ['note' => 'x'])->assertNotFound();
     $this->get('/saved')->assertInertia(fn ($page) => $page->has('folders', 0));
 
-    $this->actingAs($tom)->get("/saved/join/{$folder->token}")->assertRedirect('/saved');
+    $this->actingAs($tom)->get("/saved/join/{$folder->token}")->assertRedirect("/saved/folders/{$folder->id}");
     $this->put("/saved/homes/{$saved}", ['note' => 'Love the garden'])->assertSessionHasNoErrors();
     $this->get('/saved')->assertInertia(fn ($page) => $page->where('folders.0.homes.0.note', 'Love the garden')->where('folders.0.link', null));
 

@@ -1,6 +1,5 @@
-import { copyText } from '@/lib/copy';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeftRight, Copy, FolderPlus, Search, Trash2, Users } from '@/ui/icons';
+import { FileText, FolderPlus, Heart, Lock, Search, StickyNote, Trash2, UserPlus, Users } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
@@ -13,59 +12,66 @@ import { HomeCard } from './home-card';
 import type { Card as Home } from './types';
 
 type Saved = { id: number; listing: number; note: string | null; by: string | null; card: Home | null };
-type Folder = { id: number; name: string; mine: boolean; owner: string; people: { id: number; name: string }[]; link: string | null; homes: Saved[] };
+type Folder = { id: number; name: string; about: string | null; mine: boolean; level: string; paused: boolean; until: string | null; over: boolean; owner: string; people: { id: number; name: string }[]; link: string | null; notes: number; files: number; homes: Saved[] };
 type Search = { id: number; name: string; often: string; link: string; new: number; sentAt: string | null };
+const views = [['folders', 'Folders'], ['homes', 'All homes'], ['searches', 'Searches']] as const;
+type View = (typeof views)[number][0];
+const kinds = [['all', 'All folders'], ['mine', 'My folders'], ['shared', 'Shared']] as const;
 
+/** Folders first, each on one card. Homes, searches and costs have a place of their own, so the page stays short. */
 export default function SavedPage({ folders, searches, often }: { folders: Folder[]; searches: Search[]; often: Record<string, string> }) {
-    const { checks, sums } = (usePage().props as unknown as { tools: { checks: boolean; sums: boolean } }).tools;
+    const { sums } = (usePage().props as unknown as { tools: { checks: boolean; sums: boolean } }).tools;
+    const [view, setView] = useState<View>('folders');
+    const [kind, setKind] = useState<(typeof kinds)[number][0]>('all');
+    const [find, setFind] = useState('');
     const [adding, setAdding] = useState(false);
-    const [sharing, setSharing] = useState<Folder | null>(null);
-    const [noting, setNoting] = useState<Saved | null>(null);
-    const homes = folders.flatMap((folder) => folder.homes);
     // The same home can lie in two folders.
-    const cards = [...new Map(homes.flatMap((one) => (one.card ? [[one.card.id, one.card] as const] : []))).values()];
-    const shared = sharing ? folders.find((one) => one.id === sharing.id) ?? null : null;
+    const cards = [...new Map(folders.flatMap((folder) => folder.homes).flatMap((one) => (one.card ? [[one.card.id, one.card] as const] : []))).values()];
+    const isShared = (one: Folder) => !one.mine || one.people.length > 0;
+    const words = find.trim().toLowerCase();
+    const shown = folders.filter((one) => (kind === 'all' || (kind === 'mine' ? one.mine : isShared(one))) && (words === '' || `${one.name} ${one.about ?? ''} ${one.homes.map((home) => home.card?.address ?? '').join(' ')}`.toLowerCase().includes(words)));
+    const count: Record<View, number> = { folders: folders.length, homes: cards.length, searches: searches.length };
     return (
         <>
             <Head title="Saved" />
-            <PageTitle title="Saved" actions={<><Button look="line" onClick={() => setAdding(true)}><FolderPlus size={19} aria-hidden />New folder</Button><ButtonLink href="/search"><Search size={19} aria-hidden />Search</ButtonLink></>}>Homes you like, and searches that watch for new ones.</PageTitle>
+            <PageTitle title="Saved" actions={<><Button look="line" onClick={() => setAdding(true)}><FolderPlus size={19} aria-hidden />New folder</Button><ButtonLink href="/search"><Search size={19} aria-hidden />Search</ButtonLink></>}>Homes you like, in folders that you can share.</PageTitle>
             <KpiGrid items={[
-                { label: 'Homes', value: String(homes.length), note: 'In your folders', tone: 'plain' }, { label: 'Searches', value: String(searches.length), note: `${searches.filter((one) => one.often !== 'never').length} send emails`, tone: 'plain' },
-                { label: 'New homes', value: String(searches.reduce((sum, one) => sum + one.new, 0)), note: 'In 7 days', tone: 'good' }, { label: 'Shared', value: String(folders.filter((one) => !one.mine || one.people.length > 0).length), note: 'Folders with others', tone: 'plain' },
+                { label: 'Homes', value: String(cards.length), note: `In ${folders.length} ${folders.length === 1 ? 'folder' : 'folders'}`, tone: 'plain' }, { label: 'Shared', value: String(folders.filter(isShared).length), note: 'Folders with others', tone: 'plain' },
+                { label: 'Documents', value: String(folders.reduce((sum, one) => sum + one.files, 0)), note: 'Only for who may see them', tone: 'plain' }, { label: 'New homes', value: String(searches.reduce((sum, one) => sum + one.new, 0)), note: `From ${searches.length} ${searches.length === 1 ? 'search' : 'searches'}, in 7 days`, tone: 'good' },
             ]} />
-            <div className="grid gap-4 lg:gap-5">
-                <Card title="My searches">{searches.length === 0 ? <Empty title="No searches yet">Search for a home, then press Alert me.</Empty> : <ul>{searches.map((one) => <li key={one.id} className="grid gap-x-4 gap-y-2 border-t border-line py-3 first:border-0 first:pt-0 sm:grid-cols-[1fr_190px_auto] sm:items-end"><div><Link href={one.link} className="inline-flex min-h-11 items-center gap-2 text-lg font-semibold text-action-dark hover:underline">{one.name}{one.new > 0 && <Badge tone="good">{one.new} new</Badge>}</Link><p className="text-ink-soft">{one.sentAt ? `Last email ${formatDateTime(one.sentAt)}` : 'No email yet'}</p></div><SelectField label="Email me" aria-label={`Email me about ${one.name}`} options={Object.entries(often).map(([value, label]) => ({ value, label }))} value={one.often} onChange={(event) => router.put(`/saved/searches/${one.id}`, { often: event.target.value }, { preserveScroll: true })} /><Button look="line" aria-label={`Remove ${one.name}`} onClick={() => router.delete(`/saved/searches/${one.id}`, { preserveScroll: true })}><Trash2 size={18} aria-hidden />Remove</Button></li>)}</ul>}</Card>
-                {sums && <CostTable homes={cards} />}
-                {folders.length === 0 && <Card title="My homes"><Empty title="No homes yet">Press the heart on a home to keep it here.</Empty></Card>}
-                {folders.map((folder) => (
-                    <Card key={folder.id} title={folder.name} note={folder.mine ? (folder.people.length > 0 ? `with ${folder.people.map((one) => one.name.split(' ')[0]).join(', ')}` : undefined) : `from ${folder.owner}`}>
-                        <div className="mb-4 flex flex-wrap gap-2.5">{checks && folder.homes.filter((one) => one.card).length > 1 && <ButtonLink look="line" href={`/compare?homes=${folder.homes.filter((one) => one.card).slice(0, 4).map((one) => one.listing).join(',')}`}><ArrowLeftRight size={18} aria-hidden />Compare</ButtonLink>}{folder.mine && <Button look="line" onClick={() => setSharing(folder)}><Users size={18} aria-hidden />Share</Button>}<Button look="line" onClick={() => { if (window.confirm(folder.mine ? `Remove ${folder.name} and the homes in it?` : `Leave ${folder.name}?`)) router.delete(`/saved/folders/${folder.id}`, { preserveScroll: true }); }}>{folder.mine ? 'Remove folder' : 'Leave'}</Button></div>
-                        {folder.homes.length === 0 ? <Empty title="Nothing here yet">Press the heart on a home, or move one here.</Empty> : <ul className="grid gap-5 *:min-w-0 sm:grid-cols-2 xl:grid-cols-3">{folder.homes.map((one) => <li key={one.id} className="flex flex-col">
-                            {one.card ? <HomeCard home={one.card} saved onRemoved={() => router.reload()} /> : <div className="grid min-h-48 place-items-center rounded-2xl border border-line bg-canvas p-5 text-center"><p><strong className="block text-lg">This home is no longer listed</strong><span className="text-ink-soft">It was sold privately or taken down.</span></p></div>}
-                            <div className="mt-2.5 flex-1">{one.note && <p className="rounded-control bg-canvas px-3.5 py-2.5">“{one.note}”</p>}{folder.people.length > 0 && one.by && <p className="mt-1 text-sm text-ink-soft">Added by {one.by}</p>}</div>
-                            <div className="mt-2 flex flex-wrap gap-2">{checks && one.card && <ButtonLink look="line" className="px-3.5" href={`/home-check/${one.listing}`}>My check</ButtonLink>}<Button look="line" className="px-3.5" onClick={() => setNoting(one)}>{one.note ? 'Change note' : 'Add a note'}</Button>{folders.length > 1 && <select aria-label="Move to a folder" value="" onChange={(event) => router.put(`/saved/homes/${one.id}`, { folder: Number(event.target.value) }, { preserveScroll: true })} className="min-h-11 rounded-control border border-line-strong bg-surface px-3 font-semibold"><option value="">Move to</option>{folders.filter((other) => other.id !== folder.id).map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}</select>}{!one.card && <Button look="line" className="px-3.5" onClick={() => router.delete(`/saved/homes/${one.id}`, { preserveScroll: true })}>Remove</Button>}</div>
-                        </li>)}</ul>}
-                    </Card>
-                ))}
-            </div>
+            <div role="tablist" aria-label="Saved" className="mb-4 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">{views.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)} className="min-h-12 shrink-0 border-b-3 border-transparent px-4 font-semibold text-ink-soft hover:text-ink aria-selected:border-action aria-selected:text-action-dark">{label} <span className="font-normal">{count[key]}</span></button>)}</div>
+            {view === 'folders' && (folders.length === 0 ? <Card><Empty title="No homes yet">Press the heart on a home to keep it here.</Empty></Card> : <>
+                <div className="mb-4 flex flex-wrap items-center gap-2.5"><div className="relative w-full sm:w-72"><Search size={18} aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-soft" /><input type="search" aria-label="Find a folder or an address" placeholder="Find a folder or an address" value={find} onChange={(event) => setFind(event.target.value)} className="min-h-11 w-full rounded-control border border-line-strong bg-surface pr-3 pl-10" /></div>{kinds.map(([key, label]) => <button key={key} type="button" aria-pressed={kind === key} onClick={() => setKind(key)} className="min-h-11 rounded-pill border border-line-strong bg-surface px-4 font-medium hover:bg-canvas aria-pressed:border-action aria-pressed:bg-action aria-pressed:text-white">{label}</button>)}</div>
+                {shown.length === 0 ? <Card><Empty title="No folder found">Try another word.</Empty></Card> : <ul className="grid gap-4 *:min-w-0 sm:grid-cols-2 xl:grid-cols-3">{shown.map((one) => <li key={one.id}><FolderCard folder={one} /></li>)}</ul>}
+            </>)}
+            {view === 'homes' && <div className="grid gap-5">{cards.length === 0 ? <Card><Empty title="No homes yet">Press the heart on a home to keep it here.</Empty></Card> : <ul className="grid gap-5 *:min-w-0 sm:grid-cols-2 xl:grid-cols-3">{cards.map((one) => <li key={one.id}><HomeCard home={one} saved onRemoved={() => router.reload()} /></li>)}</ul>}{sums && <CostTable homes={cards} />}</div>}
+            {view === 'searches' && <Card title="My searches">{searches.length === 0 ? <Empty title="No searches yet">Search for a home, then press Alert me.</Empty> : <ul>{searches.map((one) => <li key={one.id} className="grid gap-x-4 gap-y-2 border-t border-line py-3 first:border-0 first:pt-0 sm:grid-cols-[1fr_190px_auto] sm:items-end"><div><Link href={one.link} className="inline-flex min-h-11 items-center gap-2 text-lg font-semibold text-action-dark hover:underline">{one.name}{one.new > 0 && <Badge tone="good">{one.new} new</Badge>}</Link><p className="text-ink-soft">{one.sentAt ? `Last email ${formatDateTime(one.sentAt)}` : 'No email yet'}</p></div><SelectField label="Email me" aria-label={`Email me about ${one.name}`} options={Object.entries(often).map(([value, label]) => ({ value, label }))} value={one.often} onChange={(event) => router.put(`/saved/searches/${one.id}`, { often: event.target.value }, { preserveScroll: true })} /><Button look="line" aria-label={`Remove ${one.name}`} onClick={() => router.delete(`/saved/searches/${one.id}`, { preserveScroll: true })}><Trash2 size={18} aria-hidden />Remove</Button></li>)}</ul>}</Card>}
             <Dialog title="New folder" open={adding} onClose={() => setAdding(false)}><NewFolder done={() => setAdding(false)} /></Dialog>
-            <Dialog title={shared ? `Share ${shared.name}` : ''} open={shared !== null} onClose={() => setSharing(null)}>{shared?.link && <Share folder={shared} link={shared.link} />}</Dialog>
-            <Dialog title="Note" open={noting !== null} onClose={() => setNoting(null)}>{noting && <Note key={noting.id} home={noting} done={() => setNoting(null)} />}</Dialog>
         </>
     );
 }
 
+/** What lies in a folder, who sees it, and one press to each part of it. */
+function FolderCard({ folder }: { folder: Folder }) {
+    const photos = folder.homes.flatMap((one) => one.card?.photos[0] ?? []).slice(0, 3);
+    const at = `/saved/folders/${folder.id}`;
+    const runs = folder.level === 'owner' || folder.level === 'manage';
+    const state = !folder.mine ? { Icon: Users, words: `From ${folder.owner}` } : folder.people.length === 0 ? { Icon: Lock, words: 'Private, only you' } : folder.paused || folder.over ? { Icon: Lock, words: 'Closed for the others' } : { Icon: Users, words: `Shared with ${folder.people.length}` };
+    const parts = [['notes', StickyNote, 'Notes', folder.notes], ['files', FileText, 'Documents', folder.files], ...(runs ? [['people', UserPlus, 'People', folder.people.length]] : [])] as [string, typeof Users, string, number][];
+    return (
+        <article className="relative flex h-full flex-col overflow-hidden rounded-card border border-line bg-surface transition hover:shadow-[0_10px_24px_#0f1b2d1f]">
+            <div aria-hidden className={`grid h-36 gap-0.5 bg-canvas ${photos.length > 1 ? 'grid-cols-[2fr_1fr]' : ''}`}>{photos.length === 0 ? <span className="grid place-items-center text-ink-soft"><Heart size={30} /></span> : <><img src={photos[0]} alt="" loading="lazy" className="size-full min-h-0 object-cover" />{photos.length > 1 && <span className="grid min-h-0 gap-0.5">{photos.slice(1).map((one) => <img key={one} src={one} alt="" loading="lazy" className="size-full min-h-0 object-cover" />)}</span>}</>}</div>
+            <div className="flex flex-1 flex-col p-4">
+                <h2 className="text-lg font-bold wrap-anywhere"><Link href={at} className="after:absolute after:inset-0">{folder.name}</Link></h2>
+                {folder.about && <p className="line-clamp-2 text-ink-soft">{folder.about}</p>}
+                <p className="mt-1 mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-soft"><span className="flex items-center gap-1.5"><state.Icon size={16} aria-hidden />{state.words}</span><span>{folder.homes.length} {folder.homes.length === 1 ? 'home' : 'homes'}</span></p>
+                <ul className="relative z-10 mt-auto flex gap-1.5 border-t border-line pt-3">{parts.map(([key, Icon, label, many]) => <li key={key} className="flex-auto"><Link href={`${at}?tab=${key}`} className="flex min-h-11 items-center justify-center gap-1 rounded-control bg-canvas px-1.5 text-sm font-medium hover:bg-action-soft hover:text-action-dark"><Icon size={16} aria-hidden className="shrink-0" />{label}{many > 0 && <strong>{many}</strong>}</Link></li>)}</ul>
+            </div>
+        </article>
+    );
+}
+
 function NewFolder({ done }: { done: () => void }) {
-    const form = useForm({ name: '' });
-    return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post('/saved/folders', { preserveScroll: true, onSuccess: done }); }}><TextField label="Name" placeholder="Such as Near Mum" required maxLength={60} value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} error={form.errors.name} /><Button type="submit" busy={form.processing} className="w-full">Add folder</Button></form>;
-}
-
-function Note({ home, done }: { home: Saved; done: () => void }) {
-    const form = useForm({ note: home.note ?? '' });
-    return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.put(`/saved/homes/${home.id}`, { preserveScroll: true, onSuccess: done }); }}><TextField label="Your note" help="Everyone in this folder can read it." maxLength={300} value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} error={form.errors.note} /><Button type="submit" busy={form.processing} className="w-full">Save</Button></form>;
-}
-
-function Share({ folder, link }: { folder: Folder; link: string }) {
-    const [copied, setCopied] = useState(false);
-    return <div className="space-y-4"><p>Send this link to people you trust. They can see the homes, add their own and write notes.</p><code className="block rounded-control bg-canvas p-3.5 text-sm wrap-anywhere">{link}</code><Button className="w-full" onClick={() => copyText(link).then(() => setCopied(true))}><Copy size={18} aria-hidden /><span aria-live="polite">{copied ? 'Copied' : 'Copy the link'}</span></Button>{folder.people.length > 0 && <ul>{folder.people.map((one) => <li key={one.id} className="flex items-center justify-between border-t border-line py-2"><span>{one.name}</span><Button look="line" className="px-3.5" aria-label={`Remove ${one.name}`} onClick={() => router.delete(`/saved/folders/${folder.id}/people/${one.id}`, { preserveScroll: true })}>Remove</Button></li>)}</ul>}</div>;
+    const form = useForm({ name: '', about: '' });
+    return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post('/saved/folders', { preserveScroll: true, onSuccess: done }); }}><TextField label="Name" placeholder="Such as Near Mum" required maxLength={60} value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} error={form.errors.name} /><TextField label="What is it for?" placeholder="Such as Homes to see in January" maxLength={200} value={form.data.about} onChange={(event) => form.setData('about', event.target.value)} error={form.errors.about} /><Button type="submit" busy={form.processing} className="w-full">Add folder</Button></form>;
 }
