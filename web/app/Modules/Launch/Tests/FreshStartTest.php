@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Launch\FreshStart;
+use App\Platform\Audit\Audit;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
@@ -33,6 +34,10 @@ it('takes away people and homes, and keeps every setting', function (): void {
     $boss = staff();
     $this->artisan('platform:samples')->assertSuccessful();
     app(Settings::class)->set('leads.late-hours', 7, 'Agents asked for it');
+    // A member who did something that the log keeps, as everyone does on a real site.
+    $agent = User::query()->where('email', 'agent@sample.test')->sole();
+    $this->actingAs($agent);
+    app(Audit::class)->record('test.did-something', 'user:'.$agent->id);
     $kept = fn (): array => array_map(fn (string $table): int => DB::table($table)->count(), ['settings', 'feature_switches', 'products', 'product_prices', 'reward_rules', 'place_suburbs']);
     $before = $kept();
 
@@ -40,7 +45,8 @@ it('takes away people and homes, and keeps every setting', function (): void {
     expect(User::query()->count())->toBeGreaterThan(10);
 
     $this->artisan('platform:fresh-start')->expectsQuestion('Type CLEAR PEOPLE AND HOMES to go on', 'CLEAR PEOPLE AND HOMES')->assertSuccessful();
-    expect(User::query()->pluck('id')->all())->toBe([$boss->id])->and($kept())->toBe($before)
+    expect(User::query()->where('email', 'not like', '%@closed.invalid')->pluck('id')->all())->toBe([$boss->id])->and($agent->fresh()?->name)->toBe('Someone who left')
+        ->and(User::query()->where('email', 'like', '%@sample.test')->exists())->toBeFalse()->and($kept())->toBe($before)
         ->and(app(Settings::class)->get('leads.late-hours'))->toBe(7)->and(app(Features::class)->audience('module.offers'))->toBe(Audience::Everyone);
 
     foreach (['listings', 'leads', 'bookings', 'agencies', 'adverts', 'ledger_lines', 'offers', 'groups', 'memberships', 'search_homes'] as $table) {
@@ -49,4 +55,8 @@ it('takes away people and homes, and keeps every setting', function (): void {
 
     $this->get('/')->assertOk();
     $this->actingAs($boss)->get('/admin/launch')->assertOk();
+
+    // A test server can be filled again after it.
+    $this->artisan('platform:samples')->assertSuccessful();
+    expect(User::query()->where('email', 'agent@sample.test')->exists())->toBeTrue();
 });

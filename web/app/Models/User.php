@@ -7,6 +7,8 @@ namespace App\Models;
 use App\Platform\Features\FeatureSubject;
 use Carbon\CarbonImmutable;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -89,5 +91,16 @@ final class User extends Authenticatable implements FeatureSubject, PasskeyUser
     public function isPilot(): bool
     {
         return $this->is_pilot;
+    }
+
+    /**
+     * Without the empty numbers of people who left.
+     *
+     * @param  Builder<User>  $query
+     */
+    #[Scope]
+    protected function stillHere(Builder $query): void
+    {
+        $query->whereNotLike('email', '%@closed.invalid');
     }
 }

@@ -68,7 +68,10 @@ final class FreshStart extends Command
             DB::statement('truncate table '.implode(', ', array_map(fn (string $table): string => '"'.$table.'"', $clear)));
             User::query()->where('is_staff', true)->update(['introduced_by' => null, 'last_role' => null]);
             $roles === [] || DB::table('memberships')->insert($roles);
-            User::query()->where('is_staff', false)->delete();
+            // The activity log can never be changed, so who stands in it stays as a number without a person.
+            $known = DB::table('audit_log')->whereNotNull('user_id')->distinct()->pluck('user_id')->all();
+            User::query()->where('is_staff', false)->whereNotIn('id', $known)->delete();
+            User::query()->where('is_staff', false)->each(fn (User $user): bool => $user->forceFill(['name' => 'Someone who left', 'email' => "closed-{$user->id}@closed.invalid", 'phone' => null, 'phone_verified_at' => null, 'email_verified_at' => null, 'password' => null, 'remember_token' => null, 'share_code' => null, 'last_role' => null, 'introduced_by' => null, 'closes_at' => null, 'suspended_at' => now()])->save());
             DB::table('place_addresses')->where('pid', 'like', 'SAMPLE%')->delete();
             $audit->record('platform.fresh-start', 'platform', after: ['people' => $people]);
         });

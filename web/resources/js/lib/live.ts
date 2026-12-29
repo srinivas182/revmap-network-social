@@ -12,7 +12,9 @@ const token = () => decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)
 async function start(news: News) {
     if (started || !news.line) return;
     started = true;
-    const { default: Pusher } = await import('pusher-js');
+    const found = await import('pusher-js').catch(() => null);
+    if (!found) return;
+    const { default: Pusher } = found;
     const secure = location.protocol === 'https:';
     const port = news.line.port ?? (Number(location.port) || (secure ? 443 : 80));
     const line = new Pusher(news.line.key, {

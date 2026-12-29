@@ -29,6 +29,10 @@
 	}
 
 	handle {
-		reverse_proxy sre-app:8080
+		# While a new version starts, a visitor waits a few seconds instead of seeing an error.
+		reverse_proxy sre-app:8080 {
+			lb_try_duration 60s
+			lb_try_interval 300ms
+		}
 	}
 }

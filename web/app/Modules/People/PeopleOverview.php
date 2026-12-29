@@ -19,7 +19,7 @@ final class PeopleOverview implements ProvidesOverview
         $trend = array_map(fn (int $ago): int => (int) ($days[now()->subDays($ago)->toDateString()] ?? 0), range(13, 0));
         $week = array_sum(array_slice($trend, -7));
 
-        return [new Kpi('People', number_format(DB::table('users')->where('is_group', false)->count()), "{$week} joined in 7 days", $week > 0 ? 'good' : 'plain', '/admin/people', $trend, 5)];
+        return [new Kpi('People', number_format(DB::table('users')->where('is_group', false)->whereNotLike('email', '%@closed.invalid')->count()), "{$week} joined in 7 days", $week > 0 ? 'good' : 'plain', '/admin/people', $trend, 5)];
     }
 
     public function tasks(): array
