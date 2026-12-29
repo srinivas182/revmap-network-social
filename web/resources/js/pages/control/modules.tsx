@@ -53,7 +53,7 @@ export default function Modules({ modules, groups, audiences, roles }: { modules
     if (only) return (
         <>
             <Head title="Role rules" />
-            <PageTitle title={only.key === 'people' ? 'Role rules' : only.name} actions={<ButtonLink look="line" href="/admin/modules">All switches</ButtonLink>}>Which role opens after sign-in, who can have which roles, and the titles in a group.</PageTitle>
+            <PageTitle title={only.key === 'people' ? 'Role rules' : only.name} actions={<ButtonLink look="line" href="/admin/modules">All switches</ButtonLink>}>{only.key === 'people' ? 'Which role opens after sign-in, who can have which roles, and the titles in a group.' : 'The switches and numbers of this part. Each change is kept in the history.'}</PageTitle>
             <div className="max-w-4xl"><ModuleCard module={only} label={label} isFound open={open} set={setChange} /></div>
             {windows}
         </>
