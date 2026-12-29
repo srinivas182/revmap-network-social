@@ -140,7 +140,7 @@ function Edit({ one, done }: { one: Row; done: () => void }) {
             <TextArea label="One line about you" rows={3} maxLength={160} {...text('words')} />
             <TextField label="Phone" type="tel" {...text('phone')} /><TextField label="Website" type="url" placeholder="https://" {...text('website')} />
             {one.needsLicence && <TextField label="Licence number" required maxLength={40} {...text('licence')} />}
-            <TextField label="An offer" maxLength={80} {...text('offer')} />{form.data.offer.trim() !== '' && <TextField label="Good until" type="date" required {...text('offer_until')} />}
+            <TextField label="An offer" maxLength={80} {...text('offer')} />{form.data.offer.trim() !== '' && <TextField future label="Good until" type="date" required {...text('offer_until')} />}
             <FileField label="New picture" help="Leave it empty to keep the one you have." accept="image/jpeg,image/png,image/webp" file={form.data.picture} onChange={(file) => form.setData('picture', file)} error={form.errors.picture} />
             {one.state !== 'waiting' && <p className="text-ink-soft">SRE reads it first. Until then, your advert shows as it is now.</p>}
             <Button type="submit" busy={form.processing} className="w-full">Save</Button>

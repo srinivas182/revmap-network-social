@@ -58,6 +58,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property list<string> $features
  * @property string|null $authority
  * @property CarbonImmutable|null $auction_at
+ * @property array<string, mixed>|null $terms see Terms
  * @property int|null $sold_price
  * @property bool $show_sold_price
  * @property CarbonImmutable|null $sold_on
@@ -87,13 +88,13 @@ final class Listing extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['status' => 'draft', 'is_rental' => false, 'features' => '[]', 'notes' => '[]', 'show_address' => true, 'show_price' => true, 'show_sold_price' => true, 'held_at' => null, 'held_why' => null, 'by_owner' => false, 'pay_by' => null, 'with_agents' => '[]', 'guide' => null];
+    protected $attributes = ['status' => 'draft', 'is_rental' => false, 'features' => '[]', 'notes' => '[]', 'show_address' => true, 'show_price' => true, 'show_sold_price' => true, 'held_at' => null, 'held_why' => null, 'by_owner' => false, 'pay_by' => null, 'with_agents' => '[]', 'guide' => null, 'terms' => null];
 
     protected function casts(): array
     {
         return [
             'kind' => Kind::class, 'status' => Status::class, 'is_rental' => 'boolean', 'show_address' => 'boolean', 'show_price' => 'boolean', 'show_sold_price' => 'boolean', 'by_owner' => 'boolean',
-            'features' => 'array', 'with_agents' => 'array', 'guide' => 'array', 'notes' => 'array', 'crm_agent' => 'array', 'source_modified_at' => 'immutable_datetime', 'auction_at' => 'immutable_datetime', 'published_at' => 'immutable_datetime',
+            'features' => 'array', 'with_agents' => 'array', 'guide' => 'array', 'terms' => 'array', 'notes' => 'array', 'crm_agent' => 'array', 'source_modified_at' => 'immutable_datetime', 'auction_at' => 'immutable_datetime', 'published_at' => 'immutable_datetime',
             'available_on' => 'immutable_date', 'sold_on' => 'immutable_date', 'held_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime',
             'price' => 'integer', 'rent_week' => 'integer', 'bond' => 'integer', 'beds' => 'integer', 'baths' => 'integer', 'cars' => 'integer', 'is_new' => 'boolean', 'land_m2' => 'integer', 'building_m2' => 'integer', 'rooms' => 'array', 'sold_price' => 'integer', 'bonus' => 'integer',
         ];
@@ -171,7 +172,11 @@ final class Listing extends Model
     public function priceLabel(): string
     {
         if ($this->is_rental && $this->rent_week !== null) {
-            return '$'.number_format($this->rent_week).' per week';
+            return match (true) {
+                isset($this->terms['rent_year']) => '$'.number_format((int) $this->terms['rent_year']).' per year',
+                ($this->terms['show'] ?? null) === 'month' => '$'.number_format(Terms::month($this->rent_week)).' per month',
+                default => '$'.number_format($this->rent_week).' per week',
+            };
         }
 
         // A CRM can send the price as plain numbers in the box for words.
@@ -210,7 +215,7 @@ final class Listing extends Model
             ['photos', 'photos', $photos === 1 ? 'One photo or more' : "{$photos} photos or more", $this->media->filter(fn (Media $one): bool => $one->kind === 'photo' && $one->status !== 'failed')->count() < $photos],
             ['headline', 'words', 'A headline', ! $this->headline],
             ['description', 'words', 'A description of 20 words or more', str_word_count((string) $this->description) < 20],
-            ['rent_week', 'price', 'The weekly rent', $this->is_rental && $this->rent_week === null],
+            ['rent_week', 'price', $this->kind === Kind::Commercial ? 'The yearly rent' : 'The weekly rent', $this->is_rental && $this->rent_week === null],
             // Buyers can filter by price, and the package depends on it. The page can still say Contact agent.
             ['price', 'price', 'The price. You choose if buyers see it', ! $this->is_rental && $this->price === null && ! ($this->fromCrm() && $this->price_text)],
         ];

@@ -214,7 +214,7 @@ function AddCode({ products, done }: { products: Product[]; done: () => void }) 
             <TextField label="Code" required maxLength={30} placeholder="GEELONG50" {...text('code')} />
             <div className="grid grid-cols-2 gap-3"><SelectField label="Takes off" options={[{ value: 'percent', label: 'Percent of the fee' }, { value: 'amount', label: 'Dollars now' }]} value={form.data.way} onChange={(event) => form.setData('way', event.target.value)} /><TextField label={form.data.way === 'percent' ? 'Percent' : 'Dollars'} required inputMode="numeric" {...text('value')} /></div>
             <SelectField label="For" options={[{ value: '', label: 'Everything' }, ...products.map((one) => ({ value: String(one.id), label: one.name }))]} value={form.data.product} onChange={(event) => form.setData('product', event.target.value)} />
-            <div className="grid grid-cols-2 gap-3"><TextField label="Last day" type="date" {...text('ends_on')} /><TextField label="How many times" help="Empty is no limit" inputMode="numeric" {...text('most')} /></div>
+            <div className="grid grid-cols-2 gap-3"><TextField future label="Last day" type="date" {...text('ends_on')} /><TextField label="How many times" help="Empty is no limit" inputMode="numeric" {...text('most')} /></div>
             <Button type="submit" busy={form.processing} className="w-full">Add the code</Button>
         </form>
     );

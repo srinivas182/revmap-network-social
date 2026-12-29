@@ -3,7 +3,9 @@ import { ArrowLeft, Building2, Check, HeartHandshake, Scale, User, type LucideIc
 import { useRef, useState } from 'react';
 import { Button } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';
-import { SelectField, TextField } from '@/ui/field';
+import { TextField } from '@/ui/field';
+import { SignBox } from '@/ui/sign-box';
+import { PlaceFields } from '@/ui/place-fields';
 
 type Now = { kind: string; tax: string; abn: string; name: string; street: string; suburb: string; state: string; postcode: string; bankEnd: string; status: string; reason: string | null };
 type Props = { kinds: { key: string; label: string }[]; states: string[]; percent: number; over: number; days: number; now: Now | null; me: string };
@@ -14,7 +16,7 @@ const icons: Record<string, LucideIcon> = { person: User, company: Building2, tr
 const where: Record<string, number> = { kind: 0, tax: 1, abn: 1, name: 2, street: 2, suburb: 2, state: 2, postcode: 2, holder: 3, bsb: 3, number: 3, signed: 4, agree: 4 };
 
 export default function Details({ kinds, states, percent, over, days, now, me }: Props) {
-    const form = useForm({ kind: now?.kind ?? '', tax: now?.tax ?? '', abn: now?.abn ?? '', name: now?.name ?? me, street: now?.street ?? '', suburb: now?.suburb ?? '', state: now?.state ?? '', postcode: now?.postcode ?? '', holder: '', bsb: '', number: '', signed: '', agree: false });
+    const form = useForm({ kind: now?.kind ?? '', tax: now?.tax ?? '', abn: now?.abn ?? '', name: now?.name ?? me, street: now?.street ?? '', suburb: now?.suburb ?? '', state: now?.state ?? '', postcode: now?.postcode ?? '', holder: '', bsb: '', number: '', signed: '', drawn: '', agree: false });
     const [step, setStep] = useState(0);
     const [seen, setSeen] = useState<Seen | null>(null);
     const [busy, setBusy] = useState(false);
@@ -61,8 +63,7 @@ export default function Details({ kinds, states, percent, over, days, now, me }:
                         {seen?.name && <Notice tone="good">{`The register knows this ABN: ${seen.name}${seen.gst ? ', registered for GST' : ''}.`}</Notice>}
                         <TextField required label={isPerson ? 'Your full legal name' : 'Legal name'} autoComplete={isPerson ? 'name' : 'organization'} {...field('name')} />
                         <TextField required label="Street and number" autoComplete="street-address" {...field('street')} />
-                        <TextField required label="Suburb" autoComplete="address-level2" {...field('suburb')} />
-                        <div className="grid grid-cols-2 gap-3"><SelectField label="State" options={[{ value: '', label: 'Choose' }, ...states.map((one) => ({ value: one, label: one }))]} value={data.state} onChange={(event) => form.setData('state', event.target.value)} error={errors.state} /><TextField required label="Postcode" inputMode="numeric" maxLength={4} autoComplete="postal-code" {...field('postcode')} /></div>
+                        <PlaceFields required states={states} value={data} errors={errors} onChange={(place) => form.setData((was) => ({ ...was, ...place }))} />
                     </>}
                     {step === 3 && <>
                         <h2 className="text-xl font-semibold">Where should the money go?</h2>
@@ -76,6 +77,7 @@ export default function Details({ kinds, states, percent, over, days, now, me }:
                         <h2 className="text-xl font-semibold">Read and sign</h2>
                         <blockquote className="rounded-control bg-canvas p-4">{seen?.words}</blockquote>
                         <TextField required label="Type your full name to sign" autoComplete="off" {...field('signed')} />
+                        <SignBox value={data.drawn} onChange={(drawn) => form.setData('drawn', drawn)} error={(errors as Record<string, string>).drawn} />
                         <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1.5"><input type="checkbox" checked={data.agree} onChange={(event) => form.setData('agree', event.target.checked)} className="mt-0.5 size-6 shrink-0 accent-action" /><span>I read this, and it is true.</span></label>
                         {errors.agree && <Wrong>{errors.agree}</Wrong>}
                     </>}

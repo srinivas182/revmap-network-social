@@ -20,6 +20,7 @@ use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
 use App\Platform\Support\HomeTime;
 use App\Platform\Support\PhoneNumber;
+use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -125,8 +126,15 @@ final class ListingsController
         $listing = $this->find($user, $id);
         abort_if($listing->fromCrm(), 409, 'Change this in your CRM. It arrives here by itself.');
         abort_if($listing->isPutAway(), 409, 'This home is off the market. Open it as a draft first.');
+        $input = $request->validate(ListingInput::rules(), ListingInput::WORDS);
+
+        // A day that is over is no mistake when it was here before. A new one is.
+        if (isset($input['available_on']) && $input['available_on'] !== $listing->available_on?->toDateString() && $input['available_on'] < now(HomeTime::zone($listing->state))->toDateString()) {
+            throw ValidationException::withMessages(['available_on' => 'This day is over. Choose today or a later day.']);
+        }
+
         // What the owner proved stays as it was proved.
-        $this->listings->save($listing, Arr::except($request->validate(ListingInput::rules(), ListingInput::WORDS), $listing->by_owner ? ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'is_rental'] : []), $user);
+        $this->listings->save($listing, Arr::except(self::terms($listing, $input), $listing->by_owner ? ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'is_rental'] : []), $user);
 
         // The words are kept first, so nothing is lost. Then the page says what this step still needs.
         if ($request->boolean('must') && $listing->status === Status::Draft) {
@@ -307,6 +315,34 @@ final class ListingsController
         return Listing::query()->ownedBy($user, $this->current->get())->findOrFail($id);
     }
 
+    /**
+     * The terms of a step join the ones that are here. A yearly rent also gives the weekly one, so search and packages can use it.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private static function terms(Listing $listing, array $input): array
+    {
+        if (array_key_exists('terms', $input)) {
+            $input['terms'] = array_filter([...($listing->terms ?? []), ...($input['terms'] ?? [])], filled(...)) ?: null;
+            isset($input['terms']['rent_year']) && $input['rent_week'] = max(1, (int) round((int) $input['terms']['rent_year'] / 52));
+        }
+
+        if (array_key_exists('auction_on', $input)) {
+            $zone = HomeTime::zone($listing->state);
+            $at = $input['auction_on'] === null || ($input['authority'] ?? $listing->authority) !== 'auction' ? null : CarbonImmutable::createFromFormat('Y-m-d\TH:i', (string) $input['auction_on'], $zone);
+
+            if ($at !== null && $at->isPast() && ! $at->equalTo($listing->auction_at ?? now())) {
+                throw ValidationException::withMessages(['auction_on' => 'This time is over. Choose a day and time still to come.']);
+            }
+
+            $input['auction_at'] = $at?->utc();
+            unset($input['auction_on']);
+        }
+
+        return $input;
+    }
+
     /** @return list<Status> a CRM looks after its own homes, but knows nothing of our Early Access */
     private function moves(Listing $listing): array
     {
@@ -331,7 +367,7 @@ final class ListingsController
         return [
             'kinds' => array_map(fn (Kind $kind): array => ['key' => $kind->value, 'label' => $kind->label(), 'categories' => $kind->categories(), 'rooms' => $kind->hasRooms()], Kind::cases()),
             'states' => ListingInput::STATES,
-            'features' => HomeFeatures::groups(), 'rooms' => Rooms::NAMES,
+            'features' => HomeFeatures::groups(), 'rooms' => Rooms::NAMES, 'authorities' => Terms::AUTHORITIES, 'leases' => Terms::LEASES,
         ];
     }
 
@@ -350,7 +386,7 @@ final class ListingsController
     {
         return [
             ...$listing->only(['id', 'category', 'is_rental', 'is_new', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'show_address', 'price', 'price_text', 'show_price', 'rent_week', 'bond', 'beds', 'baths', 'cars', 'land_m2', 'building_m2', 'rooms', 'headline', 'description', 'features', 'video_url', 'tour_url', 'sold_price', 'notes']),
-            'available_on' => $listing->available_on?->toDateString(), 'kind' => $listing->kind->value, 'status' => $listing->status->value, 'statusLabel' => $listing->status->label(), 'address' => $listing->address(), 'priceLabel' => $listing->priceLabel(),
+            'terms' => (object) ($listing->terms ?? []), 'authority' => $listing->authority, 'auction_on' => $listing->auction_at?->setTimezone(HomeTime::zone($listing->state))->format('Y-m-d\TH:i'), 'available_on' => $listing->available_on?->toDateString(), 'kind' => $listing->kind->value, 'status' => $listing->status->value, 'statusLabel' => $listing->status->label(), 'address' => $listing->address(), 'priceLabel' => $listing->priceLabel(),
             'fromCrm' => $listing->fromCrm(), 'byOwner' => $listing->by_owner, 'missing' => $listing->missing(), 'gaps' => $listing->fromCrm() ? [] : $listing->gaps(), 'photosNeeded' => $listing->photosNeeded(), 'agent' => $listing->agent->name ?? $listing->crm_agent['name'] ?? null,
             'media' => $listing->media->map(fn (Media $one): array => $one->toView($this->files))->values(),
             'visits' => $listing->visits->map(fn (Visit $one): array => ['id' => $one->id, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String()]),

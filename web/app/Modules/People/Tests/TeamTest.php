@@ -56,7 +56,7 @@ it('brings a new person into the team in one step', function (): void {
     $this->get($link)->assertOk();
     $this->post($link, ['name' => 'Sam Lee', 'agree' => true])->assertRedirect('/dashboard');
     $sam = User::query()->where('email', 'sam@example.test')->sole();
-    expect($this->actingAs($sam)->get('/account/security')->inertiaProps('role.agency'))->toBe('Sample Realty');
+    expect($this->actingAs($sam)->get('/account/security')->inertiaProps('myRole.agency'))->toBe('Sample Realty');
     $this->post($link)->assertStatus(410);
 });
 

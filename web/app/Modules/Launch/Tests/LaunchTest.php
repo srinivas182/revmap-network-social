@@ -213,6 +213,7 @@ it('takes a pilot agency from its first day to its yes', function (): void {
     $this->post('/pilot', ['mood' => 1, 'words' => 'The photos were slow'])->assertSessionHasNoErrors();
     $this->post('/pilot', ['mood' => 2, 'words' => 'The photos were slow'])->assertSessionHasNoErrors();
     $day = PilotDay::query()->sole();
+    expect($day->mood)->toBe(2)->and($day->before)->toHaveCount(1)->and($day->before[0]['mood'])->toBe(1);
     $this->actingAs($hq)->put("/admin/launch/pilot/days/{$day->id}", ['answer' => 'Mended this morning'])->assertSessionHasNoErrors();
     $this->actingAs($boss)->get('/pilot')->assertInertia(fn ($page) => $page->where('days.0.answer', 'Mended this morning')->where('mayAgree', true));
 

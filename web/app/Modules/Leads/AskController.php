@@ -6,6 +6,7 @@ namespace App\Modules\Leads;
 
 use App\Models\User;
 use App\Modules\Inbox\Contracts\Conversations;
+use App\Platform\Settings\Settings;
 use App\Platform\Support\PhoneNumber;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -15,18 +16,32 @@ use Illuminate\Validation\Rule;
 /** The form on a home, an agent's page and an advert. */
 final class AskController
 {
-    public function __construct(private readonly AskTypes $types) {}
+    public function __construct(private readonly AskTypes $types, private readonly Settings $settings) {}
+
+    private function needsMember(?User $user): bool
+    {
+        return $user === null && $this->settings->get('leads.members-only') === true;
+    }
 
     /** Who gets it, asked when the form opens, so the words are always the true ones. */
     public function show(#[CurrentUser] ?User $user, string $kind, int $id): JsonResponse
     {
         $target = Target::find($kind, $id) ?? abort(404);
 
+        if ($this->needsMember($user)) {
+            // They come back to the page they are on.
+            $back = url()->previous('/');
+            session()->put('url.intended', $back);
+
+            return response()->json(['to' => $target->to, 'members' => true]);
+        }
+
         return response()->json(['to' => $target->to, 'agreement' => $target->agreement(), 'types' => $this->types->of($kind), 'name' => $user?->name, 'email' => $user?->email, 'phone' => $user?->phone]);
     }
 
     public function store(#[CurrentUser] ?User $user, Request $request, Intake $intake, Conversations $talks, string $kind, int $id): JsonResponse
     {
+        abort_if($this->needsMember($user), 403, 'Sign in first, then ask.');
         $target = Target::find($kind, $id) ?? abort(404);
         $types = array_column($this->types->of($kind), 'needsWords', 'key');
         $chosen = array_filter((array) $request->input('wants', []), is_string(...));

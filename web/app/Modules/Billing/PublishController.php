@@ -19,6 +19,7 @@ use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Permission;
 use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -46,7 +47,7 @@ final class PublishController
         $payer = Payer::for($user, $role);
 
         return Inertia::render('billing/publish', [
-            'usual' => app(EarlyHomes::class)->usual(), 'open' => $till->isOpen($user), 'codes' => $features->enabled('billing.codes', $user), 'mayPay' => $role?->can(Permission::Publish) ?? false, 'payer' => $payer->agency_id === null ? null : $payer->name, 'runsTeam' => $role?->agencyId !== null && $role->can(Permission::Team), 'chosen' => $chosen, 'months' => $this->again->months(), 'backDays' => $this->again->days(), 'isOwner' => $role?->role === Role::Seller,
+            'usual' => app(EarlyHomes::class)->usual(), 'open' => $till->isOpen($user), 'codes' => $features->enabled('billing.codes', $user), 'mayPay' => $role?->can(Permission::Publish) ?? false, 'payer' => $payer->agency_id === null ? null : $payer->name, 'mayChoose' => $role !== null && self::mayChoose($role), 'runsTeam' => $role?->agencyId !== null && $role->can(Permission::Team), 'chosen' => $chosen, 'months' => $this->again->months(), 'backDays' => $this->again->days(), 'isOwner' => $role?->role === Role::Seller,
             'saved' => $payer->method['label'] ?? null, 'self' => $role->paysOwn ?? false, 'monthly' => $payer->monthly_limit === null ? null : max(0, $payer->monthly_limit - $payer->open()),
             'campaigns' => array_values($products->groupBy(fn (Product $one): string => (string) $one->rules()->campaign?->value)->map(fn (Collection $some, string $key): array => [
                 'key' => $key, 'name' => $some->first()?->name, 'summary' => $some->first()?->summary, 'points' => $some->first()->points ?? [], 'words' => $some->first()?->rules()->words(), 'rental' => $some->first()?->rules()->campaign?->isRental(), 'credits' => $some->first()?->rules()->credits,
@@ -88,6 +89,13 @@ final class PublishController
     {
         $role = $this->current->get();
         abort_unless($role?->can(Permission::Publish) ?? false, 403);
+        $request->validate(['who' => ['nullable', Rule::in(['agency', 'me'])]]);
+
+        // An agent may take the bill of their own homes. The invoice then has their name, and the agency owes nothing.
+        if ($request->input('who') === 'me' && self::mayChoose($role)) {
+            $role = new RoleContext($role->id, $role->role, $role->approved, $role->status, $role->agencyId, $role->agencyName, $role->permissions, true, $role->wasApproved);
+        }
+
         $input = $request->validate(['homes' => ['required', 'array', 'min:1', 'max:100'], 'homes.*' => ['integer', 'distinct'], 'code' => ['nullable', 'string', 'max:30'], 'monthly' => ['nullable', 'boolean'], 'campaign' => ['required', Rule::enum(Campaign::class)], 'early_days' => ['nullable', 'integer', 'min:1', 'max:30'], 'soon_days' => ['nullable', 'integer', 'min:0', 'max:14']]);
         $campaign = Campaign::from($input['campaign']);
         $values = $this->values($request);
@@ -118,11 +126,17 @@ final class PublishController
         return Inertia::location($till->buy($user, $role, $orders, '/publish?homes='.implode(',', array_column($homes, 'id')), $input['code'] ?? null, (bool) ($input['monthly'] ?? false)));
     }
 
+    /** An agent of an agency says who pays. The owner, and who always pays alone, have nothing to choose. */
+    private static function mayChoose(RoleContext $role): bool
+    {
+        return $role->agencyId !== null && ! $role->paysOwn && in_array($role->role, [Role::Agent, Role::PropertyManager], true);
+    }
+
     /** Someone who may not pay asks the owner of the agency. The owner gets a task that opens the same page with the same homes. */
     public function ask(#[CurrentUser] User $user, Request $request, AgencyDirectory $directory, TaskBook $tasks, Notifier $notifier): RedirectResponse
     {
         $role = $this->current->get();
-        abort_if($role?->agencyId === null || $role->can(Permission::Publish), 409, 'You can publish this yourself.');
+        abort_if($role?->agencyId === null || ($role->can(Permission::Publish) && ! self::mayChoose($role)), 409, 'You can publish this yourself.');
         $input = $request->validate(['homes' => ['required', 'array', 'min:1', 'max:100'], 'homes.*' => ['integer', 'distinct'], 'campaign' => ['nullable', Rule::enum(Campaign::class)]]);
         $homes = array_values(array_filter($this->homes->waiting($user, $role, array_values(array_map(intval(...), $input['homes']))), fn (array $one): bool => $one['missing'] === []));
         $owner = User::query()->find($directory->owner($role->agencyId));

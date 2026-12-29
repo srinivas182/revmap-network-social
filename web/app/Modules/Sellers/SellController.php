@@ -274,7 +274,7 @@ final class SellController
         $number = fn (int $most): array => ['nullable', 'integer', 'min:0', "max:{$most}"];
 
         return [
-            'kind' => ['required', Rule::in(['residential', 'land', 'rural'])], 'category' => ['required', 'string', 'max:40'], 'unit' => ['nullable', 'string', 'max:20'], 'street_number' => ['required', 'string', 'max:30'], 'street' => ['required', 'string', 'max:120'],
+            'kind' => ['required', Rule::in(['residential', 'land', 'rural'])], 'category' => ['required', 'string', 'max:40'], 'unit' => ['nullable', 'string', 'max:20', 'regex:/^(?=.*\d)[\w \-\/.]{1,20}$|^[A-Za-z]{1,2}$/'], 'street_number' => ['required', 'string', 'max:30'], 'street' => ['required', 'string', 'max:120'],
             'suburb' => ['required', 'string', 'max:80'], 'state' => ['required', Rule::exists('seller_states', 'state')], 'postcode' => ['required', 'digits:4', new PostcodeInState], 'beds' => $number(99), 'baths' => $number(99), 'cars' => $number(99), 'land_m2' => $number(100_000_000), 'hope' => ['nullable', 'integer', 'min:1000', 'max:2000000000'], 'sell_when' => ['required', Rule::in(['now', 'soon', 'later', 'unsure'])],
         ];
     }
@@ -282,6 +282,6 @@ final class SellController
     /** @return array<string, string> */
     private static function words(): array
     {
-        return ['category.required' => 'Choose the type.', 'street_number.required' => 'Type the number.', 'street.required' => 'Type the street.', 'suburb.required' => 'Type the suburb.', 'state.required' => 'Choose the state.', 'postcode.required' => 'Type the postcode.', 'postcode.digits' => 'Four numbers.', 'hope.min' => 'Type the whole price, such as 650000.'];
+        return ['unit.regex' => 'A unit has a number or a letter, such as 2, 3A or G4.', 'category.required' => 'Choose the type.', 'street_number.required' => 'Type the number.', 'street.required' => 'Type the street.', 'suburb.required' => 'Type the suburb.', 'state.required' => 'Choose the state.', 'postcode.required' => 'Type the postcode.', 'postcode.digits' => 'Four numbers.', 'hope.min' => 'Type the whole price, such as 650000.'];
     }
 }

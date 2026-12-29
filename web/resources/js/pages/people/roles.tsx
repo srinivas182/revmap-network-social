@@ -69,7 +69,7 @@ function Leave({ held }: { held: Held }) {
     const form = useForm({ id: held.id, last_day: held.leavesOn ?? '' });
     return (
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post('/roles/leave'); }}>
-            <TextField label="Your last day" type="date" help="Leave it empty to leave now." value={form.data.last_day} onChange={(event) => form.setData('last_day', event.target.value)} error={form.errors.last_day} />
+            <TextField future label="Your last day" type="date" help="Leave it empty to leave now." value={form.data.last_day} onChange={(event) => form.setData('last_day', event.target.value)} error={form.errors.last_day} />
             <p className="text-ink-soft">We tell the owner. Your homes and open leads there go to them, or to the person they choose. Your own account stays.</p>
             <Button type="submit" look="danger" busy={form.processing} className="w-full">{form.data.last_day ? 'Tell the owner' : 'Leave now'}</Button>
         </form>

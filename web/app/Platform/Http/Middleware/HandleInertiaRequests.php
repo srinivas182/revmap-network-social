@@ -41,8 +41,8 @@ final class HandleInertiaRequests extends Middleware
             'flash' => ['message' => fn () => $request->session()->get('message'), 'tone' => fn () => $request->session()->get('tone')],
             'menu' => fn (): array => $user === null ? [] : $this->menu($user),
             'todo' => fn (): object => (object) ($user === null || ($role = $this->current->get()) === null ? [] : $this->waiting->of($user, $role, array_column($this->menu($user), 'href'))),
-            'role' => fn (): ?array => $user === null ? null : $this->describe($this->current->get()),
-            'roles' => fn (): array => $user === null ? [] : array_map($this->describe(...), $this->current->all($user)),
+            'myRole' => fn (): ?array => $user === null ? null : $this->describe($this->current->get()),
+            'myRoles' => fn (): array => $user === null ? [] : array_map($this->describe(...), $this->current->all($user)),
         ];
     }
 

@@ -6,6 +6,7 @@ import { Card, PageTitle } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField } from '@/ui/field';
 import { PlaceBox } from '@/ui/place-box';
+import { PlaceFields } from '@/ui/place-fields';
 import { TextButton } from '@/ui/text-button';
 
 type Address = { unit: string; street_number: string; street: string; suburb: string; state: string; postcode: string };
@@ -14,7 +15,7 @@ type Options = { kinds: { key: string; label: string; categories: string[]; room
 const text = (value: string | number | null | undefined) => (value === null || value === undefined ? '' : String(value));
 
 export default function HomeCard({ card, options }: { card: Saved | null; options: Options }) {
-    const form = useForm({ kind: card?.kind ?? 'residential', category: card?.category ?? 'House', unit: text(card?.unit), street_number: text(card?.street_number), street: text(card?.street), suburb: text(card?.suburb), state: card?.state ?? 'VIC', postcode: text(card?.postcode), beds: text(card?.beds), baths: text(card?.baths), cars: text(card?.cars), land_m2: text(card?.land_m2), hope: text(card?.hope), sell_when: card?.sell_when ?? 'unsure' });
+    const form = useForm({ kind: card?.kind ?? 'residential', category: card?.category ?? 'House', unit: text(card?.unit), street_number: text(card?.street_number), street: text(card?.street), suburb: text(card?.suburb), state: card?.state ?? '', postcode: text(card?.postcode), beds: text(card?.beds), baths: text(card?.baths), cars: text(card?.cars), land_m2: text(card?.land_m2), hope: text(card?.hope), sell_when: card?.sell_when ?? 'unsure' });
     const [find, setFind] = useState('');
     const [going, setGoing] = useState(false);
     const { data, errors } = form;
@@ -32,7 +33,7 @@ export default function HomeCard({ card, options }: { card: Saved | null; option
                 {fixed ? <div><p className="font-medium">Address</p><p className="text-lg">{data.unit && `${data.unit}/`}{data.street_number} {data.street}, {data.suburb} {data.state} {data.postcode}</p><p className="text-sm text-ink-soft">It stays, because your papers are for this address.</p></div> : <>
                     <PlaceBox<Address & { id: string }> label="Find the address" placeholder="Start with the number, such as 12 Sample" value={find} onChange={setFind} address="/places/addresses" words={(one) => `${one.unit ? `${one.unit}/` : ''}${one.street_number} ${one.street}, ${one.suburb} ${one.state} ${one.postcode}`} onPick={(one) => { setFind(''); form.setData({ ...data, unit: one.unit ?? '', street_number: one.street_number, street: one.street, suburb: one.suburb, state: one.state, postcode: one.postcode }); }} />
                     <div className="grid grid-cols-2 gap-4 sm:grid-cols-[110px_110px_1fr]">{field('unit', 'Unit')}{field('street_number', 'Number', { required: true })}<div className="col-span-2 sm:col-span-1">{field('street', 'Street', { autoComplete: 'off', required: true })}</div></div>
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-[1fr_110px_130px]"><div className="col-span-2 sm:col-span-1">{field('suburb', 'Suburb', { required: true })}</div><SelectField label="State" options={options.states.map((one) => ({ value: one, label: one }))} value={data.state} onChange={(event) => form.setData('state', event.target.value)} error={errors.state} />{field('postcode', 'Postcode', { inputMode: 'numeric', maxLength: 4, required: true })}</div>
+                    <PlaceFields required states={options.states} value={data} errors={errors} onChange={(place) => form.setData((was) => ({ ...was, ...place }))} />
                 </>}
                 {kind?.rooms ? <div className="grid grid-cols-3 gap-4">{field('beds', 'Bedrooms', count)}{field('baths', 'Bathrooms', count)}{field('cars', 'Cars', count)}</div> : null}
                 {field('land_m2', 'Land in square metres', { inputMode: 'numeric' })}

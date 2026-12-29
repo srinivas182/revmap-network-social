@@ -88,7 +88,7 @@ final class OpenHomes implements PublicHomes
         $sold = in_array($home->status, [Status::Sold, Status::Let], true);
 
         return [
-            'slug' => self::slug($home), 'kind' => $home->kind->value, 'rental' => $rental, 'ended' => $sold, 'description' => $home->description, 'features' => $home->features, 'groups' => HomeFeatures::sort($home->features), 'rooms' => Rooms::said($home->rooms), 'building' => $home->building_m2,
+            'slug' => self::slug($home), 'kind' => $home->kind->value, 'rental' => $rental, 'ended' => $sold, 'description' => $home->description, 'features' => $home->features, 'groups' => HomeFeatures::sort($home->features), 'rooms' => [...Rooms::said($home->rooms), ...Terms::said($home)], 'building' => $home->building_m2,
             'media' => $home->media->map(fn (Media $one): array => $one->toView($this->files))->values()->all(), 'video' => $home->video_url, 'tour' => $home->tour_url,
             'visits' => $sold ? [] : $home->visits->filter(fn (Visit $one): bool => $one->ends_at->isFuture())->map(fn (Visit $one): array => ['id' => $one->id, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String()])->values()->all(),
             'auction' => ! $sold && $home->auction_at?->isFuture() ? $home->auction_at->toIso8601String() : null, 'bond' => $rental ? $home->bond : null, 'available' => $rental && ! $sold ? $home->available_on?->toDateString() : null, 'soldOn' => $home->sold_on?->toDateString(),

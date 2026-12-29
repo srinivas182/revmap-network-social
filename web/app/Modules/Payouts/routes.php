@@ -10,7 +10,7 @@ Route::middleware('auth')->prefix('payout')->group(function (): void {
     Route::get('/', [PayoutController::class, 'index']);
     Route::get('/sum', [PayoutController::class, 'sum'])->middleware('throttle:places');
     Route::get('/papers/{id}', [PayoutController::class, 'paper'])->whereNumber('id')->middleware('throttle:form');
-    Route::get('/details', [DetailsController::class, 'show'])->middleware('recent');
+    Route::get('/details', [DetailsController::class, 'show'])->middleware('recent:5');
     Route::post('/details/check', [DetailsController::class, 'check'])->middleware('throttle:form');
 
     Route::middleware(['recent', 'throttle:form'])->group(function (): void {

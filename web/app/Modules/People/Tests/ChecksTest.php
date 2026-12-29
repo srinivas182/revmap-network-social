@@ -11,6 +11,7 @@ use App\Modules\People\CheckDocument;
 use App\Modules\People\Membership;
 use App\Modules\People\People;
 use App\Platform\Roles\Role;
+use App\Platform\Settings\Settings;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -21,6 +22,8 @@ const GOOD_ABN = '51 824 753 556';
 beforeEach(function (): void {
     Mail::fake();
     Storage::fake('local');
+    // Here SRE looks at everyone itself. TestDayThreeTest has the way through an agency.
+    app(Settings::class)->set('people.through-agency', false, 'test');
 });
 
 function person(Role $role): User
@@ -50,7 +53,7 @@ it('takes an agency from details to approved', function (): void {
     $user = person(Role::Agency);
     $role = roleOf($user, Role::Agency);
     $this->actingAs($user)->get('/team')->assertRedirect('/checks');
-    $this->post("/checks/{$role->id}", licence())->assertRedirect('/dashboard');
+    $this->post("/checks/{$role->id}", licence())->assertRedirect("/checks/{$role->id}");
     $this->get('/team')->assertRedirect('/checks');
 
     $check = Check::query()->sole();

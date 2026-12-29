@@ -64,7 +64,9 @@ final readonly class MailController
     {
         $words = trim((string) $request->string('q')->limit(40, ''));
         $not = [$user->id];
-        $ids = [];
+        // The code of a member is one person, whatever their name.
+        $code = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $words));
+        $ids = strlen($code) === 8 ? User::query()->where('share_code', $code)->whereKeyNot($user->id)->where('is_staff', false)->whereNull('closes_at')->whereNull('suspended_at')->pluck('id')->map(fn (mixed $id): int => (int) $id)->all() : [];
 
         foreach (mb_strlen($words) < 2 ? [] : [Role::Agent, Role::Agency, Role::BuyersAgent, Role::PropertyManager, Role::Staff, Role::Seller, Role::Socialiser, Role::Community, Role::Advertiser, Role::Buyer] as $role) {
             $ids = [...$ids, ...array_diff($this->faces->find($role, $words, $not, 6), $ids)];
@@ -74,7 +76,7 @@ final readonly class MailController
             }
         }
 
-        return response()->json($this->names(array_slice($ids, 0, 12)));
+        return response()->json($this->names(array_slice(array_values($ids), 0, 12)));
     }
 
     /** One person, for the Email button on another page. */
@@ -167,6 +169,12 @@ final readonly class MailController
         ];
     }
 
+    /** Easier to read and to say in two halves. */
+    public static function code(string $code): string
+    {
+        return trim(chunk_split($code, 4, ' '));
+    }
+
     /** @return array<string, mixed> */
     private function draft(Mail $mail): array
     {
@@ -188,10 +196,10 @@ final readonly class MailController
     private function names(array $ids): array
     {
         $faces = $this->faces->of($ids);
-        // Two people can have one name. The place or the agency, the month they joined and the number of the member tell them apart.
-        $known = User::query()->whereKey($ids)->get(['id', 'created_at'])->keyBy('id');
+        // Two people can have one name. The agency, the month they joined and the member code tell them apart. A person finds their code in My profile.
+        $known = User::query()->whereKey($ids)->get(['id', 'created_at', 'share_code'])->keyBy('id');
         $works = array_filter(array_map(fn (int $id): ?string => $this->directory->names(array_slice($this->directory->of($id), 0, 1))[$this->directory->of($id)[0] ?? 0] ?? null, array_combine($ids, $ids)));
 
-        return array_map(fn (int $id): array => ['id' => $id, 'name' => $faces[$id]['name'], 'label' => $faces[$id]['label'], 'photo' => $faces[$id]['photo'], 'more' => implode(', ', array_filter([$works[$id] ?? null, 'since '.$known[$id]->created_at->format('F Y'), "No. {$id}"]))], array_values(array_filter($ids, fn (int $id): bool => isset($faces[$id]))));
+        return array_map(fn (int $id): array => ['id' => $id, 'name' => $faces[$id]['name'], 'label' => $faces[$id]['label'], 'photo' => $faces[$id]['photo'], 'more' => implode(', ', array_filter([$works[$id] ?? null, 'since '.$known[$id]->created_at->format('F Y'), 'code '.self::code((string) $known[$id]->share_code)]))], array_values(array_filter($ids, fn (int $id): bool => isset($faces[$id]))));
     }
 }

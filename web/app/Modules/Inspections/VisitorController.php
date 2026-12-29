@@ -18,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -137,6 +138,16 @@ final class VisitorController
     public function arrive(#[CurrentUser] ?User $user, Request $request, Door $door, string $code): JsonResponse
     {
         $time = $door->open($code) ?? abort(410, 'This open home has ended.');
+
+        // A member types one number, and we know the rest. The answer says no name, so nobody can look somebody up here.
+        if (filled($request->input('member'))) {
+            $request->validate(['member' => ['string', 'max:30'], 'key' => ['required', 'uuid'], ...Arr::only(self::person($time->home), ['agree', 'agreement'])], self::SAY);
+            $member = User::ofMember((string) $request->input('member')) ?? throw ValidationException::withMessages(['member' => 'We do not find this code or mobile. Check it, or choose No and type your name.']);
+            $this->visits->arrive($time, ['name' => $member->name, 'email' => $member->email, 'phone' => $member->phone, 'people' => max(1, min(20, $request->integer('people', 1)))], $member, 'qr', true, (string) $request->input('key'));
+
+            return response()->json(['ok' => true]);
+        }
+
         $input = $request->validate([...self::person($time->home), 'email' => ['nullable', 'required_without:phone', 'email:rfc', 'max:190'], 'people' => ['nullable', 'integer', 'min:1', 'max:20'], 'key' => ['required', 'uuid']], self::SAY);
         filled($request->input('company_url')) || $this->visits->arrive($time, self::who($input), $user, 'qr', true, $input['key']);
 

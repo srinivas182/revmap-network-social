@@ -63,7 +63,7 @@ it('lets each person listen to their own line only', function (): void {
     $ask = fn (int $id) => $this->actingAs($this->user)->postJson('/broadcasting/auth', ['channel_name' => "private-person.{$id}", 'socket_id' => '1.1']);
     $ask($this->user->id)->assertOk()->assertJsonStructure(['auth']);
     $ask($this->user->id + 1)->assertForbidden();
-    $this->get('/alerts')->assertInertia(fn ($page) => $page->where('news.line.key', 'k')->where('news.me', $this->user->id));
+    $this->get('/alerts')->assertInertia(fn ($page) => $page->where('myNews.line.key', 'k')->where('myNews.me', $this->user->id));
 });
 
 it('shows every kind of email to SRE, and sends a test only to the person who asks', function (): void {

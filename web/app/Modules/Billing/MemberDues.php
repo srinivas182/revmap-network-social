@@ -19,6 +19,8 @@ final readonly class MemberDues implements Dues
             throw ValidationException::withMessages(['order' => 'Paying online is not open yet.']);
         }
 
+        // Outside the writing of the new bill, so a payment that Stripe knows of is kept.
+        $this->checkout->clear(Kind::Member, [$subjectId]);
         $bill = DB::transaction(function () use ($user, $agencyId, $name, $words, $cents, $subjectId): Bill {
             $payer = Payer::query()->createOrFirst($agencyId === null ? ['user_id' => $user->id] : ['agency_id' => $agencyId], ['name' => $name, 'email' => $user->email]);
 

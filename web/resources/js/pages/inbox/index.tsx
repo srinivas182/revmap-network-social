@@ -26,7 +26,7 @@ export default function InboxPage({ area, show, search, hasMore, threads, thread
     const isAgent = agents.includes(role?.key ?? '');
     const base = isAsked ? '/enquiries/chats' : '/messages';
     const query = `${show === 'open' ? '' : `show=${show}`}${search ? `&search=${encodeURIComponent(search)}` : ''}`;
-    useNews(thread ? null : 'alerts', () => router.reload({ only: ['threads', 'news'] }), 30);
+    useNews(thread ? null : 'alerts', () => router.reload({ only: ['threads', 'myNews'] }), 30);
     return (
         <>
             <Head title={thread ? thread.name : isAsked ? 'Enquiries' : 'Messages'} />
@@ -74,7 +74,7 @@ function Talk({ thread, replies, ai, back }: { thread: Thread; replies: Reply[];
     const isSupport = thread.kind === 'support';
     const done = (isDone: boolean, helped?: boolean) => router.put(`/messages/${thread.id}/done`, { done: isDone, ...(helped === undefined ? {} : { helped }) }, { onSuccess: close('menu') });
     // The list beside it follows.
-    const change = useCallback(() => router.reload({ only: ['threads', 'news'] }), []);
+    const change = useCallback(() => router.reload({ only: ['threads', 'myNews'] }), []);
     const changed = useCallback((batch: Batch) => { if (batch.messages.length > 0 || batch.isBlocked !== thread.isBlocked) change(); }, [change, thread.isBlocked]);
     const row = 'flex min-h-13 w-full items-center gap-3.5 border-b border-line text-left text-lg last:border-0';
     return (

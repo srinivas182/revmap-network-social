@@ -2,11 +2,12 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, TriangleAlert } from '@/ui/icons';
 import { formatDateTime } from '@/lib/format';
 import { Button } from '@/ui/button';
+import { Signature } from '@/ui/sign-box';
 import { Card, PageTitle } from '@/ui/card';
 import { TextField, Toggle } from '@/ui/field';
 import { Pair } from './parts';
 
-type Props = { person: { id: number; member: string; email: string; kind: string; name: string; address: string; abn: string | null; abnName: string | null; gst: boolean; statement: string | null; words: string; signedBy: string; signedAt: string; bank: { name: string; bsb: string; number: string }; status: string; doubts: string[]; reason: string | null; askGst: boolean } };
+type Props = { person: { id: number; member: string; email: string; kind: string; name: string; address: string; abn: string | null; abnName: string | null; gst: boolean; statement: string | null; words: string; signedBy: string; drawn: string | null; signedAt: string; bank: { name: string; bsb: string; number: string }; status: string; doubts: string[]; reason: string | null; askGst: boolean } };
 
 export default function TaxPerson({ person }: Props) {
     const form = useForm<{ reason: string; gst: boolean }>({ reason: '', gst: person.gst });
@@ -25,7 +26,7 @@ export default function TaxPerson({ person }: Props) {
                     <div className="mt-4 grid grid-cols-2 gap-2.5"><Button look="line" busy={form.processing} onClick={() => send(false)}>Say no</Button><Button busy={form.processing} onClick={() => send(true)}>It is right</Button></div>
                 </Card>}
                 <Card title="What they told us"><dl className="grid gap-2.5"><Pair name="Who">{person.kind}</Pair><Pair name="Legal name">{person.name}</Pair><Pair name="Address">{person.address}</Pair><Pair name="ABN">{person.abn ?? 'None'}</Pair>{person.abnName && <Pair name="In the register">{person.abnName}</Pair>}<Pair name="GST">{person.gst ? 'Registered' : 'Not registered'}</Pair><Pair name="Bank account">{person.bank.name}</Pair><Pair name="BSB and number">{person.bank.bsb} {person.bank.number}</Pair></dl></Card>
-                <Card title="What they signed"><blockquote className="rounded-control bg-canvas p-4">{person.words}</blockquote><p className="mt-3 text-ink-soft">{person.signedBy}, {formatDateTime(person.signedAt)}</p></Card>
+                <Card title="What they signed"><blockquote className="rounded-control bg-canvas p-4">{person.words}</blockquote><p className="mt-3 text-ink-soft">{person.signedBy}, {formatDateTime(person.signedAt)}</p>{person.drawn && <Signature path={person.drawn} />}</Card>
             </div>
         </>
     );

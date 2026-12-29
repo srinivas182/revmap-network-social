@@ -24,6 +24,14 @@ if (typeof window !== 'undefined') {
         event.preventDefault();
         say(status === 429 ? 'That was a little too fast. Please wait a minute and try again.' : status === 419 ? 'You were away for a while. Open the page again, then send it once more.' : 'That did not work, and nothing was sent. Please try again in a minute.', 'bad');
     });
+    // A form with a mistake leads to it, on every page. A window over the page comes first.
+    router.on('error', () => setTimeout(() => {
+        const place = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.querySelector('main') ?? document.body;
+        const wrong = [...place.querySelectorAll<HTMLElement>('[role=alert]')].find((one) => one.offsetParent !== null && one.textContent?.trim() !== '');
+        wrong?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        const id = wrong?.id.replace(/-note$/, '');
+        if (id) document.getElementById(id)?.focus({ preventScroll: true });
+    }, 60));
     router.on('networkError', () => say('You are not online now, or SRE does not answer. Please try again.', 'bad'));
 }
 

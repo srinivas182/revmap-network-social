@@ -49,12 +49,12 @@ it('opens a link in the role that it is for, and says so', function (): void {
     $this->actingAs($this->person);
 
     $page = $this->get('/leads')->assertOk();
-    expect($page->inertiaProps('role.agency'))->toBe('Bay Realty')->and($page->inertiaProps('flash.message'))->toBe('Opened as Agent, Bay Realty.')->and(($this->now)())->toBe((string) $bay->id);
+    expect($page->inertiaProps('myRole.agency'))->toBe('Bay Realty')->and($page->inertiaProps('flash.message'))->toBe('Opened as Agent, Bay Realty.')->and(($this->now)())->toBe((string) $bay->id);
 
     // The same kind of page of the other agency: the lead decides, not the order of the roles.
     $lead = ($this->lead)($hill->agency()->firstOrFail());
     $page = $this->get("/leads/{$lead->id}")->assertOk();
-    expect($page->inertiaProps('role.agency'))->toBe('Hill Homes')->and(($this->now)())->toBe((string) $hill->id);
+    expect($page->inertiaProps('myRole.agency'))->toBe('Hill Homes')->and(($this->now)())->toBe((string) $hill->id);
 
     // Nothing is said when the role already fits.
     expect($this->get("/leads/{$lead->id}")->assertOk()->inertiaProps('flash.message'))->toBeNull();
@@ -64,7 +64,7 @@ it('looks for a role that may, when this one may not', function (): void {
     $small = ($this->hold)(Role::Staff, ($this->agency)('Bay Realty'), may: [Permission::Listings->value]);
     $big = ($this->hold)(Role::Staff, ($this->agency)('Hill Homes'));
     ($this->use)($small);
-    expect($this->actingAs($this->person)->get('/leads')->assertOk()->inertiaProps('role.id'))->toBe((string) $big->id);
+    expect($this->actingAs($this->person)->get('/leads')->assertOk()->inertiaProps('myRole.id'))->toBe((string) $big->id);
 });
 
 it('stays "not found" for anyone without the role, and keeps the role they had', function (): void {
@@ -103,7 +103,7 @@ it('opens a round of offers on the side that sells', function (): void {
     $agent = ($this->hold)(Role::Agent, ($this->agency)('Bay Realty'));
     ($this->use)($buyer);
     $round = Round::query()->create(['listing_id' => ($this->home)($agent->agency()->firstOrFail())->id, 'opened_by' => $this->person->id, 'late_minutes' => 10, 'shows' => 'none', 'ends_at' => now()->addWeek(), 'first_end' => now()->addWeek(), 'terms' => ['deposit' => 10, 'days' => 60, 'conditions' => [], 'note' => null]]);
-    $this->actingAs($this->person)->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->component('offers/board')->where('role.id', (string) $agent->id));
+    $this->actingAs($this->person)->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->component('offers/board')->where('myRole.id', (string) $agent->id));
 });
 
 it('tells the app which role a link needs, before it opens', function (): void {
@@ -177,7 +177,7 @@ it('offers two more roles on the dashboard, and one press adds one', function ()
     expect(array_column($this->get('/dashboard')->inertiaProps('more'), 'key'))->toBe(['seller', 'socialiser']);
     $this->post('/roles', ['role' => 'seller'])->assertRedirect('/dashboard');
     $page = $this->get('/dashboard');
-    expect($page->inertiaProps('role.key'))->toBe('seller')->and(array_column($page->inertiaProps('more'), 'key'))->toBe(['socialiser']);
+    expect($page->inertiaProps('myRole.key'))->toBe('seller')->and(array_column($page->inertiaProps('more'), 'key'))->toBe(['socialiser']);
     app(Features::class)->change('people.more-roles', Audience::Off, 'test');
     expect($this->get('/dashboard')->inertiaProps('more'))->toBe([]);
 });

@@ -7,7 +7,7 @@ import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
 import { TextArea } from '@/ui/text-area';
 
-type To = { to: string; agreement: string; types: { key: string; label: string; needsWords: boolean }[]; name: string | null; email: string | null; phone: string | null };
+type To = { members?: boolean; to: string; agreement: string; types: { key: string; label: string; needsWords: boolean }[]; name: string | null; email: string | null; phone: string | null };
 
 /** One short form for a home, an agent and an advert. The box starts empty, and the words beside it are the ones we keep. */
 export function AskForm({ kind, id, rental = false, words = '', done }: { kind: 'home' | 'agent' | 'advert'; id: number; rental?: boolean; words?: string; done: () => void }) {
@@ -28,6 +28,7 @@ export function AskForm({ kind, id, rental = false, words = '', done }: { kind: 
     }, [kind, id]);
     if (to === null) return <p role="status" className="py-8 text-center text-ink-soft">One moment</p>;
     if (to === false) return <p role="alert" className="py-6 text-center">This form is not open now. Please call instead.</p>;
+    if (to.members) return <div className="py-3 text-center"><p className="text-lg font-semibold">Sign in to ask {to.to}</p><p className="mt-1 text-ink-soft">It is free. Then you come back here, and see the answer in your enquiries.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><ButtonLink look="line" href="/login">Sign in</ButtonLink><ButtonLink href="/join?role=buyer">Join free</ButtonLink></div></div>;
     if (sent) return <div role="status" className="py-4 text-center"><span aria-hidden className="mx-auto grid size-14 place-items-center rounded-pill bg-good-soft text-good"><Check size={30} /></span><p className="mt-3 text-xl font-bold">Sent to {to.to}</p><p className="mt-1 text-ink-soft">{sent.talk ? 'The answer comes in your messages.' : 'They answer you directly.'}</p><div className={`mt-5 grid gap-2.5 ${sent.talk ? 'grid-cols-2' : ''}`}><Button look={sent.talk ? 'line' : 'action'} onClick={done}>Done</Button>{sent.talk && <ButtonLink href={`/messages/${sent.talk}`}>Open it</ButtonLink>}</div></div>;
     const send = async (event: FormEvent) => {
         event.preventDefault();

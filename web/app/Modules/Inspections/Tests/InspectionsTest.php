@@ -346,3 +346,30 @@ it('says what is wrong with the day or the time of an open home', function (): v
     $post($now->toDateString(), $now->addHour()->format('H:i'))->assertSessionHasNoErrors();
     $post($now->addYear()->toDateString(), '10:00')->assertSessionHasErrors('day');
 });
+
+it('checks a member in with one number, and tells nobody who it was', function (): void {
+    $visit = ($this->open)('2027-02-01 14:00');
+    $code = Str::afterLast((string) $this->actingAs($this->mia)->get("/inspections/open/{$visit->id}")->inertiaProps('visit.link'), '/');
+    auth()->logout();
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 14:05', 'Australia/Melbourne'));
+    $words = $this->get("/in/{$code}")->inertiaProps('agreement');
+    $ben = User::factory()->create(['name' => 'Ben Member', 'phone' => '+61412345678', 'phone_verified_at' => now(), 'share_code' => 'ABCD2345']);
+    $come = fn (string $member) => $this->postJson("/in/{$code}", ['member' => $member, 'agree' => true, 'agreement' => $words, 'key' => (string) Str::uuid()]);
+
+    $come('ZZZZ 9999')->assertJsonValidationErrors('member');
+    $come('abcd 2345')->assertOk()->assertExactJson(['ok' => true]);
+    $come('0412 345 678')->assertOk();
+    expect(Booking::query()->sole()->only(['name', 'came_by']))->toBe(['name' => 'Ben Member', 'came_by' => 'qr']);
+
+    // A number that nobody proved belongs to nobody.
+    $ben->forceFill(['phone_verified_at' => null])->save();
+    $come('0412 345 678')->assertJsonValidationErrors('member');
+});
+
+it('says so when a visitor cancelled while the list was open', function (): void {
+    $visit = ($this->open)('2027-02-01 14:00');
+    ($this->book)(['visit' => $visit->id]);
+    $booking = Booking::query()->sole();
+    $booking->update(['status' => 'cancelled']);
+    $this->actingAs($this->mia)->post("/inspections/{$booking->id}/came", [], ['X-Inertia' => 'true'])->assertSessionHas('message', "{$booking->name} cancelled this visit. The list is up to date now.");
+});

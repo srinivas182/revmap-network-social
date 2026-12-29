@@ -21,6 +21,12 @@ final readonly class RoleRules
         return $this->settings->get('people.community-alone') !== false;
     }
 
+    /** The agency vouches for its agents. */
+    public function throughAgency(): bool
+    {
+        return $this->settings->get('people.through-agency') !== false;
+    }
+
     /** @return string|null why this person cannot add this role, or null when they can */
     public function against(User $user, Role $role): ?string
     {
@@ -29,6 +35,7 @@ final readonly class RoleRules
 
         return match (true) {
             in_array($role, $held, true) => null,
+            $role === Role::Agency && ($works = $this->agencyOf($user->id, 0)) !== null => "You work for {$works}. Leave it first, under My roles. Then you can open your own agency. Your network stays with you.",
             $this->communityIsAlone() && in_array(Role::Community, $held, true) => 'A group has its own login, so this login keeps one role. Use another email for your own account.',
             $this->communityIsAlone() && $role === Role::Community && $held !== [] => 'A group has its own login. Sign out, press Join Now and use the email of the group.',
             $this->settings->get('people.one-agent-type') !== false && $other !== [] && in_array($role, self::AGENTS, true) => 'You are '.reset($other)->label().' already. One person has one kind of agent. Ask SRE if you need to change it.',

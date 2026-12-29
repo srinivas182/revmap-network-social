@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Must } from './field';
 
 /** A text box that suggests while someone types. Arrow keys, Enter and Escape work as people expect. */
-export function PlaceBox<Item>({ label, hideLabel = false, small = false, value, onChange, address, words, onPick, onEnter, placeholder, className = '', children, none }: {
+export function PlaceBox<Item>({ label, hideLabel = false, small = false, value, onChange, address, words, onPick, onEnter, placeholder, className = '', children, none, must = false, disabled = false }: {
+    must?: boolean; disabled?: boolean;
     /** What to say when nothing has that name. */
     none?: string;
     label: string; hideLabel?: boolean; small?: boolean; value: string; onChange: (value: string) => void; address: string; words: (item: Item) => string; onPick: (item: Item) => void; onEnter?: () => void; placeholder?: string; className?: string; children?: ReactNode;
@@ -35,10 +37,10 @@ export function PlaceBox<Item>({ label, hideLabel = false, small = false, value,
     };
     return (
         <div className={`relative ${className}`}>
-            <label htmlFor={id} className={hideLabel ? 'sr-only' : 'font-medium'}>{label}</label>
-            <input id={id} type="text" role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-list`} aria-activedescendant={open && at >= 0 ? `${id}-${at}` : undefined} value={value} placeholder={placeholder}
+            <label htmlFor={id} className={hideLabel ? 'sr-only' : 'font-medium'}>{label}{must && <Must />}</label>
+            <input id={id} type="text" role="combobox" disabled={disabled} autoComplete="off" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-list`} aria-activedescendant={open && at >= 0 ? `${id}-${at}` : undefined} value={value} placeholder={placeholder}
                 onChange={(event) => { typed.current = true; setEmpty(false); onChange(event.target.value); if (event.target.value.trim().length < 2) setOpen(false); }} onKeyDown={key} onBlur={() => setOpen(false)}
-                className={small ? 'block min-h-10 w-full bg-transparent px-2.5 text-ink outline-none placeholder:text-ink-soft lg:min-h-7.5 lg:text-[0.82rem]' : hideLabel ? 'block min-h-12 w-full bg-transparent px-4 text-ink outline-none placeholder:text-ink-soft' : 'mt-1.5 block min-h-12 w-full rounded-control border border-line-strong bg-surface px-3.5 text-ink placeholder:text-ink-soft'} />
+                className={small ? 'block min-h-10 w-full bg-transparent px-2.5 text-ink outline-none placeholder:text-ink-soft lg:min-h-7.5 lg:text-[0.82rem]' : hideLabel ? 'block min-h-12 w-full bg-transparent px-4 text-ink outline-none placeholder:text-ink-soft' : 'mt-1.5 block min-h-12 w-full rounded-control border border-line-strong bg-surface px-3.5 text-ink placeholder:text-ink-soft disabled:bg-canvas'} />
             {children}
             {none && isEmpty && value.trim().length > 1 && <p role="status" className="mt-1.5 text-sm font-medium text-warn">{none}</p>}
             {/* The keyboard works from the box above, as the combobox pattern asks. */}

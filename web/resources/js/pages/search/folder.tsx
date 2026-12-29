@@ -88,7 +88,7 @@ function OnePerson({ one, folder, runs, levels }: { one: Person; folder: Folder;
     const put = (change: { level?: string; ends?: string }) => { const ends = change.ends ?? until; router.put(`${now(folder.id)}/people/${one.id}`, { level: change.level ?? one.level, ends: ends ? new Date(ends).toISOString() : null }, quiet); };
     return (
         <li className="border-t border-line py-3"><div className="flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1 basis-48"><strong className="block font-semibold">{one.name}</strong><span className="text-ink-soft wrap-anywhere">{[one.kin, one.email].filter(Boolean).join(', ') || levels[one.level]}</span></span>{may ? <Button look="line" onClick={() => { if (window.confirm(`Remove ${one.name}?`)) router.delete(`${now(folder.id)}/people/${one.id}`, quiet); }}>Remove</Button> : <Badge>{levels[one.level]}</Badge>}</div>
-            {may && <div className="mt-2 grid gap-3 sm:grid-cols-2"><SelectField label="May" options={list(levels).filter((level) => folder.mine || level.value !== 'manage')} value={one.level} onChange={(event) => put({ level: event.target.value })} /><TextField label="Until" type="datetime-local" help={until ? undefined : 'Empty: no end'} value={until} onChange={(event) => setUntil(event.target.value)} onBlur={() => { if (until !== local(one.ends)) put({ ends: until }); }} /></div>}
+            {may && <div className="mt-2 grid gap-3 sm:grid-cols-2"><SelectField label="May" options={list(levels).filter((level) => folder.mine || level.value !== 'manage')} value={one.level} onChange={(event) => put({ level: event.target.value })} /><TextField future label="Until" type="datetime-local" help={until ? undefined : 'Empty: no end'} value={until} onChange={(event) => setUntil(event.target.value)} onBlur={() => { if (until !== local(one.ends)) put({ ends: until }); }} /></div>}
         </li>
     );
 }
@@ -147,7 +147,7 @@ function Access({ folder, done }: { folder: Folder; done: () => void }) {
     return (
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.transform((data) => ({ ...data, until: data.how === 'until' && data.until ? new Date(data.until).toISOString() : null }) as unknown as typeof data); form.put(`${now(folder.id)}/access`, { preserveScroll: true, onSuccess: done }); }}>
             <fieldset><legend className="sr-only">Access</legend><div className="grid gap-2.5">{ways.map(([key, label, words]) => <label key={key} className="flex min-h-16 cursor-pointer flex-col justify-center rounded-control border border-line-strong px-4 py-2.5 has-checked:border-action has-checked:bg-action-soft has-focus-visible:outline-3 has-focus-visible:outline-action"><input type="radio" name="how" className="sr-only" checked={form.data.how === key} onChange={() => form.setData('how', key)} /><strong>{label}</strong><span className="text-ink-soft">{words}</span></label>)}</div></fieldset>
-            {form.data.how === 'until' && <TextField label="Day and time" type="datetime-local" required value={form.data.until} onChange={(event) => form.setData('until', event.target.value)} error={form.errors.until} />}
+            {form.data.how === 'until' && <TextField future label="Day and time" type="datetime-local" required value={form.data.until} onChange={(event) => form.setData('until', event.target.value)} error={form.errors.until} />}
             <Button type="submit" busy={form.processing} className="w-full"><Lock size={18} aria-hidden />Save</Button>
         </form>
     );

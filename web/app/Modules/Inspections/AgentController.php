@@ -137,7 +137,13 @@ final class AgentController
     public function came(#[CurrentUser] User $user, int $id): JsonResponse|RedirectResponse
     {
         $booking = $this->booking($user, $id);
-        abort_unless($booking->status === 'booked', 409, 'This visit was cancelled.');
+
+        // The visitor cancelled while this list was open. Going back brings the fresh list.
+        if ($booking->status !== 'booked' && request()->header('X-Inertia')) {
+            return back()->with('message', "{$booking->name} cancelled this visit. The list is up to date now.");
+        }
+
+        abort_unless($booking->status === 'booked', 409, 'The visitor cancelled this visit.');
         abort_unless($booking->starts_at->subHour()->isPast(), 409, 'You can mark visitors from one hour before the start.');
 
         if ($booking->came_at === null) {
@@ -151,7 +157,12 @@ final class AgentController
     public function confirm(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         $booking = $this->booking($user, $id);
-        abort_unless($booking->is_private && $booking->status !== 'cancelled' && $booking->starts_at->isFuture(), 409);
+
+        if ($booking->status === 'cancelled') {
+            return back()->with('message', "{$booking->name} cancelled this visit. There is nothing to confirm.");
+        }
+
+        abort_unless($booking->is_private && $booking->starts_at->isFuture(), 409);
         $home = $this->home($booking);
         $input = $request->validate(['day' => ['nullable', 'date_format:Y-m-d'], 'time' => ['nullable', 'required_with:day', 'date_format:H:i']]);
         $start = isset($input['day']) ? CarbonImmutable::parse("{$input['day']} {$input['time']}", $home->zone)->utc() : null;

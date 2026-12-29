@@ -43,7 +43,7 @@ it('stops a role that SRE paused, and opens it again', function (): void {
 it('goes on with the other role when one is paused', function (): void {
     $buyer = app(People::class)->add($this->agent, Role::Buyer);
     ($this->pause)('pause');
-    $this->actingAs($this->agent)->get('/dashboard')->assertOk()->assertInertia(fn ($page) => $page->where('role.id', (string) $buyer->id));
+    $this->actingAs($this->agent)->get('/dashboard')->assertOk()->assertInertia(fn ($page) => $page->where('myRole.id', (string) $buyer->id));
     $this->get('/listings')->assertNotFound();
     $this->post('/roles/switch', ['id' => (string) $this->role->id])->assertSessionHasErrors('id');
 });
@@ -74,7 +74,7 @@ it('lets an agent ask an agency, and the owner decides', function (): void {
     $owner->forceFill(['last_role' => (string) $lead->id])->save();
     Agency::query()->create(['name' => 'Sample Closed', 'owner_id' => $owner->id]);
 
-    $this->actingAs($this->agent)->getJson('/checks/agencies?q=sample')->assertExactJson([['id' => $agency->id, 'name' => 'Sample Realty']]);
+    $this->actingAs($this->agent)->getJson('/checks/agencies?q=sample')->assertExactJson([['id' => $agency->id, 'name' => 'Sample Realty', 'place' => "agency {$agency->id}"]]);
     $this->post("/checks/{$this->role->id}/agency", ['agency' => $agency->id])->assertSessionHas('message', 'We asked Sample Realty. You hear from us when they answer.');
     $request = AgencyRequest::query()->sole();
 

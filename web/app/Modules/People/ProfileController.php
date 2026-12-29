@@ -21,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -44,7 +45,7 @@ final class ProfileController
         $agency = $this->ownsAgency() ? AgencyProfile::query()->findOrNew($role?->agencyId) : null;
 
         return Inertia::render('people/profile', [
-            'me' => [...$profile->only(['headline', 'about', 'phone', 'is_shown', 'address', 'calendar_link']), 'links' => (object) ($profile->links ?? []), 'email' => $user->email, 'mobile' => $user->phone, 'isPublic' => $this->isPublic(), 'name' => $user->name, 'photo' => $this->showcase->address($profile->photo, 'm'), 'page' => '/agent/'.($this->showcase->agents([$user->id])[$user->id]['slug'] ?? '')],
+            'me' => [...$profile->only(['headline', 'about', 'phone', 'is_shown', 'address', 'calendar_link']), 'links' => (object) ($profile->links ?? []), 'email' => $user->email, 'mobile' => $user->phone, 'code' => trim(chunk_split((string) $user->share_code, 4, ' ')), 'isPublic' => $this->isPublic(), 'name' => $user->name, 'photo' => $this->showcase->address($profile->photo, 'm'), 'page' => '/agent/'.($this->showcase->agents([$user->id])[$user->id]['slug'] ?? '')],
             'agency' => $agency === null ? null : [...$agency->only(['about', 'phone', 'website', 'address', 'colour', 'contact']), 'email' => $agency->email, 'name' => $role?->agencyName, 'logo' => $this->showcase->address($agency->logo, 'm'), 'page' => '/agency/'.($this->showcase->agencies([(int) $role?->agencyId])[(int) $role?->agencyId]['slug'] ?? '')],
             'signature' => ['on' => $profile->signature['on'] ?? true, 'card' => $this->signatures->make($user, $profile, always: true)], 'kinds' => SignatureMaker::LINKS,
             'ai' => $desk->offer($user, $role?->agencyId), 'approved' => $role->approved ?? false,
@@ -56,6 +57,8 @@ final class ProfileController
     public function update(#[CurrentUser] User $user, Request $request, PictureMaker $pictures): RedirectResponse
     {
         $input = $request->validate(['headline' => ['nullable', 'string', 'max:120'], 'about' => ['nullable', 'string', 'max:3000'], 'phone' => $this->phone(), 'is_shown' => ['required', 'boolean'], 'address' => ['nullable', 'string', 'max:160'], 'calendar_link' => ['nullable', 'url:https', 'max:250'], 'links' => ['nullable', 'array:'.implode(',', array_keys(SignatureMaker::LINKS))], 'links.*' => ['nullable', 'url:https,http', 'max:250'], 'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:15360']]);
+        $this->ownPages($input['links'] ?? []);
+        $this->ownMobile($user, $input['phone'] ?? null);
         $picture = $this->picture($request, 'photo', $pictures, "people/{$user->id}", self::PHOTO);
         AgentProfile::query()->updateOrCreate(['user_id' => $user->id], [...Arr::except($input, ['photo', 'links']), ...(isset($input['links']) ? ['links' => array_filter($input['links'])] : []), ...($picture === null ? [] : ['photo' => $picture])]);
         DB::transaction(fn () => $this->events->record(new ProfileChanged($user->id, null)));
@@ -124,6 +127,46 @@ final class ProfileController
         }, str_split(ltrim($colour, '#'), 2));
 
         return 1.05 / (0.2126 * $red + 0.7152 * $green + 0.0722 * $blue + 0.05) >= 4.5;
+    }
+
+    /**
+     * A Facebook link leads to Facebook. Anything else confuses whoever presses it.
+     *
+     * @param  array<string, string|null>  $links
+     */
+    private function ownPages(array $links): void
+    {
+        $wrong = [];
+
+        foreach (['facebook' => ['facebook.com', 'fb.com'], 'instagram' => ['instagram.com'], 'linkedin' => ['linkedin.com'], 'youtube' => ['youtube.com', 'youtu.be'], 'tiktok' => ['tiktok.com']] as $key => $homes) {
+            $link = (string) ($links[$key] ?? '');
+            $host = strtolower((string) parse_url($link, PHP_URL_HOST));
+            $path = trim((string) parse_url($link, PHP_URL_PATH), '/');
+
+            if ($link !== '' && (! Str::endsWith(".{$host}", array_map(fn (string $home): string => ".{$home}", $homes)) || $path === '')) {
+                $name = SignatureMaker::LINKS[$key];
+                $wrong["links.{$key}"] = "Paste the address of your own {$name} page. It starts with https://www.{$homes[0]}/";
+            }
+        }
+
+        $wrong === [] || throw ValidationException::withMessages($wrong);
+    }
+
+    /** A mobile belongs to one person. Colleagues may share the number of their office. */
+    private function ownMobile(User $user, ?string $phone): void
+    {
+        $plain = fn (string $number): string => (string) preg_replace('/^(\\+?61|0)(?=4)/', '0', (string) preg_replace('/[^0-9+]/', '', $number));
+        $mobile = $plain((string) $phone);
+
+        if (preg_match('/^04\\d{8}$/', $mobile) !== 1) {
+            return;
+        }
+
+        $same = "regexp_replace(regexp_replace(phone, '[^0-9+]', '', 'g'), '^([+]?61|0)4', '04') = ?";
+
+        if (AgentProfile::query()->where('user_id', '<>', $user->id)->whereRaw($same, [$mobile])->exists() || User::query()->whereKeyNot($user->id)->whereNotNull('phone_verified_at')->whereRaw($same, [$mobile])->exists()) {
+            throw ValidationException::withMessages(['phone' => 'Another member uses this mobile already. Use your own number, or the number of your office.']);
+        }
     }
 
     /** @return list<mixed> */

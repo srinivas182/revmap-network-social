@@ -29,7 +29,11 @@ final class LetterMail extends Mailable implements ShouldBeEncrypted, ShouldQueu
     /**
      * @param  list<array<string, mixed>>|null  $tried  an email that HQ wrote or tries out; without it, the saved words or the usual ones
      */
-    public function __construct(public readonly Letter $letter, public readonly ?array $tried = null, public readonly ?string $words = null) {}
+    public function __construct(public readonly Letter $letter, public readonly ?array $tried = null, public readonly ?string $words = null)
+    {
+        // Someone waits for this. It never stands behind a long job.
+        $this->onQueue('letters');
+    }
 
     public function envelope(): Envelope
     {

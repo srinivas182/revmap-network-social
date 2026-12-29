@@ -18,7 +18,8 @@ final class PlacesController
     public function suburbs(Request $request, PlaceFinder $places, Schools $schools): JsonResponse
     {
         $typed = (string) $request->string('q')->limit(60, '');
-        $found = array_map(fn (Suburb $one): array => ['slug' => $one->slug, 'label' => $one->label()], $places->suburbs($typed));
+        $state = (string) $request->string('state');
+        $found = array_map(fn (Suburb $one): array => ['slug' => $one->slug, 'label' => $one->label(), 'name' => $one->name, 'state' => $one->state, 'postcode' => $one->postcode], $places->suburbs($typed, state: preg_match('/^[A-Z]{2,3}$/', $state) === 1 ? $state : null));
 
         // Only a page that can use a school asks for them.
         if ($request->boolean('schools')) {

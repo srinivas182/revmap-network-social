@@ -112,7 +112,7 @@ function AddPaper({ client, name, done }: { client: number; name: string; done: 
         <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); form.post(`/clients/${client}/paper`, { forceFormData: true, preserveScroll: true, onSuccess: done }); }}>
             <p className="text-ink-soft">Use the agreement your state asks for. We show it to {name} and keep the yes. We do not write or check it.</p>
             <FileField label="Agreement" help="PDF, up to 10 MB" accept="application/pdf" file={form.data.paper} onChange={(file) => form.setData('paper', file)} error={form.errors.paper} />
-            <TextField label="Good until" type="date" value={form.data.until} onChange={(event) => form.setData('until', event.target.value)} error={form.errors.until} />
+            <TextField future label="Good until" type="date" value={form.data.until} onChange={(event) => form.setData('until', event.target.value)} error={form.errors.until} />
             <Button type="submit" busy={form.processing} disabled={!form.data.paper}>Send to {name}</Button>
         </form>
     );

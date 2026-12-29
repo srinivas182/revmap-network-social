@@ -42,7 +42,7 @@ export default function Join({ open, test, by, waiting, chosen, roles, others, w
 
 function Details({ role, back, test, by, others, from }: { role: RoleChoice; back: () => void; test: boolean; by: string | null; others: OtherAccount[]; from: With | null }) {
     const form = useForm({ role: role.key, name: from?.name ?? '', email: from?.email ?? '', agree: false });
-    const submit = (event: FormEvent) => { event.preventDefault(); form.post('/join'); };
+    const submit = (event: FormEvent) => { event.preventDefault(); if (!form.data.agree) { form.setError('agree', 'Tick this first. Without it we cannot open an account.'); return; } form.post('/join'); };
     return (
         <WelcomeFrame title="Join" heading={`Join as ${/^[aeiou]/i.test(role.label) ? 'an' : 'a'} ${role.label.toLowerCase()}`} text="It is free and takes about a minute.">
             {test && <TestServer />}

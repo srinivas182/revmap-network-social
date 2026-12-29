@@ -109,7 +109,7 @@ it('tells each person once, and only when they did not look', function (): void 
     $this->artisan('alerts:release');
     expect(($this->mails)('ben@example.test'))->toBe($before + 1);
     // Reading clears the bell. The next message is news again, and nobody gets an email who has read it.
-    $this->actingAs($this->ben)->get("/messages/{$thread->id}")->assertInertia(fn ($page) => $page->where('news.alerts', 0));
+    $this->actingAs($this->ben)->get("/messages/{$thread->id}")->assertInertia(fn ($page) => $page->where('myNews.alerts', 0));
     ($this->say)($this->mia, $thread, 'Three.');
     $this->actingAs($this->ben)->getJson('/alerts/count')->assertJson(['alerts' => 1, 'chats' => 1]);
     $this->getJson("/messages/{$thread->id}/news?after=0&look=1")->assertOk();

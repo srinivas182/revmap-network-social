@@ -6,6 +6,7 @@ namespace App\Modules\Payouts;
 
 use App\Models\User;
 use App\Modules\Places\Contracts\PostcodeInState;
+use App\Platform\Http\Middleware\EnsureRecentSignIn;
 use App\Platform\Settings\Settings;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -48,8 +49,10 @@ final class DetailsController
             ...$this->who(), 'name' => ['required', 'string', 'min:3', 'max:200'], 'street' => ['required', 'string', 'max:200'], 'suburb' => ['required', 'string', 'max:100'], 'state' => ['required', Rule::in(self::STATES)], 'postcode' => ['required', 'digits:4', new PostcodeInState],
             // Someone who changes only their address does not type the account again.
             'holder' => [$hasBank ? 'required_with:number' : 'required', 'nullable', 'string', 'max:100'], 'bsb' => [$hasBank ? 'required_with:number' : 'required', 'nullable', 'regex:/^\d{3}[ -]?\d{3}$/'], 'number' => [$hasBank ? 'nullable' : 'required', 'regex:/^[\d ]{5,12}$/'],
-            'signed' => ['required', 'string', 'min:3', 'max:120'], 'agree' => ['accepted'],
+            'signed' => ['required', 'string', 'min:3', 'max:120'], 'agree' => ['accepted'], 'drawn' => ['nullable', 'string', 'max:12000', 'regex:/^M\d{1,3} \d{1,3}( [ML]\d{1,3} \d{1,3})*$/'],
         ], $this->words()));
+        // The next change asks again who it is, also a minute later.
+        $request->session()->forget(EnsureRecentSignIn::SESSION);
 
         return redirect('/payout')->with('message', $profile->status === 'ok' ? 'Saved. You can move your money now.' : 'Saved. A person at SRE looks at it, and you hear from us soon.');
     }

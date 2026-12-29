@@ -141,7 +141,8 @@ it('makes an agent protect the account before anything else', function (): void 
     app(People::class)->join($user, Role::Agent);
     $this->actingAs($user)->get('/dashboard')->assertRedirect('/account/protect');
     $this->withSession(['auth.password_confirmed_at' => time()])->put('/account/password', ['password' => 'a-long-password', 'first' => true]);
-    $this->get('/dashboard')->assertOk();
+    // Protected now. The next step is the approval.
+    $this->get('/dashboard')->assertRedirect('/checks/'.$user->refresh()->last_role);
 });
 
 it('asks who you are again before a sensitive change', function (): void {
