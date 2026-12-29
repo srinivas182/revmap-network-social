@@ -167,6 +167,8 @@ const OPEN_DOORS = [
     'POST watch',
     // Documents that the agent opened for everyone, and the way to join and get the others. Opening a link gives nothing away.
     'GET papers/home/{home}', 'GET papers/{id}/file', 'GET papers/get/{home}', 'POST papers/join/{home}',
+    // Counts what a visitor does on the page of a home. It gives nothing back.
+    'POST pulse/{home}',
 ];
 
 /** @return list<string> */

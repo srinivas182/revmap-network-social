@@ -5,14 +5,14 @@ import { PhotoView, type Photo, type ViewProps } from './photo-view';
 export type { Photo } from './photo-view';
 
 /** On a phone the photos slide under a finger. On a wide screen one is large with three beside it: the video first, then photos. */
-export function Gallery({ photos, ...view }: { photos: Photo[] } & Omit<ViewProps, 'photos' | 'start' | 'close'>) {
+export function Gallery({ photos, onLook, ...view }: { photos: Photo[]; onLook?: (what: 'photos' | 'video') => void } & Omit<ViewProps, 'photos' | 'start' | 'close'>) {
     const [open, setOpen] = useState<{ part: 'photos' | 'video'; at: number } | null>(null);
     const [at, setAt] = useState(0);
     const all = photos.filter((one) => one.urls !== null);
     if (all.length === 0) return <div className="grid aspect-3/2 max-h-96 w-full place-items-center bg-linear-to-br from-[#cfe3f7] to-[#dff3e8] text-lg text-ink-soft">Photos coming soon</div>;
     const { name, video } = view;
     const alt = (index: number) => all[index]?.caption ?? `${name}, photo ${index + 1}`;
-    const show = (index: number) => setOpen({ part: 'photos', at: index });
+    const show = (index: number) => { onLook?.('photos'); setOpen({ part: 'photos', at: index }); };
     const small = video ? 2 : 3;
     const beside = all.length > small;
     const more = all.length - small - 1;
@@ -25,7 +25,7 @@ export function Gallery({ photos, ...view }: { photos: Photo[] } & Omit<ViewProp
             <div className={`relative grid gap-1 max-md:hidden ${beside ? 'aspect-[1021/560] grid-cols-[2.69fr_1fr]' : ''}`}>
                 <button type="button" onClick={() => show(0)} aria-label="Open the photos" className="min-h-0"><img src={all[0]?.urls?.l} alt={alt(0)} fetchPriority="high" className={`w-full object-cover ${beside ? 'h-full' : 'max-h-[35rem]'}`} /></button>
                 {beside && <div className="grid min-h-0 grid-rows-3 gap-1">
-                    {video && <button type="button" onClick={() => setOpen({ part: 'video', at: 0 })} aria-label="Open the video" className="relative min-h-0"><img src={(all[3] ?? all[1])?.urls?.m} alt="" className="size-full object-cover" /><span className="absolute inset-0 grid place-items-center"><span className="grid size-16 place-items-center rounded-pill bg-white/95 text-strip"><Play size={34} aria-hidden className="ml-0.5" /></span></span></button>}
+                    {video && <button type="button" onClick={() => { onLook?.('video'); setOpen({ part: 'video', at: 0 }); }} aria-label="Open the video" className="relative min-h-0"><img src={(all[3] ?? all[1])?.urls?.m} alt="" className="size-full object-cover" /><span className="absolute inset-0 grid place-items-center"><span className="grid size-16 place-items-center rounded-pill bg-white/95 text-strip"><Play size={34} aria-hidden className="ml-0.5" /></span></span></button>}
                     {all.slice(1, small + 1).map((one, index) => { const last = index === small - 1 && more > 0; return <button key={one.id} type="button" onClick={() => show(index + 1)} aria-label={last ? `Open the photos, ${more} more` : `Open photo ${index + 2}`} className="relative min-h-0"><img src={one.urls?.m} alt={alt(index + 1)} className="size-full object-cover" />{last && <span className="absolute inset-0 flex items-end justify-end bg-black/35 p-2 text-2xl font-bold text-white">+{more}</span>}</button>; })}
                 </div>}
                 {!beside && all.length > 1 && <button type="button" onClick={() => show(0)} className="absolute right-4 bottom-4 flex min-h-11 items-center gap-2 rounded-pill bg-black/75 px-4 text-white"><Images size={18} aria-hidden />{all.length} photos</button>}

@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, Pencil } from '@/ui/icons';
+import { ArrowLeft, Pencil, Activity } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
@@ -24,7 +24,7 @@ const name = (key: string) => names[key] ?? key.replace(/_/g, ' ').replace(/^./,
 export default function Show({ listing, moves, history, needsPackage, life, package: chosen, helper, offers, zone, sellers: people, guide, needsGuide, asked, buyer }: { asked: Record<string, string>; buyer: Buyer | null; life: Life | null; sellers: SellersOf | null; guide: { name: string; on: string; link: string } | null; needsGuide: boolean; offers: OnPage; zone: string; helper: boolean; needsPackage: boolean; package: string | null; listing: Listing; moves: { key: string; label: string }[]; history: Event[] }) {
     const [selling, setSelling] = useState(false);
     const errors = usePage().props.errors as Record<string, string>;
-    const { papers, sellers, offering, boosting } = usePage().props as unknown as { papers?: boolean; sellers: boolean; offering: boolean; boosting: boolean };
+    const { pulse, papers, sellers, offering, boosting } = usePage().props as unknown as { pulse: boolean; papers?: boolean; sellers: boolean; offering: boolean; boosting: boolean };
     // Off the market it can be read. To change it, open it as a draft, or put it back.
     const isOff = ['off_market', 'withdrawn'].includes(listing.status);
     const isOver = ['sold', 'let'].includes(listing.status);
@@ -35,7 +35,7 @@ export default function Show({ listing, moves, history, needsPackage, life, pack
         <>
             <Head title={listing.address} />
             <Link href={listing.byOwner ? '/sell' : '/listings'} className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />{listing.byOwner ? 'My home' : 'My listings'}</Link>
-            <PageTitle title={listing.address || 'New listing'} actions={listing.fromCrm || isOff ? undefined : <ButtonLink look="line" href={`/listings/${listing.id}/edit?step=details`}><Pencil size={18} aria-hidden />Edit</ButtonLink>}>{listing.headline}</PageTitle>
+            <PageTitle title={listing.address || 'New listing'} actions={<>{pulse && listing.publishedAt !== null && <ButtonLink look="line" href={`/pulse/${listing.id}`}><Activity size={18} aria-hidden />Property pulse</ButtonLink>}{!listing.fromCrm && !isOff && <ButtonLink look="line" href={`/listings/${listing.id}/edit?step=details`}><Pencil size={18} aria-hidden />Edit</ButtonLink>}</>}>{listing.headline}</PageTitle>
             {isOff && <div className="mb-4"><Notice><strong className="block">{listing.statusLabel}. You can read it, not change it.</strong>{listing.fromCrm ? 'Put it back on the market in your CRM, and it arrives here by itself.' : 'To change it, press Open as a draft under Next step.'}</Notice></div>}
             {listing.fromCrm && !isOff && <div className="mb-4"><Notice>This listing comes from your CRM. Change it there, and it arrives here by itself.</Notice></div>}
             {listing.notes.length > 0 && <div className="mb-4"><Notice tone="warn"><strong className="block">Please look at this</strong>{listing.notes.map((note) => <p key={note}>{note}</p>)}</Notice></div>}

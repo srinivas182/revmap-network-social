@@ -18,6 +18,12 @@ final class Facts implements LeadFacts
             ->mapWithKeys(fn (stdClass $one): array => [(int) $one->subject_id => ['leads' => (int) $one->leads, 'answered' => (int) $one->answered, 'won' => (int) $one->won, 'value' => (int) $one->value]])->all();
     }
 
+    public function people(int $listingId, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        return array_values(Lead::query()->where(['kind' => 'home', 'subject_id' => $listingId])->whereBetween('created_at', [$from, $to])->orderBy('id')->limit(2000)->get(['id', 'person_id', 'wants', 'created_at'])
+            ->map(fn (Lead $one): array => ['user' => $one->person_id, 'day' => $one->created_at->toDateString(), 'did' => array_values(array_filter([array_intersect($one->wants, ['visit', 'offer']) === [] || count($one->wants) > 1 ? 'asked' : null, in_array('visit', $one->wants, true) ? 'visit' : null, in_array('offer', $one->wants, true) ? 'offer' : null]))])->all());
+    }
+
     public function clients(int $agentId): array
     {
         return Lead::query()->where('agent_id', $agentId)->whereNotNull('person_id')->whereNull('ended_at')->whereNull('cleared_at')->orderBy('id')->limit(500)->get(['id', 'person_id', 'name', 'about'])->mapWithKeys(fn (Lead $one): array => [(int) $one->person_id => ['name' => $one->name, 'about' => $one->about]])->all();
