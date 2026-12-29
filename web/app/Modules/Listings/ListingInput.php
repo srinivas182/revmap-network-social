@@ -38,5 +38,5 @@ final class ListingInput
     /** 2, 3A, G4 or Shop 7. A word alone is no unit. */
     public const UNIT = 'regex:/^(?=.*\d)[\w \-\/.]{1,20}$|^[A-Za-z]{1,2}$/';
 
-    public const WORDS = ['unit.regex' => 'A unit has a number or a letter, such as 2, 3A or G4.', ...Terms::WORDS, 'price.min' => 'The price must be more than zero. Leave it empty to show no price.', 'price_text.not_regex' => 'This box is for words, such as Contact agent. Type the number in the price box.', 'rent_week.min' => 'The rent must be more than zero.', 'rooms.energy.max' => 'An energy rating goes from 0 to 10 stars.'];
+    public const WORDS = ['unit.regex' => 'A unit has a number or a letter, such as 2, 3A or G4.', ...Terms::WORDS, 'price.min' => 'The price must be more than zero. You choose below if buyers see it.', 'price_text.not_regex' => 'This box is for words, such as Contact agent. Type the number in the price box.', 'rent_week.min' => 'The rent must be more than zero.', 'rooms.energy.max' => 'An energy rating goes from 0 to 10 stars.'];
 }

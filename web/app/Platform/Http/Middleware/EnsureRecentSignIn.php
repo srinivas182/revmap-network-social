@@ -17,6 +17,11 @@ final class EnsureRecentSignIn
 
     public const AGAIN_WORDS = 'Thank you, it is you. Now press the button once more. Nothing was changed yet.';
 
+    /** The page can ask on the spot, in a window. So nothing that was typed is lost. */
+    public const ON_THE_SPOT = 'X-Ask-Here';
+
+    public const FIELD = 'is_it_you';
+
     private const SECONDS = 1800;
 
     /** @param string|null $minutes a page about money asks for a sign-in that is newer than usual */
@@ -28,6 +33,10 @@ final class EnsureRecentSignIn
 
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
             abort(423, 'Please confirm it is you.');
+        }
+
+        if ($request->hasHeader(self::ON_THE_SPOT) && ! $request->isMethod('GET')) {
+            return back()->withErrors([self::FIELD => 'Confirm it is you first. Nothing was changed yet.']);
         }
 
         // What they pressed is not done yet. They hear that when they are back on the page.

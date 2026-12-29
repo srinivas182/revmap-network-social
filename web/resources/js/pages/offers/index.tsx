@@ -11,11 +11,11 @@ import { stages, when, type Stage } from './parts';
 
 type Row = { id: number; address: string; zone: string; stage: Stage; endsAt: string; count: number; best: number | null };
 type Mine = { round: number; address: string; zone: string; status: string; stage: Stage; price: number; endsAt: string };
-type Props = { sells: boolean; open: boolean; homes: Record<string, string>; plans: { home: number; address: string; at: string }[]; rounds: Row[]; mine: Mine[] };
+type Props = { sells: boolean; open: boolean; mayAct: boolean; homes: Record<string, string>; plans: { home: number; address: string; at: string }[]; rounds: Row[]; mine: Mine[] };
 
 const mineWords = (one: Mine) => one.status === 'chosen' ? { label: 'The seller says yes', tone: 'good' as const } : one.status === 'back' ? { label: 'Taken back', tone: 'plain' as const } : one.status === 'out' ? { label: 'Ended', tone: 'plain' as const } : one.stage === 'takes' ? { label: 'The seller has it', tone: 'info' as const } : { label: one.stage === 'choosing' ? 'The seller chooses' : 'Another offer was chosen', tone: 'warn' as const };
 
-export default function Offers({ sells, open, homes, plans, rounds, mine }: Props) {
+export default function Offers({ sells, open, mayAct, homes, plans, rounds, mine }: Props) {
     const [adding, setAdding] = useState(false);
     const live = rounds.filter((one) => ['soon', 'takes', 'choosing', 'agreed'].includes(one.stage));
     const old = rounds.filter((one) => !['soon', 'takes', 'choosing', 'agreed'].includes(one.stage));
@@ -24,7 +24,7 @@ export default function Offers({ sells, open, homes, plans, rounds, mine }: Prop
     return (
         <>
             <Head title="Offers" />
-            <PageTitle title="Offers" actions={sells && open ? <Button onClick={() => setAdding(true)} disabled={Object.keys(homes).length === 0}><Plus size={19} aria-hidden />Take offers</Button> : undefined}>{sells ? 'The same rules and the same time for every buyer.' : 'Every offer you made, and where it stands.'}</PageTitle>
+            <PageTitle title="Offers" actions={sells && open && mayAct ? <Button onClick={() => setAdding(true)} disabled={Object.keys(homes).length === 0}><Plus size={19} aria-hidden />Take offers</Button> : undefined}>{sells ? 'The same rules and the same time for every buyer.' : 'Every offer you made, and where it stands.'}</PageTitle>
             {!open && <div className="mb-4"><Notice>Offers are not open yet. SRE opens them after a lawyer has read the steps.</Notice></div>}
             {sells && <>
                 <KpiGrid items={[{ label: 'Homes that take offers', value: formatNumber(live.filter((one) => one.stage === 'takes').length), note: 'Now', tone: 'plain' }, { label: 'Offers', value: formatNumber(offers), note: live.length === 1 ? 'For 1 home' : `For ${formatNumber(live.length)} homes`, tone: 'plain' }, { label: 'To choose', value: formatNumber(live.filter((one) => one.stage === 'choosing' && one.count > 0).length), note: 'Offers have closed', tone: live.some((one) => one.stage === 'choosing' && one.count > 0) ? 'warn' : 'good' }, { label: 'Contracts to sign', value: formatNumber(live.filter((one) => one.stage === 'agreed').length), note: 'The seller said yes', tone: 'plain' }]} />

@@ -194,6 +194,7 @@ it('checks people in by code, once, around the time only', function (): void {
     $key = (string) Str::uuid();
     $come(['name' => 'Ann New', 'phone' => '0411 111 111', 'key' => $key])->assertOk();
     $come(['name' => 'Ann New', 'phone' => '0411 111 111', 'key' => $key])->assertOk();
+    expect(session('url.intended'))->toContain('/property/');
     $come(['agree' => false])->assertJsonValidationErrors('agree');
     $come(['phone' => null])->assertJsonValidationErrors('email');
     expect(Booking::query()->count())->toBe(2)->and(Booking::query()->whereNotNull('came_at')->where('came_by', 'qr')->count())->toBe(2)->and(DB::table('lead_events')->where('kind', 'visited')->count())->toBe(2);

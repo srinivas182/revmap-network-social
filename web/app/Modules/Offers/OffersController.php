@@ -43,7 +43,7 @@ final class OffersController
         $busy = $rounds->whereIn('status', ['open', 'agreed'])->pluck('listing_id')->all();
 
         return Inertia::render('offers/index', [
-            'sells' => $sells, 'open' => $this->page->isOpen($user), 'now' => now()->toIso8601String(), 'homes' => $this->mayAct() ? array_filter($homes, fn (int $id): bool => ! in_array($id, $busy, true), ARRAY_FILTER_USE_KEY) : [],
+            'sells' => $sells, 'open' => $this->page->isOpen($user), 'mayAct' => $this->mayAct(), 'now' => now()->toIso8601String(), 'homes' => $this->mayAct() ? array_filter($homes, fn (int $id): bool => ! in_array($id, $busy, true), ARRAY_FILTER_USE_KEY) : [],
             'best' => array_values(State::query()->where('may_show_best', true)->pluck('state')->all()),
             'plans' => Plan::query()->whereIn('listing_id', array_diff(array_keys($homes), $busy))->latest('updated_at')->get()->map(fn (Plan $one): array => ['home' => $one->listing_id, 'address' => $homes[$one->listing_id], 'at' => $one->updated_at->toIso8601String()]),
             'rounds' => $rounds->map(function (Round $one): array {

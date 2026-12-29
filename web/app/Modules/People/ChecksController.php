@@ -39,11 +39,14 @@ final class ChecksController
     {
         $membership = $this->own($user, $id);
         $last = $membership->checks()->with('documents')->latest('id')->first();
+        // Who changes to another agency keeps the same ABN and licence, so nobody types them twice.
+        $before = $last === null ? Check::query()->whereHas('membership', fn ($query) => $query->where(['user_id' => $user->id, 'role' => $membership->role->value]))->latest('id')->first() : null;
 
         return Inertia::render('people/check', [
             'membership' => ['id' => $membership->id, 'role' => $membership->role->label(), 'status' => $membership->status, 'agency' => $membership->agency?->name, 'needsName' => in_array($membership->role, [Role::Agency, Role::Community, Role::Advertiser], true), 'needsLicence' => $membership->role->needsLicence(), 'needsProof' => $membership->role === Role::Community],
             'asked' => $membership->agency_id !== null || ! in_array($membership->role, AgencyRequests::ROLES, true) ? null : ['open' => true, 'must' => app(RoleRules::class)->throughAgency(), 'now' => ($ask = AgencyRequest::query()->with('agency')->where('membership_id', $membership->id)->latest('id')->first()) === null ? null : ['name' => $ask->agency->name, 'status' => $ask->status]],
             'others' => Membership::query()->with('checks')->where('user_id', $user->id)->whereKeyNot($membership->id)->where('status', 'waiting')->get()->map(fn (Membership $one): array => ['id' => $one->id, 'role' => $one->role->label(), 'sentAt' => $one->checks->last()?->created_at->toIso8601String()]),
+            'before' => $before === null ? null : [...$before->only(['abn', 'licence_number', 'licence_state']), 'licence_expires_on' => $before->licence_expires_on?->toDateString()],
             'last' => $last === null ? null : [
                 'status' => $last->status, 'reason' => $last->reason, 'sentAt' => $last->created_at->toIso8601String(),
                 'businessName' => $last->business_name, 'tradingName' => $last->trading_name, 'title' => $last->title, 'abn' => $last->abn, 'licenceNumber' => $last->licence_number, 'licenceState' => $last->licence_state, 'licenceEnds' => $last->licence_expires_on?->toDateString(),
