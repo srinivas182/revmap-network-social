@@ -262,6 +262,18 @@ it('counts the homes with each feature, whatever is ticked already', function ()
     $this->get('/search')->assertInertia(fn ($page) => $page->where('groups.0.label', 'Indoor')->has('groups', 6)->has('spots', 2));
 });
 
+it('shows homes with some of the features when none has them all, and says which', function (): void {
+    $two = ($this->home)(['features' => ['Pool', 'Study', 'Own words']]);
+    $one = ($this->home)(['street_number' => '5', 'features' => ['Study']]);
+    ($this->home)(['street_number' => '7', 'features' => ['Shed']]);
+    expect((array) $this->get('/search?features=Pool,Study,Wine%20cellar')->inertiaProps('filters'))->toHaveKey('some', true);
+    $this->get('/search?features=Pool,Study,Wine%20cellar')->assertInertia(fn ($page) => $page->where('total', 2)->where('homes.0.id', $two->id)->where('homes.0.wishes', ['Pool', 'Study'])->where('homes.1.id', $one->id)->where('homes.1.wishes', ['Study']));
+    // When a home has them all, only that one shows.
+    $this->get('/search?features=Pool,Study')->assertInertia(fn ($page) => $page->where('total', 1));
+    $this->getJson("/search/features/{$two->id}")->assertOk()->assertJsonPath('0.items', ['Study'])->assertJsonPath('1.items', ['Pool']);
+    $this->getJson('/search/features/999999')->assertNotFound();
+});
+
 it('puts homes side by side for everybody, four at most', function (): void {
     $home = ($this->home)(['features' => ['Pool', 'Own words'], 'building_m2' => 180]);
     $gone = ($this->home)(['status' => 'draft']);

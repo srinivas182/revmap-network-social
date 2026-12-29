@@ -38,7 +38,7 @@ final class HandleInertiaRequests extends Middleware
             'site' => fn (): bool => $this->features->enabled('site.public', $user),
             'prices' => fn (): bool => $this->features->enabled('billing.on', $user),
             'leads' => fn (): bool => $this->features->enabled('leads.on', $user),
-            'flash' => ['message' => fn () => $request->session()->get('message')],
+            'flash' => ['message' => fn () => $request->session()->get('message'), 'tone' => fn () => $request->session()->get('tone')],
             'menu' => fn (): array => $user === null ? [] : $this->menu($user),
             'todo' => fn (): object => (object) ($user === null || ($role = $this->current->get()) === null ? [] : $this->waiting->of($user, $role, array_column($this->menu($user), 'href'))),
             'role' => fn (): ?array => $user === null ? null : $this->describe($this->current->get()),

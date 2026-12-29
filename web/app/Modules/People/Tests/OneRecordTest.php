@@ -27,7 +27,9 @@ it('keeps one record when an agent joins an agency', function (string $status): 
     $own->update(['status' => $status]);
     $request = app(AgencyRequests::class)->ask($own, $this->agency->id);
     app(AgencyRequests::class)->decide($this->agency->id, $request->id, true, $this->boss);
-    expect(($this->roles)($this->noah))->toBe(['buyer active', "agent in agency {$status}"]);
+    expect(($this->roles)($this->noah))->toBe(['buyer active', "agent in agency {$status}"])
+        // They can work at once. Before, someone who asked an agency came in with no right at all.
+        ->and(Membership::query()->where(['user_id' => $this->noah->id, 'role' => 'agent'])->sole()->permissions)->toContain('listings', 'crm', 'publish')->not->toContain('billing', 'team');
 })->with(['todo', 'waiting', 'active']);
 
 it('allows one kind of agent, until SRE allows more', function (): void {

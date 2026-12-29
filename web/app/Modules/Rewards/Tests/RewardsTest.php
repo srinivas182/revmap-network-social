@@ -160,6 +160,9 @@ it('gives the part for sharing to who brought the buyer, and says why', function
     ($this->visit)($cara, 'eve');
     ($this->bought)(($this->ask)('dan'));
     ($this->ask)('eve', 'Eve Other');
+    // Ana sees the home on its way before anything is divided, with no name and no sum. Who did not share it sees nothing.
+    $this->actingAs($ana)->get('/rewards')->assertDontSee('Dan Buyer')->assertInertia(fn ($page) => $page->has('rewards', 0)->has('coming', 1)->where('coming.0.state', 'Waits for the sale')->where('coming.0.steps', ['1 person you brought bought the home']));
+    $this->actingAs($this->gus)->get('/rewards')->assertInertia(fn ($page) => $page->has('coming', 0));
     ($this->sold)();
     ($this->later)(13);
     expect(Reward::query()->whereNotNull('user_id')->count())->toBe(0);

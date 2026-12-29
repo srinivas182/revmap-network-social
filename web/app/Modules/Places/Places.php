@@ -44,6 +44,11 @@ final class Places implements PlaceFinder
         return $slugs === [] ? [] : collect($this->make(DB::table('place_suburbs')->whereIn('slug', $slugs)))->keyBy('slug')->all();
     }
 
+    public function inPostcodes(array $postcodes): array
+    {
+        return DB::table('place_suburbs')->whereIn('postcode', $postcodes)->orderBy('name')->get(['postcode', 'name'])->groupBy('postcode')->map(fn ($some): array => array_values($some->pluck('name')->all()))->all();
+    }
+
     public function called(array $names): array
     {
         return $names === [] ? [] : $this->make(DB::table('place_suburbs')->whereIn(DB::raw('lower(name)'), array_map(Str::lower(...), $names))->orderByDesc('homes')->limit(100));

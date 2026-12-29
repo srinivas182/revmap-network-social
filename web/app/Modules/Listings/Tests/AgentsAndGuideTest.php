@@ -85,3 +85,13 @@ it('keeps only a real PDF from a CRM', function (): void {
     $fetch();
     expect($this->home->refresh()->guide['source'])->toBe('https://93.184.216.34/soi.pdf');
 });
+
+it('lets the agency choose the main agent and the order of the others, and an agent only the others', function (): void {
+    $third = User::factory()->create();
+    app(People::class)->add($third, Role::Agent, Agency::query()->where('owner_id', $this->owner->id)->sole(), 'active');
+    $put = fn (User $who, array $with) => $this->actingAs($who)->put("/listings/{$this->home->id}/agents", $with);
+    $put($this->first, ['agents' => [], 'first' => $this->second->id])->assertForbidden();
+    $put($this->owner, ['agents' => [], 'first' => $this->rival->id])->assertSessionHasErrors('first');
+    $put($this->owner, ['agents' => [$third->id, $this->first->id], 'first' => $this->second->id])->assertSessionHasNoErrors();
+    expect($this->home->refresh())->agent_id->toBe($this->second->id)->with_agents->toBe([$third->id, $this->first->id]);
+});

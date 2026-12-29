@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Calculator, FileText, SquarePen, Bath, BedDouble, Bell, Check, CalendarPlus, ChevronDown, CircleDollarSign, CarFront, ChevronLeft, GraduationCap, Heart, HeartFull, HeartHandshake, House, KeyRound, GridNine, Lines, Lock, Mail, MapPin, MessageCircle, Navigation, PanelsTopLeft, Phone, Send, Share2, SquareDashed, Tour3d, UserRound, VideoBox, type LucideIcon } from '@/ui/icons';
+import { Calculator, FileText, SquarePen, Bath, BedDouble, Bell, CalendarPlus, ChevronDown, CircleDollarSign, CarFront, ChevronLeft, GraduationCap, Heart, HeartFull, HeartHandshake, House, KeyRound, GridNine, Lines, Lock, Mail, MapPin, MessageCircle, Navigation, PanelsTopLeft, Phone, Send, Share2, SquareDashed, Tour3d, UserRound, VideoBox, type LucideIcon } from '@/ui/icons';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { formatMoney } from '@/lib/format';
 import { priceOf } from '@/lib/price';
@@ -8,6 +8,10 @@ import { postJson } from '@/lib/post-json';
 import { helps } from '@/pages/groups/gift';
 import { leftWords, useLeft } from '@/pages/offers/parts';
 import { HomeGrid } from '@/pages/search/home-card';
+import { SaveHome } from '@/pages/search/save-home';
+import { FeatureSign } from '@/ui/feature-sign';
+import { Dialog } from '@/ui/dialog';
+import { say } from '@/ui/toast';
 import { landSize, type Card } from '@/pages/search/types';
 import { CostToBuy } from '@/pages/tools/cost-to-buy';
 import { Button } from '@/ui/button';
@@ -50,6 +54,7 @@ export default function Property(props: Props) {
     const { home, market, page, agent, agency, place, map, viewing, schools, suburb, adverts, more, similar, alerts, gift, offers, early, rent, stars, others, costs } = props;
     const signedIn = (usePage().props as unknown as { auth: { user: unknown } }).auth.user !== null;
     const [saved, setSaved] = useState(props.saved.includes(home.id));
+    const [keeping, setKeeping] = useState(false);
     const [sharing, setSharing] = useState(false);
     const [asking, setAsking] = useState(false);
     const [booking, setBooking] = useState<{ first: number | null } | null>(null);
@@ -63,7 +68,7 @@ export default function Property(props: Props) {
     const day = (iso: string) => new Intl.DateTimeFormat('en-AU', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso));
     const hour = (iso: string) => new Intl.DateTimeFormat('en-AU', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
     const date = (plain: string) => new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${plain}T00:00:00Z`));
-    const save = async () => { if (!signedIn) { router.visit('/login'); return; } setSaved(!saved); await postJson(`/saved/homes/${home.id}`, { on: !saved }); };
+    const save = async () => { if (!signedIn) { router.visit('/login'); return; } if (!saved) { setKeeping(true); return; } const answer = await postJson(`/saved/homes/${home.id}`, { on: false }); if (answer === null) { say('That did not work. Please try again.', 'bad'); return; } setSaved(false); say('Taken out of your saved homes.'); };
     const photos = page.media.filter((one) => one.kind === 'photo');
     const plans = page.media.filter((one) => one.kind === 'floorplan' && one.urls !== null);
     const facts = ([[BedDouble, home.beds, home.beds === 1 ? 'bed' : 'beds'], [Bath, home.baths, home.baths === 1 ? 'bath' : 'baths'], [CarFront, home.cars, home.cars === 1 ? 'car' : 'cars'], [SquareDashed, home.land ? landSize(home.land) : null, 'land'], [PanelsTopLeft, page.building ? `${page.building.toLocaleString('en-AU')} m²` : null, 'building']] as [LucideIcon, string | number | null, string][]).filter(([, value]) => value);
@@ -109,7 +114,7 @@ export default function Property(props: Props) {
                             {gift && <Link href={`/groups/${gift.slug}`} className="mt-5 flex min-h-14 items-center gap-3 rounded-card border border-line-strong px-4 py-3 hover:bg-canvas"><HeartHandshake size={26} aria-hidden className="shrink-0 text-good" /><span>{gift.status === 'given' ? `This home gave ${formatMoney(gift.cents)} to ${gift.name}.` : gift.status === 'pending' ? `Sold. ${formatMoney(gift.cents)} is on its way to ${gift.name}.` : helps(gift.name, gift.raised)}</span></Link>}
                             {!page.ended && !early && <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-card border border-[#a9dcc2] bg-good-soft p-4"><p><strong className="block">Know someone who would love this home?</strong>{home.bonus ? <>Bonus on this home: <strong>${home.bonus.toLocaleString('en-AU')}</strong> (<abbr title="Socialiser Network Bonus" className="no-underline">SNB</abbr>).</> : 'Share it with them.'}</p><Button look="line" onClick={() => setSharing(true)}>Share this home</Button></div>}
                         </section>
-                        {page.features.length > 0 && <Part id="features" title="All Available Features">{page.groups.map(({ label: group, items: some }) => <div key={group} className="mt-3 first:mt-0"><h3 className="mb-1.5">{group}</h3><ul className="flex flex-wrap gap-2">{some.map((one) => <li key={one} className="flex items-center gap-2 rounded-control border border-line bg-canvas px-3 py-1.5 text-ink-soft"><Check size={16} aria-hidden className="text-ink" />{one}</li>)}</ul></div>)}</Part>}
+                        {page.features.length > 0 && <Part id="features" title="All Available Features">{page.groups.map(({ label: group, items: some }) => <div key={group} className="mt-3 first:mt-0"><h3 className="mb-1.5">{group}</h3><ul className="flex flex-wrap gap-2">{some.map((one) => <li key={one} className="flex items-center gap-2 rounded-control border border-line bg-canvas px-3 py-1.5 text-ink-soft"><FeatureSign name={one} size={17} className="text-ink" />{one}</li>)}</ul></div>)}</Part>}
                         {page.description && <Part id="description" title="Property Description"><Description title={home.headline} text={page.description} /></Part>}
                         {page.guide && <Part id="guide" title="Agent Price Guide"><a href={page.guide.link} target="_blank" rel="noopener" className="flex min-h-13 items-center justify-center gap-2.5 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas sm:w-fit"><FileText size={20} aria-hidden className="text-bad" />Property Price Statement PDF</a><p className="mt-2 text-ink-soft">From the agent, {date(page.guide.on)}. The final price can be different.</p></Part>}
                         {costs && tools.sums && !early && <Part id="cost" title="Cost to Buy This Home"><CostToBuy state={suburb.state} price={amount?.sum ?? null} note={amount && !amount.isExact ? `Counted with $${amount.sum.toLocaleString('en-AU')}.` : undefined} /></Part>}
@@ -136,6 +141,7 @@ export default function Property(props: Props) {
             <div data-signs data-dock={passed ? 'always' : undefined} hidden={!passed} className="sticky bottom-0 z-20 border-t border-line bg-surface max-lg:hidden"><div className={`${wide} py-2`}><Signs tabs={tabs} here={here} id={home.id} /></div></div>
             {mayAsk && <><div className="h-20 lg:hidden" /><div data-dock className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-[1fr_auto] gap-2.5 border-t border-line bg-surface p-3 lg:hidden"><Button className="min-h-12" onClick={() => setAsking(true)}>Send Enquiry</Button>{phone && <a href={`tel:${phone}`} aria-label={`Call ${page.phone}`} className="grid min-h-12 w-14 place-items-center rounded-control border border-line-strong"><Phone size={21} aria-hidden /></a>}</div><AskDialog open={asking} onClose={() => setAsking(false)} title={home.address} kind="home" id={home.id} rental={market === 'rent' || market === 'let'} /></>}
             {mayBook && <BookDialog home={home.id} address={home.address} first={booking?.first ?? null} open={booking !== null} onClose={() => setBooking(null)} />}
+            <Dialog title="Save Property" open={keeping} onClose={() => setKeeping(false)}><SaveHome id={home.id} onClose={() => setKeeping(false)} onDone={(folder) => { setKeeping(false); setSaved(true); say(`Saved in ${folder}.`, 'good', { text: 'See it', href: '/saved' }); }} /></Dialog>
             <ShareDialog open={sharing} onClose={() => setSharing(false)} path={`/property/${page.slug}`} title={home.address} />
         </SiteShell>
     );

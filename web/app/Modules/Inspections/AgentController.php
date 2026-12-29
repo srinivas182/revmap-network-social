@@ -92,7 +92,7 @@ final class AgentController
             $this->times->put($home->id, null, $start->setTimezone($home->zone)->addWeeks($week)->utc(), $end->setTimezone($home->zone)->addWeeks($week)->utc());
         }
 
-        return back()->with('message', $weeks === 1 ? 'Added. Buyers can book it now.' : "Added for {$weeks} weeks. Buyers can book now.");
+        return back()->with('message', $weeks === 1 ? 'Added. Buyers can book it as soon as they see the home.' : "Added for {$weeks} weeks. Buyers can book now.");
     }
 
     public function move(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse

@@ -9,6 +9,12 @@ use App\Modules\Billing\Contracts\Order;
 use App\Modules\Billing\Contracts\Till;
 use App\Modules\Boosts\Contracts\EarlyHomes;
 use App\Modules\Listings\Contracts\HomesToPublish;
+use App\Modules\Messages\Contracts\Alert;
+use App\Modules\Messages\Contracts\AlertKind;
+use App\Modules\Messages\Contracts\Notifier;
+use App\Modules\People\Contracts\AgencyDirectory;
+use App\Modules\Tasks\Contracts\NewTask;
+use App\Modules\Tasks\Contracts\TaskBook;
 use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Permission;
@@ -40,7 +46,7 @@ final class PublishController
         $payer = Payer::for($user, $role);
 
         return Inertia::render('billing/publish', [
-            'usual' => app(EarlyHomes::class)->usual(), 'open' => $till->isOpen($user), 'codes' => $features->enabled('billing.codes', $user), 'mayPay' => $role?->can(Permission::Billing) ?? false, 'chosen' => $chosen, 'months' => $this->again->months(), 'backDays' => $this->again->days(), 'isOwner' => $role?->role === Role::Seller,
+            'usual' => app(EarlyHomes::class)->usual(), 'open' => $till->isOpen($user), 'codes' => $features->enabled('billing.codes', $user), 'mayPay' => $role?->can(Permission::Publish) ?? false, 'payer' => $payer->agency_id === null ? null : $payer->name, 'runsTeam' => $role?->agencyId !== null && $role->can(Permission::Team), 'chosen' => $chosen, 'months' => $this->again->months(), 'backDays' => $this->again->days(), 'isOwner' => $role?->role === Role::Seller,
             'saved' => $payer->method['label'] ?? null, 'self' => $role->paysOwn ?? false, 'monthly' => $payer->monthly_limit === null ? null : max(0, $payer->monthly_limit - $payer->open()),
             'campaigns' => array_values($products->groupBy(fn (Product $one): string => (string) $one->rules()->campaign?->value)->map(fn (Collection $some, string $key): array => [
                 'key' => $key, 'name' => $some->first()?->name, 'summary' => $some->first()?->summary, 'points' => $some->first()->points ?? [], 'words' => $some->first()?->rules()->words(), 'rental' => $some->first()?->rules()->campaign?->isRental(), 'credits' => $some->first()?->rules()->credits,
@@ -81,7 +87,7 @@ final class PublishController
     public function store(#[CurrentUser] User $user, Request $request, Till $till, EarlyHomes $early): HttpResponse
     {
         $role = $this->current->get();
-        abort_unless($role?->can(Permission::Billing) ?? false, 403);
+        abort_unless($role?->can(Permission::Publish) ?? false, 403);
         $input = $request->validate(['homes' => ['required', 'array', 'min:1', 'max:100'], 'homes.*' => ['integer', 'distinct'], 'code' => ['nullable', 'string', 'max:30'], 'monthly' => ['nullable', 'boolean'], 'campaign' => ['required', Rule::enum(Campaign::class)], 'early_days' => ['nullable', 'integer', 'min:1', 'max:30'], 'soon_days' => ['nullable', 'integer', 'min:0', 'max:14']]);
         $campaign = Campaign::from($input['campaign']);
         $values = $this->values($request);
@@ -110,6 +116,31 @@ final class PublishController
         }
 
         return Inertia::location($till->buy($user, $role, $orders, '/publish?homes='.implode(',', array_column($homes, 'id')), $input['code'] ?? null, (bool) ($input['monthly'] ?? false)));
+    }
+
+    /** Someone who may not pay asks the owner of the agency. The owner gets a task that opens the same page with the same homes. */
+    public function ask(#[CurrentUser] User $user, Request $request, AgencyDirectory $directory, TaskBook $tasks, Notifier $notifier): RedirectResponse
+    {
+        $role = $this->current->get();
+        abort_if($role?->agencyId === null || $role->can(Permission::Publish), 409, 'You can publish this yourself.');
+        $input = $request->validate(['homes' => ['required', 'array', 'min:1', 'max:100'], 'homes.*' => ['integer', 'distinct'], 'campaign' => ['nullable', Rule::enum(Campaign::class)]]);
+        $homes = array_values(array_filter($this->homes->waiting($user, $role, array_values(array_map(intval(...), $input['homes']))), fn (array $one): bool => $one['missing'] === []));
+        $owner = User::query()->find($directory->owner($role->agencyId));
+
+        if ($homes === [] || $owner === null) {
+            throw ValidationException::withMessages(['order' => 'One of these homes is not waiting any more. Please choose again.']);
+        }
+
+        $ids = array_column($homes, 'id');
+        $what = count($homes) === 1 ? $homes[0]['address'] : count($homes).' homes';
+        $wish = isset($input['campaign']) ? ' The wish is '.Campaign::from($input['campaign'])->label().'.' : '';
+        $link = '/publish?homes='.implode(',', $ids);
+        $key = 'publish.ask.'.$role->agencyId.'.'.hash('xxh64', implode(',', $ids)).'.'.now()->toDateString();
+        // The task tells the owner itself. While tasks are off, a message does.
+        $given = $tasks->give(new NewTask($owner->id, mb_substr("Pay and publish: {$what}", 0, 150), $user->id, $role->agencyId, "{$user->name} asks you to choose a package and pay, so it goes live.{$wish}", link: $link, dueOn: Product::today()->toDateString(), key: $key));
+        $given !== null || $notifier->tell($owner, new Alert(AlertKind::Home, $key, "{$user->firstName()} asks you to publish {$what}", "Everything is filled in. Choose the package and pay, and it is live.{$wish}", $link));
+
+        return back()->with('message', "{$owner->name} has it now. You hear when the home is live.");
     }
 
     /**

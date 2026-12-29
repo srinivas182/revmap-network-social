@@ -1,4 +1,5 @@
 import { ArrowLeftRight, Bath, BedDouble, Building, CarFront, ChevronLeft, ChevronRight, CircleHelpFull, Ellipsis, Gavel, Heart, HeartFull, House, Share2, SquareDashed, Sun, type LucideIcon } from '@/ui/icons';
+import { FeatureSign } from '@/ui/feature-sign';
 import { useRef, useState, type ReactNode } from 'react';
 import { Dialog } from '@/ui/dialog';
 
@@ -19,15 +20,17 @@ export type Property = {
     cars?: number;
     land?: string;
     kind?: string;
+    /** Chosen in the search, and this home has them. */
+    wishes?: string[];
 };
 
 const initials = (name: string) => name.split(' ').slice(0, 2).map((part) => part[0]).join('');
 const signs: Record<string, LucideIcon> = { House, Townhouse: House, Unit: Building, Apartment: Building };
 
-type Actions = { saved?: boolean; /** False when a window asks first. */ onSave?: (on: boolean) => unknown; onShare?: () => void; compared?: boolean; onCompare?: () => void; offer?: string; /** Beside a map: a press on the card shows the home there, and the photo or the address opens its page. */ onPick?: () => void; picked?: boolean };
+type Actions = { saved?: boolean; /** False when a window asks first. */ onSave?: (on: boolean) => unknown; onShare?: () => void; compared?: boolean; onCompare?: () => void; offer?: string; /** Beside a map: a press on the card shows the home there, and the photo or the address opens its page. */ onPick?: () => void; picked?: boolean; /** Opens the features here, without leaving the list. */ onFeatures?: () => void };
 
 /** The card of the website: the bar of the agency, photos with dots, and arrows that come with the mouse. */
-export function PropertyCard({ property, saved: savedFirst = false, onSave, onShare, compared, onCompare, offer, onPick, picked = false }: { property: Property } & Actions) {
+export function PropertyCard({ property, saved: savedFirst = false, onSave, onShare, compared, onCompare, offer, onPick, picked = false, onFeatures }: { property: Property } & Actions) {
     const [saved, setSaved] = useState(savedFirst);
     const [was, setWas] = useState(savedFirst);
     if (was !== savedFirst) { setWas(savedFirst); setSaved(savedFirst); }
@@ -81,7 +84,8 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                 <ul className="mt-2 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.88rem] text-[#5c6670]">
                     {facts.map(([Icon, value, label]) => <li key={label} className="flex items-center gap-1.5"><Icon size={19} aria-hidden /><span className="sr-only">{label}: </span>{value}</li>)}
                 </ul>
-                <a href={`${property.href}#features`} aria-label={`All features of ${property.address}`} className="relative z-10 mt-auto ml-auto grid size-9 place-items-center rounded-pill text-ink hover:bg-canvas"><Ellipsis size={20} aria-hidden /></a>
+                {property.wishes && property.wishes.length > 0 && <ul aria-label="Has what you asked for" className="relative z-10 mt-2 flex flex-wrap gap-1.5">{property.wishes.map((one) => <li key={one} title={one} className="grid size-8 place-items-center rounded-control border border-[#3fae49] bg-[#f0fdef] text-[#17683a]"><FeatureSign name={one} size={17} /><span className="sr-only">{one}</span></li>)}</ul>}
+                {onFeatures ? <button type="button" onClick={onFeatures} aria-label={`Features of ${property.address}`} title="Features" className="relative z-10 mt-auto ml-auto grid size-11 place-items-center rounded-pill text-ink hover:bg-canvas md:size-9"><Ellipsis size={20} aria-hidden /></button> : <a href={`${property.href}#features`} aria-label={`All features of ${property.address}`} className="relative z-10 mt-auto ml-auto grid size-9 place-items-center rounded-pill text-ink hover:bg-canvas"><Ellipsis size={20} aria-hidden /></a>}
             </div>
             <Dialog title="Socialiser Network Bonus" open={why} onClose={() => setWhy(false)}><p>The SNB is a bonus for the people who do the most to get this property seen. It is shared by one network of up to 5 members, or by 5 separate people. Each share depends on their own checked engagement.</p><p className="mt-3">It is paid when the campaign ends, whether the property sells or the seller withdraws it. The more you share, the bigger your part.</p></Dialog>
         </article>

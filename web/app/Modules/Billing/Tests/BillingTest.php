@@ -30,6 +30,7 @@ use App\Modules\People\People;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Http\Middleware\EnsureRecentSignIn;
+use App\Platform\Roles\Permission;
 use App\Platform\Roles\Role;
 use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
@@ -632,4 +633,27 @@ it('asks Stripe before an order is thrown away, for the day its message is lost'
     $this->artisan('billing:run');
 
     expect($bill->refresh()->status)->toBe('paid')->and($home->refresh()->status)->toBe(Status::Active);
+});
+
+it('lets an agent pay with the money of the agency, and ask the owner when the agency says no', function (): void {
+    ($this->sell)('extended_sale');
+    $mia = User::factory()->create(['name' => 'Mia Chen']);
+    $member = app(People::class)->add($mia, Role::Agent, $this->agency, 'active', array_column(Permission::usual(Role::Agent), 'value'));
+    $mia->forceFill(['last_role' => (string) $member->id])->save();
+    $home = ($this->home)(['agent_id' => $mia->id]);
+    $this->actingAs($mia->refresh())->get('/publish')->assertInertia(fn ($page) => $page->where('mayPay', true)->where('payer', 'Bay Realty'));
+    $this->post('/publish/ask', ['homes' => [$home->id]])->assertConflict();
+    $this->post('/publish', ['homes' => [$home->id], 'campaign' => 'extended_sale'], ['X-Inertia' => 'true'])->assertStatus(409);
+    expect(Bill::query()->sole()->payer->agency_id)->toBe($this->agency->id);
+    // Paying for a home does not open the books of the agency.
+    $this->get('/billing')->assertForbidden();
+
+    $member->update(['permissions' => ['listings']]);
+    $this->actingAs($mia->refresh())->get('/publish')->assertInertia(fn ($page) => $page->where('mayPay', false));
+    $this->post('/publish', ['homes' => [$home->id], 'campaign' => 'extended_sale'])->assertForbidden();
+    $this->post('/publish/ask', ['homes' => [$home->id], 'campaign' => 'extended_sale'])->assertSessionHasNoErrors();
+    $this->post('/publish/ask', ['homes' => [$home->id], 'campaign' => 'extended_sale']);
+    $told = DB::table('alerts')->where('user_id', $this->owner->id)->pluck('title')->all();
+    expect($told)->toHaveCount(1)->and($told[0])->toContain('Mia');
+    $this->post('/publish/ask', ['homes' => [($this->home)(['agent_id' => $this->owner->id])->id]])->assertSessionHasErrors('order');
 });

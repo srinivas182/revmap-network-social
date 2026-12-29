@@ -75,10 +75,12 @@ final readonly class Letters
             $this->check($user, $mail, $people);
             $mail->update(['sent_at' => now(), 'drafted' => null]);
             $this->line($user, $mail->id)->update(['box' => 'sent']);
+            // Whoever put this sender in Spam before gets the next ones there too, and hears nothing.
+            $away = array_map(intval(...), DB::table('mail_unwanted')->where('from_id', $user->id)->whereIn('user_id', $people->modelKeys())->pluck('user_id')->all());
             // An answer to something in Trash or Spam comes back with it only for the person who answers.
-            DB::table('mail_boxes')->insert($people->map(fn (User $one): array => ['mail_id' => $mail->id, 'user_id' => $one->id, 'part' => $all[$one->id], 'box' => 'inbox'])->all());
+            DB::table('mail_boxes')->insert($people->map(fn (User $one): array => ['mail_id' => $mail->id, 'user_id' => $one->id, 'part' => $all[$one->id], 'box' => in_array($one->id, $away, true) ? 'spam' : 'inbox'])->all());
 
-            foreach ($people as $one) {
+            foreach ($people->except($away) as $one) {
                 $this->notifier->tell($one, new Alert(AlertKind::Chat, "mail.{$mail->id}", "{$user->firstName()} sent you an SRE Mail", $mail->subject, "/mail/{$mail->id}", wait: 5));
             }
         });
@@ -118,6 +120,7 @@ final readonly class Letters
     public function move(User $user, array $mailIds, string $to): int
     {
         $lines = DB::table('mail_boxes')->where('user_id', $user->id)->whereIn('mail_id', $mailIds);
+        $this->remember($user, $mailIds, $to);
 
         return match ($to) {
             // Back to where it was.
@@ -128,6 +131,22 @@ final readonly class Letters
             'gone' => (clone $lines)->where('box', 'trash')->delete(),
             default => (clone $lines)->where('box', '<>', 'trash')->update(['was' => DB::raw("case when box = 'spam' then coalesce(was, 'inbox') else box end"), 'box' => 'trash', 'moved_at' => now()]),
         };
+    }
+
+    /**
+     * Spam is about the sender: the next mails go there too. Taking a mail out of Spam ends that.
+     *
+     * @param  list<int>  $mailIds
+     */
+    private function remember(User $user, array $mailIds, string $to): void
+    {
+        $from = fn (?string $box): array => DB::table('mail_boxes')->join('mails', 'mails.id', '=', 'mail_id')->where('mail_boxes.user_id', $user->id)->whereIn('mail_id', $mailIds)->where('part', '<>', 'from')->whereNotNull('from_id')->when($box !== null, fn (Builder $query) => $query->where('box', $box))->distinct()->pluck('from_id')->all();
+
+        if ($to === 'spam') {
+            DB::table('mail_unwanted')->insertOrIgnore(array_map(fn (mixed $id): array => ['user_id' => $user->id, 'from_id' => $id, 'created_at' => now()], $from(null)));
+        } elseif (in_array($to, ['inbox', 'back'], true)) {
+            DB::table('mail_unwanted')->where('user_id', $user->id)->whereIn('from_id', $from('spam'))->delete();
+        }
     }
 
     public function unread(int $userId): int

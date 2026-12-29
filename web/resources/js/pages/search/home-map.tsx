@@ -12,7 +12,7 @@ const json = <Answer,>(address: string) => fetch(address, { headers: { Accept: '
 const australia: [number, number, number, number] = [113, -44, 154, -10];
 
 /** The server joins close homes into one circle, so an older phone never draws more than about a hundred. */
-export default function HomeMap({ map: spec, filters, onArea, picked = null, onSight }: { picked?: { id: number; at: [number, number] } | null; onSight?: (box: string) => void; map: MapSpec; filters: Filters; onArea: (area: string | undefined) => void }) {
+export default function HomeMap({ map: spec, filters, onArea, picked = null, onSight, edges: known = null }: { /** Where the homes are, when the page knows it already. */ edges?: number[] | null; picked?: { id: number; at: [number, number] } | null; onSight?: (box: string) => void; map: MapSpec; filters: Filters; onArea: (area: string | undefined) => void }) {
     const box = useRef<HTMLDivElement>(null);
     const map = useRef<MapView | null>(null);
     const markers = useRef<Marker[]>([]);
@@ -25,6 +25,7 @@ export default function HomeMap({ map: spec, filters, onArea, picked = null, onS
     // Only a move that the person made changes the list. The map also moves by itself, to show everything or one home.
     const own = useRef(false);
     const first = useRef(filters.box);
+    const start0 = useRef(known);
     const [ready, setReady] = useState<{ view: MapView; Pin: typeof Marker } | null>(null);
 
     useEffect(() => {
@@ -33,7 +34,7 @@ export default function HomeMap({ map: spec, filters, onArea, picked = null, onS
         const start = async () => {
             void fetchMap();
             const kept = first.current?.split(',').map(Number);
-            const edges = kept ?? (await json<number[]>(`/search/edges?${query}`));
+            const edges = kept ?? start0.current ?? (await json<number[]>(`/search/edges?${query}`));
             if (gone || !box.current) return;
             const { view, Pin: Pinned } = await openMap(box.current, spec, { bounds: Array.isArray(edges) && edges.length === 4 ? (edges as [number, number, number, number]) : australia, fitBoundsOptions: kept ? { padding: 0 } : { padding: { top: 110, bottom: 50, left: 45, right: 60 }, maxZoom: 15 } });
             if (gone) { view.remove(); return; }

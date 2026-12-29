@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Regions;
 
 use App\Models\User;
+use App\Modules\Places\Contracts\PlaceFinder;
 use App\Platform\Audit\Audit;
 use App\Platform\Regions\Step;
 use App\Platform\Settings\Settings;
@@ -28,9 +29,10 @@ final class RegionsController
         ]);
     }
 
-    public function show(int $id, Progress $progress): Response
+    public function show(int $id, Progress $progress, PlaceFinder $places): Response
     {
         $region = Region::query()->findOrFail($id);
+        $suburbs = $places->inPostcodes($region->postcodes);
         $names = User::query()->whereIn('id', array_column($region->ticks, 'by'))->pluck('name', 'id');
 
         return Inertia::render('regions/show', [
@@ -40,6 +42,8 @@ final class RegionsController
                 'key' => $key, 'label' => $one[0], 'words' => $one[1], 'must' => $one[2], 'href' => $one[3],
                 'at' => $region->ticks[$key]['at'] ?? null, 'by' => isset($region->ticks[$key]) ? ($names[$region->ticks[$key]['by']] ?? null) : null,
             ], array_keys(Playbook::STEPS), Playbook::STEPS),
+            // The suburbs of each postcode, so nobody opens the form to look them up.
+            'places' => array_map(fn (string $code): array => ['postcode' => $code, 'suburbs' => array_values(array_unique($suburbs[$code] ?? []))], $region->postcodes),
             'agencies' => $progress->agencies($region), 'waiting' => Waiting::in($region)->count(),
         ]);
     }

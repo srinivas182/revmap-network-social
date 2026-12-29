@@ -86,7 +86,7 @@ export function Toolbar(props: Props) {
                         <button type="button" onClick={props.onFilters} className={pill}>Filters</button>
                         <button type="button" onClick={onSearch} className={`${red} ${props.changed ? 'ring-2 ring-[#dc3545]/35 ring-offset-1' : ''}`}>Search</button>
                     </div>
-                    <div className="ml-auto flex items-center gap-1.5 max-lg:hidden"><Toggle on={now.snb ?? false} label="Only homes with a Socialiser Network Bonus" onChange={props.onSnb} /><span className="text-[0.82rem] font-bold">SNB</span><button type="button" onClick={() => props.onHelp('snb')} aria-label="About the Socialiser Network Bonus" className="grid size-9 place-items-center text-ink-soft"><CircleHelp size={20} aria-hidden /></button>{props.bell}</div>
+                    <div className="ml-auto flex items-center gap-1.5 max-lg:hidden"><Toggle on={now.snb ?? false} label="Only homes with a Socialiser Network Bonus" onChange={props.onSnb} /><span className="text-[0.82rem] font-bold">SNB only</span><button type="button" onClick={() => props.onHelp('snb')} aria-label="About the Socialiser Network Bonus" className="grid size-9 place-items-center text-ink-soft"><CircleHelp size={20} aria-hidden /></button>{props.bell}</div>
                     <div className="flex gap-1.5 lg:hidden"><button type="button" onClick={props.onFilters} aria-label="Order and filters" className={round}><Funnel size={19} aria-hidden /></button>{onView && <button type="button" aria-pressed={view === 'map'} aria-label="Map" onClick={() => onView(view === 'map' ? 'split' : 'map')} className={`${round} aria-pressed:bg-[#334155] aria-pressed:text-white`}><Pin size={19} aria-hidden /></button>}</div>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 max-lg:hidden">
@@ -100,7 +100,7 @@ export function Toolbar(props: Props) {
                     <button type="button" onClick={() => props.onHelp('sort')} aria-label="What is the difference between Sort and Filter?" className="grid size-9 place-items-center text-ink-soft"><CircleHelp size={20} aria-hidden /></button>
                     {onView && <div className="ml-auto flex gap-1.5">{(['list', 'split'] as const).map((one) => { const Icon = one === 'list' ? Square : Split; return <button key={one} type="button" aria-pressed={(view === 'map' ? 'split' : view) === one} aria-label={one === 'list' ? 'One home in a row, with a big map' : 'Two homes in a row, with the map'} title={one === 'list' ? 'One in a row, big map' : 'Two in a row, with the map'} onClick={() => onView(one)} className={`${round} aria-pressed:border-[#334155] aria-pressed:bg-[#334155] aria-pressed:text-white`}><Icon size={17} aria-hidden /></button>; })}</div>}
                 </div>
-                {wishes.length > 0 && <p role="status" className="pb-2 text-[0.82rem] text-ink-soft">{now.sort === 'match' ? 'Sort is on: every home shows, and the ones with most of your features come first.' : 'Filter is on: only homes that have all of your features show.'}</p>}
+                {wishes.length > 0 && !now.some && <p role="status" className="pb-2 text-[0.82rem] text-ink-soft">{now.sort === 'match' ? 'Sort is on: every home shows, and the ones with most of your features come first.' : 'Filter is on: only homes that have all of your features show.'}</p>}
             </div>
         </section>
     );

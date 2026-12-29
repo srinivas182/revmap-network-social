@@ -28,6 +28,9 @@ export function phoneProblem(value: string, isDone: boolean): string | undefined
     return isDone && digits.length < most ? `This number has ${digits.length} digits. It should have ${most}.` : undefined;
 }
 
+/** One more digit after a whole Australian number. It is not taken over, so nobody saves 11 digits. */
+const isTooLong = (next: string, now: string) => next.length > now.length && / digits\. It should have /.test(phoneProblem(next, false) ?? '');
+
 function Field({ label, help, error, id, must, children }: Shared & { id: string; must?: boolean; children: ReactNode }) {
     return (
         <div>
@@ -57,10 +60,11 @@ export function TextField({ label, help, error: said, className = '', onChange, 
     const id = useId();
     const [shown, edited] = useShownError(said);
     const [isLeft, setLeft] = useState(false);
-    const error = shown ?? (rest.type === 'tel' ? phoneProblem(String(rest.value ?? ''), isLeft) : undefined);
+    const [isFull, setFull] = useState(false);
+    const error = shown ?? (isFull ? 'An Australian number has 10 digits. For another country, start with +.' : rest.type === 'tel' ? phoneProblem(String(rest.value ?? ''), isLeft) : undefined);
     return (
         <Field {...{ label, help, error, id }} must={rest.required || rest['aria-required'] === true}>
-            <input id={id} aria-invalid={!!error} aria-describedby={error || help ? `${id}-note` : undefined} className={`${control} ${edge(error)} ${className}`} {...rest} onBlur={(event) => { setLeft(true); rest.onBlur?.(event); }} onChange={(event) => { edited(); onChange?.(event); }} />
+            <input id={id} aria-invalid={!!error} aria-describedby={error || help ? `${id}-note` : undefined} className={`${control} ${edge(error)} ${className}`} {...rest} onBlur={(event) => { setLeft(true); rest.onBlur?.(event); }} onChange={(event) => { if (rest.type === 'tel' && isTooLong(event.target.value, String(rest.value ?? ''))) { setLeft(true); setFull(true); return; } setFull(false); edited(); onChange?.(event); }} />
         </Field>
     );
 }

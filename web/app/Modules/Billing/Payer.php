@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Billing;
 
 use App\Models\User;
+use App\Platform\Roles\Permission;
 use App\Platform\Roles\RoleContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -38,7 +39,7 @@ final class Payer extends Model
     public static function for(User $user, ?RoleContext $role, bool $forAgency = false): self
     {
         // Someone who may not spend the agency's money pays with their own, and the bill is theirs to open.
-        $agency = $role === null || (($role->paysOwn || ! $role->maySpend()) && ! $forAgency) ? null : $role->agencyId;
+        $agency = $role === null || (($role->paysOwn || ! $role->can(Permission::Publish)) && ! $forAgency) ? null : $role->agencyId;
 
         return self::query()->createOrFirst($agency === null ? ['user_id' => $user->id] : ['agency_id' => $agency], ['name' => $agency === null ? $user->name : (string) $role->agencyName, 'email' => $user->email]);
     }

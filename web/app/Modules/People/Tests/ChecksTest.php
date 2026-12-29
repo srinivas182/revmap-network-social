@@ -137,3 +137,16 @@ it('stops people approving themselves', function (): void {
     $this->actingAs($user)->post("/checks/{$role->id}", licence());
     $this->post('/admin/approvals/'.Check::query()->sole()->id, ['decision' => 'approved', 'checked' => true])->assertForbidden();
 });
+
+it('takes a licence from one person and an ABN from one agency, and tells HQ about a shared ABN', function (): void {
+    $send = fn (User $user, Role $role, array $with = []) => $this->actingAs($user)->post('/checks/'.roleOf($user, $role)->id, licence($with));
+    $send($first = person(Role::Agent), Role::Agent, ['licence_number' => '076 543-L'])->assertSessionHasNoErrors();
+    // The same person may correct their own details.
+    $send($first, Role::Agent, ['licence_number' => '076543L'])->assertSessionHasNoErrors();
+    $send($second = person(Role::Agent), Role::Agent, ['licence_number' => '076543l'])->assertSessionHasErrors('licence_number');
+    $send($second, Role::Agent, ['licence_number' => '076543L', 'licence_state' => 'NSW'])->assertSessionHasNoErrors();
+    $this->actingAs(staff())->get('/admin/approvals/'.Check::query()->latest('id')->value('id'))->assertInertia(fn ($page) => $page->where('check.sameAbn', ["{$first->name}, Agent"]));
+
+    $send(person(Role::Agency), Role::Agency)->assertSessionHasNoErrors();
+    $send(person(Role::Agency), Role::Agency, ['licence_number' => '99'])->assertSessionHasErrors('abn');
+});

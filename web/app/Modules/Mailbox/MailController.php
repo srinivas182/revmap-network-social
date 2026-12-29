@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Mailbox;
 
 use App\Models\User;
+use App\Modules\People\Contracts\AgencyDirectory;
 use App\Modules\People\Contracts\Faces;
 use App\Platform\Roles\Role;
 use Carbon\CarbonImmutable;
@@ -23,7 +24,7 @@ final readonly class MailController
 {
     private const PAGE = 25;
 
-    public function __construct(private Letters $letters, private Faces $faces) {}
+    public function __construct(private Letters $letters, private Faces $faces, private AgencyDirectory $directory) {}
 
     public function index(#[CurrentUser] User $user, Request $request): Response
     {
@@ -108,7 +109,7 @@ final readonly class MailController
         $input = $request->validate(['ids' => ['required', 'array', 'max:100'], 'ids.*' => ['integer'], 'do' => ['required', Rule::in(['inbox', 'spam', 'trash', 'back', 'gone', 'read', 'unread', 'star', 'plain'])]]);
         $ids = array_values(array_map(intval(...), $input['ids']));
         $lines = DB::table('mail_boxes')->where('user_id', $user->id)->whereIn('mail_id', $ids);
-        $words = ['inbox' => 'Moved to Inbox.', 'spam' => 'Moved to Spam.', 'trash' => 'Moved to Trash. It stays there for 30 days.', 'back' => 'Put back.', 'gone' => 'Gone for good.'][$input['do']] ?? null;
+        $words = ['inbox' => 'Moved to Inbox. New mails of this sender come here again.', 'spam' => 'Moved to Spam. New mails of this sender go there too.', 'trash' => 'Moved to Trash. It stays there for 30 days.', 'back' => 'Put back.', 'gone' => 'Gone for good.'][$input['do']] ?? null;
 
         match ($input['do']) {
             'read' => $lines->whereNull('read_at')->update(['read_at' => now()]), 'unread' => $lines->update(['read_at' => null]),
@@ -182,12 +183,15 @@ final readonly class MailController
 
     /**
      * @param  list<int>  $ids
-     * @return list<array{id: int, name: string, label: string}>
+     * @return list<array{id: int, name: string, label: string, photo: string|null, more: string}>
      */
     private function names(array $ids): array
     {
         $faces = $this->faces->of($ids);
+        // Two people can have one name. The place or the agency, the month they joined and the number of the member tell them apart.
+        $known = User::query()->whereKey($ids)->get(['id', 'created_at'])->keyBy('id');
+        $works = array_filter(array_map(fn (int $id): ?string => $this->directory->names(array_slice($this->directory->of($id), 0, 1))[$this->directory->of($id)[0] ?? 0] ?? null, array_combine($ids, $ids)));
 
-        return array_map(fn (int $id): array => ['id' => $id, 'name' => $faces[$id]['name'], 'label' => $faces[$id]['label']], array_values(array_filter($ids, fn (int $id): bool => isset($faces[$id]))));
+        return array_map(fn (int $id): array => ['id' => $id, 'name' => $faces[$id]['name'], 'label' => $faces[$id]['label'], 'photo' => $faces[$id]['photo'], 'more' => implode(', ', array_filter([$works[$id] ?? null, 'since '.$known[$id]->created_at->format('F Y'), "No. {$id}"]))], array_values(array_filter($ids, fn (int $id): bool => isset($faces[$id]))));
     }
 }

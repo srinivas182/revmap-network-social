@@ -271,7 +271,7 @@ it('sends one report each week, in plain words, until they stop it', function ()
 it('lets the agent ask the seller to pay, and only then may the seller', function (): void {
     $this->mock(Packages::class)->shouldReceive('needed')->andReturnTrue()->shouldReceive('names')->andReturn([]);
     app(Features::class)->change('billing.on', Audience::Everyone, 'test');
-    $home = Listing::query()->create(['agent_id' => $this->mia->id, 'kind' => 'residential', 'category' => 'House', 'status' => 'draft', 'street_number' => '1', 'street' => 'Hill Street', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'price' => 500000, 'beds' => 3, 'baths' => 1]);
+    $home = Listing::query()->create(['agent_id' => $this->mia->id, 'kind' => 'residential', 'category' => 'House', 'status' => 'draft', 'street_number' => '1', 'street' => 'Hill Street', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'price' => 500000, 'beds' => 3, 'baths' => 1, 'land_m2' => 600]);
     app(Desk::class)->link($home->id, $this->ann->id);
     $this->actingAs($this->mia)->postJson("/sellers/home/{$home->id}/pay", ['on' => true])->assertUnprocessable();
     ($this->finish)($home->id);
