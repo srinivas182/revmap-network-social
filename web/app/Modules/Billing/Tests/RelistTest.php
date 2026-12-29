@@ -261,7 +261,7 @@ it('cannot use a package that was paid back', function (): void {
 
 it('opens the packages when a ready home has none, in place of saying no', function (): void {
     ($this->sell)('extended_sale');
-    $home = Listing::query()->create(['agency_id' => Agency::query()->where('owner_id', $this->ida->id)->value('id'), 'agent_id' => $this->ida->id, 'kind' => 'residential', 'category' => 'House', 'street_number' => '12', 'street' => 'Sample Street', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'beds' => 4, 'baths' => 2, 'price' => 865000, 'headline' => 'A home', 'description' => str_repeat('good words here ', 10)]);
+    $home = Listing::query()->create(['agency_id' => Agency::query()->where('owner_id', $this->ida->id)->value('id'), 'agent_id' => $this->ida->id, 'kind' => 'residential', 'category' => 'House', 'street_number' => '12', 'street' => 'Sample Street', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'beds' => 4, 'baths' => 2, 'land_m2' => 600, 'price' => 865000, 'headline' => 'A home', 'description' => str_repeat('good words here ', 10)]);
 
     // Not ready yet: it says what is missing.
     $this->actingAs($this->ida)->post("/listings/{$home->id}/status", ['status' => 'active'])->assertSessionHasErrors('status');

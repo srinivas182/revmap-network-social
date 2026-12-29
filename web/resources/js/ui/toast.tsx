@@ -1,22 +1,36 @@
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import { CircleAlert, CircleCheck, X } from '@/ui/icons';
 
-/** The short message at the bottom, after something was done or could not be done. */
-export function Toast({ message, visit }: { message: string | null; visit: string }) {
-    const [text, setText] = useState<string | null>(null);
+type Tone = 'good' | 'bad';
+type Said = { text: string; tone: Tone; link?: { text: string; href: string } };
+
+/** Shows a short message from any part of a page, such as a card that saved a home without leaving the page. */
+export const say = (text: string, tone: Tone = 'good', link?: Said['link']) => window.dispatchEvent(new CustomEvent<Said>('say', { detail: { text, tone, link } }));
+
+/** The short message after something was done or could not be done. It stands on top of the page, where people look. */
+export function Toast({ message, tone = null, visit }: { message: string | null; tone?: Tone | null; visit: string }) {
+    const [said, setSaid] = useState<Said | null>(null);
+    const show = (text: string | null, how?: Tone | null) => setSaid(text ? { text, tone: how ?? 'good' } : null);
     // A page that opened from a link outside may say something too. Coming back to it later does not say it again.
     useEffect(() => {
         const isFresh = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'navigate';
-        const timer = message && isFresh ? setTimeout(() => setText(message), 100) : undefined;
+        const timer = message && isFresh ? setTimeout(() => show(message, tone), 100) : undefined;
         return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- only for the first page
     }, []);
-    useEffect(() => router.on('success', (event) => setText((event.detail.page.props as unknown as { flash: { message: string | null } }).flash.message)), []);
+    useEffect(() => router.on('success', (event) => { const { flash } = event.detail.page.props as unknown as { flash: { message: string | null; tone: Tone | null } }; show(flash.message, flash.tone); }), []);
+    useEffect(() => { const hear = (event: Event) => setSaid((event as CustomEvent<Said>).detail); window.addEventListener('say', hear); return () => window.removeEventListener('say', hear); }, []);
     useEffect(() => {
-        if (!text) return;
-        const timer = setTimeout(() => setText(null), 6000);
+        if (!said) return;
+        const timer = setTimeout(() => setSaid(null), 6000);
         return () => clearTimeout(timer);
-    }, [text]);
-    const shown = text ?? (visit ? null : message);
-    return <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-22 z-30 flex justify-center lg:bottom-6">{shown && <p className="rounded-control bg-ink px-5 py-3.5 font-medium text-white shadow-xl">{shown}</p>}</div>;
+    }, [said]);
+    const shown: Said | null = said ?? (visit || !message ? null : { text: message, tone: tone ?? 'good' });
+    const Icon = shown?.tone === 'bad' ? CircleAlert : CircleCheck;
+    return (
+        <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 top-4 z-60 flex justify-center sm:top-6">
+            {shown && <div className={`pointer-events-auto flex max-w-lg items-center gap-3 rounded-card border-l-6 bg-surface py-2 pr-2 pl-4 font-medium text-ink shadow-[0_12px_40px_#0f1b2d40] ${shown.tone === 'bad' ? 'border-bad' : 'border-good'}`}><Icon size={24} aria-hidden className={shown.tone === 'bad' ? 'text-bad' : 'text-good'} /><span className="py-1.5">{shown.text}</span>{shown.link && <Link href={shown.link.href} className="flex min-h-11 items-center px-2 font-semibold text-action-dark hover:underline">{shown.link.text}</Link>}<button type="button" aria-label="Close this message" onClick={() => setSaid(null)} className="grid size-11 shrink-0 place-items-center rounded-control text-ink-soft hover:bg-canvas"><X size={18} aria-hidden /></button></div>}
+        </div>
+    );
 }

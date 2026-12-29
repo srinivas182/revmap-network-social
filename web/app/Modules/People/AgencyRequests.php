@@ -10,6 +10,7 @@ use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Audit\Audit;
+use App\Platform\Roles\Permission;
 use App\Platform\Roles\Role;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -68,7 +69,7 @@ final readonly class AgencyRequests
             $own = $request->membership;
 
             if ($yes) {
-                $this->people->bring($own->user, $own->role, $request->agency, []);
+                $this->people->bring($own->user, $own->role, $request->agency, array_column(Permission::usual($own->role), 'value'));
             }
 
             $this->audit->record($yes ? 'team.joined' : 'team.asked-no', "agency:{$agencyId}", after: ['role' => $own->role->value, 'person' => $own->user_id]);

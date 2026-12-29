@@ -183,19 +183,46 @@ final class Listing extends Model
     /** @return list<string> what is still needed before it can be published */
     public function missing(): array
     {
-        $needs = array_keys(array_filter([
-            'The street, suburb, state and postcode' => ! (($this->street || ! $this->show_address) && $this->suburb && $this->state && $this->postcode),
-            'The type of property' => ! $this->category,
-            'Bedrooms and bathrooms' => $this->kind->hasRooms() && ($this->beds === null || $this->baths === null),
-            'The land size' => $this->kind === Kind::Land && $this->land_m2 === null,
-            'The weekly rent' => $this->is_rental && $this->rent_week === null,
-            'A price, or words such as Contact agent' => ! $this->is_rental && $this->price === null && ! $this->price_text,
-            'A headline' => ! $this->headline,
-            'A description of 20 words or more' => str_word_count((string) $this->description) < 20,
-            $this->photosNeeded() === 1 ? 'One photo or more' : "{$this->photosNeeded()} photos or more" => $this->media->filter(fn (Media $one): bool => $one->kind === 'photo' && $one->status !== 'failed')->count() < $this->photosNeeded(),
-        ]));
+        $needs = array_column($this->gaps(), 'words');
 
         return $this->by_owner ? [...$needs, ...app(OwnerGate::class)->missing((int) $this->id, $this->state)] : $needs;
+    }
+
+    /**
+     * What is still needed, with the box where it goes, so the page can bring a person there.
+     *
+     * @return list<array{field: string, step: string, words: string}>
+     */
+    public function gaps(): array
+    {
+        $photos = $this->photosNeeded();
+        $all = [
+            ['street', 'address', 'The street, suburb, state and postcode', ! (($this->street || ! $this->show_address) && $this->suburb && $this->state && $this->postcode)],
+            ['category', 'details', 'The type of property', ! $this->category],
+            ['beds', 'details', 'Bedrooms and bathrooms', $this->kind->hasRooms() && ($this->beds === null || $this->baths === null)],
+            ['land_m2', 'details', 'The land size', $this->needsLand() && ! $this->land_m2],
+            ['building_m2', 'details', 'The building size', $this->needsBuilding() && ! $this->building_m2],
+            ['photos', 'photos', $photos === 1 ? 'One photo or more' : "{$photos} photos or more", $this->media->filter(fn (Media $one): bool => $one->kind === 'photo' && $one->status !== 'failed')->count() < $photos],
+            ['headline', 'words', 'A headline', ! $this->headline],
+            ['description', 'words', 'A description of 20 words or more', str_word_count((string) $this->description) < 20],
+            ['rent_week', 'price', 'The weekly rent', $this->is_rental && $this->rent_week === null],
+            // Buyers can filter by price, and the package depends on it. The page can still say Contact agent.
+            ['price', 'price', 'The price. You choose if buyers see it', ! $this->is_rental && $this->price === null && ! ($this->fromCrm() && $this->price_text)],
+        ];
+
+        return array_values(array_map(fn (array $one): array => ['field' => $one[0], 'step' => $one[1], 'words' => $one[2]], array_filter($all, fn (array $one): bool => $one[3])));
+    }
+
+    /** A unit has no land of its own. A CRM decides for itself. */
+    private function needsLand(): bool
+    {
+        return $this->kind === Kind::Land || (! $this->fromCrm() && ($this->kind === Kind::Rural || ($this->kind === Kind::Residential && in_array($this->category, ['House', 'Duplex', 'Acreage'], true))));
+    }
+
+    /** Offices and shops are let and sold by the square metre. */
+    private function needsBuilding(): bool
+    {
+        return ! $this->fromCrm() && $this->kind === Kind::Commercial && ! in_array($this->category, ['Land / Development', 'Commercial farming'], true);
     }
 
     /** A residential home needs some photos, everything else one. A CRM decides for itself. */

@@ -1,11 +1,11 @@
 export type Card = {
     id: number; address: string; suburb: string; price: string; status: string; statusLabel: string; headline: string | null; beds: number | null; baths: number | null; cars: number | null; land: number | null;
-    kind: string | null; agency: string; agent: string | null; bonus: number | null; photos: string[]; photoCount: number; slug: string; agencyLogo: string | null; colour: string | null; agentPhoto: string | null; visit?: string | null; mark?: string | null;
+    kind: string | null; agency: string; agent: string | null; bonus: number | null; photos: string[]; photoCount: number; slug: string; agencyLogo: string | null; colour: string | null; agentPhoto: string | null; visit?: string | null; mark?: string | null; wishes?: string[];
 };
 export type Filters = {
     market: string; places?: string[]; kinds?: string[]; types?: string[]; not?: string[]; min?: number; max?: number; beds?: number; baths?: number; cars?: number; land?: number;
     features?: string[]; words?: string[]; area?: string; school?: string; visits?: boolean; unpriced?: boolean; sort?: string; days?: number; snb?: boolean;
-    exact?: string[]; landmax?: number; floor?: number; floormax?: number; age?: string; method?: string; firm?: boolean; box?: string;
+    exact?: string[]; landmax?: number; floor?: number; floormax?: number; age?: string; method?: string; firm?: boolean; box?: string; /** One of the features is enough. The site says so when no home has them all. */ some?: boolean;
 };
 
 /** The same filters always make the same address, so a search can be shared or kept. */

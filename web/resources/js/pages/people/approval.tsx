@@ -8,7 +8,7 @@ import { Status } from '@/ui/status';
 import type { Row } from './approvals';
 
 type Check = Row & {
-    tradingName: string | null; title: string | null; status: string; reason: string | null; abn: string; register: { found: boolean; active: boolean; name: string | null; type: string | null; state: string | null; gst: boolean } | null;
+    tradingName: string | null; title: string | null; status: string; reason: string | null; abn: string; sameAbn: string[]; register: { found: boolean; active: boolean; name: string | null; type: string | null; state: string | null; gst: boolean } | null;
     licenceNumber: string | null; licenceState: string | null; licenceEnds: string | null; keeper: string | null; needsLicence: boolean; documents: { id: string; kind: string; name: string; size: number }[];
 };
 const kinds: Record<string, string> = { licence: 'Licence', id: 'Photo ID', proof: 'Proof for the group' };
@@ -30,6 +30,7 @@ export default function Approval({ check }: { check: Check }) {
             <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid gap-4 lg:gap-5">
                     <Card title="They wrote, and the register says">
+                        {check.sameAbn.length > 0 && <div className="mb-3"><Notice tone="warn"><strong className="block">Others use this ABN too</strong>{check.sameAbn.join('. ')}. That is fine when they work for the same agency. If not, ask first.</Notice></div>}
                         {!check.register && <div className="mb-3"><Notice tone="warn">ABN Lookup was off or not answering. Look this ABN up yourself at abr.business.gov.au.</Notice></div>}
                         <table className="w-full"><thead><tr className="text-left text-ink-soft"><th scope="col" className="py-2 font-medium"><span className="sr-only">Fact</span></th><th scope="col" className="py-2 font-medium">They wrote</th><th scope="col" className="py-2 font-medium">Register</th></tr></thead>
                             <tbody>{facts.map(([label, theirs, register]) => <tr key={label} className="border-t border-line align-top"><th scope="row" className="py-2.5 pr-4 text-left font-normal text-ink-soft">{label}</th><td className="py-2.5 pr-4 font-semibold wrap-anywhere">{theirs ?? '–'}</td><td className="py-2.5 wrap-anywhere">{label === 'ABN' && register ? <Badge tone={check.register?.active ? 'good' : 'bad'}>{register}</Badge> : register ?? '–'}</td></tr>)}</tbody></table>

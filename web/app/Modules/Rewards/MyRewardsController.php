@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Rewards;
 
 use App\Models\User;
+use App\Modules\Sharing\Contracts\Brought;
+use App\Modules\Sharing\Contracts\ShareTrail;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -16,6 +18,8 @@ use Inertia\Response;
 /** What a member earned, what waits, and how it works. */
 final class MyRewardsController
 {
+    public function __construct(private readonly ShareTrail $trail) {}
+
     /** The member does not agree with a no. A person at SRE looks again. */
     public function again(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
@@ -25,6 +29,43 @@ final class MyRewardsController
         $reward->update(['asked_words' => $words, 'asked_at' => now()]);
 
         return back()->with('message', 'Thank you. A person looks at it again, and you hear from us.');
+    }
+
+    private const DID = ['asked' => 'asked the agent', 'booked' => 'booked a visit', 'came' => 'came to see it', 'bought' => 'bought the home'];
+
+    /**
+     * Homes this member shared where someone did more than look, while the bonus is not divided yet.
+     * Nothing here is promised: it says how far the home is, and who earns the bonus.
+     *
+     * @return list<array{id: int, about: string, state: string, words: string, on: string|null, steps: list<string>}>
+     */
+    private function coming(User $user): array
+    {
+        $shared = $this->trail->homes($user->id, 100);
+        $pots = $shared === [] ? collect() : Reward::query()->with('source.rule')->where('who', Who::Sharer->value)->whereNull('user_id')->whereNull('parent_id')->whereIn('status', ['waiting', 'check'])->whereHas('source', fn ($source) => $source->where('kind', 'listing')->whereIn('subject_id', $shared))->latest('id')->limit(30)->get();
+        $all = [];
+
+        foreach ($pots->unique('source.subject_id') as $pot) {
+            $home = (int) $pot->source->subject_id;
+            $mine = array_filter($this->trail->forHome($home), fn (Brought $one): bool => $one->step !== 'opened' && in_array($user->id, array_column($one->shares, 'user'), true));
+
+            if ($mine === []) {
+                continue;
+            }
+
+            $buyer = $pot->source->rule->read()->credit === 'buyer';
+            $bought = array_filter($mine, fn (Brought $one): bool => $one->step === 'bought') !== [];
+            $counts = array_count_values(array_map(fn (Brought $one): string => $one->step, $mine));
+            [$state, $words] = match (true) {
+                $pot->status === 'check' => ['SRE looks at it', 'The home is sold, and nobody is marked as the buyer. SRE asks the agent who bought it.'],
+                $pot->ready_on === null => ['Waits for the sale', $buyer ? 'When the home is sold to someone you brought, the bonus is yours.' : 'When the home is sold, the bonus is divided among everyone who brought people.'],
+                $pot->ready_on->isFuture() => ['Sold', 'The bonus is divided after the waiting days. '.($buyer && ! $bought ? 'It goes to who brought the buyer. Nobody you brought is marked as the buyer now.' : 'Then your part stands here.')],
+                default => ['Sold', 'The bonus is being divided now. Look again in a few minutes.'],
+            };
+            $all[] = ['id' => $home, 'about' => Str::after($pot->source->about, ', '), 'state' => $state, 'words' => $words, 'on' => $pot->status === 'waiting' && $pot->ready_on?->isFuture() ? $pot->ready_on->toIso8601String() : null, 'steps' => array_map(fn (string $step, int $many): string => ($many === 1 ? '1 person you brought ' : "{$many} people you brought ").(self::DID[$step] ?? $step), array_keys($counts), $counts)];
+        }
+
+        return $all;
     }
 
     public function __invoke(#[CurrentUser] User $user): Response
@@ -41,6 +82,7 @@ final class MyRewardsController
                 'id' => $one->id, 'title' => $one->who === Who::Sharer ? 'You shared this home' : ($one->who === Who::Introducer ? rtrim($one->why[0] ?? 'You introduced someone', '.') : 'Someone you introduced brought a customer'), 'about' => ($one->who === Who::Sharer ? $one->source->about : Str::before($one->source->about, ', ')).', paid '.$one->source->paid_at->setTimezone('Australia/Melbourne')->format('j M'), 'left' => $one->left(), 'back' => $one->back, 'status' => $one->status, 'label' => Reward::STATES[$one->status],
                 'mayAsk' => $one->mayAsk(), 'asked' => $one->asked_at !== null && $one->asked_done_at === null, 'why' => $one->why, 'reason' => $one->status === 'cancelled' ? $one->reason : null, 'paidAt' => $one->source->paid_at->toIso8601String(), 'readyOn' => $one->status === 'waiting' ? $one->ready_on?->toIso8601String() : null,
             ]),
+            'coming' => $this->coming($user),
             'how' => RewardRule::query()->where('status', 'live')->orderBy('id')->get()->map(fn (RewardRule $one): array => ['name' => $one->name, 'words' => $one->read()->words($one->kind, $one->part)]),
         ]);
     }

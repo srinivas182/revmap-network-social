@@ -79,9 +79,9 @@ final class PostgresEngine implements SearchEngine
         // A small result is sorted from its own rows. A big one follows an index. Either way the page comes fast.
         $few = $this->query($filters)->limit(self::COUNT_TO + 1)->pluck('listing_id')->all();
         // By best match looks at the first of them only, because each one must be compared.
-        $query = count($few) <= self::COUNT_TO || $filters->sort === 'match' ? DB::table('search_homes')->whereIn('listing_id', $few) : $this->query($filters);
+        $query = count($few) <= self::COUNT_TO || $filters->sort === 'match' || $filters->some ? DB::table('search_homes')->whereIn('listing_id', $few) : $this->query($filters);
         $tops === [] || $query->whereNotIn('listing_id', $tops);
-        match ($filters->sort) {
+        match ($filters->some ? 'match' : $filters->sort) {
             'low' => $query->orderByRaw('price asc nulls last')->orderBy('listing_id'),
             'high' => $query->orderByRaw('price desc nulls last')->orderByDesc('listing_id'),
             'old' => $query->orderBy('since')->orderBy('listing_id'),
@@ -203,8 +203,9 @@ final class PostgresEngine implements SearchEngine
             ->when($filters->days !== null, fn (Builder $query) => $query->where('since', '>=', now()->subDays((int) $filters->days)))
             ->when($filters->snb, fn (Builder $query) => $query->whereRaw("card->>'bonus' is not null"))
             // By best match, the wishes only decide the order.
-            ->when($filters->sort !== 'match' && array_intersect($filters->features, Marks::NAMES) !== [], fn (Builder $query) => $query->whereRaw('marks & ? = ?', array_fill(0, 2, Marks::of($filters->features))))
-            ->when($filters->sort !== 'match' && array_diff($filters->features, Marks::NAMES) !== [], fn (Builder $query) => $query->whereRaw('features @> array(select jsonb_array_elements_text(?::jsonb))', [json_encode(array_values(array_diff($filters->features, Marks::NAMES)), JSON_THROW_ON_ERROR)]))
+            ->when($filters->some && $filters->features !== [], fn (Builder $query) => $query->whereRaw('features && array(select jsonb_array_elements_text(?::jsonb))', [json_encode($filters->features, JSON_THROW_ON_ERROR)]))
+            ->when(! $filters->some && $filters->sort !== 'match' && array_intersect($filters->features, Marks::NAMES) !== [], fn (Builder $query) => $query->whereRaw('marks & ? = ?', array_fill(0, 2, Marks::of($filters->features))))
+            ->when(! $filters->some && $filters->sort !== 'match' && array_diff($filters->features, Marks::NAMES) !== [], fn (Builder $query) => $query->whereRaw('features @> array(select jsonb_array_elements_text(?::jsonb))', [json_encode(array_values(array_diff($filters->features, Marks::NAMES)), JSON_THROW_ON_ERROR)]))
             ->when($filters->words !== [], function (Builder $query) use ($filters): void {
                 foreach ($filters->words as $word) {
                     $query->whereRaw("words @@ phraseto_tsquery('english', ?)", [$word]);

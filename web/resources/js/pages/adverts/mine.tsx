@@ -70,7 +70,7 @@ function Back({ results, adverts }: { results: Results; adverts: Row[] }) {
                 { label: 'Leads', value: formatNumber(leads), note: leads > answered ? `${leads - answered} not answered` : leads ? 'All answered' : 'None yet', tone: leads > answered ? 'bad' : leads ? 'good' : 'plain', href: '/leads', trend: results.weeks.map((one) => one.total) },
                 { label: 'Cost of one lead', value: each === null ? 'None yet' : formatMoney(each), note: 'Spent, for each lead', tone: 'plain' },
                 { label: 'Jobs won', value: formatNumber(won), note: leads ? `${Math.round((won * 100) / leads)} of 100 leads` : 'Mark them in Leads', tone: won ? 'good' : 'plain', href: '/leads' },
-                { label: 'Came back', value: `$${formatNumber(value)}`, note: times === null ? 'Add the value when you win' : `$${times >= 10 ? Math.round(times) : times.toFixed(1)} for each $1`, tone: value * 100 > used && value > 0 ? 'good' : 'plain' },
+                { label: 'Came back', value: `$${formatNumber(value)}`, note: times === null ? 'Add the value when you win' : `$${times >= 10 ? Math.round(times) : times.toFixed(2)} for each $1`, tone: value * 100 > used && value > 0 ? 'good' : 'plain' },
             ]} />
             {rows.length > 0 && <div className="mb-5 grid gap-4 xl:grid-cols-[1.5fr_1fr] xl:items-start xl:gap-5">
                 <Card title="What each advert brings"><DataTable caption="Each advert, what it cost and what came back" rows={rows} rowKey={(one) => one.id} empty={null} columns={[

@@ -131,3 +131,22 @@ it('can be for a few only', function (): void {
     app(Features::class)->change('module.mailbox', Audience::Everyone, 'test');
     $this->actingAs($this->tom)->get('/mail')->assertOk();
 });
+
+it('puts the next mails of an unwanted sender in Spam too, until one is taken out', function (): void {
+    ($this->send)($this->mia);
+    $id = Mail::query()->sole()->id;
+    $this->actingAs($this->noah)->put('/mail', ['ids' => [$id], 'do' => 'spam']);
+    ($this->send)($this->mia, ['subject' => 'Again', 'cc' => [$this->zoe->id]])->assertSessionHasNoErrors();
+    ($this->send)($this->tom, ['subject' => 'From Tom']);
+    expect(($this->box)($this->noah))->toBe(['From Tom'])->and(($this->box)($this->noah, 'spam'))->toBe(['Again', 'The garden'])->and(($this->box)($this->zoe))->toBe(['Again'])
+        ->and(DB::table('alerts')->where('user_id', $this->noah->id)->where('title', 'like', 'Mia%')->count())->toBe(1);
+    $this->actingAs($this->noah)->put('/mail', ['ids' => [$id], 'do' => 'inbox']);
+    ($this->send)($this->mia, ['subject' => 'Third']);
+    expect(($this->box)($this->noah))->toContain('Third');
+});
+
+it('tells two people with one name apart', function (): void {
+    $other = ($this->person)('Zoe Park', Role::Agent, Agency::query()->create(['name' => 'Hill Homes', 'owner_id' => User::factory()->create()->id]));
+    $found = collect($this->actingAs($this->mia)->getJson('/mail/people?q=Zoe')->json())->keyBy('id');
+    expect($found[$this->zoe->id]['more'])->toContain('Coast Realty', "No. {$this->zoe->id}")->and($found[$other->id]['more'])->toContain('Hill Homes');
+});

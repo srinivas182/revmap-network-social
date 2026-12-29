@@ -79,10 +79,11 @@ const OPEN_DOORS = [
     'GET s/{token}',
     'GET school/{slug}',
     'GET search',
-    // Two pages of the open search: homes side by side, and how many homes have a feature. They only read what the search shows already.
+    // Three pages of the open search: homes side by side, how many homes have a feature, and the features of one home. They only read what the search shows already.
     'GET search/compare',
     'GET search/edges',
     'GET search/features',
+    'GET search/features/{id}',
     'GET search/near',
     'GET search/pins',
     'GET news/{id}/stop',

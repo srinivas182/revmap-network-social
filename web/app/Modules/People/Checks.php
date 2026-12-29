@@ -9,6 +9,7 @@ use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Platform\Audit\Audit;
 use App\Platform\Roles\Role;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
@@ -22,6 +23,49 @@ final class Checks
         private readonly Messenger $messenger,
         private readonly Audit $audit,
     ) {}
+
+    /** Letters and numbers only, so "076 543-L" and "076543L" are one licence. */
+    private const PLAIN = "upper(regexp_replace(licence_number, '[^A-Za-z0-9]', '', 'g'))";
+
+    /**
+     * A licence is of one person, and an ABN of one agency or group. The same person may use theirs in each of their roles.
+     *
+     * @return array<string, string> what is wrong, by field
+     */
+    public function taken(Membership $membership, string $abn, ?string $licence, ?string $state): array
+    {
+        $of = [Role::Agent, Role::PropertyManager, Role::BuyersAgent];
+        $kin = in_array($membership->role, $of, true) ? $of : [$membership->role];
+        $wrong = [];
+        $plain = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) $licence));
+
+        if ($membership->role->needsLicence() && $plain !== '' && $this->others($membership, $kin)->where('licence_state', $state)->whereRaw(self::PLAIN.' = ?', [$plain])->exists()) {
+            $wrong['licence_number'] = 'Another account uses this licence already. Check the number. If the licence is yours, write to SRE Support.';
+        }
+
+        if (! in_array($membership->role, $of, true) && $this->others($membership, $kin)->where('abn', $abn)->exists()) {
+            $wrong['abn'] = 'Another account uses this ABN already. Ask the owner to invite you to the team, or write to SRE Support.';
+        }
+
+        return $wrong;
+    }
+
+    /** @return list<string> others with the same ABN, for the person at SRE who decides */
+    public function sameAbn(Check $check): array
+    {
+        return array_values($this->others($check->membership, Role::cases())->where('abn', $check->abn)->with('membership.user:id,name')->limit(20)->get()->map(fn (Check $one): string => "{$one->membership->user->name}, {$one->membership->role->label()}")->unique()->take(5)->all());
+    }
+
+    /**
+     * Details that count now, of other people.
+     *
+     * @param  list<Role>  $roles
+     * @return Builder<Check>
+     */
+    private function others(Membership $membership, array $roles): Builder
+    {
+        return Check::query()->whereIn('status', ['waiting', 'approved'])->whereHas('membership', fn (Builder $one) => $one->where('user_id', '<>', $membership->user_id)->where('status', '<>', 'ended')->whereIn('role', array_map(fn (Role $role): string => $role->value, $roles)));
+    }
 
     /**
      * @param  array{business_name?: string|null, abn: string, licence_number?: string|null, licence_state?: string|null, licence_expires_on?: string|null}  $details

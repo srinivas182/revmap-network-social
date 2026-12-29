@@ -35,7 +35,9 @@ final readonly class RoleContext
         $fits = $what instanceof StaffArea ? $this->role === Role::Admin : $this->role !== Role::Admin;
 
         // Someone who pays with their own money may always see and pay their own bills.
-        return $fits && ($this->permissions === null || in_array($what->value, $this->permissions, true) || ($what === Permission::Billing && $this->paysOwn));
+        return $fits && ($this->permissions === null || in_array($what->value, $this->permissions, true) || ($what === Permission::Billing && $this->paysOwn)
+            // Whoever may spend the agency's money may of course pay for a home.
+            || ($what === Permission::Publish && ($this->paysOwn || $this->maySpend())));
     }
 
     /** May spend the agency's money. */

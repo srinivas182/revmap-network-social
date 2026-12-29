@@ -11,11 +11,11 @@ import { TextArea } from '@/ui/text-area';
 import { tones } from './admin';
 
 type Mine = { id: number; title: string; about: string; left: number; back: number; status: string; label: string; why: string[]; reason: string | null; paidAt: string; readyOn: string | null; mayAsk: boolean; asked: boolean };
-type Props = { sums: { key: string; label: string; money: number; total: number }[]; months: { at: string; money: number }[]; rewards: Mine[]; how: { name: string; words: string[] }[] };
+type Props = { sums: { key: string; label: string; money: number; total: number }[]; months: { at: string; money: number }[]; rewards: Mine[]; how: { name: string; words: string[] }[]; coming: { id: number; about: string; state: string; words: string; on: string | null; steps: string[] }[] };
 
 const notes: Record<string, string> = { ready: 'Earned and checked', waiting: 'Waits for the sale, or for the days after it', check: 'A person at SRE looks at it' };
 
-export default function MyRewards({ sums, months, rewards, how }: Props) {
+export default function MyRewards({ sums, months, rewards, how, coming }: Props) {
     const [open, setOpen] = useState<Mine | null>(null);
     return (
         <>
@@ -24,6 +24,9 @@ export default function MyRewards({ sums, months, rewards, how }: Props) {
             <KpiGrid items={sums.map((one) => ({ label: one.label, value: formatMoney(one.money), note: one.total === 0 ? 'Nothing now' : (notes[one.key] ?? ''), tone: one.total === 0 ? 'plain' : (tones[one.key] ?? 'plain') }))} />
             <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid gap-4 lg:gap-5">
+                    {coming.length > 0 && <Card title="On its way" note="not earned yet"><ul>{coming.map((one) => (
+                        <li key={one.id} className="border-t border-line py-3.5 first:border-0 first:pt-0"><div className="flex flex-wrap items-start justify-between gap-2"><strong className="min-w-0 flex-1 basis-52 font-semibold">{one.about}</strong><Badge tone={one.state === 'Waits for the sale' ? 'plain' : 'warn'}>{one.state}</Badge></div><p className="mt-1">{one.steps.join(', ')}.</p><p className="text-ink-soft">{one.words}{one.on && ` On ${formatDateTime(one.on)}.`}</p></li>
+                    ))}</ul></Card>}
                     <Card title="Each reward">{rewards.length === 0 ? <Empty title="No rewards yet">Share a home with someone who may like it, or bring an agent or a local business to SRE.</Empty> : <ul>{rewards.map((one) => (
                         <li key={one.id} className="border-t border-line first:border-0"><button type="button" onClick={() => setOpen(one)} className="flex min-h-18 w-full items-center gap-3 py-3 text-left hover:text-action-dark"><span className="min-w-0 flex-1"><strong className="block font-semibold">{one.title}</strong><span className="block text-ink-soft">{one.about}</span></span><span className="shrink-0 text-right"><strong className="block text-lg">{formatMoney(one.left)}</strong><Badge tone={tones[one.status]}>{one.label}</Badge></span><ChevronRight size={20} aria-hidden className="shrink-0 text-ink-soft" /></button></li>
                     ))}</ul>}</Card>

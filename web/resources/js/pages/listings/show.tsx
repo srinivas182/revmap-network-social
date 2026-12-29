@@ -10,7 +10,7 @@ import { KpiGrid } from '@/ui/kpi';
 import { EarlyCard } from '@/pages/boosts/early-card';
 import { OffersCard, type OnPage } from '@/pages/offers/parts';
 import { ListingStatus } from '@/ui/listing-status';
-import { PriceGuide, WithAgents } from './extras';
+import { PriceGuide, Sellers, type SellersOf } from './extras';
 import { Helper } from './helper';
 import { Owner } from './owner';
 import { Photos } from './photos';
@@ -20,7 +20,7 @@ type Event = { id: number; kind: string; at: string; who: string; changes: Recor
 const names: Record<string, string> = { price_text: 'Price words', rent_week: 'Rent a week', land_m2: 'Land size', building_m2: 'Building size', is_rental: 'For rent', street_number: 'Number', show_price: 'Show price', show_address: 'Show address', sold_price: 'Sold price', sold_on: 'Sold on', available_on: 'Free from' };
 const name = (key: string) => names[key] ?? key.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
 
-export default function Show({ listing, moves, history, needsPackage, life, package: chosen, helper, offers, zone, team, withAgents, guide, needsGuide, asked, buyer }: { asked: Record<string, string>; buyer: Buyer | null; life: Life | null; team: Record<string, string>; withAgents: number[]; guide: { name: string; on: string; link: string } | null; needsGuide: boolean; offers: OnPage; zone: string; helper: boolean; needsPackage: boolean; package: string | null; listing: Listing; moves: { key: string; label: string }[]; history: Event[] }) {
+export default function Show({ listing, moves, history, needsPackage, life, package: chosen, helper, offers, zone, sellers: people, guide, needsGuide, asked, buyer }: { asked: Record<string, string>; buyer: Buyer | null; life: Life | null; sellers: SellersOf | null; guide: { name: string; on: string; link: string } | null; needsGuide: boolean; offers: OnPage; zone: string; helper: boolean; needsPackage: boolean; package: string | null; listing: Listing; moves: { key: string; label: string }[]; history: Event[] }) {
     const [selling, setSelling] = useState(false);
     const errors = usePage().props.errors as Record<string, string>;
     const { sellers, offering, boosting } = usePage().props as unknown as { sellers: boolean; offering: boolean; boosting: boolean };
@@ -58,7 +58,7 @@ export default function Show({ listing, moves, history, needsPackage, life, pack
                     {boosting && !listing.is_rental && ['active', 'coming_soon', 'under_offer'].includes(listing.status) && <Card title="Be seen first"><p>Show this home on top of search, and see each day what it did.</p><ButtonLink href={`/boosts?home=${listing.id}`} look="line" className="mt-4 w-full">Boost it</ButtonLink></Card>}
                     {offering && !listing.is_rental && listing.publishedAt !== null && !['sold', 'draft', 'withdrawn', 'off_market'].includes(listing.status) && <OffersCard home={listing.id} offers={offers} zone={zone} />}
                     {sellers && !listing.byOwner && !listing.is_rental && !isOff && !isOver && <Owner key={listing.id} id={listing.id} />}
-                    {!listing.byOwner && !isOff && !isOver && <WithAgents key={withAgents.join()} id={listing.id} first={listing.agent} team={team} chosen={withAgents} />}
+                    {people && !isOff && !isOver && <Sellers key={`${people.first}-${people.with.join()}`} id={listing.id} sellers={people} isCard />}
                     {!listing.is_rental && !isOver && !isOff && <PriceGuide key={guide?.link} id={listing.id} guide={guide} isNeeded={needsGuide} />}
                     {buyer && <Card title="Who bought it" note="only you see this"><p className="font-semibold">{buyer.lead ? <Link href={`/leads/${buyer.lead}`} className="text-action-dark hover:underline">{buyer.name}</Link> : buyer.name}</p>{(buyer.email ?? buyer.phone) && <p className="text-ink-soft wrap-anywhere">{[buyer.phone, buyer.email].filter(Boolean).join(', ')}</p>}</Card>}
                     {listing.visits.length > 0 && <Card title="Open times"><ul>{listing.visits.map((visit) => <li key={visit.start} className="border-t border-line py-2.5 font-medium first:border-0">{formatDateTime(visit.start)}</li>)}</ul></Card>}

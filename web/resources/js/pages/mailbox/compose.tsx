@@ -7,7 +7,7 @@ import { Paperclip, Send, X } from '@/ui/icons';
 import { PlaceBox } from '@/ui/place-box';
 import { TextArea } from '@/ui/text-area';
 
-export type Person = { id: number; name: string; label: string };
+export type Person = { id: number; name: string; label: string; more?: string };
 export type Paper = { id: number; name: string; size: number; isPicture: boolean; link: string };
 export type Start = { id?: number; answers?: number | null; to: Person[]; cc: Person[]; bcc: Person[]; subject: string; body: string; files: Paper[] };
 type Part = 'to' | 'cc' | 'bcc';
@@ -52,8 +52,8 @@ function Names({ label, must, people, set, error }: { label: string; must?: bool
     const [find, setFind] = useState('');
     return (
         <div>
-            <PlaceBox<Person> label={must ? `${label} *` : label} placeholder="Type a name or an agency" none="Nobody found. Try the first name." value={find} onChange={setFind} address="/mail/people" words={(one) => `${one.name}, ${one.label}`} onPick={(one) => { setFind(''); if (!people.some((two) => two.id === one.id)) set([...people, one]); }} />
-            {people.length > 0 && <ul className="mt-2 flex flex-wrap gap-2">{people.map((one) => <li key={one.id}><button type="button" aria-label={`Take off ${one.name}`} onClick={() => set(people.filter((two) => two.id !== one.id))} className="flex min-h-11 items-center gap-2 rounded-pill bg-action-soft px-3.5 font-medium text-action-dark">{one.name}<X size={15} aria-hidden /></button></li>)}</ul>}
+            <PlaceBox<Person> label={must ? `${label} *` : label} placeholder="Type a name or an agency" none="Nobody found. Try the first name." value={find} onChange={setFind} address="/mail/people" words={(one) => `${one.name}, ${one.label}${one.more ? `, ${one.more}` : ''}`} onPick={(one) => { setFind(''); if (!people.some((two) => two.id === one.id)) set([...people, one]); }} />
+            {people.length > 0 && <ul className="mt-2 flex flex-wrap gap-2">{people.map((one) => <li key={one.id}><button type="button" aria-label={`Take off ${one.name}`} title={[one.label, one.more].filter(Boolean).join(', ')} onClick={() => set(people.filter((two) => two.id !== one.id))} className="flex min-h-11 items-center gap-2 rounded-pill bg-action-soft px-3.5 font-medium text-action-dark">{one.name}<X size={15} aria-hidden /></button></li>)}</ul>}
             {error && <p role="alert" className="mt-1.5 text-sm font-medium text-bad">{error}</p>}
         </div>
     );

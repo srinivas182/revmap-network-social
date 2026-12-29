@@ -2,7 +2,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ChevronDown, House, Inbox, KeyRound, Search, Share2, ShieldCheck, SlidersHorizontal, Sparkles, Undo2, Users, Wallet, X, type LucideIcon } from '@/ui/icons';
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatDateTime } from '@/lib/format';
-import { Button } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, PageTitle, Notice } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField, Toggle } from '@/ui/field';
@@ -34,6 +34,8 @@ export default function Modules({ modules, groups, audiences, roles }: { modules
     const chosen = counts.find(([key]) => key === show);
     const open = (item: Switch, to: string | null = null) => { setGoal(to); setChange(item); };
     const [group, setGroup] = useState(() => groups.find(({ key }) => key === new URLSearchParams(url.split('?')[1] ?? '').get('group'))?.key ?? groups[0]?.key);
+    // One part alone, opened from the menu, such as the rules about roles.
+    const only = modules.find(({ key }) => key === new URLSearchParams(url.split('?')[1] ?? '').get('only'));
     const drawer = groups.find(({ key }) => key === group);
     const choose = (key: string) => { setGroup(key); setText(''); window.history.replaceState(window.history.state, '', `/admin/modules?group=${key}`); };
     const label = (audience: string) => audiences.find((option) => option.value === audience)?.label ?? audience;
@@ -41,6 +43,21 @@ export default function Modules({ modules, groups, audiences, roles }: { modules
     const all = modules.flatMap((module) => module.switches);
     const has = (...parts: string[]) => parts.join(' ').toLowerCase().includes(words);
     const found = modules.map((module) => (words === '' || has(module.name) ? module : { ...module, switches: module.switches.filter((one) => has(one.name, one.description)), settings: module.settings.filter((one) => has(one.label, one.help)) })).filter((module) => words === '' || has(module.name) || module.switches.length + module.settings.length > 0);
+    const windows = (
+        <Dialog title={change ? ('audience' in change ? change.name : change.label) : ''} open={change !== null} onClose={() => setChange(null)}>
+                {change && ('audience' in change
+                    ? <SwitchForm key={change.key} item={change} start={goal ?? change.audience} audiences={audiences} roles={roles} done={() => setChange(null)} />
+                    : <SettingForm key={change.key} item={change} done={() => setChange(null)} />)}
+            </Dialog>
+    );
+    if (only) return (
+        <>
+            <Head title="Role rules" />
+            <PageTitle title={only.key === 'people' ? 'Role rules' : only.name} actions={<ButtonLink look="line" href="/admin/modules">All switches</ButtonLink>}>Which role opens after sign-in, who can have which roles, and the titles in a group.</PageTitle>
+            <div className="max-w-4xl"><ModuleCard module={only} label={label} isFound open={open} set={setChange} /></div>
+            {windows}
+        </>
+    );
     return (
         <>
             <Head title="Modules and switches" />
@@ -71,11 +88,7 @@ export default function Modules({ modules, groups, audiences, roles }: { modules
                     </div>
                 </div>
             </div>
-            <Dialog title={change ? ('audience' in change ? change.name : change.label) : ''} open={change !== null} onClose={() => setChange(null)}>
-                {change && ('audience' in change
-                    ? <SwitchForm key={change.key} item={change} start={goal ?? change.audience} audiences={audiences} roles={roles} done={() => setChange(null)} />
-                    : <SettingForm key={change.key} item={change} done={() => setChange(null)} />)}
-            </Dialog>
+            {windows}
         </>
     );
 }

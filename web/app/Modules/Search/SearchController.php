@@ -46,6 +46,15 @@ final class SearchController
         // Paid places are only for the usual order, fit every filter, and are marked.
         $tops = $filters->sort === 'new' ? array_slice($this->engine->among($filters, $this->paid->boosted()), 0, $this->paid->most()) : [];
         ['homes' => $homes, 'total' => $total] = $this->engine->page($filters, $tops);
+
+        // No home has all of the wishes: show those that have some, the most first, and say so.
+        if ($total === 0 && count($filters->features) > 1 && $filters->sort !== 'match' && ! $filters->some) {
+            $near = $this->engine->page($filters->with(['some' => true]));
+
+            if ($near['total'] > 0) {
+                [$filters, $homes, $total, $tops] = [$filters->with(['some' => true]), $near['homes'], $near['total'], []];
+            }
+        }
         $featured = null;
 
         if ($filters->page === 1) {
@@ -55,6 +64,7 @@ final class SearchController
         }
 
         $ids = array_column($homes, 'id');
+        $homes = $this->wishes($homes, $filters->features);
 
         return Inertia::render('search/index', [
             'spots' => (object) $this->engine->spots($featured === null ? $ids : [...$ids, $featured]),
@@ -64,9 +74,37 @@ final class SearchController
             'types' => ['residential' => Kind::Residential->categories(), 'land' => Kind::Land->categories(), 'rural' => Kind::Rural->categories(), 'commercial' => Kind::Commercial->categories(), 'business' => Kind::Business->categories(), 'holiday' => Kind::Holiday->categories()],
             'features' => Marks::NAMES, 'groups' => HomeFeatures::groups(), 'folders' => $user === null ? 0 : Folder::query()->openTo($user)->count(),
             'saved' => $user === null ? [] : DB::table('saved_homes')->join('saved_folders', 'saved_folders.id', '=', 'folder_id')->where('saved_folders.user_id', $user->id)->whereIn('listing_id', array_column($homes, 'id'))->distinct()->pluck('listing_id'),
+            // Known from the start, so the map opens in the right place without asking first.
+            'edges' => $map === null || $filters->box !== [] ? null : $this->engine->edges($filters),
             'map' => $map, 'plain' => $this->features->enabled('search.plain-words', $user), 'alerts' => $this->features->enabled('search.alerts', $user), 'often' => SavedSearch::OFTEN,
             'heard' => session('heard'), 'school' => $school === null ? null : ['name' => $school['name'], 'slug' => $school['slug'], 'zoned' => ($this->schools->reach($school['slug'])['zones'] ?? []) !== []],
         ]);
+    }
+
+    /**
+     * Which of the chosen features each home has, for the signs on its card.
+     *
+     * @param  list<array<string, mixed>>  $homes
+     * @param  list<string>  $wishes
+     * @return list<array<string, mixed>>
+     */
+    private function wishes(array $homes, array $wishes): array
+    {
+        if ($homes === [] || $wishes === []) {
+            return $homes;
+        }
+
+        $has = DB::table('search_homes')->whereIn('listing_id', array_column($homes, 'id'))->selectRaw('listing_id, to_jsonb(features) as list')->pluck('list', 'listing_id');
+
+        return array_map(fn (array $home): array => [...$home, 'wishes' => array_values(array_intersect($wishes, json_decode($has[$home['id']] ?? '[]', true, flags: JSON_THROW_ON_ERROR)))], $homes);
+    }
+
+    /** All features of one home, for the window on its card. */
+    public function has(int $id): JsonResponse
+    {
+        $list = DB::table('search_homes')->where('listing_id', $id)->selectRaw('to_jsonb(features) as list')->value('list') ?? abort(404);
+
+        return response()->json(HomeFeatures::sort(json_decode((string) $list, true, flags: JSON_THROW_ON_ERROR)));
     }
 
     /** How many of the homes that fit have each feature. The other wishes do not count here, so a person sees what each one brings. */

@@ -42,12 +42,13 @@ final readonly class Filters
      * @param  bool  $firm  leave out homes that are under offer
      * @param  list<float>  $box  the part of the map in sight: west, south, east, north
      * @param  bool  $unpriced  only homes that show no price
+     * @param  bool  $some  one of the features is enough, and the homes with most of them come first
      */
     private function __construct(
         public string $market, public array $places, public array $kinds, public array $types, public array $not,
         public ?int $min, public ?int $max, public ?int $beds, public ?int $baths, public ?int $cars, public ?int $land,
         public array $features, public array $words, public array $area, public ?string $school, public bool $visits, public bool $unpriced, public string $sort, public int $page, public ?int $days, public bool $snb,
-        public array $exact, public ?int $landmax, public ?int $floor, public ?int $floormax, public ?string $age, public ?string $method, public bool $firm, public array $box,
+        public array $exact, public ?int $landmax, public ?int $floor, public ?int $floormax, public ?string $age, public ?string $method, public bool $firm, public array $box, public bool $some,
     ) {}
 
     /** @param array<string, mixed> $input anything that makes no sense is left out */
@@ -76,7 +77,7 @@ final readonly class Filters
             self::corners($input['area'] ?? null), is_string($input['school'] ?? null) && preg_match('/^[a-z0-9-]{1,210}-\d{1,9}$/', $input['school']) === 1 ? $input['school'] : null, filter_var($input['visits'] ?? false, FILTER_VALIDATE_BOOL), filter_var($input['unpriced'] ?? false, FILTER_VALIDATE_BOOL),
             $one('sort', self::SORTS, 'new'), min(100, $number('page', 100) ?? 1),
             in_array($number('days', 60), self::DAYS, true) ? $number('days', 60) : null, filter_var($input['snb'] ?? false, FILTER_VALIDATE_BOOL),
-            array_values(array_filter(self::list($input['exact'] ?? [], self::COUNTED, 3), fn (string $key): bool => $number($key, 20) !== null)), $landMost, $floor, $floorMost, $either('age', ['new', 'established']), $either('method', ['auction', 'private']), filter_var($input['firm'] ?? false, FILTER_VALIDATE_BOOL), self::edges($input['box'] ?? null),
+            array_values(array_filter(self::list($input['exact'] ?? [], self::COUNTED, 3), fn (string $key): bool => $number($key, 20) !== null)), $landMost, $floor, $floorMost, $either('age', ['new', 'established']), $either('method', ['auction', 'private']), filter_var($input['firm'] ?? false, FILTER_VALIDATE_BOOL), self::edges($input['box'] ?? null), filter_var($input['some'] ?? false, FILTER_VALIDATE_BOOL),
         );
     }
 
@@ -87,7 +88,7 @@ final readonly class Filters
             'market' => $this->market, 'places' => $this->places, 'kinds' => $this->kinds, 'types' => $this->types, 'not' => $this->not, 'min' => $this->min, 'max' => $this->max,
             'beds' => $this->beds, 'baths' => $this->baths, 'cars' => $this->cars, 'land' => $this->land,
             'exact' => $this->exact, 'landmax' => $this->landmax, 'floor' => $this->floor, 'floormax' => $this->floormax, 'age' => $this->age, 'method' => $this->method, 'firm' => $this->firm, 'box' => implode(',', $this->box), 'features' => $this->features, 'words' => $this->words,
-            'area' => implode('~', array_map(fn (array $one): string => "{$one[0]},{$one[1]}", $this->area)), 'school' => $this->school, 'visits' => $this->visits, 'days' => $this->days, 'snb' => $this->snb, 'unpriced' => $this->unpriced, 'sort' => $this->sort === 'new' ? null : $this->sort,
+            'area' => implode('~', array_map(fn (array $one): string => "{$one[0]},{$one[1]}", $this->area)), 'school' => $this->school, 'visits' => $this->visits, 'days' => $this->days, 'snb' => $this->snb, 'unpriced' => $this->unpriced, 'some' => $this->some, 'sort' => $this->sort === 'new' ? null : $this->sort,
         ], fn (mixed $value): bool => ! in_array($value, [null, [], '', false], true));
     }
 

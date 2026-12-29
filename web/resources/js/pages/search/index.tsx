@@ -2,11 +2,12 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { Bell, ChevronRight, Search, Sparkles, X } from '@/ui/icons';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { formatNumber } from '@/lib/format';
-import type { MapSpec } from '@/lib/map';
+import { fetchMap, type MapSpec } from '@/lib/map';
 import { Button, ButtonLink } from '@/ui/button';
 import { Notice } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField } from '@/ui/field';
+import { Toast } from '@/ui/toast';
 import { SiteFooter } from '@/ui/public/site-footer';
 import { AskSre } from '@/ui/public/ask-sre';
 import { SiteHeader } from '@/ui/public/site-header';
@@ -20,10 +21,11 @@ import { SnbWindow } from './snb-window';
 import { Kinds, Toolbar, type Place } from './toolbar';
 import { families, familyOf, landSize, markets, toQuery, type Card, type FeatureGroup, type Filters } from './types';
 
-const HomeMap = lazy(() => import('./home-map'));
+const mapCode = () => import('./home-map');
+const HomeMap = lazy(mapCode);
 type Props = {
     filters: Filters; featured: Card | null; homes: Card[]; total: number; countTo: number; page: number; perPage: number; unpriced: number; places: Place[]; name: string; types: Record<string, string[]>; groups: FeatureGroup[]; spots: Record<string, [number, number]>;
-    saved: number[]; map: MapSpec | null; plain: boolean; alerts: boolean; often: Record<string, string>; school: { name: string; slug: string; zoned: boolean } | null; heard: { typed: string; left: string[]; ai: boolean } | null; auth: { user: unknown };
+    saved: number[]; edges: number[] | null; map: MapSpec | null; plain: boolean; alerts: boolean; often: Record<string, string>; school: { name: string; slug: string; zoned: boolean } | null; heard: { typed: string; left: string[]; ai: boolean } | null; auth: { user: unknown };
 };
 
 export default function SearchPage(props: Props) {
@@ -45,6 +47,8 @@ function Page(props: Props) {
     // Only beside the map a press on a card shows the home there. On a phone it opens the page.
     const [isWide, setIsWide] = useState(false);
     useEffect(() => { const timer = setTimeout(() => { setIsHere(true); setIsWide(window.matchMedia('(min-width: 64rem)').matches); }, 0); return () => clearTimeout(timer); }, []);
+    // The code of the map comes while the page still draws itself.
+    useEffect(() => { if (map) void mapCode().then(() => fetchMap()); }, [map]);
     const compared = useCompare();
     const { load } = compared;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -57,7 +61,7 @@ function Page(props: Props) {
     const closed = (which: typeof open) => () => setOpen((now) => (now === which ? null : now));
     const set = (change: Partial<Filters>) => setNow((old) => ({ ...old, ...change }));
     const chosen: Filters = { ...now, places: places.map((one) => one.slug), area: places.length > props.places.length ? undefined : now.area, box: places.length > props.places.length ? undefined : filters.box };
-    const visit = (next: Partial<Filters>, more: Record<string, number> = {}) => router.get(`/search?${toQuery(next, more)}`, {}, { preserveScroll: Object.keys(more).length === 0 });
+    const visit = (next: Partial<Filters>, more: Record<string, number> = {}) => router.get(`/search?${toQuery({ ...next, some: undefined }, more)}`, {}, { preserveScroll: Object.keys(more).length === 0 });
     const go = (change: Partial<Filters>, more: Record<string, number> = {}) => visit({ ...filters, ...change }, more);
     const inSight = (box: string | undefined) => router.get(`/search?${toQuery({ ...filters, box })}`, {}, { preserveScroll: true, preserveState: true, replace: true, only: ['filters', 'homes', 'featured', 'total', 'unpriced', 'page', 'spots', 'offering', 'saved', 'name'] });
     const search = () => {
@@ -106,6 +110,7 @@ function Page(props: Props) {
                         </div>
                         {chips.length > 0 && <ul aria-label="Chosen filters" className="mb-3 flex flex-wrap gap-2">{chips.map(([label, off]) => <li key={label}><button type="button" onClick={off} aria-label={`Take off ${label}`} className="flex min-h-11 items-center gap-2 rounded-pill bg-[#eaf1fe] px-4 font-semibold text-[#1b66e0] lg:min-h-8 lg:text-[0.8rem]">{label}<X size={14} aria-hidden /></button></li>)}</ul>}
                         <div className={view === 'map' ? 'max-lg:hidden' : ''}>
+                            {filters.some && homes.length > 0 && <div className="mb-4"><Notice><strong className="block">No home has all {filters.features?.length} features.</strong>These have some of them, the ones with most first. The green signs show which. <button type="button" onClick={() => setOpen('refine')} className="min-h-11 font-semibold underline">Change the features</button></Notice></div>}
                             {homes.length === 0 && <Nothing chips={[...bar, ...chips]} alerts={alerts} all={() => visit({ market: filters.market })} />}
                             {featured && <section aria-label="Featured" className="mb-4"><FeaturedHome home={featured} /></section>}
                             <ul className={`grid gap-4 *:min-w-0 sm:grid-cols-2 ${isSplit ? '' : isSingle ? 'lg:grid-cols-1' : 'lg:grid-cols-3'}`}>{homes.map((home) => <li key={home.id}><HomeCard home={home} saved={props.saved.includes(home.id)} compared={compared.list.some((one) => one.id === home.id)} onCompare={() => compared.flip(home)} picked={picked?.id === home.id} onPick={isWide && map && props.spots[home.id] ? () => setPicked({ id: home.id, at: props.spots[home.id] as [number, number] }) : undefined} /></li>)}</ul>
@@ -113,11 +118,12 @@ function Page(props: Props) {
                             <div className="mt-7 flex justify-center"><Pages page={page} last={Math.min(100, Math.ceil(total / perPage))} more={total > countTo} go={(to) => go({}, { page: to })} /></div>
                         </div>
                     </div>
-                    {map && isHere && <div className={view === 'map' ? 'h-[70dvh] lg:sticky lg:top-32 lg:mt-3 lg:h-[calc(100dvh-9rem)]' : 'max-lg:hidden lg:sticky lg:top-32 lg:mt-3 lg:h-[calc(100dvh-9rem)]'}><Suspense key={`${view === 'list' ? 'wide' : 'side'}-${fit}`} fallback={<div className="grid h-full place-items-center rounded-card border border-line bg-canvas text-ink-soft">Opening the map</div>}><HomeMap map={map} filters={filters} picked={picked} onSight={inSight} onArea={(area) => go({ area, places: area ? undefined : filters.places })} /></Suspense></div>}
+                    {map && isHere && <div className={view === 'map' ? 'h-[70dvh] lg:sticky lg:top-32 lg:mt-3 lg:h-[calc(100dvh-9rem)]' : 'max-lg:hidden lg:sticky lg:top-32 lg:mt-3 lg:h-[calc(100dvh-9rem)]'}><Suspense key={`${view === 'list' ? 'wide' : 'side'}-${fit}`} fallback={<div className="grid h-full place-items-center rounded-card border border-line bg-canvas text-ink-soft">Opening the map</div>}><HomeMap map={map} filters={filters} edges={props.edges} picked={picked} onSight={inSight} onArea={(area) => go({ area, places: area ? undefined : filters.places })} /></Suspense></div>}
                 </div>
                 <p className="mt-8 text-sm text-ink-soft">Address places: G-NAF Core © Geoscape Australia, used under the Open G-NAF Core End User Licence Agreement.</p>
             </main>
             <SiteFooter />
+            <Toast message={null} visit="search" />
             <AskSre />
             <CompareTray list={compared.list} onDrop={compared.drop} onClear={compared.clear} />
             <Dialog title="Advanced Filters" open={open === 'filters'} onClose={closed('filters')}><FilterPanel filters={refined ?? chosen} types={props.types} onRefine={(next) => { setRefined(next); setOpen('refine'); }} onHelp={() => setOpen('snb')} onDone={(next) => { setOpen(null); visit(next); }} /></Dialog>

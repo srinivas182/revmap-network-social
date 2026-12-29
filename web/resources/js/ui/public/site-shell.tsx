@@ -10,7 +10,7 @@ export const wide = 'mx-auto w-full max-w-[1500px] px-4 md:px-[4%]';
 
 /** Large is for the home page, whose letters are larger than those of the other pages. */
 export function SiteShell({ title, children, large = false }: { title: string; large?: boolean; children: ReactNode }) {
-    const { url, props } = usePage<{ flash: { message: string | null } }>();
+    const { url, props } = usePage<{ flash: { message: string | null; tone: 'good' | 'bad' | null } }>();
     return (
         <div className={`min-h-dvh bg-surface ${large ? 'look-large' : ''}`}>
             <a href="#main" className="sr-only z-50 rounded-control bg-surface p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to the page</a>
@@ -20,7 +20,7 @@ export function SiteShell({ title, children, large = false }: { title: string; l
             <SiteFooter />
             <AskSre />
             <CookieChoice />
-            <Toast message={props.flash.message} visit={url} />
+            <Toast message={props.flash.message} tone={props.flash.tone} visit={url} />
         </div>
     );
 }

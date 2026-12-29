@@ -10,6 +10,7 @@ use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\StaffArea;
+use App\Platform\Settings\Settings;
 use Closure;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -47,8 +49,14 @@ final class ChecksController
                 'businessName' => $last->business_name, 'tradingName' => $last->trading_name, 'title' => $last->title, 'abn' => $last->abn, 'licenceNumber' => $last->licence_number, 'licenceState' => $last->licence_state, 'licenceEnds' => $last->licence_expires_on?->toDateString(),
                 'documents' => $last->documents->map(fn (CheckDocument $file): array => ['id' => $file->id, 'kind' => $file->kind, 'name' => $file->name]),
             ],
-            'states' => self::STATES,
+            'states' => self::STATES, 'titles' => $membership->role === Role::Community ? self::titles() : [],
         ]);
+    }
+
+    /** @return list<string> what someone can be in a group; HQ keeps the list */
+    public static function titles(): array
+    {
+        return array_values(array_unique(array_filter(array_map(trim(...), explode(',', (string) app(Settings::class)->get('people.group-titles'))))));
     }
 
     public function agencies(Request $request, #[CurrentUser] User $user, AgencyRequests $requests): JsonResponse
@@ -98,6 +106,9 @@ final class ChecksController
             'proof' => [$membership->role === Role::Community ? 'required' : 'nullable', ...$file],
             'id' => ['nullable', ...$file],
         ], ['mimes' => 'Use a PDF or a photo.', 'max.file' => 'Use a file under 10 MB.', 'after' => 'This licence has ended. Enter the new date.', 'required' => 'Please fill this in.']);
+
+        $taken = $checks->taken($membership, (string) Abn::tidy($input['abn']), $input['licence_number'] ?? null, $input['licence_state'] ?? null);
+        $taken === [] || throw ValidationException::withMessages($taken);
 
         $files = array_filter(['licence' => $request->file('licence'), 'proof' => $request->file('proof'), 'id' => $request->file('id')], fn ($one): bool => $one instanceof UploadedFile);
         $check = $checks->send($membership, [

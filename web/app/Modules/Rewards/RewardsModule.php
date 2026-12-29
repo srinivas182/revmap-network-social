@@ -79,7 +79,7 @@ final class RewardsModule extends Module
 
     public function schedule(Schedule $schedule): void
     {
-        $schedule->command('rewards:run')->hourlyAt(20)->withoutOverlapping(50)->onOneServer();
+        $schedule->command('rewards:run')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer();
         $schedule->command('rewards:run --all')->dailyAt('02:50')->withoutOverlapping(50)->onOneServer();
     }
 

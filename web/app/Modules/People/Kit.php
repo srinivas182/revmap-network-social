@@ -32,7 +32,7 @@ final class Kit extends Model
     {
         $ready = [
             ['agent', 'Agent', 'Sells or lets homes', 'agent', array_column(Permission::usual(Role::Agent), 'value')],
-            ['manager', 'Property manager', 'Looks after rentals', 'property-manager', ['listings', 'leads', 'inspections', 'messages', 'reports']],
+            ['manager', 'Property manager', 'Looks after rentals', 'property-manager', array_column(Permission::usual(Role::PropertyManager), 'value')],
             ['office', 'Office manager', 'Runs the office', 'staff', array_column(Permission::cases(), 'value')],
             ['assistant', 'Sales assistant', 'Homes, visits and messages', 'staff', ['listings', 'inspections', 'messages']],
             ['desk', 'Leads desk', 'Answers and shares leads', 'staff', ['leads', 'messages', 'inspections']],

@@ -45,7 +45,7 @@ function home(User $agent, array $change = []): Listing
     $membership = Membership::query()->where('user_id', $agent->id)->latest('id')->first();
     $listing = Listing::query()->create([
         'agency_id' => $membership?->agency_id, 'agent_id' => $agent->id, 'kind' => 'residential', 'category' => 'House', 'street_number' => '12', 'street' => 'Sample Street', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220',
-        'beds' => 4, 'baths' => 2, 'price' => 865000, 'headline' => 'A home', 'description' => str_repeat('good words here ', 10), ...$change,
+        'beds' => 4, 'baths' => 2, 'land_m2' => 600, 'price' => 865000, 'headline' => 'A home', 'description' => str_repeat('good words here ', 10), ...$change,
     ]);
     // A house needs three photos before it can go live.
     foreach (['a', 'b', 'c'] as $at => $key) {
@@ -61,7 +61,7 @@ it('adds a home from address to live', function (): void {
     $home = Listing::query()->sole();
     $this->post("/listings/{$home->id}/status", ['status' => 'active'])->assertSessionHasErrors('status');
 
-    $this->put("/listings/{$home->id}", ['category' => 'House', 'beds' => 3, 'baths' => 1, 'price' => 700000]);
+    $this->put("/listings/{$home->id}", ['category' => 'House', 'beds' => 3, 'baths' => 1, 'land_m2' => 450, 'price' => 700000]);
     $this->post("/listings/{$home->id}/photos", ['photos' => [UploadedFile::fake()->image('front.jpg', 2400, 1600)]])->assertSessionHasNoErrors();
     expect($home->refresh()->load('media')->missing())->toContain('3 photos or more');
     $this->post("/listings/{$home->id}/photos", ['photos' => [UploadedFile::fake()->image('kitchen.jpg', 2000, 1500), UploadedFile::fake()->image('garden.jpg', 1900, 1400)]])->assertSessionHasNoErrors();
@@ -92,8 +92,8 @@ it('knows what each kind of property needs', function (string $kind, bool $renta
     array_map(fn (string $key) => $home->media()->create(['kind' => 'photo', 'source_key' => $key]), $kind === 'residential' ? ['a', 'b', 'c'] : ['a']);
     expect($home->load('media')->missing())->toBe([]);
 })->with([
-    ['residential', false, ['beds' => 2, 'baths' => 1, 'price_text' => 'Contact agent']], ['residential', true, ['beds' => 2, 'baths' => 1, 'rent_week' => 450]], ['land', false, ['price' => 400000, 'land_m2' => 600]],
-    ['rural', false, ['price' => 900000]], ['commercial', false, ['price' => 900000]], ['commercial', true, ['rent_week' => 900]], ['business', false, ['price' => 90000]], ['holiday', true, ['beds' => 2, 'baths' => 1, 'rent_week' => 1500]],
+    ['residential', false, ['beds' => 2, 'baths' => 1, 'price' => 640000, 'show_price' => false]], ['residential', true, ['beds' => 2, 'baths' => 1, 'rent_week' => 450]], ['land', false, ['price' => 400000, 'land_m2' => 600]],
+    ['rural', false, ['price' => 900000, 'land_m2' => 40000]], ['commercial', false, ['price' => 900000, 'building_m2' => 120]], ['commercial', true, ['rent_week' => 900, 'building_m2' => 80]], ['residential', false, ['beds' => 2, 'baths' => 1, 'price_text' => 'Contact agent', 'external_id' => 'C1']], ['business', false, ['price' => 90000]], ['holiday', true, ['beds' => 2, 'baths' => 1, 'rent_week' => 1500]],
 ]);
 
 it('never shows one agency another agency\'s listing', function (): void {
@@ -194,4 +194,17 @@ it('saves an active home again and again without touching its status', function 
     }
 
     expect($home->refresh())->status->toBe(Status::Active)->beds->toBe(5)->headline->toBe('New words');
+});
+
+it('keeps what was typed, says what a step still needs, and brings nobody further without it', function (): void {
+    $this->actingAs($agent = agent());
+    $home = home($agent, ['headline' => null, 'description' => null, 'price' => null, 'land_m2' => null]);
+    $this->put("/listings/{$home->id}", ['headline' => 'By the sea', 'description' => 'Short', 'at' => 'words', 'must' => true, 'go' => 'price'])->assertSessionHasErrors('description')->assertSessionDoesntHaveErrors('headline');
+    expect($home->refresh()->headline)->toBe('By the sea');
+    // Going back or later never asks.
+    $this->put("/listings/{$home->id}", ['description' => 'Still short', 'go' => 'details'])->assertSessionHasNoErrors()->assertRedirect("/listings/{$home->id}/edit?step=details");
+    $this->put("/listings/{$home->id}", ['beds' => 3, 'at' => 'details', 'must' => true, 'go' => 'photos'])->assertSessionHasErrors('land_m2');
+    $this->put("/listings/{$home->id}", ['price_text' => '', 'show_price' => false, 'at' => 'price', 'must' => true, 'go' => 'check'])->assertSessionHasErrors('price');
+    $this->put("/listings/{$home->id}", ['price' => 850000, 'price_text' => '', 'show_price' => false, 'at' => 'price', 'must' => true, 'go' => 'check'])->assertSessionHasNoErrors();
+    expect($home->refresh()->priceLabel())->toBe('Contact agent')->and(array_column($home->load('media')->gaps(), 'field'))->toBe(['land_m2', 'description']);
 });

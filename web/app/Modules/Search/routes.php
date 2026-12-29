@@ -13,6 +13,7 @@ Route::middleware('module:search.site')->group(function (): void {
         Route::post('/search/words', 'words')->middleware('throttle:form');
         Route::middleware('throttle:map')->group(function (): void {
             Route::get('/search/features', 'features');
+            Route::get('/search/features/{id}', 'has')->whereNumber('id');
             Route::get('/search/pins', 'pins');
             Route::get('/search/edges', 'edges');
             Route::get('/search/near', 'near');

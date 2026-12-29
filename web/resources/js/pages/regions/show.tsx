@@ -14,11 +14,11 @@ import { RegionForm, type Region } from './form';
 type Counted = { key: string; label: string; have: number; goal: number; words: string; href: string | null; must: boolean; done: boolean };
 type Ticked = { key: string; label: string; words: string; must: boolean; href: string | null; at: string | null; by: string | null };
 type Agency = { id: number; name: string; days: (string | null)[] };
-type Props = { region: Region; counted: Counted[]; ticked: Ticked[]; agencies: { headings: string[]; rows: Agency[]; more: number } };
+type Props = { places: { postcode: string; suburbs: string[] }[]; region: Region; counted: Counted[]; ticked: Ticked[]; agencies: { headings: string[]; rows: Agency[]; more: number } };
 
 const Mark = ({ done }: { done: boolean }) => <span className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-pill ${done ? 'bg-good-soft text-good' : 'bg-canvas text-ink-soft'}`}>{done ? <Check size={17} aria-hidden /> : <Circle size={15} aria-hidden />}<span className="sr-only">{done ? 'Done' : 'Open'}</span></span>;
 
-export default function ShowRegion({ region, counted, ticked, agencies }: Props) {
+export default function ShowRegion({ places, region, counted, ticked, agencies }: Props) {
     const [editing, setEditing] = useState(false);
     const [opening, setOpening] = useState(false);
     const form = useForm({ name: region.name, state: region.state, postcodes: region.postcodes.join(', '), opens_on: region.opensOn ?? '', agencies: String(region.goals.agencies), homes: String(region.goals.homes), buyers: String(region.goals.buyers), adverts: String(region.goals.adverts) });
@@ -63,6 +63,7 @@ export default function ShowRegion({ region, counted, ticked, agencies }: Props)
                     ))}</ul>
                 </Card>
             </div>
+            <div className="mb-4 lg:mb-5"><Card title="Postcodes and suburbs" note={`${places.length} ${places.length === 1 ? 'postcode' : 'postcodes'}`}><ul className="grid max-h-96 gap-2 overflow-y-auto sm:grid-cols-2 xl:grid-cols-3">{places.map((one) => <li key={one.postcode} className="flex gap-3 rounded-control bg-canvas px-3.5 py-2.5"><strong className="tabular-nums">{one.postcode}</strong><span className="text-ink-soft">{one.suburbs.length > 0 ? one.suburbs.join(', ') : 'No suburb with this postcode'}</span></li>)}</ul></Card></div>
             <Card title="How each agency gets on" note={stuck ? `${stuck} not finished yet` : undefined}>
                 <DataTable
                     caption={`Agencies in ${region.name}`} rows={agencies.rows} rowKey={(one) => one.id}

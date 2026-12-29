@@ -18,7 +18,7 @@ export default function People({ toApprove, waiting, search, chosenRole, people,
     return (
         <>
             <Head title="People" />
-            <PageTitle title="People" actions={maySet ? <ButtonLink look="line" href="/admin/modules?find=people">Role rules</ButtonLink> : undefined}>Everyone with an account, and every role they hold.</PageTitle>
+            <PageTitle title="People" actions={maySet ? <ButtonLink look="line" href="/admin/modules?only=people">Role rules</ButtonLink> : undefined}>Everyone with an account, and every role they hold.</PageTitle>
             {toApprove > 0 && <div className="mb-4"><Notice tone="warn"><span className="flex flex-wrap items-center justify-between gap-3"><span><strong>{formatNumber(toApprove)} {toApprove === 1 ? 'person waits' : 'people wait'} for your approval.</strong> Look at the ABN and the licence, then say yes or no.</span><ButtonLink href="/admin/approvals">Approve now</ButtonLink></span></Notice></div>}
             <KpiGrid items={[
                 { label: 'Everyone', value: formatNumber(total), note: noRole > 0 ? `${formatNumber(noRole)} ${noRole === 1 ? 'is' : 'are'} SRE staff only` : 'Accounts', tone: 'plain' }, { label: 'Joined', value: formatNumber(week), note: 'Last 7 days', tone: week ? 'good' : 'plain' },

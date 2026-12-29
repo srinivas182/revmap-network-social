@@ -64,7 +64,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
             // Someone was a moment too late, or too early. They see the page as it is now, and why.
             if (in_array($status, [400, 409, 410, 413, 422], true) && $request->header('X-Inertia') && ! $request->is('api/*') && ! $request->isMethod('GET')) {
-                return back()->with('message', $error->getMessage() ?: 'Something changed here in the meantime. This is how it is now.');
+                return back()->with('message', $error->getMessage() ?: 'Something changed here in the meantime. This is how it is now.')->with('tone', 'bad');
             }
 
             // A program gets words that it can read. Never the names of our own parts.
