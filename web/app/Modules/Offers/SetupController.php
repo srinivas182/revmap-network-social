@@ -17,15 +17,16 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /** Six short steps before buyers can offer. Each one is kept, so an agent can go on tomorrow or on the phone. */
 final readonly class SetupController
 {
     private const STATES = ['open', 'agreed'];
 
-    public function __construct(private View $view, private OpenTimes $homes, private CurrentRole $current, private OnPage $page, private AgencyDirectory $directory) {}
+    public function __construct(private View $view, private OpenTimes $homes, private CurrentRole $current, private OnPage $page, private AgencyDirectory $directory, private Plans $plans) {}
 
-    public function show(#[CurrentUser] User $user, PublicHomes $public, int $home): Response|RedirectResponse
+    public function show(#[CurrentUser] User $user, PublicHomes $public, Request $request, int $home): Response|RedirectResponse
     {
         $one = $this->home($user, $home);
         $running = Round::query()->where('listing_id', $home)->whereIn('status', self::STATES)->value('id');
@@ -40,6 +41,7 @@ final readonly class SetupController
         return Inertia::render('offers/setup', [
             'home' => ['id' => $one->id, 'address' => $one->fullAddress, 'price' => $one->price, 'link' => $one->link, 'zone' => $one->zone, 'host' => $one->host, 'photo' => $public->find($home)->card['photos'][0] ?? null],
             'data' => $plan?->data, 'savedAt' => $plan?->updated_at->toIso8601String(), 'now' => now()->toIso8601String(), 'mayShowBest' => $state->may_show_best ?? false, 'isClosedHere' => $state !== null && ! $state->is_open ? $state->state : null,
+            'atEnd' => $request->boolean('plan'), 'plans' => $this->plans->for($home), 'pass' => $this->plans->now($home), 'sees' => Options::SEES, 'labels' => Options::LABELS,
             'agent' => $one->agentId === null ? null : User::query()->whereKey($one->agentId)->value('name'), 'team' => (object) $this->team($one), 'conditions' => Round::CONDITIONS, 'late' => Rules::late(),
         ]);
     }
@@ -52,6 +54,15 @@ final readonly class SetupController
         Plan::query()->updateOrCreate(['listing_id' => $home], ['user_id' => $user->id, 'data' => $data]);
 
         return back();
+    }
+
+    /** A plan for this home: a free one runs at once, the others go to the payment page. */
+    public function plan(#[CurrentUser] User $user, Request $request, int $home): HttpResponse
+    {
+        $one = $this->home($user, $home);
+        $pay = $this->plans->choose($user, $this->current->get(), $home, $one->fullAddress, (int) $request->validate(['plan' => ['required', 'integer']], ['plan.required' => 'Choose a plan.'])['plan']);
+
+        return $pay === null ? back()->with('message', 'Your plan runs. Now open the offers.') : Inertia::location($pay);
     }
 
     public function drop(#[CurrentUser] User $user, int $home): RedirectResponse
@@ -77,6 +88,7 @@ final readonly class SetupController
             'startDay' => ['nullable', 'date_format:Y-m-d'], 'startTime' => ['nullable', 'date_format:H:i', 'required_with:startDay'], 'clock' => ['nullable', 'boolean'], 'tells' => ['nullable', 'boolean'],
             'day' => [$must, 'date_format:Y-m-d'], 'time' => [$must, 'date_format:H:i'], 'late' => [$must, 'boolean'], 'early' => [$must, 'boolean'], 'shows' => [$must, Rule::in(['none', 'count', 'best'])], 'id' => [$must, 'boolean'],
             'deposit' => [$must, 'integer', 'min:0', 'max:20'], 'days' => [$must, 'integer', 'min:7', 'max:365'], 'conditions' => ['nullable', 'array'], 'conditions.*' => [Rule::in(array_keys(Round::CONDITIONS))], 'note' => ['nullable', 'string', 'max:300'],
+            ...Options::rules(),
         ];
     }
 

@@ -40,7 +40,7 @@ type Props = {
     rent: boolean;
     /** A home that people buy to live in or to rent out, not a shop or a piece of land. */
     costs: boolean;
-    offers: { round: number; endsAt: string; now: string; takes: boolean; zone: string; startsAt: string | null; hasClock: boolean; count: number | null; best: number | null; mine: string | null; isMine: boolean } | null;
+    offers: { round: number; endsAt: string; now: string; takes: boolean; zone: string; startsAt: string | null; hasClock: boolean; count: number | null; best: number | null; firm: number | null; values: number[] | null; label: string | null; waits: number | null; mine: string | null; isMine: boolean } | null;
     gift: { name: string; slug: string; raised: number | null; cents: number; status: string } | null;
 };
 const zones: Record<string, string> = { QLD: 'Australia/Brisbane', WA: 'Australia/Perth', SA: 'Australia/Adelaide', NT: 'Australia/Darwin', TAS: 'Australia/Hobart' };
@@ -176,7 +176,7 @@ const ApplyLink = ({ id }: { id: number }) => <Link href={`/apply/${id}`} classN
 
 function OfferLink({ offers }: { offers: NonNullable<Props['offers']> }) {
     const left = useLeft(offers.endsAt, offers.now);
-    return <div className="grid gap-2 rounded-card border border-action bg-action-soft p-4 text-center"><p><strong className="block text-lg tabular-nums">{offers.startsAt ? `Offers open ${when(offers.startsAt, offers.zone)}` : offers.takes ? (offers.hasClock ? `Offers close in ${leftWords(left)}` : `Offers close ${when(offers.endsAt, offers.zone)}`) : 'Offers are closed'}</strong>{offers.count !== null && <span>{offers.count === 0 ? 'No offers yet' : offers.count === 1 ? '1 offer' : `${offers.count} offers`}{offers.best !== null && `, highest ${formatMoney(offers.best)}`}</span>}</p><Link href={`/offers/${offers.round}`} className="flex min-h-12 items-center justify-center rounded-control bg-action px-5 font-semibold text-white hover:bg-action-dark">{offers.isMine ? 'See my offer' : 'Make an offer'}</Link></div>;
+    return <div className="grid gap-2 rounded-card border border-action bg-action-soft p-4 text-center"><p><strong className="block text-lg tabular-nums">{offers.startsAt ? `Offers open ${when(offers.startsAt, offers.zone)}` : offers.takes ? (offers.hasClock ? offers.waits !== null ? `The countdown starts after ${offers.waits} ${offers.waits === 1 ? 'offer' : 'offers'}` : `${offers.label ?? 'Offers close'} in ${leftWords(left)}` : offers.waits !== null ? 'Takes offers now' : `${offers.label ?? 'Offers close'} ${when(offers.endsAt, offers.zone)}`) : 'Offers are closed'}</strong>{offers.count !== null && <span>{offers.count === 0 ? 'No offers yet' : offers.count === 1 ? '1 offer' : `${offers.count} offers`}{offers.best !== null && `, highest ${formatMoney(offers.best)}`}{offers.firm !== null && offers.firm > 0 && `, ${offers.firm} with no conditions`}</span>}{offers.count === null && offers.best !== null && <span className="block">Highest {formatMoney(offers.best)}</span>}{offers.values !== null && offers.values.length > 0 && <span className="block text-ink-soft">{offers.values.map((one) => formatMoney(one)).join(', ')}</span>}</p><Link href={`/offers/${offers.round}`} className="flex min-h-12 items-center justify-center rounded-control bg-action px-5 font-semibold text-white hover:bg-action-dark">{offers.isMine ? 'See my offer' : 'Make an offer'}</Link></div>;
 }
 
 /** The government's own page, in a new tab. */

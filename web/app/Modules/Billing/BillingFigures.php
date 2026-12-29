@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 /** Money that came in, without GST and after refunds. */
 final class BillingFigures implements ProvidesFigures
 {
-    private const KINDS = ['listing' => 'Listing packages', 'advert' => 'Adverts', 'credits' => 'AI credits', 'boost' => 'Boost', 'featured' => 'Featured', 'early' => 'Early Access'];
+    private const KINDS = ['listing' => 'Listing packages', 'advert' => 'Adverts', 'credits' => 'AI credits', 'boost' => 'Boost', 'featured' => 'Featured', 'early' => 'Early Access', 'offers' => 'Offer plans'];
 
     public function figures(array $months): array
     {

@@ -13,15 +13,20 @@ Route::middleware(['auth', 'module:module.offers'])->prefix('offers')->controlle
         Route::get('/', 'show');
         Route::put('/', 'save');
         Route::delete('/', 'drop');
+        Route::post('/plan', 'plan')->middleware('throttle:form');
     });
     Route::prefix('{id}')->whereNumber(['id', 'offer', 'at'])->group(function (): void {
         Route::get('/', 'show')->middleware('role:any');
         // A buyer.
         Route::post('/offer', 'offer')->middleware('throttle:form');
+        Route::put('/draft', 'draft')->middleware('throttle:60,1');
+        Route::post('/raise', 'raise')->middleware('throttle:form');
         Route::post('/back', 'back')->middleware('throttle:form');
         // The agent or the seller.
         Route::middleware(['role:agent,agency,staff,seller', 'can-do:offers', 'approved', 'throttle:form'])->group(function (): void {
             Route::post('/propose/{offer}', 'propose');
+            Route::post('/progress/{offer}', 'progress');
+            Route::post('/code/{offer}', 'code');
             Route::post('/choose/{offer}', 'choose');
             Route::post('/fell', 'fell');
             Route::post('/finish', 'finish');

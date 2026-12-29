@@ -7,7 +7,7 @@ import { RankBars } from '@/ui/charts';
 import { DataTable } from '@/ui/data-table';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField, Toggle } from '@/ui/field';
-import { BadgeCheck, Check, CircleDollarSign, Eye, Gift, House, Megaphone, PencilLine, Plus, Rocket, Sparkles, X, type LucideIcon } from '@/ui/icons';
+import { HandCoins, BadgeCheck, Check, CircleDollarSign, Eye, Gift, House, Megaphone, PencilLine, Plus, Rocket, Sparkles, X, type LucideIcon } from '@/ui/icons';
 import { KpiGrid } from '@/ui/kpi';
 import { TextArea } from '@/ui/text-area';
 import { Chips } from '../sharing/tabs';
@@ -15,13 +15,14 @@ import { empty, fee, isSeen, pasted, seenNames, shape, toLines, toTable, type Ca
 
 type Code = { id: number; code: string; percent: number | null; amount: number | null; product: number | null; ends: string | null; most: number | null; used: number; on: boolean };
 type Props = { campaigns: Campaign[]; kinds: { value: string; label: string }[]; products: Product[]; codesOn: boolean; codes: Code[] };
-type Open = { what: 'edit' | 'price' | 'see'; product: Product } | { what: 'add'; kind: 'listing' | 'credits' | Seen } | { what: 'code' } | null;
-type Part = 'homes' | 'seen' | 'credits' | 'adverts' | 'codes';
+type Open = { what: 'edit' | 'price' | 'see'; product: Product } | { what: 'add'; kind: 'listing' | 'credits' | 'offers' | Seen } | { what: 'code' } | null;
+type Part = 'homes' | 'seen' | 'offers' | 'credits' | 'adverts' | 'codes';
 
-const part = (kind: Product['kind']): Part => (kind === 'listing' ? 'homes' : isSeen(kind) ? 'seen' : kind === 'credits' ? 'credits' : 'adverts');
+const part = (kind: Product['kind']): Part => (kind === 'listing' ? 'homes' : isSeen(kind) ? 'seen' : kind === 'credits' ? 'credits' : kind === 'offers' ? 'offers' : 'adverts');
 const about: Record<Part, { label: string; words: string; icon: LucideIcon; colour: string }> = {
     homes: { label: 'Packages for homes', words: 'An agent or seller picks one of these for each home.', icon: House, colour: 'bg-[#e6f0ff] text-[#0b5fe0]' },
     seen: { label: 'Be seen first', words: 'Extra for a home that is live already, and Early Access for buyers.', icon: Rocket, colour: 'bg-[#fff3dc] text-[#a86400]' },
+    offers: { label: 'Taking offers', words: 'An agent or seller picks one before a home takes offers. A price of 0 is free. With none on sale, taking offers is free for everyone.', icon: HandCoins, colour: 'bg-[#ece9fd] text-[#5b46c9]' },
     credits: { label: 'AI credits', words: 'Everyone starts each month with free credits. These are for more.', icon: Sparkles, colour: 'bg-[#e3f5ec] text-[#12805c]' },
     adverts: { label: 'Advert spots', words: 'Six places on each property page, two of them in the photo view.', icon: Megaphone, colour: 'bg-[#fdeaec] text-[#c4283a]' },
     codes: { label: 'Discount codes', words: 'Good for a launch, or for an agency that moves to you.', icon: Gift, colour: 'bg-[#e2f4fd] text-[#0277a8]' },
@@ -53,7 +54,8 @@ export default function Packages(props: Props) {
     const count = (key: Part) => products.filter((one) => part(one.kind) === key).length;
     const add: ReactNode = seen === 'homes' ? <Button onClick={() => setOpen({ what: 'add', kind: 'listing' })}><Plus size={19} aria-hidden />Add a package</Button>
         : seen === 'credits' ? <Button onClick={() => setOpen({ what: 'add', kind: 'credits' })}><Plus size={19} aria-hidden />Add a pack</Button>
-            : seen === 'codes' ? <Button onClick={() => setOpen({ what: 'code' })}><Plus size={19} aria-hidden />Add a code</Button>
+            : seen === 'offers' ? <Button onClick={() => setOpen({ what: 'add', kind: 'offers' })}><Plus size={19} aria-hidden />Add a plan</Button>
+                : seen === 'codes' ? <Button onClick={() => setOpen({ what: 'code' })}><Plus size={19} aria-hidden />Add a code</Button>
                 : seen === 'seen' ? <Button onClick={() => setOpen({ what: 'add', kind: 'boost' })}><Plus size={19} aria-hidden />Add one</Button> : undefined;
     return (
         <>
@@ -78,7 +80,7 @@ export default function Packages(props: Props) {
                 ]} />
             </Card>}
             {sold.length > 1 && <div className="mt-4 lg:mt-5"><Card title="Sold most" note="last 30 days"><RankBars items={sold.slice(0, 8).map((one) => ({ label: one.name, value: one.sold }))} /></Card></div>}
-            <Dialog title={open?.what === 'edit' ? open.product.name : open?.what === 'add' && open.kind !== 'listing' ? (isSeen(open.kind) ? 'Add one' : 'Add a pack') : 'Add a package'} open={open?.what === 'edit' || open?.what === 'add'} onClose={close} wide={open?.what === 'edit' ? open.product.kind === 'listing' : open?.what === 'add' && open.kind === 'listing'}>
+            <Dialog title={open?.what === 'edit' ? open.product.name : open?.what === 'add' && open.kind !== 'listing' ? (open.kind === 'offers' ? 'Add a plan' : isSeen(open.kind) ? 'Add one' : 'Add a pack') : 'Add a package'} open={open?.what === 'edit' || open?.what === 'add'} onClose={close} wide={open?.what === 'edit' ? open.product.kind === 'listing' : open?.what === 'add' && open.kind === 'listing'}>
                 {open?.what === 'add' && isSeen(open.kind) && <div className="mb-4"><Chips label="What kind" items={(Object.keys(seenNames) as Seen[]).map((key) => ({ key, label: seenNames[key] }))} value={open.kind} onChange={(kind) => setOpen({ what: 'add', kind })} /></div>}
                 {(open?.what === 'edit' || open?.what === 'add') && <Edit key={'kind' in open ? open.kind : open.product.id} campaigns={campaigns} kinds={kinds} product={'product' in open ? open.product : undefined} kind={'product' in open ? open.product.kind : open.kind} done={close} />}
             </Dialog>
@@ -96,6 +98,7 @@ function Start({ part: here }: { part: Exclude<Part, 'codes'> }) {
     const [title, words, button, address] = ({
         homes: ['Start with the four packages', 'Extended Sale, Accelerated, Phased Release and Extended Rent, with their usual rules. You set the prices.', 'Add the four packages', 'starter'],
         seen: ['Nothing on sale yet', 'Boost, Featured and Early Access, with the usual number of days. You set the prices.', 'Add the usual ones', 'seen'],
+        offers: ['Taking offers is free now', 'Add the usual two plans: 30 days, and a year. You set the prices, and 0 is free.', 'Add the two plans', 'offers'],
         adverts: ['No spots on sale', 'Six places on each property page. Each can have its own price by postcode.', 'Add the six spots', 'spots'],
         credits: ['No packs yet', 'They come with the four packages, or press Add a pack.', null, ''],
     } as const)[here];
@@ -110,14 +113,14 @@ function Box({ one, campaigns, kinds, icon: Icon, colour, open }: { one: Product
     const price = priceWords(one);
     const own = now?.rows.filter((row) => row.postcode).length ?? 0;
     const facts: [string, string][] = one.kind === 'listing' ? [['For', one.rule.kinds.length === 0 ? (campaign?.rental ? 'Every rental' : 'Every sale') : one.rule.kinds.map((kind) => kinds.find((some) => some.value === kind)?.label).join(', ')], ['AI credits with it', one.rule.credits ? formatNumber(one.rule.credits) : 'None']]
-        : one.kind === 'credits' ? [['Credits', formatNumber(one.rule.credits)]] : [['Shows for', `${one.rule.days} days`], ...(shape(one.kind) === 'postcodes' ? [['Own price in', own === 0 ? 'No postcode' : `${own} ${own === 1 ? 'postcode' : 'postcodes'}`] as [string, string]] : [])];
+        : one.kind === 'offers' ? [['For', one.rule.kinds.length === 0 ? 'Every home for sale' : one.rule.kinds.map((kind) => kinds.find((some) => some.value === kind)?.label).join(', ')], ['Runs for', `${one.rule.days} days`]] : one.kind === 'credits' ? [['Credits', formatNumber(one.rule.credits)]] : [['Shows for', `${one.rule.days} days`], ...(shape(one.kind) === 'postcodes' ? [['Own price in', own === 0 ? 'No postcode' : `${own} ${own === 1 ? 'postcode' : 'postcodes'}`] as [string, string]] : [])];
     const base = 'flex min-h-11 items-center justify-center gap-1.5 rounded-control border px-2 font-semibold';
     return (
         <li className="flex"><Card className="flex w-full flex-col">
             <div className="flex items-start gap-3.5"><span aria-hidden className={`grid size-12 shrink-0 place-items-center rounded-xl ${colour}`}><Icon size={23} /></span><div className="min-w-0 flex-1"><h2 className="text-lg leading-tight font-bold">{one.name}</h2><p className="mt-1.5">{one.on ? <Badge tone="good"><BadgeCheck size={15} aria-hidden />On sale</Badge> : price === null ? <Badge tone="warn">Set a price first</Badge> : <Badge>Not on sale</Badge>}</p></div><Toggle on={one.on} label={`${one.name} on sale`} onChange={(on) => (price === null && on ? open({ what: 'price', product: one }) : turn(one.id, on))} /></div>
             <p className="mt-4 text-2xl font-bold tracking-tight">{price ?? '–'}</p>
             <p className="text-sm text-ink-soft">{price === null ? 'Set a price first. Then you can switch it on.' : one.kind === 'listing' ? `By the ${campaign?.rental ? 'weekly rent' : 'price of the home'}, with GST` : 'With GST'}{next && <span className="block font-medium text-action-dark">New price from {formatDay(next.from)}</span>}</p>
-            {one.kind === 'listing' && <p className="mt-3">{one.words}</p>}
+            {one.kind === 'listing' && <p className="mt-3">{one.words}</p>}{one.kind === 'offers' && one.summary && <p className="mt-3">{one.summary}</p>}
             <dl className="mt-3 mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">{[...facts, ['Sold, 30 days', one.sold === 0 ? 'None' : `${formatNumber(one.sold)}, ${formatMoney(one.taken)}`]].map(([name, value]) => <div key={name} className="col-span-2 grid grid-cols-subgrid"><dt className="text-ink-soft">{name}</dt><dd className="text-right font-medium">{value}</dd></div>)}</dl>
             <div className="mt-auto grid grid-cols-3 gap-2">
                 <button type="button" aria-label={`Price of ${one.name}`} onClick={() => open({ what: 'price', product: one })} className={`${base} ${price === null ? 'border-action bg-action text-white hover:bg-action-dark' : 'border-line-strong hover:bg-canvas'}`}><CircleDollarSign size={17} aria-hidden />Price</button>
@@ -159,8 +162,13 @@ function Edit({ campaigns, kinds, product, kind, done }: Pick<Props, 'campaigns'
                 {!campaign?.rental && <SelectField label="If the home is taken off the market" options={[{ value: '0', label: 'The rest is due then' }, { value: '1', label: 'Nothing more is charged' }]} value={form.data.endsFree ? '1' : '0'} onChange={(event) => form.setData('endsFree', event.target.value === '1')} />}
             </>}
             {kind === 'listing' && <TextField label="Gift to a group when the home is sold ($)" help="Only when the seller picked a group. Empty: the sum in Settings." inputMode="numeric" {...text('gift')} />}
-            {isSeen(kind) && <TextField label="How many days" required inputMode="numeric" {...text('days')} />}
-            {!isSeen(kind) && <TextField label={kind === 'credits' ? 'How many credits' : 'AI credits that come with it'} required inputMode="numeric" {...text('credits')} />}
+            {kind === 'offers' && <>
+                <TextField label="One line about it" maxLength={160} {...text('summary')} />
+                <TextArea label="What you get" help="One on each line, up to 8" rows={3} value={form.data.points} onChange={(event) => form.setData('points', event.target.value)} error={form.errors.points} />
+                <fieldset><legend className="mb-1.5 font-medium">For <span className="font-normal text-ink-soft">none ticked is every kind</span></legend><div className="flex flex-wrap gap-2">{kinds.map((one) => <label key={one.value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-pill border px-4 ${form.data.kinds.includes(one.value) ? 'border-action bg-action-soft font-medium' : 'border-line-strong'}`}><input type="checkbox" className="size-4.5 accent-action" checked={form.data.kinds.includes(one.value)} onChange={(event) => form.setData('kinds', event.target.checked ? [...form.data.kinds, one.value] : form.data.kinds.filter((some) => some !== one.value))} />{one.label}</label>)}</div></fieldset>
+            </>}
+            {(isSeen(kind) || kind === 'offers') && <TextField label="How many days" required inputMode="numeric" {...text('days')} />}
+            {!isSeen(kind) && kind !== 'offers' && <TextField label={kind === 'credits' ? 'How many credits' : 'AI credits that come with it'} required inputMode="numeric" {...text('credits')} />}
             <Button type="submit" busy={form.processing} className="w-full">{product ? 'Save' : 'Add'}</Button>
         </form>
         {kind === 'listing' && <div className="md:sticky md:top-0"><p className="mb-2 font-semibold">Customers see</p><Sold name={form.data.name || 'Name'} summary={form.data.summary} points={form.data.points.split('\n').filter((one) => one.trim())} credits={Number(form.data.credits) || 0} price={null} rental={campaign?.rental ?? false} /></div>}</div>

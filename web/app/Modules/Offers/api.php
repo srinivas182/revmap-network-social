@@ -15,10 +15,13 @@ Route::middleware(['module:access.app', 'auth', 'module:module.offers'])->prefix
         Route::get('/', 'show')->middleware('shape:'.RoundShape::class);
         // A buyer.
         Route::post('/offer', 'offer')->middleware('throttle:form');
+        Route::post('/raise', 'raise')->middleware('throttle:form');
         Route::post('/back', 'back')->middleware('throttle:form');
         // The agent or the seller.
         Route::middleware(['role:agent,agency,staff,seller', 'can-do:offers', 'approved', 'throttle:form'])->group(function (): void {
             Route::post('/propose/{offer}', 'propose');
+            Route::post('/progress/{offer}', 'progress');
+            Route::post('/code/{offer}', 'code');
             Route::post('/choose/{offer}', 'choose');
             Route::post('/fell', 'fell');
             Route::post('/finish', 'finish');

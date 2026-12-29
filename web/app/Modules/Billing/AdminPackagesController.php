@@ -43,7 +43,7 @@ final class AdminPackagesController
     public function store(Request $request, Audit $audit): RedirectResponse
     {
         $input = $this->input($request);
-        $kind = Kind::from($request->validate(['kind' => ['required', Rule::in(['listing', 'credits', 'boost', 'featured', 'early'])]])['kind']);
+        $kind = Kind::from($request->validate(['kind' => ['required', Rule::in(['listing', 'credits', 'boost', 'featured', 'early', 'offers'])]])['kind']);
         $product = Product::query()->create([...$this->fields($kind, $input), 'kind' => $kind, 'position' => 10 + (int) Product::query()->max('position')]);
         $audit->record('package.added', "package:{$product->id}", after: ['name' => $product->name]);
 
@@ -103,6 +103,20 @@ final class AdminPackagesController
         $audit->record('seen-first.started', 'packages');
 
         return back()->with('message', 'They are here. Set the price of each, then switch it on.');
+    }
+
+    /** The usual plans for taking offers on a home. Without one on sale, taking offers is free. */
+    public function offers(Audit $audit): RedirectResponse
+    {
+        abort_if(Product::query()->where('kind', Kind::Offers->value)->exists(), 409, 'They are there already.');
+
+        foreach ([['Offers for 30 days', 'For one round of offers.', ['Countdown and rules for every buyer', 'Offers side by side', 'A record that cannot be changed'], 30], ['Offers until it is sold', 'As many rounds as you need, for a year.', ['Everything in the first plan', 'Start again when a buyer falls through'], 365]] as $at => [$name, $summary, $points, $days]) {
+            Product::query()->create(['kind' => Kind::Offers, 'name' => $name, 'summary' => $summary, 'points' => $points, 'position' => 300 + $at, 'rule' => (new PackageRule(days: $days))->toArray()]);
+        }
+
+        $audit->record('offer-plans.started', 'packages');
+
+        return back()->with('message', 'The plans are here. Set a price for each, 0 is free, then switch it on.');
     }
 
     public function update(Request $request, Audit $audit, int $id): RedirectResponse
@@ -204,7 +218,7 @@ final class AdminPackagesController
 
         return [
             'name' => $input['name'], 'summary' => $input['summary'] ?? null, 'points' => array_slice(array_values(array_filter(array_map(trim(...), preg_split('/\R/', (string) ($input['points'] ?? '')) ?: []))), 0, 8),
-            'rule' => (new PackageRule($campaign, $campaign === null ? 100 : (int) ($input['first'] ?? 50), $campaign?->byDay() || $kind->isForDays() ? (int) $input['days'] : 0, $campaign === null ? [] : array_values($input['kinds'] ?? []), (int) $input['credits'], endsFree: $campaign !== null && ! $campaign->isRental() && ($input['endsFree'] ?? false), gift: $campaign !== null && isset($input['gift']) ? (int) $input['gift'] * 100 : null))->toArray(),
+            'rule' => (new PackageRule($campaign, $campaign === null ? 100 : (int) ($input['first'] ?? 50), $campaign?->byDay() || $kind->isForDays() ? (int) $input['days'] : 0, $campaign === null && $kind !== Kind::Offers ? [] : array_values($input['kinds'] ?? []), (int) $input['credits'], endsFree: $campaign !== null && ! $campaign->isRental() && ($input['endsFree'] ?? false), gift: $campaign !== null && isset($input['gift']) ? (int) $input['gift'] * 100 : null))->toArray(),
         ];
     }
 }

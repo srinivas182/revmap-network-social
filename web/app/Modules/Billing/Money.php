@@ -21,7 +21,7 @@ final class Money
             $at = $start->addMonths($ahead)->format('Y-m');
             $sum = fn (?string $kind): int => (int) $all->where('month', $at)->when($kind !== null, fn ($rows) => $rows->where('kind', $kind))->sum('total');
 
-            return ['at' => $at, 'total' => $sum(null), 'listing' => $sum('listing'), 'credits' => $sum('credits'), 'advert' => $sum('advert'), 'seen' => $sum('boost') + $sum('featured') + $sum('early')];
+            return ['at' => $at, 'total' => $sum(null), 'listing' => $sum('listing') + $sum('offers'), 'credits' => $sum('credits'), 'advert' => $sum('advert'), 'seen' => $sum('boost') + $sum('featured') + $sum('early')];
         }, range(0, $count - 1));
     }
 }

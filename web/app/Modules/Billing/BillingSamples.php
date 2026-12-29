@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\Billing;
 
 use App\Platform\Audit\Audit;
+use App\Platform\Samples\AddsSamples;
 use App\Platform\Samples\Cast;
 use App\Platform\Samples\ProvidesSamples;
 
 /** The usual packages with made-up prices, all on. Prices that Admin has set already stay. */
-final class BillingSamples implements ProvidesSamples
+final class BillingSamples implements AddsSamples, ProvidesSamples
 {
     public function __construct(private readonly AdminPackagesController $packages, private readonly Audit $audit) {}
 
@@ -22,6 +23,7 @@ final class BillingSamples implements ProvidesSamples
     {
         Product::query()->where('kind', Kind::Listing->value)->exists() || $this->packages->starter($this->audit);
         Product::query()->where('kind', Kind::Advert->value)->exists() || $this->packages->spots($this->audit);
+        $this->add();
 
         foreach (Product::query()->whereDoesntHave('prices')->get() as $product) {
             $table = match ($product->kind) {
@@ -34,6 +36,21 @@ final class BillingSamples implements ProvidesSamples
             };
             $product->prices()->create(['starts_on' => today()->subDay()->toDateString(), 'rows' => PriceTable::read($table, $product)]);
             $product->update(['is_on' => true]);
+        }
+    }
+
+    /** One free plan and one that costs money, so testers can try both ways. What HQ changed later stays as it is. */
+    public function add(): void
+    {
+        if (Product::query()->where('kind', Kind::Offers->value)->exists()) {
+            return;
+        }
+
+        $this->packages->offers($this->audit);
+
+        foreach (Product::query()->where('kind', Kind::Offers->value)->get() as $plan) {
+            $plan->prices()->create(['starts_on' => today()->subDay()->toDateString(), 'rows' => [['amount' => $plan->rules()->days > 30 ? 7900 : 0]]]);
+            $plan->update(['is_on' => true]);
         }
     }
 }

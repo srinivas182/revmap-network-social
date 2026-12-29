@@ -40,6 +40,7 @@ final class OffersModule extends Module
             new SettingDefinition('offers.late-hours', 'Late offers move the end this many hours at most', 'After that it closes on time.', 'integer', 2, ['min:1', 'max:24'], normal: [1, 4]),
             new SettingDefinition('offers.may-lower', 'Buyers may lower their price', 'Off is safer: nobody can lift the highest price for a while and then go down.', 'boolean', false),
             new SettingDefinition('offers.may-return', 'Buyers may offer again after they took an offer back', 'Off is safer, for the same reason.', 'boolean', false),
+            new SettingDefinition('offers.code', 'A code before a buyer is chosen', 'On: the agent types a code from their own mobile, so nobody chooses a buyer by mistake or on an open computer. It needs the text service.', 'boolean', true),
             new SettingDefinition('offers.id-days', 'Delete the ID of buyers after this many days', 'Counted from the day the round ended.', 'integer', 90, ['min:7', 'max:365'], isSensitive: true, normal: [30, 120]),
         ];
     }
@@ -68,7 +69,7 @@ final class OffersModule extends Module
 
     public function listeners(): array
     {
-        return ['account.erased' => [OnAccountErased::class], 'listing.changed' => [OnListingChanged::class]];
+        return ['billing.paid' => [OnPaid::class], 'account.erased' => [OnAccountErased::class], 'listing.changed' => [OnListingChanged::class]];
     }
 
     public function opens(): array

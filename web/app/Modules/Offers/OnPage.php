@@ -30,7 +30,9 @@ final readonly class OnPage implements HomeOffers
 
         $mine = $userId === null ? null : $round->offers()->where('user_id', $userId)->first();
 
-        return ['round' => $round->id, 'endsAt' => $round->ends_at->toIso8601String(), 'now' => now()->toIso8601String(), 'takes' => $round->takesOffers(), 'startsAt' => $round->isSoon() ? $round->starts_at?->toIso8601String() : null, 'hasClock' => $round->has_clock, 'zone' => $this->homes->home($listingId)->zone ?? 'Australia/Melbourne', ...$this->view->others($round), 'mine' => $mine?->status, 'isMine' => $mine !== null];
+        $others = $this->view->others($round, $mine !== null);
+
+        return ['round' => $round->id, 'endsAt' => $round->ends_at->toIso8601String(), 'now' => now()->toIso8601String(), 'takes' => $round->takesOffers(), 'startsAt' => $round->isSoon() ? $round->starts_at?->toIso8601String() : null, 'label' => Options::of($round)->label, 'waits' => $round->options['starts']['offers'] ?? null, 'zone' => $this->homes->home($listingId)->zone ?? 'Australia/Melbourne', ...$others, 'hasClock' => $others['clock'], 'mine' => $mine?->status, 'isMine' => $mine !== null];
     }
 
     public function among(array $listingIds): array

@@ -1,7 +1,7 @@
 export type PriceRow = { upto?: number | null; amount?: number; list?: number; social?: number; postcode?: string | null };
 export type Rule = { campaign: string | null; first: number; days: number; kinds: string[]; credits: number; endsFree: boolean; gift: number | null };
 export type Seen = 'boost' | 'featured' | 'early';
-export type Product = { id: number; kind: 'listing' | 'credits' | 'advert' | Seen; name: string; summary: string | null; points: string[]; rule: Rule; words: string; on: boolean; sold: number; taken: number; now: number | null; prices: { id: number; from: string; rows: PriceRow[] }[] };
+export type Product = { id: number; kind: 'listing' | 'credits' | 'advert' | 'offers' | Seen; name: string; summary: string | null; points: string[]; rule: Rule; words: string; on: boolean; sold: number; taken: number; now: number | null; prices: { id: number; from: string; rows: PriceRow[] }[] };
 export type Campaign = { value: string; label: string; rental: boolean; byDay: boolean };
 
 export const seenNames: Record<Seen, string> = { boost: 'Boost', featured: 'Featured', early: 'Early Access' };

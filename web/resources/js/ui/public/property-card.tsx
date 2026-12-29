@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Bath, BedDouble, Building, CarFront, ChevronLeft, ChevronRight, CircleHelpFull, Ellipsis, Gavel, Heart, HeartFull, House, Share2, SquareDashed, Sun, type LucideIcon } from '@/ui/icons';
+import { ArrowLeftRight, Bath, BedDouble, Building, CarFront, ChevronLeft, ChevronRight, CircleHelpFull, Ellipsis, HandCoins, Heart, HeartFull, House, Share2, SquareDashed, Sun, type LucideIcon } from '@/ui/icons';
 import { FeatureSign } from '@/ui/feature-sign';
 import { useRef, useState, type ReactNode } from 'react';
 import { Dialog } from '@/ui/dialog';
@@ -73,7 +73,7 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                 <div className="relative z-10 flex min-h-9 flex-wrap items-center justify-end gap-0.5">
                     {property.mark && <span className="mr-auto rounded-pill bg-ink px-2.5 py-0.5 text-xs font-semibold text-white">{property.mark}</span>}
                     {property.bonus && <button type="button" onClick={() => setWhy(true)} className="mr-1.5 flex items-center gap-1.5 whitespace-nowrap rounded-pill border border-[#b7ebd0] bg-[#e8f8ee] px-2.5 py-[3px] text-xs font-semibold text-[#17683a] hover:bg-[#d4f5e0]">SNB: {property.bonus}<CircleHelpFull size={14} aria-hidden /><span className="sr-only">What is this?</span></button>}
-                    {offer && <a href={offer} aria-label={`Make an offer for ${property.address}`} title="Make an offer" className="grid size-11 place-items-center rounded-pill text-ink hover:bg-canvas md:size-9"><Gavel size={18} aria-hidden /></a>}
+                    {offer && <a href={offer} aria-label={`Make an offer for ${property.address}`} title="Make an offer" className="grid size-11 place-items-center rounded-pill text-ink hover:bg-canvas md:size-9"><HandCoins size={18} aria-hidden /></a>}
                     {onCompare && <IconButton label="Compare" pressed={compared} onClick={onCompare}><ArrowLeftRight size={18} aria-hidden /></IconButton>}
                     {onShare && <IconButton label="Share" onClick={onShare}><Share2 size={17} aria-hidden /></IconButton>}
                     <IconButton label="Save" pressed={saved} onClick={() => { if (onSave?.(!saved) !== false) setSaved(!saved); }}>{saved ? <HeartFull size={18} aria-hidden className="text-[#dc3545]" /> : <Heart size={18} aria-hidden />}</IconButton>
