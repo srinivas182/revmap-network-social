@@ -58,7 +58,7 @@ final class AgentController
 
     public function store(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
-        $input = $request->validate(['name' => ['required', 'string', 'max:80'], 'email' => ['required', 'email:rfc', 'max:190'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], ...self::wishRules()]);
+        $input = $request->validate(['name' => ['required', 'string', 'max:80'], 'email' => ['required', 'email:rfc,filter', 'max:190'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], ...self::wishRules()]);
         $email = Str::lower($input['email']);
 
         if ($email === Str::lower($user->email) || Brief::query()->where(['agent_id' => $user->id, 'email' => $email])->whereIn('status', ['new', 'open'])->exists()) {

@@ -185,7 +185,7 @@ final readonly class ContactsController
         $role = $this->role();
         $day = ['nullable', 'date_format:Y-m-d', 'after:1950-01-01', 'before:+6 years'];
         $input = $request->validate([
-            'name' => ['required', 'string', 'max:120'], 'email' => ['nullable', 'required_without:phone', 'email:rfc', 'max:190'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'suburb' => ['nullable', 'string', 'max:80'],
+            'name' => ['required', 'string', 'max:120'], 'email' => ['nullable', 'required_without:phone', 'email:rfc,filter', 'max:190'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'suburb' => ['nullable', 'string', 'max:80'],
             'tags' => ['nullable', 'array', 'max:20'], 'tags.*' => ['string', 'max:40'], 'birthday' => ['nullable', 'string', 'max:20'], 'bought_on' => $day, 'sold_on' => $day, 'appraised_on' => $day, 'lease_from' => $day, 'lease_until' => $day, 'agree' => ['required', Rule::in(array_keys(Contact::AGREE))],
             'agent_id' => ['nullable', Rule::in(array_keys($this->team()))], 'listing_id' => ['nullable', Rule::in(array_keys($this->homes->sales($user, $role)))],
         ], ['name.required' => 'Write a name.', 'email.required_without' => 'Give an email or a phone number.', 'email.email' => 'This does not look like an email.', '*.date_format' => 'Choose a date.']);

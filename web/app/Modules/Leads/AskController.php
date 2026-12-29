@@ -48,7 +48,7 @@ final class AskController
         // Most say enough by themselves. One that says nothing without words needs them.
         $needsWords = $chosen === [] || array_filter($chosen, fn (string $one): bool => $types[$one] ?? false) !== [];
         $input = $request->validate([
-            'name' => ['required', 'string', 'max:80'], 'email' => ['nullable', 'required_without:phone', 'email:rfc', 'max:190'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'message' => ['nullable', 'string', 'max:2000', Rule::requiredIf($needsWords)],
+            'name' => ['required', 'string', 'max:80'], 'email' => ['nullable', 'required_without:phone', 'email:rfc,filter', 'max:190'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'message' => ['nullable', 'string', 'max:2000', Rule::requiredIf($needsWords)],
             'wants' => ['array', 'max:'.AskTypes::MOST], 'wants.*' => [Rule::in(array_keys($types))], 'agree' => ['accepted'], 'agreement' => ['required', Rule::in([$target->agreement()])],
         ], ['name.required' => 'Write your name.', 'email.required_without' => 'Give an email or a phone number.', 'message.required' => 'Write what you want to know.', 'agree.accepted' => 'Tick the box, so we may send it.', 'agreement.in' => 'Something changed on this page. Please open the form again.']);
 

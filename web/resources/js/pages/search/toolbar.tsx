@@ -31,7 +31,7 @@ function Drop({ label, value, wide = null, children }: { label: string; value?: 
     return (
         <div ref={box} className="relative">
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${pill} ${value ? 'border-[#9ca3af] text-ink' : ''}`}>{label}{value && <span className="font-normal">{value}</span>}<ChevronDown size={13} aria-hidden className="text-[#9ca3af]" /></button>
-            {open && <div className={`absolute top-full left-0 z-40 mt-1.5 max-h-[60dvh] overflow-y-auto rounded-lg border border-[#ddd] bg-white shadow-[0_4px_12px_#00000026] ${wide ?? 'min-w-44 py-1'}`}>{children(() => setOpen(false))}</div>}
+            {open && <div className={`absolute top-full left-0 z-40 mt-1.5 max-h-[60dvh] overflow-y-auto rounded-lg border border-[#ddd] bg-white shadow-[0_4px_12px_#00000026] ${wide ?? 'min-w-44 py-1 whitespace-nowrap'}`}>{children(() => setOpen(false))}</div>}
         </div>
     );
 }

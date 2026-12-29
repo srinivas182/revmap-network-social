@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:agent,agency,staff,property-manager,seller', 'can-do:listings'])->prefix('listings')->controller(ListingsController::class)->group(function (): void {
     Route::get('/', 'index');
-    Route::get('/new', 'create')->middleware(['approved', 'role:agent,agency,staff,property-manager']);
-    Route::post('/', 'store')->middleware(['approved', 'role:agent,agency,staff,property-manager']);
+    Route::get('/new', 'create')->middleware(['approved', 'role:agent,agency,staff,property-manager', 'agency-may:listings.by-agency']);
+    Route::post('/', 'store')->middleware(['approved', 'role:agent,agency,staff,property-manager', 'agency-may:listings.by-agency']);
 
     Route::prefix('{id}')->whereNumber(['id', 'media'])->group(function (): void {
         Route::get('/', 'show');

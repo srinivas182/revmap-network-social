@@ -28,8 +28,8 @@ final class Form
             'name' => ['required', 'string', 'max:120'], 'born' => ['required', 'date_format:Y-m-d', 'before:'.today()->subYears(15)->toDateString(), 'after:1900-01-01'], 'phone' => ['required', ...$phone], 'address' => ['required', 'string', 'max:200'],
             'work' => ['nullable', 'array:employer,address,income'], 'work.employer' => ['nullable', 'string', 'max:120'], 'work.address' => ['nullable', 'string', 'max:200'], 'work.income' => ['nullable', 'integer', 'between:0,100000'],
             'other' => ['nullable', 'string', 'max:300'],
-            'homes' => ['array', 'max:4'], 'homes.*' => ['array:address,from,to,name,email,phone'], 'homes.*.address' => ['required', 'string', 'max:200'], 'homes.*.from' => ['required', 'date_format:Y-m'], 'homes.*.to' => ['nullable', 'date_format:Y-m'], 'homes.*.name' => ['nullable', 'string', 'max:120'], 'homes.*.email' => ['nullable', 'email:rfc', 'max:190'], 'homes.*.phone' => ['nullable', ...$phone],
-            'people' => ['array', 'max:2'], 'people.*' => ['array:name,email,phone'], 'people.*.name' => ['required', 'string', 'max:120'], 'people.*.email' => ['nullable', 'email:rfc', 'max:190'], 'people.*.phone' => ['nullable', ...$phone],
+            'homes' => ['array', 'max:4'], 'homes.*' => ['array:address,from,to,name,email,phone'], 'homes.*.address' => ['required', 'string', 'max:200'], 'homes.*.from' => ['required', 'date_format:Y-m'], 'homes.*.to' => ['nullable', 'date_format:Y-m'], 'homes.*.name' => ['nullable', 'string', 'max:120'], 'homes.*.email' => ['nullable', 'email:rfc,filter', 'max:190'], 'homes.*.phone' => ['nullable', ...$phone],
+            'people' => ['array', 'max:2'], 'people.*' => ['array:name,email,phone'], 'people.*.name' => ['required', 'string', 'max:120'], 'people.*.email' => ['nullable', 'email:rfc,filter', 'max:190'], 'people.*.phone' => ['nullable', ...$phone],
         ];
     }
 

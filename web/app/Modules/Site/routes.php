@@ -21,6 +21,7 @@ Route::middleware('module:site.public')->group(function (): void {
     Route::get('/suburb/{slug}', [PeopleController::class, 'suburb'])->where('slug', '[a-z0-9-]{1,160}');
     Route::get('/school/{slug}', SchoolController::class)->where('slug', '[a-z0-9-]{1,230}');
     Route::get('/agents', [PeopleController::class, 'agents']);
+    Route::get('/agents/compare', [PeopleController::class, 'compare']);
     Route::controller(RobotsController::class)->group(function (): void {
         Route::get('/llms.txt', 'llms');
         Route::get('/sitemap.xml', 'index');

@@ -125,7 +125,7 @@ final class ChecksController
         return redirect($membership->refresh()->status === 'active' ? '/dashboard' : "/checks/{$membership->id}")->with('message', $membership->refresh()->status === 'active' ? 'You are approved.' : 'Sent. We will email you when it is checked.');
     }
 
-    public function document(#[CurrentUser] User $user, CurrentRole $current, Documents $documents, Audit $audit, string $id): HttpResponse
+    public function document(#[CurrentUser] User $user, CurrentRole $current, Documents $documents, Audit $audit, Request $request, string $id): HttpResponse
     {
         $document = CheckDocument::query()->with('check.membership')->findOrFail($id);
         $approver = $current->get()?->can(StaffArea::Approvals) ?? false;
@@ -135,7 +135,7 @@ final class ChecksController
             $audit->record('document.opened', 'user:'.$document->check->membership->user_id, after: ['kind' => $document->kind]);
         }
 
-        return $documents->open($document);
+        return $documents->open($document, $request->boolean('look'));
     }
 
     /**

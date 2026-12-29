@@ -50,7 +50,7 @@ final readonly class SetupController
     public function save(#[CurrentUser] User $user, Request $request, int $home): RedirectResponse
     {
         $one = $this->home($user, $home);
-        $data = $request->validate(self::rules(array_keys($this->team($one)), isWhole: false));
+        $data = $request->validate(self::rules(array_keys($this->team($one)), isWhole: false), ['legal.email.email' => 'Type a full email address, such as name@example.com.']);
         Plan::query()->updateOrCreate(['listing_id' => $home], ['user_id' => $user->id, 'data' => $data]);
 
         return back();
@@ -84,7 +84,7 @@ final readonly class SetupController
         return [
             'method' => [$isWhole ? 'nullable' : 'sometimes', Rule::in(array_keys(Round::METHODS))], 'type' => ['nullable', Rule::in(array_keys(Round::TYPES))],
             'helpers' => ['nullable', 'array', 'max:3'], 'helpers.*' => ['integer', 'distinct', Rule::in($team)],
-            'legal' => ['nullable', 'array:firm,name,email,phone,address,reference'], 'legal.firm' => ['nullable', 'string', 'max:120'], 'legal.name' => ['nullable', 'string', 'max:80'], 'legal.email' => ['nullable', 'email:rfc', 'max:190'], 'legal.phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'legal.address' => ['nullable', 'string', 'max:200'], 'legal.reference' => ['nullable', 'string', 'max:80'],
+            'legal' => ['nullable', 'array:firm,name,email,phone,address,reference'], 'legal.firm' => ['nullable', 'string', 'max:120'], 'legal.name' => ['nullable', 'string', 'max:80'], 'legal.email' => ['nullable', 'email:rfc,filter', 'max:190'], 'legal.phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'legal.address' => ['nullable', 'string', 'max:200'], 'legal.reference' => ['nullable', 'string', 'max:80'],
             'startDay' => ['nullable', 'date_format:Y-m-d'], 'startTime' => ['nullable', 'date_format:H:i', 'required_with:startDay'], 'clock' => ['nullable', 'boolean'], 'tells' => ['nullable', 'boolean'],
             'day' => [$must, 'date_format:Y-m-d'], 'time' => [$must, 'date_format:H:i'], 'late' => [$must, 'boolean'], 'early' => [$must, 'boolean'], 'shows' => [$must, Rule::in(['none', 'count', 'best'])], 'id' => [$must, 'boolean'],
             'deposit' => [$must, 'integer', 'min:0', 'max:20'], 'days' => [$must, 'integer', 'min:7', 'max:365'], 'conditions' => ['nullable', 'array'], 'conditions.*' => [Rule::in(array_keys(Round::CONDITIONS))], 'note' => ['nullable', 'string', 'max:300'],

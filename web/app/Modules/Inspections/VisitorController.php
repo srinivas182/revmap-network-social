@@ -44,7 +44,7 @@ final class VisitorController
     {
         $home = $this->home($id);
         abort_if($home->isEarly && ! app(EarlyDoor::class)->mayOpen($id, $user?->id), 404);
-        $input = $request->validate(['visit' => ['nullable', 'required_without:at', 'integer'], 'at' => ['nullable', 'date'], ...self::person($home), 'email' => ['required', 'email:rfc', 'max:190'], 'people' => ['nullable', 'integer', 'min:1', 'max:20'], 'video' => ['nullable', 'boolean']], self::SAY);
+        $input = $request->validate(['visit' => ['nullable', 'required_without:at', 'integer'], 'at' => ['nullable', 'date'], ...self::person($home), 'email' => ['required', 'email:rfc,filter', 'max:190'], 'people' => ['nullable', 'integer', 'min:1', 'max:20'], 'video' => ['nullable', 'boolean']], self::SAY);
 
         // People never see this box. A program that fills in every box does.
         if (filled($request->input('company_url'))) {
@@ -148,7 +148,7 @@ final class VisitorController
             return response()->json(['ok' => true]);
         }
 
-        $input = $request->validate([...self::person($time->home), 'email' => ['nullable', 'required_without:phone', 'email:rfc', 'max:190'], 'people' => ['nullable', 'integer', 'min:1', 'max:20'], 'key' => ['required', 'uuid']], self::SAY);
+        $input = $request->validate([...self::person($time->home), 'email' => ['nullable', 'required_without:phone', 'email:rfc,filter', 'max:190'], 'people' => ['nullable', 'integer', 'min:1', 'max:20'], 'key' => ['required', 'uuid']], self::SAY);
         filled($request->input('company_url')) || $this->visits->arrive($time, self::who($input), $user, 'qr', true, $input['key']);
 
         return response()->json(['ok' => true]);

@@ -1,5 +1,7 @@
+import { useState } from 'react';
+import { Dialog } from '@/ui/dialog';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, FileText } from '@/ui/icons';
+import { ArrowLeft, Download, Eye, FileText } from '@/ui/icons';
 import { formatBytes, formatDateTime } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Badge, Card, Notice, PageTitle } from '@/ui/card';
@@ -15,6 +17,7 @@ const kinds: Record<string, string> = { licence: 'Licence', id: 'Photo ID', proo
 
 export default function Approval({ check }: { check: Check }) {
     const form = useForm<{ decision: string; reason: string; checked: boolean }>({ decision: '', reason: '', checked: false });
+    const [looking, setLooking] = useState<Check['documents'][number] | null>(null);
     const decide = (decision: string) => { form.transform((data) => ({ ...data, decision })); form.post(`/admin/approvals/${check.id}`); };
     const open = ['waiting', 'more'].includes(check.status);
     const facts: [string, string | null, string | null][] = [
@@ -38,7 +41,7 @@ export default function Approval({ check }: { check: Check }) {
                             <tbody>{facts.map(([label, theirs, register]) => <tr key={label} className="border-t border-line align-top"><th scope="row" className="py-2.5 pr-4 text-left font-normal text-ink-soft">{label}</th><td className="py-2.5 pr-4 font-semibold wrap-anywhere">{theirs ?? '–'}</td><td className="py-2.5 wrap-anywhere">{label === 'ABN' && register ? <Badge tone={check.register?.active ? 'good' : 'bad'}>{register}</Badge> : register ?? '–'}</td></tr>)}</tbody></table>
                     </Card>
                     {check.needsLicence && <Card title="Licence"><p><strong className="font-semibold">{check.licenceNumber}</strong>, {check.licenceState}, ends {check.licenceEnds}</p><p className="mt-1 text-ink-soft">Look it up with: {check.keeper}</p></Card>}
-                    <Card title="Files">{check.documents.length === 0 ? <p className="text-ink-soft">No files were needed.</p> : <ul>{check.documents.map((file) => <li key={file.id} className="border-t border-line first:border-0"><a href={`/documents/${file.id}`} className="flex min-h-14 items-center gap-3 font-medium text-action-dark hover:underline"><FileText size={20} aria-hidden /><span className="min-w-0 flex-1 truncate">{kinds[file.kind] ?? file.kind}: {file.name}</span><span className="font-normal text-ink-soft">{formatBytes(file.size)}</span></a></li>)}</ul>}</Card>
+                    <Card title="Files">{check.documents.length === 0 ? <p className="text-ink-soft">No files were needed.</p> : <ul>{check.documents.map((file) => <li key={file.id} className="flex min-h-16 flex-wrap items-center gap-x-3 gap-y-1 border-t border-line py-2 first:border-0"><FileText size={20} aria-hidden className="shrink-0 text-ink-soft" /><span className="min-w-0 flex-1 basis-40"><span className="block truncate font-medium">{kinds[file.kind] ?? file.kind}: {file.name}</span><span className="text-sm text-ink-soft">{formatBytes(file.size)}</span></span><button type="button" onClick={() => setLooking(file)} className="inline-flex min-h-11 items-center gap-2 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas"><Eye size={17} aria-hidden />View</button><a href={`/documents/${file.id}`} aria-label={`Download ${file.name}`} className="grid size-11 place-items-center rounded-control border border-line-strong hover:bg-canvas"><Download size={18} aria-hidden /></a></li>)}</ul>}</Card>
                 </div>
                 <Card title="Your decision">
                     {!open ? <><Status value={check.status} />{check.reason && <p className="mt-3">{check.reason}</p>}</> : (
@@ -52,6 +55,7 @@ export default function Approval({ check }: { check: Check }) {
                     )}
                 </Card>
             </div>
+            <Dialog title={looking?.name ?? ''} open={looking !== null} onClose={() => setLooking(null)} wide>{looking && (/\.pdf$/i.test(looking.name) ? <div className="py-6 text-center"><p className="mb-4">A PDF opens in its own tab, so you can read every page.</p><a href={`/documents/${looking.id}?look=1`} target="_blank" rel="noopener" className="inline-flex min-h-12 items-center gap-2 rounded-control bg-action px-5 font-semibold text-white"><Eye size={18} aria-hidden />Open the PDF</a></div> : <img src={`/documents/${looking.id}?look=1`} alt={looking.name} className="mx-auto max-h-[75dvh] w-auto max-w-full" />)}</Dialog>
         </>
     );
 }

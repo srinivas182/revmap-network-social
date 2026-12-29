@@ -11,14 +11,17 @@ import { Dialog } from '@/ui/dialog';
 const way = 'flex min-h-13 w-full items-center gap-3 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas';
 export type Made = { id?: number; link: string; ad: string | null; for: number | null; groups: { id: number; name: string }[] };
 
+/** What people see of a home when the link arrives. */
+export type ShareCard = { photo: string | null; price: string; line: string };
+
 /** A signed-in person gets their own link, so SRE knows who brought each visitor. */
 /** With ask, the link opens the assistant too, and whoever comes through it stays with this person. */
-export function ShareDialog({ open, onClose, path, title, ask = false, onWay }: { open: boolean; onClose: () => void; path: string; title: string; ask?: boolean; onWay?: (way: string) => void }) {
-    return <Dialog title={ask ? 'Share your assistant' : path.startsWith('/property/') ? 'Share this property' : 'Share this page'} open={open} onClose={onClose}><Ways path={path} title={title} end={ask ? '?ask=1' : ''} onWay={onWay} /></Dialog>;
+export function ShareDialog({ open, onClose, path, title, ask = false, onWay, card }: { card?: ShareCard; open: boolean; onClose: () => void; path: string; title: string; ask?: boolean; onWay?: (way: string) => void }) {
+    return <Dialog title={ask ? 'Share your assistant' : path.startsWith('/property/') ? 'Share this property' : 'Share this page'} open={open} onClose={onClose}><Ways path={path} title={title} end={ask ? '?ask=1' : ''} onWay={onWay} card={card} /></Dialog>;
 }
 
 /** The first line says that someone may earn. It is part of every message, because the law asks for it. */
-export function Ways({ path, title, end = '', onWay }: { path: string; title: string; end?: string; onWay?: (way: string) => void }) {
+export function Ways({ path, title, end = '', onWay, card }: { card?: ShareCard; path: string; title: string; end?: string; onWay?: (way: string) => void }) {
     const page = usePage().props as unknown as { auth: { user: unknown }; earn: boolean };
     const signedIn = page.auth.user !== null;
     const plain = `${window.location.origin}${path}${end}`;
@@ -54,7 +57,7 @@ export function Ways({ path, title, end = '', onWay }: { path: string; title: st
     ];
     return (
         <div className="space-y-4">
-            <p className="text-lg font-semibold">{title}</p>
+            {card ? <div className="flex items-stretch gap-3.5 overflow-hidden rounded-card border border-line"><div className="relative w-32 shrink-0 bg-canvas sm:w-40">{card.photo && <img src={card.photo} alt="" className="absolute inset-0 size-full object-cover" />}</div><div className="min-w-0 flex-1 py-3 pr-3"><img src="/brand/email-logo.png" alt="Social Real Estate" className="mb-1.5 h-6 w-auto" /><strong className="block text-lg leading-tight">{card.price}</strong><span className="block font-medium wrap-anywhere">{title}</span>{card.line && <span className="block text-sm text-ink-soft">{card.line}</span>}</div></div> : <p className="text-lg font-semibold">{title}</p>}
             <ForWhom made={made} choose={(id) => void get(id)} />
             <ul className="grid grid-cols-4 gap-x-2 gap-y-3.5">{ways.map((one) => { const inside = <><span aria-hidden className="grid size-13 place-items-center rounded-pill text-white transition group-hover:scale-105" style={{ background: one.colour }}>{one.icon}</span><span className="mt-1.5 block text-center text-sm leading-tight">{one.label}</span></>; const look = 'group flex w-full flex-col items-center rounded-control'; return <li key={one.key}>{one.href ? <a href={one.href} target={one.key === 'email' ? undefined : '_blank'} rel="noopener" onClick={() => onWay?.(one.key)} className={look}>{inside}</a> : <button type="button" onClick={() => { onWay?.(one.key); one.go?.(); }} aria-expanded={one.key === 'member' ? member : undefined} className={look}>{inside}</button>}</li>; })}</ul>
             {member && (signedIn ? <ToMember words={[ad, title, from('s')].filter(Boolean).join('\n')} done={() => { setMember(false); setDone('Sent. The answer comes in your messages.'); }} /> : <p className="rounded-control bg-canvas px-4 py-3"><Link href="/login" className="font-medium text-action-dark underline">Sign in</Link> first, then send it to a member of SRE.</p>)}

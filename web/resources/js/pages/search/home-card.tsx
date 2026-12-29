@@ -32,7 +32,7 @@ export function HomeCard({ home, saved = false, onRemoved, compared, onCompare, 
             }} /></div>
             <FeatureWindow id={home.id} address={home.address} path={`/property/${home.slug}`} open={features} onClose={() => setFeatures(false)} />
             <Dialog title="Save Property" open={asking} onClose={() => setAsking(false)}><SaveHome id={home.id} onClose={() => setAsking(false)} onDone={(folder) => { setAsking(false); setIsSaved(true); say(`Saved in ${folder}.`, 'good', { text: 'See it', href: '/saved' }); }} /></Dialog>
-            <ShareDialog open={sharing} onClose={() => setSharing(false)} path={`/property/${home.slug}`} title={home.address} />
+            <ShareDialog open={sharing} onClose={() => setSharing(false)} path={`/property/${home.slug}`} title={home.address} card={{ photo: home.photos[0] ?? null, price: home.price, line: [home.beds && `${home.beds} beds`, home.baths && `${home.baths} baths`, home.cars && `${home.cars} cars`].filter(Boolean).join(', ') }} />
         </div>
     );
 }

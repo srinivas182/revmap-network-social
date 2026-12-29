@@ -9,7 +9,7 @@ use App\Modules\Ledger\Contracts\Account;
 /** What a member had, got and gave back in one month or tax year. Made from the ledger each time, so it always agrees with it. */
 final readonly class Statement
 {
-    private const GROUPS = ['ready' => 'Earned', 'first' => 'Earned', 'divided' => 'Earned', 'gift' => 'Earned', 'in' => 'Earned', 'back' => 'Taken back', 'cancelled' => 'Taken back', 'check' => 'Held or released', 'kept' => 'Taken back', 'correction' => 'Corrections', 'paid' => 'Moved to your bank', 'out' => 'Moved to your bank', 'returned' => 'Moved to your bank'];
+    private const GROUPS = ['ready' => 'Earned', 'first' => 'Earned', 'divided' => 'Earned', 'gift' => 'Earned', 'in' => 'Earned', 'back' => 'Taken back', 'cancelled' => 'Taken back', 'check' => 'Held or released', 'kept' => 'Taken back', 'correction' => 'Corrections', 'paid' => 'You asked for this money', 'out' => 'Moved to your bank', 'returned' => 'Moved to your bank'];
 
     /**
      * @param  array<string, int>  $sums  Earned, Taken back, … in cents

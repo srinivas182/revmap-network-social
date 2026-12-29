@@ -116,7 +116,7 @@ final readonly class ReferController
 
         $asksCode = $this->desk->asksCode();
         $input = $request->validate([
-            'name' => ['required', 'string', 'max:80'], 'email' => ['nullable', ...($asksCode ? [] : ['required_without:phone']), 'email:rfc', 'max:190'],
+            'name' => ['required', 'string', 'max:80'], 'email' => ['nullable', ...($asksCode ? [] : ['required_without:phone']), 'email:rfc,filter', 'max:190'],
             'phone' => [Rule::requiredIf($asksCode), 'nullable', 'string', 'max:20', new PhoneNumber, fn (string $key, mixed $value, callable $fail) => $asksCode && $this->proof->tidy((string) $value) === null ? $fail('Give their Australian mobile, such as 0412 345 678. The code goes there.') : null],
             'street' => [Rule::requiredIf($kind->goesToSre()), 'nullable', 'string', 'max:120'],
             'suburb' => [Rule::requiredIf($kind->goesToSre()), 'nullable', 'string', 'max:100'], 'state' => ['nullable', Rule::in(['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'])], 'postcode' => ['nullable', 'digits:4', new PostcodeInState], 'words' => ['nullable', 'string', 'max:600'],

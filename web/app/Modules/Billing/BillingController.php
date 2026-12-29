@@ -116,7 +116,7 @@ final class BillingController
 
     public function details(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
-        $input = $request->validate(['name' => ['required', 'string', 'max:120'], 'email' => ['required', 'email:rfc', 'max:200'], 'abn' => ['nullable', 'string', 'regex:/^[0-9 ]{11,14}$/']], ['abn.regex' => 'An ABN has 11 numbers.']);
+        $input = $request->validate(['name' => ['required', 'string', 'max:120'], 'email' => ['required', 'email:rfc,filter', 'max:200'], 'abn' => ['nullable', 'string', 'regex:/^[0-9 ]{11,14}$/']], ['abn.regex' => 'An ABN has 11 numbers.']);
         $abn = preg_replace('/\D/', '', (string) ($input['abn'] ?? '')) ?: null;
 
         if ($abn !== null && strlen($abn) !== 11) {

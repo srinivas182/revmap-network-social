@@ -95,7 +95,7 @@ final readonly class CampaignsController
     public function names(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
         $owner = $this->owner($user, $this->role());
-        $input = $request->validate(['name' => ['required', 'string', 'max:60', 'not_regex:/[<>"@]/'], 'reply' => ['required', 'email:rfc', 'max:190']], ['name.not_regex' => 'Use letters and numbers only.', 'reply.email' => 'This does not look like an email.']);
+        $input = $request->validate(['name' => ['required', 'string', 'max:60', 'not_regex:/[<>"@]/'], 'reply' => ['required', 'email:rfc,filter', 'max:190']], ['name.not_regex' => 'Use letters and numbers only.', 'reply.email' => 'This does not look like an email.']);
         DB::table('campaign_names')->where(['agency_id' => $owner->agencyId, 'user_id' => $owner->userId])->delete();
         DB::table('campaign_names')->insert(['agency_id' => $owner->agencyId, 'user_id' => $owner->userId, 'from_name' => $input['name'], 'reply_to' => $input['reply'], 'created_at' => now(), 'updated_at' => now()]);
 

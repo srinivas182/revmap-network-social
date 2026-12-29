@@ -270,7 +270,7 @@ final class AgencyCrmController
     public function email(#[CurrentUser] User $user, Request $request, Messenger $messenger, Audit $audit, Box $box, int $id): RedirectResponse
     {
         $connection = $this->desk->mine($id, $user);
-        $input = $request->validate(['email' => ['required', 'email:rfc', 'max:255']]);
+        $input = $request->validate(['email' => ['required', 'email:rfc,filter', 'max:255']]);
         $agency = (string) $this->current->get()?->agencyName;
         $steps = array_map(fn (string $step, int $index): string => ($index + 1).'. '.$step, $steps = $connection->crm->steps($connection->code), array_keys($steps));
         $link = $connection->crm === Crm::Other && $connection->link() !== null ? ["Private link: {$connection->link()}"] : [];

@@ -7,9 +7,9 @@ namespace App\Modules\Offers;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'module:module.offers'])->prefix('offers')->controller(OffersController::class)->group(function (): void {
-    Route::post('/', 'store')->middleware(['role:agent,agency,staff,seller', 'can-do:offers', 'approved', 'throttle:form']);
+    Route::post('/', 'store')->middleware(['role:agent,agency,staff,seller', 'can-do:offers', 'approved', 'agency-may:offers.by-agency', 'throttle:form']);
     Route::get('/', 'index');
-    Route::prefix('setup/{home}')->whereNumber('home')->middleware(['role:agent,agency,staff,seller', 'can-do:offers', 'approved'])->controller(SetupController::class)->group(function (): void {
+    Route::prefix('setup/{home}')->whereNumber('home')->middleware(['role:agent,agency,staff,seller', 'can-do:offers', 'approved', 'agency-may:offers.by-agency'])->controller(SetupController::class)->group(function (): void {
         Route::get('/', 'show');
         Route::put('/', 'save');
         Route::delete('/', 'drop');
@@ -24,6 +24,10 @@ Route::middleware(['auth', 'module:module.offers'])->prefix('offers')->controlle
         Route::post('/back', 'back')->middleware('throttle:form');
         // The agent or the seller.
         Route::middleware(['role:agent,agency,staff,seller', 'can-do:offers', 'approved', 'throttle:form'])->group(function (): void {
+            Route::get('/papers/{offer}/{at}', 'paper');
+            Route::get('/record', 'record');
+        });
+        Route::middleware(['role:agent,agency,staff,seller', 'can-do:offers', 'approved', 'agency-may:offers.by-agency', 'throttle:form'])->group(function (): void {
             Route::post('/propose/{offer}', 'propose');
             Route::post('/progress/{offer}', 'progress');
             Route::post('/code/{offer}', 'code');
@@ -32,8 +36,6 @@ Route::middleware(['auth', 'module:module.offers'])->prefix('offers')->controlle
             Route::post('/finish', 'finish');
             Route::post('/stop', 'stop');
             Route::post('/later', 'later');
-            Route::get('/papers/{offer}/{at}', 'paper');
-            Route::get('/record', 'record');
         });
     });
 });

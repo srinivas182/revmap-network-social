@@ -29,7 +29,7 @@ final readonly class SettingDefinition
         return [...match ($this->type) {
             'integer' => ['required', 'integer'],
             'boolean' => ['required', 'boolean'],
-            'email' => ['nullable', 'email:rfc'],
+            'email' => ['nullable', 'email:rfc,filter'],
             default => ['nullable', 'string', 'max:255'],
         }, ...$this->rules];
     }

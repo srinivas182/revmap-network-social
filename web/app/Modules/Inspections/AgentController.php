@@ -128,7 +128,7 @@ final class AgentController
     public function visitor(#[CurrentUser] User $user, Request $request, int $id): JsonResponse
     {
         $time = $this->open($user, $id);
-        $input = $request->validate(['key' => ['required', 'uuid'], 'name' => ['required', 'string', 'max:80'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'email' => ['nullable', 'email:rfc', 'max:190'], 'people' => ['nullable', 'integer', 'min:1', 'max:20'], 'agreed' => ['required', 'boolean'], 'at' => ['required', 'date', 'before:tomorrow']], []);
+        $input = $request->validate(['key' => ['required', 'uuid'], 'name' => ['required', 'string', 'max:80'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'email' => ['nullable', 'email:rfc,filter', 'max:190'], 'people' => ['nullable', 'integer', 'min:1', 'max:20'], 'agreed' => ['required', 'boolean'], 'at' => ['required', 'date', 'before:tomorrow']], []);
         $this->visits->arrive($time, ['name' => $input['name'], 'email' => isset($input['email']) ? Str::lower($input['email']) : null, 'phone' => $input['phone'] ?? null, 'people' => (int) ($input['people'] ?? 1)], null, 'agent', (bool) $input['agreed'], $input['key'], CarbonImmutable::parse($input['at']));
 
         return response()->json(['ok' => true]);

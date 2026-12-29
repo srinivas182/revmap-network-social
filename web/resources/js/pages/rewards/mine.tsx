@@ -10,7 +10,7 @@ import { KpiGrid } from '@/ui/kpi';
 import { TextArea } from '@/ui/text-area';
 import { tones } from './admin';
 
-type Mine = { id: number; title: string; about: string; left: number; back: number; status: string; label: string; why: string[]; reason: string | null; paidAt: string; readyOn: string | null; mayAsk: boolean; asked: boolean };
+type Mine = { id: number; title: string; about: string; left: number; back: number; status: string; label: string; why: string[]; pot: number; whole: number; reason: string | null; paidAt: string; readyOn: string | null; mayAsk: boolean; asked: boolean };
 type Props = { sums: { key: string; label: string; money: number; total: number }[]; months: { at: string; money: number }[]; rewards: Mine[]; how: { name: string; words: string[] }[]; coming: { id: number; about: string; state: string; words: string; on: string | null; steps: string[] }[] };
 
 const notes: Record<string, string> = { ready: 'Earned and checked', waiting: 'Waits for the sale, or for the days after it', check: 'A person at SRE looks at it' };
@@ -41,6 +41,7 @@ export default function MyRewards({ sums, months, rewards, how, coming }: Props)
                 <div className="flex items-center justify-between gap-3"><strong className="text-3xl">{formatMoney(open.left)}</strong><Badge tone={tones[open.status]}>{open.label}</Badge></div>
                 <p>{open.about}</p>
                 <div><h3 className="font-semibold">Why</h3><ul className="mt-1.5 grid gap-2">{open.why.map((words) => <li key={words} className="rounded-control bg-canvas px-4 py-3">{words}</li>)}</ul></div>
+                {open.pot > open.whole && <dl className="grid gap-1.5 rounded-control border border-line px-4 py-3"><div className="flex justify-between gap-3"><dt>To divide, without GST</dt><dd className="font-semibold">{formatMoney(open.pot)}</dd></div><div className="flex justify-between gap-3"><dt>Your part, {Math.round((open.whole / open.pot) * 1000) / 10}%</dt><dd className="font-semibold">{formatMoney(open.whole)}</dd></div></dl>}
                 {open.back > 0 && <p>The customer got money back, so {formatMoney(open.back)} went back too.</p>}
                 {open.reason && <p>{open.reason}</p>}
                 <p className="text-ink-soft">The customer paid on {formatDateTime(open.paidAt)}.{open.status === 'waiting' && (open.readyOn ? ` Ready on ${formatDateTime(open.readyOn)}.` : ' It waits for the sale.')}{open.status === 'check' && ' This can take two days. You hear from us.'}</p>

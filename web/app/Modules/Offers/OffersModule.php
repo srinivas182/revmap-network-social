@@ -40,6 +40,7 @@ final class OffersModule extends Module
             new SettingDefinition('offers.late-hours', 'Late offers move the end this many hours at most', 'After that it closes on time.', 'integer', 2, ['min:1', 'max:24'], normal: [1, 4]),
             new SettingDefinition('offers.may-lower', 'Buyers may lower their price', 'Off is safer: nobody can lift the highest price for a while and then go down.', 'boolean', false),
             new SettingDefinition('offers.may-return', 'Buyers may offer again after they took an offer back', 'Off is safer, for the same reason.', 'boolean', false),
+            new SettingDefinition('offers.by-agency', 'Agencies can take offers', 'On: the owner and the office of an agency open offers and answer buyers, also when the agent is away. Off: only the agent of the property and the seller do. The agency still sees the offers.', 'boolean', true),
             new SettingDefinition('offers.code', 'A code before a buyer is chosen', 'On: the agent types a code from their own mobile, so nobody chooses a buyer by mistake or on an open computer. It needs the text service.', 'boolean', true),
             new SettingDefinition('offers.id-days', 'Delete the ID of buyers after this many days', 'Counted from the day the round ended.', 'integer', 90, ['min:7', 'max:365'], isSensitive: true, normal: [30, 120]),
         ];

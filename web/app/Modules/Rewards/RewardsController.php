@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Rewards;
 
 use App\Models\User;
+use App\Modules\Billing\Contracts\Receipts;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Sharing\Contracts\Brought;
 use App\Modules\Sharing\Contracts\ShareTrail;
@@ -45,10 +46,11 @@ final class RewardsController
         ]);
     }
 
-    public function show(OpenTimes $homes, ShareTrail $trail, int $id): Response
+    public function show(OpenTimes $homes, ShareTrail $trail, Receipts $receipts, int $id): Response
     {
         $reward = Reward::query()->with(['source.rule', 'source.rewards.user:id,name', 'source.rewards.source', 'user:id,name,email,phone,created_at', 'decider:id,name'])->findOrFail($id);
         $source = $reward->source;
+        $line = collect($receipts->find($source->bill_id)->lines ?? [])->firstWhere('id', $source->line_id);
         $names = [];
         $brought = $source->kind === 'listing' && $source->subject_id !== null ? $trail->forHome($source->subject_id) : [];
 
@@ -62,7 +64,7 @@ final class RewardsController
         return Inertia::render('rewards/show', [
             'reward' => [...self::card($reward), 'reason' => $reward->reason, 'decider' => $reward->decider?->name, 'decidedAt' => $reward->decided_at?->toIso8601String(), 'why' => $reward->why, 'email' => $reward->user?->email, 'since' => $reward->user?->created_at->toIso8601String(), 'asked' => $reward->asked_at !== null && $reward->asked_done_at === null ? $reward->asked_words : null, 'pot' => $reward->who === Who::Sharer && $reward->user_id === null],
             'signs' => array_map(fn (string $flag): array => ['title' => Checks::SIGNS[$flag][0] ?? $flag, 'words' => Checks::SIGNS[$flag][1] ?? ''], $reward->flags),
-            'source' => ['about' => $source->about, 'bill' => $source->bill_id, 'paidAt' => $source->paid_at->toIso8601String(), 'amount' => $source->amount, 'back' => $source->back, 'home' => $source->kind === 'listing' ? $homes->home((int) $source->subject_id)?->link : null],
+            'source' => ['about' => $source->about, 'bill' => $source->bill_id, 'paidAt' => $source->paid_at->toIso8601String(), 'amount' => $source->amount, 'back' => $source->back, 'net' => $line['net'] ?? null, 'gross' => $line['gross'] ?? null, 'home' => $source->kind === 'listing' ? $homes->home((int) $source->subject_id)?->link : null],
             'rule' => ['id' => $source->rule_id, 'name' => $source->rule->name, 'version' => $source->rule->version, 'words' => $source->rule->read()->words($source->rule->kind, $source->rule->part)],
             'parts' => $source->rewards->where('status', '<>', 'divided')->values()->map(self::card(...)),
             'brought' => array_map(fn (Brought $one): array => ['person' => $one->person, 'step' => $one->step, 'at' => $one->at->toIso8601String(), 'shares' => array_map(fn (array $share): array => ['name' => $names[$share['user']] ?? 'A closed account', 'at' => $share['at']->toIso8601String(), 'own' => $share['own']], $one->shares)], array_slice($brought, 0, 50)), 'more' => max(0, count($brought) - 50),

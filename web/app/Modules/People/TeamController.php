@@ -50,7 +50,7 @@ final class TeamController
 
     public function invite(Request $request, #[CurrentUser] User $user): RedirectResponse
     {
-        $input = $request->validate(['emails' => ['required', 'array', 'min:1', 'max:20'], 'emails.*' => ['required', 'email:rfc', 'max:255'], 'role' => ['required', Rule::in(['agent', 'staff', 'property-manager'])], ...$this->rules()], ['emails.*.email' => 'Check this email: :input', 'emails.required' => 'Type an email.']);
+        $input = $request->validate(['emails' => ['required', 'array', 'min:1', 'max:20'], 'emails.*' => ['required', 'email:rfc,filter', 'max:255'], 'role' => ['required', Rule::in(['agent', 'staff', 'property-manager'])], ...$this->rules()], ['emails.*.email' => 'Check this email: :input', 'emails.required' => 'Type an email.']);
         $emails = array_values(array_unique(array_map(Str::lower(...), $input['emails'])));
         $here = User::query()->whereIn('email', $emails)->whereIn('id', Membership::query()->where('agency_id', $this->agency())->where('status', '<>', 'ended')->select('user_id'))->pluck('email')->all();
 

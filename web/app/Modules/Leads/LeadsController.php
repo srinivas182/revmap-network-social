@@ -185,7 +185,7 @@ final class LeadsController
         $key = $this->board->key($user);
         $team = $this->board->agency() !== null && $this->board->seesAll() ? $directory->team((int) $this->board->agency()) : [];
         $input = $request->validate([
-            'type' => ['required', Rule::in(Lead::TYPES)], 'name' => ['required', 'string', 'max:80'], 'email' => ['nullable', 'required_without:phone', 'email:rfc', 'max:190'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber],
+            'type' => ['required', Rule::in(Lead::TYPES)], 'name' => ['required', 'string', 'max:80'], 'email' => ['nullable', 'required_without:phone', 'email:rfc,filter', 'max:190'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber],
             'place' => ['nullable', 'string', 'max:120'], 'money' => ['nullable', 'integer', 'min:0', 'max:999999999'], 'words' => ['nullable', 'string', 'max:2000'], 'agent' => ['nullable', 'integer', Rule::in(array_keys($team))], 'agree' => ['accepted'],
         ], ['type.required' => 'Choose what they want.', 'name.required' => 'Write their name.', 'email.required_without' => 'Give an email or a phone number.', 'agree.accepted' => 'Ask them first, then tick the box.']);
         $email = isset($input['email']) ? Str::lower($input['email']) : null;

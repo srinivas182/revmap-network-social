@@ -58,7 +58,7 @@ final class EarnController
         $shared = $trail->homes($user->id, 60);
         $like = [...$shared, ...$lists->saved($user->id)];
         $money = $features->enabled('wallet.on', $user) ? $ledger->of($user->id) : null;
-        $link = $this->links->make($user, '/', 'Social Real Estate', 0, remember: false);
+        $link = $this->links->make($user, '/join', 'Join Social Real Estate', 0, remember: false);
         $brought = User::query()->where('introduced_by', $user->id);
         $new = (clone $brought)->latest()->latest('id')->limit(5)->pluck('created_at', 'id');
         $newest = array_values($new->keys()->map(fn (mixed $id): int => (int) $id)->all());
@@ -91,7 +91,7 @@ final class EarnController
         $mine = $trail->numbers($user->id);
         $shared = $trail->homes($user->id, 60);
         $money = $features->enabled('wallet.on', $user) ? $ledger->of($user->id) : null;
-        $link = $this->links->make($user, '/', 'Social Real Estate', 0, remember: false);
+        $link = $this->links->make($user, '/join', 'Join Social Real Estate', 0, remember: false);
         $like = [...$shared, ...$lists->saved($user->id)];
 
         return Inertia::render('sharing/earn', [

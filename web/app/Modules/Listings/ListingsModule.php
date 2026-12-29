@@ -90,7 +90,7 @@ final class ListingsModule extends Module
 
     public function settings(): array
     {
-        return [new SettingDefinition('listings.photos', 'Photos that a residential home needs', 'Before it can go live. Other kinds of property need one. A home from a CRM needs one too.', 'integer', 3, ['min:1', 'max:20'], normal: [1, 6]), new SettingDefinition('listings.report-hours', 'Look at a reported home within this many hours', 'People may pay for a home that is not real.', 'integer', 12, ['min:1', 'max:72'])];
+        return [new SettingDefinition('listings.by-agency', 'Agencies can add listings', 'On: the owner and the office of an agency add a listing, and choose the agent it belongs to. Off: only agents add listings, as on the old website. The agency still sees them all.', 'boolean', true), new SettingDefinition('listings.photos', 'Photos that a residential home needs', 'Before it can go live. Other kinds of property need one. A home from a CRM needs one too.', 'integer', 3, ['min:1', 'max:20'], normal: [1, 6]), new SettingDefinition('listings.report-hours', 'Look at a reported home within this many hours', 'People may pay for a home that is not real.', 'integer', 12, ['min:1', 'max:72'])];
     }
 
     public function answers(): string

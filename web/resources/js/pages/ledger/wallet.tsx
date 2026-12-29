@@ -22,7 +22,7 @@ export default function Wallet({ canMove, leaving, available, pending, check, pa
                 {canMove && <Link href="/payout" className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-control bg-white px-5 font-semibold text-action-dark hover:bg-action-soft sm:w-64">Move to my bank</Link>}
             </section>
             <KpiGrid items={[
-                { label: 'Pending', value: formatMoney(pending), note: 'Waits for a sale, or for the days after it', tone: 'plain' }, { label: 'Being checked', value: formatMoney(check), note: check > 0 ? 'A person at SRE looks at it' : 'Nothing now', tone: check > 0 ? 'warn' : 'plain' }, { label: 'Paid to you', value: formatMoney(paid), note: leaving > 0 ? `${formatMoney(leaving)} on its way` : 'Until today', tone: paid > 0 ? 'good' : 'plain' },
+                { label: 'Pending', value: formatMoney(pending), note: 'Waits for a sale, or for the days after it', tone: 'plain' }, { label: 'Being checked', value: formatMoney(check), note: check > 0 ? 'A person at SRE looks at it' : 'Nothing now', tone: check > 0 ? 'warn' : 'plain' }, { label: 'Paid to you', value: formatMoney(paid), note: leaving > 0 ? `${formatMoney(leaving)} waits for SRE to send it` : 'Until today', tone: paid > 0 ? 'good' : 'plain' },
             ]} />
             <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid gap-4 lg:gap-5">

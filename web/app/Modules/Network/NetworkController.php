@@ -47,7 +47,7 @@ final class NetworkController
         arsort($counts);
         $chosen = array_values(array_filter($ids, fn (int $id): bool => $role === null || ($roles[$id] ?? Role::Buyer->value) === $role));
         $page = max(1, min((int) ceil(count($chosen) / self::PAGE), $request->integer('page', 1)));
-        $link = $links->make($user, '/', 'Social Real Estate', 0, remember: false);
+        $link = $links->make($user, '/join', 'Join Social Real Estate', 0, remember: false);
 
         return Inertia::render('network/index', [
             'period' => $period, 'role' => $role, 'search' => $search, 'page' => $page, 'pages' => (int) ceil(count($chosen) / self::PAGE), 'found' => count($chosen),
