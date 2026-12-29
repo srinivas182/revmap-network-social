@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Search;
 
 use App\Models\User;
+use App\Platform\Events\EventRecorder;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -98,12 +99,13 @@ final class SavedController
         return back()->with('message', 'Folder added.');
     }
 
-    public function removeFolder(#[CurrentUser] User $user, FolderFiles $files, int $id): RedirectResponse
+    public function removeFolder(#[CurrentUser] User $user, FolderFiles $files, EventRecorder $events, int $id): RedirectResponse
     {
         $folder = Folder::query()->openTo($user)->findOrFail($id);
         $folder->user_id === $user->id && $files->dropAll($folder);
         // A guest leaves. Only the owner deletes.
         $folder->user_id === $user->id ? $folder->delete() : $folder->people()->detach($user->id);
+        $folder->user_id === $user->id && $folder->home_id !== null && $events->record(new FolderDropped($user->id, $folder->home_id));
 
         return redirect('/saved')->with('message', $folder->user_id === $user->id ? 'Folder removed.' : 'You left the folder.');
     }

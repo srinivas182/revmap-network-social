@@ -8,6 +8,7 @@ import { Card, Notice, PageTitle } from '@/ui/card';
 import { Must, SelectField, TextField, Toggle } from '@/ui/field';
 import { PlaceBox } from '@/ui/place-box';
 import { PlaceFields } from '@/ui/place-fields';
+import { HomePapers } from '../papers/host';
 import { Photos } from './photos';
 import { Owner } from './owner';
 import { Sellers, OpenHomes, type SellersOf } from './extras';
@@ -25,6 +26,7 @@ const goTo = (id: number, to: Step) => (keep ? keep(to) : router.visit(`/listing
 
 export default function Edit({ listing, options, same, ai, sellers, zone }: { ai: AiOffer | null; listing: Listing | null; options: Options; same: number | null; sellers: SellersOf | null; zone: string | null }) {
     const asked = new URLSearchParams(usePage().url.split('?')[1]).get('step') as Step | null;
+    const papers = (usePage().props as unknown as { papers?: boolean }).papers === true;
     const step: Step = listing && steps.some(([key]) => key === asked) ? (asked as Step) : 'address';
     const status = (usePage().props.errors as Record<string, string>).status;
     const now = steps.findIndex(([key]) => key === step);
@@ -42,7 +44,7 @@ export default function Edit({ listing, options, same, ai, sellers, zone }: { ai
             {status && step !== 'check' && <div role="alert" className="mb-4"><Notice tone="warn">{status}</Notice></div>}
             <div className="mx-auto max-w-3xl"><Card key={step} title={steps[now]?.[1]}>
                 {!listing ? <NewHome options={options} /> : step === 'address' && listing.byOwner ? <><p className="text-lg font-semibold">{listing.address}</p><p className="mt-1">SRE checked this address with your papers, so it stays as it is.</p><Button className="mt-5 min-h-13 w-full text-lg" onClick={() => router.visit(`/listings/${listing.id}/edit?step=details`)}>Continue</Button></> : step === 'address' ? <Address listing={listing} options={options} /> : step === 'details' ? <Details listing={listing} options={options} /> : step === 'photos' ? <PhotoStep listing={listing} /> : step === 'words' ? <Words listing={listing} ai={ai ?? { on: false, left: 0, costs: {} }} /> : step === 'price' ? <Price listing={listing} options={options} /> : <Review listing={listing} sellers={sellers} zone={zone} />}
-            </Card>{listing && step === 'check' && sellers && !listing.byOwner && !listing.is_rental && <div className="mt-4"><Owner id={listing.id} note="if you like, also later" /></div>}</div>
+            </Card>{listing && step === 'photos' && papers && <div className="mt-4"><HomePapers home={listing.id} /></div>}{listing && step === 'check' && sellers && !listing.byOwner && !listing.is_rental && <div className="mt-4"><Owner id={listing.id} note="if you like, also later" /></div>}</div>
         </>
     );
 }

@@ -165,6 +165,8 @@ const OPEN_DOORS = [
     'POST visit/{token}/feedback',
     'POST was-this-you/{token}',
     'POST watch',
+    // Documents that the agent opened for everyone, and the way to join and get the others. Opening a link gives nothing away.
+    'GET papers/home/{home}', 'GET papers/{id}/file', 'GET papers/get/{home}', 'POST papers/join/{home}',
 ];
 
 /** @return list<string> */

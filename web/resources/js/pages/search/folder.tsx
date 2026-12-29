@@ -13,7 +13,7 @@ import { HomeCard } from './home-card';
 import type { Card as Home } from './types';
 
 type Saved = { id: number; listing: number; note: string | null; by: string | null; card: Home | null };
-type Folder = { id: number; name: string; about: string | null; mine: boolean; level: string; owner: string; paused: boolean; until: string | null; over: boolean; link: string | null };
+type Folder = { ofHome: boolean; id: number; name: string; about: string | null; mine: boolean; level: string; owner: string; paused: boolean; until: string | null; over: boolean; link: string | null };
 type Note = { id: number; body: string; by: string; isMine: boolean; mayRemove: boolean; home: string | null; at: string };
 type Paper = { id: number; name: string; size: number; tag: string; shared: boolean; by: string; mayChange: boolean; at: string };
 type Person = { id: number; name: string; email: string | null; level: string; kin: string | null; ends: string | null };
@@ -40,7 +40,7 @@ export default function FolderPage({ tab: first, folder, homes, others, notes, f
     const live = homes.filter((one) => one.card);
     const tabs: [Tab, typeof Heart, string, number][] = [['homes', Heart, 'Homes', homes.length], ['notes', StickyNote, 'Notes', notes.length], ['files', FileText, 'Documents', files.length], ['people', Users, 'People', people.length + 1]];
     const go = (key: Tab) => { setTab(key); window.history.replaceState(window.history.state, '', `${now(folder.id)}${key === 'homes' ? '' : `?tab=${key}`}`); };
-    const remove = () => { if (window.confirm(folder.mine ? `Remove ${folder.name}, with its notes and documents?` : `Leave ${folder.name}?`)) router.delete(now(folder.id)); };
+    const remove = () => { if (window.confirm(folder.mine ? `Remove ${folder.name}, with its notes and documents?${folder.ofHome ? ' The agent hears that you are not interested in this home any more.' : ''}` : `Leave ${folder.name}?`)) router.delete(now(folder.id)); };
     return (
         <>
             <Head title={folder.name} />

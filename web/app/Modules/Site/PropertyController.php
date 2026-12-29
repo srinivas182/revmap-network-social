@@ -52,7 +52,10 @@ final class PropertyController
 
         // One home has one address, also after its street or suburb was corrected.
         if ($slug !== $page['slug']) {
-            return redirect()->to("/property/{$page['slug']}", 301);
+            // What came with the address goes along, such as who shared it.
+            $more = request()->getQueryString();
+
+            return redirect()->to("/property/{$page['slug']}".($more === null ? '' : "?{$more}"), 301);
         }
 
         $visitor = $request->cookie('sre_visitor');

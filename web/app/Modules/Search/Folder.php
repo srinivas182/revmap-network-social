@@ -23,6 +23,7 @@ use Illuminate\Support\Str;
  * @property string $token
  * @property string|null $about
  * @property bool $is_paused only the owner sees it now
+ * @property int|null $home_id the one home that SRE made this folder for
  * @property CarbonImmutable|null $shared_until after this the others see it no more, until the owner opens it again
  * @property-read User $owner
  * @property-read Collection<int, User> $people
@@ -38,7 +39,7 @@ final class Folder extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['about' => null, 'is_paused' => false, 'shared_until' => null];
+    protected $attributes = ['about' => null, 'is_paused' => false, 'shared_until' => null, 'home_id' => null];
 
     protected function casts(): array
     {

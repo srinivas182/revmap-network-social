@@ -45,6 +45,18 @@ final readonly class FolderFiles
         FolderFile::query()->create(['folder_id' => $folder->id, 'user_id' => $by->id, 'path' => $path, 'name' => $clean.($isPaper ? '.pdf' : '.webp'), 'mime' => $isPaper ? 'application/pdf' : 'image/webp', 'size' => strlen($bytes), 'tag' => $tag, 'is_shared' => $isShared, 'created_at' => now()]);
     }
 
+    /**
+     * A copy of a paper that is encrypted already. It stays when the agent changes theirs, so nobody loses what they read.
+     *
+     * @param  array{source: string, name: string, mime: string, size: int, bytes: string, tag: string}  $one
+     */
+    public function copy(Folder $folder, User $by, array $one): void
+    {
+        $path = 'folders/'.Str::random(40);
+        Storage::disk('local')->put($path, $one['bytes']);
+        FolderFile::query()->create(['folder_id' => $folder->id, 'user_id' => $by->id, 'path' => $path, 'name' => $one['name'], 'mime' => $one['mime'], 'size' => $one['size'], 'tag' => $one['tag'], 'is_shared' => true, 'source' => $one['source'], 'created_at' => now()]);
+    }
+
     public function open(FolderFile $file): Response
     {
         $bytes = Storage::disk('local')->get($file->path) ?? abort(404);
