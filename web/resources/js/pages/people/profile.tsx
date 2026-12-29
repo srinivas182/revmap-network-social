@@ -1,6 +1,6 @@
 import { Head, useForm } from '@inertiajs/react';
 import { useState } from 'react';
-import { CircleCheck, Lock, Sparkles } from '@/ui/icons';
+import { CircleCheck, Landmark, Lock, Sparkles } from '@/ui/icons';
 import { Ring } from '@/ui/ring';
 import { postJson } from '@/lib/post-json';
 import { AiTools, type AiOffer, type AiWay } from '@/ui/ai-tools';
@@ -14,9 +14,9 @@ import { TextArea } from '@/ui/text-area';
 type Me = { name: string; email: string; mobile: string | null; isPublic: boolean; headline: string | null; about: string | null; phone: string | null; address: string | null; calendar_link: string | null; links: Record<string, string>; is_shown: boolean; photo: string | null; page: string };
 type Signature = { look: string; closing: string; name: string; title: string; line: string | null; phone: string | null; email: string; address: string | null; calendar: string | null; photo: string | null; logo: string | null; colour: string; agency: string | null; links: Record<string, string> };
 type Agency = { email: string | null; contact: string | null; name: string; about: string | null; phone: string | null; website: string | null; address: string | null; colour: string | null; logo: string | null; page: string };
-type Props = { me: Me; agency: Agency | null; ai: AiOffer; approved: boolean; signature: { on: boolean; card: Signature }; kinds: Record<string, string> };
+type Props = { me: Me; agency: Agency | null; ai: AiOffer; approved: boolean; bank: { status: string; end: string; reason: string | null } | null; signature: { on: boolean; card: Signature }; kinds: Record<string, string> };
 
-export default function Profile({ me, agency, ai, approved, signature, kinds }: Props) {
+export default function Profile({ me, agency, ai, approved, bank, signature, kinds }: Props) {
     const [left, setLeft] = useState(ai.left);
     const parts: [string, boolean][] = [['Your photo', me.photo !== null], ['One line about you', !!me.headline], ['About you', !!me.about], ['A phone number', !!me.phone], ['Your social pages', Object.keys(me.links).length > 0]];
     const done = parts.filter(([, there]) => there).length;
@@ -26,9 +26,15 @@ export default function Profile({ me, agency, ai, approved, signature, kinds }: 
             <PageTitle title="My profile" actions={approved && me.isPublic ? <><ButtonLink look="line" href={me.page}>See my page</ButtonLink>{agency && <ButtonLink look="line" href={agency.page}>See agency page</ButtonLink>}</> : undefined}>{me.isPublic ? 'What buyers and sellers see about you, and the signature under your emails.' : 'Who you are here, and the signature under your emails.'}</PageTitle>
             {!approved && me.isPublic && <div className="mb-4"><Notice>Your page opens when you are approved. You can get it ready now.</Notice></div>}
             {done < parts.length && <div className="mb-4 lg:mb-5"><Card><div className="flex items-center gap-4"><Ring done={done} total={parts.length} /><div className="min-w-0"><h2 className="text-lg font-bold">Finish your profile</h2><p className="text-ink-soft">Still to add: {parts.filter(([, there]) => !there).map(([label]) => label.toLowerCase()).join(', ')}. Your signature then fills itself in.</p></div></div></Card></div>}
-            <div className="grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-5"><MyPage me={me} kinds={kinds} ai={ai} left={left} setLeft={setLeft} /><div className="grid min-w-0 gap-4 lg:gap-5"><SignatureCard {...signature} kinds={kinds} />{agency && <AgencyPage agency={agency} ai={ai} left={left} setLeft={setLeft} />}</div></div>
+            <div className="grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-5"><MyPage me={me} kinds={kinds} ai={ai} left={left} setLeft={setLeft} /><div className="grid min-w-0 gap-4 lg:gap-5">{bank && <BankCard {...bank} />}<SignatureCard {...signature} kinds={kinds} />{agency && <AgencyPage agency={agency} ai={ai} left={left} setLeft={setLeft} />}</div></div>
         </>
     );
+}
+
+/** Everyone can say where their money goes, before they earn the first dollar. The page behind it asks for a sign-in again. */
+function BankCard({ status, end, reason }: { status: string; end: string; reason: string | null }) {
+    const [tone, word, words] = status === 'none' ? (['plain', 'Not added yet', 'Add your bank account and your tax details now. Then your first reward can be paid without a wait.'] as const) : status === 'ok' ? (['good', 'Ready', `Your money goes to the account ending in ${end}.`] as const) : status === 'refused' ? (['warn', 'Please change it', reason ?? 'SRE could not agree to these details.'] as const) : (['warn', 'SRE is looking at it', `The account ending in ${end}. You hear from us soon.`] as const);
+    return <Card title="Bank and tax details" note="only you and SRE see them"><div className="flex flex-wrap items-center gap-x-4 gap-y-3"><Landmark size={26} aria-hidden className="shrink-0 text-action" /><div className="min-w-0 flex-1 basis-52"><Badge tone={tone}>{word}</Badge><p className="mt-1 text-ink-soft">{words}</p></div><ButtonLink look={status === 'none' ? undefined : 'line'} href="/payout/details">{status === 'none' ? 'Add them' : 'See or change'}</ButtonLink></div></Card>;
 }
 
 const looks = [['photo', 'With my photo'], ['brand', 'With the logo'], ['plain', 'Only words']] as const;

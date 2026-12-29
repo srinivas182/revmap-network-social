@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Payouts;
 
+use App\Modules\Payouts\Contracts\BankDetails;
 use App\Modules\Payouts\Contracts\OrganisationPayouts;
 use App\Platform\Features\Feature;
 use App\Platform\Modules\MenuItem;
@@ -65,7 +66,7 @@ final class PayoutsModule extends Module
 
     public function bindings(): array
     {
-        return [OrganisationPayouts::class => Organisation::class];
+        return [OrganisationPayouts::class => Organisation::class, BankDetails::class => BankCard::class];
     }
 
     public function commands(): array

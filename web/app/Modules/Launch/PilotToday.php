@@ -10,7 +10,7 @@ use App\Platform\Overview\ProvidesToday;
 use App\Platform\Overview\Task;
 use App\Platform\Roles\RoleContext;
 
-/** From 3 pm a pilot agency is asked how the day was. */
+/** A pilot agency always finds its page here. From 3 pm it is asked how the day was. */
 final readonly class PilotToday implements ProvidesToday
 {
     public function __construct(private Pilot $pilot, private Features $features) {}
@@ -22,7 +22,15 @@ final readonly class PilotToday implements ProvidesToday
 
     public function tasks(User $user, RoleContext $role): array
     {
-        if (now(Pilot::ZONE)->hour < 15 || ! $this->features->enabled('launch.pilot', $user) || ! in_array($role->role, PilotController::ROLES, true) || ($mine = $this->pilot->of($role->agencyId)) === null || $mine->starts_on > Pilot::today() || PilotDay::query()->where(['user_id' => $user->id, 'day' => Pilot::today()])->exists()) {
+        if (! $this->features->enabled('launch.pilot', $user) || ! in_array($role->role, PilotController::ROLES, true) || ($mine = $this->pilot->of($role->agencyId)) === null) {
+            return [];
+        }
+
+        if ($mine->starts_on > Pilot::today() || now(Pilot::ZONE)->hour < 15) {
+            return $mine->agreed_at === null ? [new Task('You are in the SRE pilot', 'See how far your agency is, and what we answered.', 'Open', '/pilot', 'info', 60)] : [];
+        }
+
+        if (PilotDay::query()->where(['user_id' => $user->id, 'day' => Pilot::today()])->exists()) {
             return [];
         }
 

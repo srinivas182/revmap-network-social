@@ -110,7 +110,7 @@ final readonly class LaunchController
         abort_unless(isset($directory->approved()[(int) $input['agency']]), 422);
         $pilot->add((int) $input['agency'], (string) $input['from']);
 
-        return back()->with('message', 'They are in the pilot. Everyone who works there sees what is open for pilot agencies.');
+        return back()->with('message', 'They are in the pilot. Everyone who works there got an alert and an email, and finds the pilot page on their dashboard.');
     }
 
     public function endAgency(Pilot $pilot, int $id): RedirectResponse

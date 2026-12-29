@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\Launch;
 
 use App\Models\User;
+use App\Modules\Messages\Contracts\Alert;
+use App\Modules\Messages\Contracts\AlertKind;
+use App\Modules\Messages\Contracts\Letter;
+use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Audit\Audit;
 use App\Platform\Modules\ModuleRegistry;
@@ -20,7 +24,7 @@ final readonly class Pilot
 {
     public const ZONE = 'Australia/Melbourne';
 
-    public function __construct(private AgencyDirectory $directory, private ModuleRegistry $modules, private Container $container, private Audit $audit) {}
+    public function __construct(private AgencyDirectory $directory, private ModuleRegistry $modules, private Container $container, private Audit $audit, private Notifier $notifier) {}
 
     public function add(int $agencyId, string $from): void
     {
@@ -29,6 +33,19 @@ final readonly class Pilot
             $this->mark($agencyId);
             $this->audit->record('launch.pilot-added', "agency:{$agencyId}");
         });
+
+        $this->tell($agencyId, $from);
+    }
+
+    /** Everyone who works there hears it by an alert and an email, once for each first day. */
+    private function tell(int $agencyId, string $from): void
+    {
+        $day = CarbonImmutable::parse($from)->format('j F');
+        $words = "You see parts of SRE before others do. From {$day}, work as you always do. Each afternoon we ask how the day was, and someone at SRE reads it the next morning.";
+
+        foreach (User::query()->whereIn('id', array_keys($this->directory->everyone($agencyId)))->get() as $user) {
+            $this->notifier->tell($user, new Alert(AlertKind::Support, "pilot.start.{$agencyId}.{$from}", 'Your agency is in the SRE pilot', $words, '/pilot', new Letter('Your agency is in the SRE pilot', 'You are one of the first', $user->firstName(), [$words, 'The pilot page shows how far you are and what we answered. The owner says there when your agency is ready to go live.'], button: 'Open the pilot page', link: url('/pilot'), key: 'pilot.start')));
+        }
     }
 
     public function end(int $agencyId): void

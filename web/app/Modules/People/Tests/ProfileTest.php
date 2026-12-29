@@ -21,7 +21,7 @@ beforeEach(function (): void {
 });
 
 it('gives every role a profile, and only sellers of homes a public page', function (Role $role, bool $isPublic): void {
-    $this->actingAs(($this->someone)($role))->get('/profile')->assertOk()->assertInertia(fn ($page) => $page->where('me.isPublic', $isPublic)->where('signature.card.name', 'Mia Chen')->where('signature.on', true));
+    $this->actingAs(($this->someone)($role))->get('/profile')->assertOk()->assertInertia(fn ($page) => $page->where('me.isPublic', $isPublic)->where('signature.card.name', 'Mia Chen')->where('signature.on', true)->where('bank.status', 'none'));
 })->with([[Role::Buyer, false], [Role::Seller, false], [Role::Socialiser, false], [Role::Agent, true]]);
 
 it('makes a signature from the profile, and leaves the email and mobile of the account alone', function (): void {

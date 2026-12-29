@@ -57,6 +57,7 @@ final class Library
             'search.new' => ['New homes for a saved search', 'As often as the person chose', '2 new homes for you: Geelong', '2 new homes for you', 'For your search: House in Geelong.', 'See them all'],
             'early.invite' => ['Early look at a home', 'When an agent invites a buyer', 'Mia Chen shows you a home first', 'See it before everyone else', 'Mia Chen invites you to see a home.', 'See the home'],
             'sellers.invite' => ['Follow your sale', 'When an agent invites the seller', 'Follow the sale of 12 Example Street', 'Follow your home, live', 'You see how many people look, ask and visit.', 'Follow my home'],
+            'search.folder' => ['Invited to a folder', 'When someone shares saved homes', 'Mia shares homes with you', 'Mia shares homes with you', 'Mia Chen shares the folder “Near Mum” with you.', 'Open the folder'],
             'sellers.week' => ['Your home this week', 'Once a week, to the seller', 'Your home this week: 84 people looked', 'Your home this week', '84 people looked at the page.', 'See everything'],
             'sellers.news' => ['News about your sale', 'To seller or agent', 'Mia Chen sent you a question', 'Mia Chen sent you a question', '12 Example Street, Geelong VIC 3220', 'Open'],
             'boosts.results' => ['Results of a boost', 'When a boost ends', 'Your boost has ended', 'Your results', '42 more people saw your home.', 'See each day'],
@@ -91,6 +92,7 @@ final class Library
             'reviews.new' => ['New review', 'To the agent, at once', 'Bella B. gave you 5 stars', 'Bella B. gave you 5 stars', 'She kept us informed every week.', 'Answer it'],
             'ideas.live' => ['Your idea is live', 'When it is built', 'Your idea is live', 'Your idea is live', 'Thank you for telling us.', 'See your thank-you'],
             'ideas.summary' => ['Best ideas', 'To HQ', '5 ideas to look at', '5 ideas to look at', 'The best ones are first.', 'Make the work pack'],
+            'pilot.start' => ['In the pilot', 'To everyone in an agency that joins the pilot', 'Your agency is in the SRE pilot', 'You are one of the first', 'You see parts of SRE before others do.', 'Open the pilot page'],
             'launch.moved' => ['We have moved', 'Once, to members of the old site', 'Your account at the new Social Real Estate', 'We have moved to a new website', 'Your account came with us.', 'Sign in'],
         ],
         'Money and adverts' => [

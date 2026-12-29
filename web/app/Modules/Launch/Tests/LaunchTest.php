@@ -198,7 +198,7 @@ it('takes a pilot agency from its first day to its yes', function (): void {
     $hq = staff();
     $this->actingAs($boss)->get('/pilot')->assertNotFound();
     $this->actingAs($hq)->post('/admin/launch/pilot', ['agency' => $agency->id, 'from' => Pilot::today()])->assertSessionHasNoErrors();
-    expect($boss->refresh()->is_pilot)->toBeTrue();
+    expect($boss->refresh()->is_pilot)->toBeTrue()->and(DB::table('alerts')->where(['user_id' => $boss->id, 'link' => '/pilot'])->count())->toBe(1);
 
     // Someone who joins later is in the pilot too.
     $new = User::factory()->create();

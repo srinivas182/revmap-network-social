@@ -9,6 +9,7 @@ use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Assistant\Contracts\Task;
 use App\Modules\Files\Contracts\BadPicture;
 use App\Modules\Files\Contracts\PictureMaker;
+use App\Modules\Payouts\Contracts\BankDetails;
 use App\Platform\Events\EventRecorder;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
@@ -36,7 +37,7 @@ final class ProfileController
 
     public function __construct(private readonly CurrentRole $current, private readonly Showcase $showcase, private readonly EventRecorder $events, private readonly SignatureMaker $signatures) {}
 
-    public function edit(#[CurrentUser] User $user, AiDesk $desk): Response
+    public function edit(#[CurrentUser] User $user, AiDesk $desk, BankDetails $bank): Response
     {
         $role = $this->current->get();
         $profile = AgentProfile::query()->findOrNew($user->id);
@@ -47,6 +48,8 @@ final class ProfileController
             'agency' => $agency === null ? null : [...$agency->only(['about', 'phone', 'website', 'address', 'colour', 'contact']), 'email' => $agency->email, 'name' => $role?->agencyName, 'logo' => $this->showcase->address($agency->logo, 'm'), 'page' => '/agency/'.($this->showcase->agencies([(int) $role?->agencyId])[(int) $role?->agencyId]['slug'] ?? '')],
             'signature' => ['on' => $profile->signature['on'] ?? true, 'card' => $this->signatures->make($user, $profile, always: true)], 'kinds' => SignatureMaker::LINKS,
             'ai' => $desk->offer($user, $role?->agencyId), 'approved' => $role->approved ?? false,
+            // Staff of SRE earn nothing here. Everyone else can add an account before the first dollar comes.
+            'bank' => $role?->role === Role::Admin ? null : ($bank->of($user->id) ?? ['status' => 'none', 'end' => '', 'reason' => null]),
         ]);
     }
 
