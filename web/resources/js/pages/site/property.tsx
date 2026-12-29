@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Calculator, FileText, SquarePen, Bath, BedDouble, Bell, Check, CalendarPlus, ChevronDown, CarFront, ChevronLeft, GraduationCap, Heart, HeartFull, HeartHandshake, House, KeyRound, GridNine, Lines, Lock, Mail, MapPin, MessageCircle, Navigation, PanelsTopLeft, Phone, Send, Share2, SquareDashed, Tour3d, UserRound, VideoBox, type LucideIcon } from '@/ui/icons';
+import { Calculator, FileText, SquarePen, Bath, BedDouble, Bell, Check, CalendarPlus, ChevronDown, CircleDollarSign, CarFront, ChevronLeft, GraduationCap, Heart, HeartFull, HeartHandshake, House, KeyRound, GridNine, Lines, Lock, Mail, MapPin, MessageCircle, Navigation, PanelsTopLeft, Phone, Send, Share2, SquareDashed, Tour3d, UserRound, VideoBox, type LucideIcon } from '@/ui/icons';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { formatMoney } from '@/lib/format';
 import { priceOf } from '@/lib/price';
@@ -68,8 +68,8 @@ export default function Property(props: Props) {
     const plans = page.media.filter((one) => one.kind === 'floorplan' && one.urls !== null);
     const facts = ([[BedDouble, home.beds, home.beds === 1 ? 'bed' : 'beds'], [Bath, home.baths, home.baths === 1 ? 'bath' : 'baths'], [CarFront, home.cars, home.cars === 1 ? 'car' : 'cars'], [SquareDashed, home.land ? landSize(home.land) : null, 'land'], [PanelsTopLeft, page.building ? `${page.building.toLocaleString('en-AU')} m²` : null, 'building']] as [LucideIcon, string | number | null, string][]).filter(([, value]) => value);
     const extra: [string, string][] = [...page.rooms.map((one): [string, string] => [one.label, one.value]), ...(page.bond ? [['Bond', `$${page.bond.toLocaleString('en-AU')}`] as [string, string]] : []), ...(page.available ? [['Available from', date(page.available)] as [string, string]] : []), ...(page.auction ? [['Auction', `${day(page.auction)}, ${hour(page.auction)}`] as [string, string]] : []), ...(page.soldOn && page.ended ? [[market === 'let' ? 'Let on' : 'Sold on', date(page.soldOn)] as [string, string]] : [])];
-    // The same seven signs, in the same order, as on the website before.
-    const tabs = ([['plan', 'Floor plan', PanelsTopLeft, plans.length > 0], ['map', 'Map', MapPin, place !== null], ['video', 'Video', VideoBox, page.video !== null], ['tour', 'Virtual tour', Tour3d, page.tour !== null], ['description', 'Description', Lines, page.description !== null], ['features', 'Features', GridNine, page.features.length > 0], ['schools', 'Schools', GraduationCap, true], ['agent', page.byOwner ? 'Owner' : 'Agent', UserRound, true]] as [string, string, LucideIcon, boolean][]).filter(([, , , shown]) => shown);
+    // The same signs, in the same order, as on the website before. The $ opens the price guide of the agent.
+    const tabs = ([['plan', 'Floor plan', PanelsTopLeft, plans.length > 0], ['guide', 'Agent price guide', CircleDollarSign, page.guide !== null], ['map', 'Map', MapPin, place !== null], ['video', 'Video', VideoBox, page.video !== null], ['tour', 'Virtual tour', Tour3d, page.tour !== null], ['description', 'Description', Lines, page.description !== null], ['features', 'Features', GridNine, page.features.length > 0], ['schools', 'Schools', GraduationCap, true], ['agent', page.byOwner ? 'Owner' : 'Agent', UserRound, true]] as [string, string, LucideIcon, boolean][]).filter(([, , , shown]) => shown);
     const row = useRef<HTMLDivElement>(null);
     const { passed, here } = useWhere(row, tabs.map(([key]) => key).join());
     const finder = finders[suburb.state];
@@ -145,7 +145,7 @@ type Tab = [string, string, LucideIcon, boolean];
 
 /** The signs that jump to a part of the page, with the number of the home. */
 function Signs({ tabs, here, id }: { tabs: Tab[]; here: string | null; id: number }) {
-    return <nav aria-label="On this page" className="flex items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">{tabs.map(([key, label, Icon]) => <a key={key} href={`#${key}`} title={label} aria-label={label} aria-current={here === key ? 'location' : undefined} className={`grid size-11 shrink-0 place-items-center rounded-control lg:size-10 ${here === key ? 'bg-action-soft text-action-dark' : 'hover:bg-line'}`}><Icon size={23} aria-hidden /></a>)}<p className="ml-auto pl-4 whitespace-nowrap max-lg:hidden">Property No. <strong className="font-semibold">{id}</strong></p></nav>;
+    return <nav aria-label="On this page" className="flex items-center overflow-x-auto [scrollbar-width:none] sm:gap-0.5">{tabs.map(([key, label, Icon]) => <a key={key} href={`#${key}`} title={label} aria-label={label} aria-current={here === key ? 'location' : undefined} className={`grid h-11 min-w-9 flex-1 place-items-center rounded-control sm:w-11 sm:flex-none lg:size-10 ${here === key ? 'bg-action-soft text-action-dark' : 'hover:bg-line'}`}><Icon size={23} aria-hidden /></a>)}<p className="ml-auto pl-4 whitespace-nowrap max-lg:hidden">Property No. <strong className="font-semibold">{id}</strong></p></nav>;
 }
 
 /** Whether the first row of signs is above the window, and which part someone reads now. */
