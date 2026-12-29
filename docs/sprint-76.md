@@ -11,6 +11,7 @@ Every point that goes out for retest was walked on a copy, on a computer and a p
 - Two sentences said "you can look around while we check", although the dashboard opens after the yes.
 - **Messages** without words of their own are plain now ("Type a whole number.", not "The field must be an integer"). They stand in `lang/en/validation.php`.
 - **Early Access** had no membership on sale on a test site. The samples add the four of Wes: $19.95, $49, $79 and $119. HQ changes them under Packages.
+- **Offers**: when HQ switches offers off for agencies, the button is gone and not only grey. The settings page of one part has a line of its own.
 
 ## Database
 
