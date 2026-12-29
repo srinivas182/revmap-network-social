@@ -276,3 +276,51 @@ it('follows what SRE set for each state, and a round keeps its own rules', funct
     ($this->bid)($this->ben, $round, 580000)->assertSessionHasNoErrors();
     expect(Offer::query()->sole()->status)->toBe('in')->and(implode(' ', Rules::of($round, 'Australia/Melbourne')))->toContain('offer again until it closes');
 });
+
+it('keeps a draft in steps, shows it to nobody else, and opens it with everything', function (): void {
+    $leo = User::factory()->create(['name' => 'Leo Helper', 'phone' => '0400 000 000']);
+    $agency = Agency::query()->where('name', 'Bay Realty')->sole();
+    $leo->forceFill(['last_role' => (string) app(People::class)->add($leo, Role::Agent, $agency, 'active')->id])->save();
+    $at = "/offers/setup/{$this->home->id}";
+    $legal = ['firm' => 'Bay Conveyancing', 'name' => 'Lee Wong', 'email' => 'lee@example.test', 'phone' => null, 'address' => null, 'reference' => 'F-114'];
+    $this->actingAs($this->tom)->get($at)->assertNotFound();
+    $this->actingAs($this->mia)->get($at)->assertInertia(fn ($page) => $page->component('offers/setup')->where('data', null)->where('agent', 'Mia Chen')->where("team.{$leo->id}", 'Leo Helper'));
+    // Half of it is fine for a draft. A stranger as a helper is not.
+    $this->put($at, ['method' => 'interest', 'type' => 'serious', 'legal' => $legal])->assertSessionHasNoErrors();
+    $this->put($at, ['helpers' => [$this->tom->id]])->assertSessionHasErrors('helpers.0');
+    expect(DB::table('offer_plans')->value('data'))->not->toContain('Lee Wong');
+    $this->get($at)->assertInertia(fn ($page) => $page->where('data.legal.name', 'Lee Wong'));
+    $this->get('/offers')->assertInertia(fn ($page) => $page->has('plans', 1));
+    $this->actingAs($leo)->get('/offers')->assertInertia(fn ($page) => $page->has('plans', 0)->has('rounds', 0));
+
+    $round = ($this->open)(['method' => 'interest', 'type' => 'serious', 'helpers' => [$leo->id], 'legal' => $legal, 'startDay' => '2027-04-20', 'startTime' => '09:00', 'clock' => false]);
+    expect(DB::table('offer_plans')->count())->toBe(0)->and($round->stage())->toBe('soon')->and($round->needs_id)->toBeTrue()->and($round->shows)->toBe('count');
+    $this->get($at)->assertRedirect("/offers/{$round->id}");
+    expect(($this->alerts)($leo))->toBe(['You look after the offers of a home']);
+    $mine = ['papers' => [UploadedFile::fake()->image('id.jpg')]];
+    ($this->bid)($this->ben, $round, 650000, $mine)->assertSessionHasErrors('offer');
+    expect(app(HomeOffers::class)->of($this->home->id, null))->toMatchArray(['takes' => false, 'hasClock' => false, 'zone' => 'Australia/Melbourne']);
+
+    $this->travelTo(CarbonImmutable::parse('2027-04-20 09:01', 'Australia/Melbourne'));
+    ($this->bid)($this->ben, $round, 650000, $mine)->assertSessionHasErrors('legal.name');
+    ($this->bid)($this->ben, $round, 650000, [...$mine, 'legal' => ['name' => 'Kim Lawyer', 'firm' => null, 'email' => null, 'phone' => null]])->assertSessionHasNoErrors();
+    // The helper sees and does what the agent does, for this home only.
+    $this->actingAs($leo)->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->component('offers/board')->where('offers.0.legal.name', 'Kim Lawyer')->where('legal.firm', 'Bay Conveyancing'));
+    expect(($this->alerts)($leo))->toContain('New offer: $650,000');
+    ($this->bid)($leo, $round, 660000, $mine)->assertSessionHasErrors('offer');
+    // A buyer sees the conveyancer of the seller only after a yes.
+    $this->actingAs($this->ben)->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->where('mine.theirs', null)->missing('legal'));
+    $this->actingAs($leo)->post("/offers/{$round->id}/choose/{$round->offers()->value('id')}", ['how' => 'By phone today'])->assertSessionHasNoErrors();
+    $this->actingAs($this->ben)->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->where('mine.theirs.name', 'Lee Wong'));
+});
+
+it('seals a tender, and takes a simple interest without terms or ID', function (): void {
+    $round = ($this->open)(['method' => 'tender', 'type' => 'intent', 'id' => false]);
+    expect($round->only(['shows', 'may_end_early', 'late_minutes']))->toBe(['shows' => 'none', 'may_end_early' => false, 'late_minutes' => 0]);
+    $this->post("/offers/{$round->id}/stop", ['reason' => 'Another way']);
+
+    $round = ($this->open)(['type' => 'interest', 'id' => true]);
+    expect($round->needs_id)->toBeFalse();
+    ($this->bid)($this->ben, $round, 600000, ['deposit' => null, 'days' => null, 'conditions' => ['finance']])->assertSessionHasNoErrors();
+    expect($round->offers()->sole()->now())->deposit->toBe(10)->settle_days->toBe(60)->conditions->toBe([]);
+});

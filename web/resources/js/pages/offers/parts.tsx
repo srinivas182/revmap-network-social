@@ -7,12 +7,16 @@ import { Card } from '@/ui/card';
 import type { Tone } from '@/ui/tone';
 
 export type Version = { price: number; deposit: number; depositCents: number; days: number; conditions: string[]; words: string | null; at: string };
-export type Stage = 'takes' | 'choosing' | 'agreed' | 'done' | 'stopped';
-export type Round = { id: number; stage: Stage; endsAt: string; late: number; early: boolean; mayLower: boolean; mayReturn: boolean; shows: 'none' | 'count' | 'best'; needsId: boolean; terms: { deposit: number; days: number; conditions: string[]; note: string | null } };
+export type Stage = 'soon' | 'takes' | 'choosing' | 'agreed' | 'done' | 'stopped';
+export type Round = { id: number; stage: Stage; startsAt: string | null; endsAt: string; method: string; methodLabel: string; type: 'interest' | 'intent' | 'serious'; typeLabel: string; clock: boolean; late: number; early: boolean; mayLower: boolean; mayReturn: boolean; shows: 'none' | 'count' | 'best'; needsId: boolean; terms: { deposit: number; days: number; conditions: string[]; note: string | null } };
 export type Home = { id: number; address: string; price: string; link: string; zone: string; host: string; phone: string | null; photo: string | null };
+export type Legal = { firm?: string; name?: string; email?: string; phone?: string; address?: string; reference?: string };
+/** The conveyancer of one side, in one block. */
+export const LegalLines = ({ legal }: { legal: Legal }) => <p className="wrap-anywhere">{[legal.firm, legal.name, legal.phone, legal.email, legal.address, legal.reference && `Reference: ${legal.reference}`].filter(Boolean).map((line) => <span key={line} className="block">{line}</span>)}</p>;
+
 export type Common = { round: Round; home: Home; now: string; rules: string[]; conditions: Record<string, string>; others: { count: number | null; best: number | null } };
 
-export const stages: Record<Stage, { label: string; tone: Tone }> = { takes: { label: 'Takes offers', tone: 'good' }, choosing: { label: 'Seller chooses', tone: 'warn' }, agreed: { label: 'Offer chosen', tone: 'info' }, done: { label: 'Contract signed', tone: 'good' }, stopped: { label: 'Stopped', tone: 'plain' } };
+export const stages: Record<Stage, { label: string; tone: Tone }> = { soon: { label: 'Opens later', tone: 'info' }, takes: { label: 'Takes offers', tone: 'good' }, choosing: { label: 'Seller chooses', tone: 'warn' }, agreed: { label: 'Offer chosen', tone: 'info' }, done: { label: 'Contract signed', tone: 'good' }, stopped: { label: 'Stopped', tone: 'plain' } };
 export const when = (iso: string, zone: string) => `${clockShortDay(iso, zone)}, ${clockTime(iso, zone)}`;
 
 /** Milliseconds until the end, by the clock of the server and not of this device. */
@@ -35,7 +39,7 @@ export function leftWords(ms: number): string {
 }
 
 /** The key makes it start again when the server gives a new time. */
-export const Countdown = (props: { end: string; now: string; zone: string }) => <Running key={props.end + props.now} {...props} />;
+export const Countdown = ({ clock = true, ...props }: { end: string; now: string; zone: string; clock?: boolean }) => !clock ? <div className="rounded-card border border-line bg-surface p-4"><p className="text-ink-soft">Closes</p><p className="text-xl font-bold">{when(props.end, props.zone)}</p></div> : <Running key={props.end + props.now} {...props} />;
 
 function Running({ end, now, zone }: { end: string; now: string; zone: string }) {
     const left = useLeft(end, now);
@@ -50,4 +54,4 @@ export const RuleList = ({ rules }: { rules: string[] }) => <ul className="grid 
 export type OnPage = { round: number; endsAt: string; now: string; takes: boolean; count: number | null; best: number | null } | null;
 
 /** For the agent and the seller: one step from the home to its offers. */
-export const OffersCard = ({ home, offers, zone }: { home: number; offers: OnPage; zone: string }) => <Card title="Offers">{offers === null ? <><p>Choose a day, and buyers offer online. Everyone gets the same rules and the same time.</p><ButtonLink href={`/offers?home=${home}`} look="line" className="mt-4 w-full">Take offers</ButtonLink></> : <><p>{offers.takes ? 'Closes' : 'Closed'} {when(offers.endsAt, zone)}.</p><ButtonLink href={`/offers/${offers.round}`} className="mt-4 w-full">See the offers</ButtonLink></>}</Card>;
+export const OffersCard = ({ home, offers, zone }: { home: number; offers: OnPage; zone: string }) => <Card title="Offers">{offers === null ? <><p>Choose a day, and buyers offer online. Everyone gets the same rules and the same time.</p><ButtonLink href={`/offers/setup/${home}`} look="line" className="mt-4 w-full">Take offers</ButtonLink></> : <><p>{offers.takes ? 'Closes' : 'Closed'} {when(offers.endsAt, zone)}.</p><ButtonLink href={`/offers/${offers.round}`} className="mt-4 w-full">See the offers</ButtonLink></>}</Card>;

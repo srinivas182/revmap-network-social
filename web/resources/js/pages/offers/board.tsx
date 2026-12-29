@@ -11,15 +11,15 @@ import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 import { ReasonDialog } from '@/ui/reason-dialog';
-import { Countdown, RuleList, stages, terms, when, type Common, type Version } from './parts';
+import { Countdown, LegalLines, RuleList, stages, terms, when, type Common, type Legal, type Version } from './parts';
 
-type Offer = { id: number; number: number; name: string; email: string | null; phone: string | null; status: 'in' | 'back' | 'chosen' | 'out'; flag: string | null; papers: string[]; lead: number | null; marks: string[]; versions: Version[] };
-type Props = Common & { fullAddress: string; isSeller: boolean; sellers: string[]; proposed: number | null; chosen: number | null; how: string | null; offers: Offer[]; steps: { id: number; who: string; kind: string; words: string; at: string }[] };
+type Offer = { id: number; number: number; name: string; email: string | null; phone: string | null; status: 'in' | 'back' | 'chosen' | 'out'; flag: string | null; papers: string[]; legal: Legal | null; lead: number | null; marks: string[]; versions: Version[] };
+type Props = Common & { fullAddress: string; legal: Legal | null; helpers: string[]; isSeller: boolean; sellers: string[]; proposed: number | null; chosen: number | null; how: string | null; offers: Offer[]; steps: { id: number; who: string; kind: string; words: string; at: string }[] };
 
 const ended = { back: 'Taken back', out: 'Ended' } as const;
 
 export default function OfferBoard(props: Props) {
-    const { round, home, now, rules, conditions, fullAddress, isSeller, sellers, proposed, chosen, how, offers, steps } = props;
+    const { round, home, now, rules, conditions, fullAddress, legal, helpers, isSeller, sellers, proposed, chosen, how, offers, steps } = props;
     const [saying, setSaying] = useState<Offer | null>(null);
     const [asking, setAsking] = useState<'fell' | 'stop' | null>(null);
     const [later, setLater] = useState(false);
@@ -47,6 +47,7 @@ export default function OfferBoard(props: Props) {
             <KpiGrid items={[{ label: 'Offers', value: formatNumber(standing.length), note: round.shows === 'none' ? 'Buyers do not see this' : 'Every buyer sees this', tone: 'plain' }, { label: 'Highest', value: best > 0 ? formatMoney(best) : 'None yet', note: round.shows === 'best' ? 'Every buyer sees this' : 'Buyers do not see this', tone: best > 0 ? 'good' : 'plain' }, { label: 'No conditions', value: formatNumber(free), note: `of ${formatNumber(standing.length)}`, tone: 'plain' }, { label: 'Made better', value: formatNumber(offers.reduce((sum, one) => sum + one.versions.length - 1, 0)), note: 'Times', tone: 'plain' }]} />
             <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">
+                    {round.stage === 'soon' && round.startsAt && <Notice>It opens {when(round.startsAt, home.zone)}. Buyers see that on the page of the home.</Notice>}
                     <div className="lg:hidden">{round.stage === 'takes' && <Countdown end={round.endsAt} now={now} zone={home.zone} />}</div>
                     {offers.length === 0 ? <Card><Empty title="No offers yet">Buyers see Make an offer on the page of the home. Share it, and tell the people who came to see it.</Empty></Card> : <Card title="Offers side by side"><ul className="grid gap-3">{offers.map((one) => <Row key={one.id} {...{ one, best, conditions, zone: home.zone, round: round.id, isSeller }} proposed={proposed === one.id} choose={mayChoose && one.status === 'in' && one.flag === null ? <div className="mt-3">{decides ? <><Button className="w-full" onClick={() => setSaying(one)}>{isSeller ? 'Say yes to this one' : 'The seller says yes'}</Button>{!isSeller && <p className="mt-1.5 text-sm text-ink-soft">The seller is not on SRE, so you write their answer here. Invite the seller on the page of the listing, and you can suggest an offer to them.</p>}</> : proposed === one.id ? <p className="grid min-h-11 place-items-center rounded-control bg-action-soft px-4 font-medium text-action-dark">{sellers.join(' and ')} decides now</p> : <Button look="line" className="w-full" busy={busy} onClick={() => post(`propose/${one.id}`)}>Suggest it to the seller</Button>}</div> : null} />)}</ul></Card>}
                     {line.length > 1 && <Card title="How the highest price went"><LineChart title="Highest price after each offer" labels={line.map((one) => when(one.at, home.zone))} series={[{ name: 'Highest', values: tops }]} unit="$" /></Card>}
@@ -54,8 +55,9 @@ export default function OfferBoard(props: Props) {
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     <div className="max-lg:hidden">{round.stage === 'takes' && <Countdown end={round.endsAt} now={now} zone={home.zone} />}</div>
                     <Card title="What happened" note="cannot be changed"><ol>{(every ? steps : steps.slice(0, 8)).map((one) => <li key={one.id} className="border-t border-line py-2.5 first:border-0 first:pt-0"><Words text={one.words} cuts={one.kind === 'opened'} /><p className="text-sm text-ink-soft">{one.who}, {when(one.at, home.zone)}</p></li>)}</ol>{steps.length > 8 && <button type="button" onClick={() => setEvery(!every)} className="mt-2 min-h-11 font-medium text-action-dark hover:underline">{every ? 'Show less' : `Show all ${steps.length}`}</button>}</Card>
+                    <Card title="How it is sold"><p><strong>{round.methodLabel}</strong>, {round.typeLabel.toLowerCase()}</p>{helpers.length > 0 && <p className="mt-2 text-ink-soft">Helped by {helpers.join(', ')}</p>}{legal && <div className="mt-3 border-t border-line pt-3"><p className="text-ink-soft">Conveyancer of the seller</p><LegalLines legal={legal} /></div>}</Card>
                     <Card title="The rules every buyer read"><RuleList rules={rules} /></Card>
-                    {['takes', 'choosing'].includes(round.stage) && <Button look="line" onClick={() => setAsking('stop')}>Stop taking offers</Button>}
+                    {['soon', 'takes', 'choosing'].includes(round.stage) && <Button look="line" onClick={() => setAsking('stop')}>Stop taking offers</Button>}
                 </div>
             </div>
             <Dialog title={saying ? `Yes to ${saying.name}?` : ''} open={saying !== null} onClose={() => setSaying(null)}>{saying && <SayYes key={saying.id} {...{ round: round.id, one: saying, isSeller, conditions }} done={() => setSaying(null)} />}</Dialog>

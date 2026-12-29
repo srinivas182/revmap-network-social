@@ -11,6 +11,7 @@ use App\Modules\Listings\Contracts\VisitHome;
 use App\Modules\Sellers\Contracts\HomeOwners;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
+use App\Platform\Support\PhoneNumber;
 use App\Platform\Support\SafeFiles;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -34,12 +35,13 @@ final class OffersController
         $sells = in_array($this->current->get()?->role, [Role::Agent, Role::Agency, Role::Staff, Role::Seller], true);
         $mine = Offer::query()->with(['round', 'versions'])->where('user_id', $user->id)->latest('id')->limit(50)->get();
         $homes = $sells ? $this->homes->sales($user, $this->current->get()) : [];
-        $rounds = $sells ? Round::query()->with('offers.versions')->where(fn (Builder $any) => $any->whereIn('listing_id', [...array_keys($homes), ...$owners->homes($user->id)])->orWhere('opened_by', $user->id))->orderByRaw("status in ('open', 'agreed') desc")->orderByDesc('ends_at')->limit(100)->get()->filter(fn (Round $one): bool => $this->view->isHost($user, $this->current->get(), $one->listing_id)) : collect();
+        $rounds = $sells ? Round::query()->with('offers.versions')->where(fn (Builder $any) => $any->whereIn('listing_id', [...array_keys($homes), ...$owners->homes($user->id)])->orWhere('opened_by', $user->id)->orWhereJsonContains('helpers', $user->id))->orderByRaw("status in ('open', 'agreed') desc")->orderByDesc('ends_at')->limit(100)->get()->filter(fn (Round $one): bool => $this->view->isHost($user, $this->current->get(), $one->listing_id)) : collect();
         $busy = $rounds->whereIn('status', ['open', 'agreed'])->pluck('listing_id')->all();
 
         return Inertia::render('offers/index', [
             'sells' => $sells, 'open' => $this->page->isOpen($user), 'now' => now()->toIso8601String(), 'homes' => array_filter($homes, fn (int $id): bool => ! in_array($id, $busy, true), ARRAY_FILTER_USE_KEY),
             'best' => array_values(State::query()->where('may_show_best', true)->pluck('state')->all()),
+            'plans' => Plan::query()->whereIn('listing_id', array_diff(array_keys($homes), $busy))->latest('updated_at')->get()->map(fn (Plan $one): array => ['home' => $one->listing_id, 'address' => $homes[$one->listing_id], 'at' => $one->updated_at->toIso8601String()]),
             'rounds' => $rounds->map(function (Round $one): array {
                 $home = $this->homes->home($one->listing_id);
                 $in = $one->offers->filter(fn (Offer $offer): bool => $offer->stands());
@@ -68,18 +70,25 @@ final class OffersController
         return Inertia::render('offers/make', $this->view->buyer($round, $home, $user));
     }
 
-    public function store(#[CurrentUser] User $user, Request $request): RedirectResponse
+    public function store(#[CurrentUser] User $user, Request $request, SetupController $setup): RedirectResponse
     {
         abort_unless($this->page->isOpen($user), 404);
-        $input = $request->validate([
-            'home' => ['required', 'integer'], 'day' => ['required', 'date_format:Y-m-d'], 'time' => ['required', 'date_format:H:i'], 'late' => ['required', 'boolean'], 'early' => ['required', 'boolean'], 'shows' => ['required', Rule::in(['none', 'count', 'best'])], 'id' => ['required', 'boolean'],
-            'deposit' => ['required', 'integer', 'min:0', 'max:20'], 'days' => ['required', 'integer', 'min:7', 'max:365'], 'conditions' => ['array'], 'conditions.*' => [Rule::in(array_keys(Round::CONDITIONS))], 'note' => ['nullable', 'string', 'max:300'],
-        ], ['home.required' => 'Choose a home.', 'day.required' => 'Choose the day.', 'time.required' => 'Choose the time.']);
-        abort_unless($this->view->isHost($user, $this->current->get(), (int) $input['home']), 404);
-        $home = $this->homes->home((int) $input['home']) ?? abort(404);
-        $round = $this->deal->open($home, $user, ['ends' => $this->end($home, $input), 'late' => (bool) $input['late'], 'early' => (bool) $input['early'], 'shows' => $input['shows'], 'id' => (bool) $input['id'], 'terms' => ['deposit' => (int) $input['deposit'], 'days' => (int) $input['days'], 'conditions' => array_values($input['conditions'] ?? []), 'note' => $input['note'] ?? null]]);
+        $listing = (int) $request->validate(['home' => ['required', 'integer']], ['home.required' => 'Choose a home.'])['home'];
+        abort_unless($this->view->isHost($user, $this->current->get(), $listing), 404);
+        $home = $this->homes->home($listing) ?? abort(404);
+        $input = $request->validate(SetupController::rules(array_keys($setup->team($home)), isWhole: true), ['day.required' => 'Choose the day.', 'time.required' => 'Choose the time.']);
+        $start = isset($input['startDay']) ? CarbonImmutable::parse("{$input['startDay']} {$input['startTime']}", $home->zone)->utc() : null;
+        $end = $this->end($home, $input);
 
-        return redirect("/offers/{$round->id}")->with('message', 'Open. Buyers can offer now.');
+        if ($start !== null && ($start->isPast() || $start->addHour()->gt($end))) {
+            throw ValidationException::withMessages(['startDay' => 'It opens after now, and at least one hour before it closes.']);
+        }
+
+        $round = $this->deal->open($home, $user, ['method' => $input['method'] ?? 'treaty', 'type' => $input['type'] ?? 'intent', 'starts' => $start, 'helpers' => array_values(array_map(intval(...), $input['helpers'] ?? [])), 'legal' => $input['legal'] ?? null, 'clock' => (bool) ($input['clock'] ?? true), 'tells' => (bool) ($input['tells'] ?? true), 'ends' => $end, 'late' => (bool) $input['late'], 'early' => (bool) $input['early'], 'shows' => $input['shows'], 'id' => (bool) $input['id'], 'terms' => ['deposit' => (int) $input['deposit'], 'days' => (int) $input['days'], 'conditions' => array_values($input['conditions'] ?? []), 'note' => $input['note'] ?? null]]);
+
+        Plan::query()->where('listing_id', $listing)->delete();
+
+        return redirect("/offers/{$round->id}")->with('message', $start === null ? 'Open. Buyers can offer now.' : 'Ready. Buyers see when it opens.');
     }
 
     /** A buyer sends an offer, or a better one. */
@@ -90,12 +99,19 @@ final class OffersController
         $home = $this->homes->home($round->listing_id) ?? abort(404);
         $this->checkKey($user, $round, $home);
         $agreement = Rules::agreement($home->host);
+
+        // Whoever only says that they are interested gives a price. The rest is as the seller wishes.
+        if ($round->type === 'interest') {
+            $request->merge(['deposit' => $round->terms['deposit'], 'days' => $round->terms['days'], 'conditions' => []]);
+        }
+
         $input = $request->validate([
             'price' => ['required', 'integer', 'min:1000', 'max:1000000000'], 'deposit' => ['required', 'integer', 'min:0', 'max:100'], 'days' => ['required', 'integer', 'min:7', 'max:365'], 'conditions' => ['array'], 'conditions.*' => [Rule::in(array_keys(Round::CONDITIONS))], 'words' => ['nullable', 'string', 'max:500'],
+            'legal' => ['nullable', 'array:firm,name,email,phone'], 'legal.firm' => ['nullable', 'string', 'max:120'], 'legal.name' => ['nullable', 'string', 'max:80'], 'legal.email' => ['nullable', 'email:rfc', 'max:190'], 'legal.phone' => ['nullable', 'string', 'max:20', new PhoneNumber],
             'agree' => ['accepted'], 'agreement' => ['required', Rule::in([$agreement])], 'papers' => ['array', 'max:2'], 'papers.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
         ], ['price.required' => 'Type your price.', 'price.min' => 'Type the whole price, such as 640,000.', 'agree.accepted' => 'Tick the box first.', 'agreement.in' => 'Something changed on this page. Please open it again.']);
         $conditions = array_values(array_intersect(array_keys(Round::CONDITIONS), $input['conditions'] ?? []));
-        $this->deal->offer($round->id, $user, ['price' => (int) $input['price'] * 100, 'deposit' => (int) $input['deposit'], 'days' => (int) $input['days'], 'conditions' => $conditions, 'words' => $input['words'] ?? null], $agreement, array_values(array_filter((array) $request->file('papers', []), fn (mixed $one): bool => $one instanceof UploadedFile)));
+        $this->deal->offer($round->id, $user, ['price' => (int) $input['price'] * 100, 'deposit' => (int) $input['deposit'], 'days' => (int) $input['days'], 'conditions' => $conditions, 'words' => $input['words'] ?? null], $agreement, array_values(array_filter((array) $request->file('papers', []), fn (mixed $one): bool => $one instanceof UploadedFile)), $input['legal'] ?? null);
 
         return back()->with('message', 'Sent. The seller has your offer.');
     }

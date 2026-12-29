@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace App\Modules\Offers;
 
 use App\Models\User;
+use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Offers\Contracts\HomeOffers;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
 
 final readonly class OnPage implements HomeOffers
 {
-    public function __construct(private View $view, private Features $features, private Settings $settings) {}
+    public function __construct(private View $view, private Features $features, private Settings $settings, private OpenTimes $homes) {}
 
     /** Open only with the name of a lawyer. */
     public function isOpen(?User $user = null): bool
@@ -29,7 +30,7 @@ final readonly class OnPage implements HomeOffers
 
         $mine = $userId === null ? null : $round->offers()->where('user_id', $userId)->first();
 
-        return ['round' => $round->id, 'endsAt' => $round->ends_at->toIso8601String(), 'now' => now()->toIso8601String(), 'takes' => $round->takesOffers(), ...$this->view->others($round), 'mine' => $mine?->status, 'isMine' => $mine !== null];
+        return ['round' => $round->id, 'endsAt' => $round->ends_at->toIso8601String(), 'now' => now()->toIso8601String(), 'takes' => $round->takesOffers(), 'startsAt' => $round->isSoon() ? $round->starts_at?->toIso8601String() : null, 'hasClock' => $round->has_clock, 'zone' => $this->homes->home($listingId)->zone ?? 'Australia/Melbourne', ...$this->view->others($round), 'mine' => $mine?->status, 'isMine' => $mine !== null];
     }
 
     public function among(array $listingIds): array

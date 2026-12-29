@@ -28,18 +28,26 @@ final readonly class Deal
 {
     public function __construct(private Notifier $notifier, private OpenTimes $homes, private HomeOwners $owners, private VisitLeads $leads, private ShareTrail $trail, private SafeFiles $files, private Settings $settings) {}
 
-    /** @param array{ends: CarbonImmutable, late: bool, early: bool, shows: string, id: bool, terms: array{deposit: int, days: int, conditions: list<string>, note: string|null}} $with */
+    /** @param array{ends: CarbonImmutable, late: bool, early: bool, shows: string, id: bool, terms: array{deposit: int, days: int, conditions: list<string>, note: string|null}, method?: string, type?: string, starts?: CarbonImmutable|null, helpers?: list<int>, legal?: array<string, string|null>|null, clock?: bool, tells?: bool} $with */
     public function open(VisitHome $home, User $by, array $with): Round
     {
         self::refuseIf($home->isRental || ! $home->isOpen, 'Offers are for homes that are for sale, and that people can see.', 'home');
+        $method = $with['method'] ?? 'treaty';
+        $type = $with['type'] ?? 'intent';
+        // A tender is sealed, so nobody sees the others, and nobody is chosen before it closes.
+        $with = [...$with, ...$method === 'tender' ? ['shows' => 'none', 'early' => false, 'late' => false] : [], ...$method === 'interest' && $with['shows'] === 'best' ? ['shows' => 'count'] : [], 'id' => $type === 'serious' || $type !== 'interest' && $with['id']];
         $state = State::ofAddress($home->fullAddress);
         self::refuseIf($state !== null && ! $state->is_open, "Offers are not open in {$state?->state}.", 'home');
         self::refuseIf($with['shows'] === 'best' && ! ($state->may_show_best ?? false), 'In this state buyers cannot see the highest price. Choose another option.', 'shows');
         self::refuseIf(Round::query()->where('listing_id', $home->id)->whereIn('status', ['open', 'agreed'])->exists(), 'This home takes offers already.', 'home');
 
-        return DB::transaction(function () use ($home, $by, $with): Round {
-            $round = Round::query()->create(['listing_id' => $home->id, 'opened_by' => $by->id, 'ends_at' => $with['ends'], 'first_end' => $with['ends'], 'late_minutes' => $with['late'] ? (int) $this->settings->get('offers.late-minutes') : 0, 'late_hours' => (int) $this->settings->get('offers.late-hours'), 'may_lower' => (bool) $this->settings->get('offers.may-lower'), 'may_return' => (bool) $this->settings->get('offers.may-return'), 'may_end_early' => $with['early'], 'shows' => $with['shows'], 'needs_id' => $with['id'], 'terms' => $with['terms']]);
+        return DB::transaction(function () use ($home, $by, $with, $method, $type): Round {
+            $round = Round::query()->create(['method' => $method, 'type' => $type, 'starts_at' => $with['starts'] ?? null, 'helpers' => $with['helpers'] ?? [], 'legal' => array_filter($with['legal'] ?? []) ?: null, 'has_clock' => $with['clock'] ?? true, 'tells' => $with['tells'] ?? true, 'listing_id' => $home->id, 'opened_by' => $by->id, 'ends_at' => $with['ends'], 'first_end' => $with['ends'], 'late_minutes' => $with['late'] ? (int) $this->settings->get('offers.late-minutes') : 0, 'late_hours' => (int) $this->settings->get('offers.late-hours'), 'may_lower' => (bool) $this->settings->get('offers.may-lower'), 'may_return' => (bool) $this->settings->get('offers.may-return'), 'may_end_early' => $with['early'], 'shows' => $with['shows'], 'needs_id' => $with['id'], 'terms' => $with['terms']]);
             $round->step('opened', 'Opened. '.implode(' ', Rules::of($round, $home->zone)), $this->whoIs($by, $home), $by->id);
+
+            foreach (User::query()->whereKey($round->helpers)->get() as $helper) {
+                $helper->id === $by->id || $this->tell($helper, $round, 'helper', 'You look after the offers of a home', "{$home->fullAddress}. {$by->name} chose you. You hear of each offer.", "/offers/{$round->id}");
+            }
 
             foreach ($this->sellers($home->id) as $seller) {
                 $seller->id === $by->id || $this->tell($seller, $round, 'opened', 'Your home takes offers now', "{$home->fullAddress}. You see each offer the moment it comes.", "/offers/{$round->id}");
@@ -54,18 +62,22 @@ final readonly class Deal
      *
      * @param  array{price: int, deposit: int, days: int, conditions: list<string>, words: string|null}  $with  price in cents
      * @param  list<UploadedFile>  $papers
+     * @param  array<string, string|null>|null  $legal  the conveyancer of the buyer
      */
-    public function offer(int $roundId, User $buyer, array $with, string $agreed, array $papers = []): Offer
+    public function offer(int $roundId, User $buyer, array $with, string $agreed, array $papers = [], ?array $legal = null): Offer
     {
-        return DB::transaction(function () use ($roundId, $buyer, $with, $agreed, $papers): Offer {
+        return DB::transaction(function () use ($roundId, $buyer, $with, $agreed, $papers, $legal): Offer {
             $round = Round::query()->lockForUpdate()->findOrFail($roundId);
             $home = $this->home($round);
+            self::refuseIf($round->isSoon(), 'Offers are not open yet.');
             self::refuseIf(! $round->takesOffers() || ! $home->isOpen, 'Offers are closed.');
             self::refuseIf($this->isHost($buyer, $home), 'You sell this home, so you cannot offer for it.');
             $offer = $round->offers()->with('versions')->where('user_id', $buyer->id)->first();
             self::refuseIf($offer !== null && $offer->status !== 'in' && ! ($offer->status === 'back' && $round->may_return), 'You took your offer back, so you cannot offer again in this round.');
             self::refuseIf(array_diff($with['conditions'], $round->terms['conditions']) !== [], 'The seller does not take this condition.', 'conditions');
             self::refuseIf($round->needs_id && $papers === [] && $offer?->id_files === null, 'Add a photo of your ID.', 'papers');
+
+            self::refuseIf($round->type === 'serious' && blank($legal['name'] ?? null) && $offer?->legal === null, 'Add the name of your conveyancer or lawyer.', 'legal.name');
 
             if ($offer !== null) {
                 $last = $offer->now();
@@ -82,6 +94,7 @@ final readonly class Deal
                 $offer->update(['id_files' => $this->files->store('offers', $papers), 'id_at' => now()]);
             }
 
+            filled($legal['name'] ?? null) && $offer->update(['legal' => array_filter($legal)]);
             $version = $offer->versions()->create(['price' => $with['price'], 'deposit' => $with['deposit'], 'settle_days' => $with['days'], 'conditions' => $with['conditions'], 'words' => $with['words'], 'at' => now()]);
             $offer->load('versions');
             $round->step($isNew ? 'offered' : 'improved', "Buyer {$offer->number}: {$version->inWords()}.", 'buyer', $buyer->id, $offer);
@@ -91,7 +104,7 @@ final readonly class Deal
             $this->tellHosts($round, $home, "offer.{$version->id}", $isNew ? "New offer: {$price}" : "Better offer: {$price}", "{$offer->name()}, {$home->fullAddress}", $buyer->id);
 
             // The others hear the same thing at the same moment, and only what the rules let them see.
-            if ($round->shows !== 'none' && $offer->isSeen()) {
+            if ($round->tells && $round->shows !== 'none' && $offer->isSeen()) {
                 $this->tellBuyers($round, "round.{$round->id}.others", $isNew ? 'Someone else made an offer' : 'An offer got better', $home->address, except: $offer->id, always: "{$version->id}");
             }
 
@@ -143,7 +156,7 @@ final readonly class Deal
             $round->update(['status' => 'agreed', 'chosen_id' => $offer->id, 'chosen_at' => now(), 'chosen_by' => $by->id, 'how' => $isSeller ? null : $how, 'proposed_id' => null]);
             $round->step('chosen', $isSeller ? "The seller says yes to buyer {$offer->number}." : "The seller says yes to buyer {$offer->number}. The agent wrote: {$how}", $isSeller ? 'seller' : 'agent', $by->id, $offer);
             $price = Version::money($offer->now()->price);
-            $offer->user === null || $this->tell($offer->user, $round, "chosen.{$offer->id}", 'The seller says yes to your offer', "{$price} for {$home->address}. Next comes the contract.", "/offers/{$round->id}", ["The seller says yes to your offer of {$price} for {$home->address}.", 'This is not a contract yet. '.Str::ucfirst($home->host).' sends you the contract. Ask a lawyer or conveyancer to read it before you sign.']);
+            $offer->user === null || $this->tell($offer->user, $round, "chosen.{$offer->id}", 'The seller says yes to your offer', "{$price} for {$home->address}. Next comes the contract.", "/offers/{$round->id}", ["The seller says yes to your offer of {$price} for {$home->address}.", ...($round->legal === null ? [] : ['The conveyancer of the seller: '.implode(', ', array_filter($round->legal)).'.']), 'This is not a contract yet. '.Str::ucfirst($home->host).' sends you the contract. Ask a lawyer or conveyancer to read it before you sign.']);
             $this->tellBuyers($round, "round.{$round->id}.chosen.{$offer->id}", 'The seller chose another offer', "{$home->address}. Your offer stays here in case it does not go ahead. You can take it back.", $offer->id);
             $this->tellHosts($round, $home, "chosen.{$offer->id}", "The seller says yes to {$offer->name()}", "{$price}, {$home->fullAddress}. Now send the contract.", $by->id);
         });
@@ -319,7 +332,7 @@ final readonly class Deal
 
     private function isHost(User $user, VisitHome $home): bool
     {
-        return $user->id === $home->agentId || $this->owners->sells($user->id, $home->id);
+        return $user->id === $home->agentId || Round::query()->where('listing_id', $home->id)->whereIn('status', ['open', 'agreed'])->whereJsonContains('helpers', $user->id)->exists() || $this->owners->sells($user->id, $home->id);
     }
 
     private function whoIs(User $by, VisitHome $home): string
@@ -336,7 +349,7 @@ final readonly class Deal
     {
         $agent = $home->agentId === null ? null : User::query()->find($home->agentId);
 
-        foreach (collect([$agent, ...$this->sellers($home->id)])->filter()->unique('id') as $one) {
+        foreach (collect([$agent, ...User::query()->whereKey($round->helpers)->get()->all(), ...$this->sellers($home->id)])->filter()->unique('id') as $one) {
             $one->id === $except || $this->tell($one, $round, $key, $title, $words, "/offers/{$round->id}");
         }
     }
