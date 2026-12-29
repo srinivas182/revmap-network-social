@@ -106,7 +106,7 @@ it('moves a lead to sold with its price, and back', function (): void {
     expect($lead->refresh()->answered_at)->not->toBeNull()->and($lead->ended_at)->toBeNull();
     $this->put("/leads/{$lead->id}/stage", ['stage' => ($this->stage)($lead, 'Sold'), 'value' => 655000]);
     expect($lead->refresh()->value)->toBe(655000)->and($lead->ended_at)->not->toBeNull();
-    $this->get('/leads')->assertInertia(fn ($page) => $page->where('numbers.won', 1)->where('numbers.value', 655000)->where('mayChange', false));
+    $this->get('/enquiries')->assertInertia(fn ($page) => $page->where('numbers.won', 1)->where('numbers.value', 655000)->where('mayChange', false));
     $this->put("/leads/{$lead->id}/stage", ['stage' => ($this->stage)($lead, 'New')]);
     expect($lead->refresh()->only(['value', 'ended_at']))->toBe(['value' => null, 'ended_at' => null]);
     $foreign = Board::stages('u:999:home')->first();
@@ -176,7 +176,7 @@ it('puts the late ones first, and tells the agent once', function (): void {
     $this->artisan('leads:rounds');
     Mail::assertQueued(LetterMail::class, 1);
     $this->actingAs($this->mia)->get('/dashboard')->assertInertia(fn ($page) => $page->where('tasks.0.title', 'Call Ben Buyer')->where('tasks.0.tone', 'bad')->where('kpis.0.note', '1 late'));
-    $this->get('/leads?show=late')->assertInertia(fn ($page) => $page->where('numbers.late', 1)->where('leads.0.late', true));
+    $this->get('/enquiries?show=late')->assertInertia(fn ($page) => $page->where('numbers.late', 1)->where('leads.0.late', true));
 });
 
 it('gives a lead to a colleague', function (): void {
@@ -233,4 +233,44 @@ it('shows the enquiry types that SRE chose', function (): void {
     $this->put('/admin/enquiry-types', ['place' => 'home', 'types' => $types])->assertSessionHasNoErrors();
     expect(array_column(app(AskTypes::class)->of('home'), 'label'))->toBe(['Price guide', 'Contract', 'Ask something', 'Body corporate'])->and(app(AskTypes::class)->label('visit'))->toBe('See it')->and(array_column(app(AskTypes::class)->of('agent'), 'key'))->toContain('appraisal');
     $this->put('/admin/enquiry-types', ['place' => 'home', 'types' => [[...$types[1], 'label' => '']]])->assertSessionHasErrors('types.0.label');
+});
+
+it('keeps what people asked apart from the leads that somebody brought', function (): void {
+    $asked = ($this->lead)();
+    $new = fn (array $with = []) => $this->actingAs($this->mia)->post('/leads', ['type' => 'seller', 'name' => 'Jenny Marks', 'phone' => '0400 111 222', 'place' => '4 Hill Street, Lara', 'money' => 650000, 'words' => 'Wants to move in March', 'agree' => true, ...$with]);
+    $new(['type' => 'friend', 'agree' => false])->assertSessionHasErrors(['type', 'agree']);
+    $new(['phone' => null])->assertSessionHasErrors('email');
+    $new()->assertSessionHasNoErrors();
+    $lead = Lead::query()->where('list', 'own')->sole();
+    expect($lead->only(['type', 'about', 'agent_id', 'kind']))->toBe(['type' => 'seller', 'about' => 'Seller, 4 Hill Street, Lara, $650,000', 'agent_id' => $this->mia->id, 'kind' => 'own'])->and($lead->answered_at)->not->toBeNull();
+    // The same person is not written down twice.
+    $new()->assertRedirect("/leads/{$lead->id}");
+    expect(Lead::query()->count())->toBe(2);
+
+    $this->get('/leads')->assertInertia(fn ($page) => $page->has('leads', 1)->where('leads.0.name', 'Jenny Marks')->where('stages.2.name', 'Appointment'));
+    $this->get('/enquiries')->assertInertia(fn ($page) => $page->has('leads', 1)->where('leads.0.id', $asked->id)->where('stages.2.name', 'Inspection')->where('numbers.waiting', 1));
+    $this->get("/enquiries/{$asked->id}")->assertInertia(fn ($page) => $page->where('house.address', fn (string $home): bool => str_contains($home, 'Bay Road'))->where('house.beds', $this->home->beds)->where('person', null));
+    // Stages of one board are never offered on the other.
+    $this->put("/leads/{$lead->id}/stage", ['stage' => $asked->stage_id])->assertSessionHasErrors('stage');
+    $this->actingAs($this->tom)->get("/leads/{$lead->id}")->assertNotFound();
+    $this->post("/enquiries/{$asked->id}/lead", ['type' => 'buyer'])->assertNotFound();
+
+    $this->actingAs($this->mia)->post("/enquiries/{$asked->id}/lead", ['type' => 'buyer'])->assertRedirect("/leads/{$asked->id}");
+    expect($asked->refresh()->only(['list', 'type']))->toBe(['list' => 'own', 'type' => 'buyer'])->and($asked->stage->list)->toBe('own');
+    $this->get('/enquiries')->assertInertia(fn ($page) => $page->has('leads', 0));
+    $this->post("/enquiries/{$asked->id}/lead", ['type' => 'buyer'])->assertStatus(409);
+});
+
+it('makes two enquiries of two members who share a phone, and one of a member who asks again', function (): void {
+    [$ann, $bob] = [($this->as)(User::factory()->create(['name' => 'Ann']), Role::Buyer), ($this->as)(User::factory()->create(['name' => 'Bob']), Role::Buyer)];
+    $this->actingAs($ann);
+    ($this->ask)(['name' => 'Ann', 'email' => 'ann@example.test'])->assertOk();
+    ($this->ask)(['name' => 'Ann', 'email' => 'ann@example.test'])->assertOk();
+    $this->actingAs($bob);
+    ($this->ask)(['name' => 'Bob', 'email' => 'bob@example.test'])->assertOk();
+    expect(Lead::query()->orderBy('id')->pluck('name')->all())->toBe(['Ann', 'Bob']);
+    $this->actingAs($this->mia)->get('/enquiries/'.Lead::query()->where('name', 'Bob')->value('id'))->assertInertia(fn ($page) => $page->where('person.role', 'Member')->has('person.others', 0));
+    // A member finds what they asked on their own page, and not among the chats.
+    $this->actingAs($bob)->get('/enquiries/chats')->assertOk()->assertInertia(fn ($page) => $page->where('area', 'enquiries')->has('threads', app(Features::class)->enabled('inbox.on', $bob) ? 1 : 0));
+    $this->get('/enquiries')->assertNotFound();
 });

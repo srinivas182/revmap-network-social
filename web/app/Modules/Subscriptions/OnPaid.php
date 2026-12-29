@@ -13,7 +13,7 @@ final readonly class OnPaid
     public function handle(RecordedEvent $event): void
     {
         foreach ($event->payload['kind'] === 'member' ? $event->payload['lines'] : [] as $line) {
-            $line['subject'] === null || $this->subscriptions->paid((int) $line['subject']);
+            $line['subject'] === null || $this->subscriptions->paid((int) $line['subject'], (int) ($line['amount'] ?? 0));
         }
     }
 }

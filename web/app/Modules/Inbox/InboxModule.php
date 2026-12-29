@@ -26,6 +26,9 @@ final class InboxModule extends Module
     /** Roles that people send enquiries to. */
     public const ASKED = [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser];
 
+    /** Members who ask. Their questions have a page too, apart from the chats with other members. */
+    public const ASK = [Role::Buyer, Role::Socialiser];
+
     public function key(): string
     {
         return 'inbox';
@@ -85,7 +88,7 @@ final class InboxModule extends Module
         }
 
         // An office person without the right to answer does not see the inbox of the agency, but may ask SRE for help.
-        return array_values(array_filter([$features->enabled('inbox.on', auth()->user()) || $features->enabled('support.on', auth()->user()) ? new MenuItem('Messages', '/messages', 'messages', 12) : null, $features->enabled('inbox.on', auth()->user()) && in_array($role->role, self::ASKED, true) ? new MenuItem('Enquiries', '/enquiries', 'enquiries', 12) : null, $features->enabled('support.on', auth()->user()) ? new MenuItem('Help', '/help', 'help', 950) : null]));
+        return array_values(array_filter([$features->enabled('inbox.on', auth()->user()) || $features->enabled('support.on', auth()->user()) ? new MenuItem('Messages', '/messages', 'messages', 12) : null, $features->enabled('inbox.on', auth()->user()) && in_array($role->role, self::ASK, true) ? new MenuItem('Enquiries', '/enquiries/chats', 'enquiries', 12) : null, $features->enabled('support.on', auth()->user()) ? new MenuItem('Help', '/help', 'help', 950) : null]));
     }
 
     public function listeners(): array
@@ -125,7 +128,7 @@ final class InboxModule extends Module
         RateLimiter::for('chat', fn (Request $request): Limit => Limit::perMinute(40)->by('chat|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
         RateLimiter::for('chat-news', fn (Request $request): Limit => Limit::perMinute(240)->by('news|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
         // Shown beside Enquiries in the menu, and taken off the number beside Messages.
-        Inertia::share('askNews', fn (): int => ($id = auth()->id()) !== null && in_array(app(CurrentRole::class)->get()?->role, self::ASKED, true) ? app(Talks::class)->unreadAsked((int) $id) : 0);
+        Inertia::share('askNews', fn (): int => ($id = auth()->id()) !== null && in_array($role = app(CurrentRole::class)->get()?->role, [...self::ASKED, ...self::ASK], true) ? app(Talks::class)->unreadAsked((int) $id, in_array($role, self::ASK, true) ? Side::Asker : Side::Agent) : 0);
         Inertia::share('help', fn (): bool => app(Features::class)->enabled('support.on', auth()->user()));
     }
 

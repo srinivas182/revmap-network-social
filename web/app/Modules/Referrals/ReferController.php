@@ -37,6 +37,7 @@ final readonly class ReferController
         $homes = $mine->contains(fn (Referral $one): bool => $one->step === 'working' && $one->kind->goesToSre()) ? $this->homes->sales($user, $role) : [];
 
         return Inertia::render('referrals/index', [
+            'isMine' => $role !== null && ! ReferralsModule::hasBoard($role->role),
             'kinds' => array_map(fn (Kind $one): array => ['key' => $one->value, 'label' => $one->label(), 'help' => $one->help(), 'toSre' => $one->goesToSre()], Kind::cases()), 'steps' => Referral::STEPS, 'toSre' => Desk::agreement(self::SRE),
             'counts' => array_map(intval(...), (array) $sum), 'homes' => $homes, 'least' => $this->bonuses->isOn() ? $this->bonuses->least() : null,
             'bonuses' => ! $this->bonuses->isOn() ? [] : DB::table('seller_bonus_parts as part')->join('seller_bonuses as bonus', 'bonus.id', '=', 'seller_bonus_id')->join('referrals', 'referrals.id', '=', 'bonus.referral_id')->where('part.user_id', $user->id)->orderByDesc('part.id')->limit(50)->get(['part.id', 'part.level', 'part.share', 'part.cents', 'bonus.ready_at', 'bonus.paid_at', 'referrals.suburb'])

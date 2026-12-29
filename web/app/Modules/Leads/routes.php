@@ -17,8 +17,14 @@ Route::middleware('module:leads.on')->group(function (): void {
     Route::get('/ask/{kind}/{id}', [AskController::class, 'show'])->whereIn('kind', ['home', 'agent', 'advert'])->whereNumber('id')->middleware('throttle:form');
     Route::post('/ask/{kind}/{id}', [AskController::class, 'store'])->whereIn('kind', ['home', 'agent', 'advert'])->whereNumber('id')->middleware('throttle:form');
 
+    Route::middleware(['auth', 'role:agent,agency,staff,property-manager,buyers-agent,advertiser,seller', 'can-do:leads'])->prefix('enquiries')->controller(LeadsController::class)->group(function (): void {
+        Route::get('/', 'enquiries');
+        Route::get('/{id}', 'show')->whereNumber('id');
+        Route::post('/{id}/lead', 'turn')->whereNumber('id');
+    });
     Route::middleware(['auth', 'role:agent,agency,staff,property-manager,buyers-agent,advertiser,seller', 'can-do:leads'])->prefix('leads')->controller(LeadsController::class)->group(function (): void {
         Route::get('/', 'index');
+        Route::post('/', 'store')->middleware('throttle:form');
         Route::put('/stages', 'stages');
         Route::middleware('module:leads.calls')->controller(CallsController::class)->group(function (): void {
             Route::get('/calls', 'index');

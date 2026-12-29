@@ -200,7 +200,7 @@ it('never lets an unproved home, a closed state or old steps go live without an 
     $form = $this->getJson("/ask/home/{$home->id}")->assertOk()->json();
     expect($form['to'])->toBe('the owner of this home');
     $this->postJson("/ask/home/{$home->id}", ['name' => 'Daniel', 'email' => 'daniel@example.com', 'message' => 'Is it quiet?', 'wants' => ['question'], 'agree' => true, 'agreement' => $form['agreement']])->assertOk();
-    $this->actingAs($this->ann)->get('/leads')->assertOk()->assertInertia(fn ($page) => $page->has('leads', 1));
+    $this->actingAs($this->ann)->get('/enquiries')->assertOk()->assertInertia(fn ($page) => $page->has('leads', 1));
     expect(DB::table('leads')->where('agent_id', $this->ann->id)->count())->toBe(1);
     $this->get('/inspections')->assertOk();
     $this->get('/listings/new')->assertNotFound();

@@ -16,19 +16,19 @@ type Agent = { id: number; name: string; agency: string | null; agreement: strin
 type Sent = { id: number; kind: string; name: string; place: string; step: string; agent: string | null; why: string | null; at: string };
 type Mine = { id: number; kind: string; step: string; name: string; place: string; lead: number | null; mayList: boolean; rate: string | null; toSre: boolean; at: string };
 type Part = { id: number; level: number; share: string; cents: number; suburb: string | null; readyAt: string | null; paidAt: string | null };
-type Props = { least: number | null; bonuses: Part[]; kinds: Kind[]; steps: Steps; toSre: string; counts: { total: number; waiting: number; working: number; won: number }; homes: Record<string, string>; sent: Sent[]; mine: Mine[] };
+type Props = { isMine: boolean; least: number | null; bonuses: Part[]; kinds: Kind[]; steps: Steps; toSre: string; counts: { total: number; waiting: number; working: number; won: number }; homes: Record<string, string>; sent: Sent[]; mine: Mine[] };
 const signs: Record<string, LucideIcon> = { buyer: Search, tenant: KeyRound, seller: House, investor: TrendingUp };
 
 /** Somebody you know wants to buy, rent, sell or invest: send them here, and follow what happens. */
-export default function Refer({ kinds, steps, toSre, counts, homes, sent, mine, least, bonuses }: Props) {
+export default function Refer({ isMine, kinds, steps, toSre, counts, homes, sent, mine, least, bonuses }: Props) {
     const [taking, setTaking] = useState<Mine | null>(null);
     const [open, setOpen] = useState<string | null>(null);
     const [listing, setListing] = useState<Mine | null>(null);
     const kind = kinds.find((one) => one.key === open);
     return (
         <>
-            <Head title="Refer someone" />
-            <PageTitle title="Refer someone">Somebody you know wants to buy, rent, sell or invest? Send them to people who help, and follow each step here.</PageTitle>
+            <Head title={isMine ? 'Leads' : 'Refer someone'} />
+            <PageTitle title={isMine ? 'Leads' : 'Refer someone'}>Somebody you know wants to buy, rent, sell or invest? Send them to people who help, and follow each step here.</PageTitle>
             <ul className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-5">{kinds.map((one) => { const Icon = signs[one.key] ?? UserPlus; return <li key={one.key}><button type="button" onClick={() => setOpen(one.key)} className="flex h-full w-full flex-col items-start gap-2.5 rounded-2xl border border-line bg-surface p-4 text-left shadow-[0_1px_2px_#1018260a] hover:border-action sm:p-5"><span aria-hidden className="grid size-11 place-items-center rounded-control bg-action-soft text-action-dark"><Icon size={22} /></span><strong className="text-lg">{one.label}</strong><span className="text-ink-soft">{one.help}</span><span className="mt-auto flex items-center gap-1.5 pt-1 font-semibold text-action-dark"><Plus size={17} aria-hidden />Send one</span></button></li>; })}</ul>
             <KpiGrid items={[
                 { label: 'People you sent', value: String(counts.total), note: 'All together', tone: 'plain' }, { label: 'With SRE', value: String(counts.waiting), note: 'We look for an agent', tone: counts.waiting > 0 ? 'warn' : 'plain' },

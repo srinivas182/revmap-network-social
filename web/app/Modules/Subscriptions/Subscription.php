@@ -20,6 +20,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $paid_until
  * @property CarbonImmutable|null $started_on
  * @property bool $stops
+ * @property string|null $wants
+ * @property int|null $wants_cents
+ * @property string|null $next_cycle
  * @property int|null $told_days
  * @property CarbonImmutable|null $tried_on
  * @property CarbonImmutable $created_at
@@ -32,11 +35,11 @@ final class Subscription extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['cycle' => 'month', 'status' => 'trial', 'paid_until' => null, 'started_on' => null, 'stops' => false, 'told_days' => null, 'tried_on' => null, 'agency_id' => null];
+    protected $attributes = ['cycle' => 'month', 'status' => 'trial', 'paid_until' => null, 'started_on' => null, 'stops' => false, 'told_days' => null, 'tried_on' => null, 'agency_id' => null, 'wants' => null, 'wants_cents' => null, 'next_cycle' => null];
 
     protected function casts(): array
     {
-        return ['stops' => 'boolean', 'told_days' => 'integer', ...array_fill_keys(['trial_until', 'paid_until', 'started_on', 'tried_on'], 'immutable_date'), 'created_at' => 'immutable_datetime'];
+        return ['stops' => 'boolean', 'told_days' => 'integer', 'wants_cents' => 'integer', ...array_fill_keys(['trial_until', 'paid_until', 'started_on', 'tried_on'], 'immutable_date'), 'created_at' => 'immutable_datetime'];
     }
 
     /** @return BelongsTo<Plan, $this> */
@@ -60,6 +63,24 @@ final class Subscription extends Model
     public function until(): CarbonImmutable
     {
         return $this->paid_until !== null && $this->paid_until->gt($this->trial_until) ? $this->paid_until : $this->trial_until;
+    }
+
+    /** From month to year on the same day: the days that are paid already come off the price of the year. */
+    public function mayGoYearly(): bool
+    {
+        return $this->status === 'active' && $this->cycle === 'month' && $this->paid_until !== null && $this->paid_until->gt(self::today());
+    }
+
+    /** @return array{pay: int, credit: int, from: CarbonImmutable} from: free days are never lost, so the year begins after them */
+    public function yearly(): array
+    {
+        $today = self::today();
+        $from = $this->trial_until->gt($today) ? $this->trial_until : $today;
+        $left = max(0, (int) $from->diffInDays($this->until()));
+        $year = $this->price('year');
+        $credit = min($year - 50, (int) round($left * $this->price('month') * 12 / 365));
+
+        return ['pay' => $year - $credit, 'credit' => $credit, 'from' => $from];
     }
 
     /** What the next payment is, in cents. The later price counts from the day of the first payment. */

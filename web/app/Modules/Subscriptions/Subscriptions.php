@@ -18,6 +18,7 @@ use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Settings\Settings;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /** Free days first, then by the month or by the year, from the same card until the person stops it. */
@@ -66,26 +67,41 @@ final readonly class Subscriptions implements Subscribers
         return $found->isEmpty() || $found->contains(fn (Subscription $one): bool => $one->status !== 'over');
     }
 
+    /** The agency pays for its agents, so its subscription counts for them. */
+    public function isLocked(User $user, RoleContext $role): bool
+    {
+        return $role->approved && $this->settings->get('subscriptions.locks') !== false && $this->plan($this->isCovered($role) ? Role::Agency : $role->role) !== null && ! $this->mayPublish($this->isCovered($role) ? 0 : $user->id, $role->agencyId);
+    }
+
     public function start(Subscription $one, User $user, string $cycle): string
     {
-        $one->update(['cycle' => $cycle, 'stops' => false]);
+        if ($one->status === 'active' && $one->cycle === 'year' && $cycle === 'month' && $one->until()->gt(Subscription::today())) {
+            throw ValidationException::withMessages(['cycle' => 'Your year is paid already. Choose “Change to monthly after this year”, and nothing is lost.']);
+        }
+
+        $isMore = $cycle === 'year' && $one->mayGoYearly();
+        $cents = $isMore ? $one->yearly()['pay'] : $one->price($cycle);
+        // Nothing changes until it is paid. Someone who closes the payment page keeps what they have.
+        $one->update(['wants' => $cycle, 'wants_cents' => $cents]);
         $name = $one->agency_id === null ? $user->name : ($this->agencies->names([$one->agency_id])[$one->agency_id] ?? $user->name);
 
-        return $this->dues->page($user, $one->agency_id, $name, $this->words($one), $one->price($cycle), $one->id, '/subscription');
+        return $this->dues->page($user, $one->agency_id, $name, $this->words($one, $cycle).($isMore ? ', less the days of the month that are paid' : ''), $cents, $one->id, '/subscription');
     }
 
     /** Paid: the new month or year begins after the days that are free or paid already, so nobody loses a day. */
-    public function paid(int $id): void
+    public function paid(int $id, int $cents = 0): void
     {
-        DB::transaction(function () use ($id): void {
-            $one = Subscription::query()->lockForUpdate()->find($id);
+        DB::transaction(function () use ($id, $cents): void {
+            $one = Subscription::query()->with('plan')->lockForUpdate()->find($id);
 
             if ($one === null) {
                 return;
             }
 
-            $from = $one->until()->gt(Subscription::today()) ? $one->until() : Subscription::today();
-            $one->update(['status' => 'active', 'started_on' => $one->started_on ?? Subscription::today(), 'paid_until' => $one->cycle === 'year' ? $from->addYearNoOverflow() : $from->addMonthNoOverflow(), 'told_days' => null, 'tried_on' => null]);
+            $cycle = $one->wants !== null && $cents === $one->wants_cents ? $one->wants : $one->cycle;
+            $isMore = $cycle === 'year' && $one->cycle === 'month' && $one->mayGoYearly() && $cents < $one->price('year');
+            $from = $isMore ? $one->yearly()['from'] : ($one->until()->gt(Subscription::today()) ? $one->until() : Subscription::today());
+            $one->update(['cycle' => $cycle, 'stops' => false, 'wants' => null, 'wants_cents' => null, 'next_cycle' => null, 'status' => 'active', 'started_on' => $one->started_on ?? Subscription::today(), 'paid_until' => $cycle === 'year' ? $from->addYearNoOverflow() : $from->addMonthNoOverflow(), 'told_days' => null, 'tried_on' => null]);
         });
     }
 
@@ -146,14 +162,16 @@ final readonly class Subscriptions implements Subscribers
             return;
         }
 
+        $next = $one->next_cycle ?? $one->cycle;
+
         if ($one->cycle === 'year' && $left <= 14 && $left > 1 && $one->told_days === null) {
             $one->update(['told_days' => 14]);
-            $this->tell($one, "year.{$one->paid_until?->toDateString()}", "Your subscription goes on on {$day}", 'We take '.self::money($one->price('year')).' from the same card. You can stop it before that day.');
+            $this->tell($one, "year.{$one->paid_until?->toDateString()}", "Your subscription goes on on {$day}", 'We take '.self::money($one->price($next)).($next === 'month' ? ' for the first month' : '').' from the same card. You can stop it before that day.');
         }
 
         // Three tries: on the last day, and twice in the days after it.
         if ($left <= 0 && $left >= -$grace && ($one->tried_on === null || $one->tried_on->diffInDays(Subscription::today()) >= 3)) {
-            $one->update(['tried_on' => Subscription::today()]);
+            $one->update(['tried_on' => Subscription::today(), 'cycle' => $next, 'next_cycle' => null, 'wants' => null, 'wants_cents' => null]);
             $this->dues->again($this->words($one), $one->price($one->cycle), $one->id) || $this->failed($one->id);
         } elseif ($left < -$grace) {
             $one->update(['status' => 'over']);
@@ -161,9 +179,9 @@ final readonly class Subscriptions implements Subscribers
         }
     }
 
-    private function words(Subscription $one): string
+    private function words(Subscription $one, ?string $cycle = null): string
     {
-        return "SRE subscription {$one->plan->name}, ".($one->cycle === 'year' ? 'one year' : 'one month');
+        return "SRE subscription {$one->plan->name}, ".(($cycle ?? $one->cycle) === 'year' ? 'one year' : 'one month');
     }
 
     public static function money(int $cents): string

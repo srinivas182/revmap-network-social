@@ -34,7 +34,7 @@ final class LeadsModule extends Module
 
     public function description(): string
     {
-        return 'Questions from homes, agents and adverts, on one board for each agency or business.';
+        return 'Questions from homes, agents and adverts, and the leads that agents bring themselves. Two boards for each agency or business.';
     }
 
     public function isCore(): bool
@@ -70,7 +70,7 @@ final class LeadsModule extends Module
             return [new MenuItem('Enquiry types', '/admin/enquiry-types', 'help', 53, StaffArea::Pages)];
         }
 
-        return in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) && app(Features::class)->enabled('leads.on', auth()->user()) ? [new MenuItem('Leads', '/leads', 'leads', 12, permission: Permission::Leads)] : [];
+        return in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) && app(Features::class)->enabled('leads.on', auth()->user()) ? [new MenuItem('Enquiries', '/enquiries', 'enquiries', 12, permission: Permission::Leads), new MenuItem('Leads', '/leads', 'leads', 12, permission: Permission::Leads)] : [];
     }
 
     public function bindings(): array
@@ -85,7 +85,7 @@ final class LeadsModule extends Module
 
     public function opens(): array
     {
-        return ['leads' => LeadDoor::class];
+        return ['leads' => LeadDoor::class, 'enquiries' => LeadDoor::class];
     }
 
     public function commands(): array

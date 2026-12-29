@@ -47,12 +47,17 @@ final class InboxController
         return Inertia::render('inbox/index', [...$this->list($user, $request, true), 'thread' => null]);
     }
 
-    /** Who gets enquiries has a page for them. Everyone else finds their own questions under Messages. */
+    /** Who gets enquiries has a page for them, and so has a member who asked. */
     private function splits(): bool
     {
         $role = $this->current->get()?->role;
 
-        return $role !== null && in_array($role, InboxModule::ASKED, true);
+        return $role !== null && in_array($role, [...InboxModule::ASKED, ...InboxModule::ASK], true);
+    }
+
+    private function asks(): bool
+    {
+        return in_array($this->current->get()?->role, InboxModule::ASK, true);
     }
 
     public function show(#[CurrentUser] User $user, Request $request, Post $post, Replies $replies, AiDesk $desk, Features $features, int $id): Response
@@ -66,7 +71,7 @@ final class InboxController
         $isAgent = $side === Side::Agent && ! $thread->isPersonal();
 
         return Inertia::render('inbox/index', [
-            ...$this->list($user, $request, $this->splits() ? $side === Side::Agent && $thread->isEnquiry() : null),
+            ...$this->list($user, $request, $this->splits() ? $side === ($this->asks() ? Side::Asker : Side::Agent) && $thread->isEnquiry() : null),
             'thread' => [
                 'id' => $thread->id, 'kind' => $thread->kind, 'side' => $side->value, 'name' => $this->title($thread, $side), 'about' => $thread->about, 'isClosed' => $thread->closed_at !== null, 'isBlocked' => $thread->is_blocked, 'dueAt' => $thread->isSupport() && $thread->waits_since !== null ? $thread->due_at?->toIso8601String() : null, 'helped' => $thread->helped,
                 'home' => $thread->topic === 'home' && $thread->subject_id !== null ? "/property/{$thread->subject_id}" : null, 'lead' => $isAgent && $thread->lead_id !== null && $features->enabled('leads.on', $user) ? "/leads/{$thread->lead_id}" : null, 'guest' => $isAgent ? $thread->guest_email : null, 'canBlock' => ! $thread->isSupport(), 'waitsForAnswer' => $thread->waitsForAnswer($side),
@@ -207,7 +212,7 @@ final class InboxController
         $like = '%'.addcslashes($search, '%_\\').'%';
         $rows = $this->door->threads($user)->leftJoin('thread_people as me', fn ($join) => $join->on('me.thread_id', '=', 'threads.id')->where('me.user_id', $user->id))
             ->when($isAsked !== null, function (Builder $query) use ($isAsked): void {
-                $enquiry = fn (Builder $one): Builder => $one->where('threads.kind', 'chat')->where('threads.topic', '<>', Thread::PERSON)->where(fn (Builder $any) => $any->whereNull('me.side')->orWhere('me.side', 'agent'));
+                $enquiry = fn (Builder $one): Builder => $one->where('threads.kind', 'chat')->where('threads.topic', '<>', Thread::PERSON)->where(fn (Builder $any) => $this->asks() ? $any->where('me.side', 'asker') : $any->whereNull('me.side')->orWhere('me.side', 'agent'));
                 $isAsked ? $query->where($enquiry) : $query->whereNot($enquiry);
             })
             ->when($show === 'done', fn (Builder $query) => $query->whereNotNull('closed_at'), fn (Builder $query) => $search === '' ? $query->whereNull('closed_at') : $query)

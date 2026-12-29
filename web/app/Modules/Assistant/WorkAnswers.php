@@ -45,7 +45,7 @@ final readonly class WorkAnswers implements ProvidesAnswers
             return new Found('Here are your numbers now.', 70, points: array_map(fn (Kpi $one): string => "{$one->label}: {$one->value}. {$one->note}", array_slice($kpis, 0, 6)), steps: $asker->role->agencyId === null ? [] : [['kind' => 'link', 'label' => 'Open results', 'href' => '/results']]);
         }
 
-        $people = preg_match('/\b(call|write|answer|contact|leads?)\b/', $text) === 1 ? array_values(array_filter($tasks, fn (Task $one): bool => str_starts_with($one->href, '/leads'))) : $tasks;
+        $people = preg_match('/\b(call|write|answer|contact|leads?|enquir(y|ies))\b/', $text) === 1 ? array_values(array_filter($tasks, fn (Task $one): bool => preg_match('#^/(leads|enquiries)#', $one->href) === 1)) : $tasks;
 
         return $people === [] ? new Found('Nothing is waiting for you now.', 70)
             : new Found(count($people) === 1 ? 'One thing waits for you.' : 'Start with the first one.', 70, items: array_map(fn (Task $one): array => ['title' => $one->title, 'detail' => $one->detail, 'action' => $one->action, 'href' => $one->href], array_slice($people, 0, 5)));

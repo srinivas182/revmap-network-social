@@ -26,7 +26,7 @@ final readonly class Buyers implements HomeBuyers
         ]);
 
         // The lead is won too, so whoever shared the home and brought this buyer is counted.
-        $won = $lead === null ? null : Board::stages($lead->board)->firstWhere('kind', 'won');
+        $won = $lead === null ? null : $lead->stages()->firstWhere('kind', 'won');
         $lead === null || $won === null || $this->work->move($lead, $won, $by, $price);
     }
 

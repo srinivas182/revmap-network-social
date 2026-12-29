@@ -3,16 +3,16 @@ export type Item = { label: string; href: string; icon: string };
 /** What a role opens every day. It stands on top, without a title. */
 const daily: Record<string, string[]> = {
     admin: ['/admin', '/admin/work', '/tasks', '/admin/support'],
-    agent: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/mail', '/tasks'],
-    agency: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/mail', '/tasks'],
-    staff: ['/dashboard', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/mail', '/tasks'],
-    'property-manager': ['/dashboard', '/applications', '/leads', '/contacts', '/listings', '/inspections', '/enquiries', '/messages', '/mail', '/tasks'],
-    'buyers-agent': ['/dashboard', '/clients', '/contacts', '/leads', '/search', '/enquiries', '/messages', '/mail', '/tasks'],
-    buyer: ['/dashboard', '/search', '/saved', '/my-visits', '/messages', '/mail', '/contacts', '/tasks'],
-    seller: ['/dashboard', '/sell', '/offers', '/leads', '/inspections', '/messages', '/mail', '/contacts', '/tasks'],
+    agent: ['/dashboard', '/enquiries', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/mail', '/tasks'],
+    agency: ['/dashboard', '/enquiries', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/mail', '/tasks'],
+    staff: ['/dashboard', '/enquiries', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/mail', '/tasks'],
+    'property-manager': ['/dashboard', '/applications', '/enquiries', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/mail', '/tasks'],
+    'buyers-agent': ['/dashboard', '/clients', '/enquiries', '/leads', '/contacts', '/search', '/messages', '/mail', '/tasks'],
+    buyer: ['/dashboard', '/search', '/saved', '/enquiries/chats', '/my-visits', '/refer', '/messages', '/mail', '/contacts', '/tasks'],
+    seller: ['/dashboard', '/sell', '/offers', '/enquiries', '/inspections', '/messages', '/mail', '/contacts', '/tasks'],
     community: ['/dashboard', '/group', '/share', '/messages', '/mail', '/contacts', '/tasks'],
-    socialiser: ['/dashboard', '/share', '/shares', '/wallet', '/messages', '/mail', '/contacts', '/tasks'],
-    advertiser: ['/dashboard', '/my-adverts', '/leads', '/contacts', '/messages', '/mail', '/tasks'],
+    socialiser: ['/dashboard', '/share', '/shares', '/refer', '/wallet', '/enquiries/chats', '/messages', '/mail', '/contacts', '/tasks'],
+    advertiser: ['/dashboard', '/my-adverts', '/enquiries', '/leads', '/contacts', '/messages', '/mail', '/tasks'],
 };
 
 /** The rest, by what someone wants to do. The same page is under the same title for every role. One that is not named goes under More, so nothing gets lost. */
@@ -44,16 +44,16 @@ export function groupMenu(role: string, menu: Item[]): { title: string; items: I
 /** What each role opens most, for the four places at the bottom of a phone. */
 const first: Record<string, string[]> = {
     admin: ['/admin', '/admin/work', '/admin/support', '/admin/people'],
-    agent: ['/dashboard', '/leads', '/inspections', '/messages'],
-    agency: ['/dashboard', '/leads', '/inspections', '/messages'],
-    staff: ['/dashboard', '/leads', '/inspections', '/messages'],
+    agent: ['/dashboard', '/enquiries', '/inspections', '/messages'],
+    agency: ['/dashboard', '/enquiries', '/inspections', '/messages'],
+    staff: ['/dashboard', '/enquiries', '/inspections', '/messages'],
     'property-manager': ['/dashboard', '/applications', '/inspections', '/messages'],
     'buyers-agent': ['/dashboard', '/clients', '/search', '/messages'],
     buyer: ['/dashboard', '/search', '/saved', '/my-visits'],
     seller: ['/dashboard', '/sell', '/offers', '/messages'],
     community: ['/dashboard', '/group', '/share', '/messages'],
     socialiser: ['/dashboard', '/share', '/shares', '/messages'],
-    advertiser: ['/dashboard', '/my-adverts', '/leads', '/billing'],
+    advertiser: ['/dashboard', '/my-adverts', '/enquiries', '/billing'],
 };
 
 export function tabsFor(role: string, menu: Item[]): Item[] {

@@ -8,6 +8,7 @@ use App\Modules\Health\RecordRequest;
 use App\Modules\Launch\OldAddress;
 use App\Modules\Shield\Brakes;
 use App\Modules\Shield\CheckFiles;
+use App\Modules\Subscriptions\NeedsSubscription;
 use App\Modules\Watchover\Catcher;
 use App\Platform\Api\AppDoor;
 use App\Platform\Api\AppShape;
@@ -37,7 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(
-            append: ['throttle:site', Brakes::class, CheckDevice::class, CheckFiles::class, HandleInertiaRequests::class, SecurityHeaders::class],
+            append: ['throttle:site', Brakes::class, CheckDevice::class, CheckFiles::class, HandleInertiaRequests::class, SecurityHeaders::class, NeedsSubscription::class],
             prepend: [RecordRequest::class],
         );
         $middleware->append([CleanInput::class, OldAddress::class]);

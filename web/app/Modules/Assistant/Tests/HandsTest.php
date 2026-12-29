@@ -110,7 +110,7 @@ it('writes a note, moves, gives and answers a lead', function (): void {
     $ben = ($this->lead)('Ben Buyer');
     expect(($this->say)($this->mia, 'Which leads wait for me?'))->text->toBe('You have 1 lead waiting for an answer.')->items->toHaveCount(1);
 
-    ($this->press)($this->mia, ($this->say)($this->mia, 'Add a note to Ben: wants a garden'))->assertOk()->assertJsonPath('href', "/leads/{$ben->id}");
+    ($this->press)($this->mia, ($this->say)($this->mia, 'Add a note to Ben: wants a garden'))->assertOk()->assertJsonPath('href', "/enquiries/{$ben->id}");
     // On the page of the lead no name is needed.
     ($this->press)($this->mia, ($this->say)($this->mia, 'add note: call after 5', ['at' => "/leads/{$ben->id}"]))->assertOk();
     expect(DB::table('lead_events')->where('lead_id', $ben->id)->where('kind', 'note')->orderBy('id')->pluck('words')->all())->toBe(['wants a garden', 'call after 5']);

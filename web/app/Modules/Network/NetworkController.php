@@ -9,6 +9,7 @@ use App\Modules\Inbox\Contracts\Conversations;
 use App\Modules\People\Contracts\Faces;
 use App\Modules\Sharing\Contracts\ShareLinks;
 use App\Modules\Sharing\Contracts\ShareTrail;
+use App\Modules\Subscriptions\Contracts\SubscriptionShares;
 use App\Platform\Features\Features;
 use App\Platform\Roles\Role;
 use App\Platform\Support\Sheet;
@@ -34,7 +35,7 @@ final class NetworkController
 
     public function __construct(private readonly Family $family, private readonly Faces $faces, private readonly Conversations $talks, private readonly Features $features) {}
 
-    public function index(#[CurrentUser] User $user, Request $request, ShareTrail $trail, ShareLinks $links): Response
+    public function index(#[CurrentUser] User $user, Request $request, ShareTrail $trail, ShareLinks $links, SubscriptionShares $shares): Response
     {
         [$period, $role, $search, $ids, $roles] = $this->wanted($user, $request);
         $since = $this->since($period);
@@ -54,8 +55,22 @@ final class NetworkController
             'here' => $this->family->direct($user->id)->where('last_seen_at', '>=', now()->subDays(30))->count(), 'opened' => $trail->numbers($user->id)['people'],
             'roles' => array_map(fn (string $key): array => ['key' => $key, 'label' => Role::from($key)->label(), 'total' => $counts[$key]], array_keys($counts)),
             'weeks' => $this->weeks($user->id), 'people' => $this->rows($user, array_slice($chosen, ($page - 1) * self::PAGE, self::PAGE)),
+            'subscriptions' => $this->subscriptions($shares->of($user->id)),
             'forGroups' => (object) $trail->broughtForGroups($user->id), 'link' => $link['link'], 'ad' => $link['ad'], 'mayWrite' => $this->features->enabled('inbox.on', $user),
         ]);
+    }
+
+    /**
+     * Who paid, as this member may see them: a first name and one letter.
+     *
+     * @param  array{on: bool, levels: list<string>, ready: int, coming: int, payments: list<array{id: int, person: int, level: int, share: string, cents: int, at: string, readyAt: string, isReady: bool}>}  $all
+     * @return array<string, mixed>|null
+     */
+    private function subscriptions(array $all): ?array
+    {
+        $faces = $this->faces->of(array_column($all['payments'], 'person'));
+
+        return ! $all['on'] ? null : [...$all, 'payments' => array_map(fn (array $one): array => [...$one, 'person' => $faces[$one['person']]['name'] ?? 'Somebody', 'label' => $faces[$one['person']]['label'] ?? '', 'at' => CarbonImmutable::parse($one['at'])->toIso8601String(), 'readyAt' => CarbonImmutable::parse($one['readyAt'])->toIso8601String()], $all['payments'])];
     }
 
     public function table(#[CurrentUser] User $user, Request $request): StreamedResponse
