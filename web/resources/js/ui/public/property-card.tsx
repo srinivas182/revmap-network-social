@@ -70,9 +70,9 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                 </div>
                 : <div className="grid aspect-16/9 place-items-center bg-[linear-gradient(135deg,#c9d6e5,#9fb3c8)] text-ink">Photo coming soon</div>}
             <div className="flex flex-1 flex-col px-4 pt-3 pb-3">
-                <div className="relative z-10 flex min-h-9 items-center justify-end gap-0.5">
+                <div className="relative z-10 flex min-h-9 flex-wrap items-center justify-end gap-0.5">
                     {property.mark && <span className="mr-auto rounded-pill bg-ink px-2.5 py-0.5 text-xs font-semibold text-white">{property.mark}</span>}
-                    {property.bonus && <button type="button" onClick={() => setWhy(true)} className="mr-1.5 flex items-center gap-1.5 rounded-pill border border-[#b7ebd0] bg-[#e8f8ee] px-2.5 py-[3px] text-xs font-semibold text-[#17683a] hover:bg-[#d4f5e0]">SNB: {property.bonus}<CircleHelpFull size={14} aria-hidden /><span className="sr-only">What is this?</span></button>}
+                    {property.bonus && <button type="button" onClick={() => setWhy(true)} className="mr-1.5 flex items-center gap-1.5 whitespace-nowrap rounded-pill border border-[#b7ebd0] bg-[#e8f8ee] px-2.5 py-[3px] text-xs font-semibold text-[#17683a] hover:bg-[#d4f5e0]">SNB: {property.bonus}<CircleHelpFull size={14} aria-hidden /><span className="sr-only">What is this?</span></button>}
                     {offer && <a href={offer} aria-label={`Make an offer for ${property.address}`} title="Make an offer" className="grid size-11 place-items-center rounded-pill text-ink hover:bg-canvas md:size-9"><Gavel size={18} aria-hidden /></a>}
                     {onCompare && <IconButton label="Compare" pressed={compared} onClick={onCompare}><ArrowLeftRight size={18} aria-hidden /></IconButton>}
                     {onShare && <IconButton label="Share" onClick={onShare}><Share2 size={17} aria-hidden /></IconButton>}

@@ -175,7 +175,12 @@ final class Listing extends Model
         }
 
         // A CRM can send the price as plain numbers in the box for words.
-        $words = preg_match('/^\d{4,}$/', (string) $this->price_text) === 1 ? '$'.number_format((int) $this->price_text) : $this->price_text;
+        $words = trim((string) $this->price_text);
+
+        // Numbers without a dollar sign, such as 900000-950000, get one.
+        if (preg_match('/^(\d{4,9})(?:\s*(?:-|to)\s*(\d{4,9}))?$/', $words, $sums) === 1) {
+            $words = implode(' to ', array_map(fn (string $sum): string => '$'.number_format((int) $sum), array_slice($sums, 1)));
+        }
 
         return $words ?: ($this->show_price && $this->price !== null ? '$'.number_format($this->price) : ($this->by_owner ? 'Contact owner' : 'Contact agent'));
     }
