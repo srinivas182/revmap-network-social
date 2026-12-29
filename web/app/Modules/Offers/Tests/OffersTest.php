@@ -428,3 +428,19 @@ it('needs a plan once HQ sells one, and a plan of nothing is free', function ():
     app(OnPaid::class)->handle($paid);
     expect(DB::table('offer_passes')->where('bill_id', 7)->count())->toBe(1);
 });
+
+it('keeps offers for the agent when HQ wants that, and the office still looks', function (): void {
+    $round = ($this->open)();
+    ($this->bid)($this->ben, $round, 600000);
+    $boss = User::query()->where('name', 'Olive Owner')->firstOrFail();
+    $boss->forceFill(['last_role' => (string) app(People::class)->add($boss, Role::Agency, Agency::query()->firstOrFail(), 'active')->id])->save();
+    $offer = Offer::query()->sole();
+    $this->actingAs($boss)->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->where('mayAct', true));
+    app(Settings::class)->set('offers.by-agency', false, 'test');
+    $this->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->where('mayAct', false)->has('offers', 1));
+    $this->post("/offers/{$round->id}/progress/{$offer->id}", ['to' => 'progressed'])->assertSessionHas('message');
+    expect($offer->refresh()->progress)->toBe('received');
+    // The agent goes on as before.
+    $this->actingAs($this->mia)->post("/offers/{$round->id}/progress/{$offer->id}", ['to' => 'progressed'])->assertSessionHasNoErrors();
+    expect($offer->refresh()->progress)->toBe('progressed');
+});

@@ -20,7 +20,7 @@ const OPEN_DOORS = [
     'GET adverts/{id}/go',
     'GET agency/{slug}',
     'GET agent/{slug}',
-    'GET agents',
+    'GET agents', 'GET agents/compare',
     'GET api/v1/ask/{kind}/{id}',
     'GET api/v1/assistant/agents',
     'GET api/v1/assistant/calls/{kind}/{id}',

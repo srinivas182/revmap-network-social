@@ -97,7 +97,7 @@ final class EarlyController
     public function invite(#[CurrentUser] User $user, Request $request, int $id): JsonResponse
     {
         abort_unless($this->early->isOn($user) && $this->door->sells($user, $id) && Phase::query()->whereKey($id)->exists(), 404);
-        $email = $request->validate(['email' => ['required', 'email:rfc', 'max:190']])['email'];
+        $email = $request->validate(['email' => ['required', 'email:rfc,filter', 'max:190']])['email'];
 
         if (Guest::query()->where('listing_id', $id)->count() >= 50) {
             throw ValidationException::withMessages(['email' => 'You can invite 50 people for one home.']);

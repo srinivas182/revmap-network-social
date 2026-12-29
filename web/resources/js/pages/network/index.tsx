@@ -19,7 +19,7 @@ const periods = [{ key: '30', label: '30 days' }, { key: '90', label: '90 days' 
 
 /** Everyone who joined after the link of this member: who they are, when, after which page, and whom they brought. */
 export default function Network(props: Props) {
-    const { period, role, search, page, pages, found, all, now, before, further, here, opened, roles, weeks, people, link, ad, mayWrite, forGroups, subscriptions } = props;
+    const { period, role, search, page, pages, found, all, now, before, further, here, opened, roles, weeks, people, link, mayWrite, forGroups, subscriptions } = props;
     const [words, setWords] = useState(search);
     const go = (change: Record<string, string | number | null>) => router.get('/network', Object.fromEntries(Object.entries({ period, role, search, ...change }).filter(([, value]) => value !== null && value !== '')) as Record<string, string>, { preserveState: true, preserveScroll: true });
     const change = before === null ? 'Since you started' : before === 0 ? (now > 0 ? 'All new' : 'Nobody yet') : now === before ? 'The same as before' : `${now > before ? '+' : ''}${now - before} against before`;
@@ -38,7 +38,7 @@ export default function Network(props: Props) {
             {Object.keys(forGroups).length > 0 && <div className="mb-4"><Notice>{Object.entries(forGroups).map(([name, total]) => `${formatNumber(total)} ${total === 1 ? 'person' : 'people'} joined through links you shared for ${name}. They count for the group, so they are not in your list.`).join(' ')} When you share, choose Me to count people for yourself.</Notice></div>}
             {subscriptions && <FromSubscriptions {...subscriptions} />}
             {all === 0 ? (
-                <Card><Empty title="Nobody joined yet" icon={UserPlus} action={{ label: 'Choose a post to share', href: '/share/invite' }}>Share your link with people who may like it. Everyone who joins comes here by themselves.</Empty><div className="mx-auto max-w-md rounded-control bg-canvas p-4 text-center">{ad && <p className="mb-1 text-sm">{ad}</p>}<p className="mb-3 font-medium wrap-anywhere">{link}</p><CopyButton text={[ad, link].filter(Boolean).join('\n')} name="my link" label="Copy my link" /></div></Card>
+                <Card><Empty title="Nobody joined yet" icon={UserPlus} action={{ label: 'Choose a post to share', href: '/share/invite' }}>Share your link with people who may like it. Everyone who joins comes here by themselves.</Empty><div className="mx-auto max-w-md rounded-control bg-canvas p-4 text-center"><p className="mb-3 font-medium wrap-anywhere">{link}</p><CopyButton text={link} name="my link" label="Copy my link" /></div></Card>
             ) : (
                 <>
                     <div className="mb-4 grid gap-4 lg:mb-5 lg:grid-cols-[1.5fr_1fr] lg:gap-5">

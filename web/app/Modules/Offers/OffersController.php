@@ -9,8 +9,10 @@ use App\Modules\Listings\Contracts\EarlyDoor;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\VisitHome;
 use App\Modules\Sellers\Contracts\HomeOwners;
+use App\Platform\Http\Middleware\EnsureAgencyMay;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
+use App\Platform\Settings\Settings;
 use App\Platform\Support\PhoneNumber;
 use App\Platform\Support\SafeFiles;
 use Carbon\CarbonImmutable;
@@ -41,7 +43,7 @@ final class OffersController
         $busy = $rounds->whereIn('status', ['open', 'agreed'])->pluck('listing_id')->all();
 
         return Inertia::render('offers/index', [
-            'sells' => $sells, 'open' => $this->page->isOpen($user), 'now' => now()->toIso8601String(), 'homes' => array_filter($homes, fn (int $id): bool => ! in_array($id, $busy, true), ARRAY_FILTER_USE_KEY),
+            'sells' => $sells, 'open' => $this->page->isOpen($user), 'now' => now()->toIso8601String(), 'homes' => $this->mayAct() ? array_filter($homes, fn (int $id): bool => ! in_array($id, $busy, true), ARRAY_FILTER_USE_KEY) : [],
             'best' => array_values(State::query()->where('may_show_best', true)->pluck('state')->all()),
             'plans' => Plan::query()->whereIn('listing_id', array_diff(array_keys($homes), $busy))->latest('updated_at')->get()->map(fn (Plan $one): array => ['home' => $one->listing_id, 'address' => $homes[$one->listing_id], 'at' => $one->updated_at->toIso8601String()]),
             'rounds' => $rounds->map(function (Round $one): array {
@@ -64,7 +66,7 @@ final class OffersController
         $home = $this->homes->home($round->listing_id) ?? abort(404);
 
         if ($this->view->isHost($user, $this->current->get(), $home->id)) {
-            return Inertia::render('offers/board', $this->view->host($round, $home, $user));
+            return Inertia::render('offers/board', [...$this->view->host($round, $home, $user), 'mayAct' => $this->mayAct()]);
         }
 
         $this->checkKey($user, $round, $home);
@@ -111,7 +113,7 @@ final class OffersController
 
         $input = $request->validate([
             'price' => ['required', 'integer', 'min:1000', 'max:1000000000'], 'deposit' => ['required', 'integer', 'min:0', 'max:100'], 'days' => ['required', 'integer', 'min:7', 'max:365'], 'conditions' => ['array'], 'conditions.*' => [Rule::in(array_keys(Round::CONDITIONS))], 'words' => ['nullable', 'string', 'max:500'],
-            'legal' => ['nullable', 'array:firm,name,email,phone'], 'legal.firm' => ['nullable', 'string', 'max:120'], 'legal.name' => ['nullable', 'string', 'max:80'], 'legal.email' => ['nullable', 'email:rfc', 'max:190'], 'legal.phone' => ['nullable', 'string', 'max:20', new PhoneNumber],
+            'legal' => ['nullable', 'array:firm,name,email,phone'], 'legal.firm' => ['nullable', 'string', 'max:120'], 'legal.name' => ['nullable', 'string', 'max:80'], 'legal.email' => ['nullable', 'email:rfc,filter', 'max:190'], 'legal.phone' => ['nullable', 'string', 'max:20', new PhoneNumber],
             ...Answers::rules($round, false),
             'agree' => ['accepted'], 'agreement' => ['required', Rule::in([$agreement])], 'papers' => ['array', 'max:2'], 'papers.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
         ], ['price.required' => 'Type your price.', 'price.min' => 'Type the whole price, such as 640,000.', 'agree.accepted' => 'Tick the box first.', 'agreement.in' => 'Something changed on this page. Please open it again.', ...Answers::WORDS]);
@@ -237,6 +239,12 @@ final class OffersController
         $round = $this->hosted($user, $id);
 
         return $record->pdf($round, $this->homes->home($round->listing_id) ?? abort(404));
+    }
+
+    /** HQ can keep offers for the agent and the seller. The office of the agency then only looks. */
+    private function mayAct(): bool
+    {
+        return EnsureAgencyMay::is($this->current, app(Settings::class), 'offers.by-agency');
     }
 
     /** A home that is closed, or not open to everyone yet, is there only for who offered already or has a key. */

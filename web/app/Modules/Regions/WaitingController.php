@@ -29,7 +29,7 @@ final readonly class WaitingController
 
     public function store(Request $request): RedirectResponse
     {
-        $input = $request->validate(['suburb' => ['required', 'string', 'max:120'], 'email' => ['required', 'email:rfc', 'max:190'], 'what' => ['required', Rule::in(array_keys(Waiting::WHAT))], 'agree' => ['accepted']], ['suburb.required' => 'Choose a suburb from the list.', 'email.required' => 'Write your email.', 'email.email' => 'This does not look like an email.', 'agree.accepted' => 'Please say yes, so we may write to you.']);
+        $input = $request->validate(['suburb' => ['required', 'string', 'max:120'], 'email' => ['required', 'email:rfc,filter', 'max:190'], 'what' => ['required', Rule::in(array_keys(Waiting::WHAT))], 'agree' => ['accepted']], ['suburb.required' => 'Choose a suburb from the list.', 'email.required' => 'Write your email.', 'email.email' => 'This does not look like an email.', 'agree.accepted' => 'Please say yes, so we may write to you.']);
         $one = $this->places->named([$input['suburb']])[$input['suburb']] ?? throw ValidationException::withMessages(['suburb' => 'Choose a suburb from the list.']);
 
         if (self::isOpen($one)) {

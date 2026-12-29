@@ -14,6 +14,7 @@ use App\Modules\Watchover\Catcher;
 use App\Platform\Api\AppDoor;
 use App\Platform\Api\AppShape;
 use App\Platform\Http\Middleware\CleanInput;
+use App\Platform\Http\Middleware\EnsureAgencyMay;
 use App\Platform\Http\Middleware\EnsureApproved;
 use App\Platform\Http\Middleware\EnsureCan;
 use App\Platform\Http\Middleware\EnsureModuleIsOn;
@@ -45,7 +46,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append([CleanInput::class, OldAddress::class]);
         // The phone app: no cookies, a token for each device.
         $middleware->group('app', [RecordRequest::class, AppDoor::class, AppDevice::class, 'throttle:app', Brakes::class, CheckFiles::class, SubstituteBindings::class]);
-        $middleware->alias(['shape' => AppShape::class, 'module' => EnsureModuleIsOn::class, 'staff' => EnsureStaff::class, 'role' => EnsureRole::class, 'can-do' => EnsureCan::class, 'approved' => EnsureApproved::class, 'recent' => EnsureRecentSignIn::class]);
+        $middleware->alias(['agency-may' => EnsureAgencyMay::class, 'shape' => AppShape::class, 'module' => EnsureModuleIsOn::class, 'staff' => EnsureStaff::class, 'role' => EnsureRole::class, 'can-do' => EnsureCan::class, 'approved' => EnsureApproved::class, 'recent' => EnsureRecentSignIn::class]);
         $middleware->redirectGuestsTo(fn (): string => route('login'));
         $middleware->redirectUsersTo('/dashboard');
     })

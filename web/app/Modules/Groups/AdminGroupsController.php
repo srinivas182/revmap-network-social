@@ -44,7 +44,7 @@ final class AdminGroupsController
     {
         $input = $request->validate([
             'legal' => ['required', 'string', 'min:3', 'max:200'], 'abn' => ['required', 'string'], 'name' => ['required', 'string', 'min:3', 'max:120'], 'cause' => ['required', 'string', 'min:30', 'max:1500'], 'aim' => ['nullable', 'string', 'max:80'], 'suburb' => ['nullable', 'string', 'max:80'], 'give' => ['nullable', 'url:https', 'max:250'],
-            'first' => ['required', 'email:rfc', 'max:190'], 'second' => ['required', 'email:rfc', 'max:190', 'different:first'],
+            'first' => ['required', 'email:rfc,filter', 'max:190'], 'second' => ['required', 'email:rfc,filter', 'max:190', 'different:first'],
         ], ['cause.min' => 'Tell a little more.', 'second.different' => 'Two different people must look after it.', 'first.required' => 'Type the email of the first manager.', 'second.required' => 'Type the email of the second manager.']);
         $abn = $register->tidy($input['abn']) ?? throw ValidationException::withMessages(['abn' => 'That is not a valid ABN. Check the 11 numbers.']);
         $found = $register->look($abn);

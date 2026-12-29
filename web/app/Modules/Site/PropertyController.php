@@ -63,7 +63,8 @@ final class PropertyController
         $agent = $home->agentId === null ? null : ($this->people->agents([$home->agentId])[$home->agentId] ?? null);
         $agency = $home->agencyId === null ? null : ($this->people->agencies([$home->agencyId])[$home->agencyId] ?? null);
         $place = $this->lists->place($id);
-        $map = $place !== null && $this->features->enabled('search.map', $request->user()) ? $maps->current() : null;
+        $area = $place === null ? $this->lists->area($id) : null;
+        $map = ($place !== null || $area !== null) && $this->features->enabled('search.map', $request->user()) ? $maps->current() : null;
         $video = Player::from($page['video']);
         $tour = Player::from($page['tour']);
         $more = $home->agencyId === null ? [] : $this->lists->of('agency', $home->agencyId, ['buy', 'rent'], 4, $id);
@@ -74,7 +75,7 @@ final class PropertyController
 
         return Inertia::render('site/property', [
             'home' => $home->card, 'market' => $home->market, 'costs' => $home->market === 'buy' && in_array($home->kind, ['residential', 'rural'], true), 'page' => [...$page, 'video' => $video, 'tour' => $tour, 'phone' => $agent['phone'] ?? $page['phone'] ?? $agency['phone'] ?? null],
-            'agent' => $agent, 'agency' => $agency, 'place' => $place, 'map' => $map, 'schools' => $place === null ? ['zoned' => [], 'near' => []] : ['zoned' => $schools->zonedFor($place['lat'], $place['lng']), 'near' => $schools->near($place['lat'], $place['lng'])],
+            'agent' => $agent, 'agency' => $agency, 'place' => $place, 'area' => $area, 'map' => $map, 'schools' => $place === null ? ['zoned' => [], 'near' => []] : ['zoned' => $schools->zonedFor($place['lat'], $place['lng']), 'near' => $schools->near($place['lat'], $place['lng'])],
             'suburb' => ['slug' => $places->slug($home->suburb, $home->state, $home->postcode), 'name' => $home->suburb, 'state' => $home->state],
             'others' => array_values(array_map(fn (array $one): array => ['name' => $one['name'], 'slug' => $one['slug'], 'photo' => $one['photo'], 'stars' => $theirs[$one['id']] ?? null], $this->people->agents($home->withAgents))),
             'stars' => $home->agentId !== null && $this->features->enabled('module.reviews', $user) ? ['of' => $stars->of([$home->agentId])[$home->agentId] ?? null] : null, 'early' => $isEarly ? $early->opens($id) : null, 'gift' => $gifts->of($id), 'offers' => $offers->of($id, $user?->id), 'rent' => $renting->takes($id, $user), 'viewing' => $viewing->offers($user, $id), 'adverts' => (object) $adverts->forPage($home->postcode), 'more' => $more, 'similar' => $similar, 'alerts' => $this->features->enabled('search.alerts', $user),

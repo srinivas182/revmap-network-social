@@ -6,6 +6,7 @@ namespace App\Modules\Inbox;
 
 use App\Models\User;
 use App\Modules\Inbox\Contracts\Conversations;
+use App\Modules\People\Contracts\AgencyDirectory;
 use App\Modules\People\Contracts\Faces;
 use App\Platform\Roles\Role;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -20,7 +21,7 @@ final readonly class MembersController
 {
     private const MOST = 20;
 
-    public function __construct(private Faces $faces, private Talks $talks) {}
+    public function __construct(private Faces $faces, private Talks $talks, private AgencyDirectory $agencies) {}
 
     /** Names and roles only. Nobody ever sees an email or a phone number here. */
     public function find(#[CurrentUser] User $user, Request $request): JsonResponse
@@ -67,8 +68,18 @@ final readonly class MembersController
     private function cards(User $user, array $ids): array
     {
         $faces = $this->faces->of($ids);
+        // Two people with one name: the agency, or the day they joined, says who is who.
+        $twice = array_filter(array_count_values(array_map(fn (array $one): string => mb_strtolower(trim($one['name'])), $faces)), fn (int $times): bool => $times > 1);
+        $since = User::query()->whereKey($ids)->pluck('created_at', 'id');
+        $where = [];
+
+        foreach ($faces as $id => $face) {
+            $agencies = $this->agencies->names($this->agencies->of($id));
+            $where[$id] = $agencies !== [] ? implode(', ', $agencies) : (isset($twice[mb_strtolower(trim($face['name']))]) && $since[$id] !== null ? 'joined '.$since[$id]->setTimezone('Australia/Melbourne')->format('j M Y') : null);
+        }
+
         $threads = $this->talks->with($user->id, $ids);
 
-        return array_map(fn (int $id): array => ['id' => $id, 'name' => $faces[$id]['name'], 'label' => $faces[$id]['label'], 'photo' => $faces[$id]['photo'], 'thread' => $threads[$id] ?? null], array_values(array_filter($ids, fn (int $id): bool => isset($faces[$id]))));
+        return array_map(fn (int $id): array => ['id' => $id, 'name' => $faces[$id]['name'], 'label' => implode(', ', array_unique(array_filter([$faces[$id]['label'], $where[$id] ?? null]))), 'photo' => $faces[$id]['photo'], 'thread' => $threads[$id] ?? null], array_values(array_filter($ids, fn (int $id): bool => isset($faces[$id]))));
     }
 }

@@ -76,7 +76,7 @@ final class CallController
     {
         $to = $this->booker->to($kind, $id) ?? abort(404);
         $input = $request->validate([
-            'name' => ['required', 'string', 'max:80', 'regex:/^[\pL\pM \'’.-]+$/u'], 'phone' => ['required', 'string', 'max:20', new PhoneNumber], 'email' => ['nullable', 'email:rfc', 'max:190'], 'words' => ['nullable', 'string', 'max:500'],
+            'name' => ['required', 'string', 'max:80', 'regex:/^[\pL\pM \'’.-]+$/u'], 'phone' => ['required', 'string', 'max:20', new PhoneNumber], 'email' => ['nullable', 'email:rfc,filter', 'max:190'], 'words' => ['nullable', 'string', 'max:500'],
             'about' => ['required', Rule::in(array_keys(Wish::ABOUT))], 'at' => ['required', 'date'], 'chat' => ['nullable', 'string', 'regex:/^[A-Za-z0-9-]{8,40}$/'], 'agree' => ['accepted'], 'agreement' => ['required', Rule::in([$to['agreement']])], 'video' => ['nullable', 'boolean'],
         ], self::SAY);
 

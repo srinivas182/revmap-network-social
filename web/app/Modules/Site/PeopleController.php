@@ -106,6 +106,29 @@ final class PeopleController
             ->withViewData(Seo::view($suburb === null ? 'Find an agent' : "Agents in {$suburb->name}", 'Find a real estate agent by name, agency or suburb.', $suburb === null ? '/agents' : "/agents?suburb={$slug}", list: $words === ''));
     }
 
+    /** Two to four agents or agencies side by side. The address holds them, so it can be sent to somebody. */
+    public function compare(Request $request): Response|RedirectResponse
+    {
+        $ids = array_slice(array_values(array_unique(array_filter(array_map(intval(...), explode(',', (string) $request->string('ids')->limit(80, '')))))), 0, 4);
+        $isAgencies = $request->query('show') === 'agencies';
+        $cards = $isAgencies ? $this->agencyCards($ids) : $this->cards($ids);
+
+        if (count($cards) < 2) {
+            return redirect()->to('/agents');
+        }
+
+        $people = $isAgencies ? [] : $this->people->agents($ids);
+        $rows = array_map(function (array $card) use ($isAgencies, $people): array {
+            $who = $isAgencies ? 'agency' : 'agent';
+            $homes = [...$this->lists->of($who, $card['id'], ['buy', 'rent'], 3), ...$this->lists->of($who, $card['id'], ['sold', 'let'], 3)];
+
+            return [...$card, 'about' => $people[$card['id']]['about'] ?? null, 'phone' => $people[$card['id']]['phone'] ?? null, 'since' => $people[$card['id']]['since'] ?? null, 'homes' => array_slice($homes, 0, 3), 'places' => array_slice(array_values(array_unique(array_filter(array_map(fn (array $home): string => trim((string) preg_replace('/^.*?,\\s*/', '', $home['address'])), $homes)))), 0, 4)];
+        }, $cards);
+
+        return Inertia::render('site/agents-compare', ['agencies' => $isAgencies, 'agents' => $rows])
+            ->withViewData(Seo::view($isAgencies ? 'Compare agencies' : 'Compare agents', 'Real estate agents side by side.', '/agents/compare', list: false));
+    }
+
     /**
      * @param  list<int>  $ids
      * @return list<array<string, mixed>> in the order asked for

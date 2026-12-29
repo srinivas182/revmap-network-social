@@ -55,7 +55,7 @@ final class HelpController
     public function ask(#[CurrentUser] ?User $user, Request $request, Desk $desk, PrivateFiles $files): RedirectResponse
     {
         $input = $request->validate([
-            'name' => [Rule::requiredIf($user === null), 'nullable', 'string', 'max:80'], 'email' => [Rule::requiredIf($user === null), 'nullable', 'email:rfc', 'max:190'], 'topic' => ['required', Rule::in(array_column(Topic::cases(), 'value'))],
+            'name' => [Rule::requiredIf($user === null), 'nullable', 'string', 'max:80'], 'email' => [Rule::requiredIf($user === null), 'nullable', 'email:rfc,filter', 'max:190'], 'topic' => ['required', Rule::in(array_column(Topic::cases(), 'value'))],
             'title' => ['required', 'string', 'max:120'], 'words' => ['required', 'string', 'max:4000'], 'files' => ['array', 'max:5'], 'files.*' => PrivateFiles::RULES,
         ], ['topic.required' => 'Choose what it is about.', 'title.required' => 'Give it a short title.', 'words.required' => 'Tell us what happened.', 'email.required' => 'We need your email to answer you.', 'files.*.max' => 'Each file can be up to 10 MB.', 'files.*.mimes' => 'Only photos and PDF files can be sent.']);
 

@@ -91,4 +91,7 @@ interface HomeLists
 
     /** @return array{lat: float, lng: float}|null only for a home that shows its address */
     public function place(int $listingId): ?array;
+
+    /** @return array{lat: float, lng: float}|null the middle of the suburb, for a home that does not show its address; never use it for schools or distances */
+    public function area(int $listingId): ?array;
 }

@@ -14,6 +14,7 @@ use App\Platform\Events\EventRecorder;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
 use App\Platform\Support\PhoneNumber;
+use App\Platform\Support\PublicWebsite;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -56,7 +57,7 @@ final class ProfileController
 
     public function update(#[CurrentUser] User $user, Request $request, PictureMaker $pictures): RedirectResponse
     {
-        $input = $request->validate(['headline' => ['nullable', 'string', 'max:120'], 'about' => ['nullable', 'string', 'max:3000'], 'phone' => $this->phone(), 'is_shown' => ['required', 'boolean'], 'address' => ['nullable', 'string', 'max:160'], 'calendar_link' => ['nullable', 'url:https', 'max:250'], 'links' => ['nullable', 'array:'.implode(',', array_keys(SignatureMaker::LINKS))], 'links.*' => ['nullable', 'url:https,http', 'max:250'], 'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:15360']]);
+        $input = $request->validate(['headline' => ['nullable', 'string', 'max:120'], 'about' => ['nullable', 'string', 'max:3000'], 'phone' => $this->phone(), 'is_shown' => ['required', 'boolean'], 'address' => ['nullable', 'string', 'max:160'], 'calendar_link' => ['nullable', 'url:https', 'max:250'], 'links' => ['nullable', 'array:'.implode(',', array_keys(SignatureMaker::LINKS))], 'links.*' => ['nullable', 'url:https,http', 'max:250', new PublicWebsite], 'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:15360']]);
         $this->ownPages($input['links'] ?? []);
         $this->ownMobile($user, $input['phone'] ?? null);
         $picture = $this->picture($request, 'photo', $pictures, "people/{$user->id}", self::PHOTO);
@@ -89,7 +90,7 @@ final class ProfileController
     {
         abort_unless($this->ownsAgency(), 403);
         $agency = (int) $this->current->get()?->agencyId;
-        $input = $request->validate(['about' => ['nullable', 'string', 'max:3000'], 'phone' => $this->phone(), 'website' => ['nullable', 'url:https,http', 'max:200'], 'email' => ['nullable', 'email:rfc', 'max:190'], 'contact' => ['nullable', 'string', 'max:120'], 'address' => ['nullable', 'string', 'max:160'], 'colour' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'], 'logo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120']]);
+        $input = $request->validate(['about' => ['nullable', 'string', 'max:3000'], 'phone' => $this->phone(), 'website' => ['nullable', 'url:https,http', 'max:200', new PublicWebsite], 'email' => ['nullable', 'email:rfc,filter', 'max:190'], 'contact' => ['nullable', 'string', 'max:120'], 'address' => ['nullable', 'string', 'max:160'], 'colour' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'], 'logo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120']]);
 
         if (isset($input['colour']) && ! self::isReadable($input['colour'])) {
             throw ValidationException::withMessages(['colour' => 'White words are hard to read on this colour. Choose a darker one.']);

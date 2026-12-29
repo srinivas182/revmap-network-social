@@ -16,8 +16,10 @@ use App\Modules\Listings\Contracts\Rooms;
 use App\Modules\Offers\Contracts\HomeOffers;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Features\Features;
+use App\Platform\Http\Middleware\EnsureAgencyMay;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
+use App\Platform\Settings\Settings;
 use App\Platform\Support\HomeTime;
 use App\Platform\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
@@ -77,7 +79,7 @@ final class ListingsController
 
                 return ['at' => $week, 'total' => (int) ($weeks[$week] ?? 0)];
             }, range(7, 0)),
-            'mayAdd' => $role !== null && $role->approved && $role->role !== Role::Seller, 'forPackage' => $packages->needed($role?->agencyId, false, 'residential') || $packages->needed($role?->agencyId, true, 'residential') ? $mine()->where('status', Status::Draft->value)->whereNull('package')->with('media')->limit(200)->get()->filter(fn (Listing $one): bool => $one->missing() === [])->count() : 0,
+            'mayAdd' => $role !== null && $role->approved && EnsureAgencyMay::is($this->current, app(Settings::class), 'listings.by-agency') && $role->role !== Role::Seller, 'forPackage' => $packages->needed($role?->agencyId, false, 'residential') || $packages->needed($role?->agencyId, true, 'residential') ? $mine()->where('status', Status::Draft->value)->whereNull('package')->with('media')->limit(200)->get()->filter(fn (Listing $one): bool => $one->missing() === [])->count() : 0,
         ]);
     }
 
@@ -149,7 +151,7 @@ final class ListingsController
     {
         $listing = $this->find($user, $id);
         $input = $request->validate(['status' => ['required', Rule::enum(Status::class)], 'sold_price' => ['nullable', 'integer', 'min:1', 'max:2000000000'], 'show_sold_price' => ['nullable', 'boolean'], 'sold_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
-            'buyer' => ['nullable', 'array:lead,name,email,phone'], 'buyer.lead' => ['nullable', 'integer', Rule::in(array_keys(app(HomeBuyers::class)->asked($listing->id)))], 'buyer.name' => ['nullable', 'required_with:buyer.email,buyer.phone', 'string', 'max:120'], 'buyer.email' => ['nullable', 'email:rfc', 'max:190'], 'buyer.phone' => ['nullable', 'string', 'max:25', new PhoneNumber]], ['buyer.name.required_with' => 'Write the name of the buyer.']);
+            'buyer' => ['nullable', 'array:lead,name,email,phone'], 'buyer.lead' => ['nullable', 'integer', Rule::in(array_keys(app(HomeBuyers::class)->asked($listing->id)))], 'buyer.name' => ['nullable', 'required_with:buyer.email,buyer.phone', 'string', 'max:120'], 'buyer.email' => ['nullable', 'email:rfc,filter', 'max:190'], 'buyer.phone' => ['nullable', 'string', 'max:25', new PhoneNumber]], ['buyer.name.required_with' => 'Write the name of the buyer.']);
         $to = Status::from($input['status']);
         abort_if($listing->fromCrm() && ! in_array($to, $this->moves($listing), true), 409, 'Change this in your CRM. It arrives here by itself.');
 
@@ -194,17 +196,24 @@ final class ListingsController
         $listing = $this->find($user, $id);
         $request->validate(['photos' => ['required', 'array', 'max:40'], 'photos.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:30720'], 'kind' => ['nullable', Rule::in(['photo', 'floorplan'])]], ['photos.*.mimes' => 'Use JPG, PNG or WebP photos.', 'photos.*.max' => 'Use photos under 30 MB.']);
         $position = (int) $listing->media()->max('position');
+        $again = 0;
 
         foreach (array_values((array) $request->file('photos')) as $index => $file) {
             $key = (string) hash_file('sha256', $file->getRealPath());
 
             if ($listing->media()->where('source_key', $key)->exists()) {
+                $again++;
+
                 continue;
             }
 
             $path = (string) $file->store('listing-uploads', 'local');
             $media = $listing->media()->create(['kind' => $request->input('kind') ?? 'photo', 'source' => "upload:{$path}", 'source_key' => $key, 'position' => $position + $index + 1]);
             MakePhoto::dispatch($media->id);
+        }
+
+        if ($again > 0) {
+            throw ValidationException::withMessages(['photos' => $again === 1 ? 'This photo is here already, so we did not add it twice. Choose another one.' : "{$again} of these photos are here already, so we did not add them twice."]);
         }
 
         return back();

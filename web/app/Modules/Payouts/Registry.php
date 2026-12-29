@@ -28,7 +28,7 @@ final readonly class Registry
         $abn = $wants ? $this->register->tidy((string) ($input['abn'] ?? '')) : null;
 
         if ($wants && $abn === null) {
-            throw ValidationException::withMessages(['abn' => 'This is not an ABN. It has 11 numbers.']);
+            throw ValidationException::withMessages(['abn' => strlen((string) preg_replace('/\D/', '', (string) ($input['abn'] ?? ''))) === 11 ? 'These 11 numbers are not a real ABN. The first two are a check on the other nine, so made-up numbers do not fit.' : 'An ABN has 11 numbers.']);
         }
 
         $found = $abn === null ? null : $this->register->look($abn);

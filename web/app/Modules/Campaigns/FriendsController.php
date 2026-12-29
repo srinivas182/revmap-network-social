@@ -31,7 +31,7 @@ final readonly class FriendsController
     public function store(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
         $role = $this->role();
-        $input = $request->validate(['name' => ['required', 'string', 'max:60', 'not_regex:#[<>/@]|www\.#i'], 'email' => ['required', 'email:rfc', 'max:190']], ['name.required' => 'Write a name.', 'name.not_regex' => 'Use letters only.', 'email.required' => 'Write an email.', 'email.email' => 'This does not look like an email.']);
+        $input = $request->validate(['name' => ['required', 'string', 'max:60', 'not_regex:#[<>/@]|www\.#i'], 'email' => ['required', 'email:rfc,filter', 'max:190']], ['name.required' => 'Write a name.', 'name.not_regex' => 'Use letters only.', 'email.required' => 'Write an email.', 'email.email' => 'This does not look like an email.']);
         $refuse = fn (string $words): never => throw ValidationException::withMessages(['email' => $words]);
         ($this->sender->problem(new Owner(null, $user->id)) === null) || $refuse('This opens soon. Please try again later.');
         $email = Str::lower(trim((string) $input['email']));

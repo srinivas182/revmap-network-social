@@ -89,7 +89,7 @@ final class AgentController
     public function invite(#[CurrentUser] User $user, OpenTimes $times, Request $request, Messenger $messenger, Audit $audit, int $id): JsonResponse
     {
         $home = $this->home($user, $times, $id);
-        $email = Str::lower((string) $request->validate(['email' => ['required', 'email:rfc', 'max:190']], ['email.required' => 'Type their email.', 'email.email' => 'Type a full email address.'])['email']);
+        $email = Str::lower((string) $request->validate(['email' => ['required', 'email:rfc,filter', 'max:190']], ['email.required' => 'Type their email.', 'email.email' => 'Type a full email address.'])['email']);
         $here = Seller::query()->with('user:id,email')->where('listing_id', $id)->whereIn('status', ['invited', 'active'])->get();
         $wrong = match (true) {
             $email === Str::lower($user->email) => 'This is you.', $here->contains(fn (Seller $one): bool => $one->status === 'active' && $one->user?->email === $email) => 'They follow this home already.', $here->where('email', '<>', $email)->count() >= 6 => 'A home can have 6 sellers.', default => null,

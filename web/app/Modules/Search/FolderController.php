@@ -134,7 +134,7 @@ final class FolderController
     public function invite(#[CurrentUser] User $user, Request $request, Messenger $messenger, int $id): RedirectResponse
     {
         $folder = $this->run($user, $id);
-        $input = $request->validate(['name' => ['required', 'string', 'max:80', 'not_regex:~[/@<>]|www\.~i'], 'email' => ['required', 'email:rfc', 'max:190'], 'kin' => ['nullable', Rule::in(array_keys(Folder::KIN))], 'level' => ['required', Rule::in(array_keys(Folder::LEVELS))]], ['name.required' => 'Write their name.', 'name.not_regex' => 'Write their name only.', 'email.required' => 'Write their email.']);
+        $input = $request->validate(['name' => ['required', 'string', 'max:80', 'not_regex:~[/@<>]|www\.~i'], 'email' => ['required', 'email:rfc,filter', 'max:190'], 'kin' => ['nullable', Rule::in(array_keys(Folder::KIN))], 'level' => ['required', Rule::in(array_keys(Folder::LEVELS))]], ['name.required' => 'Write their name.', 'name.not_regex' => 'Write their name only.', 'email.required' => 'Write their email.']);
         $email = Str::lower(trim((string) $input['email']));
         $problem = match (true) {
             $email === Str::lower($user->email) => 'This is your own email.',

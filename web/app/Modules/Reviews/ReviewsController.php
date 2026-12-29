@@ -107,7 +107,7 @@ final class ReviewsController
 
     public function invite(#[CurrentUser] User $user, Request $request, PublicHomes $homes): RedirectResponse
     {
-        $input = $request->validate(['home' => ['required', 'integer'], 'name' => ['required', 'string', 'min:2', 'max:80'], 'email' => ['required', 'email:rfc', 'max:190'], 'was' => ['required', Rule::in(['owner', 'buyer'])]], ['home.required' => 'Choose the home.', 'name.required' => 'Type their name.', 'email.required' => 'Type their email.', 'was.required' => 'Choose one.']);
+        $input = $request->validate(['home' => ['required', 'integer'], 'name' => ['required', 'string', 'min:2', 'max:80'], 'email' => ['required', 'email:rfc,filter', 'max:190'], 'was' => ['required', Rule::in(['owner', 'buyer'])]], ['home.required' => 'Choose the home.', 'name.required' => 'Type their name.', 'email.required' => 'Type their email.', 'was.required' => 'Choose one.']);
         $home = $homes->find((int) $input['home']);
         abort_unless($home !== null && $home->agentId === $user->id && in_array($home->market, ['sold', 'let'], true) && isset($this->people->agents([$user->id])[$user->id]), 404);
         $this->desk->send($this->proofs->invite($user, $home, $input['name'], $input['email'], $input['was'] === 'owner'), false);

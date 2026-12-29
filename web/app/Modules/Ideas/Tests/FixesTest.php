@@ -46,7 +46,8 @@ it('puts what matters first, and says why', function (): void {
     ($this->score)($small, ['severity' => 'low']);
     ($this->score)($big, ['severity' => 'critical']);
     ($this->score)($idea, ['helps' => 3, 'work' => 1]);
-    $this->actingAs($this->boss)->get('/admin/ideas')->assertInertia(fn ($page) => $page->where('ideas.0.id', $big->id)->where('ideas.1.id', $idea->id)->where('ideas.2.id', $small->id)
+    $this->actingAs($this->boss)->get('/admin/ideas')->assertInertia(fn ($page) => $page->where('ideas.0.id', $idea->id)->where('ideas.2.id', $small->id));
+    $this->get('/admin/ideas?sort=score')->assertInertia(fn ($page) => $page->where('ideas.0.id', $big->id)->where('ideas.1.id', $idea->id)->where('ideas.2.id', $small->id)
         ->where('ideas.1.why', '1 person asked (8 of 40), helps a lot (40 of 40), little work (20 of 20)')->where('ideas.1.level', 'high'));
 
     // Another person says the same, and it counts for more by itself.

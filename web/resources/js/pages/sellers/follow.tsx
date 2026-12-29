@@ -46,7 +46,7 @@ export default function Follow({ home, numbers, days, agent, visits, zone, note,
                     <Card title="Next open times">{visits.length === 0 ? <p className="text-ink-soft">None are listed now.</p> : <ul>{visits.map((one) => <li key={one.id} className="border-t border-line py-2.5 font-medium first:border-0">{when(one.start)}</li>)}</ul>}</Card>
                 </div>
             </div>
-            {home.link && <ShareDialog open={sharing} onClose={() => setSharing(false)} path={home.link} title={home.address} />}
+            {home.link && <ShareDialog open={sharing} onClose={() => setSharing(false)} path={home.link} title={home.address} card={{ photo: home.photo ?? null, price: home.price, line: '' }} />}
         </>
     );
 }

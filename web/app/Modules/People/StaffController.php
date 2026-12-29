@@ -35,7 +35,7 @@ final class StaffController
 
     public function store(Request $request, #[CurrentUser] User $by, StaffDesk $desk): RedirectResponse
     {
-        $input = $request->validate(['email' => ['required', 'email:rfc', 'max:255'], 'name' => ['required', 'string', 'max:80'], ...$this->rules($by)]);
+        $input = $request->validate(['email' => ['required', 'email:rfc,filter', 'max:255'], 'name' => ['required', 'string', 'max:80'], ...$this->rules($by)]);
         $email = Str::lower($input['email']);
         abort_if(User::query()->where(['email' => $email, 'is_staff' => true])->exists(), 422, 'They are already in the SRE team.');
 

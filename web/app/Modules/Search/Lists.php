@@ -162,7 +162,18 @@ final class Lists implements HomeLists
 
     public function place(int $listingId): ?array
     {
-        $found = DB::table('search_homes')->where('listing_id', $listingId)->where('exact', true)->selectRaw('place[0] as lng, place[1] as lat')->first();
+        return $this->spot($listingId, true);
+    }
+
+    public function area(int $listingId): ?array
+    {
+        return $this->spot($listingId, false);
+    }
+
+    /** @return array{lat: float, lng: float}|null */
+    private function spot(int $listingId, bool $isExact): ?array
+    {
+        $found = DB::table('search_homes')->where('listing_id', $listingId)->where('exact', $isExact)->whereNotNull('place')->selectRaw('place[0] as lng, place[1] as lat')->first();
 
         return $found === null ? null : ['lat' => (float) $found->lat, 'lng' => (float) $found->lng];
     }

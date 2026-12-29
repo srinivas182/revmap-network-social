@@ -2,8 +2,7 @@ import { Hook } from '@/ui/public/hook';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { Button } from '@/ui/button';
-import { Dialog } from '@/ui/dialog';
-import { Search } from '@/ui/icons';
+import { Plus, Search, X } from '@/ui/icons';
 import { PlaceBox } from '@/ui/place-box';
 import { AskDialog } from '@/ui/public/ask';
 import { SiteShell } from '@/ui/public/site-shell';
@@ -17,7 +16,6 @@ const most = 4;
 export default function Agents({ months, words, kind, order, suburb, agents }: Props) {
     const [typed, setTyped] = useState(words);
     const [chosen, setChosen] = useState<number[]>([]);
-    const [comparing, setComparing] = useState(false);
     const [asking, setAsking] = useState<AgentCardData | null>(null);
     const leads = (usePage().props as unknown as { leads: boolean }).leads;
     const isAgencies = kind === 'agencies' && !suburb;
@@ -43,8 +41,7 @@ export default function Agents({ months, words, kind, order, suburb, agents }: P
                 <div className="mt-6">{agents.length > 0 ? <AgentCards agents={agents} path={path} acts={{ chosen, onCompare: compare, onAsk: leads && !isAgencies ? setAsking : undefined, hasChat: leads && !isAgencies }} /> : <p className="rounded-card border border-line p-6 text-center">Nobody found. Try part of the name, or a suburb nearby.</p>}</div>
                 {months !== null && <Hook title="You may change your mind" className="mt-10">Pay for the package yourself, and it stays with your home. Choose another agent within {months} months, and you do not pay again until it is sold.</Hook>}
             </div>
-            {picked.length > 0 && <div data-dock role="region" aria-label="Compare" className="fixed inset-x-3 bottom-3 z-30 mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-3 shadow-xl"><p role="status" className="px-2 font-medium">{picked.length} selected{picked.length === most && `, ${most} at most`}</p><div className="flex gap-2"><button type="button" onClick={() => setChosen([])} className="min-h-11 rounded-control border border-[#dc3545] px-4 font-medium text-[#c82333] hover:bg-canvas">Clear All</button><Button disabled={picked.length < 2} onClick={() => setComparing(true)}>Compare</Button></div></div>}
-            <Dialog title="Compare" open={comparing} onClose={() => setComparing(false)}><div className="overflow-x-auto"><table className="w-full text-center"><thead><tr><td />{picked.map((one) => <th key={one.id} scope="col" className="min-w-24 p-2 align-top font-semibold"><Face name={one.name} photo={one.photo} size="size-14 text-lg" /><Link href={`${path}/${one.slug}`} className="mt-1 inline-flex min-h-11 items-center text-action-dark hover:underline">{one.name}</Link></th>)}</tr></thead><tbody>{([['On the market', 'live'], ['In suburbs', 'liveIn'], ['Sold or let in a year', 'sold'], ['In suburbs', 'soldIn']] as const).map(([label, key]) => <tr key={key} className="border-t border-line"><th scope="row" className="p-2 text-left font-medium">{label}</th>{picked.map((one) => <td key={one.id} className={`p-2 text-lg ${one[key] > 0 && one[key] === Math.max(...picked.map((other) => other[key])) ? 'font-bold text-good' : ''}`}>{one[key]}</td>)}</tr>)}</tbody></table></div></Dialog>
+            {picked.length > 0 && <section data-dock="always" aria-label="Compare" className="fixed inset-x-0 bottom-0 z-30 rounded-t-2xl border-t-2 border-action bg-surface px-4 py-3 shadow-[0_-6px_20px_#0f1b2d29]"><div className="mx-auto flex max-w-[1140px] flex-wrap items-center gap-x-6 gap-y-2.5 pr-16"><ul className="flex gap-3">{Array.from({ length: most }, (_, at) => picked[at]).map((one, at) => <li key={one?.id ?? `empty-${at}`} className={one ? 'relative' : 'max-sm:hidden'}>{one ? <><Face name={one.name} photo={one.photo} size="size-14 text-lg" /><button type="button" aria-label={`Take ${one.name} off`} onClick={() => compare(one.id)} className="absolute -top-2.5 -right-2.5 grid size-8 place-items-center"><span className="grid size-5 place-items-center rounded-pill bg-[#dc3545] text-white"><X size={14} aria-hidden /></span></button></> : <span aria-hidden className="grid size-14 place-items-center rounded-pill border-2 border-dashed border-line-strong text-ink-soft"><Plus size={20} /></span>}</li>)}</ul><p role="status" className="font-medium">{picked.length} {isAgencies ? (picked.length === 1 ? 'agency' : 'agencies') : picked.length === 1 ? 'agent' : 'agents'} selected</p><div className="flex gap-2.5 sm:ml-auto"><button type="button" onClick={() => setChosen([])} className="min-h-11 rounded-control border border-[#dc3545] px-4 font-medium text-[#c82333] hover:bg-canvas">Clear All</button><Button disabled={picked.length < 2} onClick={() => router.visit(`/agents/compare?${isAgencies ? 'show=agencies&' : ''}ids=${picked.map((one) => one.id).join(',')}`)}>{picked.length < 2 ? 'Choose one more' : `Compare (${picked.length})`}</Button></div></div></section>}
             {asking && <AskDialog open onClose={() => setAsking(null)} title={`Ask ${asking.name}`} kind="agent" id={asking.id} />}
         </SiteShell>
     );

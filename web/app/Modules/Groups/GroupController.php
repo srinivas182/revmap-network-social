@@ -91,7 +91,7 @@ final class GroupController
     public function invite(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         $group = $this->find($user, $id);
-        $email = Str::lower((string) $request->validate(['email' => ['required', 'email:rfc', 'max:255']], ['email.required' => 'Type their email.', 'email.email' => 'Type a full email address.'])['email']);
+        $email = Str::lower((string) $request->validate(['email' => ['required', 'email:rfc,filter', 'max:255']], ['email.required' => 'Type their email.', 'email.email' => 'Type a full email address.'])['email']);
         $managers = $this->desk->managers($group);
         $wrong = match (true) {
             $managers->contains(fn (Person $one): bool => $one->user?->email === $email) => 'They are already a manager.', $group->people()->where('role', 'manager')->count() >= 8 => 'A group can have 8 managers.', default => null,

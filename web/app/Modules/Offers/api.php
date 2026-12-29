@@ -18,7 +18,7 @@ Route::middleware(['module:access.app', 'auth', 'module:module.offers'])->prefix
         Route::post('/raise', 'raise')->middleware('throttle:form');
         Route::post('/back', 'back')->middleware('throttle:form');
         // The agent or the seller.
-        Route::middleware(['role:agent,agency,staff,seller', 'can-do:offers', 'approved', 'throttle:form'])->group(function (): void {
+        Route::middleware(['role:agent,agency,staff,seller', 'can-do:offers', 'approved', 'agency-may:offers.by-agency', 'throttle:form'])->group(function (): void {
             Route::post('/propose/{offer}', 'propose');
             Route::post('/progress/{offer}', 'progress');
             Route::post('/code/{offer}', 'code');
