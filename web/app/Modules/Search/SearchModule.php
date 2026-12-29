@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Search;
 
+use App\Modules\Search\Contracts\HomeFolders;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Modules\Search\Contracts\HomeMatcher;
 use App\Modules\Search\Contracts\SearchEngine;
@@ -77,7 +78,7 @@ final class SearchModule extends Module
 
     public function bindings(): array
     {
-        return [HomeMatcher::class => Matcher::class, SearchEngine::class => PostgresEngine::class, HomeLists::class => Lists::class, SharedFolders::class => OpenFolders::class];
+        return [HomeFolders::class => FolderOfHome::class, HomeMatcher::class => Matcher::class, SearchEngine::class => PostgresEngine::class, HomeLists::class => Lists::class, SharedFolders::class => OpenFolders::class];
     }
 
     public function answers(): string

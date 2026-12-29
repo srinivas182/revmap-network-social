@@ -16,7 +16,7 @@ type Full = LeadCard & { email: string | null; message: string | null; wants: st
 type House = { address: string; href: string; photo: string | null; price: string; status: string; category: string; beds: number | null; baths: number | null; cars: number | null; land: number | null; since: string };
 type Person = { photo: string | null; role: string; since: string; others: { id: number; about: string; link: string; at: string }[] };
 type Props = { house: House | null; person: Person | null; lead: Full; stages: Stage[]; team: Record<string, string>; ai: AiOffer; canEmail: boolean; talk: number | null; events: Event[] };
-const said: Record<string, string> = { came: 'Asked', added: 'Written down', turned: 'Became a lead:', again: 'Asked again', note: 'Note', call: 'Call', chat: 'Answered in messages', email: 'Email sent', moved: 'Moved to', given: 'Given to', reminder: 'Reminder set', booked: 'Booked a visit', offer: 'Made an offer', visited: 'Came to see it', feedback: 'Told us after the visit', cancelled: 'Cancelled the visit' };
+const said: Record<string, string> = { came: 'Asked', papers: 'Asked for the documents', added: 'Written down', turned: 'Became a lead:', again: 'Asked again', note: 'Note', call: 'Call', chat: 'Answered in messages', email: 'Email sent', moved: 'Moved to', given: 'Given to', reminder: 'Reminder set', booked: 'Booked a visit', offer: 'Made an offer', visited: 'Came to see it', feedback: 'Told us after the visit', cancelled: 'Cancelled the visit' };
 
 export default function LeadPage({ house, person, lead, stages, team, ai, canEmail, talk, events }: Props) {
     const { props } = usePage<{ menu: { href: string }[] }>();

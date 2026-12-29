@@ -7,6 +7,7 @@ namespace App\Modules\Leads;
 use App\Modules\Leads\Contracts\CallLeads;
 use App\Modules\Leads\Contracts\HomeBuyers;
 use App\Modules\Leads\Contracts\LeadFacts;
+use App\Modules\Leads\Contracts\LostInterest;
 use App\Modules\Leads\Contracts\ReferredLeads;
 use App\Modules\Leads\Contracts\VisitLeads;
 use App\Platform\Features\Feature;
@@ -76,7 +77,7 @@ final class LeadsModule extends Module
 
     public function bindings(): array
     {
-        return [LeadFacts::class => Facts::class, VisitLeads::class => Visits::class, CallLeads::class => Calls::class, HomeBuyers::class => Buyers::class, ReferredLeads::class => Referred::class];
+        return [LostInterest::class => Gone::class, LeadFacts::class => Facts::class, VisitLeads::class => Visits::class, CallLeads::class => Calls::class, HomeBuyers::class => Buyers::class, ReferredLeads::class => Referred::class];
     }
 
     public function listeners(): array

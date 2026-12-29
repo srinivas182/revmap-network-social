@@ -82,6 +82,7 @@ final class JoinController
         Auth::login($user, true);
         $request->session()->regenerate();
 
-        return redirect(TestCode::isOn() ? '/dashboard' : '/account/protect');
+        // Whoever came for something, such as the documents of a home, gets there after the account is safe.
+        return TestCode::isOn() ? redirect()->intended('/dashboard') : redirect('/account/protect');
     }
 }

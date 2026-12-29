@@ -7,6 +7,7 @@ import type { MapSpec } from '@/lib/map';
 import { postJson } from '@/lib/post-json';
 import { helps } from '@/pages/groups/gift';
 import { leftWords, useLeft, when } from '@/pages/offers/parts';
+import { Documents, useDocuments } from '@/pages/papers/public';
 import { HomeGrid } from '@/pages/search/home-card';
 import { SaveHome } from '@/pages/search/save-home';
 import { FeatureSign } from '@/ui/feature-sign';
@@ -53,6 +54,7 @@ const words = { buy: 'Buy', rent: 'Rent', sold: 'Sold', let: 'Let' };
 export default function Property(props: Props) {
     const { home, market, page, agent, agency, place, map, viewing, schools, suburb, adverts, more, similar, alerts, gift, offers, early, rent, stars, others, costs } = props;
     const signedIn = (usePage().props as unknown as { auth: { user: unknown } }).auth.user !== null;
+    const documents = useDocuments(home.id, (usePage().props as unknown as { papers?: boolean }).papers === true && !early);
     const [saved, setSaved] = useState(props.saved.includes(home.id));
     const [keeping, setKeeping] = useState(false);
     const [sharing, setSharing] = useState(false);
@@ -116,6 +118,7 @@ export default function Property(props: Props) {
                         </section>
                         {page.features.length > 0 && <Part id="features" title="All Available Features">{page.groups.map(({ label: group, items: some }) => <div key={group} className="mt-3 first:mt-0"><h3 className="mb-1.5">{group}</h3><ul className="flex flex-wrap gap-2">{some.map((one) => <li key={one} className="flex items-center gap-2 rounded-control border border-line bg-canvas px-3 py-1.5 text-ink-soft"><FeatureSign name={one} size={17} className="text-ink" />{one}</li>)}</ul></div>)}</Part>}
                         {page.description && <Part id="description" title="Property Description"><Description title={home.headline} text={page.description} /></Part>}
+                        {documents && <Part id="documents" title="Documents"><Documents home={home.id} all={documents} /></Part>}
                         {page.guide && <Part id="guide" title="Agent Price Guide"><a href={page.guide.link} target="_blank" rel="noopener" className="flex min-h-13 items-center justify-center gap-2.5 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas sm:w-fit"><FileText size={20} aria-hidden className="text-bad" />Property Price Statement PDF</a><p className="mt-2 text-ink-soft">From the agent, {date(page.guide.on)}. The final price can be different.</p></Part>}
                         {costs && tools.sums && !early && <Part id="cost" title="Cost to Buy This Home"><CostToBuy state={suburb.state} price={amount?.sum ?? null} note={amount && !amount.isExact ? `Counted with $${amount.sum.toLocaleString('en-AU')}.` : undefined} /></Part>}
                         {(page.visits.length > 0 || viewing.private) && <Part id="inspection" title="Inspection"><ul className="flex flex-wrap gap-3">{page.visits.map((one) => <li key={one.start} className="flex items-center gap-3 rounded-control border border-line-strong py-2 pr-2 pl-4"><span><strong className="block">{day(one.start)}</strong>{hour(one.start)} to {hour(one.end)}</span><button type="button" onClick={() => calendar(home.address, one)} aria-label={`Put ${day(one.start)} in my calendar`} className="grid size-11 place-items-center rounded-control text-action-dark hover:bg-canvas"><CalendarPlus size={21} aria-hidden /></button>{viewing.open && <Button className="px-4" aria-label={`Book ${day(one.start)}, ${hour(one.start)}`} onClick={() => setBooking({ first: one.id })}>Book</Button>}</li>)}</ul>{viewing.private && <Button look="line" className="mt-3 max-sm:w-full" onClick={() => setBooking({ first: null })}>{page.visits.length > 0 ? 'Ask for another time' : 'Ask for a private visit'}</Button>}</Part>}

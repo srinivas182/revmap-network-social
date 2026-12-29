@@ -12,6 +12,7 @@ import { OffersCard, type OnPage } from '@/pages/offers/parts';
 import { ListingStatus } from '@/ui/listing-status';
 import { PriceGuide, Sellers, type SellersOf } from './extras';
 import { Helper } from './helper';
+import { HomePapers } from '../papers/host';
 import { Owner } from './owner';
 import { Photos } from './photos';
 import type { Listing } from './types';
@@ -23,7 +24,7 @@ const name = (key: string) => names[key] ?? key.replace(/_/g, ' ').replace(/^./,
 export default function Show({ listing, moves, history, needsPackage, life, package: chosen, helper, offers, zone, sellers: people, guide, needsGuide, asked, buyer }: { asked: Record<string, string>; buyer: Buyer | null; life: Life | null; sellers: SellersOf | null; guide: { name: string; on: string; link: string } | null; needsGuide: boolean; offers: OnPage; zone: string; helper: boolean; needsPackage: boolean; package: string | null; listing: Listing; moves: { key: string; label: string }[]; history: Event[] }) {
     const [selling, setSelling] = useState(false);
     const errors = usePage().props.errors as Record<string, string>;
-    const { sellers, offering, boosting } = usePage().props as unknown as { sellers: boolean; offering: boolean; boosting: boolean };
+    const { papers, sellers, offering, boosting } = usePage().props as unknown as { papers?: boolean; sellers: boolean; offering: boolean; boosting: boolean };
     // Off the market it can be read. To change it, open it as a draft, or put it back.
     const isOff = ['off_market', 'withdrawn'].includes(listing.status);
     const isOver = ['sold', 'let'].includes(listing.status);
@@ -50,6 +51,7 @@ export default function Show({ listing, moves, history, needsPackage, life, pack
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     {helper && <Helper key={`${listing.id}-${listing.status}`} id={listing.id} />}
                     <Card title="Photos">{listing.media.length === 0 && listing.fromCrm ? <Empty title="No photos yet">They arrive with the next update.</Empty> : <Photos listing={listing.id} media={listing.media} locked={listing.fromCrm || isOff || isOver} />}</Card>
+                    {papers && <HomePapers home={listing.id} />}
                     <Card title="Description"><p className="whitespace-pre-line">{listing.description ?? 'Nothing written yet.'}</p>{listing.features.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">{listing.features.map((one) => <li key={one} className="rounded-pill bg-canvas px-3.5 py-1.5">{one}</li>)}</ul>}</Card>
                 </div>
                 <div className="grid gap-4 lg:gap-5">
