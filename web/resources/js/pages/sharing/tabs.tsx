@@ -21,10 +21,10 @@ export function ShareTabs() {
 }
 
 /** Small buttons that choose what a list shows. */
-export function Chips<Key extends string>({ label, items, value, onChange }: { label: string; items: { key: Key; label: string; total?: number }[]; value: Key; onChange: (key: Key) => void }) {
-    return (
-        <div role="group" aria-label={label} className="flex flex-wrap gap-2">{items.map((one) => (
+/** With `asks`, the label stands above the buttons as a question. */
+export function Chips<Key extends string>({ label, items, value, onChange, asks = false }: { asks?: boolean; label: string; items: { key: Key; label: string; total?: number }[]; value: Key; onChange: (key: Key) => void }) {
+    const row = <div role="group" aria-label={label} className="flex flex-wrap gap-2">{items.map((one) => (
             <button key={one.key} type="button" aria-pressed={value === one.key} onClick={() => onChange(one.key)} className={`flex min-h-11 items-center gap-2 rounded-pill border px-4 font-medium transition ${value === one.key ? 'border-action bg-action text-white' : 'border-line-strong bg-surface hover:bg-canvas'}`}>{one.label}{one.total !== undefined && <span className={`rounded-pill px-2 text-sm font-semibold ${value === one.key ? 'bg-white/25' : 'bg-canvas text-ink-soft'}`}>{one.total}</span>}</button>
-        ))}</div>
-    );
+        ))}</div>;
+    return asks ? <div><p aria-hidden className="mb-2 font-medium">{label}</p>{row}</div> : row;
 }

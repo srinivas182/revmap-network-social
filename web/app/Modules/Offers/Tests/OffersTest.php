@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\Offers\Tests;
 
 use App\Models\User;
+use App\Modules\Access\Contracts\MobileProof;
+use App\Modules\Billing\Kind;
+use App\Modules\Billing\Product;
+use App\Modules\Billing\Rule as PackageRule;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Listing;
 use App\Modules\Messages\LetterMail;
@@ -13,6 +17,7 @@ use App\Modules\Offers\Deal;
 use App\Modules\Offers\Offer;
 use App\Modules\Offers\OffersWork;
 use App\Modules\Offers\OnListingChanged;
+use App\Modules\Offers\OnPaid;
 use App\Modules\Offers\Round;
 use App\Modules\Offers\Rules;
 use App\Modules\Offers\Step;
@@ -34,6 +39,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2027-04-19 10:00', 'Australia/Melbourne'));
@@ -70,6 +76,7 @@ beforeEach(function (): void {
         return Round::query()->latest('id')->firstOrFail();
     };
     $this->bid = fn (User $who, Round $round, int $price, array $with = []) => $this->actingAs($who)->post("/offers/{$round->id}/offer", ['price' => $price, 'deposit' => 10, 'days' => 60, 'conditions' => [], 'words' => null, 'agree' => true, 'agreement' => Rules::agreement(app(OpenTimes::class)->home($this->home->id)->host), ...$with]);
+    $this->full = fn (User $who, Round $round, int $price, array $more = []) => ($this->bid)($who, $round, $price, ['more' => ['buyers' => [['for' => 'me', 'first' => Str::before($who->name, ' '), 'last' => Str::after($who->name, ' '), 'email' => $who->email, 'phone' => '0412 345 678']], 'loan' => ['needs' => false], ...$more]]);
     $this->sells = fn () => Seller::query()->create(['listing_id' => $this->home->id, 'user_id' => $this->ann->id, 'email' => $this->ann->email, 'status' => 'active']);
     $this->alerts = fn (User $who): array => DB::table('alerts')->where('user_id', $who->id)->orderBy('id')->pluck('title')->all();
 });
@@ -108,7 +115,7 @@ it('shows every buyer the same, and only what the rules allow', function (string
     ($this->bid)($this->cat, $round, 650000)->assertSessionHasNoErrors();
 
     foreach ([$this->ben, $this->cat] as $who) {
-        $this->actingAs($who)->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->where('others', ['count' => $count, 'best' => $best]))->assertDontSee($who->is($this->ben) ? 'Cat Cole' : 'Ben Buyer');
+        $this->actingAs($who)->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->where('others.count', $count)->where('others.best', $best))->assertDontSee($who->is($this->ben) ? 'Cat Cole' : 'Ben Buyer');
     }
 
     $public = app(HomeOffers::class)->of($this->home->id, null);
@@ -323,4 +330,101 @@ it('seals a tender, and takes a simple interest without terms or ID', function (
     expect($round->needs_id)->toBeFalse();
     ($this->bid)($this->ben, $round, 600000, ['deposit' => null, 'days' => null, 'conditions' => ['finance']])->assertSessionHasNoErrors();
     expect($round->offers()->sole()->now())->deposit->toBe(10)->settle_days->toBe(60)->conditions->toBe([]);
+});
+
+it('starts the countdown after enough offers, and tells everyone the same time', function (): void {
+    $round = ($this->open)(['options' => ['buyers' => ['count', 'rank', 'values', 'clock'], 'public' => ['count'], 'label' => 'Last chance', 'starts' => ['offers' => 2, 'days' => 3, 'at' => '17:00']]]);
+    expect($round->waits())->toBeTrue()->and(Rules::of($round, 'Australia/Melbourne'))->toContain('The countdown starts after 2 offers, and then runs 3 days. Everyone who offered hears it at the same moment.');
+    ($this->full)($this->ben, $round, 600000)->assertSessionHasNoErrors();
+    expect($round->refresh()->waits())->toBeTrue();
+    ($this->full)($this->cat, $round, 650000)->assertSessionHasNoErrors();
+    expect($round->refresh()->waits())->toBeFalse()->and($round->ends_at->setTimezone('Australia/Melbourne')->format('Y-m-d H:i'))->toBe('2027-04-22 17:00')->and(($this->alerts)($this->ben))->toContain('The countdown has started');
+    // Ben sees his place and all prices. Someone who has not offered sees only how many.
+    $this->actingAs($this->ben)->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->where('mine.rank', ['place' => 2, 'of' => 2])->where('others.values', [65000000, 60000000])->where('round.label', 'Last chance'))->assertDontSee('Cat Cole');
+    $this->actingAs($this->tom)->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->where('others.count', 2)->where('others.values', null)->where('others.best', null)->where('others.clock', false));
+    // The agent may also start it by hand.
+    $this->travelTo($round->ends_at->subMinutes(50));
+    $this->artisan('offers:clock');
+    expect(($this->alerts)($this->ben))->toContain('Offers close in an hour');
+});
+
+it('reads the whole form, and says what is missing', function (): void {
+    $round = ($this->open)(['options' => ['buyers' => ['count'], 'public' => []]]);
+    ($this->bid)($this->ben, $round, 600000)->assertSessionHasErrors('more');
+    ($this->full)($this->ben, $round, 600000, ['loan' => ['needs' => true, 'sum' => null, 'days' => null]])->assertSessionHasErrors(['more.loan.sum', 'more.loan.days']);
+    ($this->full)($this->ben, $round, 600000, ['buyers' => [['for' => 'company', 'first' => 'Ben', 'last' => 'Buyer', 'email' => 'ben@bay.test', 'phone' => '0412 345 678', 'company' => null]]])->assertSessionHasErrors('more.buyers.0.company');
+    ($this->full)($this->ben, $round, 600000, ['deposit' => ['sum' => 700000]])->assertSessionHasErrors('more.deposit.sum');
+    ($this->full)($this->ben, $round, 600000, ['deposit' => ['sum' => 50000], 'loan' => ['needs' => true, 'spoke' => true, 'sum' => 400000, 'days' => 21]])->assertSessionHasNoErrors();
+    $offer = Offer::query()->sole();
+    expect($offer->now()->conditions)->toBe(['finance'])->and($offer->now()->toView())->toMatchArray(['depositCents' => 5_000_000, 'isFixed' => true])->and($offer->now()->inWords())->toContain('$50,000 deposit');
+    // The table keeps the details unreadable, and only the hosts get them.
+    expect((string) DB::table('offers')->value('details'))->not->toContain('0412');
+    $this->actingAs($this->mia)->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->where('offers.0.details.loan.sum', 400000)->where('offers.0.progress', 'received'));
+});
+
+it('keeps a draft for the buyer alone, and forgets it when the offer is sent', function (): void {
+    $round = ($this->open)(['options' => ['buyers' => ['count'], 'public' => []]]);
+    $this->actingAs($this->ben)->put("/offers/{$round->id}/draft", ['price' => 610000, 'more' => ['buyers' => [['for' => 'me', 'first' => 'Ben', 'phone' => '04']]]])->assertSessionHasNoErrors();
+    $this->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->where('draft.price', 610000)->where('draft.more.buyers.0.phone', '04'));
+    $this->actingAs($this->cat)->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->where('draft', null));
+    $this->actingAs($this->mia)->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->where('unsent', 1)->missing('draft'));
+    ($this->full)($this->ben, $round, 610000)->assertSessionHasNoErrors();
+    expect(DB::table('offer_drafts')->count())->toBe(0);
+    // A little more, with the same terms.
+    $this->post("/offers/{$round->id}/raise", ['by' => 500])->assertSessionHasNoErrors();
+    expect(Offer::query()->sole()->now()->price)->toBe(61_050_000);
+});
+
+it('tells the buyer where the agent is with the offer', function (): void {
+    $round = ($this->open)();
+    ($this->bid)($this->ben, $round, 600000);
+    ($this->bid)($this->cat, $round, 610000);
+    [$ben, $cat] = Offer::query()->orderBy('id')->get()->all();
+    $this->actingAs($this->tom)->post("/offers/{$round->id}/progress/{$ben->id}", ['to' => 'progressed'])->assertNotFound();
+    $this->actingAs($this->mia)->post("/offers/{$round->id}/progress/{$ben->id}", ['to' => 'incomplete'])->assertSessionHasErrors('words');
+    $this->post("/offers/{$round->id}/progress/{$ben->id}", ['to' => 'incomplete', 'words' => 'Your ID is not clear.'])->assertSessionHasNoErrors();
+    expect(($this->alerts)($this->ben))->toContain('Your offer needs something');
+    // A better offer is looked at again.
+    ($this->bid)($this->ben, $round, 620000)->assertSessionHasNoErrors();
+    expect($ben->refresh()->progress)->toBe('received');
+    $this->actingAs($this->mia)->post("/offers/{$round->id}/progress/{$cat->id}", ['to' => 'declined'])->assertSessionHasNoErrors();
+    expect($cat->refresh()->status)->toBe('out');
+    $this->post("/offers/{$round->id}/choose/{$cat->id}", ['how' => 'By email'])->assertSessionHasErrors('offer');
+});
+
+it('asks the agent for a code before a buyer is chosen, and marks the home as under offer', function (): void {
+    $this->mock(MobileProof::class, function ($mock): void {
+        $mock->shouldReceive('canAsk')->andReturn(true);
+        $mock->shouldReceive('tidy')->andReturn('+61412345678');
+        $mock->shouldReceive('send')->once();
+        $mock->shouldReceive('check')->andReturnUsing(fn (string $for, string $phone, string $code): bool => $code === '123456');
+    });
+    $round = ($this->open)();
+    ($this->bid)($this->ben, $round, 600000);
+    $offer = Offer::query()->sole();
+    $this->actingAs($this->mia)->post("/offers/{$round->id}/choose/{$offer->id}", ['how' => 'By email'])->assertSessionHasErrors('code');
+    $this->post("/offers/{$round->id}/code/{$offer->id}")->assertSessionHasNoErrors();
+    $this->post("/offers/{$round->id}/choose/{$offer->id}", ['how' => 'By email', 'code' => '000000'])->assertSessionHasErrors('code');
+    $this->post("/offers/{$round->id}/choose/{$offer->id}", ['how' => 'By email', 'code' => '123456'])->assertSessionHasNoErrors();
+    expect($this->home->refresh()->status->value)->toBe('under_offer');
+    $this->post("/offers/{$round->id}/fell", ['reason' => 'The bank said no'])->assertSessionHasNoErrors();
+    expect($this->home->refresh()->status->value)->toBe('active');
+});
+
+it('needs a plan once HQ sells one, and a plan of nothing is free', function (): void {
+    $free = Product::query()->create(['kind' => Kind::Offers, 'name' => 'Offers for 30 days', 'position' => 1, 'is_on' => true, 'rule' => (new PackageRule(days: 30))->toArray()]);
+    $free->prices()->create(['starts_on' => '2027-04-01', 'rows' => [['amount' => 0]]]);
+    $land = Product::query()->create(['kind' => Kind::Offers, 'name' => 'For land', 'position' => 2, 'is_on' => true, 'rule' => (new PackageRule(days: 90, kinds: ['land']))->toArray()]);
+    $land->prices()->create(['starts_on' => '2027-04-01', 'rows' => [['amount' => 7900]]]);
+    $this->actingAs($this->mia)->post('/offers', $this->set)->assertSessionHasErrors('plan');
+    $this->get("/offers/setup/{$this->home->id}")->assertInertia(fn ($page) => $page->has('plans', 1)->where('plans.0.price', 0)->where('pass', null));
+    $this->post("/offers/setup/{$this->home->id}/plan", ['plan' => $land->id])->assertSessionHasErrors('plan');
+    $this->actingAs($this->tom)->post("/offers/setup/{$this->home->id}/plan", ['plan' => $free->id])->assertNotFound();
+    $this->actingAs($this->mia)->post("/offers/setup/{$this->home->id}/plan", ['plan' => $free->id])->assertSessionHasNoErrors();
+    ($this->open)();
+    // A paid plan starts when the bill is paid, once, also when the news comes twice.
+    $paid = new RecordedEvent(['name' => 'billing.paid', 'payload' => ['kind' => 'offers', 'bill' => 7, 'lines' => [['product' => $land->id, 'name' => 'For land', 'subject' => $this->home->id, 'amount' => 7900, 'credits' => 0, 'days' => 90, 'early' => false]]]]);
+    app(OnPaid::class)->handle($paid);
+    app(OnPaid::class)->handle($paid);
+    expect(DB::table('offer_passes')->where('bill_id', 7)->count())->toBe(1);
 });

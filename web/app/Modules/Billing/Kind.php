@@ -12,6 +12,8 @@ enum Kind: string
     case Boost = 'boost';
     case Featured = 'featured';
     case Early = 'early';
+    /** Taking offers for one home. */
+    case Offers = 'offers';
     /** Agreed before, not bought in the shop: what an agent pays for a seller who was sent to them. */
     case Referral = 'referral';
 
@@ -21,13 +23,13 @@ enum Kind: string
     /** Sold for a number of days, with one price. */
     public function isForDays(): bool
     {
-        return in_array($this, [self::Boost, self::Featured, self::Early], true);
+        return in_array($this, [self::Boost, self::Featured, self::Early, self::Offers], true);
     }
 
     public function label(): string
     {
         return match ($this) {
-            self::Listing => 'Listing package', self::Credits => 'AI credits', self::Advert => 'Local advert', self::Boost => 'Boost', self::Featured => 'Featured home', self::Early => 'Early Access', self::Referral => 'Referral fee', self::Member => 'Subscription',
+            self::Listing => 'Listing package', self::Credits => 'AI credits', self::Advert => 'Local advert', self::Boost => 'Boost', self::Featured => 'Featured home', self::Early => 'Early Access', self::Offers => 'Offer plan', self::Referral => 'Referral fee', self::Member => 'Subscription',
         };
     }
 }

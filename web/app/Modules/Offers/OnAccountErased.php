@@ -17,7 +17,7 @@ final readonly class OnAccountErased
             $user = $offer->user;
             $user !== null && $offer->stands() && ! in_array($offer->round->status, ['done', 'stopped'], true) && $this->deal->takeBack($offer, $user);
             $offer->id_files === null || $this->deal->dropId($offer);
-            $offer->update(['person' => null]);
+            $offer->update(['person' => null, 'details' => null, 'legal' => null]);
         }
     }
 }

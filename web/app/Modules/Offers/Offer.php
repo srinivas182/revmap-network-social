@@ -27,6 +27,9 @@ use LogicException;
  * @property int|null $cleared_by
  * @property CarbonImmutable|null $cleared_at
  * @property int|null $lead_id
+ * @property array<string, mixed>|null $details who buys, the loan and special wishes
+ * @property string $progress
+ * @property string|null $progress_words
  * @property array<string, string|null>|null $legal
  * @property CarbonImmutable $created_at
  * @property-read Round $round
@@ -35,13 +38,16 @@ use LogicException;
  */
 final class Offer extends Model
 {
+    /** Where the agent is with an offer. The buyer reads it too. */
+    public const PROGRESS = ['received' => 'Received', 'progressed' => 'Progressed', 'incomplete' => 'Incomplete', 'declined' => 'Declined'];
+
     protected $guarded = [];
 
-    protected $attributes = ['status' => 'in', 'person' => null, 'id_files' => null, 'id_at' => null, 'id_gone_at' => null, 'flag' => null, 'cleared_by' => null, 'cleared_at' => null, 'lead_id' => null, 'legal' => null];
+    protected $attributes = ['status' => 'in', 'person' => null, 'id_files' => null, 'id_at' => null, 'id_gone_at' => null, 'flag' => null, 'cleared_by' => null, 'cleared_at' => null, 'lead_id' => null, 'legal' => null, 'details' => null, 'progress' => 'received', 'progress_words' => null];
 
     protected function casts(): array
     {
-        return ['person' => 'array', 'legal' => 'encrypted:array', 'id_files' => 'array', ...array_fill_keys(['id_at', 'id_gone_at', 'cleared_at', 'created_at'], 'immutable_datetime')];
+        return ['person' => 'array', 'legal' => 'encrypted:array', 'details' => 'encrypted:array', 'id_files' => 'array', ...array_fill_keys(['id_at', 'id_gone_at', 'cleared_at', 'created_at'], 'immutable_datetime')];
     }
 
     /** @return BelongsTo<Round, $this> */

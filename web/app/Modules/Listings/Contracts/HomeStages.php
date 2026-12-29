@@ -12,4 +12,7 @@ interface HomeStages
 
     /** Moves it to the next step by the clock. Nothing happens when the home is somewhere else by now. */
     public function next(int $listingId, string $from, string $to): bool;
+
+    /** A buyer is chosen, or it fell through. A home of a CRM is changed there, so nothing happens here. */
+    public function underOffer(int $listingId, bool $isUnder): bool;
 }

@@ -16,6 +16,21 @@ final readonly class Stages implements HomeStages
         return Listing::query()->find($listingId)?->status->value;
     }
 
+    public function underOffer(int $listingId, bool $isUnder): bool
+    {
+        return DB::transaction(function () use ($listingId, $isUnder): bool {
+            $home = Listing::query()->lockForUpdate()->find($listingId);
+
+            if ($home === null || $home->fromCrm() || $home->status !== ($isUnder ? Status::Active : Status::UnderOffer)) {
+                return false;
+            }
+
+            $this->listings->save($home, ['status' => $isUnder ? Status::UnderOffer : Status::Active], null, 'clock');
+
+            return true;
+        });
+    }
+
     public function next(int $listingId, string $from, string $to): bool
     {
         return DB::transaction(function () use ($listingId, $from, $to): bool {
