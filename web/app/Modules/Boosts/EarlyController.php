@@ -40,7 +40,10 @@ final class EarlyController
         $slug = fn (PublicHome $home): string => $this->places->slug($home->suburb, $home->state, $home->postcode);
         $mine = array_values(array_filter($all, fn (PublicHome $home): bool => $isPro || in_array($home->id, $guest, true) || ($phases->get($home->id)?->step() !== 'agents' && ($isMember || in_array($home->id, $friend, true)))));
         $fits = $pass === null ? [] : array_values(array_map(fn (PublicHome $home): int => $home->id, array_filter($mine, fn (PublicHome $home): bool => $pass->wantsHome($home, $slug($home)))));
-        $counts = array_count_values(array_map(fn (PublicHome $home): string => $home->suburb, $all));
+        // A member opens a home only after the days of the agents, so only those count as open.
+        $open = array_filter($all, fn (PublicHome $home): bool => $phases->get($home->id)?->step() !== 'agents');
+        $next = $phases->only(array_map(fn (PublicHome $home): int => $home->id, array_filter($all, fn (PublicHome $home): bool => $phases->get($home->id)?->step() === 'agents')))->min('agents_until');
+        $counts = array_count_values(array_map(fn (PublicHome $home): string => $home->suburb, $open));
         arsort($counts);
 
         return Inertia::render('boosts/early', [
@@ -49,7 +52,7 @@ final class EarlyController
             'isPro' => $isPro, 'areas' => $this->report->areas(), 'isFull' => $request->boolean('full'), 'seen' => count($friend), 'mostHomes' => Invite::HOMES, 'invites' => $user === null ? [] : $this->friends->mine($user), 'left' => $user === null ? 0 : $this->friends->left($user), 'usual' => app(Settings::class)->get('early.agent-days'),
             'isMember' => $isMember, 'ends' => $isMember ? $pass->ends_at->toIso8601String() : null, 'signedIn' => $user !== null, 'canPay' => $this->till->isOpen($user), 'fits' => $fits,
             'homes' => array_map(fn (PublicHome $home): array => [...$home->card, 'visit' => $home->nextVisit, 'opens' => $phases->get($home->id)?->early_until->toIso8601String(), 'step' => $phases->get($home->id)?->step() ?? 'members', 'members' => $phases->get($home->id)?->agents_until?->toIso8601String()], array_slice($mine, 0, 100)),
-            'total' => count($all), 'suburbs' => array_slice(array_map(fn (string $name, int $count): array => ['name' => $name, 'count' => $count], array_keys($counts), $counts), 0, 12),
+            'total' => count($open), 'first' => count($all) - count($open), 'next' => $next?->toIso8601String(), 'suburbs' => array_slice(array_map(fn (string $name, int $count): array => ['name' => $name, 'count' => $count], array_keys($counts), $counts), 0, 12),
             'days' => (int) app(Settings::class)->get('early.days'), 'packs' => array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name'], 'days' => (int) $one['rule']['days'], 'price' => $one['from'], 'later' => $one['later']], $this->till->shelf('early')),
             'wants' => ['places' => array_values(array_map(fn (Suburb $one): array => ['slug' => $one->slug, 'label' => $one->label()], $this->places->named($pass->wants['places'] ?? []))), 'most' => $pass->wants['most'] ?? null, 'beds' => $pass->wants['beds'] ?? null],
         ]);

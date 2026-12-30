@@ -72,7 +72,7 @@ it('opens a home for agents first, then for members, then for everyone', functio
     $late = ($this->person)('Una New', Role::Agent, null, 'pending');
     expect(($this->sees)($this->tom, $home))->toBeTrue()->and(($this->sees)($this->bea, $home))->toBeTrue()->and(($this->sees)($this->ben, $home))->toBeFalse()->and(($this->sees)($late, $home))->toBeFalse();
     $this->actingAs($this->ben)->get("/property/{$home->id}")->assertInertia(fn ($page) => $page->where('home.members', fn (string $day): bool => str_starts_with($day, '2027-05-01'))->where('home.beds', null));
-    $this->get('/early')->assertInertia(fn ($page) => $page->has('homes', 0)->where('total', 1)->where('areas.0.agents', 1)->where('areas.0.members', 0));
+    $this->get('/early')->assertInertia(fn ($page) => $page->has('homes', 0)->where('total', 0)->where('first', 1)->has('next')->where('areas.0.agents', 1)->where('areas.0.members', 0));
     $this->actingAs($this->bea)->get('/early')->assertInertia(fn ($page) => $page->where('isPro', true)->has('homes', 1)->where('homes.0.step', 'agents'));
 
     $this->travel(5)->days();
