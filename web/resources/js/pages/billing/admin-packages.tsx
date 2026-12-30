@@ -60,10 +60,10 @@ export default function Packages(props: Props) {
     const count = (key: Part) => products.filter((one) => part(one.kind) === key).length;
     const add: ReactNode = seen === 'homes' ? <ButtonLink href="/admin/packages/home/new"><Plus size={19} aria-hidden />Add a package</ButtonLink>
         : seen === 'credits' ? <Button onClick={() => setOpen({ what: 'add', kind: 'credits' })}><Plus size={19} aria-hidden />Add a pack</Button>
-            : seen === 'offers' ? <Button onClick={() => setOpen({ what: 'add', kind: 'offers' })}><Plus size={19} aria-hidden />Add a plan</Button>
+            : seen === 'offers' ? <ButtonLink href="/admin/packages/plan/offers/new"><Plus size={19} aria-hidden />Add a plan</ButtonLink>
                 : seen === 'codes' ? <Button onClick={() => setOpen({ what: 'code' })}><Plus size={19} aria-hidden />Add a code</Button>
                 : seen === 'seen' ? <Button onClick={() => setOpen({ what: 'add', kind: 'boost' })}><Plus size={19} aria-hidden />Add one</Button>
-                    : seen === 'early' ? <Button onClick={() => setOpen({ what: 'add', kind: 'early' })}><Plus size={19} aria-hidden />Add a plan</Button>
+                    : seen === 'early' ? <ButtonLink href="/admin/packages/plan/early/new"><Plus size={19} aria-hidden />Add a plan</ButtonLink>
                         : seen === 'adverts' ? <Button look="line" onClick={() => setGuide(true)}><Eye size={19} aria-hidden />Layout and sizes</Button> : undefined;
     return (
         <>
@@ -134,7 +134,7 @@ function Box({ one, campaigns, kinds, icon: Icon, colour, open }: { one: Product
             <dl className="mt-3 mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">{[...facts, ['Sold, 30 days', one.sold === 0 ? 'None' : `${formatNumber(one.sold)}, ${formatMoney(one.taken)}`]].map(([name, value]) => <div key={name} className="col-span-2 grid grid-cols-subgrid"><dt className="text-ink-soft">{name}</dt><dd className="text-right font-medium">{value}</dd></div>)}</dl>
             <div className="mt-auto grid grid-cols-3 gap-2">
                 <button type="button" aria-label={`Price of ${one.name}`} onClick={() => open({ what: 'price', product: one })} className={`${base} ${price === null ? 'border-action bg-action text-white hover:bg-action-dark' : 'border-line-strong hover:bg-canvas'}`}><CircleDollarSign size={17} aria-hidden />Price</button>
-                {one.kind === 'advert' ? <span /> : one.kind === 'listing' ? <Link href={`/admin/packages/home/${one.id}`} aria-label={`Edit ${one.name}`} className={`${base} border-line-strong hover:bg-canvas`}><PencilLine size={17} aria-hidden />Edit</Link> : <button type="button" aria-label={`Edit ${one.name}`} onClick={() => open({ what: 'edit', product: one })} className={`${base} border-line-strong hover:bg-canvas`}><PencilLine size={17} aria-hidden />Edit</button>}
+                {one.kind === 'advert' ? <span /> : ['listing', 'early', 'offers'].includes(one.kind) ? <Link href={one.kind === 'listing' ? `/admin/packages/home/${one.id}` : `/admin/packages/plan/${one.id}`} aria-label={`Edit ${one.name}`} className={`${base} border-line-strong hover:bg-canvas`}><PencilLine size={17} aria-hidden />Edit</Link> : <button type="button" aria-label={`Edit ${one.name}`} onClick={() => open({ what: 'edit', product: one })} className={`${base} border-line-strong hover:bg-canvas`}><PencilLine size={17} aria-hidden />Edit</button>}
                 <button type="button" aria-label={`View ${one.name}`} onClick={() => open({ what: 'see', product: one })} className={`${base} border-line-strong hover:bg-canvas`}><Eye size={17} aria-hidden />View</button>
             </div>
         </Card></li>

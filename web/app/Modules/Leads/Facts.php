@@ -78,6 +78,11 @@ final class Facts implements LeadFacts
         return $this->behind($agencyId, 'leads', $from, CarbonImmutable::now(), $agents)->toBase()->selectRaw("to_char(leads.created_at at time zone 'Australia/Melbourne', 'YYYY-MM') as month, count(*) as total")->groupBy('month')->pluck('total', 'month')->map(fn (mixed $total): int => (int) $total)->all();
     }
 
+    public function byType(int $agencyId, CarbonImmutable $from, CarbonImmutable $to, ?array $agents = null): array
+    {
+        return $this->behind($agencyId, 'leads', $from, $to, $agents)->toBase()->selectRaw("coalesce(leads.type, 'other') as what, count(*) as total")->groupBy('what')->orderByDesc('total')->orderBy('what')->pluck('total', 'what')->map(fn (mixed $one): int => (int) $one)->all();
+    }
+
     public function asked(array $homes, CarbonImmutable $since): array
     {
         return array_values(Lead::query()->toBase()->where('kind', 'home')->whereIn('subject_id', $homes)->where('created_at', '>=', $since)->distinct()->pluck('subject_id')->map(fn (mixed $id): int => (int) $id)->all());

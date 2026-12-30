@@ -1,26 +1,26 @@
 import { copyText } from '@/lib/copy';
 import { Head, Link, router } from '@inertiajs/react';
-import { CircleCheck, Copy, Sparkles } from '@/ui/icons';
+import { CircleCheck, Copy, House, Sparkles } from '@/ui/icons';
 import { useState } from 'react';
 import { formatMonth, formatNumber } from '@/lib/format';
 import { postJson } from '@/lib/post-json';
 import type { AiOffer } from '@/ui/ai-tools';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, PageTitle } from '@/ui/card';
-import { LineChart, RankBars } from '@/ui/charts';
+import { Donut, LineChart, RankBars } from '@/ui/charts';
 import { DataTable } from '@/ui/data-table';
 import { KpiGrid } from '@/ui/kpi';
 
 type Numbers = { market: number; added: number; sold: number; value: number; opens: number; leads: number; waiting: number; won: number; wait: number | null };
 type Person = Numbers & { id: number; name: string; office: number | null; here: boolean };
-type Props = { days: number; periods: number[]; offices: Record<string, string>; office: number | null; seesAll: boolean; now: Numbers; before: Numbers; people: Person[]; months: { at: string; sold: number; leads: number }[]; quiet: { id: number; title: string }[]; ai: AiOffer };
+type Props = { days: number; periods: number[]; offices: Record<string, string>; office: number | null; seesAll: boolean; now: Numbers; before: Numbers; people: Person[]; months: { at: string; sold: number; leads: number }[]; status: { key: string; label: string; value: number }[]; types: Record<string, number>; quiet: { id: number; title: string }[]; ai: AiOffer };
 type Look = { key: string; title: string; detail: string; href: string };
 
 export const waitWords = (minutes: number | null) => (minutes === null ? '–' : minutes < 60 ? `${minutes} min` : minutes < 2880 ? `${+(minutes / 60).toFixed(1)} h` : `${Math.round(minutes / 1440)} days`);
 const short = (value: number) => (value >= 1e6 ? `$${+(value / 1e6).toFixed(1)}m` : `$${formatNumber(Math.round(value / 1000))}k`);
 const period = (days: number) => (days === 365 ? '12 months' : `${days} days`);
 
-export default function Results({ days, periods, offices, office, seesAll, now, before, people, months, quiet, ai }: Props) {
+export default function Results({ days, periods, offices, office, seesAll, now, before, people, months, status, types, quiet, ai }: Props) {
     const go = (next: { days?: number; office?: number | null }) => { const all = { days, office, ...next }; router.get('/results', { days: all.days, ...(all.office ? { office: all.office } : {}) }, { preserveScroll: true, preserveState: true }); };
     const open = (what: string, agent?: number) => `/results/records?${new URLSearchParams({ what, days: String(days), ...(office ? { office: String(office) } : {}), ...(agent ? { agent: String(agent) } : {}) })}`;
     const than = (key: 'sold' | 'leads' | 'opens' | 'added') => `${formatNumber(before[key])} before`;
@@ -33,8 +33,8 @@ export default function Results({ days, periods, offices, office, seesAll, now, 
     ];
     return (
         <>
-            <Head title="Results" />
-            <PageTitle title={seesAll ? 'Results' : 'Your results'}>Real numbers only. Press one to see what is behind it.</PageTitle>
+            <Head title="Business report" />
+            <PageTitle title={seesAll ? 'Business report' : 'Your business report'}>Real numbers only. Press one to see what is behind it.</PageTitle>
             <div className="mb-4 flex flex-wrap items-center gap-2.5">
                 <div role="group" aria-label="Period" className="flex gap-2">{periods.map((one) => <button key={one} type="button" aria-pressed={days === one} onClick={() => go({ days: one })} className={`min-h-11 rounded-pill border px-4 font-medium ${days === one ? 'border-action bg-action text-white' : 'border-line-strong bg-surface hover:bg-canvas'}`}>{period(one)}</button>)}</div>
                 {Object.keys(offices).length > 0 && <select aria-label="Office" value={office ?? ''} onChange={(event) => go({ office: event.target.value ? +event.target.value : null })} className="min-h-11 rounded-control border border-line-strong bg-surface px-3 max-sm:w-full"><option value="">Every office</option>{Object.entries(offices).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>}
@@ -50,6 +50,11 @@ export default function Results({ days, periods, offices, office, seesAll, now, 
                 <div className="grid gap-4 xl:grid-cols-[1fr_1.35fr] xl:items-start lg:gap-5">
                     <Card title="Worth a look">{looks.length === 0 ? <p className="flex items-center gap-2.5 text-good"><CircleCheck size={22} aria-hidden />Nothing needs you now.</p> : <ul>{looks.map((one) => <li key={one.key} className="flex items-center gap-3 border-t border-line py-3 first:border-0 first:pt-0 last:pb-0"><div className="min-w-0 flex-1"><p className="font-semibold">{one.title}</p><p className="text-ink-soft">{one.detail}</p></div><ButtonLink href={one.href} look="line" className="w-24 shrink-0 px-3">See</ButtonLink></li>)}</ul>}</Card>
                     <Card title="Sold and leads" note="last 12 months"><LineChart title="Sold and leads by month" labels={months.map((one) => formatMonth(one.at))} series={[{ name: 'Leads', values: months.map((one) => one.leads) }, { name: 'Sold', values: months.map((one) => one.sold) }]} /></Card>
+                </div>
+                <div className="grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-5">
+                    <Card title="Property status overview" note="now, all homes">{status.every((one) => one.value === 0) ? <Empty title="No homes yet" icon={House}>Add your first listing.</Empty> : <><Donut items={status} what="homes" /><ButtonLink href="/listings" look="line" className="mt-4 w-full">Open the listings</ButtonLink></>}</Card>
+                    <Card title="Leads by type" note={`last ${period(days)}`}>{Object.keys(types).length === 0 ? <p className="text-ink-soft">No leads in this time.</p> : <RankBars items={Object.entries(types).map(([type, value]) => ({ label: type === 'other' ? 'Type not chosen' : type.charAt(0).toUpperCase() + type.slice(1), value }))} />}
+                        {seesAll && <><h3 className="mt-6 mb-3 border-t border-line pt-5 text-lg font-semibold">Top 5 agents, by homes on the market</h3>{people.every((one) => one.market === 0) ? <p className="text-ink-soft">No home is on the market.</p> : <RankBars items={[...people].filter((one) => one.id > 0 && one.market > 0).sort((a, b) => b.market - a.market).slice(0, 5).map((one) => ({ label: one.name, value: one.market }))} />}</>}</Card>
                 </div>
                 {seesAll && <Card title="By agent" note={`last ${period(days)}`}><DataTable caption="Results by agent" rows={people} rowKey={(one) => one.id} empty={<Empty title="No numbers yet">Add your team and your homes.</Empty>} columns={[
                     { key: 'name', label: 'Agent', cell: (one) => <>{one.name}{!one.here && <span className="ml-2"><Badge>Left</Badge></span>}{one.office !== null && offices[one.office] && <span className="block font-normal text-ink-soft">{offices[one.office]}</span>}</> },

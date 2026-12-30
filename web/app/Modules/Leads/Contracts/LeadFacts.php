@@ -45,6 +45,12 @@ interface LeadFacts
     public function byMonth(int $agencyId, CarbonImmutable $from, ?array $agents = null): array;
 
     /**
+     * @param  list<int>|null  $agents
+     * @return array<string, int> buyer, tenant, seller or another type => leads that came in these days, the most first
+     */
+    public function byType(int $agencyId, CarbonImmutable $from, CarbonImmutable $to, ?array $agents = null): array;
+
+    /**
      * @param  list<int>  $homes
      * @return list<int> those that someone asked about since then
      */

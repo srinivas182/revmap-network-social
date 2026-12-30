@@ -67,6 +67,13 @@ final class AgencyHomes implements AgencyListings
         return $found;
     }
 
+    public function byStatus(int $agencyId, ?array $agents = null): array
+    {
+        $found = Listing::query()->where('agency_id', $agencyId)->when($agents !== null, fn (Builder $query) => $query->whereIn('agent_id', $agents ?? []))->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+
+        return array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label(), 'value' => (int) ($found[$one->value] ?? 0)], Status::cases());
+    }
+
     public function records(int $agencyId, string $what, CarbonImmutable $from, CarbonImmutable $to, ?array $agents = null): array
     {
         $when = ['sold' => 'sold_on', 'opens' => 'listing_visits.starts_at'][$what] ?? 'published_at';

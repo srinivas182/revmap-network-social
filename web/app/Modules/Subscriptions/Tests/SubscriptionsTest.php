@@ -222,3 +222,24 @@ it('shows a member who paid under them, and what they get', function (): void {
     $props = $this->actingAs($this->up[1])->get('/network')->assertOk()->inertiaProps('subscriptions');
     expect($props['coming'])->toBe(891)->and($props['payments'])->toHaveCount(1)->and($props['payments'][0])->toMatchArray(['person' => 'Noah Reid', 'level' => 1, 'share' => '20%', 'cents' => 891, 'isReady' => false]);
 });
+
+it('uses the percentages of the plan when it has its own', function (): void {
+    $this->withoutMiddleware(EnsureRecentSignIn::class);
+    $hq = User::factory()->create(['is_staff' => true, 'staff_areas' => null]);
+    $plan = Plan::query()->where('name', 'Agent')->sole();
+    $form = ['name' => 'Agent', 'roles' => ['agent'], 'points' => [], 'monthly' => 4900, 'yearly' => 49000, 'trial_days' => 30, 'is_on' => true];
+    $this->actingAs($hq)->put("/admin/subscriptions/plans/{$plan->id}", [...$form, 'split' => ['commission' => 5000, 'levels' => [6500, 1200, 800, 600, 500, 401]]])->assertSessionHasErrors('split.levels');
+    $this->put("/admin/subscriptions/plans/{$plan->id}", [...$form, 'split' => ['commission' => 10001, 'levels' => [6500, 1200, 800, 600, 500, 400]]])->assertSessionHasErrors('split.commission');
+    $this->put("/admin/subscriptions/plans/{$plan->id}", [...$form, 'split' => ['commission' => 5000, 'levels' => [6500, 1200, 800, 600, 500, 400]]])->assertSessionHasNoErrors();
+
+    $this->actingAs($this->noah)->get('/subscription');
+    $this->post('/subscription', ['cycle' => 'month'], ['X-Inertia' => 'true']);
+    ($this->pay)();
+    $net = 4900 - 445;
+    // Half of the payment, divided 65, 12, 8, 6, 5 and 4.
+    expect(DB::table('subscription_parts')->orderBy('level')->pluck('cents')->map(intval(...))->all())->toBe(array_map(fn (int $share): int => intdiv($net * $share, 10000), [3250, 600, 400, 300, 250, 200]));
+
+    // Back to the usual levels. What was divided stays as it was.
+    $this->actingAs($hq)->put("/admin/subscriptions/plans/{$plan->id}", $form)->assertSessionHasNoErrors();
+    expect($plan->refresh()->split)->toBeNull()->and((int) DB::table('subscription_parts')->where('level', 1)->value('share'))->toBe(3250);
+});

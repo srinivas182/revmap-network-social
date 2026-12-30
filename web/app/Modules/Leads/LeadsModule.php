@@ -19,6 +19,7 @@ use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
+use App\Platform\Settings\Settings;
 use Illuminate\Console\Scheduling\Schedule;
 
 final class LeadsModule extends Module
@@ -73,7 +74,8 @@ final class LeadsModule extends Module
             return [new MenuItem('Enquiry types', '/admin/enquiry-types', 'help', 53, StaffArea::Pages)];
         }
 
-        return in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) && app(Features::class)->enabled('leads.on', auth()->user()) ? [new MenuItem('Enquiries', '/enquiries', 'enquiries', 12, permission: Permission::Leads), new MenuItem('Leads', '/leads', 'leads', 12, permission: Permission::Leads)] : [];
+        // The leads belong to the agents. An agency sees them in its business report, and gets the page back when HQ lets it write leads.
+        return in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser], true) && app(Features::class)->enabled('leads.on', auth()->user()) ? [new MenuItem('Enquiries', '/enquiries', 'enquiries', 12, permission: Permission::Leads), ...($role->role === Role::Agency && ! app(Settings::class)->get('leads.by-agency') ? [] : [new MenuItem('Leads', '/leads', 'leads', 12, permission: Permission::Leads)])] : [];
     }
 
     public function bindings(): array

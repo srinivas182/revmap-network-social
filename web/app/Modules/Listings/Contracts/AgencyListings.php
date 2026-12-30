@@ -40,6 +40,14 @@ interface AgencyListings
     public function tally(int $agencyId, CarbonImmutable $from, CarbonImmutable $to, ?array $agents = null): array;
 
     /**
+     * Every home of the agency, also drafts and what ended, by where it stands now.
+     *
+     * @param  list<int>|null  $agents
+     * @return list<array{key: string, label: string, value: int}> in the order of the life of a home
+     */
+    public function byStatus(int $agencyId, ?array $agents = null): array;
+
+    /**
      * The homes behind one of those numbers.
      *
      * @param  list<int>|null  $agents

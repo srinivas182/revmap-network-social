@@ -6,6 +6,7 @@ import { Card, Notice, PageTitle } from '@/ui/card';
 import { SelectField, TextField, Toggle } from '@/ui/field';
 import { ArrowLeft, Plus, Trash2 } from '@/ui/icons';
 import { TextArea } from '@/ui/text-area';
+import { Bar, levelNames as levels, Line, number, plain } from './levels';
 import type { Campaign } from './packages';
 
 type Saved = { upto?: number; amount?: number; list?: number; social?: number };
@@ -15,9 +16,6 @@ type Props = {
     product: { id: number; name: string; summary: string | null; points: string; on: boolean; for: string | null; kinds: string[]; campaign: string; start: number; days: number; credits: number; gift: number | null; endsFree: boolean; from: string | null; rows: Saved[] } | null;
     split: { admin: string; levels: string[]; social: string; raise: string };
 };
-const levels = ['Socialiser bonus', 'Level 1 bonus', 'Level 2 bonus', 'Level 3 bonus', 'Level 4 bonus', 'Level 5 bonus'];
-const number = (text: string) => Number(text.replace(/[,$%\s]/g, '')) || 0;
-const plain = (value: number) => String(Math.round(value * 10_000) / 10_000);
 const cents = (value: number) => formatMoney(Math.round(value * 100));
 const empty: Tier = { upto: '', intro: '', social: '', fee: '' };
 
@@ -75,7 +73,7 @@ export default function PackageForm({ campaigns, kinds, today, product, split, o
             <Head title={product ? `Update ${product.name}` : 'Add a listing package'} />
             <Link href="/admin/packages?show=homes" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Listing plan</Link>
             <PageTitle title={product ? 'Update listing package' : 'Add listing package'}>{product ? 'A change counts for homes that are paid from now on. Homes that are paid already keep what they had.' : 'It is not on sale until you switch it on.'}</PageTitle>
-            {Object.keys(errors).length > 0 && <div className="mb-4"><Notice tone="bad">Something is missing or not right. Look at the red fields.</Notice></div>}
+            {Object.keys(errors).some((key) => key !== 'is_it_you') && <div className="mb-4"><Notice tone="bad">Something is missing or not right. Look at the red fields.</Notice></div>}
             <form onSubmit={send} noValidate className="grid gap-4 xl:grid-cols-[1fr_19rem] xl:items-start xl:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     <Card title="Package details"><div className="grid gap-4 sm:grid-cols-2">
@@ -127,13 +125,4 @@ export default function PackageForm({ campaigns, kinds, today, product, split, o
             </form>
         </>
     );
-}
-
-function Bar({ sum }: { sum: number }) {
-    const isOver = sum > 100;
-    return <div className="mt-4"><div className="mb-1.5 flex justify-between gap-3 font-semibold"><span>Total bonus distribution</span><span className={`tabular-nums ${isOver ? 'text-bad' : ''}`}>{plain(sum)}%</span></div><div aria-hidden className="h-3 overflow-hidden rounded-pill bg-line"><span className={`block h-full rounded-pill ${isOver ? 'bg-bad' : 'bg-action'}`} style={{ width: `${Math.min(100, sum)}%` }} /></div><p className="mt-1 text-sm text-ink-soft">{isOver ? `${plain(sum - 100)}% too much` : `${plain(100 - sum)}% remaining${sum < 100 ? ', it stays with SRE' : ''}`}</p></div>;
-}
-
-function Line({ name, value, strong = false }: { name: string; value: string; strong?: boolean }) {
-    return <div className="flex justify-between gap-4"><dt className={strong ? 'font-semibold' : 'text-ink-soft'}>{name}</dt><dd className={`tabular-nums ${strong ? 'font-bold' : 'font-medium'}`}>{value}</dd></div>;
 }

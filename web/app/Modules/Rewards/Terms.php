@@ -64,7 +64,7 @@ final readonly class Terms
     public static function read(array $input): array
     {
         $good = Validator::make($input, [
-            'name' => ['required', 'string', 'max:60'], 'kind' => ['required', Rule::in(['listing', 'advert', 'credits'])], 'part' => ['required', Rule::in(['whole', 'fee', 'social'])],
+            'name' => ['required', 'string', 'max:60'], 'kind' => ['required', Rule::in(['listing', 'advert', 'credits', 'offers'])], 'part' => ['required', Rule::in(['whole', 'fee', 'social'])],
             'shares' => ['required', 'array:'.implode(',', array_column(Who::cases(), 'value'))], 'shares.*' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
             'months' => ['nullable', 'integer', 'min:1', 'max:120'], 'release' => ['required', Rule::in(array_keys(self::RELEASES))], 'days' => ['required', 'integer', 'min:0', 'max:180'],
             'credit' => ['required', Rule::in(self::CREDITS)], 'points' => ['array:'.implode(',', array_keys(self::POINTS))], 'points.*' => ['nullable', 'integer', 'min:0', 'max:1000'], 'both' => ['required', Rule::in(['first', 'last', 'even'])], 'agency' => ['required', 'boolean'],
@@ -119,11 +119,14 @@ final readonly class Terms
     /**
      * The percentages that stand in the package itself. Everything else, such as when it is ready, stays as in the rule.
      *
-     * @param  array{admin: int, levels: list<int>, social: int, raise: int}|null  $split
+     * @param  array{admin: int, levels: list<int>, social: int, raise: int, payout?: int}|null  $split
      */
     public function forPackage(string $part, ?array $split): self
     {
-        if ($split === null || $part === 'whole') {
+        // An offer plan has one part, and says itself how much of the price is for the network.
+        $payout = $split['payout'] ?? null;
+
+        if ($split === null || ($part === 'whole' && $payout === null)) {
             return $this;
         }
 
@@ -135,7 +138,7 @@ final readonly class Terms
 
         foreach (['introducer', 'second', 'third', 'fourth', 'fifth', 'sixth'] as $at => $who) {
             // The level is a part of what the admin fee leaves.
-            $shares[$who] = intdiv((10_000 - $split['admin']) * ($split['levels'][$at] ?? 0), 10_000);
+            $shares[$who] = intdiv(intdiv(($payout ?? 10_000) * (10_000 - $split['admin']), 10_000) * ($split['levels'][$at] ?? 0), 10_000);
         }
 
         return self::from([...$this->toArray(), 'shares' => ['sre' => 10_000 - array_sum($shares), ...array_filter($shares)]]);
@@ -182,7 +185,7 @@ final readonly class Terms
     {
         $of = match ($part) {
             'fee' => 'the listing fee', 'social' => 'the social fee', default => match ($kind) {
-                'advert' => 'the price of a local advert', 'credits' => 'the price of AI credits', default => 'the package price'
+                'advert' => 'the price of a local advert', 'credits' => 'the price of AI credits', 'offers' => 'the price of an offer plan', default => 'the package price'
             }
         };
         $lines = [];
