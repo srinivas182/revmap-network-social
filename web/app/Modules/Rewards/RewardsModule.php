@@ -64,7 +64,7 @@ final class RewardsModule extends Module
 
     public function listeners(): array
     {
-        return ['billing.received' => [OnReceived::class], 'billing.changed' => [OnReceiptChanged::class], 'listing.changed' => [OnListingChanged::class]];
+        return ['billing.received' => [OnReceived::class], 'billing.changed' => [OnReceiptChanged::class], 'listing.changed' => [OnListingChanged::class], 'billing.package-closed' => [OnPackageClosed::class]];
     }
 
     public function bindings(): array

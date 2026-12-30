@@ -131,4 +131,12 @@ final class Facts implements LeadFacts
 
         return $found === null || (int) $found->total < 5 ? null : (int) round((float) $found->middle);
     }
+
+    public function knewBefore(int $leadId, CarbonImmutable $at): bool
+    {
+        $lead = Lead::query()->find($leadId);
+
+        return $lead !== null && ($lead->email !== null || $lead->phone !== null || $lead->person_id !== null) && Lead::query()->where('board', $lead->board)->where('created_at', '<', $at)
+            ->where(fn ($any) => $any->when($lead->email !== null, fn ($one) => $one->orWhere('email', $lead->email))->when($lead->phone !== null, fn ($one) => $one->orWhere('phone', $lead->phone))->when($lead->person_id !== null, fn ($one) => $one->orWhere('person_id', $lead->person_id)))->exists();
+    }
 }

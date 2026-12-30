@@ -73,6 +73,9 @@ interface LeadFacts
     /** @return list<int> members who bought or rented this home, as the agent marked it */
     public function buyers(int $listingId): array;
 
+    /** Whether the person of this lead wrote to the same agency before this moment, about any home. */
+    public function knewBefore(int $leadId, CarbonImmutable $at): bool;
+
     /** @return array<int, array{name: string, about: string}> members with an open lead at this agent */
     public function clients(int $agentId): array;
 

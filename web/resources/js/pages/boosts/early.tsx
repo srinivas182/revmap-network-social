@@ -83,7 +83,7 @@ function Invites({ invites, left, mostHomes }: { invites: Invite[]; left: number
     return (
         <section className="mt-5 rounded-card border border-line p-4 sm:p-6"><h2 className="text-2xl font-bold">People you invited</h2><p className="mt-1 text-ink-soft">Open a home in step 2 and press “Invite someone to this home”. {left} {left === 1 ? 'invitation' : 'invitations'} left today. A guest sees {mostHomes} homes at most.</p>
             {invites.length > 0 && <ul className="mt-3">{invites.map((one) => <li key={one.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line py-3"><span className="min-w-0"><strong className="block font-semibold wrap-anywhere">{one.email}</strong><Link href={`/property/${one.link}`} className="text-ink-soft underline">{one.home}</Link></span><Badge tone={states[one.state][1]}>{states[one.state][0]}</Badge></li>)}</ul>}
-            <p className="mt-3 text-sm text-ink-soft">The first invitation that a person accepts counts. Money is earned only when a home is sold, and not when the agent knew the buyer already. If people disagree, SRE decides.</p>
+            <p className="mt-3 text-sm text-ink-soft">The first invitation that a person accepts counts. An invitation counts like any share of that home, under the reward rules. When the agent knew the buyer already, SRE looks at it and decides.</p>
         </section>
     );
 }

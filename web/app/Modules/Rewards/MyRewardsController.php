@@ -31,7 +31,7 @@ final class MyRewardsController
         return back()->with('message', 'Thank you. A person looks at it again, and you hear from us.');
     }
 
-    private const DID = ['asked' => 'asked the agent', 'booked' => 'booked a visit', 'came' => 'came to see it', 'bought' => 'bought the home'];
+    private const DID = ['asked' => 'asked the agent', 'booked' => 'booked a visit', 'came' => 'came to see it', 'offered' => 'made an offer', 'contract' => 'asked for the contract', 'bought' => 'bought the home'];
 
     /**
      * Homes this member shared where someone did more than look, while the bonus is not divided yet.
@@ -53,14 +53,19 @@ final class MyRewardsController
                 continue;
             }
 
-            $buyer = $pot->source->rule->read()->credit === 'buyer';
+            $terms = $pot->source->rule->read();
+            $buyer = $terms->credit === 'buyer';
+            $over = $terms->release === 'closed' ? 'when the home is sold, taken off for good, or after 12 months' : 'when the home is sold';
             $bought = array_filter($mine, fn (Brought $one): bool => $one->step === 'bought') !== [];
             $counts = array_count_values(array_map(fn (Brought $one): string => $one->step, $mine));
             [$state, $words] = match (true) {
+                $pot->status === 'check' && $terms->empty === 'hold' && ! $buyer => ['SRE looks at it', 'A person at SRE looks at who shared this home.'],
                 $pot->status === 'check' => ['SRE looks at it', 'The home is sold, and nobody is marked as the buyer. SRE asks the agent who bought it.'],
+                $pot->ready_on === null && $terms->credit === 'top' => ['Waits for the sale', "The bonus is divided {$over}, among the best {$terms->top} people who shared, by points."],
                 $pot->ready_on === null => ['Waits for the sale', $buyer ? 'When the home is sold to someone you brought, the bonus is yours.' : 'When the home is sold, the bonus is divided among everyone who brought people.'],
+                $pot->ready_on->isFuture() && $terms->credit === 'top' => ['Package over', "The bonus is divided after the waiting days, among the best {$terms->top} people who shared, by points."],
                 $pot->ready_on->isFuture() => ['Sold', 'The bonus is divided after the waiting days. '.($buyer && ! $bought ? 'It goes to who brought the buyer. Nobody you brought is marked as the buyer now.' : 'Then your part stands here.')],
-                default => ['Sold', 'The bonus is being divided now. Look again in a few minutes.'],
+                default => [$terms->release === 'closed' ? 'Package over' : 'Sold', 'The bonus is being divided now. Look again in a few minutes.'],
             };
             $all[] = ['id' => $home, 'about' => Str::after($pot->source->about, ', '), 'state' => $state, 'words' => $words, 'on' => $pot->status === 'waiting' && $pot->ready_on?->isFuture() ? $pot->ready_on->toIso8601String() : null, 'steps' => array_map(fn (string $step, int $many): string => ($many === 1 ? '1 person you brought ' : "{$many} people you brought ").(self::DID[$step] ?? $step), array_keys($counts), $counts)];
         }
@@ -79,7 +84,7 @@ final class MyRewardsController
             'sums' => array_map(fn (string $key): array => ['key' => $key, 'label' => Reward::STATES[$key], 'money' => (int) ($sum[$key]->money ?? 0), 'total' => (int) ($sum[$key]->total ?? 0)], ['ready', 'waiting', 'check']),
             'months' => array_map(fn (int $ahead): array => ['at' => $at = $start->addMonths($ahead)->format('Y-m'), 'money' => (int) ($months[$at] ?? 0)], range(0, 5)),
             'rewards' => $mine()->with('source')->orderByDesc('id')->limit(100)->get()->map(fn (Reward $one): array => [
-                'id' => $one->id, 'title' => $one->who === Who::Sharer ? 'You shared this home' : ($one->who === Who::Introducer ? rtrim($one->why[0] ?? 'You introduced someone', '.') : 'Someone you introduced brought a customer'), 'about' => ($one->who === Who::Sharer ? $one->source->about : Str::before($one->source->about, ', ')).', paid '.$one->source->paid_at->setTimezone('Australia/Melbourne')->format('j M'), 'left' => $one->left(), 'back' => $one->back, 'status' => $one->status, 'label' => Reward::STATES[$one->status],
+                'id' => $one->id, 'title' => $one->who === Who::Sharer ? 'You shared this home' : ($one->who === Who::Introducer ? rtrim($one->why[0] ?? 'You introduced someone', '.') : 'Someone you introduced brought a customer'), 'about' => ($one->who === Who::Sharer ? $one->source->about : Str::before($one->source->about, ', ')).($one->who === Who::Sharer || $one->rest === null ? '' : ($one->rest === 0 ? ', for the listing' : ', for the days on the market')).', paid '.$one->source->paid_at->setTimezone('Australia/Melbourne')->format('j M'), 'left' => $one->left(), 'back' => $one->back, 'status' => $one->status, 'label' => Reward::STATES[$one->status],
                 'mayAsk' => $one->mayAsk(), 'asked' => $one->asked_at !== null && $one->asked_done_at === null, 'why' => $one->why, 'pot' => $one->source->amount, 'whole' => $one->amount, 'reason' => $one->status === 'cancelled' ? $one->reason : null, 'paidAt' => $one->source->paid_at->toIso8601String(), 'readyOn' => $one->status === 'waiting' ? $one->ready_on?->toIso8601String() : null,
             ]),
             'coming' => $this->coming($user),

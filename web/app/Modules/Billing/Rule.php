@@ -14,20 +14,21 @@ final readonly class Rule
      * @param  int  $credits  AI credits that come with it
      * @param  int|null  $spot  an advert's place on the page
      * @param  bool  $endsFree  a home taken off the market owes nothing more, and goes on where it stopped when it comes back
+     * @param  int  $open  percent of a package by the day that is for the listing itself; the days use the other part
      * @param  int|null  $gift  cents that SRE gives to the group a seller picked; null means the sum in the settings
      */
-    public function __construct(public ?Campaign $campaign = null, public int $first = 100, public int $days = 0, public array $kinds = [], public int $credits = 0, public ?int $spot = null, public bool $endsFree = false, public ?int $gift = null) {}
+    public function __construct(public ?Campaign $campaign = null, public int $first = 100, public int $days = 0, public array $kinds = [], public int $credits = 0, public ?int $spot = null, public bool $endsFree = false, public ?int $gift = null, public int $open = 50) {}
 
     /** @param array<string, mixed> $saved */
     public static function from(array $saved): self
     {
-        return new self(Campaign::tryFrom((string) ($saved['campaign'] ?? '')), (int) ($saved['first'] ?? 100), (int) ($saved['days'] ?? 0), array_values($saved['kinds'] ?? []), (int) ($saved['credits'] ?? 0), isset($saved['spot']) ? (int) $saved['spot'] : null, (bool) ($saved['endsFree'] ?? false), isset($saved['gift']) ? (int) $saved['gift'] : null);
+        return new self(Campaign::tryFrom((string) ($saved['campaign'] ?? '')), (int) ($saved['first'] ?? 100), (int) ($saved['days'] ?? 0), array_values($saved['kinds'] ?? []), (int) ($saved['credits'] ?? 0), isset($saved['spot']) ? (int) $saved['spot'] : null, (bool) ($saved['endsFree'] ?? false), isset($saved['gift']) ? (int) $saved['gift'] : null, (int) ($saved['open'] ?? 50));
     }
 
     /** @return array<string, mixed> */
     public function toArray(): array
     {
-        return ['campaign' => $this->campaign?->value, 'first' => $this->first, 'days' => $this->days, 'kinds' => $this->kinds, 'credits' => $this->credits, 'spot' => $this->spot, 'endsFree' => $this->endsFree, 'gift' => $this->gift];
+        return ['campaign' => $this->campaign?->value, 'first' => $this->first, 'days' => $this->days, 'kinds' => $this->kinds, 'credits' => $this->credits, 'spot' => $this->spot, 'endsFree' => $this->endsFree, 'gift' => $this->gift, 'open' => $this->open];
     }
 
     /** A rental pays its first payment and nothing after. */
@@ -41,6 +42,18 @@ final readonly class Rule
         return intdiv($fee * $this->first + 50, 100);
     }
 
+    /** Paid in full at the start, counted by the day, and unused days go back. */
+    public function byRate(): bool
+    {
+        return $this->campaign?->byDay() === true && $this->first === 100 && $this->days > 0 && $this->open < 100;
+    }
+
+    /** The part for the listing itself, of what was paid. */
+    public function open(int $paid): int
+    {
+        return intdiv($paid * $this->open + 50, 100);
+    }
+
     public function fits(bool $rental, string $kind): bool
     {
         return $this->campaign?->isRental() === $rental && ($this->kinds === [] || in_array($kind, $this->kinds, true));
@@ -48,6 +61,13 @@ final readonly class Rule
 
     public function words(): string
     {
-        return $this->campaign?->words($this->first, $this->days, $this->endsFree) ?? 'Paid once.';
+        return ($this->byRate() ? $this->rate() : $this->campaign?->words($this->first, $this->days, $this->endsFree)) ?? 'Paid once.';
+    }
+
+    /** Said in full before anyone pays. */
+    private function rate(): string
+    {
+        return "Paid in full now. {$this->open}% is for the listing. The other ".(100 - $this->open)."% counts day by day for {$this->days} days, most on the first day. Sell sooner, and the unused days go back to you by themselves. A pause does not count."
+            .($this->endsFree ? ' If you stop for good, the unused days go back too.' : ' If you take the home off for good, nothing goes back.');
     }
 }

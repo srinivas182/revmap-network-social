@@ -46,6 +46,7 @@ final class Intake
             }
 
             $lead->kind === 'home' && $this->trail->step((int) $lead->subject_id, 'asked', "lead:{$lead->id}", $user);
+            $lead->kind === 'home' && in_array('contract', $wants, true) && $this->trail->step((int) $lead->subject_id, 'contract', "lead:{$lead->id}", $user);
             $asked = DB::table('lead_events')->where('lead_id', $lead->id)->whereIn('kind', ['came', 'again'])->count();
             $lead->update($this->score->of($lead, $asked));
 

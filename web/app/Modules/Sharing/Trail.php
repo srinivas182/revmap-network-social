@@ -103,7 +103,7 @@ final class Trail implements ShareTrail
             $first = $some->first();
             $shares = $first === null ? [] : $this->shares((int) $first->listing_id, array_values(array_unique($some->map(fn (stdClass $one): string => (string) $one->visitor)->all())), CarbonImmutable::parse($first->created_at));
 
-            return $last === null || $shares === [] ? null : new Brought($person, $some->whereNotNull('user_id')->first()?->user_id, self::known($last->step), $shares, CarbonImmutable::parse($last->created_at));
+            return $last === null || $shares === [] ? null : new Brought($person, $some->whereNotNull('user_id')->first()?->user_id, self::known($last->step), $shares, CarbonImmutable::parse($last->created_at), $some->reverse()->mapWithKeys(fn (stdClass $one): array => [self::known($one->step) => CarbonImmutable::parse($one->created_at)])->all());
         })->filter()->values();
         $done = DB::table('share_steps')->where('listing_id', $listingId)->distinct()->pluck('visitor')->all();
 

@@ -112,6 +112,8 @@ final readonly class Deal
             $this->maybeLater($round, $home);
             $this->maybeStart($round, $home);
             $isNew && $offer->update(['lead_id' => $this->leads->note($home->id, ['name' => $buyer->name, 'email' => $buyer->email, 'phone' => $buyer->phone], $buyer->id, 'offer', $version->inWords(), $agreed, ['contract'], true)]);
+            // An offer is a real step of whoever shared the home with this buyer.
+            $offer->lead_id === null || $this->trail->step($home->id, 'offered', "lead:{$offer->lead_id}", $buyer);
             $price = Version::money($version->price);
             $this->tellHosts($round, $home, "offer.{$version->id}", $isNew ? "New offer: {$price}" : "Better offer: {$price}", "{$offer->name()}, {$home->fullAddress}", $buyer->id);
 

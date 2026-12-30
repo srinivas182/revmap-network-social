@@ -14,10 +14,13 @@ final class Refunds
 {
     public function __construct(private readonly Book $book, private readonly Audit $audit, private readonly EventRecorder $events) {}
 
-    /** @param bool $stop also ends the later payments of the homes on it */
-    public function give(Bill $bill, int $amount, string $reason, ?User $by, bool $stop = false): Refund
+    /**
+     * @param  bool  $stop  also ends the later payments of the homes on it
+     * @param  int|null  $line  the home on the invoice it is for, when it is for one
+     */
+    public function give(Bill $bill, int $amount, string $reason, ?User $by, bool $stop = false, ?int $line = null): Refund
     {
-        return DB::transaction(function () use ($bill, $amount, $reason, $by, $stop): Refund {
+        return DB::transaction(function () use ($bill, $amount, $reason, $by, $stop, $line): Refund {
             $bill = Bill::query()->lockForUpdate()->findOrFail($bill->id);
 
             if ($bill->status !== 'paid' || $bill->intent === null || $amount < 1 || $amount > $bill->total - $bill->refunded) {
@@ -25,7 +28,7 @@ final class Refunds
             }
 
             $bill->update(['refunded' => $bill->refunded + $amount]);
-            $refund = $bill->refunds()->create(['number' => Book::number('refund'), 'user_id' => $by?->id, 'amount' => $amount, 'gst' => $bill->gst === 0 ? 0 : $this->book->gst($amount), 'reason' => $reason]);
+            $refund = $bill->refunds()->create(['number' => Book::number('refund'), 'user_id' => $by?->id, 'amount' => $amount, 'gst' => $bill->gst === 0 ? 0 : $this->book->gst($amount), 'reason' => $reason, 'bill_line_id' => $line]);
 
             if ($stop) {
                 FeePlan::query()->whereIn('bill_line_id', $bill->lines()->select('id'))->each(function (FeePlan $plan): void {

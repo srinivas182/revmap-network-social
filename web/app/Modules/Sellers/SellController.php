@@ -116,13 +116,15 @@ final class SellController
     /**
      * The package that this owner paid, also after they left an agent.
      *
-     * @return array{name: string, byOwner: bool, until: string|null, days: int, rest: int}|null
+     * @return array<string, mixed>|null
      */
     private function life(Card $card): ?array
     {
         $homes = array_values(array_unique(array_filter([$card->listing_id, ...$card->asks->pluck('listing_id')->all()])));
 
-        return collect(app(PackageLife::class)->of($homes))->where('byOwner', true)->last();
+        $of = collect(app(PackageLife::class)->of($homes))->where('byOwner', true);
+
+        return $of->isEmpty() ? null : [...$of->last(), 'home' => $of->keys()->last()];
     }
 
     public function prove(#[CurrentUser] User $user, Request $request, Papers $papers, int $id): RedirectResponse
@@ -173,6 +175,15 @@ final class SellController
         $cents = $shelf->giveBack($user, $this->homes->place($this->find($user, $id)->only(Card::ADDRESS)));
 
         return back()->with('message', '$'.number_format($cents / 100, 2).' goes back to the card you paid with. Your bank needs up to 10 days.');
+    }
+
+    /** Off the market for good. */
+    public function stop(#[CurrentUser] User $user, PackageLife $packages, int $id): RedirectResponse
+    {
+        $life = $this->life($this->find($user, $id)) ?? abort(404);
+        $packages->stop($user, (int) $life['home']);
+
+        return back()->with('message', 'Your home is off the site, and the package has ended.');
     }
 
     /** Sells without an agent, where the state is open and the steps are ticked. */

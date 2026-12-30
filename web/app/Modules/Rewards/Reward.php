@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $share
  * @property int $amount
  * @property int $back
+ * @property int|null $rest the part that can go back with unused days
  * @property string $status
  * @property string|null $before what it was before everything went back
  * @property list<string> $why
@@ -41,7 +42,7 @@ final class Reward extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['parent_id' => null, 'user_id' => null, 'back' => 0, 'before' => null, 'why' => '[]', 'flags' => '[]', 'ready_on' => null, 'ready_at' => null, 'decided_by' => null, 'decided_at' => null, 'reason' => null, 'asked_words' => null, 'asked_at' => null, 'asked_done_at' => null];
+    protected $attributes = ['parent_id' => null, 'user_id' => null, 'back' => 0, 'rest' => null, 'before' => null, 'why' => '[]', 'flags' => '[]', 'ready_on' => null, 'ready_at' => null, 'decided_by' => null, 'decided_at' => null, 'reason' => null, 'asked_words' => null, 'asked_at' => null, 'asked_done_at' => null];
 
     protected function casts(): array
     {

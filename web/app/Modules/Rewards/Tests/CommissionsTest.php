@@ -1,0 +1,283 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Rewards\Tests;
+
+use App\Models\User;
+use App\Modules\Billing\Bill;
+use App\Modules\Billing\Book;
+use App\Modules\Billing\Campaign;
+use App\Modules\Billing\Contracts\PackageLife;
+use App\Modules\Billing\Contracts\Receipts;
+use App\Modules\Billing\DayRate;
+use App\Modules\Billing\FeePlan;
+use App\Modules\Billing\Kind;
+use App\Modules\Billing\Payer;
+use App\Modules\Billing\Product;
+use App\Modules\Billing\Refund;
+use App\Modules\Integrations\Contracts\Credentials;
+use App\Modules\Leads\Contracts\LeadFacts;
+use App\Modules\Listings\Listing;
+use App\Modules\Listings\Listings;
+use App\Modules\Listings\Status;
+use App\Modules\People\Agency;
+use App\Modules\People\People;
+use App\Modules\Rewards\Credit;
+use App\Modules\Rewards\Reward;
+use App\Modules\Rewards\RewardRule;
+use App\Modules\Rewards\Source;
+use App\Modules\Rewards\Split;
+use App\Modules\Rewards\Terms;
+use App\Modules\Rewards\Who;
+use App\Modules\Sharing\Contracts\Brought;
+use App\Modules\Sharing\Contracts\ShareTrail;
+use App\Platform\Features\Audience;
+use App\Platform\Features\Features;
+use App\Platform\Roles\Role;
+use App\Platform\Settings\Settings;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/** The numbers of the story for Hitesh (30 December 2026): $1,000 for 25 days. */
+beforeEach(function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-04-05 10:00', 'Australia/Melbourne'));
+    Mail::fake();
+    Http::fake(['*' => fn () => Http::response(['id' => 're_'.Str::random(8), 'status' => 'succeeded'])]);
+    $this->mock(Credentials::class)->shouldReceive('for')->andReturnUsing(fn (string $service): ?array => $service === 'stripe' ? ['secret_key' => 'sk_test_1', 'webhook_secret' => 'whsec_1'] : null);
+    app(Features::class)->change('rewards.on', Audience::Everyone, 'test');
+    // The sums of Wes are without a tax line, so they are easy to compare.
+    app(Settings::class)->set('billing.gst', false, 'test');
+
+    // Six people above the agent, each brought in by the next.
+    $next = null;
+    $this->line = [];
+    foreach (range(6, 1) as $level) {
+        $one = User::factory()->create(['name' => "Level {$level}"]);
+        $one->forceFill(['introduced_by' => $next?->id])->save();
+        $this->line[$level] = $next = $one;
+    }
+
+    $this->owner = User::factory()->create(['name' => 'Olivia Owner']);
+    $this->owner->forceFill(['introduced_by' => $next->id])->save();
+    $this->agency = Agency::query()->create(['name' => 'Bay Realty', 'owner_id' => $this->owner->id]);
+    app(People::class)->add($this->owner, Role::Agency, $this->agency, 'active');
+    $this->home = fn (string $number = '1'): Listing => Listing::query()->create(['agency_id' => $this->agency->id, 'agent_id' => $this->owner->id, 'kind' => 'residential', 'category' => 'House', 'status' => 'active', 'street_number' => $number, 'street' => 'Bay Road', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'price' => 500000, 'published_at' => now()]);
+
+    foreach (['fee', 'social'] as $part) {
+        $terms = Split::terms()[$part];
+        $rule = RewardRule::query()->create(['name' => $part, 'kind' => 'listing', 'part' => $part, 'status' => 'live', 'live_at' => now(), 'terms' => Terms::from([...$terms, 'check' => 'none'])->toArray()]);
+        $rule->update(['series' => $rule->id]);
+    }
+
+    $this->pay = function (Listing ...$homes): Bill {
+        $payer = Payer::query()->createOrFirst(['agency_id' => $this->agency->id], ['name' => 'Bay Realty', 'email' => 'bay@example.test']);
+        $rule = ['campaign' => 'phased_release', 'first' => 100, 'open' => 50, 'days' => 25];
+        $package = Product::query()->firstOrCreate(['kind' => Kind::Listing, 'name' => 'Phased Release'], ['is_on' => true, 'rule' => $rule]);
+        $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $this->owner->id, 'agency_id' => $payer->agency_id, 'kind' => Kind::Listing, 'status' => 'cart', 'total' => count($homes) * 100000, 'gst' => 0]);
+        foreach ($homes as $home) {
+            $bill->lines()->create(['product_id' => $package->id, 'subject_id' => $home->id, 'words' => 'Phased Release', 'amount' => 100000, 'full_amount' => 100000, 'rule' => $rule]);
+        }
+        app(Book::class)->settle($bill->id, ['id' => "pi_{$bill->id}", 'amount_received' => $bill->total, 'currency' => 'aud', 'payment_method' => ['id' => 'pm', 'type' => 'card', 'card' => []]]);
+
+        return $bill->refresh();
+    };
+    $this->to = fn (Listing $home, Status $status) => app(Listings::class)->save($home->refresh(), ['status' => $status], null);
+    $this->later = function (int $days): void {
+        $this->travel($days)->days();
+        $this->artisan('rewards:run --all');
+    };
+    $this->bonus = fn (Listing $home): int => (int) DB::table('event_log')->where('name', 'reward.bonus')->whereRaw("payload->>'listing_id' = ?", [(string) $home->id])->orderByDesc('id')->value(DB::raw("payload->>'dollars'"));
+    // Who shared, and what the people they brought did.
+    $this->trail = function (array $brought): void {
+        $this->mock(ShareTrail::class, function ($mock) use ($brought): void {
+            $mock->shouldReceive('forHome')->andReturn($brought);
+            $mock->shouldReceive('sharesDeviceWith')->andReturn([]);
+            $mock->shouldReceive('peoplePerDevice', 'busiestHour')->andReturn(0);
+            $mock->shouldIgnoreMissing();
+        });
+    };
+    $this->did = fn (User $who, string $person, array $steps): Brought => new Brought($person, null, (string) array_key_last(array_flip($steps)), [['user' => $who->id, 'title' => '1 Bay Road', 'at' => CarbonImmutable::now(), 'own' => false]], CarbonImmutable::now(), array_fill_keys($steps, CarbonImmutable::now()));
+    $this->sums = fn (): array => ['introduction' => (int) Reward::query()->whereNotIn('who', ['sre', 'sharer'])->sum(DB::raw('amount - back')), 'snb' => (int) Reward::query()->where('who', 'sharer')->where('status', '<>', 'divided')->sum(DB::raw('amount - back')), 'sre' => (int) Reward::query()->where('who', 'sre')->sum(DB::raw('amount - back'))];
+});
+
+it('counts each day as in the table of Wes', function (): void {
+    expect(Campaign::days(50000, 25))->toBe(array_map(fn (int $one): int => $one * 100, [38, 37, 35, 34, 32, 31, 29, 28, 26, 25, 23, 22, 20, 18, 17, 15, 14, 12, 11, 9, 8, 6, 5, 3, 2]));
+});
+
+it('takes all at the start, and lets the bonus on the card grow each day', function (): void {
+    $home = ($this->home)();
+    ($this->pay)($home);
+    expect(FeePlan::query()->sole()->parts()->count())->toBe(0)->and(($this->sums)())->toBe(['introduction' => 10000, 'snb' => 40000, 'sre' => 50000]);
+    // The day of listing: 40% of $500.
+    expect(($this->bonus)($home))->toBe(200);
+    ($this->later)(1);
+    expect(($this->bonus)($home))->toBe(215);
+    ($this->later)(9);
+    expect(($this->bonus)($home))->toBe(326);
+    ($this->later)(15);
+    expect(($this->bonus)($home))->toBe(400);
+});
+
+it('gives unused days back when the home is sold on day 10, and divides what was used', function (): void {
+    $home = ($this->home)();
+    $bill = ($this->pay)($home);
+    ($this->later)(10);
+    ($this->to)($home, Status::Sold);
+    $refund = Refund::query()->sole();
+    expect($refund->amount)->toBe(18500)->and($refund->reason)->toBe('Phased Release: day 10 of 25. The unused days go back.')->and($bill->refresh()->refunded)->toBe(18500);
+    expect(($this->sums)())->toBe(['introduction' => 8150, 'snb' => 32600, 'sre' => 40750])->and(app(Receipts::class)->forHome($home->id))->toBe(81500);
+    expect(app(DayRate::class)->again())->toBe(0)->and(Refund::query()->count())->toBe(1);
+});
+
+it('gives nothing back after day 25, and pays 35, 25, 18, 12, 7 and 3 percent up the line', function (): void {
+    $home = ($this->home)();
+    ($this->pay)($home);
+    ($this->later)(60);
+    ($this->to)($home, Status::Sold);
+    ($this->later)(14);
+    expect(Refund::query()->count())->toBe(0);
+    foreach ([1 => 3500, 2 => 2500, 3 => 1800, 4 => 1200, 5 => 700, 6 => 300] as $level => $cents) {
+        expect((int) Reward::query()->where(['user_id' => $this->line[$level]->id, 'status' => 'ready'])->sum('amount'))->toBe($cents);
+    }
+});
+
+it('pays the introducer the part for the listing after two weeks, and the days only when the package is over', function (): void {
+    $home = ($this->home)();
+    ($this->pay)($home);
+    ($this->later)(14);
+    $mine = fn (string $status): int => (int) Reward::query()->where(['user_id' => $this->line[1]->id, 'status' => $status])->sum(DB::raw('amount - back'));
+    expect($mine('ready'))->toBe(1750)->and($mine('waiting'))->toBe(1750);
+    ($this->to)($home, Status::Sold);
+    // 14 days cost $398 of the $500, so $102 went back. The part that was paid out is not touched.
+    expect($mine('ready'))->toBe(1750)->and(Refund::query()->sole()->amount)->toBe(10200)->and($mine('waiting'))->toBe(1393);
+});
+
+it('does not count the days of a pause', function (): void {
+    $home = ($this->home)();
+    ($this->pay)($home);
+    ($this->later)(5);
+    ($this->to)($home, Status::OffMarket);
+    $this->travel(2)->days();
+    expect(app(PackageLife::class)->of([$home->id])[$home->id]['rate'])->toMatchArray(['day' => 5, 'paused' => true, 'used' => 67600, 'back' => 32400]);
+    ($this->to)($home, Status::Active);
+    ($this->later)(5);
+    expect(app(PackageLife::class)->of([$home->id])[$home->id]['rate'])->toMatchArray(['day' => 10, 'paused' => false, 'back' => 18500]);
+    ($this->to)($home, Status::Sold);
+    expect(Refund::query()->sole()->amount)->toBe(18500);
+});
+
+it('pays the whole bonus when the home is taken off for good, and gives nothing back', function (): void {
+    $home = ($this->home)();
+    ($this->pay)($home);
+    [$ana] = User::factory()->count(1)->create();
+    ($this->trail)([($this->did)($ana, 'lead:900', ['opened', 'asked'])]);
+    ($this->later)(10);
+    ($this->to)($home, Status::OffMarket);
+    expect(Reward::query()->where('who', Who::Sharer)->sole()->ready_on)->toBeNull();
+    // The agent does not bring it back in time.
+    $this->travel(8)->days();
+    $this->artisan('billing:packages');
+    expect(FeePlan::query()->sole()->status)->toBe('over')->and(Refund::query()->count())->toBe(0);
+    ($this->later)(14);
+    expect((int) Reward::query()->where(['user_id' => $ana->id, 'status' => 'ready'])->sum('amount'))->toBe(40000);
+});
+
+it('takes back only from the home that was sold when two are on one invoice', function (): void {
+    [$one, $two] = [($this->home)('1'), ($this->home)('2')];
+    ($this->pay)($one, $two);
+    ($this->later)(10);
+    ($this->to)($one, Status::Sold);
+    $left = fn (Listing $home): int => (int) Source::query()->where('subject_id', $home->id)->sum(DB::raw('amount - back'));
+    expect($left($one))->toBe(81500)->and($left($two))->toBe(100000)->and(app(Receipts::class)->forHome($two->id))->toBe(100000);
+});
+
+it('divides the bonus among the best five by points, as in the example', function (): void {
+    $home = ($this->home)();
+    ($this->pay)($home);
+    ($this->later)(25);
+    $all = User::factory()->count(7)->create();
+    ($this->trail)([
+        // 194 points, and the buyer.
+        ($this->did)($all[0], 'lead:901', ['asked', 'came', 'bought']), ($this->did)($all[1], 'lead:902', ['asked', 'came', 'offered']), ($this->did)($all[2], 'lead:903', ['asked', 'came']), ($this->did)($all[3], 'lead:904', ['booked']), ($this->did)($all[4], 'lead:905', ['asked']), ($this->did)($all[6], 'lead:907', ['asked']),
+        // Only looked, so no points.
+        ($this->did)($all[5], 'visitor:1', ['opened']),
+    ]);
+    ($this->to)($home, Status::Sold);
+    ($this->later)(14);
+    $got = fn (int $at): int => (int) Reward::query()->where(['user_id' => $all[$at]->id, 'status' => 'ready'])->sum('amount');
+    $points = [194, 84, 44, 20, 12];
+    foreach ($points as $at => $one) {
+        expect(abs($got($at) - 40000 * $one / array_sum($points)))->toBeLessThan(2);
+    }
+    expect($got(5))->toBe(0)->and($got(6))->toBe(0)->and(array_sum(array_map($got, range(0, 6))))->toBe(40000);
+    expect(Reward::query()->where('user_id', $all[1]->id)->sole()->why[0])->toBe('Place 2 of the people who shared this home, with 84 points.');
+});
+
+it('counts a step less with time, and leaves out who has under 2 percent', function (): void {
+    $terms = Terms::from(['shares' => ['sre' => 2000, 'sharer' => 8000], 'credit' => 'top', 'points' => Terms::TOP_POINTS]);
+    $day = CarbonImmutable::now();
+    $one = fn (int $user, array $steps): Brought => new Brought("lead:{$user}", null, 'asked', [['user' => $user, 'title' => 'x', 'at' => $day->subDays(200), 'own' => false]], $day, $steps);
+    $found = Credit::divide($terms, [$one(1, ['bought' => $day]), $one(2, ['asked' => $day->subDays(90)]), $one(3, ['bought' => $day->subDays(180)]), $one(4, ['asked' => $day->subDays(150)])], [], $day);
+    expect(array_keys($found))->toBe([1, 2])->and($found[2]['weight'])->toBe(360);
+});
+
+it('asks a person when nobody did marketing that counts', function (): void {
+    $home = ($this->home)();
+    ($this->pay)($home);
+    ($this->trail)([]);
+    ($this->to)($home, Status::Sold);
+    ($this->later)(14);
+    $pot = Reward::query()->where('who', Who::Sharer)->sole();
+    expect($pot->status)->toBe('check')->and($pot->flags)->toBe(['nobody'])->and(($this->bonus)($home))->toBe(0);
+});
+
+it('lets a person look when the agent knew the buyer already', function (): void {
+    $home = ($this->home)();
+    ($this->pay)($home);
+    $ana = User::factory()->create();
+    ($this->trail)([($this->did)($ana, 'lead:901', ['asked', 'bought'])]);
+    $this->mock(LeadFacts::class, fn ($mock) => $mock->shouldReceive('knewBefore')->with(901, \Mockery::any())->andReturn(true)->getMock()->shouldIgnoreMissing());
+    ($this->to)($home, Status::Sold);
+    ($this->later)(14);
+    expect(Reward::query()->where('user_id', $ana->id)->sole())->status->toBe('check')->flags->toContain('known');
+});
+
+it('pays out after 12 months, sold or not', function (): void {
+    $home = ($this->home)();
+    ($this->pay)($home);
+    $ana = User::factory()->create();
+    ($this->trail)([($this->did)($ana, 'lead:901', ['asked'])]);
+    $this->travel(364)->days();
+    $this->artisan('rewards:run');
+    expect(Reward::query()->where('who', Who::Sharer)->sole()->status)->toBe('waiting');
+    $this->travel(2)->days();
+    $this->artisan('rewards:run');
+    $this->artisan('rewards:run');
+    expect(Reward::query()->where('user_id', $ana->id)->exists())->toBeTrue();
+});
+
+it('moves a package some days ahead on a test server only', function (): void {
+    $home = ($this->home)();
+    ($this->pay)($home);
+    app(DayRate::class)->ahead(FeePlan::query()->sole(), 10);
+    expect(($this->bonus)($home))->toBe(326);
+    ($this->to)($home, Status::Sold);
+    expect(Refund::query()->sole()->amount)->toBe(18500);
+});
+
+it('lets the owner who paid stop for good, and nobody else', function (): void {
+    $home = ($this->home)();
+    ($this->pay)($home);
+    $grace = User::factory()->create();
+    FeePlan::query()->sole()->update(['owner_id' => $grace->id, 'good_until' => today()->addYear()]);
+    expect(fn () => app(PackageLife::class)->stop($this->owner, $home->id))->toThrow(ValidationException::class);
+    app(PackageLife::class)->stop($grace, $home->id);
+    expect(FeePlan::query()->sole()->status)->toBe('over')->and($home->refresh()->status)->toBe(Status::OffMarket)->and(Refund::query()->count())->toBe(0);
+    expect(Reward::query()->where('who', Who::Sharer)->sole()->ready_on)->not->toBeNull();
+    expect(fn () => app(PackageLife::class)->stop($grace, $home->id))->toThrow(ValidationException::class);
+});

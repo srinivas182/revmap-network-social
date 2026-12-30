@@ -12,9 +12,10 @@ final class LookAtPackages extends Command
 
     protected $description = 'Tell owners when their package ends, and end the ones that are over';
 
-    public function handle(Again $again): int
+    public function handle(Again $again, DayRate $rate): int
     {
         $this->info($again->look().' ended.');
+        $this->info($rate->again().' got money back for unused days.');
 
         return self::SUCCESS;
     }

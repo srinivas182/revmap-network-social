@@ -46,6 +46,11 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
         foreach (Product::query()->where('kind', Kind::Listing->value)->get() as $package) {
             $points = array_map(fn (string $one): string => $one === 'Early Access, then Coming soon, then live' ? 'Agents first, then paid members, then everyone' : $one, $package->points);
             $points === $package->points || $package->update(['points' => $points]);
+
+            // Paid in full at the start, and unused days go back (Wes, 30 December 2026). What HQ changed later stays.
+            if ($package->rules()->campaign?->byDay() && $package->rules()->first === 50 && ! isset($package->rule['open'])) {
+                $package->update(['rule' => [...$package->rule, 'first' => 100, 'open' => 50], 'points' => array_values(array_unique(array_map(fn (string $one): string => in_array($one, ['Charged by the day, a little less each day', 'Stops the day the home is sold'], true) ? 'Sold sooner: the unused days go back to you' : $one, $package->points)))]);
+            }
         }
 
         if (! Product::query()->where('kind', Kind::Offers->value)->exists()) {

@@ -23,10 +23,10 @@ use Inertia\Response;
 /** Admin: the rules that say who earns what. */
 final class RulesController
 {
-    /** From the business plan of 24 December. They are drafts until someone approves them. */
+    /** From the business plan of 24 December, and for a listing the split of Wes of 30 December. They are drafts until someone approves them. */
     private const STARTERS = [
-        ['Seller side listing bonus: who referred the payer', 'listing', 'fee', ['shares' => ['sre' => 8000, 'introducer' => 2000], 'release' => 'ended', 'days' => 14]],
-        ['Social fee: people who shared the home', 'listing', 'social', ['shares' => ['sre' => 2000, 'sharer' => 8000], 'release' => 'sold', 'days' => 14]],
+        ['Seller side listing bonus: who referred the payer', 'listing', 'fee', null],
+        ['Socialiser Network Bonus: the best five who shared', 'listing', 'social', null],
         ['Local adverts: who introduced the business', 'advert', 'whole', ['shares' => ['sre' => 8000, 'introducer' => 2000], 'months' => 12, 'release' => 'paid', 'days' => 14]],
     ];
 
@@ -45,7 +45,7 @@ final class RulesController
         abort_if(RewardRule::query()->exists(), 409, 'There are rules already.');
 
         foreach (self::STARTERS as [$name, $kind, $part, $terms]) {
-            $rule = RewardRule::query()->create(['name' => $name, 'kind' => $kind, 'part' => $part, 'terms' => Terms::from($terms)->toArray(), 'note' => 'Sample figures from the business plan. Nobody has approved them.', 'made_by' => $user->id]);
+            $rule = RewardRule::query()->create(['name' => $name, 'kind' => $kind, 'part' => $part, 'terms' => Terms::from($terms ?? Split::terms()[$part] ?? [])->toArray(), 'note' => 'Sample figures from the business plan. Nobody has approved them.', 'made_by' => $user->id]);
             $rule->update(['series' => $rule->id]);
         }
 

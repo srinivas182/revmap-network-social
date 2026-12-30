@@ -7,6 +7,8 @@ namespace App\Modules\Rewards;
 use App\Models\User;
 use App\Modules\Billing\Contracts\Receipt;
 use App\Modules\Billing\Contracts\Receipts;
+use App\Modules\Billing\Contracts\UnusedDays;
+use App\Modules\Leads\Contracts\LeadFacts;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Messages\Contracts\Alert;
 use App\Modules\Messages\Contracts\AlertKind;
@@ -24,7 +26,7 @@ use Illuminate\Support\Facades\DB;
 /** Turns money that came in into rewards. Every cent goes somewhere, and every reward says why. */
 final class Engine
 {
-    public function __construct(private readonly Receipts $receipts, private readonly ShareTrail $trail, private readonly AgencyDirectory $directory, private readonly OpenTimes $homes, private readonly Checks $checks, private readonly Settings $settings, private readonly Notifier $notifier, private readonly EventRecorder $events, private readonly Books $books) {}
+    public function __construct(private readonly Receipts $receipts, private readonly ShareTrail $trail, private readonly AgencyDirectory $directory, private readonly OpenTimes $homes, private readonly Checks $checks, private readonly Settings $settings, private readonly Notifier $notifier, private readonly EventRecorder $events, private readonly Books $books, private readonly UnusedDays $days, private readonly LeadFacts $leads) {}
 
     /** The part of one line that a rule divides, in cents. */
     public function base(RewardRule $rule, int $net, ?int $social): int
@@ -49,7 +51,7 @@ final class Engine
         $next = $buyer->introduced_by ?? $owner?->introduced_by;
         $chain = [];
 
-        while ($next !== null && count($chain) < 3) {
+        while ($next !== null && count($chain) < Who::LEVELS) {
             $person = User::query()->find($next);
 
             // Two people who introduced each other cannot both earn from one another.
@@ -89,7 +91,7 @@ final class Engine
                 $source = Source::query()->createOrFirst(['line_id' => $line['id'], 'rule_id' => $rule->id], ['bill_id' => $receipt->billId, 'kind' => $kind, 'subject_id' => $line['subject'], 'about' => mb_substr($home === null ? $line['product'] : "{$line['product']}, {$home->fullAddress}", 0, 200), 'payer_id' => $receipt->payerId, 'user_id' => $receipt->userId, 'agency_id' => $receipt->agencyId, 'amount' => $base, 'paid_at' => $receipt->at]);
 
                 if ($source->wasRecentlyCreated) {
-                    $this->share($source, $rule->read(), $chain, $receipt, $first);
+                    $this->share($source, $rule->read(), $chain, $receipt, $first, $line['net'] === 0 ? 0 : intdiv($base * $line['rest'] + intdiv($line['net'], 2), $line['net']));
                 }
             }
         }
@@ -98,13 +100,19 @@ final class Engine
         collect($receipt->lines)->pluck('subject')->filter()->unique()->each(fn (int $home) => $kind === 'listing' ? $this->bonus($home) : null);
     }
 
-    /** @param array<int, User> $chain */
-    private function share(Source $source, Terms $terms, array $chain, Receipt $receipt, ?CarbonImmutable $first): void
+    /**
+     * @param  array<int, User>  $chain
+     * @param  int  $rest  the part of the source that can go back with unused days
+     */
+    private function share(Source $source, Terms $terms, array $chain, Receipt $receipt, ?CarbonImmutable $first, int $rest): void
     {
         $over = $terms->months !== null && $first !== null && $receipt->at->gte($first->addMonthsNoOverflow($terms->months));
         $due = $this->due($source, $terms);
 
-        foreach (Cents::divide($source->amount, $terms->shares) as $key => $cents) {
+        $later = Cents::divide($rest, $terms->shares);
+
+        foreach (Cents::divide($source->amount - $rest, $terms->shares) as $key => $now) {
+            $cents = $now + $later[$key];
             $who = Who::from($key);
             $person = $who->level() === 0 || $over ? null : ($chain[$who->level()] ?? null);
             [$status, $why] = match (true) {
@@ -115,7 +123,17 @@ final class Engine
                 $who === Who::Introducer => ['waiting', "You introduced {$receipt->payer}."],
                 default => ['waiting', 'Someone you introduced brought this customer.'],
             };
-            $source->rewards()->create(['who' => $who, 'user_id' => $person?->id, 'share' => $terms->shares[$key], 'amount' => $cents, 'status' => $status, 'why' => [$why], 'ready_on' => $status === 'waiting' ? $due : null]);
+            $one = ['who' => $who, 'user_id' => $person?->id, 'share' => $terms->shares[$key], 'status' => $status];
+
+            // The part for the listing never goes back, so an introducer does not wait for the sale. The days wait.
+            if ($rest > 0 && $status === 'waiting' && $who !== Who::Sharer && $terms->release === 'closed') {
+                $source->rewards()->create([...$one, 'amount' => $now, 'rest' => 0, 'why' => [$why, 'The part for the listing.'], 'ready_on' => $source->paid_at->addDays($terms->days)]);
+                $source->rewards()->create([...$one, 'amount' => $later[$key], 'rest' => $later[$key], 'why' => [$why, 'The part for the days on the market.'], 'ready_on' => $due]);
+
+                continue;
+            }
+
+            $source->rewards()->create([...$one, 'amount' => $cents, 'rest' => $rest > 0 ? $later[$key] : null, 'why' => [$why], 'ready_on' => $status === 'waiting' ? $due : null]);
         }
     }
 
@@ -124,20 +142,35 @@ final class Engine
     {
         foreach (Source::query()->where('bill_id', $receipt->billId)->lockForUpdate()->get() as $source) {
             $was = $source->back;
-            $source->update(['back' => $receipt->total === 0 ? 0 : intdiv($source->amount * $receipt->back + intdiv($receipt->total, 2), $receipt->total), 'is_disputed' => $receipt->isDisputed]);
+            $source->update(['back' => self::back($source, $receipt), 'is_disputed' => $receipt->isDisputed]);
             $this->settle($source);
             [$code, $words] = match (true) {
                 $source->back !== $was => ['back', 'The customer got money back'], $source->is_disputed => ['check', 'A bank asks for the payment back'], default => ['in', 'Paid'],
             };
             $this->books->post($source, $code, $words);
+            $source->kind === 'listing' && $source->subject_id !== null && $this->bonus($source->subject_id);
         }
     }
 
-    /** Takes the same part of a refund from everyone, to the cent. */
+    /** What went back for this home alone, and its part of what went back for the whole invoice. */
+    private static function back(Source $source, Receipt $receipt): int
+    {
+        $line = collect($receipt->lines)->firstWhere('id', $source->line_id);
+        $own = $line === null || $line['net'] === 0 ? 0 : intdiv($source->amount * $line['back'] + intdiv($line['net'], 2), $line['net']);
+        $all = max(0, $receipt->back - array_sum(array_column($receipt->lines, 'back')));
+
+        return min($source->amount, $own + ($receipt->total === 0 ? 0 : intdiv($source->amount * $all + intdiv($receipt->total, 2), $receipt->total)));
+    }
+
+    /** Takes the same part of a refund from everyone, to the cent. Unused days come off the part that waited for them. */
     private function settle(Source $source): void
     {
         $all = $source->rewards()->with(['user', 'source'])->where('status', '<>', 'divided')->lockForUpdate()->get();
-        $parts = Cents::divide($source->back, $all->pluck('amount', 'id')->all());
+        $rests = $all->mapWithKeys(fn (Reward $one): array => [$one->id => (int) $one->rest])->all();
+        $days = min($source->back, array_sum($rests));
+        $first = Cents::divide($days, $rests);
+        $other = Cents::divide($source->back - $days, $all->mapWithKeys(fn (Reward $one): array => [$one->id => $one->amount - (int) $one->rest])->all());
+        $parts = array_map(fn (int $id): int => $first[$id] + $other[$id], array_combine(array_keys($rests), array_keys($rests)));
 
         foreach ($all as $reward) {
             $reward->back = $parts[$reward->id] ?? 0;
@@ -168,7 +201,7 @@ final class Engine
 
         $home = DB::table('reward_homes')->where('listing_id', $source->subject_id)->first();
 
-        return $home === null || ($terms->release === 'sold' && ! $home->is_sold) ? null : CarbonImmutable::parse($home->ended_at)->max($source->paid_at)->addDays($terms->days);
+        return $home === null || ($terms->release === 'sold' && ! $home->is_sold) || ($terms->release === 'closed' && ! $home->is_sold && ! $home->is_closed) ? null : CarbonImmutable::parse($home->ended_at)->max($source->paid_at)->addDays($terms->days);
     }
 
     /** The home was sold, let, taken off, or is back on the market. */
@@ -182,10 +215,30 @@ final class Engine
             return;
         }
 
+        if (! $ended && (bool) ($now->is_closed ?? false)) {
+            // A new start with a new package. What was earned before keeps its day.
+            DB::table('reward_homes')->where('listing_id', $listingId)->delete();
+
+            return;
+        }
+
         $ended ? DB::table('reward_homes')->updateOrInsert(['listing_id' => $listingId], ['is_sold' => $sold, 'ended_at' => now()]) : DB::table('reward_homes')->where('listing_id', $listingId)->delete();
 
+        $this->dates($listingId);
+    }
+
+    /** The package is over for good, sold or not. */
+    public function closed(int $listingId, bool $isSold): void
+    {
+        $isSold || DB::table('reward_homes')->updateOrInsert(['listing_id' => $listingId], ['is_sold' => false, 'is_closed' => true, 'ended_at' => now()]);
+        $this->dates($listingId);
+    }
+
+    private function dates(int $listingId): void
+    {
         foreach (Source::query()->with('rule')->where(['kind' => 'listing', 'subject_id' => $listingId])->get() as $source) {
-            $source->rewards()->where('status', 'waiting')->update(['ready_on' => $this->due($source, $source->rule->read())]);
+            // The part for the listing has its own day already.
+            $source->rewards()->where('status', 'waiting')->where(fn ($any) => $any->whereNull('rest')->orWhere('rest', '>', 0))->update(['ready_on' => $this->due($source, $source->rule->read())]);
         }
     }
 
@@ -206,7 +259,12 @@ final class Engine
 
         // A home that never sold. The part for people who shared stays with SRE.
         foreach (Reward::query()->with('source.rule')->where('status', 'waiting')->whereNull('ready_on')->where('created_at', '<', now()->subDays(30))->lazyById(200) as $reward) {
-            if ($reward->source->paid_at->addDays($reward->source->rule->read()->wait)->isPast()) {
+            $terms = $reward->source->rule->read();
+
+            if ($terms->release === 'closed' && $reward->source->paid_at->addDays($terms->wait)->isPast()) {
+                // After 12 months it is paid out, sold or not.
+                $reward->update(['ready_on' => now()]);
+            } elseif ($reward->source->paid_at->addDays($terms->wait)->isPast()) {
                 DB::transaction(function () use ($reward): void {
                     $reward->update(['status' => 'kept', 'why' => ['The home was not sold in time.']]);
                     $this->books->post($reward->source, 'kept', 'The home was not sold in time');
@@ -225,23 +283,29 @@ final class Engine
         $home = (int) $source->subject_id;
         $brought = $this->trail->forHome($home);
         $team = $terms->agency || $source->agency_id === null ? [] : array_keys($this->directory->everyone($source->agency_id));
-        $found = Credit::divide($terms, $brought, $team);
+        $over = DB::table('reward_homes')->where('listing_id', $home)->value('ended_at');
+        $found = Credit::divide($terms, $brought, $team, $over === null ? null : CarbonImmutable::parse($over));
 
         if ($found === []) {
             $asked = array_filter($brought, fn (Brought $one): bool => $one->step !== 'opened' && Credit::divide(Terms::from([...$terms->toArray(), 'credit' => 'work', 'points' => Terms::POINTS]), [$one], $team) !== []) !== [];
             // Nobody loses a reward because an agent forgot to say who bought it.
             $holds = $asked && $terms->credit === 'buyer' && $pot->decided_by === null;
-            $holds ? $pot->update(['status' => 'check', 'flags' => ['buyer'], 'why' => ['People came through shared links, but nobody is marked as the buyer.']]) : $pot->update(['status' => 'kept', 'flags' => [], 'why' => [$brought === [] ? 'Nobody came through a shared link.' : 'Nobody who shared brought '.($terms->credit === 'buyer' ? 'the buyer.' : 'anyone who counts.')]]);
-            $this->books->post($source, $holds ? 'check' : 'kept', $holds ? 'Nobody is marked as the buyer' : 'Nobody earned the part for sharing');
+            $asks = ! $holds && $terms->empty === 'hold' && $pot->decided_by === null;
+            $asks ? $pot->update(['status' => 'check', 'flags' => ['nobody'], 'why' => ['Nobody did marketing that counts. A person at SRE decides.']]) : ($holds ? $pot->update(['status' => 'check', 'flags' => ['buyer'], 'why' => ['People came through shared links, but nobody is marked as the buyer.']]) : $pot->update(['status' => 'kept', 'flags' => [], 'why' => [$brought === [] ? 'Nobody came through a shared link.' : 'Nobody who shared brought '.($terms->credit === 'buyer' ? 'the buyer.' : 'anyone who counts.')]]));
+            $this->books->post($source, $holds || $asks ? 'check' : 'kept', $holds ? 'Nobody is marked as the buyer' : 'Nobody earned the part for sharing');
+            $this->bonus($home);
 
             return;
         }
 
         $pot->update(['status' => 'divided', 'flags' => []]);
 
-        foreach (Cents::divide($pot->amount, array_map(fn (array $one): int => $one['weight'], $found)) as $user => $cents) {
-            $part = $source->rewards()->create(['parent_id' => $pot->id, 'who' => Who::Sharer, 'user_id' => $user, 'share' => intdiv($pot->share * $cents, max(1, $pot->amount)), 'amount' => $cents, 'status' => 'waiting', 'why' => $found[$user]['why'], 'ready_on' => now()]);
-            $this->finish($part->load(['user', 'source.rule']), $found[$user]['own'], $found[$user]['people']);
+        $rests = Cents::divide((int) $pot->rest, $weights = array_map(fn (array $one): int => $one['weight'], $found));
+
+        foreach (Cents::divide($pot->amount - (int) $pot->rest, $weights) as $user => $now) {
+            $cents = $now + $rests[$user];
+            $part = $source->rewards()->create(['parent_id' => $pot->id, 'who' => Who::Sharer, 'user_id' => $user, 'share' => intdiv($pot->share * $cents, max(1, $pot->amount)), 'amount' => $cents, 'rest' => $pot->rest === null ? null : $rests[$user], 'status' => 'waiting', 'why' => $found[$user]['why'], 'ready_on' => now()]);
+            $this->finish($part->load(['user', 'source.rule']), $found[$user]['own'], $found[$user]['people'], $this->isKnown($found[$user]['from']));
         }
 
         $this->settle($source);
@@ -249,11 +313,27 @@ final class Engine
         $this->bonus($home);
     }
 
+    /**
+     * The agent knew somebody they brought already. A person looks at it, and nobody loses anything by itself.
+     *
+     * @param  array<string, CarbonImmutable>  $from
+     */
+    private function isKnown(array $from): bool
+    {
+        foreach ($from as $person => $at) {
+            if (str_starts_with($person, 'lead:') && $this->leads->knewBefore((int) substr($person, 5), $at)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** @param list<int> $people */
-    private function finish(Reward $reward, bool $own = false, array $people = []): void
+    private function finish(Reward $reward, bool $own = false, array $people = [], bool $known = false): void
     {
         $source = $reward->source;
-        $flags = $reward->decided_by === null ? $this->checks->look($reward, $source, $own, $people) : [];
+        $flags = $reward->decided_by === null ? $this->checks->look($reward, $source, $own, $people, $known) : [];
         $check = $flags !== [] || ($reward->decided_by === null && $source->rule->read()->needsCheck($reward->left()));
         $reward->update(['flags' => $flags, 'status' => $check ? 'check' : 'ready', 'ready_at' => $check ? null : now()]);
         // The parts of one home are written together, when all of them are known.
@@ -298,10 +378,22 @@ final class Engine
         $this->books->post($pot->source, 'kept', 'Nobody earned the part for sharing', $by->id);
     }
 
+    /** Once a day: the bonus of each home that is counted by the day. */
+    public function grow(): int
+    {
+        $homes = $this->days->running();
+        array_walk($homes, fn (int $home) => $this->bonus($home));
+
+        return count($homes);
+    }
+
     /** What is set aside now for people who share this home, shown on its card. */
     public function bonus(int $listingId): void
     {
-        $cents = (int) Reward::query()->join('reward_sources', 'reward_sources.id', '=', 'source_id')->where(['reward_sources.kind' => 'listing', 'subject_id' => $listingId, 'who' => Who::Sharer->value, 'status' => 'waiting'])->whereNull('parent_id')->sum(DB::raw('rewards.amount - rewards.back'));
+        $pots = Reward::query()->select('rewards.*')->join('reward_sources', 'reward_sources.id', '=', 'source_id')->where(['reward_sources.kind' => 'listing', 'subject_id' => $listingId, 'who' => Who::Sharer->value, 'status' => 'waiting'])->whereNull('parent_id')->get();
+        // Days that are not used yet can still go back. So the bonus on the card grows every day.
+        $left = $pots->contains(fn (Reward $one): bool => (int) $one->rest > 0) ? $this->days->left($listingId) : null;
+        $cents = (int) $pots->sum(fn (Reward $one): int => $one->left() - (int) round(max(0, (int) $one->rest - $one->back) * ($left ?? 0)));
         $this->events->record(new BonusChanged($listingId, intdiv($cents, 100)));
     }
 

@@ -28,7 +28,7 @@ final readonly class Again implements PackageLife
 {
     private const OPEN = ['running', 'stopped'];
 
-    public function __construct(private HomesToPublish $homes, private HomeOwners $owners, private Settings $settings, private Notifier $notifier, private Audit $audit, private Shelf $shelf) {}
+    public function __construct(private HomesToPublish $homes, private HomeOwners $owners, private Settings $settings, private Notifier $notifier, private Audit $audit, private Shelf $shelf, private Fees $fees) {}
 
     /** Called once, when a package is bought. */
     public function bought(FeePlan $plan, Bill $bill): void
@@ -147,10 +147,25 @@ final readonly class Again implements PackageLife
         });
     }
 
+    public function stop(User $user, int $listingId): void
+    {
+        DB::transaction(function () use ($user, $listingId): void {
+            $plan = FeePlan::query()->where(['listing_id' => $listingId, 'owner_id' => $user->id])->whereIn('status', self::OPEN)->latest('id')->lockForUpdate()->first();
+
+            if ($plan === null || $this->homes->isUnderOffer($listingId)) {
+                throw ValidationException::withMessages(['package' => $plan === null ? 'This package has ended already.' : 'The home is under offer. Speak with your agent first.']);
+            }
+
+            $this->homes->letGo($listingId, true);
+            $this->fees->close($plan->refresh());
+            $this->audit->record('package.stopped', "listing:{$listingId}", after: ['plan' => $plan->id]);
+        });
+    }
+
     /** What the owner still pays when the home comes back, in cents. Never more than the whole fee. */
     public function rest(FeePlan $plan): int
     {
-        return $plan->status !== 'stopped' ? 0 : max(0, $plan->total - (int) BillLine::query()->whereKey($plan->bill_line_id)->value('amount') - (int) $plan->parts()->where('status', '<>', 'dropped')->where('is_first', false)->sum('amount'));
+        return $plan->status !== 'stopped' || Rule::from($plan->rule)->byRate() ? 0 : max(0, $plan->total - (int) BillLine::query()->whereKey($plan->bill_line_id)->value('amount') - (int) $plan->parts()->where('status', '<>', 'dropped')->where('is_first', false)->sum('amount'));
     }
 
     /** Once a day: says when the end comes near, and ends what is over. */
@@ -176,8 +191,7 @@ final readonly class Again implements PackageLife
             }
 
             DB::transaction(function () use ($plan): void {
-                // Sold later without a new package: the rest of an Extended Sale is still owed, as before.
-                $plan->update($plan->owner_id === null && $plan->status === 'stopped' ? ['good_until' => null] : ['status' => 'over', 'stopped_on' => Product::today()]);
+                $this->fees->close($plan);
                 $this->homes->letGo($plan->listing_id, $plan->owner_id !== null);
                 $plan->owner_id === null || $this->tell($plan, "package-over.{$plan->id}", 'Your package has ended', 'The 12 months are over, so the home is off the site.', 'Do you still want to sell? Choose a new package, and the home is back at once.');
             });
@@ -189,7 +203,7 @@ final readonly class Again implements PackageLife
 
     public function of(array $listingIds): array
     {
-        return FeePlan::query()->whereIn('listing_id', $listingIds)->whereIn('status', self::OPEN)->orderBy('id')->get()->mapWithKeys(fn (FeePlan $one): array => [$one->listing_id => ['name' => (string) Product::query()->whereKey($one->product_id)->value('name'), 'byOwner' => $one->owner_id !== null, 'until' => $one->good_until?->toDateString(), 'days' => $this->days(), 'rest' => $this->rest($one)]])->all();
+        return FeePlan::query()->whereIn('listing_id', $listingIds)->whereIn('status', self::OPEN)->orderBy('id')->get()->mapWithKeys(fn (FeePlan $one): array => [$one->listing_id => ['name' => (string) Product::query()->whereKey($one->product_id)->value('name'), 'byOwner' => $one->owner_id !== null, 'until' => $one->good_until?->toDateString(), 'days' => $this->days(), 'rest' => $this->rest($one), 'rate' => Rule::from($one->rule)->byRate() ? app(DayRate::class)->look($one) : null]])->all();
     }
 
     public function ownerMonths(): ?int
