@@ -36,6 +36,14 @@ final readonly class OnPage implements HomeOffers
         return ['round' => $round->id, 'endsAt' => $round->ends_at->toIso8601String(), 'now' => now()->toIso8601String(), 'takes' => $round->takesOffers(), 'startsAt' => $round->isSoon() ? $round->starts_at?->toIso8601String() : null, 'label' => Options::of($round)->label, 'waits' => $round->options['starts'] ?? null, 'zone' => $this->homes->home($listingId)->zone ?? 'Australia/Melbourne', ...$others, 'hasClock' => $others['clock'], 'endless' => $round->isEndless(), 'watchOnly' => $round->isWatchOnly(), 'price' => $this->homes->home($listingId)->price ?? '', 'activity' => $this->view->activity($round, $userId, $mine !== null), 'registered' => $userId !== null && DB::table('offer_buyers')->where(['round_id' => $round->id, 'user_id' => $userId])->exists(), 'mine' => $mine?->status, 'isMine' => $mine !== null];
     }
 
+    public function winner(int $listingId): ?array
+    {
+        $chosen = Round::query()->where('listing_id', $listingId)->whereIn('status', ['agreed', 'done'])->whereNotNull('chosen_id')->latest('id')->value('chosen_id');
+        $offer = $chosen === null ? null : Offer::query()->with('versions')->whereKey((int) $chosen)->first();
+
+        return $offer?->lead_id === null ? null : ['lead' => (int) $offer->lead_id, 'price' => $offer->now()->price];
+    }
+
     public function among(array $listingIds): array
     {
         return $listingIds === [] || ! $this->isOpen() ? [] : Round::query()->whereIn('listing_id', $listingIds)->where('status', 'open')->get()->filter(fn (Round $one): bool => $one->takesOffers())->mapWithKeys(fn (Round $one): array => [$one->listing_id => $one->id])->all();

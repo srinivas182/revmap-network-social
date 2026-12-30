@@ -12,6 +12,7 @@ use App\Modules\Offers\Round;
 use App\Modules\Offers\Rules;
 use App\Modules\People\Agency;
 use App\Modules\People\People;
+use App\Modules\Pulse\Contracts\HomeSteps;
 use App\Modules\Sellers\Seller;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
@@ -116,6 +117,10 @@ it('lets the agent select the winner with one yes, also with a doubtful offer', 
     $this->actingAs($this->mia)->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->where('asksCode', false)->where('agentDecides', true)->where('offers.0.held', false)->where('offers.0.member', $this->ben->share_code)->has('setup.options'));
     $this->post("/offers/{$round->id}/choose/{$offer->id}")->assertSessionHasErrors('agrees');
     $this->post("/offers/{$round->id}/choose/{$offer->id}", ['agrees' => true])->assertSessionHasNoErrors();
+
+    // The winner is filled in when the home is marked as sold, and the offer counts in what the home brought.
+    $this->get("/listings/{$round->listing_id}")->assertInertia(fn ($page) => $page->where('winner.lead', $offer->fresh()->lead_id)->where('winner.price', $offer->now()->price));
+    expect(app(HomeSteps::class)->between($round->listing_id, CarbonImmutable::now()->subDay(), CarbonImmutable::now()->addHours(2), 'Australia/Melbourne')['offers'])->toBe(1);
     expect($round->refresh()->status)->toBe('agreed')->and($this->home->refresh()->status->value)->toBe('under_offer')->and(($this->alerts)($this->ben))->toContain('The seller says yes to your offer');
 });
 
