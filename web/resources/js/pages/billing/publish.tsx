@@ -130,9 +130,10 @@ function Paid({ home }: { home: Home }) {
     return (
         <div className="mb-4"><Card title={`Paid already: ${home.address}`}>
             <p>Seller Paid: {home.paid.mine ? 'you' : 'the seller'} paid for {home.paid.name}. {home.paid.until === null ? `The months start on the day this home is listed.` : <>It is good until <strong className="font-semibold">{formatDate(home.paid.until)}</strong>, or until the home is sold.</>}</p>
-            {home.paid.rest > 0 && <p className="mt-1 text-ink-soft">{home.paid.mine ? `The rest of that package, up to ${formatMoney(home.paid.rest)}, goes on where it stopped.` : 'A part of it is still to pay, so the owner presses this. Use “Seller Paid: ask the owner” on the page of the home.'}</p>}
+            {home.paid.rest > 0 && <p className="mt-1 text-ink-soft">{home.paid.mine ? `The rest of that package, up to ${formatMoney(home.paid.rest)}, goes on where it stopped.` : 'A part of it is still to pay, so the seller says yes first. Then the home is live, with nothing new to pay.'}</p>}
             {!home.ready && <p className="mt-1 text-warn">Still needed: {home.missing.join('. ')}</p>}
-            <Button className="mt-4 w-full sm:w-auto" disabled={waits || !home.ready} busy={busy} busyText="One moment" onClick={() => router.post(`/publish/${home.id}/again`, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) })}>Put it on the site, nothing new to pay</Button>
+            {waits ? <Button className="mt-4 w-full sm:w-auto" disabled={!home.ready} busy={busy} busyText="Asking" onClick={() => router.post('/publish/seller', { homes: [home.id] }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) })}>{home.seller?.asked ? 'Ask the seller again' : 'Ask the seller'}</Button>
+                : <Button className="mt-4 w-full sm:w-auto" disabled={!home.ready} busy={busy} busyText="One moment" onClick={() => router.post(`/publish/${home.id}/again`, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) })}>Put it on the site, nothing new to pay</Button>}
         </Card></div>
     );
 }
