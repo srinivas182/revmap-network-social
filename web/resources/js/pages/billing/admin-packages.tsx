@@ -1,7 +1,7 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 import { formatDay, formatMoney, formatNumber } from '@/lib/format';
-import { Button } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { RankBars } from '@/ui/charts';
 import { DataTable } from '@/ui/data-table';
@@ -58,7 +58,7 @@ export default function Packages(props: Props) {
     const taken = products.reduce((sum, one) => sum + one.taken, 0);
     const { words, icon, colour } = about[seen];
     const count = (key: Part) => products.filter((one) => part(one.kind) === key).length;
-    const add: ReactNode = seen === 'homes' ? <Button onClick={() => setOpen({ what: 'add', kind: 'listing' })}><Plus size={19} aria-hidden />Add a package</Button>
+    const add: ReactNode = seen === 'homes' ? <ButtonLink href="/admin/packages/home/new"><Plus size={19} aria-hidden />Add a package</ButtonLink>
         : seen === 'credits' ? <Button onClick={() => setOpen({ what: 'add', kind: 'credits' })}><Plus size={19} aria-hidden />Add a pack</Button>
             : seen === 'offers' ? <Button onClick={() => setOpen({ what: 'add', kind: 'offers' })}><Plus size={19} aria-hidden />Add a plan</Button>
                 : seen === 'codes' ? <Button onClick={() => setOpen({ what: 'code' })}><Plus size={19} aria-hidden />Add a code</Button>
@@ -122,7 +122,7 @@ function Box({ one, campaigns, kinds, icon: Icon, colour, open }: { one: Product
     const next = one.prices.find((price) => price.id !== one.now && (!now || price.from > now.from));
     const price = priceWords(one);
     const own = now?.rows.filter((row) => row.postcode).length ?? 0;
-    const facts: [string, string][] = one.kind === 'listing' ? [['For', one.rule.kinds.length === 0 ? (campaign?.rental ? 'Every rental' : 'Every sale') : one.rule.kinds.map((kind) => kinds.find((some) => some.value === kind)?.label).join(', ')], ['AI credits with it', one.rule.credits ? formatNumber(one.rule.credits) : 'None']]
+    const facts: [string, string][] = one.kind === 'listing' ? [['Bought by', one.rule.for === 'agent' ? 'Agents' : one.rule.for === 'seller' ? 'Sellers' : 'Agents and sellers'], ['For', one.rule.kinds.length === 0 ? (campaign?.rental ? 'Every rental' : 'Every sale') : one.rule.kinds.map((kind) => kinds.find((some) => some.value === kind)?.label).join(', ')], ['AI credits with it', one.rule.credits ? formatNumber(one.rule.credits) : 'None']]
         : one.kind === 'offers' ? [['For', one.rule.kinds.length === 0 ? 'Every home for sale' : one.rule.kinds.map((kind) => kinds.find((some) => some.value === kind)?.label).join(', ')], ['Runs for', `${one.rule.days} days`]] : one.kind === 'credits' ? [['Credits', formatNumber(one.rule.credits)]] : [['Shows for', `${one.rule.days} days`], ...(shape(one.kind) === 'postcodes' ? [['Own price in', own === 0 ? 'No postcode' : `${own} ${own === 1 ? 'postcode' : 'postcodes'}`] as [string, string]] : [])];
     const base = 'flex min-h-11 items-center justify-center gap-1.5 rounded-control border px-2 font-semibold';
     return (
@@ -134,7 +134,7 @@ function Box({ one, campaigns, kinds, icon: Icon, colour, open }: { one: Product
             <dl className="mt-3 mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">{[...facts, ['Sold, 30 days', one.sold === 0 ? 'None' : `${formatNumber(one.sold)}, ${formatMoney(one.taken)}`]].map(([name, value]) => <div key={name} className="col-span-2 grid grid-cols-subgrid"><dt className="text-ink-soft">{name}</dt><dd className="text-right font-medium">{value}</dd></div>)}</dl>
             <div className="mt-auto grid grid-cols-3 gap-2">
                 <button type="button" aria-label={`Price of ${one.name}`} onClick={() => open({ what: 'price', product: one })} className={`${base} ${price === null ? 'border-action bg-action text-white hover:bg-action-dark' : 'border-line-strong hover:bg-canvas'}`}><CircleDollarSign size={17} aria-hidden />Price</button>
-                {one.kind === 'advert' ? <span /> : <button type="button" aria-label={`Edit ${one.name}`} onClick={() => open({ what: 'edit', product: one })} className={`${base} border-line-strong hover:bg-canvas`}><PencilLine size={17} aria-hidden />Edit</button>}
+                {one.kind === 'advert' ? <span /> : one.kind === 'listing' ? <Link href={`/admin/packages/home/${one.id}`} aria-label={`Edit ${one.name}`} className={`${base} border-line-strong hover:bg-canvas`}><PencilLine size={17} aria-hidden />Edit</Link> : <button type="button" aria-label={`Edit ${one.name}`} onClick={() => open({ what: 'edit', product: one })} className={`${base} border-line-strong hover:bg-canvas`}><PencilLine size={17} aria-hidden />Edit</button>}
                 <button type="button" aria-label={`View ${one.name}`} onClick={() => open({ what: 'see', product: one })} className={`${base} border-line-strong hover:bg-canvas`}><Eye size={17} aria-hidden />View</button>
             </div>
         </Card></li>

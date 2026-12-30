@@ -28,7 +28,7 @@ final readonly class Shelf implements PrepaidPackages
     {
         $way = Campaign::tryFrom($campaign);
         $products = Product::query()->with('prices')->where(['kind' => Kind::Listing->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get();
-        $product = $way === null || $way->isRental() ? null : PublishController::pick($products, $way, false, $kind);
+        $product = $way === null || $way->isRental() ? null : PublishController::pick($products, $way, false, $kind, 'seller');
 
         if ($product === null) {
             throw ValidationException::withMessages(['package' => 'Choose a package.']);

@@ -12,6 +12,7 @@ interface BonusPlan
      * @param  int  $net  the social fee without GST
      * @param  int  $gross  the same with GST
      * @param  bool  $isExtra  an agent pays this on top, to raise the bonus
+     * @param  int|null  $home  the home it is for, because its package may have its own percentage
      */
-    public function raise(int $net, int $gross, ?string $address, bool $isExtra = false): ?int;
+    public function raise(int $net, int $gross, ?string $address, bool $isExtra = false, ?int $home = null): ?int;
 }

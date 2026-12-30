@@ -13,7 +13,7 @@ final readonly class Raise implements BonusPlan
 {
     public function __construct(private Features $features, private Settings $settings) {}
 
-    public function raise(int $net, int $gross, ?string $address, bool $isExtra = false): ?int
+    public function raise(int $net, int $gross, ?string $address, bool $isExtra = false, ?int $home = null): ?int
     {
         if ($this->features->audience('rewards.on') === Audience::Off) {
             return null;
@@ -25,7 +25,9 @@ final readonly class Raise implements BonusPlan
             return null;
         }
 
-        $terms = $isExtra ? $rule->read()->raised() : $rule->read();
+        $own = $home === null ? null : Source::query()->with('rule')->where(['kind' => 'listing', 'subject_id' => $home, 'rule_id' => $rule->id])->whereNotNull('terms')->latest('id')->first();
+        $terms = $own?->read() ?? $rule->read();
+        $terms = $isExtra ? $terms->raised() : $terms;
 
         return $terms->parts($net, (bool) $this->settings->get('rewards.with-gst') ? $gross : $net)[Who::Sharer->value] ?? 0;
     }

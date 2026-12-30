@@ -15,6 +15,9 @@ interface PackageLife
      */
     public function of(array $listingIds): array;
 
+    /** The package that the owner of this home paid already, and that a new agent may use. Null when there is none. */
+    public function paid(int $listingId): ?string;
+
     /** The owner stops for good. The home comes off the site, and the package ends. */
     public function stop(User $user, int $listingId): void;
 

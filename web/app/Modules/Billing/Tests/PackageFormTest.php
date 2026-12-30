@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Billing\Tests;
+
+use App\Models\User;
+use App\Modules\Billing\Campaign;
+use App\Modules\Billing\Kind;
+use App\Modules\Billing\Product;
+use App\Modules\Billing\PublishController;
+use App\Modules\People\People;
+use App\Platform\Http\Middleware\EnsureRecentSignIn;
+use App\Platform\Roles\Role;
+use Carbon\CarbonImmutable;
+
+beforeEach(function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-01-20 10:00', 'Australia/Melbourne'));
+    $this->hq = User::factory()->create(['is_staff' => true]);
+    $this->hq->forceFill(['last_role' => (string) app(People::class)->add($this->hq, Role::Admin, null, 'active')->id])->save();
+    $this->actingAs($this->hq)->withoutMiddleware(EnsureRecentSignIn::class);
+    $this->form = fn (array $with = []): array => [
+        'name' => 'Extended Sale', 'summary' => 'Half now', 'points' => "One\nTwo", 'for' => null, 'kinds' => [], 'campaign' => 'extended_sale', 'start' => 50, 'days' => null, 'credits' => 0, 'gift' => null, 'endsFree' => false, 'way' => 'percent', 'starts_on' => '2027-01-20',
+        'rows' => [['intro' => '0.128', 'social' => '0.128', 'upto' => 350000], ['intro' => '0.137', 'social' => '0.137', 'upto' => 300000]], 'admin' => 80, 'levels' => [65, 12, 8, 6, 5, 4], 'social' => 20, 'raise' => 50, ...$with,
+    ];
+});
+
+it('adds a package with tiers and its own percentages, and shows them again', function (): void {
+    $this->get('/admin/packages/home/new')->assertOk()->assertInertia(fn ($page) => $page->where('product', null)->where('split.levels', ['65', '12', '8', '6', '5', '4'])->where('split.admin', '80'));
+    $this->post('/admin/packages/home', ($this->form)(['levels' => [60, 12, 8, 6, 5, 4]]))->assertSessionHasNoErrors()->assertRedirect('/admin/packages?show=homes');
+    $one = Product::query()->sole();
+    // Not on sale before somebody says so. The rows stand in order.
+    expect($one->is_on)->toBeFalse()->and($one->rule['split'])->toMatchArray(['admin' => 8000, 'levels' => [6000, 1200, 800, 600, 500, 400], 'social' => 2000, 'raise' => 5000])
+        ->and(array_column($one->price()->rows, 'upto'))->toBe([300000, 350000])->and($one->price()->forHome(250000, Campaign::ExtendedSale))->toBe(82200)->and($one->rules()->first(82200))->toBe(41100);
+
+    $this->get("/admin/packages/home/{$one->id}")->assertInertia(fn ($page) => $page->where('product.name', 'Extended Sale')->where('product.start', 50)->has('product.rows', 2)->where('split.levels.0', '60')->where('own', true));
+    // The same prices make no second price. New ones do, and the old one stays in the list.
+    $this->put("/admin/packages/home/{$one->id}", ($this->form)(['name' => 'Extended']))->assertSessionHasNoErrors();
+    expect($one->refresh()->name)->toBe('Extended')->and($one->prices()->count())->toBe(1);
+    $this->put("/admin/packages/home/{$one->id}", ($this->form)(['way' => 'fee', 'rows' => [['upto' => 300000, 'fee' => '600']], 'starts_on' => '2027-02-01']))->assertSessionHasNoErrors();
+    expect($one->prices()->count())->toBe(2)->and($one->refresh()->load('prices')->price()->rows)->toHaveCount(2);
+});
+
+it('keeps the start fee of a package by the day as the part that never goes back', function (): void {
+    $this->post('/admin/packages/home', ($this->form)(['campaign' => 'phased_release', 'start' => 50, 'days' => 25]))->assertSessionHasNoErrors();
+    expect(Product::query()->sole()->rules())->toMatchObject(['first' => 100, 'open' => 50, 'days' => 25])->and(Product::query()->sole()->rules()->byRate())->toBeTrue();
+});
+
+it('says what is wrong, at the right field', function (array $with, string $field): void {
+    $this->post('/admin/packages/home', ($this->form)($with))->assertSessionHasErrors($field);
+    expect(Product::query()->count())->toBe(0);
+})->with([
+    'no name' => [['name' => ''], 'name'], 'no type' => [['campaign' => ''], 'campaign'], 'no start fee' => [['start' => ''], 'start'], 'too much start fee' => [['start' => 101], 'start'], 'nothing left for the days' => [['campaign' => 'accelerated', 'start' => 100, 'days' => 25], 'start'], 'no days' => [['campaign' => 'accelerated'], 'days'],
+    'no rows' => [['rows' => []], 'rows'], 'an empty cell' => [['rows' => [['intro' => '', 'social' => '0.1', 'upto' => 300000]]], 'rows.0.intro'], 'the same amount twice' => [['rows' => [['intro' => 1, 'social' => 1, 'upto' => 300000], ['intro' => 1, 'social' => 1, 'upto' => 300000]]], 'rows.0.upto'], 'nothing to pay' => [['rows' => [['intro' => 0, 'social' => 0, 'upto' => 300000]]], 'rows.0.intro'], 'no fee' => [['way' => 'fee', 'rows' => [['upto' => 300000, 'fee' => '']]], 'rows.0.fee'],
+    'more than all' => [['levels' => [65, 12, 8, 6, 5, 5]], 'levels'], 'a gap' => [['levels' => [65, 0, 8, 0, 0, 0]], 'levels.2'], 'five levels' => [['levels' => [65, 12, 8, 6, 5]], 'levels'], 'words' => [['admin' => 'eighty'], 'admin'], 'a price in the past' => [['starts_on' => '2027-01-19'], 'starts_on'], 'an unknown buyer' => [['for' => 'bank'], 'for'],
+]);
+
+it('sells a package only to the one it is for, and that one wins over the one for both', function (): void {
+    $make = fn (string $name, ?string $for): Product => Product::query()->create(['kind' => Kind::Listing, 'name' => $name, 'is_on' => true, 'rule' => ['campaign' => 'extended_sale', 'first' => 50, 'for' => $for]]);
+    $make('For both', null);
+    $make('For sellers', 'seller');
+    $pick = fn (?string $for): ?string => PublishController::pick(Product::query()->get(), Campaign::ExtendedSale, false, 'residential', $for)?->name;
+    expect($pick('seller'))->toBe('For sellers')->and($pick('agent'))->toBe('For both');
+    Product::query()->where('name', 'For both')->delete();
+    expect($pick('agent'))->toBeNull();
+});
+
+it('is only for the money team', function (): void {
+    $this->actingAs(User::factory()->create())->get('/admin/packages/home/new')->assertNotFound();
+});

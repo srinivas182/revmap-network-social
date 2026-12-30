@@ -69,7 +69,7 @@ final class SellersModule extends Module
 
     public function listeners(): array
     {
-        return ['account.erased' => [OnAccountErased::class]];
+        return ['account.erased' => [OnAccountErased::class], 'listing.changed' => [OnListingChanged::class]];
     }
 
     public function commands(): array

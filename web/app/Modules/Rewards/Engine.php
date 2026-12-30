@@ -94,12 +94,14 @@ final class Engine
                     continue;
                 }
 
-                $source = Source::query()->createOrFirst(['line_id' => $line['id'], 'rule_id' => $rule->id], ['bill_id' => $receipt->billId, 'kind' => $kind, 'subject_id' => $line['subject'], 'about' => mb_substr($home === null ? $line['product'] : "{$line['product']}, {$home->fullAddress}", 0, 200), 'payer_id' => $receipt->payerId, 'user_id' => $receipt->userId, 'agency_id' => $receipt->agencyId, 'amount' => $base, 'paid_at' => $receipt->at]);
+                $terms = $rule->read()->forPackage($rule->part, $line['split'] ?? null);
+                $terms = $receipt->kind === 'boost' ? $terms->raised() : $terms;
+                $source = Source::query()->createOrFirst(['line_id' => $line['id'], 'rule_id' => $rule->id], ['terms' => ($line['split'] ?? null) === null ? null : $terms->toArray(), 'bill_id' => $receipt->billId, 'kind' => $kind, 'subject_id' => $line['subject'], 'about' => mb_substr($home === null ? $line['product'] : "{$line['product']}, {$home->fullAddress}", 0, 200), 'payer_id' => $receipt->payerId, 'user_id' => $receipt->userId, 'agency_id' => $receipt->agencyId, 'amount' => $base, 'paid_at' => $receipt->at]);
 
                 if ($source->wasRecentlyCreated) {
                     $full = $this->base($rule, $this->counted($line['net'], $line['gross']), $line['social']);
                     $rest = fn (int $of): int => $line['net'] === 0 ? 0 : intdiv($of * $line['rest'] + intdiv($line['net'], 2), $line['net']);
-                    $this->share($source, $receipt->kind === 'boost' ? $rule->read()->raised() : $rule->read(), $chain, $receipt, $first, $full, $rest($base), $rest($full));
+                    $this->share($source, $terms, $chain, $receipt, $first, $full, $rest($base), $rest($full));
                 }
             }
         }
@@ -247,7 +249,7 @@ final class Engine
     {
         foreach (Source::query()->with('rule')->where(['kind' => 'listing', 'subject_id' => $listingId])->get() as $source) {
             // The part for the listing has its own day already.
-            $source->rewards()->where('status', 'waiting')->where(fn ($any) => $any->whereNull('rest')->orWhere('rest', '>', 0))->update(['ready_on' => $this->due($source, $source->rule->read())]);
+            $source->rewards()->where('status', 'waiting')->where(fn ($any) => $any->whereNull('rest')->orWhere('rest', '>', 0))->update(['ready_on' => $this->due($source, $source->read())]);
         }
     }
 
@@ -268,7 +270,7 @@ final class Engine
 
         // A home that never sold. The part for people who shared stays with SRE.
         foreach (Reward::query()->with('source.rule')->where('status', 'waiting')->whereNull('ready_on')->where('created_at', '<', now()->subDays(30))->lazyById(200) as $reward) {
-            $terms = $reward->source->rule->read();
+            $terms = $reward->source->read();
 
             if ($terms->release === 'closed' && $reward->source->paid_at->addDays($terms->wait)->isPast()) {
                 // After 12 months it is paid out, sold or not.
@@ -288,7 +290,7 @@ final class Engine
     public function divide(Reward $pot): void
     {
         $source = $pot->source;
-        $terms = $source->rule->read();
+        $terms = $source->read();
         $home = (int) $source->subject_id;
         $brought = $this->trail->forHome($home);
         $team = $terms->agency || $source->agency_id === null ? [] : array_keys($this->directory->everyone($source->agency_id));
@@ -343,7 +345,7 @@ final class Engine
     {
         $source = $reward->source;
         $flags = $reward->decided_by === null ? $this->checks->look($reward, $source, $own, $people, $known) : [];
-        $check = $flags !== [] || ($reward->decided_by === null && $source->rule->read()->needsCheck($reward->left()));
+        $check = $flags !== [] || ($reward->decided_by === null && $source->read()->needsCheck($reward->left()));
         $reward->update(['flags' => $flags, 'status' => $check ? 'check' : 'ready', 'ready_at' => $check ? null : now()]);
         // The parts of one home are written together, when all of them are known.
         $reward->parent_id === null && $this->books->post($source, $check ? 'check' : 'ready', $check ? 'A person at SRE looks at it' : 'Ready');
@@ -441,9 +443,10 @@ final class Engine
 
         if ($coming > 0) {
             // The second half is owed whatever happens, so people see the whole bonus from the first day.
-            $rule = $pots->first()->source->rule;
+            $pot = $pots->first()->source;
+            $rule = $pot->rule;
             $net = $coming - ((bool) $this->settings->get('billing.gst') ? intdiv($coming * 2 + 11, 22) : 0);
-            $cents += $rule->read()->parts($this->base($rule, $net, null), $this->base($rule, $this->counted($net, $coming), null))[Who::Sharer->value] ?? 0;
+            $cents += $pot->read()->parts($this->base($rule, $net, null), $this->base($rule, $this->counted($net, $coming), null))[Who::Sharer->value] ?? 0;
         }
 
         return $cents;

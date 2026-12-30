@@ -45,7 +45,7 @@ final class PublishController
         $homes = array_values(array_column([...$homes, ...($chosen === [] ? [] : $this->homes->waiting($user, $role, $chosen))], null, 'id'));
         $ready = $this->again->ready(array_column($homes, 'id'));
         $bought = $this->again->prepaid(array_column($homes, 'id'));
-        $products = Product::query()->with('prices')->where(['kind' => Kind::Listing->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get()->filter(fn (Product $one): bool => $one->price() !== null);
+        $products = Product::query()->with('prices')->where(['kind' => Kind::Listing->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get()->filter(fn (Product $one): bool => $one->price() !== null && $one->rules()->sells(self::buyer($role)));
         $values = $this->values($request);
         $payer = Payer::for($user, $role);
         // "Seller Paid" is for whoever sells a home for somebody else.
@@ -65,7 +65,7 @@ final class PublishController
                 $fees = [];
 
                 foreach (Campaign::cases() as $campaign) {
-                    $product = self::pick($products, $campaign, $home['rental'], $home['kind']);
+                    $product = self::pick($products, $campaign, $home['rental'], $home['kind'], self::buyer($this->current->get()));
                     $fee = $product === null || $value === null ? null : $product->price()?->forHome($value, $campaign);
 
                     if ($product !== null) {
@@ -117,7 +117,7 @@ final class PublishController
         $products = Product::query()->with('prices')->where(['kind' => Kind::Listing->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get();
         $ready = $this->again->ready(array_column($homes, 'id')) + $this->again->prepaid(array_column($homes, 'id'));
         $orders = array_map(function (array $home) use ($products, $campaign, $values, $ready): Order {
-            $product = self::pick($products, $campaign, $home['rental'], $home['kind']);
+            $product = self::pick($products, $campaign, $home['rental'], $home['kind'], self::buyer($this->current->get()));
             $value = $home['value'] ?? $values[$home['id']] ?? null;
             $problem = match (true) {
                 // Nobody pays twice for one home.
@@ -183,10 +183,21 @@ final class PublishController
             throw ValidationException::withMessages(['order' => 'One of these homes is not waiting any more. Please choose again.']);
         }
 
+        // A seller pays once. With a new agent, the package that is paid goes along.
+        foreach ($homes as $home) {
+            $this->again->paid($home['id']) !== null && throw ValidationException::withMessages(['order' => "The seller has paid for {$home['address']} already. Press “Put it on the site”."]);
+        }
+
         // All or nothing, so nobody has to find out which seller was asked.
         $asked = DB::transaction(fn (): array => array_map(fn (array $one): string => $sellers->ask($user, $one['id'], $one['address'], $input['seller'][$one['id']] ?? null), $homes));
 
         return back()->with('message', implode(', ', array_unique($asked)).' has it now. You hear when the home is live.');
+    }
+
+    /** Some packages are only for sellers, or only for agents. */
+    private static function buyer(?RoleContext $role): string
+    {
+        return $role?->role === Role::Seller ? 'seller' : 'agent';
     }
 
     /**
@@ -194,9 +205,9 @@ final class PublishController
      *
      * @param  Collection<int, Product>  $products
      */
-    public static function pick(Collection $products, Campaign $campaign, bool $rental, string $kind): ?Product
+    public static function pick(Collection $products, Campaign $campaign, bool $rental, string $kind, ?string $for = null): ?Product
     {
-        return $products->filter(fn (Product $one): bool => $one->rules()->campaign === $campaign && $one->rules()->fits($rental, $kind))->sortByDesc(fn (Product $one): int => $one->rules()->kinds === [] ? 0 : 1)->first();
+        return $products->filter(fn (Product $one): bool => $one->rules()->campaign === $campaign && $one->rules()->fits($rental, $kind) && $one->rules()->sells($for))->sortByDesc(fn (Product $one): int => ($one->rules()->kinds === [] ? 0 : 2) + ($one->rules()->for === null ? 0 : 1))->first();
     }
 
     /** @return array<int, int> home => a price typed only to work out the fee */

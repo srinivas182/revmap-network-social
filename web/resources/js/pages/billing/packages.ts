@@ -1,5 +1,5 @@
 export type PriceRow = { upto?: number | null; amount?: number; list?: number; social?: number; postcode?: string | null };
-export type Rule = { campaign: string | null; first: number; days: number; kinds: string[]; credits: number; endsFree: boolean; gift: number | null; open?: number };
+export type Rule = { campaign: string | null; first: number; days: number; kinds: string[]; credits: number; endsFree: boolean; gift: number | null; open?: number ; for?: string | null };
 export type Seen = 'boost' | 'featured' | 'early';
 export type Product = { id: number; kind: 'listing' | 'credits' | 'advert' | 'offers' | Seen; name: string; summary: string | null; points: string[]; rule: Rule; words: string; on: boolean; sold: number; taken: number; now: number | null; prices: { id: number; from: string; rows: PriceRow[] }[] };
 export type Campaign = { value: string; label: string; rental: boolean; byDay: boolean };
