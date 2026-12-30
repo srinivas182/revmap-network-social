@@ -152,6 +152,7 @@ it('closes on time when that is the rule', function (): void {
 });
 
 it('lets the seller say yes, tells every buyer, and starts again when it falls through', function (): void {
+    app(Settings::class)->set('offers.agent-decides', false, 'test');
     ($this->sells)();
     $round = ($this->open)();
     ($this->bid)($this->ben, $round, 600000);
@@ -176,6 +177,7 @@ it('lets the seller say yes, tells every buyer, and starts again when it falls t
 });
 
 it('keeps the promise that nobody is chosen before the end, and asks how the seller said yes', function (): void {
+    app(Settings::class)->set('offers.agent-decides', false, 'test');
     $round = ($this->open)(['early' => false]);
     ($this->bid)($this->ben, $round, 600000);
     $offer = Offer::query()->sole();
@@ -210,6 +212,7 @@ it('takes an offer back for good', function (): void {
 });
 
 it('holds an offer from the browser of the seller out of the numbers until SRE looked', function (): void {
+    app(Settings::class)->set('offers.hold-doubts', true, 'test');
     ($this->sells)();
     $round = ($this->open)();
     $this->mock(ShareTrail::class, fn ($mock) => $mock->shouldReceive('sharesDeviceWith')->andReturn([$this->ann->id])->getMock()->shouldIgnoreMissing());
@@ -287,18 +290,18 @@ it('follows what SRE set for each state, and a round keeps its own rules', funct
 it('keeps a draft in steps, shows it to nobody else, and opens it with everything', function (): void {
     $leo = User::factory()->create(['name' => 'Leo Helper', 'phone' => '0400 000 000']);
     $agency = Agency::query()->where('name', 'Bay Realty')->sole();
-    $leo->forceFill(['last_role' => (string) app(People::class)->add($leo, Role::Agent, $agency, 'active')->id])->save();
+    $leo->forceFill(['last_role' => (string) app(People::class)->add($leo, Role::Staff, $agency, 'active')->id])->save();
     $at = "/offers/setup/{$this->home->id}";
     $legal = ['firm' => 'Bay Conveyancing', 'name' => 'Lee Wong', 'email' => 'lee@example.test', 'phone' => null, 'address' => null, 'reference' => 'F-114'];
     $this->actingAs($this->tom)->get($at)->assertNotFound();
-    $this->actingAs($this->mia)->get($at)->assertInertia(fn ($page) => $page->component('offers/setup')->where('data', null)->where('agent', 'Mia Chen')->where("team.{$leo->id}", 'Leo Helper'));
+    $this->actingAs($this->mia)->get($at)->assertInertia(fn ($page) => $page->component('offers/setup')->where('data', null)->where('agents', ['Mia Chen'])->where("team.{$leo->id}", 'Leo Helper'));
     // Half of it is fine for a draft. A stranger as a helper is not.
     $this->put($at, ['method' => 'interest', 'type' => 'serious', 'legal' => $legal])->assertSessionHasNoErrors();
     $this->put($at, ['helpers' => [$this->tom->id]])->assertSessionHasErrors('helpers.0');
     expect(DB::table('offer_plans')->value('data'))->not->toContain('Lee Wong');
     $this->get($at)->assertInertia(fn ($page) => $page->where('data.legal.name', 'Lee Wong'));
     $this->get('/offers')->assertInertia(fn ($page) => $page->has('plans', 1));
-    $this->actingAs($leo)->get('/offers')->assertInertia(fn ($page) => $page->has('plans', 0)->has('rounds', 0));
+    $this->actingAs($leo)->get('/offers')->assertInertia(fn ($page) => $page->has('plans', 1)->has('rounds', 0));
 
     $round = ($this->open)(['method' => 'interest', 'type' => 'serious', 'helpers' => [$leo->id], 'legal' => $legal, 'startDay' => '2027-04-20', 'startTime' => '09:00', 'clock' => false]);
     expect(DB::table('offer_plans')->count())->toBe(0)->and($round->stage())->toBe('soon')->and($round->needs_id)->toBeTrue()->and($round->shows)->toBe('count');
@@ -309,7 +312,7 @@ it('keeps a draft in steps, shows it to nobody else, and opens it with everythin
     expect(app(HomeOffers::class)->of($this->home->id, null))->toMatchArray(['takes' => false, 'hasClock' => false, 'zone' => 'Australia/Melbourne']);
 
     $this->travelTo(CarbonImmutable::parse('2027-04-20 09:01', 'Australia/Melbourne'));
-    ($this->bid)($this->ben, $round, 650000, $mine)->assertSessionHasErrors('legal.name');
+    ($this->bid)($this->ben, $round, 650000, $mine)->assertSessionHasErrors('legal.firm');
     ($this->bid)($this->ben, $round, 650000, [...$mine, 'legal' => ['name' => 'Kim Lawyer', 'firm' => null, 'email' => null, 'phone' => null]])->assertSessionHasNoErrors();
     // The helper sees and does what the agent does, for this home only.
     $this->actingAs($leo)->get("/offers/{$round->id}")->assertInertia(fn ($page) => $page->component('offers/board')->where('offers.0.legal.name', 'Kim Lawyer')->where('legal.firm', 'Bay Conveyancing'));
@@ -334,7 +337,7 @@ it('seals a tender, and takes a simple interest without terms or ID', function (
 
 it('starts the countdown after enough offers, and tells everyone the same time', function (): void {
     $round = ($this->open)(['options' => ['buyers' => ['count', 'rank', 'values', 'clock'], 'public' => ['count'], 'label' => 'Last chance', 'starts' => ['offers' => 2, 'days' => 3, 'at' => '17:00']]]);
-    expect($round->waits())->toBeTrue()->and(Rules::of($round, 'Australia/Melbourne'))->toContain('The countdown starts after 2 offers, and then runs 3 days. Everyone who offered hears it at the same moment.');
+    expect($round->waits())->toBeTrue()->and(Rules::of($round, 'Australia/Melbourne'))->toContain('The countdown starts after 2 offers, and then runs 3 days. Everyone hears it at the same moment.');
     ($this->full)($this->ben, $round, 600000)->assertSessionHasNoErrors();
     expect($round->refresh()->waits())->toBeTrue();
     ($this->full)($this->cat, $round, 650000)->assertSessionHasNoErrors();
@@ -393,6 +396,8 @@ it('tells the buyer where the agent is with the offer', function (): void {
 });
 
 it('asks the agent for a code before a buyer is chosen, and marks the home as under offer', function (): void {
+    app(Settings::class)->set('offers.code', true, 'test');
+    app(Settings::class)->set('offers.agent-decides', false, 'test');
     $this->mock(MobileProof::class, function ($mock): void {
         $mock->shouldReceive('canAsk')->andReturn(true);
         $mock->shouldReceive('tidy')->andReturn('+61412345678');

@@ -41,12 +41,14 @@ final readonly class Deal
         $options = isset($with['options']) ? Options::read((array) $with['options'], $method, (bool) ($state->may_show_best ?? false)) : null;
         $with = $options === null ? $with : [...$with, 'shows' => $options->shows(), 'clock' => in_array('clock', $options->buyers, true), 'ends' => $options->starts === null ? $with['ends'] : CarbonImmutable::now()->addDays(180)];
         $with['terms']['conditions'] = $options !== null && $options->isFirm ? [] : $with['terms']['conditions'];
+        // Without a countdown nobody can win time, and the seller chooses when they like.
+        $with = $options?->isEndless ? [...$with, 'late' => false, 'early' => true, 'clock' => false] : $with;
         self::refuseIf($state !== null && ! $state->is_open, "Offers are not open in {$state?->state}.", 'home');
         self::refuseIf($with['shows'] === 'best' && ! ($state->may_show_best ?? false), 'In this state buyers cannot see the highest price. Choose another option.', 'shows');
         self::refuseIf(Round::query()->where('listing_id', $home->id)->whereIn('status', ['open', 'agreed'])->exists(), 'This home takes offers already.', 'home');
 
         return DB::transaction(function () use ($home, $by, $with, $method, $type, $options): Round {
-            $round = Round::query()->create(['options' => $options?->toArray(), 'method' => $method, 'type' => $type, 'starts_at' => $with['starts'] ?? null, 'helpers' => $with['helpers'] ?? [], 'legal' => array_filter($with['legal'] ?? []) ?: null, 'has_clock' => $with['clock'] ?? true, 'tells' => $with['tells'] ?? true, 'listing_id' => $home->id, 'opened_by' => $by->id, 'ends_at' => $with['ends'], 'first_end' => $with['ends'], 'late_minutes' => $with['late'] ? (int) $this->settings->get('offers.late-minutes') : 0, 'late_hours' => (int) $this->settings->get('offers.late-hours'), 'may_lower' => (bool) $this->settings->get('offers.may-lower'), 'may_return' => (bool) $this->settings->get('offers.may-return'), 'may_end_early' => $with['early'], 'shows' => $with['shows'], 'needs_id' => $with['id'], 'terms' => $with['terms']]);
+            $round = Round::query()->create(['options' => $options?->toArray(), 'method' => $method, 'type' => $type, 'starts_at' => $with['starts'] ?? null, 'helpers' => $with['helpers'] ?? [], 'legal' => array_filter((array) ($with['legal'] ?? [])) ?: null, 'has_clock' => $with['clock'] ?? true, 'tells' => $with['tells'] ?? true, 'listing_id' => $home->id, 'opened_by' => $by->id, 'ends_at' => $with['ends'], 'first_end' => $with['ends'], 'late_minutes' => $with['late'] ? (int) $this->settings->get('offers.late-minutes') : 0, 'late_hours' => (int) $this->settings->get('offers.late-hours'), 'may_lower' => (bool) $this->settings->get('offers.may-lower'), 'may_return' => (bool) $this->settings->get('offers.may-return'), 'may_end_early' => $with['early'], 'shows' => $with['shows'], 'needs_id' => $with['id'], 'terms' => $with['terms']]);
             $round->step('opened', 'Opened. '.implode(' ', Rules::of($round, $home->zone)), $this->whoIs($by, $home), $by->id);
 
             foreach (User::query()->whereKey($round->helpers)->get() as $helper) {
@@ -75,6 +77,7 @@ final readonly class Deal
             $round = Round::query()->lockForUpdate()->findOrFail($roundId);
             $home = $this->home($round);
             self::refuseIf($round->isSoon(), 'Offers are not open yet.');
+            self::refuseIf($round->isWatchOnly(), 'You can follow this property. The agent does not take offers here.');
             self::refuseIf(! $round->takesOffers() || ! $home->isOpen, 'Offers are closed.');
             self::refuseIf($this->isHost($buyer, $home), 'You sell this home, so you cannot offer for it.');
             $fixed = $with['fixed'] ?? null;
@@ -85,7 +88,7 @@ final readonly class Deal
             self::refuseIf(array_diff($with['conditions'], $round->terms['conditions']) !== [], 'The seller does not take this condition.', 'conditions');
             self::refuseIf($round->needs_id && $papers === [] && $offer?->id_files === null, 'Add a photo of your ID.', 'papers');
 
-            self::refuseIf($round->type === 'serious' && blank($legal['name'] ?? null) && $offer?->legal === null, 'Add the name of your conveyancer or lawyer.', 'legal.name');
+            self::refuseIf($round->type === 'serious' && blank($legal['firm'] ?? $legal['name'] ?? null) && $offer?->legal === null, 'Add the company of your conveyancer or solicitor.', 'legal.firm');
 
             if ($offer !== null) {
                 $last = $offer->now();
@@ -94,6 +97,7 @@ final readonly class Deal
             }
 
             $isNew = $offer === null;
+            $round->register($buyer->id);
             $offer?->status === 'back' && $offer->update(['status' => 'in']);
             $offer ??= $round->offers()->create(['user_id' => $buyer->id, 'number' => 1 + (int) $round->offers()->max('number'), 'person' => ['name' => $buyer->name, 'email' => $buyer->email, 'phone' => $buyer->phone], 'agreed' => $agreed, 'flag' => $this->doubt($buyer, $home)]);
 
@@ -102,7 +106,7 @@ final readonly class Deal
                 $offer->update(['id_files' => $this->files->store('offers', $papers), 'id_at' => now()]);
             }
 
-            filled($legal['name'] ?? null) && $offer->update(['legal' => array_filter($legal)]);
+            filled($legal['firm'] ?? $legal['name'] ?? null) && $offer->update(['legal' => array_filter($legal ?? [])]);
             // A changed offer is looked at again.
             $offer->update([...($details === null ? [] : ['details' => $details]), ...($isNew || $offer->progress === 'received' ? [] : ['progress' => 'received', 'progress_words' => null])]);
             DB::table('offer_drafts')->where(['round_id' => $round->id, 'user_id' => $buyer->id])->delete();
@@ -118,12 +122,44 @@ final readonly class Deal
             $this->tellHosts($round, $home, "offer.{$version->id}", $isNew ? "New offer: {$price}" : "Better offer: {$price}", "{$offer->name()}, {$home->fullAddress}", $buyer->id);
 
             // The others hear the same thing at the same moment, and only what the rules let them see.
-            if ($round->tells && $round->shows !== 'none' && $offer->isSeen()) {
-                $this->tellBuyers($round, "round.{$round->id}.others", $isNew ? 'Someone else made an offer' : 'An offer got better', $home->address, except: $offer->id, always: "{$version->id}");
+            if ($round->tells && $round->method !== 'tender' && ($round->options !== null || $round->shows !== 'none') && $offer->isSeen()) {
+                $this->tellBuyers($round, "round.{$round->id}.others", $isNew ? 'Someone else made an offer' : 'An offer got better', $home->address, except: $offer->id, always: "{$version->id}", andWho: true);
             }
 
             return $offer;
         });
+    }
+
+    /** Somebody follows the campaign. Enough of them can start the countdown. */
+    public function register(int $roundId, User $buyer): void
+    {
+        DB::transaction(function () use ($roundId, $buyer): void {
+            $round = Round::query()->lockForUpdate()->findOrFail($roundId);
+            $home = $this->home($round);
+
+            if ($round->status !== 'open' || $this->isHost($buyer, $home) || ! $round->register($buyer->id)) {
+                return;
+            }
+
+            $round->step('registered', 'A buyer registered.', 'buyer', $buyer->id);
+            $this->maybeStart($round, $home);
+        });
+    }
+
+    /** @param array<string, mixed> $input */
+    public function settings(Round $round, array $input, User $by): void
+    {
+        $home = $this->home($round);
+        $new = array_values(array_diff(array_map(intval(...), $input['helpers'] ?? $round->helpers), $round->helpers));
+        $round->update([
+            ...(array_key_exists('helpers', $input) ? ['helpers' => array_values(array_map(intval(...), $input['helpers'] ?? []))] : []), ...(array_key_exists('legal', $input) ? ['legal' => array_filter($input['legal'] ?? []) ?: null] : []), ...(isset($input['tells']) ? ['tells' => (bool) $input['tells']] : []),
+            ...(isset($input['options']) && $round->options !== null ? ['options' => [...$round->options, ...array_map(boolval(...), array_intersect_key($input['options'], ['near' => true, 'hour' => true]))]] : []),
+        ]);
+        $round->step('settings', 'Changed: '.implode(', ', array_keys(array_intersect_key(['helpers' => 1, 'legal' => 1, 'tells' => 1, 'options' => 1], $input)) === [] ? ['nothing'] : array_values(array_intersect_key(['helpers' => 'the sales team', 'legal' => 'the legal contacts', 'tells' => 'the notifications', 'options' => 'the reminders'], $input))).'.', $this->whoIs($by, $home), $by->id);
+
+        foreach (User::query()->whereKey($new)->get() as $helper) {
+            $this->tell($helper, $round, 'helper', 'You look after the offers of a home', "{$home->fullAddress}. {$by->name} chose you. You hear of each offer.", "/offers/{$round->id}");
+        }
     }
 
     /** A little more, with all the same terms. */
@@ -142,6 +178,7 @@ final readonly class Deal
             self::refuseIf(! $offer->stands() || in_array($round->status, ['done', 'stopped'], true), 'This offer has ended already.');
             $wasChosen = $offer->status === 'chosen';
             $offer->update(['status' => 'back']);
+            DB::table('offer_buyers')->where(['round_id' => $round->id, 'user_id' => $buyer->id])->delete();
             $round->proposed_id === $offer->id && $round->update(['proposed_id' => null]);
             $round->step('back', "Buyer {$offer->number} took the offer back.", 'buyer', $buyer->id, $offer);
             $wasChosen && $this->again($round);
@@ -174,8 +211,9 @@ final readonly class Deal
     private function maybeStart(Round $round, VisitHome $home): void
     {
         $starts = $round->options['starts'] ?? null;
+        $count = $starts === null ? 0 : (($starts['who'] ?? 'offers') === 'buyers' ? $round->buyers() : $round->offers()->where('status', 'in')->count());
 
-        if ($starts === null || $round->offers()->where('status', 'in')->count() < (int) $starts['offers']) {
+        if ($starts === null || $count < (int) $starts['offers']) {
             return;
         }
 
@@ -183,7 +221,7 @@ final readonly class Deal
         $round->update(['ends_at' => $end, 'first_end' => $end, 'options' => [...(array) $round->options, 'starts' => null]]);
         $words = $end->setTimezone($home->zone)->format('l j F, g:i a');
         $round->step('started', "The countdown started. Offers close {$words}.", 'clock');
-        $this->tellBuyers($round, "round.{$round->id}.started", 'The countdown has started', "{$home->address}. Offers close {$words}.");
+        $this->tellBuyers($round, "round.{$round->id}.started", 'The countdown has started', "{$home->address}. Offers close {$words}.", andWho: true);
         $this->tellHosts($round, $home, 'started', 'The countdown has started', "{$home->fullAddress}. Offers close {$words}.");
     }
 
@@ -201,16 +239,19 @@ final readonly class Deal
     }
 
     /** The seller says yes, here or in writing to the agent. */
-    public function choose(Round $round, Offer $offer, User $by, ?string $how): void
+    public function choose(Round $round, Offer $offer, User $by, ?string $how, bool $agrees = false): void
     {
-        DB::transaction(function () use ($round, $offer, $by, $how): void {
+        DB::transaction(function () use ($round, $offer, $by, $how, $agrees): void {
             $round = Round::query()->lockForUpdate()->findOrFail($round->id);
             $offer->refresh();
             $home = $this->home($round);
             $isSeller = $this->owners->sells($by->id, $home->id);
             $this->checkChoice($round, $offer);
-            self::refuseIf(! $isSeller && $this->sellers($home->id) !== [], 'The seller is on SRE and must say yes here.');
-            self::refuseIf(! $isSeller && blank($how), 'Tell how the seller said yes, such as: by email on 3 March.', 'how');
+            $decides = $this->settings->get('offers.agent-decides') === true;
+            self::refuseIf(! $isSeller && ! $decides && $this->sellers($home->id) !== [], 'The seller is on SRE and must say yes here.');
+            self::refuseIf(! $isSeller && ! $decides && blank($how), 'Tell how the seller said yes, such as: by email on 3 March.', 'how');
+            self::refuseIf(! $isSeller && $decides && ! $agrees && blank($how), 'Tick that the seller agrees.', 'agrees');
+            $how = $isSeller ? null : ($how ?? 'the seller agrees');
             $offer->update(['status' => 'chosen']);
             $round->update(['status' => 'agreed', 'chosen_id' => $offer->id, 'chosen_at' => now(), 'chosen_by' => $by->id, 'how' => $isSeller ? null : $how, 'proposed_id' => null]);
             $round->step('chosen', $isSeller ? "The seller says yes to buyer {$offer->number}." : "The seller says yes to buyer {$offer->number}. The agent wrote: {$how}", $isSeller ? 'seller' : 'agent', $by->id, $offer);
@@ -218,7 +259,7 @@ final readonly class Deal
             $offer->user === null || $this->tell($offer->user, $round, "chosen.{$offer->id}", 'The seller says yes to your offer', "{$price} for {$home->address}. Next comes the contract.", "/offers/{$round->id}", ["The seller says yes to your offer of {$price} for {$home->address}.", ...($round->legal === null ? [] : ['The conveyancer of the seller: '.implode(', ', array_filter($round->legal)).'.']), 'This is not a contract yet. '.Str::ucfirst($home->host).' sends you the contract. Ask a lawyer or conveyancer to read it before you sign.']);
             $this->tellBuyers($round, "round.{$round->id}.chosen.{$offer->id}", 'The seller chose another offer', "{$home->address}. Your offer stays here in case it does not go ahead. You can take it back.", $offer->id);
             $this->stages->underOffer($home->id, true);
-            $this->tellHosts($round, $home, "chosen.{$offer->id}", "The seller says yes to {$offer->name()}", "{$price}, {$home->fullAddress}. Now send the contract.", $by->id);
+            $this->tellHosts($round, $home, "chosen.{$offer->id}", $isSeller ? "The seller says yes to {$offer->name()}" : "The winner is {$offer->name()}", "{$price}, {$home->fullAddress}. Now send the contract.", $by->id);
         });
     }
 
@@ -273,9 +314,9 @@ final readonly class Deal
             $round = Round::query()->lockForUpdate()->findOrFail($round->id);
             $home = $this->home($round);
             self::refuseIf($round->status !== 'open', 'Offers are closed.', 'day');
-            self::refuseIf((! $round->waits() && $end->lte($round->ends_at)) || $end->isPast(), 'Choose a time after the one it has now.', 'day');
+            self::refuseIf((! $round->waits() && ! $round->isEndless() && $end->lte($round->ends_at)) || $end->isPast(), 'Choose a time after the one it has now.', 'day');
             $wasClosed = ! $round->takesOffers();
-            $round->update(['ends_at' => $end, 'first_end' => $end, 'told_end_at' => null, 'proposed_id' => null, 'options' => $round->options === null ? null : [...$round->options, 'starts' => null]]);
+            $round->update(['ends_at' => $end, 'first_end' => $end, 'told_end_at' => null, 'proposed_id' => null, 'options' => $round->options === null ? null : [...$round->options, 'starts' => null, 'endless' => false]]);
             $words = $end->setTimezone($home->zone)->format('l j F, g:i a');
             $round->step($wasClosed ? 'again' : 'later', $wasClosed ? "Everyone may give a last and best offer until {$words}." : "The end moved to {$words}.", $this->whoIs($by, $home), $by->id);
             $this->tellBuyers($round, "round.{$round->id}.end.{$end->getTimestamp()}", $wasClosed ? 'Give your last and best offer' : 'You have more time', "{$home->address}, until {$words}. Everyone got this message at the same time.");
@@ -298,6 +339,11 @@ final readonly class Deal
     {
         $done = 0;
 
+        // A campaign without a countdown goes on until the agent ends it.
+        foreach (Round::query()->where('status', 'open')->where('options->endless', true)->where('ends_at', '<', now()->addDays(30))->limit(200)->get() as $round) {
+            $round->update(['ends_at' => $end = CarbonImmutable::now()->addDays(90), 'first_end' => $end]);
+        }
+
         foreach (Round::query()->where('status', 'open')->whereNull('told_end_at')->where('ends_at', '<=', now())->orderBy('id')->limit(200)->get() as $round) {
             $home = $this->homes->home($round->listing_id);
             $round->update(['told_end_at' => now()]);
@@ -307,7 +353,7 @@ final readonly class Deal
             if ($home !== null) {
                 $end = $round->ends_at->getTimestamp();
                 $this->tellHosts($round, $home, "ended.{$end}", $count === 0 ? 'Offers closed, and nobody offered' : "Offers closed: {$count} to choose from", $home->fullAddress);
-                $this->tellBuyers($round, "round.{$round->id}.ended.{$end}", 'Offers are closed', "{$home->address}. The seller chooses now, and you hear it from us.");
+                $this->tellBuyers($round, "round.{$round->id}.ended.{$end}", ($round->options['after'] ?? false) === true ? 'The countdown is over' : 'Offers are closed', "{$home->address}. ".(($round->options['after'] ?? false) === true ? 'You can still offer until the seller has chosen.' : 'The seller chooses now, and you hear it from us.'), andWho: true);
             }
 
             $done++;
@@ -316,8 +362,9 @@ final readonly class Deal
         // At 70 percent of the time, and one hour before the end. A buyer with an unsent form hears it too.
         foreach (Round::query()->where('status', 'open')->whereBetween('ends_at', [now(), now()->addDays(27)])->whereNotNull('options')->limit(500)->get() as $round) {
             $start = $round->starts_at ?? $round->created_at;
-            $home = Options::of($round)->isNear ? $this->homes->home($round->listing_id) : null;
             $isHour = $round->ends_at->lte(now()->addHour());
+            $options = Options::of($round);
+            $home = ! $options->isEndless && ($isHour ? $options->isHour : $options->isNear) ? $this->homes->home($round->listing_id) : null;
 
             if ($home === null || (! $isHour && $start->diffInSeconds(now()) < 0.7 * $start->diffInSeconds($round->ends_at))) {
                 continue;
@@ -327,10 +374,14 @@ final readonly class Deal
             $title = $isHour ? 'Offers close in an hour' : 'Not much time left for offers';
             $words = "{$home->address}, ".$round->ends_at->setTimezone($home->zone)->format('l j F, g:i a').'.';
             $this->tellBuyers($round, $key, $title, $words);
-            User::query()->whereIn('id', DB::table('offer_drafts')->where('round_id', $round->id)->select('user_id'))->get()->each(fn (User $one) => $this->notifier->tell($one, new Alert(AlertKind::Offer, $key, $title, "{$words} You have not sent your offer yet.", "/offers/{$round->id}")));
+            User::query()->whereIn('id', DB::table('offer_buyers')->where('round_id', $round->id)->whereNotIn('user_id', $round->offers()->getQuery()->reorder()->whereNotNull('user_id')->select('user_id'))->select('user_id'))->get()->each(fn (User $one) => $this->notifier->tell($one, new Alert(AlertKind::Offer, $key, $title, "{$words} You have not sent your offer yet.", "/offers/{$round->id}")));
         }
 
         foreach (Round::query()->where('status', 'open')->whereBetween('ends_at', [now(), now()->addDay()])->where('created_at', '<', now()->subDay())->limit(500)->get() as $round) {
+            if ($round->isEndless() || $round->waits()) {
+                continue;
+            }
+
             $home = $this->homes->home($round->listing_id);
             $home === null || $this->tellBuyers($round, "round.{$round->id}.soon.{$round->first_end->getTimestamp()}", 'Offers close within a day', $home->address);
         }
@@ -363,7 +414,7 @@ final readonly class Deal
     private function checkChoice(Round $round, Offer $offer): void
     {
         self::refuseIf($round->status !== 'open', 'An offer is chosen already, or this has ended.');
-        self::refuseIf(! $round->may_end_early && $round->takesOffers(), 'The rules say that nobody is chosen before it closes.');
+        self::refuseIf(! $round->may_end_early && ($round->ends_at->isFuture() || $round->waits()), 'The rules say that nobody is chosen before it closes.');
         self::refuseIf($offer->status !== 'in', 'This offer has ended.');
         self::refuseIf(! $offer->isSeen(), 'SRE must look at this offer first.');
     }
@@ -388,7 +439,7 @@ final readonly class Deal
         $most = $round->first_end->addHours($round->late_hours);
         $end = $end->min($most);
 
-        if ($round->late_minutes === 0 || $end->lte($round->ends_at)) {
+        if ($round->late_minutes === 0 || $round->ends_at->isPast() || $end->lte($round->ends_at)) {
             return;
         }
 
@@ -432,10 +483,17 @@ final readonly class Deal
         }
     }
 
-    private function tellBuyers(Round $round, string $key, string $title, string $words, ?int $except = null, string $always = ''): void
+    private function tellBuyers(Round $round, string $key, string $title, string $words, ?int $except = null, string $always = '', bool $andWho = false): void
     {
+        $alert = new Alert(AlertKind::Offer, trim("{$key}.{$always}", '.'), $title, $words, "/offers/{$round->id}");
+
         foreach ($round->offers()->with('user')->where('status', 'in')->when($except !== null, fn (Builder $query) => $query->whereKeyNot($except))->get() as $one) {
-            $one->user === null || $this->notifier->tell($one->user, new Alert(AlertKind::Offer, trim("{$key}.{$always}", '.'), $title, $words, "/offers/{$round->id}"));
+            $one->user === null || $this->notifier->tell($one->user, $alert);
+        }
+
+        // Who registered and did not offer hears the news of the campaign too.
+        if ($andWho) {
+            User::query()->whereIn('id', DB::table('offer_buyers')->where('round_id', $round->id)->whereNotIn('user_id', $round->offers()->getQuery()->reorder()->whereNotNull('user_id')->select('user_id'))->select('user_id'))->get()->each(fn (User $one) => $this->notifier->tell($one, $alert));
         }
     }
 

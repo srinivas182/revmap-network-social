@@ -23,7 +23,7 @@ beforeEach(function (): void {
 });
 
 /** A new table is cleared on opening day, unless someone writes it on the list of what stays. */
-const CLEARED = 206;
+const CLEARED = 207;
 
 it('asks for a decision about each new table', function (): void {
     expect(array_diff(FreshStart::KEEP, FreshStart::tables()))->toBe([])

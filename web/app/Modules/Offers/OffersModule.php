@@ -41,7 +41,9 @@ final class OffersModule extends Module
             new SettingDefinition('offers.may-lower', 'Buyers may lower their price', 'Off is safer: nobody can lift the highest price for a while and then go down.', 'boolean', false),
             new SettingDefinition('offers.may-return', 'Buyers may offer again after they took an offer back', 'Off is safer, for the same reason.', 'boolean', false),
             new SettingDefinition('offers.by-agency', 'Agencies can take offers', 'On: the owner and the office of an agency open offers and answer buyers, also when the agent is away. Off: only the agent of the property and the seller do. The agency still sees the offers.', 'boolean', true),
-            new SettingDefinition('offers.code', 'A code before a buyer is chosen', 'On: the agent types a code from their own mobile, so nobody chooses a buyer by mistake or on an open computer. It needs the text service.', 'boolean', true),
+            new SettingDefinition('offers.code', 'A code before a buyer is chosen', 'On: the agent types a code from their own mobile, so nobody chooses a buyer by mistake or on an open computer. It needs the text service. Off: one press and one yes.', 'boolean', false),
+            new SettingDefinition('offers.agent-decides', 'The agent selects the winner', 'On: the agent selects the winner and says that the seller agrees. Off: a seller who is on SRE must say yes themselves.', 'boolean', true),
+            new SettingDefinition('offers.hold-doubts', 'SRE looks at a doubtful offer first', 'An offer from the same browser as the agent or the seller. On: nobody can choose it, and it does not count, until SRE has looked. Off: the agent sees a mark and decides.', 'boolean', false),
             new SettingDefinition('offers.id-days', 'Delete the ID of buyers after this many days', 'Counted from the day the round ended.', 'integer', 90, ['min:7', 'max:365'], isSensitive: true, normal: [30, 120]),
         ];
     }

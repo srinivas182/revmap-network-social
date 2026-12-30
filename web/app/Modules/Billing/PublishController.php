@@ -95,7 +95,9 @@ final class PublishController
     public function store(#[CurrentUser] User $user, Request $request, Till $till, EarlyHomes $early): HttpResponse
     {
         $role = $this->current->get();
-        abort_unless($role?->can(Permission::Publish) ?? false, 403);
+        abort_if($role === null, 403);
+        // The right can go while the page is open. The agent reads what to do now.
+        $role->can(Permission::Publish) || throw ValidationException::withMessages(['order' => 'Your agency publishes for you now. Open this page again and press Ask my principal.']);
         $request->validate(['who' => ['nullable', Rule::in(['agency', 'me'])]]);
 
         // An agent may take the bill of their own homes. The invoice then has their name, and the agency owes nothing.

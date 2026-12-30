@@ -8,7 +8,7 @@ type Found = { slug: string; label: string; name: string; state: string; postcod
 export const allStates = ['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'];
 
 /** The state first, then a suburb of that state from the official list. The postcode comes by itself, so the three always fit. */
-export function PlaceFields({ value, onChange, errors = {}, required = false, label = 'Suburb', states = allStates }: { value: Place; onChange: (place: Place) => void; errors?: Partial<Record<keyof Place, string>>; required?: boolean; label?: string; states?: string[] }) {
+export function PlaceFields({ value, onChange, errors = {}, required = false, label = 'Suburb', states = allStates, isNarrow = false }: { /** In a narrow column the suburb gets a line of its own. */ isNarrow?: boolean; value: Place; onChange: (place: Place) => void; errors?: Partial<Record<keyof Place, string>>; required?: boolean; label?: string; states?: string[] }) {
     const [typed, setTyped] = useState(value.suburb);
     // A suburb that came with the page, or that someone chose, is what the box shows.
     const [last, setLast] = useState(value.suburb);
@@ -25,10 +25,10 @@ export function PlaceFields({ value, onChange, errors = {}, required = false, la
     const problem = errors.suburb ?? (typed !== value.suburb && typed.trim() !== '' ? undefined : errors.postcode);
     return (
         <div className="grid gap-2">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[8rem_1fr_8rem] sm:gap-4">
+            <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${isNarrow ? '' : 'sm:grid-cols-[8rem_1fr_8rem]'}`}>
                 <SelectField label="State" required={required} options={[{ value: '', label: 'Choose' }, ...states.map((one) => ({ value: one, label: one }))]} value={value.state} error={errors.state}
                     onChange={(event) => { setTyped(''); setLast(''); onChange({ suburb: '', state: event.target.value, postcode: '' }); }} />
-                <div className="max-sm:order-3 max-sm:col-span-2">{own
+                <div className={isNarrow ? 'order-3 col-span-2' : 'max-sm:order-3 max-sm:col-span-2'}>{own
                     ? <TextField label={label} required={required} maxLength={100} value={value.suburb} error={errors.suburb} onChange={(event) => onChange({ ...value, suburb: event.target.value })} />
                     : <><PlaceBox<Found> label={label} eager={eager} must={required} disabled={value.state === ''} placeholder={value.state === '' ? 'Choose the state first' : 'Type the first letters'} none={`No suburb of ${value.state} has this name.`} value={typed} address={`/places/suburbs?state=${value.state}`} words={(one) => `${one.name}, ${one.postcode}`}
                         onChange={(next) => { setTyped(next); if (value.postcode !== '' || value.suburb !== '') { setLast(''); onChange({ ...value, suburb: '', postcode: '' }); } }}

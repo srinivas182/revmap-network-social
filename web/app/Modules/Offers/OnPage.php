@@ -9,6 +9,7 @@ use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Offers\Contracts\HomeOffers;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
+use Illuminate\Support\Facades\DB;
 
 final readonly class OnPage implements HomeOffers
 {
@@ -32,7 +33,7 @@ final readonly class OnPage implements HomeOffers
 
         $others = $this->view->others($round, $mine !== null);
 
-        return ['round' => $round->id, 'endsAt' => $round->ends_at->toIso8601String(), 'now' => now()->toIso8601String(), 'takes' => $round->takesOffers(), 'startsAt' => $round->isSoon() ? $round->starts_at?->toIso8601String() : null, 'label' => Options::of($round)->label, 'waits' => $round->options['starts']['offers'] ?? null, 'zone' => $this->homes->home($listingId)->zone ?? 'Australia/Melbourne', ...$others, 'hasClock' => $others['clock'], 'mine' => $mine?->status, 'isMine' => $mine !== null];
+        return ['round' => $round->id, 'endsAt' => $round->ends_at->toIso8601String(), 'now' => now()->toIso8601String(), 'takes' => $round->takesOffers(), 'startsAt' => $round->isSoon() ? $round->starts_at?->toIso8601String() : null, 'label' => Options::of($round)->label, 'waits' => $round->options['starts'] ?? null, 'zone' => $this->homes->home($listingId)->zone ?? 'Australia/Melbourne', ...$others, 'hasClock' => $others['clock'], 'endless' => $round->isEndless(), 'watchOnly' => $round->isWatchOnly(), 'price' => $this->homes->home($listingId)->price ?? '', 'activity' => $this->view->activity($round, $userId, $mine !== null), 'registered' => $userId !== null && DB::table('offer_buyers')->where(['round_id' => $round->id, 'user_id' => $userId])->exists(), 'mine' => $mine?->status, 'isMine' => $mine !== null];
     }
 
     public function among(array $listingIds): array
