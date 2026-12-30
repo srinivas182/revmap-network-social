@@ -56,6 +56,9 @@ beforeEach(function (): void {
 
 it('counts what really happened, and compares it with the days before', function (): void {
     $page = $this->actingAs($this->owner)->get('/results')->assertOk();
+    // Every home of the agency stands once in the overview, drafts too.
+    expect(array_sum(array_column($page->inertiaProps('status'), 'value')))->toBe(Listing::query()->where('agency_id', $this->agency->id)->count())
+        ->and(array_sum($page->inertiaProps('types')))->toBe($page->inertiaProps('now.leads'));
     expect($page->inertiaProps('now'))->toBe(['market' => 2, 'added' => 0, 'sold' => 1, 'value' => 700000, 'opens' => 1, 'leads' => 3, 'waiting' => 1, 'won' => 1, 'wait' => 30])
         ->and($page->inertiaProps('before.sold'))->toBe(1)->and($page->inertiaProps('before.leads'))->toBe(1)
         ->and($page->inertiaProps('people.0'))->toMatchArray(['name' => 'Mia Chen', 'sold' => 1, 'market' => 1, 'wait' => 30])

@@ -199,7 +199,7 @@ export function Sparkline({ points }: { points: number[] }) {
 }
 
 // The colours of the brand, dark enough to tell apart.
-const parts = ['#0d6efd', '#29a77f', '#f0a020', '#dc3545', '#38a5f8', '#7a8699'];
+const parts = ['#0d6efd', '#29a77f', '#f0a020', '#dc3545', '#38a5f8', '#7a8699', '#5b46c9', '#8a4b1f', '#121a26'];
 
 /** Parts of one whole, with the whole in the middle. The words beside it say the same, so nobody needs the colours. */
 export function Donut({ items, what }: { items: { label: string; value: number }[]; what: string }) {

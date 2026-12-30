@@ -424,6 +424,11 @@ it('needs a plan once HQ sells one, and a plan of nothing is free', function ():
     $this->actingAs($this->mia)->post('/offers', $this->set)->assertSessionHasErrors('plan');
     $this->get("/offers/setup/{$this->home->id}")->assertInertia(fn ($page) => $page->has('plans', 1)->where('plans.0.price', 0)->where('pass', null));
     $this->post("/offers/setup/{$this->home->id}/plan", ['plan' => $land->id])->assertSessionHasErrors('plan');
+    // A plan for a farm type of home, and one that is not sold any more, are not there.
+    foreach ([new PackageRule(days: 30, types: ['Castle']), new PackageRule(days: 30, until: now()->subMinute()->toIso8601String())] as $at => $rule) {
+        Product::query()->create(['kind' => Kind::Offers, 'name' => "Other {$at}", 'position' => 5, 'is_on' => true, 'rule' => $rule->toArray()])->prices()->create(['starts_on' => '2027-04-01', 'rows' => [['amount' => 0]]]);
+    }
+    $this->get("/offers/setup/{$this->home->id}")->assertInertia(fn ($page) => $page->has('plans', 1));
     $this->actingAs($this->tom)->post("/offers/setup/{$this->home->id}/plan", ['plan' => $free->id])->assertNotFound();
     $this->actingAs($this->mia)->post("/offers/setup/{$this->home->id}/plan", ['plan' => $free->id])->assertSessionHasNoErrors();
     ($this->open)();

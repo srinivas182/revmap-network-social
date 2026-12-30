@@ -48,7 +48,7 @@ export default function RulePage({ rule, form: start, who, releases, states, res
                     <Card title="1. Which money">
                         <div className="grid gap-4 sm:grid-cols-2">
                             <div className="sm:col-span-2"><TextField required label="Name" value={now.name} maxLength={60} onChange={(event) => set({ name: event.target.value })} error={errors.name} /></div>
-                            <SelectField label="When someone pays for" value={now.kind} onChange={(event) => kind(event.target.value)} options={[{ value: 'listing', label: 'A listing package' }, { value: 'advert', label: 'A local advert' }, { value: 'credits', label: 'AI credits' }]} />
+                            <SelectField label="When someone pays for" value={now.kind} onChange={(event) => kind(event.target.value)} options={[{ value: 'listing', label: 'A listing package' }, { value: 'advert', label: 'A local advert' }, { value: 'credits', label: 'AI credits' }, { value: 'offers', label: 'An offer plan' }]} />
                             {isHome && <SelectField label="Divide" value={now.part} onChange={(event) => set({ part: event.target.value })} error={errors.part} options={[{ value: 'social', label: 'The social fee' }, { value: 'fee', label: 'The listing fee' }, { value: 'whole', label: 'The whole price' }]} />}
                         </div>
                         <p className="mt-3 text-sm text-ink-soft">{withGst ? 'The percentages count from the price with GST. The GST itself comes out of the part of SRE.' : 'Always without GST.'} Only money that really came in counts.{isHome && now.part !== 'whole' && ` A package with one price counts ${social}% as the social fee. You can change that in the settings.`}</p>

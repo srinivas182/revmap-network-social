@@ -215,7 +215,7 @@ final class Checkout implements Packages, Till
     /** @return Collection<int, Product> */
     private function onSale(Kind $kind): Collection
     {
-        return Product::query()->with('prices')->where(['kind' => $kind->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get()->filter(fn (Product $one): bool => $one->price() !== null)->values();
+        return Product::query()->with('prices')->where(['kind' => $kind->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get()->filter(fn (Product $one): bool => $one->price() !== null && ! $one->rules()->isOver())->values();
     }
 
     /**

@@ -10,7 +10,7 @@ export default function Records({ title, who, days, back, records }: Props) {
     return (
         <>
             <Head title={title} />
-            <Link href={back} className="mb-1 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Results</Link>
+            <Link href={back} className="mb-1 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Business report</Link>
             <PageTitle title={who ? `${title}: ${who}` : title}>{`${records.length === 500 ? 'The newest 500' : formatNumber(records.length)}${days ? ` in the last ${days === 365 ? '12 months' : `${days} days`}` : ' now'}.`}</PageTitle>
             <Card><DataTable caption={title} rows={records} rowKey={(one) => `${one.id}-${one.at}`} empty={<Empty title="Nothing here">Choose a longer time.</Empty>} columns={[
                 { key: 'title', label: 'What', cell: (one) => <Link href={one.href} className="inline-flex min-h-11 items-center font-semibold text-action-dark hover:underline">{one.title}</Link> }, { key: 'note', label: 'Details', cell: (one) => one.note },

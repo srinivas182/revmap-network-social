@@ -49,17 +49,36 @@ final readonly class Shares
             $payment->divided = $receipt->isDisputed ? 0 : max(0, $receipt->total - $receipt->back);
             DB::table('subscription_payments')->where('id', $payment->id)->update(['divided' => $payment->divided]);
             // Who gets what is settled on the day of the payment. A later change of the levels never touches it.
-            $isNew && $this->choose((int) $payment->id, $one->user_id);
+            $isNew && $this->choose((int) $payment->id, $one->user_id, $this->of($one->plan));
             $this->divide($payment);
         });
     }
 
-    private function choose(int $paymentId, int $userId): void
+    /** @return array<int, int> level => share, of this plan when it has its own */
+    public function of(?Plan $plan): array
+    {
+        $own = $plan?->split;
+
+        if ($own === null) {
+            return $this->levels();
+        }
+
+        $all = [];
+
+        foreach ($own['levels'] as $at => $share) {
+            $all[$at + 1] = intdiv($own['commission'] * $share, self::WHOLE);
+        }
+
+        return $all;
+    }
+
+    /** @param array<int, int> $levels */
+    private function choose(int $paymentId, int $userId, array $levels): void
     {
         $seen = [$userId];
         $person = User::query()->whereKey($userId)->value('introduced_by');
 
-        foreach ($this->levels() as $level => $share) {
+        foreach ($levels as $level => $share) {
             $user = $person === null || in_array((int) $person, $seen, true) ? null : User::query()->whereKey((int) $person)->first();
             $seen[] = (int) $person;
             $mayHave = $user !== null && $user->suspended_at === null && $user->closes_at === null && ! $user->is_staff;

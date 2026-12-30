@@ -11,8 +11,9 @@ import { Plus, RefreshCw } from '@/ui/icons';
 import { KpiGrid } from '@/ui/kpi';
 import { PageNumbers } from '@/ui/page-numbers';
 import { TextArea } from '@/ui/text-area';
+import { LevelFields } from '../billing/levels';
 
-type Plan = { id: number; name: string; summary: string | null; points: string[]; roles: string[]; monthly: number; yearly: number; trial_days: number; later_after: number | null; later_monthly: number | null; later_yearly: number | null; is_on: boolean };
+type Plan = { id: number; name: string; summary: string | null; points: string[]; roles: string[]; monthly: number; yearly: number; trial_days: number; later_after: number | null; later_monthly: number | null; later_yearly: number | null; is_on: boolean; split: { commission: number; levels: number[] } | null };
 type Person = { id: number; user: number; name: string; email: string; plan: string; status: string; cycle: string; stops: boolean; until: string };
 type Name = { key: string; label: string };
 type Props = { on: boolean; pays: boolean; isOpen: boolean; gst: boolean; plans: Plan[]; roles: Name[]; levels: number[]; rules: { needed: boolean; grace: number; wait: number }; counts: Record<string, number>; running: number; states: Record<string, string>; months: { at: string; total: number }[]; given: number; came: number; find: string; state: string; page: number; pages: number; found: number; people: Person[] };
@@ -64,7 +65,7 @@ export default function Subscriptions({ on, pays, isOpen, gst, plans, roles, lev
                 ]} />
                 <PageNumbers page={page} pages={pages} go={(to) => go({ page: to })} />
             </Card>
-            <Dialog title={editing === 'new' ? 'A new plan' : (editing?.name ?? '')} open={editing !== null} onClose={() => setEditing(null)}>{editing !== null && <PlanForm key={editing === 'new' ? 0 : editing.id} plan={editing === 'new' ? null : editing} roles={roles} done={() => setEditing(null)} />}</Dialog>
+            <Dialog title={editing === 'new' ? 'A new plan' : (editing?.name ?? '')} open={editing !== null} onClose={() => setEditing(null)}>{editing !== null && <PlanForm key={editing === 'new' ? 0 : editing.id} plan={editing === 'new' ? null : editing} roles={roles} plans={plans} usual={levels} done={() => setEditing(null)} />}</Dialog>
             <Dialog title={giving ? `More days for ${giving.name}` : ''} open={giving !== null} onClose={() => setGiving(null)}>{giving && <Days key={giving.id} one={giving} done={() => setGiving(null)} />}</Dialog>
         </>
     );
@@ -95,26 +96,32 @@ function Levels({ levels, plans, gst, wait }: { levels: number[]; plans: Plan[];
     );
 }
 
-function PlanForm({ plan, roles, done }: { plan: Plan | null; roles: Name[]; done: () => void }) {
-    const form = useForm({ name: plan?.name ?? '', summary: plan?.summary ?? '', points: (plan?.points ?? []).join('\n'), roles: plan?.roles ?? ([] as string[]), monthly: dollars(plan?.monthly ?? null), yearly: dollars(plan?.yearly ?? null), trial_days: String(plan?.trial_days ?? 30), later_after: String(plan?.later_after ?? ''), later_monthly: dollars(plan?.later_monthly ?? null), later_yearly: dollars(plan?.later_yearly ?? null), is_on: plan?.is_on ?? true });
+function PlanForm({ plan, plans, usual, roles, done }: { plan: Plan | null; plans: Plan[]; usual: number[]; roles: Name[]; done: () => void }) {
+    const sum = usual.reduce((all, one) => all + one, 0);
+    /** The usual levels as a commission and its parts, so a plan of its own starts with the same money. */
+    const start = plan?.split ?? { commission: sum, levels: usual.map((one) => (sum === 0 ? 0 : Math.floor((one * 10_000) / sum))) };
+    const form = useForm({ name: plan?.name ?? '', summary: plan?.summary ?? '', points: (plan?.points ?? []).join('\n'), roles: plan?.roles ?? ([] as string[]), monthly: dollars(plan?.monthly ?? null), yearly: dollars(plan?.yearly ?? null), trial_days: String(plan?.trial_days ?? 30), later_after: String(plan?.later_after ?? ''), later_monthly: dollars(plan?.later_monthly ?? null), later_yearly: dollars(plan?.later_yearly ?? null), is_on: plan?.is_on ?? true, own: plan?.split != null, commission: String(start.commission / 100), levels: start.levels.map((one) => String(one / 100)) });
     const { data, setData } = form;
     const errors = form.errors as Record<string, string | undefined>;
     const cents = (text: string) => (text.trim() === '' ? null : Math.round(Number(text.replace(/[^\d.]/g, '')) * 100));
-    const text = (key: 'name' | 'summary' | 'monthly' | 'yearly' | 'trial_days' | 'later_after' | 'later_monthly' | 'later_yearly') => ({ value: data[key], onChange: (event: { target: { value: string } }) => setData(key, event.target.value), error: errors[key] });
+    const text = (key: 'name' | 'summary' | 'monthly' | 'yearly' | 'trial_days' | 'later_after' | 'later_monthly' | 'later_yearly' | 'commission') => ({ value: data[key], onChange: (event: { target: { value: string } }) => setData(key, event.target.value), error: errors[key] });
     const send = (event: FormEvent) => {
         event.preventDefault();
-        form.transform((now) => ({ ...now, points: now.points.split('\n').map((one) => one.trim()).filter(Boolean), monthly: cents(now.monthly), yearly: cents(now.yearly), later_after: now.later_after.trim() === '' ? null : now.later_after, later_monthly: cents(now.later_monthly), later_yearly: cents(now.later_yearly) }) as never);
+        form.transform((now) => ({ ...now, points: now.points.split('\n').map((one) => one.trim()).filter(Boolean), monthly: cents(now.monthly), yearly: cents(now.yearly), later_after: now.later_after.trim() === '' ? null : now.later_after, later_monthly: cents(now.later_monthly), later_yearly: cents(now.later_yearly), split: now.own ? { commission: toWhole(now.commission || '0'), levels: now.levels.map((one) => toWhole(one || '0')) } : null }) as never);
         if (plan) form.put(`/admin/subscriptions/plans/${plan.id}`, { preserveScroll: true, onSuccess: done }); else form.post('/admin/subscriptions/plans', { preserveScroll: true, onSuccess: done });
     };
     return (
         <form className="space-y-4" noValidate onSubmit={send}>
-            <TextField label="Name" required maxLength={60} {...text('name')} />
+            {plan === null && plans.length > 0 && <SelectField label="Parent package" help="Copies everything from it. Then change what is different." options={[{ value: '', label: 'None' }, ...plans.map((one) => ({ value: String(one.id), label: one.name }))]} value="" onChange={(event) => { const from = plans.find((one) => String(one.id) === event.target.value); if (from) setData({ ...data, name: `${from.name} 2`, summary: from.summary ?? '', points: from.points.join('\n'), roles: from.roles, monthly: dollars(from.monthly), yearly: dollars(from.yearly), trial_days: String(from.trial_days), later_after: String(from.later_after ?? ''), later_monthly: dollars(from.later_monthly), later_yearly: dollars(from.later_yearly), is_on: false, own: from.split !== null, ...(from.split && { commission: String(from.split.commission / 100), levels: from.split.levels.map((one) => String(one / 100)) }) }); }} />}
+            <TextField label="Plan name" required maxLength={60} {...text('name')} />
             <fieldset><legend className="mb-2 font-medium">Who needs it<span aria-hidden className="ml-0.5 text-bad">*</span></legend><div className="flex flex-wrap gap-2">{roles.map(({ key, label }) => { const isOn = data.roles.includes(key); return <button key={key} type="button" aria-pressed={isOn} onClick={() => setData('roles', isOn ? data.roles.filter((one) => one !== key) : [...data.roles, key])} className="min-h-11 rounded-pill border border-line-strong px-4 font-medium aria-pressed:border-action aria-pressed:bg-action-soft aria-pressed:text-action-dark">{label}</button>; })}</div>{errors.roles && <p role="alert" className="mt-1.5 text-sm font-medium text-bad">{errors.roles}</p>}</fieldset>
-            <div className="grid grid-cols-2 gap-3"><TextField label="Monthly, $" required inputMode="decimal" {...text('monthly')} /><TextField label="Yearly, $" required inputMode="decimal" {...text('yearly')} /></div>
+            <div className="grid grid-cols-2 gap-3"><TextField label="Monthly price ($)" required inputMode="decimal" {...text('monthly')} /><TextField label="Yearly price ($)" required inputMode="decimal" {...text('yearly')} /></div>
             <TextField label="Free days" required inputMode="numeric" help="0 means they pay from the first day." {...text('trial_days')} />
-            <fieldset className="rounded-card border border-line p-3.5"><legend className="px-1 font-medium">A later price, if you want one</legend><div className="grid gap-3 sm:grid-cols-3 sm:items-end"><TextField label="After, days" inputMode="numeric" placeholder="Such as 365" {...text('later_after')} /><TextField label="Monthly, $" required={data.later_after !== ''} inputMode="decimal" {...text('later_monthly')} /><TextField label="Yearly, $" required={data.later_after !== ''} inputMode="decimal" {...text('later_yearly')} /></div></fieldset>
+            <fieldset className="rounded-card border border-line p-3.5"><legend className="px-1 font-medium">Price increment on days, if you want one</legend><div className="grid gap-3 sm:grid-cols-3 sm:items-end"><TextField label="After, days" inputMode="numeric" placeholder="Such as 365" {...text('later_after')} /><TextField label="Monthly, $" required={data.later_after !== ''} inputMode="decimal" {...text('later_monthly')} /><TextField label="Yearly, $" required={data.later_after !== ''} inputMode="decimal" {...text('later_yearly')} /></div></fieldset>
             <TextField label="One line about it" maxLength={200} {...text('summary')} />
             <TextArea label="What they get" help="One on each line." rows={4} value={data.points} onChange={(event) => setData('points', event.target.value)} error={errors.points} />
+            <fieldset className="rounded-card border border-line p-3.5"><legend className="px-1 font-medium">Commission configuration</legend><div className="flex min-h-11 items-center justify-between gap-3"><span><strong className="block font-medium">Own percentages for this plan</strong><span className="text-sm text-ink-soft">{data.own ? 'Only this plan uses them' : `The usual levels count, together ${sum / 100}%`}</span></span><Toggle label="Own percentages for this plan" on={data.own} onChange={(value) => setData('own', value)} /></div>
+                {data.own && <div className="mt-3"><TextField label="Commission percentage" inputMode="decimal" help="This part of each payment is for the network. SRE keeps the rest" value={data.commission} onChange={(event) => setData('commission', event.target.value)} error={errors['split.commission']} /><LevelFields levels={data.levels} onChange={(levels) => setData('levels', levels)} errors={errors} prefix="split.levels" /></div>}</fieldset>
             <Toggle label="This plan is on" on={data.is_on} onChange={(value) => setData('is_on', value)} />
             <Button type="submit" busy={form.processing} className="w-full">Save</Button>
         </form>

@@ -21,8 +21,10 @@ final readonly class Plans
     /** @return list<array{id: int, name: string, summary: string|null, points: list<string>, days: int, price: int}> cents */
     public function for(int $listingId): array
     {
-        $kind = ($this->homes->find($listingId) ?? $this->homes->early($listingId))?->kind;
+        $home = $this->homes->find($listingId) ?? $this->homes->early($listingId);
+        $kind = $home?->kind;
         $fits = array_filter($this->till->shelf('offers'), fn (array $one): bool => ($one['rule']['kinds'] ?? []) === [] || $kind === null || in_array($kind, $one['rule']['kinds'], true));
+        $fits = array_filter($fits, fn (array $one): bool => ($one['rule']['types'] ?? []) === [] || $home === null || in_array($home->category, $one['rule']['types'], true));
         $plans = array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name'], 'summary' => $one['summary'], 'points' => $one['points'], 'days' => (int) $one['rule']['days'], 'price' => (int) $this->till->price($one['id'])], array_values($fits));
         usort($plans, fn (array $a, array $b): int => $a['price'] <=> $b['price']);
 

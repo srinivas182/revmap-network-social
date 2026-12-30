@@ -109,7 +109,7 @@ final class PeopleController
     /** Two to four agents or agencies side by side. The address holds them, so it can be sent to somebody. */
     public function compare(Request $request): Response|RedirectResponse
     {
-        $ids = array_slice(array_values(array_unique(array_filter(array_map(intval(...), explode(',', (string) $request->string('ids')->limit(80, '')))))), 0, 4);
+        $ids = array_slice(array_values(array_unique(array_filter(array_map(intval(...), explode(',', is_string($ids = $request->query('ids')) ? mb_substr($ids, 0, 80) : ''))))), 0, 4);
         $isAgencies = $request->query('show') === 'agencies';
         $cards = $isAgencies ? $this->agencyCards($ids) : $this->cards($ids);
 

@@ -55,7 +55,12 @@ final readonly class AdminController
             'name' => ['required', 'string', 'max:60'], 'summary' => ['nullable', 'string', 'max:200'], 'points' => ['array', 'max:8'], 'points.*' => ['string', 'max:120'], 'roles' => ['required', 'array', 'min:1'], 'roles.*' => [Rule::in(array_column(self::ROLES, 'value'))],
             'monthly' => $money, 'yearly' => $money, 'trial_days' => ['required', 'integer', 'min:0', 'max:365'], 'later_after' => ['nullable', 'integer', 'min:1', 'max:3650'],
             'later_monthly' => ['nullable', 'required_with:later_after', 'integer', 'min:100', 'max:10000000'], 'later_yearly' => ['nullable', 'required_with:later_after', 'integer', 'min:100', 'max:10000000'], 'is_on' => ['required', 'boolean'],
-        ], ['roles.required' => 'Choose who needs it.', 'monthly.min' => 'At least $1.', 'yearly.min' => 'At least $1.', 'later_monthly.required_with' => 'Write the later price.', 'later_yearly.required_with' => 'Write the later price.']);
+            'split' => ['nullable', 'array:commission,levels'], 'split.commission' => ['required_with:split', 'integer', 'min:0', 'max:'.Shares::WHOLE], 'split.levels' => ['required_with:split', 'array', 'size:'.Shares::LEVELS], 'split.levels.*' => ['required', 'integer', 'min:0', 'max:'.Shares::WHOLE],
+        ], ['split.commission.max' => 'At most 100%.', 'roles.required' => 'Choose who needs it.', 'monthly.min' => 'At least $1.', 'yearly.min' => 'At least $1.', 'later_monthly.required_with' => 'Write the later price.', 'later_yearly.required_with' => 'Write the later price.']);
+        if (array_sum($input['split']['levels'] ?? []) > Shares::WHOLE) {
+            return back()->withErrors(['split.levels' => 'More than 100% cannot be divided.']);
+        }
+
         $others = Plan::query()->where('is_on', true)->when($id !== null, fn ($query) => $query->whereKeyNot($id))->get();
 
         foreach ($input['is_on'] ? $input['roles'] : [] as $role) {
@@ -65,9 +70,9 @@ final readonly class AdminController
         }
 
         $plan = $id === null ? new Plan(['position' => 100]) : Plan::query()->findOrFail($id);
-        $before = $plan->only(['name', 'monthly', 'yearly', 'trial_days', 'later_after', 'is_on']);
-        $plan->fill([...$input, 'points' => array_values(array_filter($input['points'] ?? [], filled(...))), 'later_after' => $input['later_after'] ?? null, 'later_monthly' => isset($input['later_after']) ? $input['later_monthly'] : null, 'later_yearly' => isset($input['later_after']) ? $input['later_yearly'] : null])->save();
-        $this->audit->record('subscriptions.plan', "plan:{$plan->id}", $before, $plan->only(['name', 'monthly', 'yearly', 'trial_days', 'later_after', 'is_on']));
+        $before = $plan->only(['name', 'monthly', 'yearly', 'trial_days', 'later_after', 'is_on', 'split']);
+        $plan->fill([...$input, 'split' => $input['split'] ?? null, 'points' => array_values(array_filter($input['points'] ?? [], filled(...))), 'later_after' => $input['later_after'] ?? null, 'later_monthly' => isset($input['later_after']) ? $input['later_monthly'] : null, 'later_yearly' => isset($input['later_after']) ? $input['later_yearly'] : null])->save();
+        $this->audit->record('subscriptions.plan', "plan:{$plan->id}", $before, $plan->only(['name', 'monthly', 'yearly', 'trial_days', 'later_after', 'is_on', 'split']));
 
         return back()->with('message', 'Saved. New prices count from the next payment.');
     }

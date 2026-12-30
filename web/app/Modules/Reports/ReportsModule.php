@@ -63,7 +63,7 @@ final class ReportsModule extends Module
         }
 
         return ! in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager], true) ? [] : [
-            ...($on('reports.on') ? [new MenuItem('Results', '/results', 'results', 22, permission: Permission::Reports)] : []), ...($on('reports.make') ? [new MenuItem('Reports', '/reports', 'reports', 23, permission: Permission::Reports)] : []),
+            ...($on('reports.on') ? [new MenuItem('Business report', '/results', 'results', 22, permission: Permission::Reports)] : []), ...($on('reports.make') ? [new MenuItem('Reports', '/reports', 'reports', 23, permission: Permission::Reports)] : []),
         ];
     }
 
