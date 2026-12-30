@@ -119,7 +119,9 @@ it('lets anyone ask, keeps homes for their owner, and takes a doubt to SRE', fun
         $last = ($this->sale)($price * 1000);
     }
     ($this->open)();
-    $this->get('/price-range')->assertInertia(fn ($page) => $page->component('market/range')->where('signedIn', false));
+    $this->get('/price-range')->assertInertia(fn ($page) => $page->component('market/range')->where('signedIn', false)->where('at', null));
+    $this->get('/price-range?suburb=geelong-vic-3220')->assertInertia(fn ($page) => $page->where('at.label', 'Geelong, VIC 3220'));
+    $this->get('/price-range?suburb=nowhere')->assertInertia(fn ($page) => $page->where('at', null));
     $this->get('/price-range/how')->assertInertia(fn ($page) => $page->component('market/how')->where('tests.0.close', 80));
     $this->postJson('/price-range', $this->facts)->assertOk()->assertJsonPath('place', 'Geelong, VIC 3220')->assertJsonCount(6, 'answer.sales');
     $this->postJson('/price-range', [...$this->facts, 'suburb' => 'nowhere'])->assertUnprocessable();

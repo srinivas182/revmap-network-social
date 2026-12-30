@@ -100,6 +100,14 @@ final class Round extends Model
         return ($this->options['endless'] ?? false) === true;
     }
 
+    /** The agent stopped the clock for a while. The time that is left waits here, in seconds. */
+    public function pausedFor(): ?int
+    {
+        $left = $this->options['paused'] ?? null;
+
+        return $this->status === 'open' && $left !== null ? (int) $left : null;
+    }
+
     /** How many buyers follow it, offers included. */
     public function buyers(): int
     {

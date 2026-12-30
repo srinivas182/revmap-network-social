@@ -42,10 +42,20 @@ final class SellController
         $agents = $this->people->agents(array_values(array_unique(array_filter(array_map(fn (SoldHome $one): ?int => $one->byOwner ? null : $one->agentId, $homes)))));
 
         return Inertia::render('sellers/home', [
-            'months' => app(PackageLife::class)->ownerMonths(),
+            'months' => app(PackageLife::class)->ownerMonths(), 'invites' => $this->invites($user),
             'cards' => $cards->map(fn (Card $one): array => ['id' => $one->id, 'address' => $one->address(), 'category' => $one->category, 'beds' => $one->beds, 'baths' => $one->baths, 'cars' => $one->cars, 'hope' => $one->hope, 'photo' => $homes[$one->listing_id]->photo ?? null, 'home' => $one->listing_id, 'way' => $one->way, 'step' => self::step($one, $homes[$one->listing_id] ?? null), 'answers' => $one->asks->where('status', 'answered')->count()]),
             'homes' => array_values(array_map(fn (SoldHome $one): array => [...self::view($one), 'agent' => $agents[$one->agentId]['name'] ?? null, 'numbers' => $one->isLive ? $numbers->now($one->id) : null], array_filter($homes, fn (SoldHome $one): bool => in_array($one->id, $links, true)))),
         ]);
+    }
+
+    /** @return list<array{token: string, address: string, from: string, pays: bool}> */
+    private function invites(User $user): array
+    {
+        $all = Seller::waitingFor($user);
+        $homes = $this->homes->of(array_values($all->pluck('listing_id')->map(fn (mixed $id): int => (int) $id)->all()));
+        $names = User::query()->whereKey($all->pluck('invited_by')->filter()->all())->pluck('name', 'id');
+
+        return array_values($all->filter(fn (Seller $one): bool => isset($homes[$one->listing_id]))->map(fn (Seller $one): array => ['token' => (string) $one->token, 'address' => $homes[$one->listing_id]->address, 'from' => (string) ($names[$one->invited_by] ?? 'Your agent'), 'pays' => $one->is_to_pay])->all());
     }
 
     public function create(): Response

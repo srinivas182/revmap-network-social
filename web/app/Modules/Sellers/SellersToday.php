@@ -46,7 +46,9 @@ final readonly class SellersToday implements ProvidesPanels, ProvidesToday
 
         if ($role->role === Role::Seller) {
             $cards = Card::query()->with(['proofs', 'asks'])->where('user_id', $user->id)->orderByDesc('id')->limit(10)->get();
-            $cards->isEmpty() && ! Seller::query()->where(['user_id' => $user->id, 'status' => 'active'])->exists() && $tasks[] = new Task('Add your home', 'It takes two minutes, and only you can see it.', 'Start', '/sell/cards/new', 'plain', 2);
+            $invites = Seller::waitingFor($user);
+            $invites->isNotEmpty() && $tasks[] = new Task($invites->count() === 1 ? 'Your agent invites you to your home' : 'Your agents invite you to your homes', 'One press, and you see it here.', 'Open', '/sell', 'good', 1);
+            $invites->isEmpty() && $cards->isEmpty() && ! Seller::query()->where(['user_id' => $user->id, 'status' => 'active'])->exists() && $tasks[] = new Task('Add your home', 'It takes two minutes, and only you can see it.', 'Start', '/sell/cards/new', 'plain', 2);
 
             foreach ($cards as $card) {
                 $step = SellController::step($card, null);

@@ -48,7 +48,7 @@ final class AdminPayoutsController
     {
         $this->cashier->skipWait(Withdrawal::query()->findOrFail($id), $user, $this->reason($request));
 
-        return back()->with('message', 'You can choose this payment now.');
+        return back()->with('message', 'The wait is over. Nothing is paid yet: tick this payment and press Prepare. Another person agrees after that.');
     }
 
     public function show(#[CurrentUser] User $user, int $id): Response

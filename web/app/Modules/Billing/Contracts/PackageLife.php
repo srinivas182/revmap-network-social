@@ -18,6 +18,13 @@ interface PackageLife
     /** The package that the owner of this home paid already, and that a new agent may use. Null when there is none. */
     public function paid(int $listingId): ?string;
 
+    /**
+     * What this owner paid for this home, the newest first, also after the package has ended.
+     *
+     * @return list<array{id: int, number: string, words: string, on: string, total: int, refunded: int, status: string}> total and refunded in cents
+     */
+    public function bills(User $owner, int $listingId): array;
+
     /** The owner stops for good. The home comes off the site, and the package ends. */
     public function stop(User $user, int $listingId): void;
 

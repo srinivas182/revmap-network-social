@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { Button } from '@/ui/button';
+import { say } from '@/ui/toast';
 import { House, Plus, X } from '@/ui/icons';
 import type { Card } from './types';
 
@@ -9,20 +10,32 @@ const KEY = 'sre-compare';
 type Few = Pick<Card, 'id' | 'address' | 'price' | 'photos'>;
 const read = (): Few[] => { try { const all: unknown = JSON.parse(sessionStorage.getItem(KEY) ?? '[]'); return Array.isArray(all) ? (all as Few[]).filter((one) => typeof one?.id === 'number' && Array.isArray(one.photos)).slice(0, MOST) : []; } catch { return []; } };
 
+/** One list for all pages: a card, the tray and the page that compares read the same homes. */
+let few: Few[] = [];
+let isRead = false;
+const ears = new Set<() => void>();
+const nothing: Few[] = [];
+const put = (next: Few[]) => { few = next; try { sessionStorage.setItem(KEY, JSON.stringify(next)); } catch { /* It then stays on this page only. */ } ears.forEach((one) => one()); };
+const listen = (ear: () => void) => { ears.add(ear); return () => { ears.delete(ear); }; };
+const now = () => { if (!isRead) { isRead = true; few = read(); } return few; };
+
 /** The homes someone compares stay while they search on. */
 export function useCompare() {
-    const [list, setList] = useState<Few[]>([]);
-    const [isRead, setIsRead] = useState(false);
-    const put = (next: Few[]) => { setList(next); try { sessionStorage.setItem(KEY, JSON.stringify(next)); } catch { /* It then stays on this page only. */ } };
+    const list = useSyncExternalStore(listen, now, () => nothing);
     return {
-        list, load: () => { if (!isRead) { setIsRead(true); setList(read()); } }, clear: () => put([]), drop: (id: number) => put(list.filter((one) => one.id !== id)),
-        flip: ({ id, address, price, photos }: Few) => put(list.some((one) => one.id === id) ? list.filter((one) => one.id !== id) : [...list, { id, address, price, photos: photos.slice(0, 1) }].slice(-MOST)),
+        list, clear: () => put([]), drop: (id: number) => put(now().filter((one) => one.id !== id)),
+        flip: ({ id, address, price, photos }: Few) => {
+            const isIn = now().some((one) => one.id === id);
+            if (!isIn && now().length >= MOST) { say(`You compare ${MOST} homes already. Take one away first.`, 'bad'); return; }
+            put(isIn ? now().filter((one) => one.id !== id) : [...now(), { id, address, price, photos: photos.slice(0, 1) }]);
+        },
     };
 }
-export const keepCompared = (homes: Few[]) => { try { sessionStorage.setItem(KEY, JSON.stringify(homes.map(({ id, address, price, photos }) => ({ id, address, price, photos: photos.slice(0, 1) })))); } catch { /* Nothing is lost: the address has them too. */ } };
+export const keepCompared = (homes: Few[]) => { isRead = true; put(homes.map(({ id, address, price, photos }) => ({ id, address, price, photos: photos.slice(0, 1) }))); };
 
-/** The tray below the search: small photos, how many, and one button. */
-export function CompareTray({ list, onDrop, onClear }: { list: Few[]; onDrop: (id: number) => void; onClear: () => void }) {
+/** The tray at the bottom: small photos, how many, and one button. */
+export function CompareTray() {
+    const { list, drop: onDrop, clear: onClear } = useCompare();
     if (list.length === 0) return null;
     return (
         <section aria-label="Homes to compare" data-dock="always" className="fixed inset-x-0 bottom-0 z-30 rounded-t-2xl border-t-2 border-action bg-surface px-4 py-3 shadow-[0_-6px_20px_#0f1b2d29]">

@@ -1,9 +1,9 @@
 import { Hook } from '@/ui/public/hook';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { House, Lock, Plus } from '@/ui/icons';
 import type { ReactNode } from 'react';
 import { formatNumber } from '@/lib/format';
-import { ButtonLink } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Notice, PageTitle } from '@/ui/card';
 import { KpiGrid } from '@/ui/kpi';
 import { dollars, steps, type Numbers, type SoldHome } from './parts';
@@ -11,16 +11,19 @@ import { dollars, steps, type Numbers, type SoldHome } from './parts';
 type CardRow = { id: number; address: string; category: string; beds: number | null; baths: number | null; cars: number | null; hope: number | null; photo: string | null; home: number | null; way: string | null; step: string; answers: number };
 type Home = SoldHome & { agent: string | null; numbers: Numbers | null };
 
-export default function MyHome({ cards, homes, months }: { cards: CardRow[]; homes: Home[]; months: number | null }) {
+type Invite = { token: string; address: string; from: string; pays: boolean };
+
+export default function MyHome({ cards, homes, months, invites }: { invites: Invite[]; cards: CardRow[]; homes: Home[]; months: number | null }) {
     const live = homes.filter((one) => one.numbers !== null);
     const sum = (key: keyof Numbers) => live.reduce((total, one) => total + (one.numbers?.[key] ?? 0), 0);
     const waiting = cards.filter((one) => one.home === null || !homes.some((home) => home.id === one.home));
     const pay = homes.find((one) => one.askedToPay);
-    if (cards.length === 0 && homes.length === 0) return <Start months={months} />;
+    if (cards.length === 0 && homes.length === 0) return <>{invites.length > 0 && <div className="mx-auto max-w-3xl"><Invites list={invites} /></div>}<Start months={months} /></>;
     return (
         <>
             <Head title="My home" />
             <PageTitle title="My home" actions={<ButtonLink href="/sell/cards/new" look="line"><Plus size={18} aria-hidden />Add a home</ButtonLink>}>Everything about your sale, in one place.</PageTitle>
+            <Invites list={invites} />
             {pay && <div className="mb-4 lg:mb-5"><Card title="Ready to go live"><p>{pay.agent ?? 'Your agent'} has {pay.address} ready. Choose a package and pay, and people can see it at once.</p><ButtonLink href={`/publish?homes=${pay.id}`} className="mt-4 w-full sm:w-60">Choose a package</ButtonLink></Card></div>}
             {live.length > 0 && <KpiGrid items={[{ label: 'People looked', value: formatNumber(sum('people')), note: 'In 7 days', tone: 'plain' }, { label: 'Asked', value: formatNumber(sum('questions')), note: 'In 7 days', tone: 'plain' }, { label: 'Visits booked', value: formatNumber(sum('booked')), note: `${formatNumber(sum('came'))} came`, tone: sum('booked') > 0 ? 'good' : 'plain' }, { label: 'Saved', value: formatNumber(sum('saves')), note: 'By buyers', tone: 'plain' }]} />}
             <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 lg:gap-5">
@@ -30,6 +33,9 @@ export default function MyHome({ cards, homes, months }: { cards: CardRow[]; hom
         </>
     );
 }
+
+/** An agent invited them, and they have not pressed the button in the email yet. */
+const Invites = ({ list }: { list: Invite[] }) => (list.length === 0 ? null : <div className="mb-4 grid gap-4 lg:mb-5">{list.map((one) => <Card key={one.token} title={`${one.from} invites you`}><p><strong className="font-semibold">{one.address}</strong>. {one.pays ? 'Your agent has it ready, and says that you pay for the package. Open it, choose the package, and see the whole price before you pay.' : 'Open it, and follow who looks, asks and visits.'}</p><Button className="mt-4 w-full sm:w-60" onClick={() => router.post(`/sell/join/${one.token}`)}>{one.pays ? 'Open and choose the package' : 'Open my home'}</Button></Card>)}</div>);
 
 const Tile = ({ href, photo, title, badge, detail, action }: { href: string; photo: string | null; title: string; badge: ReactNode; detail: string; action: string }) => (
     <div className="flex h-full flex-col overflow-hidden rounded-card border border-line bg-surface"><Link href={href} className="block" tabIndex={-1} aria-hidden>{photo ? <img src={photo} alt="" loading="lazy" className="aspect-3/2 w-full object-cover" /> : <span className="grid aspect-3/2 place-items-center bg-linear-to-br from-[#cfe3f7] to-[#dff3e8] text-ink-soft"><House size={48} aria-hidden /></span>}</Link><div className="flex flex-1 flex-col p-4"><div className="mb-2">{badge}</div><h2 className="text-lg font-semibold wrap-anywhere">{title}</h2><p className="mb-4 text-ink-soft">{detail}</p><ButtonLink href={href} className="mt-auto w-full" aria-label={`${action}: ${title}`}>{action}</ButtonLink></div></div>

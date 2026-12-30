@@ -38,6 +38,7 @@ Route::middleware(['auth', 'module:module.offers'])->prefix('offers')->controlle
             Route::post('/finish', 'finish');
             Route::post('/stop', 'stop');
             Route::post('/later', 'later');
+            Route::post('/clock', 'clock');
         });
     });
 });

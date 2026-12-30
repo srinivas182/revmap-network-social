@@ -147,6 +147,12 @@ final readonly class Again implements PackageLife
         });
     }
 
+    public function bills(User $owner, int $listingId): array
+    {
+        return array_values(Bill::query()->with(['lines' => fn ($line) => $line->where('subject_id', $listingId)])->whereNotNull('number')->where('kind', Kind::Listing)->whereIn('payer_id', Payer::query()->where('user_id', $owner->id)->select('id'))->whereHas('lines', fn ($line) => $line->where('subject_id', $listingId))->latest('id')->limit(20)->get()
+            ->map(fn (Bill $one): array => ['id' => $one->id, 'number' => (string) $one->number, 'words' => (string) $one->lines->first()?->words, 'on' => ($one->paid_at ?? $one->created_at)->toIso8601String(), 'total' => $one->total, 'refunded' => $one->refunded, 'status' => $one->status])->all());
+    }
+
     public function stop(User $user, int $listingId): void
     {
         DB::transaction(function () use ($user, $listingId): void {

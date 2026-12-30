@@ -27,7 +27,7 @@ final class RangeController
 
     public function __construct(private readonly PriceRange $range, private readonly Accuracy $accuracy, private readonly PlaceFinder $places, private readonly Features $features) {}
 
-    public function index(#[CurrentUser] ?User $user): Response
+    public function index(#[CurrentUser] ?User $user, Request $request): Response
     {
         $homes = $user === null ? [] : DB::table('market_homes')->where('user_id', $user->id)->orderByDesc('id')->get()->map(function (stdClass $one): array {
             $facts = json_decode($one->facts, true);
@@ -35,7 +35,10 @@ final class RangeController
             return ['id' => $one->id, 'name' => $one->name, 'facts' => $facts, 'leftOut' => json_decode($one->left_out, true), 'suburb' => ($this->places->named([$facts['suburb']])[$facts['suburb']] ?? null)?->label()];
         })->all();
 
-        return Inertia::render('market/range', ['kinds' => Sale::KINDS, 'homes' => $homes, 'signedIn' => $user !== null, 'tests' => array_values($this->accuracy->now()), 'sellers' => $this->features->enabled('module.sellers', $user)])->withViewData(self::seo('What homes like yours sold for', 'A price range from real sales, with every sale it used.', '/price-range'));
+        $slug = (string) $request->string('suburb')->limit(100, '');
+        $at = $slug === '' ? null : ($this->places->named([$slug])[$slug] ?? null);
+
+        return Inertia::render('market/range', ['kinds' => Sale::KINDS, 'homes' => $homes, 'signedIn' => $user !== null, 'at' => $at === null ? null : ['slug' => $slug, 'label' => $at->label()], 'tests' => array_values($this->accuracy->now()), 'sellers' => $this->features->enabled('module.sellers', $user)])->withViewData(self::seo('What homes like yours sold for', 'A price range from real sales, with every sale it used.', '/price-range'));
     }
 
     public function ask(Request $request, FactsInput $facts): JsonResponse

@@ -228,6 +228,11 @@ it('invites the owner of an agent\'s home, and shows numbers without names', fun
     $this->actingAs($this->ben)->getJson("/sellers/home/{$home->id}")->assertNotFound();
     $this->actingAs($this->mia)->postJson("/sellers/home/{$home->id}/invite", ['email' => $this->buyer->email])->assertOk()->assertJsonCount(1, 'sellers');
     $token = Seller::query()->sole()->token;
+    // The invitation waits on their own page too, so a lost email is no problem. Nobody else sees it.
+    expect(DB::table('alerts')->where('user_id', $this->buyer->id)->value('link'))->toBe("/sell/join/{$token}");
+    $this->buyer->forceFill(['last_role' => (string) app(People::class)->add($this->buyer, Role::Seller, null, 'active')->id])->save();
+    $this->actingAs($this->buyer)->get('/sell')->assertInertia(fn ($page) => $page->has('invites', 1)->where('invites.0.token', $token)->where('invites.0.from', 'Mia Chen'));
+    $this->actingAs($this->ann)->get('/sell')->assertInertia(fn ($page) => $page->has('invites', 0));
     $this->actingAs($this->ann)->post("/sell/join/{$token}")->assertForbidden();
     $this->actingAs($this->buyer)->post("/sell/join/{$token}")->assertRedirect("/sell/homes/{$home->id}");
     $this->mia->refresh();

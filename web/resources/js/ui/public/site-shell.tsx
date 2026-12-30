@@ -1,5 +1,6 @@
 import { Head, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
+import { CompareTray } from '@/pages/search/compare-tray';
 import { Toast } from '@/ui/toast';
 import { AskSre } from './ask-sre';
 import { CookieChoice } from './cookie-choice';
@@ -18,6 +19,7 @@ export function SiteShell({ title, children, large = false }: { title: string; l
             <SiteHeader />
             <main id="main" tabIndex={-1} className="outline-none">{children}</main>
             <SiteFooter />
+            <CompareTray />
             <AskSre />
             <CookieChoice />
             <Toast message={props.flash.message} tone={props.flash.tone} visit={url} />

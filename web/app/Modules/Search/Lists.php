@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Search;
 
+use App\Modules\Offers\Contracts\HomeOffers;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Modules\Search\Contracts\SearchEngine;
 use Carbon\CarbonImmutable;
@@ -187,6 +188,10 @@ final class Lists implements HomeLists
     /** @return list<array<string, mixed>> */
     private function cards(Builder $query, int $most): array
     {
-        return array_values($query->limit($most)->pluck('card')->map(fn (string $card): array => json_decode($card, true, flags: JSON_THROW_ON_ERROR))->all());
+        $cards = array_values($query->limit($most)->pluck('card')->map(fn (string $card): array => json_decode($card, true, flags: JSON_THROW_ON_ERROR))->all());
+        // The sign “Make an offer” stands on every card, wherever the card is.
+        $rounds = app(HomeOffers::class)->among(array_map(fn (array $one): int => (int) $one['id'], $cards));
+
+        return $rounds === [] ? $cards : array_map(fn (array $one): array => isset($rounds[$one['id']]) ? [...$one, 'offer' => $rounds[$one['id']]] : $one, $cards);
     }
 }

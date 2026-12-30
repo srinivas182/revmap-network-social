@@ -2,7 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { postJson } from '@/lib/post-json';
-import { Button } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Badge } from '@/ui/card';
 import { ArrowRight, Check, CircleHelp, Pencil, Send, Trash2, Undo2 } from '@/ui/icons';
 import { clock, dayWords, plus, type Whole } from './parts';
@@ -29,8 +29,9 @@ export function TaskWhole({ job: first, today, change, close }: { job: Whole; to
                 {job.details && <p className="mt-3 whitespace-pre-line wrap-anywhere">{job.details}</p>}
             </div>
             {job.list.length > 0 && <div><div className="mb-2 flex items-center justify-between"><strong className="font-semibold">Steps</strong><span className="text-ink-soft">{finished} of {job.list.length}</span></div><div aria-hidden className="mb-2 h-1.5 overflow-hidden rounded-pill bg-line"><div className="h-full rounded-pill bg-chart-3 transition-all" style={{ width: `${(finished / job.list.length) * 100}%` }} /></div><ul>{job.list.map((one, at) => <li key={at}><label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-1 hover:bg-canvas"><input type="checkbox" checked={one.done} onChange={(event) => void tick(at, event.target.checked)} className="size-5 shrink-0 accent-action" /><span className={one.done ? 'text-ink-soft line-through' : ''}>{one.text}</span></label></li>)}</ul></div>}
+            {job.link && !job.about && !job.doneAt && <ButtonLink href={job.link} className="min-h-13 text-lg">Open it<ArrowRight size={19} aria-hidden /></ButtonLink>}
             {failed && <p role="alert" className="font-medium text-bad">That did not save. Please try again.</p>}
-            <Button className="min-h-13 text-lg" look={job.doneAt ? 'line' : 'action'} onClick={done}>{job.doneAt ? <Undo2 size={20} aria-hidden /> : <Check size={20} aria-hidden />}{job.doneAt ? 'Open it again' : 'Done'}</Button>
+            <Button className="min-h-13 text-lg" look={job.doneAt || (job.link && !job.about) ? 'line' : 'action'} onClick={done}>{job.doneAt ? <Undo2 size={20} aria-hidden /> : <Check size={20} aria-hidden />}{job.doneAt ? 'Open it again' : 'Done'}</Button>
             {!job.doneAt && <div className="grid grid-cols-3 gap-2">{([['Today', today], ['Tomorrow', plus(today, 1)], ['In a week', plus(today, 7)]] as const).map(([label, day]) => <Button key={label} look="line" className="px-2" disabled={job.dueOn === day} onClick={() => move(day)}>{label}</Button>)}</div>}
             {(job.by !== null || job.kind !== 'own' || job.words.length > 0) && <div className="border-t border-line pt-4">
                 {job.words.length > 0 && <ol className="mb-4 grid gap-2.5">{job.words.map((one) => <li key={one.id} className={`max-w-[88%] rounded-2xl px-4 py-2.5 ${one.isMine ? 'ml-auto bg-action text-white' : 'bg-canvas'}`}><p className="whitespace-pre-line wrap-anywhere">{one.words}</p><p className={`mt-0.5 text-sm ${one.isMine ? 'text-white/80' : 'text-ink-soft'}`}>{one.who}, {formatDateTime(one.at)}</p></li>)}</ol>}

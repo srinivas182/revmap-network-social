@@ -29,6 +29,7 @@ it('creates an account only after the code', function () use ($details): void {
 
 it('does not say that an email already has an account', function () use ($details): void {
     User::factory()->create(['email' => 'mia@example.test']);
+    $this->post('/join', [...$details('buyer'), 'name' => 'Mia 123'])->assertSessionHasErrors('name');
     $this->post('/join', $details('buyer'))->assertRedirect('/join')->assertSessionHasNoErrors();
     Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => $mail->letter->code === null && $mail->letter->button === 'Sign in');
     $this->post('/join/code', ['code' => '123456'])->assertSessionHasErrors('code');

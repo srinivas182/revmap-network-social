@@ -66,6 +66,12 @@ it('asks the lender, and the home waits until the lender has paid', function ():
     $bill = Bill::query()->sole();
     expect($link)->toEndWith("/billing/{$bill->id}")->and($bill->status)->toBe('lender')->and($bill->paid_at)->toBeNull()->and($this->home->refresh()->status)->toBe(Status::Draft);
     $this->get("/billing/{$bill->id}")->assertInertia(fn ($page) => $page->where('settlement.link', "https://lender.example.test/apply?order=SRE-{$bill->id}&amount=1000.00")->where('settlement.status', 'asked'));
+    // The made-up lender opens only while the link leads to it, and only for whoever asked.
+    $this->get("/billing/test-lender?order=SRE-{$bill->id}")->assertNotFound();
+    app(Settings::class)->set('billing.lender-link', 'https://stage.example.test/billing/test-lender', 'test');
+    $this->get("/billing/test-lender?order=SRE-{$bill->id}")->assertInertia(fn ($page) => $page->component('billing/test-lender')->where('total', 100000)->where('status', 'asked'));
+    $this->actingAs($this->hq)->get("/billing/test-lender?order=SRE-{$bill->id}")->assertNotFound();
+    $this->actingAs($this->owner);
     // Only a person at SRE says that the money is here.
     $ask = SettlementAsk::query()->sole();
     $this->post("/admin/money/settlement/{$ask->id}/yes", ['reference' => 'PC-1'])->assertNotFound();

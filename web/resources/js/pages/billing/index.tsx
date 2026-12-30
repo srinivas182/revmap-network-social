@@ -26,7 +26,7 @@ export default function Billing({ show, kinds, self, monthly, payer, method, owe
         <>
             <Head title="Invoices" />
             <PageTitle title={show === 'early' ? 'Early Access invoices' : show === 'subscription' ? 'Subscription invoices' : 'Invoices'} actions={mayOpen('/listings') || mayOpen('/sell') ? <ButtonLink href="/publish">Choose a package</ButtonLink> : undefined}>What you paid, what comes next, and every invoice.</PageTitle>
-            {self && <div className="mb-4"><Notice>You pay for your own homes, so only your own invoices are here.</Notice></div>}
+            {self && <div className="mb-4"><Notice>Only what you paid yourself is here. The agency owner sees the invoices of the agency.</Notice></div>}
             {late > 0 && <div className="mb-4"><Notice tone="bad"><strong className="block">{late === 1 ? 'One invoice is' : `${late} invoices are`} overdue.</strong>Your homes stay on the site. New ones wait until it is paid.</Notice></div>}
             <KpiGrid items={[
                 { label: 'To pay now', value: formatMoney(owed), note: owedCount === 0 ? 'Nothing open' : `${owedCount} ${owedCount === 1 ? 'invoice' : 'invoices'}`, tone: late > 0 ? 'bad' : owedCount > 0 ? 'warn' : 'good' },

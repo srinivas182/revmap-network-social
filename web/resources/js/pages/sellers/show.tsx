@@ -14,6 +14,7 @@ import { StepsLine } from '@/ui/steps-line';
 import { ReasonDialog } from '@/ui/reason-dialog';
 import { WhoPays, type Payer } from '@/ui/who-pays';
 import { Agents, Face } from './agents';
+import { StopSelling } from './stop';
 import { dollars, type SoldHome } from './parts';
 
 type Costs = { lawyer?: number; photos?: number; other?: number };
@@ -50,7 +51,7 @@ export default function Sell(props: Props) {
                     {home && home.byOwner && !home.isLive && !home.isEnded && <Card title="Finish your home">{home.missing.length > 0 ? <><p>Still needed:</p><ul className="mt-1 list-disc pl-5">{home.missing.map((one) => <li key={one}>{one}</li>)}</ul></> : <p>Everything is ready.</p>}{!card.ticked && <Steps card={card} alone={alone} />}<div className="mt-4 grid gap-2.5 sm:grid-cols-2"><ButtonLink href={`/listings/${home.id}/edit?step=photos`} look={home.missing.length > 0 ? 'action' : 'line'}>Photos and words</ButtonLink><ButtonLink href={home.needsPackage ? `/publish?homes=${home.id}` : `/listings/${home.id}`} look={home.missing.length > 0 ? 'line' : 'action'}>{home.needsPackage ? 'Choose a package' : 'Go live'}</ButtonLink></div></Card>}
                 </div>
                 <div className="grid min-w-0 gap-4 lg:gap-5">
-                    {life?.until && !home?.isEnded && <Card title="Your package"><p className="text-lg font-semibold">{life.name}</p><p>Paid, and good until <strong className="font-semibold">{formatDate(life.until)}</strong>.</p><p className="mt-2 text-ink-soft">You can pause, or change to another agent. You do not pay again until the home is sold{life.rest > 0 ? `. The part that is left, up to ${formatMoney(life.rest)}, goes on when it is back` : ''}.</p>{life.rate && <DayRate rate={life.rate} mine />}<StopSelling card={card.id} rate={life.rate} /></Card>}
+                    {life?.until && !home?.isEnded && <Card title="Your package"><p className="text-lg font-semibold">{life.name}</p><p>Paid, and good until <strong className="font-semibold">{formatDate(life.until)}</strong>.</p><p className="mt-2 text-ink-soft">You can pause, or change to another agent. You do not pay again until the home is sold{life.rest > 0 ? `. The part that is left, up to ${formatMoney(life.rest)}, goes on when it is back` : ''}.</p>{life.rate && <DayRate rate={life.rate} mine />}<StopSelling path={`/sell/cards/${card.id}/package/stop`} rate={life.rate} /></Card>}
                     <Paper {...props} />
                     {!chosen && card.way !== 'alone' && <ByMyself card={card} alone={alone} proved={proof?.status === 'ok'} />}
                     {past.length > 0 && <Card title="Before"><ul>{past.map((one) => <li key={one.id} className="border-t border-line py-3 first:border-0 first:pt-0"><div className="flex items-start justify-between gap-3"><strong className="font-semibold">{one.name}</strong><Badge tone="plain">{one.status === 'no' ? 'Cannot help' : 'Ended'}</Badge></div>{one.answer && one.status === 'no' && <p className="text-ink-soft">{one.answer}</p>}</li>)}</ul></Card>}
@@ -150,24 +151,6 @@ function Pays({ card, proof, packages, months, life, bought, mayBuy, home, asks,
 }
 
 /** The end for good. Until then every pause is free. */
-function StopSelling({ card, rate }: { card: number; rate: Rate | null }) {
-    const errors = usePage().props.errors as Record<string, string>;
-    const [sure, setSure] = useState(false);
-    const [busy, setBusy] = useState(false);
-    const back = rate !== null && rate.ends ? rate.back : 0;
-    return (
-        <>
-            <button type="button" className="mt-2 inline-flex min-h-11 items-center font-medium text-bad hover:underline" onClick={() => setSure(true)}>I do not sell any more</button>
-            {errors.package && <Notice tone="bad">{errors.package}</Notice>}
-            <Dialog title="Stop for good?" open={sure} onClose={() => setSure(false)}>
-                <p>Your home comes off the site, and this package ends. Do you only want a break? Then pause it, which is free.</p>
-                <p className="mt-2">{back > 0 ? `${formatMoney(back)} for unused days goes back to you.` : 'No money goes back.'} The people who shared your home get their part now.</p>
-                <div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setSure(false)}>Keep it</Button><Button look="danger" busy={busy} onClick={() => router.post(`/sell/cards/${card}/package/stop`, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => { setBusy(false); setSure(false); } })}>Stop for good</Button></div>
-            </Dialog>
-        </>
-    );
-}
-
 function ByMyself({ card, alone, proved }: { card: TheCard; alone: Alone; proved: boolean }) {
     return <Card title="Sell it yourself">{alone.on ? <><p>You show the home and answer buyers here. A conveyancer or lawyer makes the contract. SRE never holds the deposit.</p>{proved ? <Steps card={card} alone={alone} /> : <div className="mt-3"><Notice>First, show SRE that the home is yours.</Notice></div>}</> : <p>This is not open in {card.state} yet. We open a state only after a lawyer has read its rules.</p>}</Card>;
 }

@@ -10,10 +10,10 @@ import { TextArea } from '@/ui/text-area';
 import { dollars, FactsForm, noFacts, RangeBar, reasons, sold, toBody, trusts, type Asked, type Facts, type Test, type Used } from './parts';
 
 type Mine = { id: number; name: string; facts: { kind: string; suburb: string; beds: number | null; baths: number | null; cars: number | null; land: number | null }; leftOut: number[]; suburb: string | null };
-type Props = { homes: Mine[]; signedIn: boolean; tests: Test[]; sellers: boolean };
+type Props = { /** The suburb someone came from. */ at: { slug: string; label: string } | null; homes: Mine[]; signedIn: boolean; tests: Test[]; sellers: boolean };
 
-export default function PriceRange({ homes, signedIn, sellers }: Props) {
-    const [facts, setFacts] = useState<Facts>(noFacts);
+export default function PriceRange({ homes, signedIn, sellers, at }: Props) {
+    const [facts, setFacts] = useState<Facts>(() => (at ? { ...noFacts, suburb: at.slug, label: at.label } : noFacts));
     const [form, setForm] = useState(0);
     const [asked, setAsked] = useState<Asked | null>(null);
     const [out, setOut] = useState<Used[]>([]);

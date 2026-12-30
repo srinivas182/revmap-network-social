@@ -51,10 +51,10 @@ final class JoinController
         /** @var array{role: string, name: string, email: string} $input */
         $input = $request->validate([
             'role' => ['required', Rule::in(array_column(Role::open(), 'value'))],
-            'name' => ['required', 'string', 'min:2', 'max:80', 'regex:/^[^<>:\/]+$/u'],
+            'name' => ['required', 'string', 'min:2', 'max:80', 'regex:/^[\pL\pM][\pL\pM \'’.,-]*$/u'],
             'email' => ['required', 'string', 'email:rfc,filter', 'max:255'],
             'agree' => ['accepted'],
-        ], ['agree.accepted' => 'Please agree to join.', 'name.regex' => 'Please use letters only.']);
+        ], ['agree.accepted' => 'Please agree to join.', 'name.regex' => 'Write your real name, with letters only and no numbers.']);
         $user = $this->join->vouched($input);
 
         if ($user !== null) {

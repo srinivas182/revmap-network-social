@@ -237,8 +237,11 @@ it('shows the newest first, and filters by day, bonus and best match only when a
         ->and(($this->find)(['features' => 'Pool,Study']))->toBe([$old->id])->and(($this->find)(['features' => 'Pool,Study', 'sort' => 'match']))->toBe([$old->id, $new->id]);
 });
 
-it('says nowhere with an empty list when no home fits, so the map shows Australia', function (): void {
-    expect($this->getJson('/search/edges?beds=5&max=1')->assertOk()->getContent())->toBe('[]');
+it('opens the map around Geelong when nobody chose a place', function (): void {
+    ($this->home)();
+    expect($this->getJson('/search/edges?beds=5&max=1')->assertOk()->json())->toBe([144.10, -38.35, 144.72, -37.98])
+        // A chosen place without a home: nowhere to show, and the map shows Australia.
+        ->and($this->getJson('/search/edges?places=lara-vic-3212&beds=5&max=1')->assertOk()->getContent())->toBe('[]');
 });
 
 it('finds an exact number, a floor size, an auction, a new home and a part of the map', function (): void {

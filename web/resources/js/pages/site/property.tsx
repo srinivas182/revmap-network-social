@@ -42,7 +42,7 @@ type Props = {
     rent: boolean;
     /** A home that people buy to live in or to rent out, not a shop or a piece of land. */
     costs: boolean;
-    offers: { round: number; endsAt: string; now: string; takes: boolean; zone: string; startsAt: string | null; hasClock: boolean; count: number | null; best: number | null; firm: number | null; values: number[] | null; label: string | null; waits: Waits | null; endless: boolean; watchOnly: boolean; registered: boolean; price: string; activity: Activity[]; mine: string | null; isMine: boolean } | null;
+    offers: { chosen: boolean; paused: number | null; round: number; endsAt: string; now: string; takes: boolean; zone: string; startsAt: string | null; hasClock: boolean; count: number | null; best: number | null; firm: number | null; values: number[] | null; label: string | null; waits: Waits | null; endless: boolean; watchOnly: boolean; registered: boolean; price: string; activity: Activity[]; mine: string | null; isMine: boolean } | null;
     gift: { name: string; slug: string; raised: number | null; cents: number; status: string } | null;
 };
 const zones: Record<string, string> = { QLD: 'Australia/Brisbane', WA: 'Australia/Perth', SA: 'Australia/Adelaide', NT: 'Australia/Darwin', TAS: 'Australia/Hobart' };
@@ -183,7 +183,7 @@ const ApplyLink = ({ id }: { id: number }) => <Link href={`/apply/${id}`} classN
 /** The small sign under the agent. The large one stands in the page. */
 function OfferLink({ offers }: { offers: NonNullable<Props['offers']> }) {
     const left = useLeft(offers.endsAt, offers.now);
-    const words = offers.startsAt ? `Offers open ${when(offers.startsAt, offers.zone)}` : !offers.takes && !offers.watchOnly ? 'Offers are closed' : offers.waits ? `The countdown starts after ${waitWords(offers.waits)}` : offers.hasClock && !offers.endless ? `${offers.label ?? 'Offers close'} in ${leftWords(left)}` : 'Takes offers now';
+    const words = offers.startsAt ? `Offers open ${when(offers.startsAt, offers.zone)}` : offers.chosen ? (offers.mine === 'chosen' ? 'You are the winner' : 'Under offer') : !offers.takes && !offers.watchOnly ? 'Offers are closed' : offers.paused !== null ? 'The countdown is paused' : offers.waits ? `The countdown starts after ${waitWords(offers.waits)}` : offers.hasClock && !offers.endless ? `${offers.label ?? 'Offers close'} in ${leftWords(left)}` : 'Takes offers now';
     return <div className="grid gap-2 rounded-card border border-action bg-action-soft p-4 text-center"><p><strong className="block text-lg tabular-nums">{words}</strong>{offers.count !== null && <span>{offers.count === 0 ? 'No buyers yet' : offers.count === 1 ? '1 buyer' : `${offers.count} buyers`}{offers.best !== null && `, highest ${formatMoney(offers.best)}`}</span>}</p><OfferButton offers={offers} /></div>;
 }
 

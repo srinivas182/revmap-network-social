@@ -11,7 +11,7 @@ import { ReasonDialog } from '@/ui/reason-dialog';
 import { Status } from '@/ui/status';
 
 type Person = {
-    id: number; name: string; email: string; phone: string | null; paused: boolean; staff: boolean; joinedAt: string; seenAt: string | null; introducedBy: string | null; introduced: number; brought: { id: number; name: string; email: string; joinedAt: string }[];
+    id: number; name: string; email: string; phone: string | null; paused: boolean; closes: string | null; staff: boolean; joinedAt: string; seenAt: string | null; introducedBy: string | null; introduced: number; brought: { id: number; name: string; email: string; joinedAt: string }[];
     roles: { id: number; label: string; agency: string | null; status: string; isOwner: boolean; licenceEnds: string | null; check: number | null }[];
     history: { id: number; at: string; who: string; action: string; subject: string; reason: string | null }[];
 };
@@ -26,6 +26,7 @@ export default function PersonPage({ person }: { person: Person }) {
             <Head title={person.name} />
             <Link href="/admin/people" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />People</Link>
             <PageTitle title={person.name}>{person.email}{person.phone ? `, ${person.phone}` : ''}</PageTitle>
+            {person.closes && <div className="mb-4"><Notice tone="warn">This person closed the account. The details go away on {formatDateTime(person.closes).split(',')[0]}. Until then they can sign in and have everything back.</Notice></div>}
             {person.paused && <div className="mb-4"><Notice tone="bad">This account is paused.</Notice></div>}
             <KpiGrid items={[
                 { label: 'Joined', value: formatDateTime(person.joinedAt).split(',')[0] ?? '', note: person.introducedBy ? `Introduced by ${person.introducedBy}` : 'Came directly', tone: 'plain' },

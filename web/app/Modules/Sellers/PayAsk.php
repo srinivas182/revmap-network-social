@@ -70,6 +70,9 @@ final readonly class PayAsk implements SellerPays
         $lines = $isToPay ? ["{$agent->name} has {$address} ready for Social Real Estate, and says that you pay for the package.", 'Join first. It is free. Then you choose the package and see the whole price before you pay.', 'It is your package. You can take it to another agent, and list this home again, at no new cost.']
             : ["{$agent->name} sells {$address} and invites you to follow it on Social Real Estate.", 'You see how many people look, ask and visit, and you get a short report each Monday. It is free.'];
         $this->messenger->email($email, new Letter($isToPay ? "Choose the package for {$address}" : "Follow the sale of {$address}", $isToPay ? 'Your home is ready to go live' : 'Follow your home, live', 'there', $lines, button: $isToPay ? 'Join and choose' : 'See my home', link: url("/sell/join/{$token}"), note: "Do you not know {$agent->name}? Then do nothing. The invitation ends after 30 days.", key: 'sellers.invite'));
+        // Someone with an account sees it under the bell too, in every role. An email can get lost.
+        $known = User::query()->where('email', $email)->whereNotNull('email_verified_at')->value('id');
+        $known === null || $this->desk->tell((int) $known, "seller-invite.{$token}", "{$agent->name} invites you to follow your home", $address, "/sell/join/{$token}");
         $this->audit->record('seller.invited', "listing:{$listingId}");
     }
 }

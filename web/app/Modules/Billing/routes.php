@@ -25,11 +25,11 @@ Route::middleware(['auth', 'module:billing.on', 'role:agent,agency,staff,propert
 // Every role can buy something, such as Early Access, and comes back here from the bank. Each of these looks for a
 // bill of this person, or of an agency whose money they may spend. No role is asked, because nobody else gets in.
 Route::middleware(['auth', 'module:billing.on'])->prefix('billing')->controller(BillingController::class)->whereNumber('id')->group(function (): void {
-    Route::middleware('can-do:billing')->group(function (): void {
-        Route::get('/', 'index');
-        Route::put('/details', 'details');
-        Route::delete('/method', 'forget')->middleware('recent');
-    });
+    // Without the right to see the agency's money, these three show and change only what the person pays alone.
+    Route::get('/', 'index');
+    Route::put('/details', 'details');
+    Route::delete('/method', 'forget')->middleware('recent');
+    Route::get('/test-lender', [SettlementController::class, 'lender']);
     Route::get('/{id}', 'show');
     Route::post('/{id}/pay', 'pay')->middleware('throttle:form');
     Route::post('/{id}/refund', 'askBack')->middleware('throttle:form');
