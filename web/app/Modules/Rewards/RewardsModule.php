@@ -51,6 +51,7 @@ final class RewardsModule extends Module
         return [
             new SettingDefinition('rewards.advice', 'Who approved paying rewards', 'The lawyer and the date, such as: Sample Lawyers, 3 March 2027. No rule can start without it.', 'text', null, ['max:160'], isSensitive: true),
             new SettingDefinition('rewards.social', 'Social fee, percent of a package', 'Used when a package has one price and not two parts.', 'integer', 50, ['min:0', 'max:100'], isSensitive: true),
+            new SettingDefinition('rewards.with-gst', 'Percentages count from the price with GST', 'On: 40% of $1,000 is $400, and the GST comes out of the part of SRE. Off: the GST is taken off first.', 'boolean', true, isSensitive: true),
             new SettingDefinition('rewards.device-people', 'Hold a reward when this many people asked from one browser', 'A family may share one computer, so 2 is normal.', 'integer', 3, ['min:2', 'max:50']),
             new SettingDefinition('rewards.hour-people', 'Hold a reward when a link gets more visitors than this in an hour', 'A popular post can bring many. A person looks, and nothing is lost.', 'integer', 60, ['min:5', 'max:10000']),
             new SettingDefinition('rewards.check-hours', 'Check a reward within this many hours', 'Later than this, it counts as late in To decide.', 'integer', 48, ['min:1', 'max:336']),

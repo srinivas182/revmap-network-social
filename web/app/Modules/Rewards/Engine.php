@@ -38,6 +38,12 @@ final class Engine
         };
     }
 
+    /** The price that the percentages count from. */
+    public function counted(int $net, int $gross): int
+    {
+        return (bool) $this->settings->get('rewards.with-gst') ? max($net, $gross) : $net;
+    }
+
     /**
      * Who introduced the customer, and who introduced them.
      *
@@ -91,7 +97,9 @@ final class Engine
                 $source = Source::query()->createOrFirst(['line_id' => $line['id'], 'rule_id' => $rule->id], ['bill_id' => $receipt->billId, 'kind' => $kind, 'subject_id' => $line['subject'], 'about' => mb_substr($home === null ? $line['product'] : "{$line['product']}, {$home->fullAddress}", 0, 200), 'payer_id' => $receipt->payerId, 'user_id' => $receipt->userId, 'agency_id' => $receipt->agencyId, 'amount' => $base, 'paid_at' => $receipt->at]);
 
                 if ($source->wasRecentlyCreated) {
-                    $this->share($source, $rule->read(), $chain, $receipt, $first, $line['net'] === 0 ? 0 : intdiv($base * $line['rest'] + intdiv($line['net'], 2), $line['net']));
+                    $full = $this->base($rule, $this->counted($line['net'], $line['gross']), $line['social']);
+                    $rest = fn (int $of): int => $line['net'] === 0 ? 0 : intdiv($of * $line['rest'] + intdiv($line['net'], 2), $line['net']);
+                    $this->share($source, $receipt->kind === 'boost' ? $rule->read()->raised() : $rule->read(), $chain, $receipt, $first, $full, $rest($base), $rest($full));
                 }
             }
         }
@@ -102,16 +110,17 @@ final class Engine
 
     /**
      * @param  array<int, User>  $chain
-     * @param  int  $rest  the part of the source that can go back with unused days
+     * @param  int  $full  what the percentages count from
+     * @param  int  $rest  the part of the source that can go back with unused days, and the same part of the full price
      */
-    private function share(Source $source, Terms $terms, array $chain, Receipt $receipt, ?CarbonImmutable $first, int $rest): void
+    private function share(Source $source, Terms $terms, array $chain, Receipt $receipt, ?CarbonImmutable $first, int $full, int $rest, int $fullRest): void
     {
         $over = $terms->months !== null && $first !== null && $receipt->at->gte($first->addMonthsNoOverflow($terms->months));
         $due = $this->due($source, $terms);
 
-        $later = Cents::divide($rest, $terms->shares);
+        $later = $terms->parts($rest, $fullRest);
 
-        foreach (Cents::divide($source->amount - $rest, $terms->shares) as $key => $now) {
+        foreach ($terms->parts($source->amount - $rest, $full - $fullRest) as $key => $now) {
             $cents = $now + $later[$key];
             $who = Who::from($key);
             $person = $who->level() === 0 || $over ? null : ($chain[$who->level()] ?? null);
@@ -394,6 +403,15 @@ final class Engine
         // Days that are not used yet can still go back. So the bonus on the card grows every day.
         $left = $pots->contains(fn (Reward $one): bool => (int) $one->rest > 0) ? $this->days->left($listingId) : null;
         $cents = (int) $pots->sum(fn (Reward $one): int => $one->left() - (int) round(max(0, (int) $one->rest - $one->back) * ($left ?? 0)));
+        $coming = $pots->isEmpty() || $pots->contains(fn (Reward $one): bool => $one->ready_on !== null) ? 0 : $this->days->coming($listingId);
+
+        if ($coming > 0) {
+            // The second half is owed whatever happens, so people see the whole bonus from the first day.
+            $rule = $pots->first()->source->rule;
+            $net = $coming - ((bool) $this->settings->get('billing.gst') ? intdiv($coming * 2 + 11, 22) : 0);
+            $cents += $rule->read()->parts($this->base($rule, $net, null), $this->base($rule, $this->counted($net, $coming), null))[Who::Sharer->value] ?? 0;
+        }
+
         $this->events->record(new BonusChanged($listingId, intdiv($cents, 100)));
     }
 

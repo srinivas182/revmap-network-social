@@ -52,4 +52,24 @@ final class Source extends Model
     {
         return $this->hasMany(Reward::class)->orderBy('id');
     }
+
+    /** The percents were counted from the price with GST. The GST then came out of the part of SRE. */
+    public function withGst(): bool
+    {
+        $sre = $this->rewards->first(fn (Reward $one): bool => $one->who === Who::Sre);
+
+        return $sre !== null && ($this->amount - $sre->amount) * 10000 > (10000 - $sre->share) * $this->amount * 1.05;
+    }
+
+    /** What was divided, in cents. */
+    public function full(): int
+    {
+        return $this->shown($this->amount);
+    }
+
+    /** With GST when that is what the percents count from. To 5 cents, because half of a price has no odd cents. */
+    public function shown(int $cents): int
+    {
+        return $this->withGst() ? (int) round($cents * 1.1 / 5) * 5 : $cents;
+    }
 }

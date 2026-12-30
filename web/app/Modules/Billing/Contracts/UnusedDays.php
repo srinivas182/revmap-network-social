@@ -12,4 +12,7 @@ interface UnusedDays
 
     /** How much of the part that is counted by the day is not used yet: 1 at the start, 0 at the end. Null when the home has no such package. */
     public function left(int $listingId): ?float;
+
+    /** What will still be paid for this home whatever happens, with GST, in cents: the second half of an Extended Sale. */
+    public function coming(int $listingId): int;
 }

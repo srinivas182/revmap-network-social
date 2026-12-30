@@ -53,6 +53,8 @@ beforeEach(function (): void {
         app(Features::class)->change($switch, Audience::Everyone, 'test');
     }
 
+    // These worked examples count without GST. CommissionsTest counts with it, as the site does.
+    app(Settings::class)->set('rewards.with-gst', false, 'test');
     app(Settings::class)->set('rewards.advice', 'Sample Lawyers, 1 April 2027', 'test');
     $this->ivy = User::factory()->create(['name' => 'Ivy Introducer']);
     $this->gus = User::factory()->create(['name' => 'Gus Above']);

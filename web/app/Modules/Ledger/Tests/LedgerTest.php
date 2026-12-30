@@ -42,6 +42,8 @@ use Illuminate\Support\Str;
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2027-04-05 10:00', 'Australia/Melbourne'));
     Mail::fake();
+    // The sums here are without GST, so they are easy to compare.
+    app(Settings::class)->set('rewards.with-gst', false, 'test');
     Http::fake(['*' => fn () => Http::response(['id' => 're_'.Str::random(8), 'status' => 'succeeded'])]);
     $this->mock(Credentials::class)->shouldReceive('for')->andReturnUsing(fn (string $service): ?array => $service === 'stripe' ? ['secret_key' => 'sk_test_1', 'webhook_secret' => 'whsec_1'] : null);
     $this->withoutMiddleware(EnsureRecentSignIn::class);

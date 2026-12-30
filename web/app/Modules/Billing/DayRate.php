@@ -130,6 +130,21 @@ final readonly class DayRate implements UnusedDays
         return array_values(array_map(intval(...), FeePlan::query()->whereNotNull('counts_from')->where('status', 'running')->pluck('listing_id')->all()));
     }
 
+    public function coming(int $listingId): int
+    {
+        $sum = 0;
+
+        foreach (FeePlan::query()->where(['listing_id' => $listingId, 'status' => 'running'])->get() as $plan) {
+            $rule = Rule::from($plan->rule);
+
+            if ($rule->campaign === Campaign::ExtendedSale && ! $rule->endsFree) {
+                $sum += (int) $plan->parts()->where('is_first', false)->where('status', '<>', 'dropped')->where(fn ($part) => $part->whereNull('bill_id')->orWhereNotIn('bill_id', Bill::query()->select('id')->whereNotNull('paid_at')))->sum('amount');
+            }
+        }
+
+        return $sum;
+    }
+
     public function left(int $listingId): ?float
     {
         $plan = FeePlan::query()->where('listing_id', $listingId)->whereIn('status', ['running', 'stopped'])->latest('id')->first();

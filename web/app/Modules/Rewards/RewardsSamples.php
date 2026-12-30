@@ -38,6 +38,25 @@ final class RewardsSamples implements AddsSamples, ProvidesSamples
             $old->update(['status' => 'ended', 'ended_at' => now()]);
             RewardRule::query()->create(['series' => $old->series, 'version' => 1 + (int) $series->max('version'), 'name' => $old->part === 'social' ? 'Socialiser Network Bonus: the best five who shared' : $old->name, 'kind' => 'listing', 'part' => $old->part, 'status' => 'live', 'live_at' => now(), 'tried_at' => now(), 'terms' => self::quick($old->part)]);
         }
+
+        $this->answers();
+    }
+
+    /** What Hitesh found in the old admin (30 December 2026). A rule that HQ changed itself stays. */
+    private function answers(): void
+    {
+        foreach (RewardRule::query()->where(['kind' => 'listing', 'status' => 'live'])->whereIn('part', ['fee', 'social'])->get() as $old) {
+            $terms = $old->read();
+            $isOld = $old->part === 'fee' ? array_diff_assoc(Split::OLD_LEVELS, $terms->shares) === [] : $terms->credit === 'top' && ! array_key_exists('raise', $old->terms);
+
+            if (! $isOld) {
+                continue;
+            }
+
+            $new = $old->part === 'fee' ? ['shares' => Split::terms()['fee']['shares']] : ['raise' => Split::terms()['social']['raise']];
+            $old->update(['status' => 'ended', 'ended_at' => now()]);
+            RewardRule::query()->create(['series' => $old->series, 'version' => 1 + (int) RewardRule::query()->where('series', $old->series)->max('version'), 'name' => $old->name, 'kind' => 'listing', 'part' => $old->part, 'status' => 'live', 'live_at' => now(), 'tried_at' => now(), 'terms' => Terms::from([...$old->terms, ...$new])->toArray()]);
+        }
     }
 
     /**
