@@ -427,6 +427,12 @@ final class Engine
     /** What is set aside now for people who share this home, shown on its card. */
     public function bonus(int $listingId): void
     {
+        $this->events->record(new BonusChanged($listingId, intdiv($this->bonusNow($listingId), 100)));
+    }
+
+    /** What the best five would share if the home were sold today, in cents. */
+    public function bonusNow(int $listingId): int
+    {
         $pots = Reward::query()->select('rewards.*')->join('reward_sources', 'reward_sources.id', '=', 'source_id')->where(['reward_sources.kind' => 'listing', 'subject_id' => $listingId, 'who' => Who::Sharer->value, 'status' => 'waiting'])->whereNull('parent_id')->get();
         // Days that are not used yet can still go back. So the bonus on the card grows every day.
         $left = $pots->contains(fn (Reward $one): bool => (int) $one->rest > 0) ? $this->days->left($listingId) : null;
@@ -440,7 +446,7 @@ final class Engine
             $cents += $rule->read()->parts($this->base($rule, $net, null), $this->base($rule, $this->counted($net, $coming), null))[Who::Sharer->value] ?? 0;
         }
 
-        $this->events->record(new BonusChanged($listingId, intdiv($cents, 100)));
+        return $cents;
     }
 
     private function tell(Reward $reward, string $what): void

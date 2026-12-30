@@ -8,6 +8,12 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/rewards', MyRewardsController::class)->middleware(['auth', 'module:rewards.on']);
 
+Route::middleware(['auth', 'module:rewards.on'])->prefix('engagement')->controller(EngagementController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::get('/{id}', 'show')->whereNumber('id');
+    Route::get('/{id}/file', 'file')->whereNumber('id');
+});
+
 Route::post('/rewards/{id}/again', [MyRewardsController::class, 'again'])->whereNumber('id')->middleware(['auth', 'module:rewards.on', 'throttle:form']);
 
 Route::middleware(['auth', 'staff:money'])->prefix('admin/rewards')->group(function (): void {
