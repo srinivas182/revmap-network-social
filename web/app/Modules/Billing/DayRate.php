@@ -51,7 +51,7 @@ final readonly class DayRate implements UnusedDays
     /**
      * How the money of this package stands now, in cents.
      *
-     * @return array{paid: int, listing: int, rest: int, used: int, back: int, day: int, days: int, each: list<int>, ends: bool, paused: bool}
+     * @return array{paid: int, listing: int, rest: int, used: int, back: int, day: int, days: int, each: list<int>, ends: bool, paused: bool, onBill: bool}
      */
     public function look(FeePlan $plan): array
     {
@@ -62,7 +62,7 @@ final readonly class DayRate implements UnusedDays
         $day = $this->days($plan);
         $used = $listing + array_sum(array_slice($each, 0, $day));
 
-        return ['paid' => $paid, 'listing' => $listing, 'rest' => $paid - $listing, 'used' => $used, 'back' => $paid - $used, 'day' => $day, 'days' => $rule->days, 'each' => $each, 'ends' => $rule->endsFree, 'paused' => $plan->counts_from === null];
+        return ['paid' => $paid, 'listing' => $listing, 'rest' => $paid - $listing, 'used' => $used, 'back' => $paid - $used, 'day' => $day, 'days' => $rule->days, 'each' => $each, 'ends' => $rule->endsFree, 'paused' => $plan->counts_from === null, 'onBill' => $plan->parts()->where('is_first', true)->where('status', 'waiting')->exists()];
     }
 
     /** On the invoice that was paid. While it waits for the monthly bill, that bill gets lower. Not paid yet: tomorrow again. */
