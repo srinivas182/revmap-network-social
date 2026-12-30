@@ -41,7 +41,7 @@ beforeEach(function (): void {
     $this->noah = User::factory()->create(['name' => 'Noah']);
     app(People::class)->add($this->noah, Role::Agent, $this->agency, 'active');
     $this->one = app(Desk::class)->send($this->mia, Role::Socialiser, Kind::Tenant, ['name' => 'Tim Tenant', 'phone' => '0491 570 156', 'email' => 'tim@example.test', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'agreement' => 'yes', 'details' => ['when' => 'now']], $this->noah->id);
-    $this->levels = [3250, 600, 400, 300, 250, 200, 0, 0];
+    $this->levels = [3250, 600, 400, 300, 250, 200];
 });
 
 it('asks the agent for a fee, writes the invoice when the tenant moves in, and divides what was paid', function (): void {
@@ -60,7 +60,7 @@ it('asks the agent for a fee, writes the invoice when the tenant moves in, and d
     DB::table('bills')->where('id', $bill->id)->update(['status' => 'paid', 'paid_at' => now()]);
     app(Bonuses::class)->look((int) $bill->id);
     // $220 is $200 without GST: 32.5% for who sent the tenant, 6% for who invited them, and the rest for SRE.
-    expect(DB::table('seller_bonus_parts')->orderBy('level')->pluck('cents')->map(intval(...))->all())->toBe([6500, 1200, 0, 0, 0, 0, 0, 0])->and((int) DB::table('ledger_lines')->sum('cents'))->toBe(0);
+    expect(DB::table('seller_bonus_parts')->orderBy('level')->pluck('cents')->map(intval(...))->all())->toBe([6500, 1200, 0, 0, 0, 0])->and((int) DB::table('ledger_lines')->sum('cents'))->toBe(0);
     $this->actingAs($this->mia)->get('/refer')->assertInertia(fn ($page) => $page->where('bonuses.0.tenant', true)->where('bonuses.0.cents', 6500));
     $this->actingAs($this->hq)->get('/admin/tenant-bonus')->assertOk()->assertInertia(fn ($page) => $page->where('kind', 'tenant')->where('sums.given', 7700)->has('bonuses', 1));
     $this->get('/admin/tenant-bonus?for=commercial')->assertInertia(fn ($page) => $page->where('kind', 'tenant-commercial')->has('bonuses', 0));
@@ -84,9 +84,9 @@ it('asks for no fee while the switch is off', function (): void {
 });
 
 it('keeps the levels for homes and for shops apart', function (): void {
-    $this->withoutMiddleware(EnsureRecentSignIn::class)->actingAs($this->hq)->put('/admin/tenant-bonus?for=commercial', ['levels' => [5000, 1000, 0, 0, 0, 0, 0, 0], 'least' => 200])->assertSessionHasNoErrors();
-    expect(array_values(app(Bonuses::class)->levels('tenant-commercial')))->toBe([5000, 1000, 0, 0, 0, 0, 0, 0])->and(array_values(app(Bonuses::class)->levels('tenant')))->toBe($this->levels)->and(app(Bonuses::class)->leastFee())->toBe(200);
-    $this->put('/admin/tenant-bonus', ['levels' => [9000, 2000, 0, 0, 0, 0, 0, 0], 'least' => 200])->assertSessionHasErrors('levels');
+    $this->withoutMiddleware(EnsureRecentSignIn::class)->actingAs($this->hq)->put('/admin/tenant-bonus?for=commercial', ['levels' => [5000, 1000, 0, 0, 0, 0], 'least' => 200])->assertSessionHasNoErrors();
+    expect(array_values(app(Bonuses::class)->levels('tenant-commercial')))->toBe([5000, 1000, 0, 0, 0, 0])->and(array_values(app(Bonuses::class)->levels('tenant')))->toBe($this->levels)->and(app(Bonuses::class)->leastFee())->toBe(200);
+    $this->put('/admin/tenant-bonus', ['levels' => [9000, 2000, 0, 0, 0, 0], 'least' => 200])->assertSessionHasErrors('levels');
     $this->actingAs($this->noah)->get('/admin/tenant-bonus')->assertNotFound();
 });
 

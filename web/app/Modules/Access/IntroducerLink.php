@@ -14,14 +14,23 @@ final class IntroducerLink
 {
     public const COOKIE = 'sre_introducer';
 
+    /** Somebody else whose link was opened later. The person who joins can say that it was them. */
+    public const LATER = 'sre_introducer_later';
+
     public function __invoke(Request $request, string $code): RedirectResponse
     {
         $code = Str::upper($code);
         $response = redirect('/join');
 
-        // The first introducer keeps the credit.
-        return $request->hasCookie(self::COOKIE) || ! User::query()->where('share_code', $code)->exists()
-            ? $response
-            : $response->withCookie(cookie(self::COOKIE, $code, 90 * 1440, sameSite: 'lax'));
+        if (! User::query()->where('share_code', $code)->exists()) {
+            return $response;
+        }
+
+        // The first introducer keeps the credit, unless the person who joins says that it was the other one.
+        return match (true) {
+            ! $request->hasCookie(self::COOKIE) => $response->withCookie(cookie(self::COOKIE, $code, 90 * 1440, sameSite: 'lax')),
+            $request->cookie(self::COOKIE) === $code => $response->withoutCookie(self::LATER),
+            default => $response->withCookie(cookie(self::LATER, $code, 90 * 1440, sameSite: 'lax')),
+        };
     }
 }

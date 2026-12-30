@@ -92,22 +92,21 @@ it('opens a home for agents first, then for members, then for everyone', functio
     expect(app(Report::class)->areas()[0])->toMatchArray(['suburb' => 'Geelong', 'open' => 0, 'sold' => 1, 'days' => 20]);
 });
 
-it('lets the days get shorter only, and nothing in the last 24 hours', function (): void {
+it('lets the days change both ways, but never a day that has passed', function (): void {
     $home = ($this->home)();
     $plan = fn (int $agents, int $members) => $this->actingAs($this->mia)->putJson("/early/home/{$home->id}", ['agents' => $agents, 'days' => $members, 'soon' => 0]);
-    $plan(6, 6)->assertJsonValidationErrors('days');
-    $plan(5, 8)->assertJsonValidationErrors('days');
-    $plan(1, 6)->assertJsonValidationErrors('days');
-    $plan(4, 6)->assertOk()->assertJsonPath('phase.step', 'agents')->assertJsonPath('phase.fixed', false);
-    // Not back to longer again.
-    $plan(5, 6)->assertJsonValidationErrors('days');
+    $plan(4, 6)->assertOk()->assertJsonPath('phase.step', 'agents');
+    // Longer again, up to the whole campaign.
+    $plan(6, 8)->assertOk();
+    $plan(20, 6)->assertJsonValidationErrors('days');
     $this->travel(3)->days();
-    $plan(4, 5)->assertJsonValidationErrors('days');
-    $this->getJson("/early/home/{$home->id}")->assertJsonPath('phase.fixed', true);
+    $plan(2, 8)->assertJsonValidationErrors('days');
+    $plan(5, 7)->assertOk();
     // In step 2 the first step stays as it was.
-    $this->travel(2)->days();
-    $plan(1, 5)->assertOk()->assertJsonPath('phase.step', 'members');
-    expect(Phase::query()->sole()->agents_until->toDateString())->toBe('2027-04-30');
+    $this->travel(3)->days();
+    $before = Phase::query()->sole()->agents_until->toDateString();
+    $plan(1, 9)->assertOk()->assertJsonPath('phase.step', 'members');
+    expect(Phase::query()->sole()->agents_until->toDateString())->toBe($before);
     $this->actingAs($this->tom)->putJson("/early/home/{$home->id}", ['agents' => 1, 'days' => 1, 'soon' => 0])->assertNotFound();
 });
 

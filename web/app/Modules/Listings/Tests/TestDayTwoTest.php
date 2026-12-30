@@ -29,6 +29,14 @@ it('marks a home as sold when the form sends the price as text, as a browser doe
         ->and(app(HomeBuyers::class)->of($this->home->id))->toMatchArray(['name' => 'Ben Buyer']);
 });
 
+it('takes the name of the buyer later, once, when the home was marked as sold without one', function (): void {
+    $this->actingAs($this->owner)->post("/listings/{$this->home->id}/status", ['status' => 'sold', 'sold_price' => 800000])->assertSessionHasNoErrors();
+    expect(app(HomeBuyers::class)->of($this->home->id))->toBeNull();
+    $this->post("/listings/{$this->home->id}/status", ['status' => 'sold', 'buyer' => ['name' => 'Ben Buyer']])->assertSessionHasNoErrors();
+    expect(app(HomeBuyers::class)->of($this->home->id))->toMatchArray(['name' => 'Ben Buyer'])->and($this->home->refresh()->sold_price)->toBe(800000);
+    $this->post("/listings/{$this->home->id}/status", ['status' => 'sold', 'buyer' => ['name' => 'Eve Else']])->assertStatus(409);
+});
+
 it('sells no package for a home that is sold', function (): void {
     $this->home->update(['status' => 'sold', 'package' => null]);
 

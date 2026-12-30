@@ -20,20 +20,21 @@ Route::middleware(['auth', 'module:billing.on', 'role:agent,agency,staff,propert
     // Costs nothing, so whoever may change the home may press it.
     Route::post('/publish/seller', [PublishController::class, 'seller'])->middleware(['approved', 'can-do:listings', 'throttle:form']);
     Route::post('/publish/{id}/again', [PublishController::class, 'again'])->whereNumber('id')->middleware(['approved', 'can-do:listings', 'throttle:form']);
+});
 
-    Route::prefix('billing')->controller(BillingController::class)->group(function (): void {
-        Route::middleware('can-do:billing')->group(function (): void {
-            Route::get('/', 'index');
-            Route::put('/details', 'details');
-            Route::delete('/method', 'forget')->middleware('recent');
-        });
-        // Each of these looks for a bill of this person, or of an agency whose money they may spend.
-        Route::get('/{id}', 'show')->whereNumber('id');
-        Route::post('/{id}/pay', 'pay')->whereNumber('id')->middleware('throttle:form');
-        Route::post('/{id}/refund', 'askBack')->whereNumber('id')->middleware('throttle:form');
-        Route::get('/{id}/done', 'done')->whereNumber('id');
-        Route::get('/{id}/pdf', 'paper')->whereNumber('id')->middleware('throttle:form');
+// Every role can buy something, such as Early Access, and comes back here from the bank. Each of these looks for a
+// bill of this person, or of an agency whose money they may spend. No role is asked, because nobody else gets in.
+Route::middleware(['auth', 'module:billing.on'])->prefix('billing')->controller(BillingController::class)->whereNumber('id')->group(function (): void {
+    Route::middleware('can-do:billing')->group(function (): void {
+        Route::get('/', 'index');
+        Route::put('/details', 'details');
+        Route::delete('/method', 'forget')->middleware('recent');
     });
+    Route::get('/{id}', 'show');
+    Route::post('/{id}/pay', 'pay')->middleware('throttle:form');
+    Route::post('/{id}/refund', 'askBack')->middleware('throttle:form');
+    Route::get('/{id}/done', 'done');
+    Route::get('/{id}/pdf', 'paper')->middleware('throttle:form');
 });
 
 Route::middleware(['auth', 'staff:money'])->prefix('admin')->group(function (): void {

@@ -41,4 +41,18 @@ final class EventRecorder
             return $recorded;
         });
     }
+
+    /**
+     * Someone waits for this on their screen, such as after a payment, so it is not left to the queue. Each listener
+     * works once: the one in the queue finds that it is done. One that fails here is tried again there.
+     */
+    public function now(string $name, string $key, int $value): void
+    {
+        $waiting = DB::table('event_deliveries')->join('event_log', 'event_log.id', '=', 'event_id')->where(['event_log.name' => $name, 'event_deliveries.status' => 'waiting'])->where("event_log.payload->{$key}", $value)
+            ->where('event_log.created_at', '>=', now()->subDay())->orderBy('event_deliveries.id')->get(['event_id', 'module', 'listener']);
+
+        foreach ($waiting as $one) {
+            rescue(fn () => app()->call([new DeliverEvent((string) $one->event_id, (string) $one->module, (string) $one->listener), 'handle']));
+        }
+    }
 }

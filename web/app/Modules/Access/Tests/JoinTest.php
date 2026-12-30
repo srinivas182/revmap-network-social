@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Modules\Access\Phone;
 use App\Modules\Messages\LetterMail;
 use App\Modules\People\Membership;
+use App\Platform\Features\Audience;
+use App\Platform\Features\Features;
 use Illuminate\Support\Facades\Mail;
 
 beforeEach(fn () => Mail::fake());
@@ -40,6 +42,20 @@ it('gives the introducer the credit, and the first one keeps it', function () us
     $this->withCookie('sre_introducer', (string) $first->share_code)->post('/join', $details('buyer'));
     $this->withCookie('sre_introducer', (string) $first->share_code)->post('/join/code', ['code' => lastCode('mia@example.test')]);
     expect(User::query()->where('email', 'mia@example.test')->value('introduced_by'))->toBe($first->id);
+});
+
+it('lets the person who joins say that the later link was the one', function () use ($details): void {
+    [$first, $second] = [User::factory()->create(['name' => 'Fay First']), User::factory()->create(['name' => 'Sam Second'])];
+    $this->withCookie('sre_introducer', (string) $first->share_code)->get("/r/{$second->share_code}")->assertCookie('sre_introducer_later', $second->share_code);
+    $both = ['sre_introducer' => (string) $first->share_code, 'sre_introducer_later' => (string) $second->share_code];
+    app(Features::class)->change('module.network', Audience::Everyone, 'test');
+    expect($this->withCookies($both)->get('/join')->inertiaProps())->toMatchArray(['by' => 'Fay F.', 'later' => 'Sam S.']);
+    $this->withCookies($both)->post('/join/by')->assertCookie('sre_introducer', $second->share_code)->assertCookie('sre_introducer_later', $first->share_code);
+
+    $swapped = ['sre_introducer' => (string) $second->share_code, 'sre_introducer_later' => (string) $first->share_code];
+    $this->withCookies($swapped)->post('/join', $details('buyer'));
+    $this->withCookies($swapped)->post('/join/code', ['code' => lastCode('mia@example.test')]);
+    expect(User::query()->where('email', 'mia@example.test')->value('introduced_by'))->toBe($second->id);
 });
 
 it('never lets anyone choose Admin or agency staff', function (string $role) use ($details): void {

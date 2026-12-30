@@ -17,12 +17,12 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The seller bonus. The agent agrees to a part of the sold price. When the home is sold they get an invoice, and only
- * money that really came in is divided: over the person who sent the seller and the people above them, eight levels at most.
+ * money that really came in is divided: over the person who sent the seller and the people above them, six levels, as on the old site.
  * Nobody is ever paid for bringing members, only for a home that was sold.
  */
 final readonly class Bonuses
 {
-    public const LEVELS = 8;
+    public const LEVELS = 6;
 
     /** All of it, in hundredths of a percent. */
     public const WHOLE = 10000;
@@ -57,7 +57,7 @@ final readonly class Bonuses
     /** @return array<int, int> level => share */
     public function levels(string $kind = 'seller'): array
     {
-        return DB::table('referral_levels')->where('kind', $kind)->orderBy('level')->pluck('share', 'level')->map(fn (mixed $one): int => (int) $one)->all();
+        return DB::table('referral_levels')->where('kind', $kind)->where('level', '<=', self::LEVELS)->orderBy('level')->pluck('share', 'level')->map(fn (mixed $one): int => (int) $one)->all();
     }
 
     /** The home is sold: one invoice, once. */

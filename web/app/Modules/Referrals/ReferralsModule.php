@@ -35,7 +35,7 @@ final class ReferralsModule extends Module
     public function features(): array
     {
         return [
-            new Feature('referrals.bonus', 'Seller bonus', 'An agent agrees to a part of the sold price. When the home of a referred seller is sold, they get an invoice, and it is divided over eight levels. Open it only after the lawyer said yes.'),
+            new Feature('referrals.bonus', 'Seller bonus', 'An agent agrees to a part of the sold price. When the home of a referred seller is sold, they get an invoice, and it is divided over six levels. Open it only after the lawyer said yes.'),
             new Feature('referrals.tenant', 'Tenant bonus', 'An agent agrees to a sum when they accept a referred tenant. When the tenant moves in, they get an invoice, and it is divided over the levels. Open it only after the lawyer said yes.'),
             new Feature('referrals.pay', 'Seller and tenant bonus in wallets', 'The parts come into the wallets of members. While this is off, they are only shown. Open it only after the lawyer and the accountant said yes.'),
         ];
