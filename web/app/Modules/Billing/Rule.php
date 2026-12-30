@@ -15,20 +15,28 @@ final readonly class Rule
      * @param  int|null  $spot  an advert's place on the page
      * @param  bool  $endsFree  a home taken off the market owes nothing more, and goes on where it stopped when it comes back
      * @param  int  $open  percent of a package by the day that is for the listing itself; the days use the other part
+     * @param  string|null  $for  agent or seller: who may buy it; null for both
+     * @param  array{admin: int, levels: list<int>, social: int, raise: int}|null  $split  who earns from it, in hundredths of a percent; null for the usual reward rules
      * @param  int|null  $gift  cents that SRE gives to the group a seller picked; null means the sum in the settings
      */
-    public function __construct(public ?Campaign $campaign = null, public int $first = 100, public int $days = 0, public array $kinds = [], public int $credits = 0, public ?int $spot = null, public bool $endsFree = false, public ?int $gift = null, public int $open = 50) {}
+    public function __construct(public ?Campaign $campaign = null, public int $first = 100, public int $days = 0, public array $kinds = [], public int $credits = 0, public ?int $spot = null, public bool $endsFree = false, public ?int $gift = null, public int $open = 50, public ?string $for = null, public ?array $split = null) {}
 
     /** @param array<string, mixed> $saved */
     public static function from(array $saved): self
     {
-        return new self(Campaign::tryFrom((string) ($saved['campaign'] ?? '')), (int) ($saved['first'] ?? 100), (int) ($saved['days'] ?? 0), array_values($saved['kinds'] ?? []), (int) ($saved['credits'] ?? 0), isset($saved['spot']) ? (int) $saved['spot'] : null, (bool) ($saved['endsFree'] ?? false), isset($saved['gift']) ? (int) $saved['gift'] : null, (int) ($saved['open'] ?? 50));
+        return new self(Campaign::tryFrom((string) ($saved['campaign'] ?? '')), (int) ($saved['first'] ?? 100), (int) ($saved['days'] ?? 0), array_values($saved['kinds'] ?? []), (int) ($saved['credits'] ?? 0), isset($saved['spot']) ? (int) $saved['spot'] : null, (bool) ($saved['endsFree'] ?? false), isset($saved['gift']) ? (int) $saved['gift'] : null, (int) ($saved['open'] ?? 50), $saved['for'] ?? null, self::split($saved['split'] ?? null));
     }
 
     /** @return array<string, mixed> */
     public function toArray(): array
     {
-        return ['campaign' => $this->campaign?->value, 'first' => $this->first, 'days' => $this->days, 'kinds' => $this->kinds, 'credits' => $this->credits, 'spot' => $this->spot, 'endsFree' => $this->endsFree, 'gift' => $this->gift, 'open' => $this->open];
+        return ['campaign' => $this->campaign?->value, 'first' => $this->first, 'days' => $this->days, 'kinds' => $this->kinds, 'credits' => $this->credits, 'spot' => $this->spot, 'endsFree' => $this->endsFree, 'gift' => $this->gift, 'open' => $this->open, 'for' => $this->for, 'split' => $this->split];
+    }
+
+    /** @return array{admin: int, levels: list<int>, social: int, raise: int}|null */
+    private static function split(mixed $saved): ?array
+    {
+        return is_array($saved) ? ['admin' => (int) $saved['admin'], 'levels' => array_values(array_map(intval(...), $saved['levels'])), 'social' => (int) $saved['social'], 'raise' => (int) $saved['raise']] : null;
     }
 
     /** A rental pays its first payment and nothing after. */
@@ -57,6 +65,11 @@ final readonly class Rule
     public function fits(bool $rental, string $kind): bool
     {
         return $this->campaign?->isRental() === $rental && ($this->kinds === [] || in_array($kind, $this->kinds, true));
+    }
+
+    public function sells(?string $to): bool
+    {
+        return $to === null || $this->for === null || $this->for === $to;
     }
 
     public function words(): string

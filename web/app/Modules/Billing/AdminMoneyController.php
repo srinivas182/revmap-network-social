@@ -133,9 +133,9 @@ final class AdminMoneyController
         return back()->with('message', $set->apply($data, $user));
     }
 
-    public function paper(Paper $paper, int $id): HttpResponse
+    public function paper(Request $request, Paper $paper, int $id): HttpResponse
     {
-        return $paper->bill(Bill::query()->with(['lines', 'refunds', 'payer'])->whereNotNull('number')->findOrFail($id));
+        return $paper->bill(Bill::query()->with(['lines', 'refunds', 'payer'])->whereNotNull('number')->findOrFail($id), $request->filled('refund') ? (string) $request->string('refund')->limit(30, '') : null);
     }
 
     /** For the accountant. */

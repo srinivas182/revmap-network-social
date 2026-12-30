@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $back
  * @property bool $is_disputed
  * @property CarbonImmutable $paid_at
+ * @property array<string, mixed>|null $terms the percentages of the package, as they were on the day it was paid
  * @property-read RewardRule $rule
  * @property-read Collection<int, Reward> $rewards
  */
@@ -34,17 +35,23 @@ final class Source extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['back' => 0, 'is_disputed' => false];
+    protected $attributes = ['back' => 0, 'is_disputed' => false, 'terms' => null];
 
     protected function casts(): array
     {
-        return ['is_disputed' => 'boolean', 'paid_at' => 'immutable_datetime'];
+        return ['is_disputed' => 'boolean', 'paid_at' => 'immutable_datetime', 'terms' => 'array'];
     }
 
     /** @return BelongsTo<RewardRule, $this> */
     public function rule(): BelongsTo
     {
         return $this->belongsTo(RewardRule::class);
+    }
+
+    /** What divides this payment: the rule, with the percentages of the package when it has its own. */
+    public function read(): Terms
+    {
+        return $this->terms === null ? $this->rule->read() : Terms::from($this->terms);
     }
 
     /** @return HasMany<Reward, $this> */

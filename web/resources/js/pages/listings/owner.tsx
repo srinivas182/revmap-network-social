@@ -8,7 +8,7 @@ import { TextField, Toggle } from '@/ui/field';
 import { TextArea } from '@/ui/text-area';
 import { TextButton } from '@/ui/text-button';
 
-type Now = { sellers: { id: number; name: string | null; email: string; isActive: boolean }[]; reads: boolean; note: string | null; canPay: boolean; ready: boolean; asked: boolean };
+type Now = { sellers: { id: number; name: string | null; email: string; isActive: boolean }[]; reads: boolean; note: string | null; canPay: boolean; paid: string | null; ready: boolean; asked: boolean };
 
 /** The owner of this home: they follow it live, so the agent has less to report. */
 export function Owner({ id, note }: { id: number; note?: string }) {
@@ -39,6 +39,7 @@ export function Owner({ id, note }: { id: number; note?: string }) {
                 {joined && <Button look="line" onClick={() => show('note')}>{now.note ? 'Change your words' : 'Write to the owner'}</Button>}
                 <Button look={now.sellers.length === 0 ? 'action' : 'line'} onClick={() => show('invite')}>{now.sellers.length === 0 ? 'Invite the owner' : 'Invite another owner'}</Button>
             </div>
+            {now.paid && <p className="mt-3 rounded-control bg-good-soft px-4 py-3 font-medium">The seller has paid for {now.paid}. There is nothing new to pay: put it on the site.</p>}
             {now.canPay && !now.asked && <p className="mt-2 text-sm text-ink-soft">{now.ready ? 'They choose the package and pay SRE, and the home goes live. It is theirs, also with another agent.' : 'Finish the listing first. Then the owner can pay for it.'}</p>}
             <Dialog title={open === 'note' ? 'Words for the owner' : 'Invite the owner'} open={open !== null} onClose={() => setOpen(null)}>
                 <form className="grid grid-cols-1 gap-4" onSubmit={(event) => { event.preventDefault(); void (open === 'note' ? send('', { note: typed.trim() || null }, 'PUT') : send('/invite', { email: typed })); }}>

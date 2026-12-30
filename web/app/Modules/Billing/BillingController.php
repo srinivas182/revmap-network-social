@@ -118,12 +118,12 @@ final class BillingController
         })->with('message', $words);
     }
 
-    public function paper(#[CurrentUser] User $user, Paper $paper, int $id): HttpResponse
+    public function paper(#[CurrentUser] User $user, Request $request, Paper $paper, int $id): HttpResponse
     {
         $bill = $this->mine($user, $id);
         abort_if($bill->number === null, 404);
 
-        return $paper->bill($bill);
+        return $paper->bill($bill, $request->filled('refund') ? (string) $request->string('refund')->limit(30, '') : null);
     }
 
     public function details(#[CurrentUser] User $user, Request $request): RedirectResponse

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Sellers;
 
 use App\Models\User;
+use App\Modules\Billing\Contracts\PackageLife;
 use App\Modules\Billing\Contracts\PrepaidPackages;
 use App\Modules\Inbox\Contracts\Conversations;
 use App\Modules\Listings\Contracts\OpenTimes;
@@ -83,7 +84,7 @@ final class AgentController
 
         return response()->json([
             'sellers' => $sellers->map(fn (Seller $one): array => ['id' => $one->id, 'name' => $one->user?->name, 'email' => $one->user->email ?? $one->email, 'isActive' => $one->status === 'active']), 'reads' => (bool) ($extra->may_read ?? false), 'note' => $extra?->note,
-            'canPay' => $home->isDraft && $home->needsPackage && $sellers->contains('status', 'active'), 'ready' => $home->missing === [], 'asked' => $home->payBy !== null, 'report' => Report::query()->where('listing_id', $id)->orderByDesc('week')->first()?->week->toDateString(),
+            'paid' => $paid = $home->isDraft ? app(PackageLife::class)->paid($id) : null, 'canPay' => $paid === null && $home->isDraft && $home->needsPackage && $sellers->contains('status', 'active'), 'ready' => $home->missing === [], 'asked' => $home->payBy !== null, 'report' => Report::query()->where('listing_id', $id)->orderByDesc('week')->first()?->week->toDateString(),
         ]);
     }
 
@@ -128,7 +129,7 @@ final class AgentController
 
         if ($on) {
             $wrong = match (true) {
-                $seller === null => 'Invite the owner first.', ! $home->isDraft || ! $home->needsPackage => 'This home does not need a package now.', $home->missing !== [] => 'Still needed: '.implode('; ', $home->missing).'.', default => null,
+                $seller === null => 'Invite the owner first.', ! $home->isDraft || ! $home->needsPackage => 'This home does not need a package now.', app(PackageLife::class)->paid($id) !== null => 'The seller has paid for this home already. Press “Put it on the site”.', $home->missing !== [] => 'Still needed: '.implode('; ', $home->missing).'.', default => null,
             };
             $wrong === null || throw ValidationException::withMessages(['pay' => $wrong]);
         }

@@ -223,7 +223,7 @@ it('says the price, the bonus and the share before anyone pays, and charges once
     $home = ($this->home)();
     $boost = ($this->sell)(Kind::Boost, 14, 22000);
     ($this->sell)(Kind::Featured, 7, 9900);
-    $this->mock(BonusPlan::class)->shouldReceive('raise')->with(20000, 22000, 'VIC 3220', true)->andReturn(16000);
+    $this->mock(BonusPlan::class)->shouldReceive('raise')->with(20000, 22000, 'VIC 3220', true, \Mockery::type('int'))->andReturn(16000);
     ($this->paid)('featured', ($this->home)(), $this->tom, 7, 9900, 5);
     $this->actingAs($this->mia)->get("/boosts?home={$home->id}")->assertInertia(fn ($page) => $page->component('boosts/index')->where('shelf.boosts.0.raise', 16000)->where('shelf.boosts.0.price', 22000)->where('shelf.featured.0.share', 50));
     $till = $this->partialMock(Till::class);

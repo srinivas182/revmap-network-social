@@ -1,0 +1,139 @@
+import { Head, Link, useForm } from '@inertiajs/react';
+import { useState, type FormEvent } from 'react';
+import { formatDate, formatMoney, formatNumber } from '@/lib/format';
+import { Button, ButtonLink } from '@/ui/button';
+import { Card, Notice, PageTitle } from '@/ui/card';
+import { SelectField, TextField, Toggle } from '@/ui/field';
+import { ArrowLeft, Plus, Trash2 } from '@/ui/icons';
+import { TextArea } from '@/ui/text-area';
+import type { Campaign } from './packages';
+
+type Saved = { upto?: number; amount?: number; list?: number; social?: number };
+type Tier = { upto: string; intro: string; social: string; fee: string };
+type Props = {
+    campaigns: Campaign[]; kinds: { value: string; label: string }[]; today: string; own: boolean;
+    product: { id: number; name: string; summary: string | null; points: string; on: boolean; for: string | null; kinds: string[]; campaign: string; start: number; days: number; credits: number; gift: number | null; endsFree: boolean; from: string | null; rows: Saved[] } | null;
+    split: { admin: string; levels: string[]; social: string; raise: string };
+};
+const levels = ['Socialiser bonus', 'Level 1 bonus', 'Level 2 bonus', 'Level 3 bonus', 'Level 4 bonus', 'Level 5 bonus'];
+const number = (text: string) => Number(text.replace(/[,$%\s]/g, '')) || 0;
+const plain = (value: number) => String(Math.round(value * 10_000) / 10_000);
+const cents = (value: number) => formatMoney(Math.round(value * 100));
+const empty: Tier = { upto: '', intro: '', social: '', fee: '' };
+
+/** A row as it is saved: a fee in cents, or two percentages. The form shows both ways, so changing the way loses nothing. */
+function toTier(row: Saved): Tier {
+    const upto = row.upto ?? 0;
+    const fee = row.amount !== undefined ? row.amount / 100 : (upto * ((row.list ?? 0) + (row.social ?? 0))) / 100;
+    const half = upto === 0 ? 0 : (fee / upto) * 50;
+    return { upto: upto ? formatNumber(upto) : '', intro: plain(row.list ?? half), social: plain(row.social ?? half), fee: plain(Math.round(fee * 100) / 100) };
+}
+
+/** A listing package on one page, with the fields of the old admin. */
+export default function PackageForm({ campaigns, kinds, today, product, split, own }: Props) {
+    const rows = product?.rows ?? [];
+    const form = useForm({
+        name: product?.name ?? '', summary: product?.summary ?? '', points: product?.points ?? '', for: product?.for ?? '', kinds: (product?.kinds ?? []).join(','), campaign: product?.campaign ?? campaigns[0]?.value ?? '',
+        start: String(product?.start ?? 50), days: String(product?.days || 25), credits: String(product?.credits ?? 0), gift: product?.gift == null ? '' : String(product.gift), endsFree: product?.endsFree ?? false,
+        way: rows.some((row) => row.list !== undefined) || rows.length === 0 ? 'percent' : 'fee', starts_on: today, rows: rows.length > 0 ? rows.map(toTier) : [empty],
+        admin: split.admin, levels: split.levels, social: split.social, raise: split.raise,
+    });
+    const { data } = form;
+    const errors = form.errors as Record<string, string | undefined>;
+    const campaign = campaigns.find((one) => one.value === data.campaign);
+    const isPercent = data.way === 'percent';
+    const text = (key: 'name' | 'summary' | 'start' | 'days' | 'credits' | 'gift' | 'admin' | 'social' | 'raise') => ({ value: data[key], error: errors[key], onChange: (event: { target: { value: string } }) => form.setData(key, event.target.value) });
+    const tier = (at: number, change: Partial<Tier>) => form.setData('rows', data.rows.map((row, index) => (index === at ? { ...row, ...change } : row)));
+    const [tryAt, setTryAt] = useState(0);
+    const sum = data.levels.reduce((all, one) => all + number(one), 0);
+    const seen = [...new Set([product?.kinds.join(',') ?? '', ...kinds.map((one) => one.value)])].filter((one) => one !== '');
+    const kindName = (value: string) => value.split(',').map((one) => kinds.find((some) => some.value === one)?.label ?? one).join(', ');
+
+    // The example: one row of the table, divided as it would be on the day the package is over.
+    const row = data.rows[Math.min(tryAt, data.rows.length - 1)] ?? empty;
+    const upto = number(row.upto);
+    const [intro, social] = isPercent ? [(upto * number(row.intro)) / 100, (upto * number(row.social)) / 100] : [number(row.fee) / 2, number(row.fee) / 2];
+    const forLine = (intro * (100 - number(data.admin))) / 100;
+    const forSharers = (social * (100 - number(data.social))) / 100;
+    const paid = levels.map((_, at) => (forLine * number(data.levels[at] ?? '')) / 100);
+    const total = intro + social;
+    const gst = total / 11;
+
+    const send = (event: FormEvent) => {
+        event.preventDefault();
+        const clean = (value: string) => value.replace(/[,$%\s]/g, '');
+        form.transform((now) => ({
+            ...now, for: now.for || null, kinds: now.kinds === '' ? [] : now.kinds.split(','), gift: clean(now.gift) || null, start: clean(now.start), days: clean(now.days) || null, credits: clean(now.credits), admin: clean(now.admin), social: clean(now.social), raise: clean(now.raise),
+            levels: now.levels.map((one) => clean(one) || '0'), rows: now.rows.map((one) => ({ upto: clean(one.upto), intro: clean(one.intro), social: clean(one.social), fee: clean(one.fee) })),
+        }) as unknown as typeof now);
+        const done = { preserveScroll: true, onError: () => setTimeout(() => document.querySelector('[aria-invalid="true"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80) };
+        if (product) form.put(`/admin/packages/home/${product.id}`, done); else form.post('/admin/packages/home', done);
+    };
+
+    return (
+        <>
+            <Head title={product ? `Update ${product.name}` : 'Add a listing package'} />
+            <Link href="/admin/packages?show=homes" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Listing plan</Link>
+            <PageTitle title={product ? 'Update listing package' : 'Add listing package'}>{product ? 'A change counts for homes that are paid from now on. Homes that are paid already keep what they had.' : 'It is not on sale until you switch it on.'}</PageTitle>
+            {Object.keys(errors).length > 0 && <div className="mb-4"><Notice tone="bad">Something is missing or not right. Look at the red fields.</Notice></div>}
+            <form onSubmit={send} noValidate className="grid gap-4 xl:grid-cols-[1fr_19rem] xl:items-start xl:gap-5">
+                <div className="grid min-w-0 gap-4 lg:gap-5">
+                    <Card title="Package details"><div className="grid gap-4 sm:grid-cols-2">
+                        <SelectField label="Package for" required options={[{ value: '', label: 'Agent and seller' }, { value: 'agent', label: 'Agent' }, { value: 'seller', label: 'Seller' }]} value={data.for} onChange={(event) => form.setData('for', event.target.value)} error={errors.for} help="Who may choose it and pays for it" />
+                        <SelectField label="Listing type" required options={[{ value: '', label: campaign?.rental ? 'Every rental' : 'Every sale' }, ...seen.map((value) => ({ value, label: `${kindName(value)} ${campaign?.rental ? 'rental' : 'sale'}` }))]} value={data.kinds} onChange={(event) => form.setData('kinds', event.target.value)} error={errors.kinds} help="One for a special type wins over one for every type" />
+                        <SelectField label="Package type" required options={campaigns.map((one) => ({ value: one.value, label: one.label }))} value={data.campaign} onChange={(event) => { const next = campaigns.find((one) => one.value === event.target.value); form.setData({ ...data, campaign: event.target.value, name: data.name === '' || campaigns.some((one) => one.label === data.name) ? (next?.label ?? data.name) : data.name }); }} error={errors.campaign} />
+                        <TextField label="Fair start fee (%)" required inputMode="numeric" {...text('start')} help={campaign?.byDay ? 'The part for the listing. It never goes back' : campaign?.rental ? 'What is paid of the price' : 'Paid now. The rest after 30 days, or when it is sold'} />
+                        {campaign?.byDay && <TextField label="Days that the rest is counted over" required inputMode="numeric" {...text('days')} help="All is paid at the start. Unused days go back when it is sold" />}
+                        <div className="sm:col-span-2"><TextField label="Increased Social Marketing Bonus distribution (%)" required inputMode="decimal" {...text('raise')} help="When an agent pays extra to raise the bonus: this part of the extra is for people who share" /></div>
+                        <TextField label="Name" required maxLength={60} {...text('name')} /><TextField label="Short text" maxLength={160} {...text('summary')} help="Under the name, where people choose" />
+                    </div></Card>
+                    <Card title="Commission tiers" note={`${data.rows.length} ${data.rows.length === 1 ? 'row' : 'rows'}`}>
+                        <div className="mb-4 grid gap-4 sm:grid-cols-2"><SelectField label="Prices as" options={[{ value: 'percent', label: 'Percent of the listing amount' }, { value: 'fee', label: 'A fee in dollars' }]} value={data.way} onChange={(event) => form.setData('way', event.target.value)} help="Changing this keeps what you typed" /><TextField label="Counts from" type="date" future required min={today} value={data.starts_on} onChange={(event) => form.setData('starts_on', event.target.value)} error={errors.starts_on} help={product?.from ? `The price now counts since ${formatDate(product.from)}` : undefined} /></div>
+                        {errors.rows && <p role="alert" className="mb-3 font-medium text-bad">{errors.rows}</p>}
+                        <p className="mb-3 text-ink-soft">{isPercent ? 'Introduction is the agent’s introduction bonus, and marketing is the social marketing bonus. Together they are the price.' : 'The fee has GST in it. Half of it is the introduction part, and half is the marketing part.'}</p>
+                        <ol className="grid gap-3">{data.rows.map((one, at) => { const fee = isPercent ? (number(one.upto) * (number(one.intro) + number(one.social))) / 100 : number(one.fee); return (
+                            <li key={at} className="grid grid-cols-2 items-start gap-3 rounded-card border border-line p-3 md:grid-cols-[1fr_1fr_1.15fr_4.5rem_2.75rem] md:border-0 md:p-0">
+                                {isPercent ? <><TextField label="Introduction (%)" aria-label={`Agent’s introduction bonus in percent, row ${at + 1}`} required inputMode="decimal" value={one.intro} onChange={(event) => tier(at, { intro: event.target.value })} error={errors[`rows.${at}.intro`]} /><TextField label="Marketing (%)" aria-label={`Marketing bonus in percent, row ${at + 1}`} required inputMode="decimal" value={one.social} onChange={(event) => tier(at, { social: event.target.value })} error={errors[`rows.${at}.social`]} /></>
+                                    : <div className="col-span-2"><TextField label="Fee ($)" aria-label={`Fee in dollars with GST, row ${at + 1}`} required inputMode="decimal" value={one.fee} onChange={(event) => tier(at, { fee: event.target.value })} error={errors[`rows.${at}.fee`]} /></div>}
+                                <TextField label={campaign?.rental ? 'Weekly rent ($)' : 'Listing amount ($)'} aria-label={`Up to this amount, row ${at + 1}`} required inputMode="numeric" value={one.upto} onChange={(event) => { const all = event.target.value.replace(/\D/g, '').slice(0, 10); tier(at, { upto: all === '' ? '' : formatNumber(Number(all)) }); }} error={errors[`rows.${at}.upto`]} />
+                                <p className="text-right md:pt-8 max-md:self-end max-md:pb-1.5"><span className="block text-sm text-ink-soft">Price</span><strong>{cents(fee)}</strong></p>
+                                <button type="button" aria-label={`Remove row ${at + 1}`} disabled={data.rows.length === 1} onClick={() => form.setData('rows', data.rows.filter((_, index) => index !== at))} className="grid size-11 place-items-center rounded-control text-bad hover:bg-bad-soft disabled:opacity-30 md:mt-7.5 max-md:col-span-2 max-md:w-full max-md:border max-md:border-line"><Trash2 size={18} aria-hidden /></button>
+                            </li>); })}</ol>
+                        <Button look="line" className="mt-3 w-full sm:w-auto" onClick={() => form.setData('rows', [...data.rows, empty])}><Plus size={18} aria-hidden />Add a row</Button>
+                        <p className="mt-3 text-sm text-ink-soft">The first row that reaches the price of the home counts. Above the last row, the last one counts.</p>
+                    </Card>
+                    <Card title="Commission distribution">
+                        {!own && product && <div className="mb-4"><Notice>This package uses the usual percentages now. After you save, it has its own, and you can change them for this package alone.</Notice></div>}
+                        <h3 className="text-lg font-semibold">A. Agent’s introduction, network payouts</h3><p className="text-ink-soft">For whoever introduced the one who pays, and the people above them.</p>
+                        <div className="mt-3 max-w-sm"><TextField label="Agent’s network admin fee (%)" required inputMode="decimal" {...text('admin')} help="Stays with SRE" /></div>
+                        <Bar sum={sum} /><div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">{levels.map((name, at) => <TextField key={name} label={`${name} (%)`} required={at === 0} inputMode="decimal" value={data.levels[at] ?? ''} onChange={(event) => form.setData('levels', data.levels.map((one, index) => (index === at ? event.target.value : one)))} error={errors[`levels.${at}`]} />)}</div>
+                        {(errors.levels ?? (sum > 100 ? 'More than 100% cannot be divided.' : undefined)) && <p role="alert" className="mt-2 font-medium text-bad">{errors.levels ?? 'More than 100% cannot be divided.'}</p>}
+                        <h3 className="mt-6 border-t border-line pt-5 text-lg font-semibold">B. Marketing bonus, network payouts</h3><p className="text-ink-soft">For the people who shared the home.</p>
+                        <div className="mt-3 max-w-sm"><TextField label="Social Marketing Bonus admin fee (%)" required inputMode="decimal" {...text('social')} help="Stays with SRE" /></div>
+                        <p className="mt-3 rounded-control bg-canvas px-4 py-3">The other <strong className="font-semibold">{plain(100 - number(data.social))}%</strong> goes to the best five people who shared, by their points. Wes decided this on 30 December. It takes the place of the levels 70, 10, 7, 5, 5 and 3 of the old admin.</p>
+                    </Card>
+                    <Card title="More"><div className="grid gap-4 sm:grid-cols-2"><TextField label="AI credits with it" required inputMode="numeric" {...text('credits')} /><TextField label="Gift to a group when it is sold ($)" inputMode="decimal" {...text('gift')} help="Empty: the sum in Settings" /></div>
+                        {!campaign?.rental && <div className="mt-4 flex min-h-11 items-center justify-between gap-3"><span><strong className="block font-medium">Taken off the market: nothing more to pay</strong><span className="text-sm text-ink-soft">{data.endsFree ? 'Unused days go back too' : 'The rest counts, and nothing goes back'}</span></span><Toggle on={data.endsFree} label="Taken off the market: nothing more to pay" onChange={(on) => form.setData('endsFree', on)} /></div>}
+                        <div className="mt-4"><TextArea label="What they get, one on each line" rows={4} maxLength={1000} value={data.points} onChange={(event) => form.setData('points', event.target.value)} error={errors.points} /></div></Card>
+                </div>
+                <div className="grid gap-4 xl:sticky xl:top-4"><Card title="An example" note="it counts while you type">
+                    <SelectField label="Which row" options={data.rows.map((one, at) => ({ value: String(at), label: one.upto === '' ? `Row ${at + 1}` : `Up to $${one.upto}` }))} value={String(Math.min(tryAt, data.rows.length - 1))} onChange={(event) => setTryAt(Number(event.target.value))} />
+                    <dl className="mt-4 grid gap-2"><Line name="The package costs" value={cents(total)} strong /><Line name="Introduction part" value={cents(intro)} /><Line name="Marketing part" value={cents(social)} /></dl>
+                    <dl className="mt-3 grid gap-2 border-t border-line pt-3">{levels.map((name, at) => <Line key={name} name={name} value={cents(paid[at] ?? 0)} />)}<Line name="The best five who shared" value={cents(forSharers)} /></dl>
+                    <dl className="mt-3 grid gap-2 border-t border-line pt-3"><Line name="GST, for the tax office" value={cents(gst)} /><Line name="SRE keeps" value={cents(total - gst - paid.reduce((all, one) => all + one, 0) - forSharers)} strong /></dl>
+                    <p className="mt-3 text-sm text-ink-soft">When every day is used and every level has somebody. A level with nobody stays with SRE.</p>
+                </Card>
+                    <div className="grid grid-cols-2 gap-2.5"><ButtonLink href="/admin/packages?show=homes" look="line">Cancel</ButtonLink><Button type="submit" busy={form.processing}>{product ? 'Update' : 'Add'}</Button></div></div>
+            </form>
+        </>
+    );
+}
+
+function Bar({ sum }: { sum: number }) {
+    const isOver = sum > 100;
+    return <div className="mt-4"><div className="mb-1.5 flex justify-between gap-3 font-semibold"><span>Total bonus distribution</span><span className={`tabular-nums ${isOver ? 'text-bad' : ''}`}>{plain(sum)}%</span></div><div aria-hidden className="h-3 overflow-hidden rounded-pill bg-line"><span className={`block h-full rounded-pill ${isOver ? 'bg-bad' : 'bg-action'}`} style={{ width: `${Math.min(100, sum)}%` }} /></div><p className="mt-1 text-sm text-ink-soft">{isOver ? `${plain(sum - 100)}% too much` : `${plain(100 - sum)}% remaining${sum < 100 ? ', it stays with SRE' : ''}`}</p></div>;
+}
+
+function Line({ name, value, strong = false }: { name: string; value: string; strong?: boolean }) {
+    return <div className="flex justify-between gap-4"><dt className={strong ? 'font-semibold' : 'text-ink-soft'}>{name}</dt><dd className={`tabular-nums ${strong ? 'font-bold' : 'font-medium'}`}>{value}</dd></div>;
+}

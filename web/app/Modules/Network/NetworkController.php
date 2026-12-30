@@ -56,7 +56,7 @@ final class NetworkController
             'roles' => array_map(fn (string $key): array => ['key' => $key, 'label' => Role::from($key)->label(), 'total' => $counts[$key]], array_keys($counts)),
             'weeks' => $this->weeks($user->id), 'people' => $this->rows($user, array_slice($chosen, ($page - 1) * self::PAGE, self::PAGE)),
             'subscriptions' => $this->subscriptions($shares->of($user->id)),
-            'forGroups' => (object) $trail->broughtForGroups($user->id), 'link' => $link['link'], 'ad' => $link['ad'], 'mayWrite' => $this->features->enabled('inbox.on', $user),
+            'by' => $this->by($user), 'forGroups' => (object) $trail->broughtForGroups($user->id), 'link' => $link['link'], 'ad' => $link['ad'], 'mayWrite' => $this->features->enabled('inbox.on', $user),
         ]);
     }
 
@@ -88,8 +88,16 @@ final class NetworkController
 
         return Inertia::render('network/tree', [
             'me' => [...$me, 'id' => $user->id, 'name' => $user->name, 'brought' => $levels[1] ?? 0], 'levels' => array_map(fn (int $level): int => $levels[$level] ?? 0, range(1, Family::DEPTH)),
-            'first' => $this->under($user, $user->id, 1, 0), 'mayWrite' => $this->features->enabled('inbox.on', $user),
+            'by' => $this->by($user), 'first' => $this->under($user, $user->id, 1, 0), 'mayWrite' => $this->features->enabled('inbox.on', $user),
         ]);
+    }
+
+    /** @return array{name: string, label: string}|null whose link this member came with. Only that one person, never who stands higher */
+    private function by(User $user): ?array
+    {
+        $face = $user->introduced_by === null ? null : ($this->faces->of([$user->introduced_by])[$user->introduced_by] ?? null);
+
+        return $face === null ? null : ['name' => $face['name'], 'label' => $face['label']];
     }
 
     /** The people under one person. Asked only when someone opens that person. */

@@ -54,7 +54,7 @@ final class MyRewardsController
                 continue;
             }
 
-            $terms = $pot->source->rule->read();
+            $terms = $pot->source->read();
             $buyer = $terms->credit === 'buyer';
             $over = $terms->release === 'closed' ? 'when the home is sold, taken off for good, or after 12 months' : 'when the home is sold';
             $bought = array_filter($mine, fn (Brought $one): bool => $one->step === 'bought') !== [];

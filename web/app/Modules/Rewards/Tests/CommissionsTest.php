@@ -25,6 +25,7 @@ use App\Modules\Listings\Listings;
 use App\Modules\Listings\Status;
 use App\Modules\People\Agency;
 use App\Modules\People\People;
+use App\Modules\Rewards\Contracts\BonusPlan;
 use App\Modules\Rewards\Credit;
 use App\Modules\Rewards\Reward;
 use App\Modules\Rewards\RewardRule;
@@ -419,6 +420,26 @@ it('divides a rental like a sale, or without a bonus when HQ sets it to 0', func
     $of = fn (int $id): float => (int) Reward::query()->where('user_id', $id)->sum(DB::raw('amount - back')) / 100;
     expect([array_map(fn (int $level): float => $of($this->line[$level]->id), range(1, 6)), $of($ana->id)])->toEqual($want);
 })->with(['price in dollars' => [null, [[13, 2.4, 1.6, 1.2, 1, 0.8], 80]], 'no bonus' => [0, [[26, 4.8, 3.2, 2.4, 2, 1.6], 0]]]);
+
+it('divides by the percentages of the package itself, and a later change never touches a paid home', function (): void {
+    $split = ['admin' => 7000, 'levels' => [5000, 2000, 1000, 1000, 500, 500], 'social' => 4000, 'raise' => 6000];
+    Product::query()->create(['kind' => Kind::Listing, 'name' => 'Phased Release', 'is_on' => true, 'rule' => $rule = ['campaign' => 'phased_release', 'first' => 100, 'open' => 50, 'days' => 25]]);
+    $own = Product::query()->sole();
+    $home = ($this->home)();
+    $payer = Payer::query()->createOrFirst(['agency_id' => $this->agency->id], ['name' => 'Bay Realty', 'email' => 'bay@example.test']);
+    $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $this->owner->id, 'agency_id' => $payer->agency_id, 'kind' => Kind::Listing, 'status' => 'cart', 'total' => 100000, 'gst' => 9091]);
+    $bill->lines()->create(['product_id' => $own->id, 'subject_id' => $home->id, 'words' => 'Phased Release', 'amount' => 100000, 'full_amount' => 100000, 'rule' => [...$rule, 'split' => $split]]);
+    app(Book::class)->settle($bill->id, ['id' => 'pi_own', 'amount_received' => $bill->total, 'currency' => 'aud', 'payment_method' => ['id' => 'pm', 'type' => 'card', 'card' => []]]);
+    // $1,000: half is the introduction, and 30% of that half is for the line: 50, 20, 10, 10, 5 and 5%. Of the other half 60% is for who shared.
+    $sum = fn (User $who): int => (int) Reward::query()->where('user_id', $who->id)->sum('amount');
+    expect(array_map(fn (int $level): int => $sum($this->line[$level]), range(1, 6)))->toBe([7500, 3000, 1500, 1500, 750, 750])
+        ->and((int) Reward::query()->where('who', 'sharer')->sum('amount'))->toBe(30000)->and((int) Reward::query()->sum('amount'))->toBe($bill->total - $bill->gst);
+    $own->update(['rule' => [...$rule, 'split' => [...$split, 'social' => 9000]]]);
+    ($this->to)($home, Status::Sold);
+    $this->artisan('rewards:run --all');
+    expect(Source::query()->whereNull('terms')->count())->toBe(0)->and((int) Reward::query()->where('who', 'sharer')->whereNull('parent_id')->sum('amount'))->toBe(30000)
+        ->and(app(BonusPlan::class)->raise(9091, 10000, null, true, $home->id))->toBe(6000)->and(app(BonusPlan::class)->raise(9091, 10000, null, true))->toBe(5000);
+});
 
 it('says why nothing is here while the agency has not paid its monthly bill', function (): void {
     $home = ($this->home)();

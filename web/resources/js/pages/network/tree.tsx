@@ -11,17 +11,18 @@ import { MessageButton } from './message';
 
 export type Node = Person & { level: number; at: string; brought: number; thread: number | null };
 export type Branch = { people: Node[]; more: number };
-type Props = { me: Person & { brought: number }; levels: number[]; first: Branch; mayWrite: boolean };
+type Props = { by: { name: string; label: string } | null; me: Person & { brought: number }; levels: number[]; first: Branch; mayWrite: boolean };
 const steps = ['You brought', 'They brought', 'Third level', 'Fourth level', 'Fifth level'];
 
 /** The network from top to bottom, one person on each row. The plus at the left opens the people under someone, and only then are they asked for. */
-export default function Tree({ me, levels, first, mayWrite }: Props) {
+export default function Tree({ by, me, levels, first, mayWrite }: Props) {
     const all = levels.reduce((sum, one) => sum + one, 0);
     return (
         <>
             <Head title="Network tree" />
             <PageTitle title="Your network" actions={<><ButtonLink href="/network" look="line">Who joined</ButtonLink><ButtonLink href="/share/invite"><UserPlus size={18} aria-hidden />Invite people</ButtonLink></>}>{all === 0 ? 'It starts with the first person you invite.' : `${formatNumber(all)} ${all === 1 ? 'person' : 'people'}, in ${levels.filter((one) => one > 0).length} ${levels.filter((one) => one > 0).length === 1 ? 'level' : 'levels'}. Press + to see who someone brought.`}</PageTitle>
             <ShareTabs />
+            {by && <p className="mb-4">You joined through <strong className="font-semibold">{by.name}</strong>, {by.label.toLowerCase()}.</p>}
             {all === 0 ? <Card><Empty title="Your tree starts here" icon={UserPlus} action={{ label: 'Choose a post to share', href: '/share/invite' }}>Invite one person. When they join, they stand under you, and the people they bring stand under them.</Empty></Card> : (
                 <div className="grid gap-4 xl:grid-cols-[1fr_18rem] xl:items-start xl:gap-5">
                     <Card title="Tree">

@@ -14,7 +14,7 @@ import { MessageButton } from './message';
 type Row = Person & { at: string; from: string | null; brought: number; thread: number | null };
 type Paid = { id: number; person: string; label: string; level: number; share: string; cents: number; at: string; readyAt: string; isReady: boolean };
 type Subscriptions = { levels: string[]; ready: number; coming: number; payments: Paid[] };
-type Props = { subscriptions: Subscriptions | null; period: string; role: string | null; search: string; page: number; pages: number; found: number; all: number; now: number; before: number | null; further: number; here: number; opened: number; roles: { key: string; label: string; total: number }[]; weeks: { at: string; total: number }[]; people: Row[]; link: string; ad: string | null; mayWrite: boolean; forGroups: Record<string, number> };
+type Props = { by: { name: string; label: string } | null; subscriptions: Subscriptions | null; period: string; role: string | null; search: string; page: number; pages: number; found: number; all: number; now: number; before: number | null; further: number; here: number; opened: number; roles: { key: string; label: string; total: number }[]; weeks: { at: string; total: number }[]; people: Row[]; link: string; ad: string | null; mayWrite: boolean; forGroups: Record<string, number> };
 const periods = [{ key: '30', label: '30 days' }, { key: '90', label: '90 days' }, { key: '365', label: 'Year' }, { key: 'all', label: 'Ever' }];
 
 /** Everyone who joined after the link of this member: who they are, when, after which page, and whom they brought. */
@@ -29,6 +29,7 @@ export default function Network(props: Props) {
             <Head title="Who joined" />
             <PageTitle title="Who joined with your link" actions={<><a href={`/network/table?${query}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-line-strong bg-surface px-5 font-semibold hover:bg-canvas"><Download size={18} aria-hidden />Download</a><ButtonLink href="/share/invite"><UserPlus size={18} aria-hidden />Invite people</ButtonLink></>}>The people you brought, and what they do here.</PageTitle>
             <ShareTabs />
+            {props.by && <p className="mb-4">You joined through <strong className="font-semibold">{props.by.name}</strong>, {props.by.label.toLowerCase()}.</p>}
             <KpiGrid items={[
                 { label: 'Joined', value: formatNumber(now), note: change, tone: before !== null && now > before ? 'good' : 'plain', trend: weeks.map((one) => one.total) },
                 { label: 'People you brought', value: formatNumber(all), note: `Out of ${formatNumber(opened)} who opened a link`, tone: 'plain' },

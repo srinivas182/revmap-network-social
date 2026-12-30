@@ -40,7 +40,7 @@ final class FollowController
 
         return Inertia::render('sellers/follow', [
             'offers' => app(HomeOffers::class)->of($id, null), 'life' => ($life = app(PackageLife::class)->of([$id])[$id] ?? null)['byOwner'] ?? false ? $life : null,
-            'home' => SellController::view($home), 'numbers' => $numbers->now($id), 'days' => collect($views->days($id, 28))->map(fn (int $total, string $day): array => ['at' => $day, 'total' => $total])->values(),
+            'home' => SellController::view($home), 'todo' => $home->isDraft ? $home->missing : [], 'numbers' => $numbers->now($id), 'days' => collect($views->days($id, 28))->map(fn (int $total, string $day): array => ['at' => $day, 'total' => $total])->values(),
             'agent' => $agent === null ? null : ['id' => $agent['id'], 'name' => $agent['name'], 'photo' => $agent['photo'], 'phone' => $agent['phone'], 'slug' => $agent['slug'], 'agency' => $agent['agencyId'] === null ? null : ($directory->names([$agent['agencyId']])[$agent['agencyId']] ?? null)],
             'visits' => array_map(fn (OpenTime $one): array => ['id' => $one->id, 'start' => $one->start->toIso8601String(), 'end' => $one->end->toIso8601String()], array_slice($times->next($id), 0, 6)), 'zone' => $home->zone,
             'note' => $extra?->note === null ? null : ['words' => $extra->note, 'at' => CarbonImmutable::parse($extra->note_at)->toIso8601String()], 'reads' => (bool) ($extra->may_read ?? false) && ! $home->byOwner, 'wantsReport' => $seller->wants_report, 'card' => $ask->card_id ?? Card::query()->where(['listing_id' => $id, 'user_id' => $user->id])->value('id'),

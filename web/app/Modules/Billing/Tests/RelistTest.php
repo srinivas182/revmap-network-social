@@ -325,6 +325,10 @@ it('sells the package to the owner first, and starts the 12 months when the agen
     $home->update(['land_m2' => 500, 'headline' => 'A bright home', 'description' => str_repeat('Bright rooms and a quiet garden near the bay. ', 8)]);
     $home->media()->createMany(array_map(fn (int $at): array => ['kind' => 'photo', 'source' => 'x', 'source_key' => "x{$at}", 'position' => $at, 'status' => 'ready', 'path' => 'x', 'width' => 100, 'height' => 100], range(0, 5)));
     $this->get('/publish')->assertInertia(fn ($page) => $page->where('homes.0.paid.name', 'Extended Sale')->where('homes.0.paid.until', null)->where('homes.0.missing', []));
+    // And the seller is not asked a second time, neither from here nor from the page of the listing.
+    $this->post('/publish/seller', ['homes' => [$home->id]])->assertSessionHasErrors('order');
+    $this->getJson("/sellers/home/{$home->id}")->assertJsonPath('paid', 'Extended Sale')->assertJsonPath('canPay', false);
+    $this->postJson("/sellers/home/{$home->id}/pay", ['on' => true])->assertJsonValidationErrors('pay');
     // The agent cannot be charged for it, also not by mistake.
     $this->post('/publish', ['homes' => [$home->id], 'campaign' => 'extended_sale'])->assertSessionHasErrors('order');
     $this->post("/publish/{$home->id}/again")->assertSessionHasNoErrors();
@@ -371,6 +375,10 @@ it('lets an agent choose Seller Paid, also when the seller has no account yet', 
     $token = Seller::query()->sole()->token;
     $this->actingAs($this->ann)->post("/sell/join/{$token}")->assertRedirect("/publish?homes={$home->id}");
     expect($home->refresh()->pay_by)->toBe($this->ann->id);
+    $unread = fn (): int => DB::table('alerts')->where('user_id', $this->ann->id)->where('key', 'like', "seller-pay.{$home->id}.%")->whereNull('read_at')->count();
+    expect($unread())->toBe(1);
     ($this->pay)($this->ann, $home, 'extended_sale');
-    expect($home->refresh()->status)->toBe(Status::Active)->and(FeePlan::query()->sole()->owner_id)->toBe($this->ann->id);
+    expect($home->refresh()->status)->toBe(Status::Active)->and(FeePlan::query()->sole()->owner_id)->toBe($this->ann->id)
+        // Paid, so the question is not there any more.
+        ->and($unread())->toBe(0);
 });

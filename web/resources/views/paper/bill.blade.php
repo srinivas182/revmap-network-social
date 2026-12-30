@@ -10,7 +10,7 @@
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
-<title>{{ $bill->number }}</title>
+<title>{{ $back->number ?? $bill->number }}</title>
 <style>
     @page { margin: 42px 48px; }
     body { font-family: 'DejaVu Sans', sans-serif; font-size: 11px; line-height: 1.5; color: #111826; }
@@ -36,14 +36,27 @@
     <td>@if($logo)<img src="{{ $logo }}" alt="Social Real Estate" style="height: 40px">@else<strong style="font-size: 18px">Social Real Estate</strong>@endif</td>
     <td class="right soft">{{ $seller['name'] ?? '' }}<br>@if($seller['abn'] ?? null)ABN {{ $abn($seller['abn']) }}<br>@endif{{ $seller['address'] ?? '' }}@if($seller['email'] ?? null)<br>{{ $seller['email'] }}@endif</td>
 </tr></table>
-<h1>{{ $isTax ? 'Tax invoice' : 'Invoice' }}</h1>
-<span class="soft">{{ $bill->number }}</span>
+<h1>{{ $back !== null ? ($isTax ? 'Adjustment note' : 'Refund') : ($isTax ? 'Tax invoice' : 'Invoice') }}</h1>
+<span class="soft">{{ $back->number ?? $bill->number }}</span>
 <table class="box"><tr>
     <td><span class="soft">To</span><br><strong>{{ $bill->buyer['name'] ?? '' }}</strong>@if($bill->buyer['abn'] ?? null)<br>ABN {{ $abn($bill->buyer['abn']) }}@endif<br>{{ $bill->buyer['email'] ?? '' }}</td>
+    @if($back !== null)<td class="right"><span class="soft">Date</span> {{ $day($back->created_at->setTimezone('Australia/Melbourne')) }}<br><span class="soft">For invoice</span> {{ $bill->number }} of {{ $day($bill->issued_on) }}<br>@if($bill->paid_with)<span class="soft">Back to</span> {{ $bill->paid_with }}<br>@endif<span class="state" style="background: #dff3e8; color: #0b5c3b">{{ $back->status === 'done' ? 'Given back' : 'On its way' }}</span></td>
+    @else
     <td class="right"><span class="soft">Date</span> {{ $day($bill->issued_on) }}<br>
         @if($bill->status === 'paid')<span class="soft">Paid on</span> {{ $day($bill->paid_at?->setTimezone('Australia/Melbourne')) }}<br>@if($bill->paid_with)<span class="soft">With</span> {{ $bill->paid_with }}<br>@endif<span class="state" style="background: #dff3e8; color: #0b5c3b">Paid</span>
         @else<span class="soft">Pay by</span> {{ $day($bill->due_on) }}<br><span class="state" style="background: #fdf0d5; color: #7a4b00">To pay</span>@endif</td>
+    @endif
 </tr></table>
+@if($back !== null)
+<table class="lines">
+    <tr><th>Why</th><th class="right">Amount</th></tr>
+    <tr><td>{{ $back->reason }}</td><td class="right">-{{ $money($back->amount) }}</td></tr>
+</table>
+<table class="sum">
+    @if($back->gst > 0)<tr><td class="soft">Before GST</td><td class="right">-{{ $money($back->amount - $back->gst) }}</td></tr><tr><td class="soft">GST (10%)</td><td class="right">-{{ $money($back->gst) }}</td></tr>@endif
+    <tr class="big"><td>Given back</td><td class="right">-{{ $money($back->amount) }}</td></tr>
+</table>
+@else
 <table class="lines">
     <tr><th>For</th><th class="right">Amount</th></tr>
     @foreach($bill->lines as $line)<tr><td>{{ $line->words }}@if($line->full_amount !== null && $line->full_amount > $line->amount)<br><span class="soft">Whole fee {{ $money($line->full_amount) }}. Up to {{ $money($line->full_amount - $line->amount) }} comes later.</span>@endif</td><td class="right">{{ $money($line->amount) }}</td></tr>@endforeach
@@ -53,11 +66,8 @@
     <tr class="big"><td>Total</td><td class="right">{{ $money($bill->total) }}</td></tr>
 </table>
 @if($given->isNotEmpty())
-<h1 style="font-size: 16px">Refunds</h1>
-<table class="lines" style="margin-top: 4px">
-    <tr><th>Adjustment note</th><th>Why</th><th class="right">Amount</th></tr>
-    @foreach($given as $one)<tr><td>{{ $one->number }}<br><span class="soft">{{ $day($one->created_at->setTimezone('Australia/Melbourne')) }}</span></td><td>{{ $one->reason }}</td><td class="right">-{{ $money($one->amount) }}@if($one->gst > 0)<br><span class="soft">with {{ $money($one->gst) }} GST</span>@endif</td></tr>@endforeach
-</table>
+<p class="soft" style="margin-top: 22px">Money went back later. It has a paper of its own: {{ $given->pluck('number')->filter()->join(', ') }}.</p>
+@endif
 @endif
 <div class="foot soft">{{ $isTax ? 'All amounts are in Australian dollars and include GST.' : 'All amounts are in Australian dollars.' }} Questions? {{ $seller['email'] ?? '' }}</div>
 </body>

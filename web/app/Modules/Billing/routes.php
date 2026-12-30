@@ -57,6 +57,12 @@ Route::middleware(['auth', 'staff:money'])->prefix('admin')->group(function (): 
         Route::get('/', 'index');
         Route::get('/download', 'download')->middleware('throttle:form');
     });
+    Route::controller(PackageFormController::class)->prefix('packages/home')->group(function (): void {
+        Route::get('/new', 'show');
+        Route::get('/{id}', 'show')->whereNumber('id');
+        Route::post('/', 'save')->middleware('recent');
+        Route::put('/{id}', 'save')->whereNumber('id')->middleware('recent');
+    });
     Route::controller(AdminPackagesController::class)->prefix('packages')->group(function (): void {
         Route::get('/', 'index');
         Route::post('/', 'store')->middleware('recent');

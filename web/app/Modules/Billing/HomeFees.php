@@ -21,7 +21,7 @@ final readonly class HomeFees implements HomePrices
         $all = [];
 
         foreach (Campaign::cases() as $campaign) {
-            $product = PublishController::pick($products, $campaign, false, $kind);
+            $product = PublishController::pick($products, $campaign, false, $kind, 'seller');
             $fee = $product?->price()?->forHome($value, $campaign);
 
             if ($product !== null && $fee !== null) {

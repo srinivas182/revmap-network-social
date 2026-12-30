@@ -206,6 +206,15 @@ final readonly class Again implements PackageLife
         return FeePlan::query()->whereIn('listing_id', $listingIds)->whereIn('status', self::OPEN)->orderBy('id')->get()->mapWithKeys(fn (FeePlan $one): array => [$one->listing_id => ['name' => (string) Product::query()->whereKey($one->product_id)->value('name'), 'byOwner' => $one->owner_id !== null, 'until' => $one->good_until?->toDateString(), 'days' => $this->days(), 'rest' => $this->rest($one), 'rate' => Rule::from($one->rule)->byRate() ? app(DayRate::class)->look($one) : null]])->all();
     }
 
+    public function paid(int $listingId): ?string
+    {
+        $new = $this->prepaid([$listingId])[$listingId] ?? null;
+        $old = $new === null ? ($this->ready([$listingId])[$listingId] ?? null) : null;
+
+        // While a part is still to pay, the owner is asked, and says yes to that part.
+        return $new?->product->name ?? ($old === null || $this->rest($old) > 0 ? null : (string) Product::query()->whereKey($old->product_id)->value('name'));
+    }
+
     public function ownerMonths(): ?int
     {
         $features = app(Features::class);

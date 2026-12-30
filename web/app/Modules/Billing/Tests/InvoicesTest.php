@@ -36,6 +36,14 @@ it('has a page for each kind of invoice, with search, status and a file', functi
     expect($of('/admin/invoices'))->toBe(['L-2', 'L-1', 'E-1', 'S-1'])->and($of('/admin/invoices?kind=subscription'))->toBe(['S-1'])->and($of('/admin/invoices?kind=early'))->toBe(['E-1'])->and($of('/admin/invoices?kind=property'))->toBe(['L-1'])->and($of('/admin/invoices?kind=seller'))->toBe(['L-2'])
         ->and($of('/admin/invoices?state=pending'))->toBe(['E-1'])->and($of('/admin/invoices?search=ann@example'))->toHaveCount(4)->and($of("/admin/invoices?search={$seller->id}&kind=seller"))->toBe(['L-2'])->and($of('/admin/invoices?search=nobody'))->toBe([]);
     expect($this->get('/admin/invoices/download?kind=early')->assertOk()->streamedContent())->toContain('E-1')->not->toContain('L-1');
+    // Money that went back has its own line, its own number and its own paper.
+    $seller->update(['refunded' => 1000]);
+    $seller->refunds()->create(['number' => 'SRE-R9', 'amount' => 1000, 'gst' => 91, 'reason' => 'Unused days', 'status' => 'done']);
+    expect($numbers('/admin/invoices?kind=seller')[0]['back'][0])->toMatchArray(['number' => 'SRE-R9', 'cents' => 1000, 'why' => 'Unused days'])
+        ->and($this->get('/admin/invoices/download?kind=seller')->streamedContent())->toContain('SRE-R9')->toContain('-10');
+    $this->get("/admin/money/{$seller->id}/pdf?refund=SRE-R9")->assertOk()->assertHeader('Content-Disposition', 'attachment; filename="SRE-R9.pdf"');
+    $this->get("/admin/money/{$seller->id}/pdf?refund=SRE-R8")->assertNotFound();
+    $this->get("/admin/money/{$seller->id}/pdf")->assertOk()->assertHeader('Content-Disposition', 'attachment; filename="L-2.pdf"');
     $this->actingAs($this->ann)->get('/admin/invoices')->assertNotFound();
 });
 

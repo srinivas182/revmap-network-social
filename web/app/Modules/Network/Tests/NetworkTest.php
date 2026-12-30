@@ -116,6 +116,9 @@ it('shows SRE who stands above and under a member, and shows it to nobody else',
     $mid->forceFill(['introduced_by' => $top->id])->save();
     $low->forceFill(['introduced_by' => $mid->id])->save();
     $this->actingAs($top)->get('/admin/network')->assertNotFound();
+    // A member reads who brought them, and nobody above that.
+    app(Features::class)->change('module.network', Audience::Everyone, 'test');
+    $this->actingAs($low)->get('/network/tree')->assertInertia(fn ($page) => $page->where('by.name', 'Mick M.'))->assertDontSee('Tina');
     $staff = User::factory()->create(['is_staff' => true]);
     $staff->forceFill(['last_role' => (string) app(People::class)->add($staff, Role::Admin, null, 'active')->id])->save();
     $this->actingAs($staff)->get('/admin/network')->assertOk()->assertInertia(fn ($page) => $page->has('most')->where('person', null));

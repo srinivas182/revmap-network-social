@@ -116,6 +116,31 @@ final readonly class Terms
         return $this->states === [] || (preg_match('/\b([A-Z]{2,3}) \d{4}$/', (string) $address, $found) === 1 && in_array($found[1], $this->states, true));
     }
 
+    /**
+     * The percentages that stand in the package itself. Everything else, such as when it is ready, stays as in the rule.
+     *
+     * @param  array{admin: int, levels: list<int>, social: int, raise: int}|null  $split
+     */
+    public function forPackage(string $part, ?array $split): self
+    {
+        if ($split === null || $part === 'whole') {
+            return $this;
+        }
+
+        if ($part === 'social') {
+            return self::from([...$this->toArray(), 'shares' => ['sre' => $split['social'], 'sharer' => 10_000 - $split['social']], 'raise' => $split['raise']]);
+        }
+
+        $shares = [];
+
+        foreach (['introducer', 'second', 'third', 'fourth', 'fifth', 'sixth'] as $at => $who) {
+            // The level is a part of what the admin fee leaves.
+            $shares[$who] = intdiv((10_000 - $split['admin']) * ($split['levels'][$at] ?? 0), 10_000);
+        }
+
+        return self::from([...$this->toArray(), 'shares' => ['sre' => 10_000 - array_sum($shares), ...array_filter($shares)]]);
+    }
+
     /** The same rule for extra money of an agent who raises the bonus. */
     public function raised(): self
     {
