@@ -22,10 +22,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $held
  * @property int $net
  * @property string $paper
- * @property array{name: string, bsb: string, number: string, legal: string, kind: string, abn: string|null, gst: bool, statement: string|null, address: array{street: string, suburb: string, state: string, postcode: string}} $to
+ * @property array{name: string, bsb: string, number: string, legal: string, kind: string, abn: string|null, gst: bool, statement: string|null, address: array{street: string, suburb: string, state: string, postcode: string}, stripe?: string|null} $to
  * @property string $bank_mark
  * @property CarbonImmutable $from_at
  * @property int|null $batch_id
+ * @property string $way
+ * @property string|null $payout_id
+ * @property int $tries
  * @property string|null $transfer_id
  * @property string|null $reason
  * @property CarbonImmutable|null $sent_at

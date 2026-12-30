@@ -11,12 +11,16 @@ Route::middleware('auth')->prefix('payout')->group(function (): void {
     Route::get('/sum', [PayoutController::class, 'sum'])->middleware('throttle:places');
     Route::get('/papers/{id}', [PayoutController::class, 'paper'])->whereNumber('id')->middleware('throttle:form');
     Route::get('/details', [DetailsController::class, 'show'])->middleware('recent:5');
+    Route::get('/stripe/back', [StripeController::class, 'back']);
+    Route::get('/stripe/again', [StripeController::class, 'back']);
     Route::post('/details/check', [DetailsController::class, 'check'])->middleware('throttle:form');
 
     Route::middleware(['recent', 'throttle:form'])->group(function (): void {
         Route::post('/', [PayoutController::class, 'ask']);
         Route::post('/{id}/cancel', [PayoutController::class, 'cancel'])->whereNumber('id');
         Route::post('/details', [DetailsController::class, 'save']);
+        Route::post('/way', [StripeController::class, 'way']);
+        Route::post('/stripe', [StripeController::class, 'join']);
     });
 });
 
@@ -30,6 +34,9 @@ Route::middleware(['auth', 'staff:money'])->prefix('admin/payouts')->controller(
         Route::post('/batches/{id}/back', 'back')->whereNumber('id');
         Route::post('/batches/{id}/again', 'again')->whereNumber('id');
         Route::post('/batches/{id}/stop', 'stop')->whereNumber('id');
+        Route::get('/batches/{id}/file', 'file')->whereNumber('id');
+        Route::post('/batches/{id}/paid', 'paid')->whereNumber('id');
+        Route::post('/{id}/returned', 'returned')->whereNumber('id');
         Route::post('/{id}/now', 'now')->whereNumber('id');
         Route::post('/{id}/refuse', 'refuse')->whereNumber('id');
         Route::get('/people/{id}', 'person')->whereNumber('id');

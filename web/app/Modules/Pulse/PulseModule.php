@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Pulse;
 
 use App\Modules\Pulse\Contracts\HomeSteps;
+use App\Modules\Pulse\Contracts\HomeTotals;
 use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
@@ -27,7 +28,7 @@ final class PulseModule extends Module
 
     public function bindings(): array
     {
-        return [HomeSteps::class => Steps::class];
+        return [HomeSteps::class => Steps::class, HomeTotals::class => Totals::class];
     }
 
     public function description(): string

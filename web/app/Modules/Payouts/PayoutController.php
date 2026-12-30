@@ -18,7 +18,7 @@ use Inertia\Response;
 /** For a member: move money to the bank, with the amount after tax first. */
 final class PayoutController
 {
-    public function __construct(private readonly Cashier $cashier, private readonly Settings $settings) {}
+    public function __construct(private readonly Cashier $cashier, private readonly Settings $settings, private readonly Ways $ways) {}
 
     public function index(#[CurrentUser] User $user, Ledger $ledger): Response
     {
@@ -28,11 +28,14 @@ final class PayoutController
         $papers = TaxPaper::query()->where('user_id', $user->id)->orderByDesc('id')->limit(80)->get()->groupBy('withdrawal_id');
         $year = TaxPaper::query()->toBase()->where('user_id', $user->id)->where('at', '>=', Tax::yearStart())->selectRaw('coalesce(sum(net), 0) as net, coalesce(sum(held), 0) as held, coalesce(sum(gst), 0) as gst')->firstOrFail();
 
+        $way = $profile === null ? 'bank' : $this->ways->of($profile);
+
         return Inertia::render('payouts/index', [
+            'way' => $way, 'stripe' => $profile === null || ! $this->ways->isOn('stripe') ? null : ['isReady' => $profile->stripe_at !== null, 'isStarted' => $profile->stripe_id !== null, 'note' => $profile->stripe_note],
             'available' => $sums['ready'], 'leaving' => $sums['leaving'], 'least' => (int) $this->settings->get('payouts.least') * 100, 'most' => (int) $this->settings->get('payouts.most') * 100, 'days' => (int) $this->settings->get('payouts.bank-days'),
             'year' => ['net' => (int) $year->net, 'held' => (int) $year->held, 'gst' => (int) $year->gst],
-            'details' => $profile === null ? null : ['status' => $profile->status, 'reason' => $profile->reason, 'name' => $profile->name, 'kind' => Profile::KINDS[$profile->kind], 'abn' => $profile->abn, 'gst' => $profile->gst, 'bankEnd' => $profile->bank_end, 'from' => $profile->bank_at->addDays((int) $this->settings->get('payouts.bank-days'))->isFuture() ? $this->cashier->from($profile)->toIso8601String() : null],
-            'payments' => $all->map(fn (Withdrawal $one): array => ['id' => $one->id, 'number' => $one->number(), 'status' => $one->status, 'label' => $one->label(), 'gross' => $one->gross, 'gst' => $one->gst_on_top ? $one->gst : 0, 'held' => $one->held, 'net' => $one->net, 'bankEnd' => mb_substr($one->to['number'], -3), 'at' => $one->created_at->toIso8601String(), 'from' => $one->status === 'asked' && $one->from_at->isFuture() ? $one->from_at->toIso8601String() : null, 'paidAt' => $one->paid_at?->toIso8601String(), 'reason' => $one->status === 'failed' ? $one->reason : null, 'papers' => ($papers[$one->id] ?? collect())->map(fn (TaxPaper $paper): array => ['id' => $paper->id, 'number' => $paper->number(), 'label' => TaxPaper::KINDS[$paper->kind]])->values()]),
+            'details' => $profile === null ? null : ['status' => $profile->status, 'reason' => $profile->reason, 'name' => $profile->name, 'kind' => Profile::KINDS[$profile->kind], 'abn' => $profile->abn, 'gst' => $profile->gst, 'bankEnd' => $profile->bank_end, 'from' => $this->cashier->from($profile, $way)->gt(now()->addMinute()) ? $this->cashier->from($profile, $way)->toIso8601String() : null],
+            'payments' => $all->map(fn (Withdrawal $one): array => ['id' => $one->id, 'way' => $one->way, 'number' => $one->number(), 'status' => $one->status, 'label' => $one->label(), 'gross' => $one->gross, 'gst' => $one->gst_on_top ? $one->gst : 0, 'held' => $one->held, 'net' => $one->net, 'bankEnd' => mb_substr($one->to['number'], -3), 'at' => $one->created_at->toIso8601String(), 'from' => $one->status === 'asked' && $one->from_at->isFuture() ? $one->from_at->toIso8601String() : null, 'paidAt' => $one->paid_at?->toIso8601String(), 'reason' => $one->status === 'failed' ? $one->reason : null, 'papers' => ($papers[$one->id] ?? collect())->map(fn (TaxPaper $paper): array => ['id' => $paper->id, 'number' => $paper->number(), 'label' => TaxPaper::KINDS[$paper->kind]])->values()]),
         ]);
     }
 

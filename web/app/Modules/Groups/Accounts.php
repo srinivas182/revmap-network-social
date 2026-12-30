@@ -99,4 +99,15 @@ final readonly class Accounts implements GroupAccounts
         return Group::query()->where('status', '<>', 'stopped')->whereHas('people', fn (Builder $one) => $one->where(['user_id' => $user->id, 'role' => 'manager', 'status' => 'active']))
             ->whereHas('people', fn (Builder $one) => $one->where(['role' => 'manager', 'status' => 'active']), '<', 3)->whereNotNull('live_at')->value('name');
     }
+
+    public function near(string $address): array
+    {
+        $all = Group::query()->where('status', 'live')->whereNotNull('page')->orderBy('name')->limit(500)->get()->map(function (Group $one) use ($address): array {
+            $suburb = $one->page['suburb'] ?? null;
+
+            return ['account' => $one->account_id, 'name' => $one->name, 'suburb' => $suburb, 'isNear' => filled($suburb) && preg_match('/\b'.preg_quote((string) $suburb, '/').'\b/i', $address) === 1];
+        });
+
+        return array_slice(array_values($all->sortByDesc('isNear')->values()->all()), 0, 40);
+    }
 }

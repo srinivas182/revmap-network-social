@@ -381,6 +381,34 @@ final class Engine
         });
     }
 
+    /**
+     * Nobody shared the home, so SRE gives the bonus to one or two community groups near it (Wes, 30 December 2026).
+     *
+     * @param  list<int>  $accounts
+     */
+    public function give(Reward $pot, array $accounts, string $reason, User $by): void
+    {
+        DB::transaction(function () use ($pot, $accounts, $reason, $by): void {
+            $pot = Reward::query()->with('source.rule')->where('status', 'check')->whereNull('user_id')->lockForUpdate()->findOrFail($pot->id);
+            $pot->fill(['status' => 'divided', 'flags' => [], 'decided_by' => $by->id, 'decided_at' => now(), 'reason' => $reason])->save();
+            $even = array_fill_keys($accounts, 1);
+            $rests = Cents::divide((int) $pot->rest, $even);
+
+            foreach (Cents::divide($pot->amount - (int) $pot->rest, $even) as $account => $now) {
+                $cents = $now + $rests[$account];
+                $pot->source->rewards()->create(['parent_id' => $pot->id, 'who' => Who::Sharer, 'user_id' => $account, 'share' => intdiv($pot->share * $cents, max(1, $pot->amount)), 'amount' => $cents, 'rest' => $pot->rest === null ? null : $rests[$account], 'status' => 'ready', 'ready_on' => now(), 'ready_at' => now(), 'decided_by' => $by->id, 'decided_at' => now(), 'reason' => $reason, 'why' => ['Nobody shared this home, so SRE gives the bonus to a community group near it.']]);
+            }
+
+            $this->settle($pot->source);
+            $this->books->post($pot->source, 'ready', 'Given to a community group', $by->id);
+            $this->bonus((int) $pot->source->subject_id);
+
+            foreach ($pot->source->rewards()->with(['user', 'source'])->where('parent_id', $pot->id)->get() as $one) {
+                $this->tell($one, 'ready');
+            }
+        });
+    }
+
     private function keep(Reward $pot, User $by): void
     {
         $pot->fill(['status' => 'kept', 'flags' => []])->save();
@@ -399,6 +427,12 @@ final class Engine
     /** What is set aside now for people who share this home, shown on its card. */
     public function bonus(int $listingId): void
     {
+        $this->events->record(new BonusChanged($listingId, intdiv($this->bonusNow($listingId), 100)));
+    }
+
+    /** What the best five would share if the home were sold today, in cents. */
+    public function bonusNow(int $listingId): int
+    {
         $pots = Reward::query()->select('rewards.*')->join('reward_sources', 'reward_sources.id', '=', 'source_id')->where(['reward_sources.kind' => 'listing', 'subject_id' => $listingId, 'who' => Who::Sharer->value, 'status' => 'waiting'])->whereNull('parent_id')->get();
         // Days that are not used yet can still go back. So the bonus on the card grows every day.
         $left = $pots->contains(fn (Reward $one): bool => (int) $one->rest > 0) ? $this->days->left($listingId) : null;
@@ -412,7 +446,7 @@ final class Engine
             $cents += $rule->read()->parts($this->base($rule, $net, null), $this->base($rule, $this->counted($net, $coming), null))[Who::Sharer->value] ?? 0;
         }
 
-        $this->events->record(new BonusChanged($listingId, intdiv($cents, 100)));
+        return $cents;
     }
 
     private function tell(Reward $reward, string $what): void

@@ -17,6 +17,14 @@ const leads = ['Choose how the property is sold, and how much a buyer gives.', '
 const VIEW = 6;
 const last = tabs.length - 1;
 
+/** A day that is chosen by hand must still come, by the clock where the property is. */
+function lateDay(data: Data, zone: string): string | null {
+    if (data.options.endless || data.options.starts || data.options.run !== null) return null;
+    if (data.day === '') return 'Choose the end date.';
+    const now = new Intl.DateTimeFormat('sv-SE', { timeZone: zone, dateStyle: 'short', timeStyle: 'short' }).format(new Date());
+    return `${data.day} ${data.time}` <= now ? 'Choose a later day or time. This one is over.' : null;
+}
+
 /** The set-up of a campaign. It is kept as you go, and buyers see nothing until the launch. */
 export default function SetUpOffers(props: Props) {
     const { home, now, savedAt, isClosedHere } = props;
@@ -39,6 +47,7 @@ export default function SetUpOffers(props: Props) {
     // One press is enough, also while it is saving by itself: the newer save takes the place of the older one.
     const next = () => {
         if (step === 2) { const gaps = legalGaps(data.legal); if (Object.keys(gaps).length > 0) { setErrors(gaps); return; } }
+        if (step === 3 && tab === 'Countdown') { const wrong = lateDay(data, home.zone); if (wrong) { setErrors({ day: wrong } as Errors); return; } }
         const at = tabs.indexOf(tab);
         save(() => { if (step === 3 && at < last) { setOpenTab((was) => Math.max(was, at + 1)); go(3, tabs[at + 1]); } else go(Math.min(step + 1, 3)); });
     };

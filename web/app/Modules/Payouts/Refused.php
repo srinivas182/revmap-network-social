@@ -6,5 +6,11 @@ namespace App\Modules\Payouts;
 
 use RuntimeException;
 
-/** Airwallex understood us and said no. Trying the same again does not help. */
-final class Refused extends RuntimeException {}
+/** The other side understood us and said no. Trying the same again does not help. */
+final class Refused extends RuntimeException
+{
+    public function __construct(string $message, public readonly string $why = '')
+    {
+        parent::__construct($message);
+    }
+}

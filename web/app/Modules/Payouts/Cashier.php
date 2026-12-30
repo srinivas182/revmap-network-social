@@ -6,7 +6,6 @@ namespace App\Modules\Payouts;
 
 use App\Models\User;
 use App\Modules\Groups\Contracts\GroupAccounts;
-use App\Modules\Integrations\Contracts\Credentials;
 use App\Modules\Ledger\Contracts\Account;
 use App\Modules\Ledger\Contracts\Balance;
 use App\Modules\Ledger\Contracts\Ledger;
@@ -22,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 /** Moves money from a wallet to a bank, one careful step at a time. Every step can be tried again without paying twice. */
 final readonly class Cashier
 {
-    public function __construct(private Settings $settings, private Features $features, private Tax $tax, private Papers $papers, private Ledger $ledger, private BusinessRegister $register, private Credentials $credentials, private News $news, private Audit $audit, private GroupAccounts $groups) {}
+    public function __construct(private Settings $settings, private Features $features, private Tax $tax, private Papers $papers, private Ledger $ledger, private BusinessRegister $register, private News $news, private Audit $audit, private GroupAccounts $groups, private Ways $ways) {}
 
     public function ask(User $user, int $gross): Withdrawal
     {
@@ -31,11 +30,12 @@ final readonly class Cashier
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $profile = $this->mayAsk($user, $gross);
             $sum = $this->tax->of($profile, $gross);
+            $way = $this->ways->of($profile);
             $made = Withdrawal::query()->create([
-                'user_id' => $user->id, 'request_id' => (string) Str::uuid(), 'status' => 'asked', 'gross' => $gross, 'gst' => $sum['gst'], 'gst_on_top' => $sum['onTop'], 'held' => $sum['held'], 'net' => $sum['net'], 'paper' => $sum['paper'], 'bank_mark' => $profile->bank_mark, 'from_at' => $this->from($profile),
-                'to' => [...$profile->bank, 'legal' => $profile->name, 'kind' => $profile->kind, 'abn' => $profile->abn, 'gst' => $profile->gst, 'statement' => $profile->statement, 'address' => $profile->address],
+                'way' => $way, 'user_id' => $user->id, 'request_id' => (string) Str::uuid(), 'status' => 'asked', 'gross' => $gross, 'gst' => $sum['gst'], 'gst_on_top' => $sum['onTop'], 'held' => $sum['held'], 'net' => $sum['net'], 'paper' => $sum['paper'], 'bank_mark' => $profile->bank_mark, 'from_at' => $this->from($profile, $way),
+                'to' => [...$profile->bank, 'legal' => $profile->name, 'kind' => $profile->kind, 'abn' => $profile->abn, 'gst' => $profile->gst, 'statement' => $profile->statement, 'address' => $profile->address, ...($way === 'stripe' ? ['stripe' => $profile->stripe_id] : [])],
             ]);
-            $this->stand($made, 'out', 'To your bank account ending in '.$profile->bank_end);
+            $this->stand($made, 'out', $way === 'stripe' ? 'To your bank through Stripe' : 'To your bank account ending in '.$profile->bank_end);
 
             return $made;
         });
@@ -62,9 +62,9 @@ final readonly class Cashier
     }
 
     /** A new bank account waits a few days, so a thief who changed it gets nothing. */
-    public function from(Profile $profile): CarbonImmutable
+    public function from(Profile $profile, string $way = 'bank'): CarbonImmutable
     {
-        return $profile->bank_at->addDays((int) $this->settings->get('payouts.bank-days'))->max(CarbonImmutable::now());
+        return ($way === 'stripe' ? $profile->stripe_at ?? CarbonImmutable::now() : $profile->bank_at)->addDays((int) $this->settings->get('payouts.bank-days'))->max(CarbonImmutable::now());
     }
 
     /** SRE called the member, and the new bank account is really theirs. Then this one payment need not wait. */
@@ -101,11 +101,15 @@ final readonly class Cashier
             $all = Withdrawal::query()->with('user')->whereKey($ids)->where('status', 'asked')->where('from_at', '<=', now())->orderBy('id')->lockForUpdate()->get();
             $this->refuseIf($all->isEmpty(), 'Nothing is left to pay. Look at the list again.', 'ids');
             $this->refuseIf($all->pluck('user_id')->intersect([$by->id, ...$this->groups->managed($by->id)])->isNotEmpty(), 'One of these payments is for you or a group you manage. Another person must prepare it.', 'ids');
+            $this->refuseIf($all->pluck('way')->unique()->count() > 1, 'Pay the bank transfers and the Stripe payments one after the other. Choose one kind.', 'ids');
+            $way = (string) $all->pluck('way')->first();
+            $long = $way === 'bank' ? $all->first(fn (Withdrawal $one): bool => strlen($one->to['number']) > 9) : null;
+            $this->refuseIf($long !== null, "The account number of {$long?->to['name']} is too long for a bank. Say no to this payment, and ask for the right number.", 'ids');
             $cents = (int) $all->sum('net');
             $most = (int) $this->settings->get('payouts.batch-most') * 100;
             $this->refuseIf($cents > $most, 'Together this is '.self::money($cents).'. The most at once is '.self::money($most).'. Choose fewer.', 'ids');
             $large = (int) $this->settings->get('payouts.large') * 100;
-            $batch = Batch::query()->create(['request_id' => (string) Str::uuid(), 'status' => 'prepared', 'people' => $all->count(), 'cents' => $cents, 'needs' => $all->max('net') >= $large ? 2 : 1, 'prepared_by' => $by->id]);
+            $batch = Batch::query()->create(['way' => $way, 'request_id' => (string) Str::uuid(), 'status' => 'prepared', 'people' => $all->count(), 'cents' => $cents, 'needs' => $all->max('net') >= $large ? 2 : 1, 'prepared_by' => $by->id]);
             Withdrawal::query()->whereKey($all->modelKeys())->update(['status' => 'prepared', 'batch_id' => $batch->id]);
 
             return $batch;
@@ -118,7 +122,7 @@ final readonly class Cashier
     /** Another person agrees. With the last yes, the money goes. */
     public function agree(Batch $batch, User $by): Batch
     {
-        $this->refuseIf(! $this->canSend(), 'Payments to the bank are not ready. See what is missing on this page.');
+        $this->refuseIf($this->missing($batch->way) !== [], 'Payments to the bank are not ready. See what is missing on this page.');
         $now = DB::transaction(function () use ($batch, $by): Batch {
             $now = Batch::query()->lockForUpdate()->findOrFail($batch->id);
             $this->refuseIf($now->status !== 'prepared', 'Someone has already decided this.');
@@ -159,7 +163,7 @@ final readonly class Cashier
         $this->audit->record('payout.sent-back', "batch:{$batch->id}", reason: $reason);
     }
 
-    /** Something was in the way. The same numbers go again, so Airwallex pays nobody twice. */
+    /** Something was in the way. The same numbers go again, so nobody is paid twice. */
     public function again(Batch $batch): void
     {
         if (Batch::query()->whereKey($batch->id)->where('status', 'stuck')->update(['status' => 'sending', 'problem' => null, 'updated_at' => now()]) === 1) {
@@ -168,20 +172,58 @@ final readonly class Cashier
         }
     }
 
-    /** Gives up on a batch that never went. Only when Airwallex says that it still lies there, or never came. */
-    public function stop(Batch $batch, Airwallex $bank, string $reason): void
+    /** Gives up on a batch. With Stripe only while nothing left SRE. With the bank file a person says that it was not paid. */
+    public function stop(Batch $batch, string $reason): void
     {
-        $this->refuseIf($batch->status !== 'stuck', 'Only a payment that stopped can be taken back.', 'reason');
-        $theirs = $batch->outside_id === null ? $bank->find($batch->request_id) : $bank->batch($batch->outside_id);
-        $this->refuseIf($theirs !== null && ($theirs['status'] ?? '') !== 'DRAFTING', 'Airwallex already has this payment, so it cannot be taken back here.', 'reason');
-        $theirs === null || $bank->drop((string) $theirs['id']);
+        $this->refuseIf(! $batch->mayStop(), 'Only a payment that stopped can be taken back.', 'reason');
+
+        try {
+            $this->ways->get($batch->way)->stop($batch);
+        } catch (Refused $no) {
+            throw ValidationException::withMessages(['reason' => $no->getMessage()]);
+        }
+
         DB::transaction(function () use ($batch, $reason): void {
             $now = Batch::query()->lockForUpdate()->findOrFail($batch->id);
-            $this->refuseIf($now->status !== 'stuck', 'Someone has already decided this.', 'reason');
+            $this->refuseIf(! $now->mayStop(), 'Someone has already decided this.', 'reason');
             $now->update(['status' => 'back', 'reason' => $reason]);
-            Withdrawal::query()->where('batch_id', $now->id)->where('status', 'sending')->update(['status' => 'asked', 'batch_id' => null, 'request_id' => DB::raw('gen_random_uuid()')]);
+            Withdrawal::query()->where('batch_id', $now->id)->whereIn('status', ['sending', 'sent'])->update(['status' => 'asked', 'batch_id' => null, 'sent_at' => null, 'request_id' => DB::raw('gen_random_uuid()')]);
         });
         $this->audit->record('payout.stopped', "batch:{$batch->id}", reason: $reason);
+    }
+
+    /** The bank of SRE paid the file. Every wallet says so, and every member hears it. */
+    public function paid(Batch $batch, string $receipt, User $by): void
+    {
+        DB::transaction(function () use ($batch, $receipt, $by): void {
+            $now = Batch::query()->lockForUpdate()->findOrFail($batch->id);
+            $this->refuseIf($now->way !== 'bank' || $now->status !== 'sent', 'Someone has already decided this.', 'receipt');
+            $this->refuseIf(Withdrawal::query()->where('batch_id', $now->id)->pluck('user_id')->intersect([$by->id, ...$this->groups->managed($by->id)])->isNotEmpty(), 'One of these payments is for you or a group you manage. Another person must do this.', 'receipt');
+            $now->update(['receipt' => $receipt, 'paid_by' => $by->id]);
+        });
+
+        foreach ($batch->withdrawals()->where('status', 'sent')->orderBy('id')->get() as $one) {
+            $this->arrived($one);
+        }
+
+        $this->close($batch);
+        $this->audit->record('payout.paid', "batch:{$batch->id}", after: ['receipt' => $receipt, 'money' => $batch->cents / 100]);
+    }
+
+    /** The bank of SRE could not pay one of them, now or days later. */
+    public function returned(Withdrawal $one, string $reason, User $by): void
+    {
+        $this->refuseIf($one->way !== 'bank' || ! in_array($one->status, ['sent', 'paid'], true), 'This payment is not at the bank.', 'reason');
+        $this->refuseIf($one->user_id === $by->id, 'This payment is for you. Another person must do this.', 'reason');
+        $this->fail($one, $reason, ['sent', 'paid']);
+        $one->batch === null || $this->close($one->batch);
+        $this->audit->record('payout.returned', "user:{$one->user_id}", after: ['number' => $one->number(), 'money' => $one->net / 100], reason: $reason);
+    }
+
+    /** Nothing of this batch is on its way any more. */
+    public function close(Batch $batch): void
+    {
+        $batch->withdrawals()->where('status', 'sent')->doesntExist() && Batch::query()->whereKey($batch->id)->where('status', 'sent')->update(['status' => 'done', 'done_at' => now(), 'problem' => null]);
     }
 
     /** SRE says no to one payment before it goes. The money goes back to the wallet. */
@@ -234,25 +276,21 @@ final readonly class Cashier
     }
 
     /**
-     * What must be ready before money can leave. Empty when it is.
+     * What must be ready before money can leave in this way, or in any way. Empty when it is.
      *
      * @return list<string>
      */
-    public function missing(): array
+    public function missing(?string $way = null): array
     {
-        $keys = $this->credentials->for('airwallex');
+        $ways = array_values(array_filter($this->ways->all(), fn (array $one): bool => $way === null || $one['key'] === $way));
+        $isOpen = array_filter($ways, fn (array $one): bool => $one['missing'] === null) !== [];
 
         return array_values(array_filter([
             trim((string) $this->settings->real('payouts.accountant')) === '' ? 'The name of the accountant who approved the tax rules, in Settings.' : null,
             blank($this->settings->real('billing.seller-name')) || blank($this->settings->real('billing.seller-abn')) ? 'The business name and ABN on invoices, in Settings.' : null,
-            $keys === null ? 'Airwallex, in Integrations.' : null,
+            $isOpen ? null : ($way === null ? 'A way to pay, in Integrations: the bank account of SRE, or Stripe.' : $ways[0]['missing']),
             $this->features->enabled('payouts.send') ? null : 'The switch "Send money to the bank".',
         ]));
-    }
-
-    public function canSend(): bool
-    {
-        return $this->missing() === [];
     }
 
     /** The register is asked again just before paying, because an ABN can end and GST can stop. */

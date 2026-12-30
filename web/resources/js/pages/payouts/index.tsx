@@ -1,5 +1,5 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Download, Landmark } from '@/ui/icons';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { ArrowLeft, Check, CreditCard, Download, Landmark } from '@/ui/icons';
 import { useEffect, useState } from 'react';
 import { formatDateTime, formatMoney, formatWholeDay } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
@@ -8,10 +8,11 @@ import { TextField } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 import { stateTone, SumLines, type Sum } from './parts';
 
-type Payment = Omit<Sum, 'why'> & { id: number; number: string; status: string; label: string; bankEnd: string; at: string; from: string | null; paidAt: string | null; reason: string | null; papers: { id: number; number: string; label: string }[] };
-type Props = { available: number; leaving: number; least: number; most: number; days: number; year: { net: number; held: number; gst: number }; details: { status: string; reason: string | null; name: string; kind: string; abn: string | null; gst: boolean; bankEnd: string; from: string | null } | null; payments: Payment[] };
+type Payment = Omit<Sum, 'why'> & { id: number; way: string; number: string; status: string; label: string; bankEnd: string; at: string; from: string | null; paidAt: string | null; reason: string | null; papers: { id: number; number: string; label: string }[] };
+type Stripe = { isReady: boolean; isStarted: boolean; note: string | null };
+type Props = { way: string; stripe: Stripe | null; available: number; leaving: number; least: number; most: number; days: number; year: { net: number; held: number; gst: number }; details: { status: string; reason: string | null; name: string; kind: string; abn: string | null; gst: boolean; bankEnd: string; from: string | null } | null; payments: Payment[] };
 
-export default function Payout({ available, leaving, least, most, days, year, details, payments }: Props) {
+export default function Payout({ way, stripe, available, leaving, least, most, days, year, details, payments }: Props) {
     return (
         <>
             <Head title="Move money to my bank" />
@@ -23,7 +24,7 @@ export default function Payout({ available, leaving, least, most, days, year, de
             ]} />
             <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">
-                    {details?.status === 'ok' ? <Ask {...{ available, least, most, days, details }} /> : <Card title={details === null ? 'First, a few details' : details.status === 'waiting' ? 'We check your details' : 'Please look at your details'}>
+                    {details?.status === 'ok' ? <Ask {...{ way, available, least, most, days, details }} /> : <Card title={details === null ? 'First, a few details' : details.status === 'waiting' ? 'We check your details' : 'Please look at your details'}>
                         <p>{details === null ? 'We need to know who earns the money and which bank account is yours. It takes about three minutes, and you do it once.' : details.status === 'waiting' ? 'A person at SRE looks at them now. You get an email when it is done.' : details.reason}</p>
                         <ButtonLink href="/payout/details" look={details?.status === 'waiting' ? 'line' : 'action'} className="mt-4 w-full">{details === null ? 'Start' : 'Change my details'}</ButtonLink>
                     </Card>}
@@ -31,6 +32,7 @@ export default function Payout({ available, leaving, least, most, days, year, de
                 </div>
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     {details && <Card title="My details"><div className="flex gap-3"><Landmark size={22} aria-hidden className="mt-0.5 shrink-0 text-ink-soft" /><p><strong className="block font-semibold">Account ending in {details.bankEnd}</strong><span className="block">{details.name}</span><span className="block text-ink-soft">{details.kind}</span><span className="block text-ink-soft">{details.abn ? `ABN ${details.abn}${details.gst ? ', registered for GST' : ''}` : 'No ABN'}</span></p></div>{details.status === 'ok' && <ButtonLink href="/payout/details" look="line" className="mt-4 w-full">Change</ButtonLink>}</Card>}
+                    {stripe && details?.status === 'ok' && <HowPaid way={way} stripe={stripe} />}
                     <Card title="How it works"><ol className="list-decimal space-y-2 pl-5"><li>You choose an amount.</li><li>One person at SRE prepares the payment, and another agrees.</li><li>It goes to your bank, and you get an email.</li></ol><p className="mt-3 text-sm text-ink-soft">This is not tax advice. An accountant can tell you what is right for you.</p></Card>
                 </div>
             </div>
@@ -38,7 +40,7 @@ export default function Payout({ available, leaving, least, most, days, year, de
     );
 }
 
-function Ask({ available, least, most, days, details }: Pick<Props, 'available' | 'least' | 'most' | 'days'> & { details: NonNullable<Props['details']> }) {
+function Ask({ way, available, least, most, days, details }: Pick<Props, 'way' | 'available' | 'least' | 'most' | 'days'> & { details: NonNullable<Props['details']> }) {
     const top = Math.max(0, Math.min(available, most));
     const [text, setText] = useState(top >= least ? (top / 100).toFixed(2) : '');
     const [sum, setSum] = useState<Sum | null>(null);
@@ -60,7 +62,7 @@ function Ask({ available, least, most, days, details }: Pick<Props, 'available' 
                 <TextField required label="Amount in dollars" inputMode="decimal" autoComplete="off" value={text} onChange={(event) => setText(event.target.value)} error={errors.amount ?? (text !== '' && !fine ? (cents > available ? `You have ${formatMoney(available)}.` : `Type ${formatMoney(least)} or more.`) : undefined)} className="text-xl font-semibold" />
                 <div role="group" aria-label="Choose an amount" className="grid grid-cols-3 gap-2.5">{([['25%', 0.25], ['50%', 0.5], ['All', 1]] as const).map(([label, part]) => { const value = Math.floor(top * part); return <Button key={label} look="line" className="px-2" disabled={value < least} onClick={() => setText((value / 100).toFixed(2))}>{label}</Button>; })}</div>
                 {known && sum && <div className="rounded-control bg-canvas p-4"><SumLines sum={sum} /><p className="mt-3 text-ink-soft">{sum.why}</p></div>}
-                {details.from && <Notice tone="warn">{`Your bank account is new, so the first payment can go from ${formatDateTime(details.from)}. This wait of ${days} days keeps thieves away.`}</Notice>}
+                {details.from && <Notice tone="warn">{`${way === 'stripe' ? 'Your Stripe account' : 'Your bank account'} is new, so the first payment can go from ${formatDateTime(details.from)}. This wait of ${days} days keeps thieves away.`}</Notice>}
                 <Button type="submit" busy={form.processing} disabled={!known} className="w-full">{known && sum ? `Send ${formatMoney(sum.net)} to my bank` : 'Send to my bank'}</Button>
             </form>
         </Card>
@@ -70,11 +72,29 @@ function Ask({ available, least, most, days, details }: Pick<Props, 'available' 
 function PaymentRow({ one }: { one: Payment }) {
     return (
         <li className="border-t border-line py-4 first:border-0 first:pt-0">
-            <div className="flex items-start justify-between gap-3"><div className="min-w-0"><strong className="block text-lg">{formatMoney(one.net)}</strong><span className="block text-ink-soft">{one.paidAt ? `In your bank since ${formatWholeDay(one.paidAt)}` : `Asked on ${formatWholeDay(one.at)}`}, account ending in {one.bankEnd}</span></div><Badge tone={stateTone[one.status]}>{one.label}</Badge></div>
+            <div className="flex items-start justify-between gap-3"><div className="min-w-0"><strong className="block text-lg">{formatMoney(one.net)}</strong><span className="block text-ink-soft">{one.paidAt ? `In your bank since ${formatWholeDay(one.paidAt)}` : `Asked on ${formatWholeDay(one.at)}`}{one.way === 'stripe' ? ', through Stripe' : `, account ending in ${one.bankEnd}`}</span></div><Badge tone={stateTone[one.status]}>{one.label}</Badge></div>
             {(one.held > 0 || one.gst > 0) && <p className="mt-1 text-ink-soft">{formatMoney(one.gross)} from your wallet{one.held > 0 ? `, ${formatMoney(one.held)} held back for tax` : ''}{one.gst > 0 ? `, ${formatMoney(one.gst)} GST on top` : ''}</p>}
-            {one.from && <p className="mt-1">Goes from {formatDateTime(one.from)}, because your bank account is new.</p>}
+            {one.from && <p className="mt-1">Goes from {formatDateTime(one.from)}, because your {one.way === 'stripe' ? 'Stripe' : 'bank'} account is new.</p>}
             {one.reason && <p className="mt-1">{one.reason}</p>}
             {(one.papers.length > 0 || one.status === 'asked') && <div className="mt-3 grid gap-2.5 sm:grid-cols-2">{one.papers.map((paper) => <a key={paper.id} href={`/payout/papers/${paper.id}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas"><Download size={18} aria-hidden />{paper.label}</a>)}{one.status === 'asked' && <Button look="line" onClick={() => router.post(`/payout/${one.id}/cancel`, {}, { preserveScroll: true })}>Cancel</Button>}</div>}
         </li>
+    );
+}
+
+/** Bank transfer works for everyone. Stripe is faster for those who want it. */
+function HowPaid({ way, stripe }: { way: string; stripe: Stripe }) {
+    const [busy, setBusy] = useState(false);
+    const wrong = (usePage().props.errors as Record<string, string>).way;
+    const send = (path: string, data: Record<string, string> = {}) => router.post(path, data, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+    const row = (on: boolean) => `flex min-h-16 w-full items-center gap-3 rounded-control border p-3.5 text-left ${on ? 'border-action bg-action-soft outline-2 -outline-offset-2 outline-action' : 'border-line-strong hover:bg-canvas'}`;
+    return (
+        <Card title="How do you want your money?">
+            <div role="radiogroup" aria-label="How do you want your money?" className="grid gap-2.5">
+                <button type="button" role="radio" aria-checked={way === 'bank'} disabled={busy} onClick={() => way !== 'bank' && send('/payout/way', { way: 'bank' })} className={row(way === 'bank')}><Landmark size={22} aria-hidden className="shrink-0" /><span className="flex-1"><strong className="block font-semibold">Bank transfer</strong><span className="block text-sm text-ink-soft">SRE pays your account. Nothing more to do.</span></span>{way === 'bank' && <Check size={20} aria-hidden />}</button>
+                <button type="button" role="radio" aria-checked={way === 'stripe'} disabled={busy} onClick={() => stripe.isReady ? way !== 'stripe' && send('/payout/way', { way: 'stripe' }) : send('/payout/stripe')} className={row(way === 'stripe')}><CreditCard size={22} aria-hidden className="shrink-0" /><span className="flex-1"><strong className="block font-semibold">Stripe</strong><span className="block text-sm text-ink-soft">{stripe.isReady ? 'Stripe knows you, and pays the account you gave there.' : stripe.isStarted ? `${stripe.note ?? 'You are not finished at Stripe.'} Press to go on.` : 'You show your ID at Stripe once. Then it pays by itself.'}</span></span>{way === 'stripe' && <Check size={20} aria-hidden />}</button>
+            </div>
+            {stripe.isReady && <button type="button" disabled={busy} onClick={() => send('/payout/stripe')} className="mt-2 min-h-11 font-medium text-action-dark hover:underline">Change my bank account at Stripe</button>}
+            {wrong && <p role="alert" className="mt-2 font-medium text-bad">{wrong}</p>}
+        </Card>
     );
 }

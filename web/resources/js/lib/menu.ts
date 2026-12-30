@@ -20,7 +20,7 @@ const parts: [string, string[]][] = [
     ['Properties', ['/compare', '/listings', '/pulse', '/inspections', '/video', '/offers', '/applications', '/sellers', '/boosts', '/publish', '/sell', '/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/admin/listings', '/admin/sellers', '/admin/offers', '/admin/boosts']],
     ['People', ['/admin/people', '/admin/modules?only=people', '/admin/referrals', '/admin/groups', '/admin/rooms', '/admin/reviews', '/admin/top-sharers', '/admin/regions', '/admin/team']],
     ['Share and earn', ['/refer', '/group', '/rooms', '/share', '/network', '/share/invite', '/network/tree', '/shares', '/social', '/wallet', '/rewards', '/moments', '/top-sharers']],
-    ['Money', ['/admin/money', '/admin/rewards', '/admin/adverts', '/admin/ledger', '/admin/payouts', '/admin/reports']],
+    ['Money', ['/admin/money', '/admin/rewards', '/engagement', '/admin/adverts', '/admin/ledger', '/admin/payouts', '/admin/reports']],
     ['Revenue settings', ['/admin/seller-bonus', '/admin/tenant-bonus', '/admin/packages?show=homes', '/admin/subscriptions', '/admin/packages?show=early', '/admin/rewards/rules', '/admin/packages?show=adverts', '/admin/packages?show=offers', '/admin/packages?show=seen', '/admin/packages?show=credits']],
     ['Invoices', ['/admin/invoices', '/admin/invoices?kind=subscription', '/admin/invoices?kind=property', '/admin/invoices?kind=seller', '/admin/invoices?kind=early']],
     ['My business', ['/team', '/reviews', '/my-adverts', '/results', '/reports', '/subscription', '/billing', '/crm']],

@@ -31,7 +31,7 @@ final class ModulesController
 {
     /** What must be ready before a switch does anything. Everything else can go on at once. */
     private const FIRST = [
-        'payouts.send' => 'The accountant approves the tax rules, and the Airwallex keys are in Integrations.',
+        'payouts.send' => 'The accountant approves the tax rules, and the bank account of SRE or Stripe payouts are on in Integrations.',
         'assistant.voice' => 'The OpenAI key in Integrations, and its name in the privacy policy.',
         'messages.texts' => 'The Twilio keys in Integrations.', 'inspections.texts' => 'The Twilio keys in Integrations.',
         'messages.push' => 'The phone app.', 'shield.files' => 'The virus service on our server. Without it no file is accepted.',

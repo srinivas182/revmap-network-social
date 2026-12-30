@@ -231,22 +231,36 @@ final class Guides
                 trouble: [['problem' => 'ABN Lookup did not accept this GUID', 'do' => 'Copy it again without a space before or after. A new GUID may need a day before it works.']],
                 first: 5,
             ),
-            'airwallex' => new Guide(
-                'Sends rewards from the wallet to the bank accounts of members and groups.', 30, 'Airwallex charges for some payments. See your plan there.',
+            'bank-file' => new Guide(
+                'Members get their money from the bank account of SRE. HQ downloads one file, and the bank pays everybody in it.', 10, 'Your bank may charge a little for each file. SRE pays nobody else.',
                 [
-                    new Step('To test, make a sandbox account. For real money, use the account of the business.', ['Make a sandbox account', 'https://www.sandbox.airwallex.com/global/signup']),
-                    new Step('Open Settings, then Developer, then API keys. You must be an owner, an admin or a developer there.', ['Open Airwallex', 'https://www.airwallex.com/app/']),
-                    new Step('Press New scoped API key. Give it Write only for beneficiaries and transfers, and Read for balances. Nothing else.', copy: [['label' => 'Name of the key', 'value' => 'Social Real Estate payouts']]),
-                    new Step('If it asks which addresses may use the key, give the address of our server.', copy: self::address()),
-                    new Step('Choose Demo or Live here, and copy the Client ID and the API key into the boxes. Press Save, then Test, then switch it on.'),
+                    new Step('Ask your business bank: may this account upload a Direct Entry file, also called an ABA file? What is our Direct Entry number, and what is the most we may pay in one day?'),
+                    new Step('Write the name of the account, the BSB, the number and the three letters of the bank into the boxes. Press Save, then Test, then switch it on.'),
+                    new Step('Pay one small amount to someone at SRE first. Then you know that the bank takes the file.'),
                 ],
-                ['The accountant has approved the tax rules'],
+                ['The person who may upload payments at the bank', 'The accountant has approved the tax rules'],
                 [
                     ['words' => 'Fill in the accountant under Settings on this page. Without it no money leaves.'],
                     ['words' => 'The Payments page says what is still missing.', 'href' => '/admin/payouts', 'label' => 'Open payments'],
                 ],
-                [['problem' => self::REFUSED, 'do' => 'A sandbox key works only with Demo, and a real key only with Live.']],
-                'For real money, make a new key in the real account and choose Live. Then switch on "Send money to the bank".', settings: ['payouts.accountant', 'payouts.least', 'payouts.most'],
+                [
+                    ['problem' => 'The bank does not take the file', 'do' => 'Look at the three letters of the bank and the Direct Entry number. Ask the bank if it wants the total as a line in the file.'],
+                    ['problem' => 'One payment came back', 'do' => 'Open the payment on the Payments page, and press It came back beside the name. The money is in the wallet again.'],
+                ],
+                'Write the real account here, and pay one small amount first.', settings: ['payouts.accountant', 'payouts.least', 'payouts.most'],
+            ),
+            'stripe-connect' => new Guide(
+                'Members connect once with Stripe, and then Stripe pays them. HQ agrees, and the money goes by itself.', 10, 'Stripe charges for each payment and for each member paid in a month. See the prices of Connect in your Stripe account.',
+                [
+                    new Step('Open Connect in the Stripe account of SRE. Choose: Buyers will purchase from you, sign-up hosted by Stripe, and the Express Dashboard.', ['Open Stripe Connect', 'https://dashboard.stripe.com/connect']),
+                    new Step('Add the name, the logo and the colour of SRE there. Members see them.'),
+                    new Step('Come back here. Press Save, then Test, then switch it on. The keys are those of Stripe, so there is nothing to copy.'),
+                    new Step('Keep enough money in the Stripe account. Payouts of members come out of it.'),
+                ],
+                ['Stripe is switched on already'],
+                [['words' => 'Members find Stripe on the page Move money to my bank.'], ['words' => 'The Payments page shows each payment.', 'href' => '/admin/payouts', 'label' => 'Open payments']],
+                [['problem' => 'There is not enough money in the Stripe account', 'do' => 'Add money at Stripe, then press Try again on the payment. Nobody is paid twice.']],
+                'Real money needs the Australian Stripe account of SRE, with Connect open in it.',
             ),
             'xero' => new Guide(
                 'Sends invoices, payments and refunds to your books, every 15 minutes.', 30, 'Xero charges a monthly fee for this connection.',

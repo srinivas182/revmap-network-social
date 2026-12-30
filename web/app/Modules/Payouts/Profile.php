@@ -30,6 +30,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $bank_mark
  * @property CarbonImmutable $bank_at
  * @property string $status
+ * @property string $way
+ * @property string|null $stripe_id
+ * @property CarbonImmutable|null $stripe_at
+ * @property string|null $stripe_note
  * @property list<string>|null $doubts
  * @property string|null $reason
  * @property int|null $decided_by
@@ -49,7 +53,7 @@ final class Profile extends Model
 
     protected function casts(): array
     {
-        return ['address' => 'encrypted:array', 'bank' => 'encrypted:array', 'signed_drawing' => 'encrypted', 'gst' => 'boolean', 'doubts' => 'array', 'signed_at' => 'immutable_datetime', 'bank_at' => 'immutable_datetime', 'decided_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime'];
+        return ['address' => 'encrypted:array', 'bank' => 'encrypted:array', 'signed_drawing' => 'encrypted', 'gst' => 'boolean', 'doubts' => 'array', 'signed_at' => 'immutable_datetime', 'stripe_at' => 'immutable_datetime', 'bank_at' => 'immutable_datetime', 'decided_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime'];
     }
 
     /** @return BelongsTo<User, $this> */

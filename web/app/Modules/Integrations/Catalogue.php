@@ -38,19 +38,19 @@ final class Catalogue
                 $this->testStripe(...),
             ),
             new Service(
-                'airwallex', 'Airwallex', 'Payments', 'Pays members and groups.',
+                'bank-file', 'Bank transfer by SRE', 'Payments', 'Pays members from the bank account of SRE, with one file for all.',
                 [
-                    new Field('mode', 'Account', 'Choose Demo until payouts are approved', secret: false, options: ['Demo', 'Live']),
-                    new Field('client_id', 'Client ID', secret: false),
-                    new Field('api_key', 'API key'),
+                    new Field('account_name', 'Name of the account', 'As the bank writes it', secret: false, max: 60),
+                    new Field('bsb', 'BSB', '6 numbers, such as 063-000', secret: false, pattern: '/^\d{3}-?\d{3}$/'),
+                    new Field('number', 'Account number', '5 to 9 numbers', pattern: '/^\d{5,9}$/'),
+                    new Field('bank', 'Short name of the bank', 'Three letters, such as ANZ, CBA, NAB or WBC', secret: false, pattern: '/^[A-Z]{3}$/'),
+                    new Field('user_id', 'Direct Entry number', '6 numbers from your bank. Many banks take 000000', secret: false, pattern: '/^\d{6}$/', suggested: '000000'),
+                    new Field('balance', 'Total as a line in the file', 'Ask your bank if it wants this. Most do not', secret: false, options: ['No', 'Yes'], suggested: 'No'),
                 ],
-                fn (array $keys): TestResult => $this->read(
-                    $this->http()
-                        ->withHeaders(['x-client-id' => $keys['client_id'], 'x-api-key' => $keys['api_key']])
-                        ->post(($keys['mode'] === 'Live' ? 'https://api.airwallex.com' : 'https://api.sandbox.airwallex.com').'/api/v1/authentication/login'),
-                    "Airwallex accepted the {$keys['mode']} key.",
-                ),
+                fn (array $keys): TestResult => new TestResult(true, 'The details have the right form. Your bank checks them when you upload the first file, so start with one small payment.'),
             ),
+            new Service('stripe-connect', 'Stripe payouts (Connect)', 'Payments', 'Pays members through Stripe. It uses the keys of Stripe above.', [], fn (): TestResult => $this->testConnect()),
+            new Service('monoova', 'Monoova', 'Payments', 'Pays members in real time, by BSB or PayID.', planned: 'After the contract with Monoova'),
             new Service(
                 'brevo', 'Brevo', 'Messages', 'Sends email, such as codes, alerts and receipts.',
                 [new Field('api_key', 'API key', 'Starts with xkeysib-', pattern: '/^xkeysib-\S+$/')],
@@ -242,6 +242,33 @@ final class Catalogue
             $response->status() === 429 => new TestResult(false, 'The service is busy. Try again in a minute.'),
             default => new TestResult(false, "The service answered with an error ({$response->status()}). Try again soon."),
         };
+    }
+
+    /** Payouts share the keys of Stripe. Connect must be open there, and Stripe says so only when we ask for an account. */
+    private function testConnect(): TestResult
+    {
+        $stripe = Integration::query()->find('stripe');
+
+        if ($stripe === null || ! $stripe->is_on) {
+            return new TestResult(false, 'Switch on Stripe first. The payouts use the same keys.');
+        }
+
+        $keys = $stripe->credentials;
+        $ask = fn (string $path): Response => $this->http()->withToken($keys['secret_key'])->withHeaders(['Stripe-Version' => StripeVersion::NOW])->get("https://api.stripe.com/v1/{$path}");
+        $us = $ask('account');
+        $all = $us->successful() ? $ask('accounts?limit=1') : $us;
+
+        if ($all->clientError() && $all->status() !== 429) {
+            return new TestResult(false, 'Stripe says: '.mb_substr((string) $all->json('error.message', 'no reason given'), 0, 200));
+        }
+
+        $isTest = preg_match('/^(sk|rk)_test_/', $keys['secret_key']) === 1;
+
+        if ($us->json('country') !== 'AU' && ! $isTest) {
+            return new TestResult(false, 'Real payouts need an Australian Stripe account.');
+        }
+
+        return $this->read($all, $us->json('country') === 'AU' ? 'Stripe answers, and the account is Australian.' : 'Stripe answers. This account is not Australian, so it is for testing only.');
     }
 
     /**

@@ -21,6 +21,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $prepared_by
  * @property int|null $agreed_by
  * @property int|null $agreed_too_by
+ * @property string $way
+ * @property int $files
+ * @property CarbonImmutable|null $file_at
+ * @property int|null $file_by
+ * @property string|null $receipt
+ * @property int|null $paid_by
  * @property string|null $outside_id
  * @property string|null $problem
  * @property string|null $reason
@@ -40,7 +46,7 @@ final class Batch extends Model
 
     protected function casts(): array
     {
-        return ['agreed_at' => 'immutable_datetime', 'sent_at' => 'immutable_datetime', 'done_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime'];
+        return ['file_at' => 'immutable_datetime', 'agreed_at' => 'immutable_datetime', 'sent_at' => 'immutable_datetime', 'done_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime'];
     }
 
     /** @return HasMany<Withdrawal, $this> */
@@ -52,6 +58,22 @@ final class Batch extends Model
     public function number(): string
     {
         return 'P'.str_pad((string) $this->id, 5, '0', STR_PAD_LEFT);
+    }
+
+    /** It waits until a person paid it at the bank of SRE. */
+    public function isAtDesk(): bool
+    {
+        return $this->way === 'bank' && $this->status === 'sent';
+    }
+
+    public function mayStop(): bool
+    {
+        return $this->status === 'stuck' || $this->isAtDesk();
+    }
+
+    public function label(): string
+    {
+        return $this->isAtDesk() ? 'Pay it at the bank' : self::LABELS[$this->status];
     }
 
     /** @return list<int> the people who already had a part in it */
