@@ -1,5 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Mail, Phone } from '@/ui/icons';
+import { BadgeCheck, Mail, Phone } from '@/ui/icons';
 import { useState, type ReactNode } from 'react';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
@@ -11,7 +11,7 @@ import { TextArea } from '@/ui/text-area';
 import type { Tone } from '@/ui/tone';
 import { dollars } from './parts';
 
-type Ask = { id: number; status: string; agent: string | null; address: string; category: string; beds: number | null; baths: number | null; cars: number | null; land: number | null; when: string; contact: { name: string; email: string; phone: string | null } | null; message: string | null; percent: number | null; fixed: number | null; marketing: number | null; answer: string | null; days: number | null; staysUntil: string | null; leave: string | null; reason: string | null; home: number | null; at: string };
+type Ask = { paid: string | null; id: number; status: string; agent: string | null; address: string; category: string; beds: number | null; baths: number | null; cars: number | null; land: number | null; when: string; contact: { name: string; email: string; phone: string | null } | null; message: string | null; percent: number | null; fixed: number | null; marketing: number | null; answer: string | null; days: number | null; staysUntil: string | null; leave: string | null; reason: string | null; home: number | null; at: string };
 const states: Record<string, [string, Tone]> = { asked: ['Answer them', 'warn'], answered: ['They compare', 'info'], chosen: ['They chose you', 'good'], no: ['You said no', 'plain'], closed: ['They chose another way', 'plain'], ended: ['Ended', 'plain'] };
 const whens: Record<string, string> = { now: 'Wants to sell now', soon: 'In a few months', later: 'Later', unsure: 'Does not know when yet' };
 
@@ -28,6 +28,7 @@ export default function SellerAsks({ asks, numbers, chosen }: { asks: Ask[]; num
                 <div className="flex items-start justify-between gap-3"><h2 className="text-lg font-semibold wrap-anywhere">{one.address}</h2><Badge tone={tone}>{label}</Badge></div>
                 <p className="text-ink-soft">{[one.category, one.beds && `${one.beds} bed`, one.baths && `${one.baths} bath`, one.cars && `${one.cars} car`, one.land && `${formatNumber(one.land)} m²`].filter(Boolean).join(', ')}. {whens[one.when]}.</p>
                 {one.agent && <p className="text-ink-soft">Asked {one.agent}</p>}
+                {one.paid && <p className="mt-3 flex items-center gap-2 rounded-control bg-good-soft px-4 py-3"><BadgeCheck size={20} aria-hidden className="shrink-0 text-good" /><span><strong className="font-semibold">Seller Paid.</strong> The owner bought the {one.paid} package. You pay SRE nothing for this home.</span></p>}
                 {one.contact && <div className="mt-3 rounded-control bg-canvas px-4 py-3"><p className="font-semibold">{one.contact.name}</p><p className="flex flex-wrap gap-x-5">{one.contact.phone && <a href={`tel:${one.contact.phone}`} className="inline-flex min-h-11 items-center gap-2 font-medium text-action-dark"><Phone size={17} aria-hidden />{one.contact.phone}</a>}<a href={`mailto:${one.contact.email}`} className="inline-flex min-h-11 items-center gap-2 font-medium text-action-dark wrap-anywhere"><Mail size={17} aria-hidden />{one.contact.email}</a></p></div>}
                 {one.message && <p className="mt-3">“{one.message}”</p>}
                 {(one.percent ?? one.fixed) !== null && <p className="mt-3">You said: <strong className="font-semibold">{one.fixed !== null ? dollars(one.fixed) : `${one.percent}%`}{one.marketing ? ` and ${dollars(one.marketing)} for marketing` : ''}</strong>{one.staysUntil ? `, until ${formatDate(one.staysUntil)}` : one.days ? `, for ${one.days} days` : ''}.</p>}

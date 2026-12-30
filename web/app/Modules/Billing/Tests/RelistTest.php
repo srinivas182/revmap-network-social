@@ -13,8 +13,10 @@ use App\Modules\Billing\Contracts\Receipts;
 use App\Modules\Billing\FeePart;
 use App\Modules\Billing\FeePlan;
 use App\Modules\Billing\Kind;
+use App\Modules\Billing\Prepaid;
 use App\Modules\Billing\PriceTable;
 use App\Modules\Billing\Product;
+use App\Modules\Billing\Received;
 use App\Modules\Billing\Rule;
 use App\Modules\Integrations\Contracts\Credentials;
 use App\Modules\Listings\Contracts\IncomingListing;
@@ -25,6 +27,13 @@ use App\Modules\Listings\Status;
 use App\Modules\Messages\LetterMail;
 use App\Modules\People\Agency;
 use App\Modules\People\People;
+use App\Modules\Rewards\Reward;
+use App\Modules\Rewards\RewardRule;
+use App\Modules\Rewards\Terms;
+use App\Modules\Rewards\Who;
+use App\Modules\Sellers\Ask;
+use App\Modules\Sellers\Card;
+use App\Modules\Sellers\Desk;
 use App\Modules\Sellers\Seller;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
@@ -92,7 +101,7 @@ beforeEach(function (): void {
     $this->subjects = fn (): array => Mail::queued(LetterMail::class)->map(fn (LetterMail $mail): string => $mail->letter->subject)->values()->all();
 });
 
-it('gives an owner 12 months from the day they paid', function (): void {
+it('gives an owner 12 months from the day the home is listed', function (): void {
     $home = ($this->owned)('extended_sale');
     expect($home->status)->toBe(Status::Active)->and(app(PackageLife::class)->of([$home->id])[$home->id])->toMatchArray(['name' => 'Extended Sale', 'byOwner' => true, 'until' => '2028-01-20']);
 });
@@ -269,4 +278,98 @@ it('opens the packages when a ready home has none, in place of saying no', funct
     $this->post("/listings/{$home->id}/status", ['status' => 'active'])->assertSessionHasNoErrors()->assertRedirect("/publish?homes={$home->id}");
 
     expect($home->refresh()->status)->toBe(Status::Draft);
+});
+
+/** A card of Ann with papers that SRE checked. */
+function annsCard(User $ann, bool $isProved = true): Card
+{
+    $card = Card::query()->create(['user_id' => $ann->id, 'kind' => 'residential', 'category' => 'House', 'street_number' => '9', 'street' => 'Hill Road', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'beds' => 3, 'baths' => 1, 'cars' => 1, 'hope' => 700000, 'sell_when' => 'now']);
+    $isProved && $card->proofs()->forceCreate(['card_id' => $card->id, 'user_id' => $ann->id, 'relation' => 'owner', 'files' => [], 'signed_words' => 'x', 'signed_by' => 'Ann', 'status' => 'ok', 'decided_by' => User::factory()->create()->id, 'decided_at' => now()]);
+
+    return $card;
+}
+
+it('sells the package to the owner first, and starts the 12 months when the agent lists the home', function (): void {
+    ($this->sell)('extended_sale', first: 100);
+    // Ivy referred the seller, and Tom referred the agent. The seller pays, so Ivy earns the listing bonus.
+    app(Features::class)->change('rewards.on', Audience::Everyone, 'test');
+    app(Settings::class)->set('rewards.advice', 'Sample Lawyers, 1 April 2027', 'test');
+    $rule = RewardRule::query()->create(['name' => 'Listing', 'kind' => 'listing', 'part' => 'whole', 'status' => 'live', 'live_at' => now(), 'terms' => Terms::from(['shares' => ['sre' => 8000, 'introducer' => 2000], 'release' => 'ended', 'days' => 14, 'check' => 'none'])->toArray()]);
+    $rule->update(['series' => $rule->id]);
+    $ivy = User::factory()->create(['name' => 'Ivy Introducer']);
+    $this->ann->forceFill(['introduced_by' => $ivy->id])->save();
+    $this->ida->forceFill(['introduced_by' => $this->tom->id])->save();
+    $card = annsCard($this->ann);
+    $this->actingAs($this->ann)->get("/sell/cards/{$card->id}")->assertInertia(fn ($page) => $page->where('bought', null)->where('mayBuy', true)->has('packages', 1));
+    $this->post("/sell/cards/{$card->id}/package", ['campaign' => 'extended_sale'], ['X-Inertia' => 'true'])->assertStatus(409);
+    // Opened twice and paid once: the first order is closed.
+    Bill::query()->update(['session' => null]);
+    $this->post("/sell/cards/{$card->id}/package", ['campaign' => 'extended_sale'], ['X-Inertia' => 'true'])->assertStatus(409);
+    expect(Bill::query()->where('status', 'cart')->count())->toBe(1)->and(Prepaid::ready()->count())->toBe(0);
+    $bill = Bill::query()->latest('id')->firstOrFail();
+    app(Book::class)->settle($bill->id, ['id' => 'pi_9', 'amount_received' => $bill->total, 'currency' => 'aud']);
+    $news = fn (): int => DB::table('event_log')->where('name', Received::name())->count();
+    // Nobody earns from it while the home is not listed.
+    expect($bill->total)->toBe(120000)->and($news())->toBe(0)->and(FeePlan::query()->count())->toBe(0)->and(Reward::query()->count())->toBe(0);
+    $this->get("/billing/{$bill->id}/done")->assertRedirect("/sell/cards/{$card->id}");
+    $this->get("/sell/cards/{$card->id}")->assertInertia(fn ($page) => $page->where('bought.name', 'Extended Sale')->where('bought.paid', 120000));
+    $this->post("/sell/cards/{$card->id}/package", ['campaign' => 'extended_sale'])->assertSessionHasErrors('package');
+    $this->delete("/sell/cards/{$card->id}")->assertStatus(409);
+
+    ($this->day)('2027-02-20');
+    $ask = Ask::query()->create(['card_id' => $card->id, 'user_id' => $this->ann->id, 'agent_id' => $this->ida->id, 'agency_id' => Agency::query()->where('owner_id', $this->ida->id)->value('id'), 'contact' => ['name' => 'Ann Archer', 'email' => 'ann@example.test', 'phone' => null], 'agreed' => 'x', 'status' => 'answered', 'percent' => 2, 'marketing' => 0, 'days' => 0]);
+    $home = Listing::query()->findOrFail(app(Desk::class)->choose($ask, $this->ann));
+    Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => $mail->hasTo($this->ida->email) && str_contains(implode(' ', $mail->letter->lines), 'Seller Paid'));
+    $this->actingAs($this->ida)->get('/sellers')->assertInertia(fn ($page) => $page->where('asks.0.paid', 'Extended Sale'));
+    $home->update(['land_m2' => 500, 'headline' => 'A bright home', 'description' => str_repeat('Bright rooms and a quiet garden near the bay. ', 8)]);
+    $home->media()->createMany(array_map(fn (int $at): array => ['kind' => 'photo', 'source' => 'x', 'source_key' => "x{$at}", 'position' => $at, 'status' => 'ready', 'path' => 'x', 'width' => 100, 'height' => 100], range(0, 5)));
+    $this->get('/publish')->assertInertia(fn ($page) => $page->where('homes.0.paid.name', 'Extended Sale')->where('homes.0.paid.until', null)->where('homes.0.missing', []));
+    // The agent cannot be charged for it, also not by mistake.
+    $this->post('/publish', ['homes' => [$home->id], 'campaign' => 'extended_sale'])->assertSessionHasErrors('order');
+    $this->post("/publish/{$home->id}/again")->assertSessionHasNoErrors();
+    expect($home->refresh()->status)->toBe(Status::Active)->and($news())->toBe(1)->and(app(PackageLife::class)->of([$home->id])[$home->id])->toMatchArray(['byOwner' => true, 'until' => '2028-02-20'])->and(Bill::query()->where('status', 'paid')->count())->toBe(1);
+    $this->actingAs($this->ann)->post("/sell/cards/{$card->id}/package/back")->assertSessionHasErrors('package');
+    expect(Reward::query()->where('who', Who::Introducer)->sole()->user_id)->toBe($ivy->id);
+    // Off and on, and it is still the same package.
+    ($this->move)($home, Status::OffMarket);
+    ($this->day)('2027-06-01');
+    ($this->move)($home, Status::Active);
+    expect(Bill::query()->count())->toBe(2)->and(FeePlan::query()->sole()->good_until->toDateString())->toBe('2028-02-20');
+});
+
+it('sells no package before the papers are checked, and takes a paid back one away', function (): void {
+    ($this->sell)('extended_sale', first: 100);
+    $card = annsCard($this->ann, false);
+    $this->actingAs($this->ann)->post("/sell/cards/{$card->id}/package", ['campaign' => 'extended_sale'])->assertSessionHasErrors(['package' => 'First, show SRE that the home is yours.']);
+    $card = annsCard($this->ann);
+    $this->post("/sell/cards/{$card->id}/package", ['campaign' => 'leasing'])->assertSessionHasErrors('package');
+    $this->actingAs($this->tom)->post("/sell/cards/{$card->id}/package", ['campaign' => 'extended_sale'])->assertNotFound();
+    $this->actingAs($this->ann)->post("/sell/cards/{$card->id}/package", ['campaign' => 'extended_sale'], ['X-Inertia' => 'true'])->assertStatus(409);
+    $bill = Bill::query()->latest('id')->firstOrFail();
+    app(Book::class)->settle($bill->id, ['id' => 'pi_9', 'amount_received' => $bill->total, 'currency' => 'aud']);
+    expect(Prepaid::ready()->count())->toBe(1);
+    $this->actingAs($this->tom)->post("/sell/cards/{$card->id}/package/back")->assertNotFound();
+    $this->actingAs($this->ann)->post("/sell/cards/{$card->id}/package/back")->assertSessionHasNoErrors();
+    expect(Prepaid::ready()->count())->toBe(0)->and($bill->refresh()->refunded)->toBe(120000)->and($bill->refunds()->sole()->reason)->toBe('The package was never used');
+    // Once, also when the button is pressed twice.
+    $this->post("/sell/cards/{$card->id}/package/back")->assertSessionHasErrors('package');
+    // And the home can have a new one.
+    $this->get("/sell/cards/{$card->id}")->assertInertia(fn ($page) => $page->where('bought', null)->where('mayBuy', true));
+});
+
+it('lets an agent choose Seller Paid, also when the seller has no account yet', function (): void {
+    ($this->sell)('extended_sale', first: 100);
+    $home = ($this->home)($this->ida);
+    $this->actingAs($this->ida)->get('/publish')->assertInertia(fn ($page) => $page->where('maySeller', true)->where('homes.0.seller', null));
+    $this->post('/publish/seller', ['homes' => [$home->id]])->assertSessionHasErrors("seller.{$home->id}");
+    $this->post('/publish/seller', ['homes' => [$home->id], 'seller' => [$home->id => 'not an email']])->assertSessionHasErrors("seller.{$home->id}");
+    $this->post('/publish/seller', ['homes' => [$home->id], 'seller' => [$home->id => $this->ida->email]])->assertSessionHasErrors("seller.{$home->id}");
+    $this->post('/publish/seller', ['homes' => [$home->id], 'seller' => [$home->id => 'ann@example.test']])->assertSessionHasNoErrors();
+    $this->get('/publish')->assertInertia(fn ($page) => $page->where('homes.0.seller.asked', true));
+    $this->actingAs($this->tom)->post('/publish/seller', ['homes' => [$home->id]])->assertSessionHasErrors('order');
+    $token = Seller::query()->sole()->token;
+    $this->actingAs($this->ann)->post("/sell/join/{$token}")->assertRedirect("/publish?homes={$home->id}");
+    expect($home->refresh()->pay_by)->toBe($this->ann->id);
+    ($this->pay)($this->ann, $home, 'extended_sale');
+    expect($home->refresh()->status)->toBe(Status::Active)->and(FeePlan::query()->sole()->owner_id)->toBe($this->ann->id);
 });

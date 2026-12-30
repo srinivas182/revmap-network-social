@@ -7,6 +7,7 @@ namespace App\Modules\Sellers;
 use App\Models\User;
 use App\Modules\Billing\Contracts\HomePrices;
 use App\Modules\Billing\Contracts\PackageLife;
+use App\Modules\Billing\Contracts\PrepaidPackages;
 use App\Modules\Listings\Contracts\Kind;
 use App\Modules\Listings\Contracts\OwnerHomes;
 use App\Modules\Listings\Contracts\SoldHome;
@@ -26,6 +27,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /** For someone who sells: their home, proof that it is theirs, the whole cost, and alone or with an agent. */
 final class SellController
@@ -77,9 +79,10 @@ final class SellController
         return redirect("/sell/cards/{$card->id}")->with('message', 'Saved.');
     }
 
-    public function destroy(#[CurrentUser] User $user, Papers $papers, int $id): RedirectResponse
+    public function destroy(#[CurrentUser] User $user, Papers $papers, PrepaidPackages $shelf, int $id): RedirectResponse
     {
         $card = $this->find($user, $id);
+        abort_if($shelf->of($user->id, $this->homes->place($card->only(Card::ADDRESS))) !== null, 409, 'You have a paid package for this home. Use it, or take your money back first.');
         abort_if($card->listing_id !== null || $card->asks->contains('status', 'chosen'), 409, 'This home has a listing. End that first.');
         $card->proofs->whereNull('files_gone_at')->each($papers->drop(...));
         $card->delete();
@@ -87,7 +90,7 @@ final class SellController
         return redirect('/sell')->with('message', 'The card is gone.');
     }
 
-    public function show(#[CurrentUser] User $user, HomePrices $prices, int $id): Response
+    public function show(#[CurrentUser] User $user, HomePrices $prices, PrepaidPackages $shelf, int $id): Response
     {
         $card = $this->find($user, $id);
         $home = $card->listing_id === null ? null : ($this->homes->of([$card->listing_id])[$card->listing_id] ?? null);
@@ -100,7 +103,7 @@ final class SellController
         return Inertia::render('sellers/show', [
             'card' => [...$card->only(['id', 'category', 'state', 'beds', 'baths', 'cars', 'land_m2', 'hope', 'way', 'costs']), 'address' => $card->address(), 'ticked' => ($card->steps['version'] ?? null) === $rule?->version && $card->steps !== null],
             'proof' => $proof === null ? null : ['status' => $proof->status, 'reason' => $proof->reason, 'at' => $proof->created_at->toIso8601String()], 'relations' => Proof::RELATIONS, 'signing' => self::signing($card),
-            'home' => $home === null ? null : self::view($home), 'life' => $this->life($card), 'months' => app(PackageLife::class)->ownerMonths(), 'packages' => $card->hope === null ? [] : $prices->forSale($card->kind, $card->hope),
+            'home' => $home === null ? null : self::view($home), 'life' => $this->life($card), 'bought' => $shelf->of($user->id, $this->homes->place($card->only(Card::ADDRESS))), 'mayBuy' => $shelf->isOpen($user) && ! ($home->isLive ?? false) && ! ($home->isEnded ?? false), 'months' => app(PackageLife::class)->ownerMonths(), 'packages' => $card->hope === null ? [] : $prices->forSale($card->kind, $card->hope),
             'alone' => ['on' => $this->features->enabled('sellers.alone', $user) && ($rule->is_open ?? false), 'before' => $rule->before ?? [], 'later' => $rule->later ?? [], 'link' => $rule?->link, 'version' => $rule->version ?? 0],
             'asks' => $asks->map(fn (Ask $one): array => [
                 'id' => $one->id, 'status' => $one->status, 'name' => $people[$one->agent_id]['name'] ?? $one->agent->name, 'slug' => $people[$one->agent_id]['slug'] ?? null, 'photo' => $people[$one->agent_id]['photo'] ?? null, 'agency' => $agencies[$people[$one->agent_id]['agencyId'] ?? 0]['name'] ?? null,
@@ -146,6 +149,30 @@ final class SellController
         $card->update(['hope' => $input['hope'] ?? $card->hope, 'costs' => array_filter(Arr::only($input, ['lawyer', 'photos', 'other']), fn (mixed $one): bool => $one !== null)]);
 
         return response()->json(['ok' => true]);
+    }
+
+    /** Seller Paid: the owner buys the package first, and gives the home to an agent after. */
+    public function buy(#[CurrentUser] User $user, Request $request, PrepaidPackages $shelf, int $id): HttpResponse
+    {
+        $card = $this->find($user, $id);
+        $input = $request->validate(['campaign' => ['required', 'string', 'max:40']], ['campaign.required' => 'Choose a package.']);
+        $home = $card->listing_id === null ? null : ($this->homes->of([$card->listing_id])[$card->listing_id] ?? null);
+        $life = $this->life($card);
+        $wrong = match (true) {
+            ! $card->isProved() => 'First, show SRE that the home is yours.', $card->hope === null => 'Type what you hope to sell for. The price of the package goes by it.', $home !== null && ($home->isLive || $home->isEnded) => 'This home is on the site already.',
+            ($life['until'] ?? null) !== null => 'You have a paid package for this home already.', default => null,
+        };
+        $wrong === null || throw ValidationException::withMessages(['package' => $wrong]);
+
+        return Inertia::location($shelf->buy($user, $this->homes->place($card->only(Card::ADDRESS)), $card->address(), $card->kind, (int) $card->hope, $input['campaign'], "/sell/cards/{$card->id}"));
+    }
+
+    /** The owner does not need the package any more, and the home was never listed. */
+    public function giveBack(#[CurrentUser] User $user, PrepaidPackages $shelf, int $id): RedirectResponse
+    {
+        $cents = $shelf->giveBack($user, $this->homes->place($this->find($user, $id)->only(Card::ADDRESS)));
+
+        return back()->with('message', '$'.number_format($cents / 100, 2).' goes back to the card you paid with. Your bank needs up to 10 days.');
     }
 
     /** Sells without an agent, where the state is open and the steps are ticked. */

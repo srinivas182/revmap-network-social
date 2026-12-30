@@ -70,7 +70,7 @@ final class FollowController
         return Inertia::render('sellers/join', ['token' => $token, 'address' => $this->homes->of([$one->listing_id])[$one->listing_id]->address ?? 'your home', 'email' => $one->email, 'isMine' => $one->email === Str::lower($user->email), 'me' => $user->email]);
     }
 
-    public function join(#[CurrentUser] User $user, Memberships $memberships, Audit $audit, string $token): RedirectResponse
+    public function join(#[CurrentUser] User $user, Memberships $memberships, Audit $audit, PayAsk $asks, string $token): RedirectResponse
     {
         $one = $this->invited($token);
         abort_unless($one->email === Str::lower($user->email), 403, 'This invitation is for another email.');
@@ -78,6 +78,15 @@ final class FollowController
         $one->update(['user_id' => $user->id, 'status' => 'active', 'token' => null]);
         $memberships->join($user, Role::Seller);
         $audit->record('seller.joined', "listing:{$one->listing_id}");
+
+        $home = $this->homes->of([$one->listing_id])[$one->listing_id] ?? null;
+
+        // The agent chose "Seller Paid", so the package is the next step.
+        if ($one->is_to_pay && $home !== null && $home->isDraft && $home->needsPackage) {
+            $asks->now($one->invited_by === null ? 'Your agent' : (string) User::query()->whereKey($one->invited_by)->value('name'), $one->listing_id, $home->address, $user->id);
+
+            return redirect("/publish?homes={$one->listing_id}")->with('message', 'Welcome. Choose a package, and your home goes live.');
+        }
 
         return redirect("/sell/homes/{$one->listing_id}")->with('message', 'Welcome. This is your home, live.');
     }

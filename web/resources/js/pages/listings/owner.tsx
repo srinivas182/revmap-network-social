@@ -35,11 +35,11 @@ export function Owner({ id, note }: { id: number; note?: string }) {
             {error && open === null && <div className="mt-3"><Notice tone="bad">{error}</Notice></div>}
             {now.asked && <div className="mt-3"><Notice>You asked the owner to pay for the package. The home goes live when they do. <TextButton onClick={() => void send('/pay', { on: false })}>Take it back</TextButton></Notice></div>}
             <div className="mt-4 grid gap-2.5">
-                {now.canPay && !now.asked && <Button busy={busy} disabled={!now.ready} onClick={() => void send('/pay', { on: true })}>Ask the owner to pay</Button>}
+                {now.canPay && !now.asked && <Button busy={busy} disabled={!now.ready} onClick={() => void send('/pay', { on: true })}>Seller Paid: ask the owner</Button>}
                 {joined && <Button look="line" onClick={() => show('note')}>{now.note ? 'Change your words' : 'Write to the owner'}</Button>}
                 <Button look={now.sellers.length === 0 ? 'action' : 'line'} onClick={() => show('invite')}>{now.sellers.length === 0 ? 'Invite the owner' : 'Invite another owner'}</Button>
             </div>
-            {now.canPay && !now.asked && <p className="mt-2 text-sm text-ink-soft">{now.ready ? 'They choose a package and pay, and the home goes live.' : 'Finish the listing first. Then the owner can pay for it.'}</p>}
+            {now.canPay && !now.asked && <p className="mt-2 text-sm text-ink-soft">{now.ready ? 'They choose the package and pay SRE, and the home goes live. It is theirs, also with another agent.' : 'Finish the listing first. Then the owner can pay for it.'}</p>}
             <Dialog title={open === 'note' ? 'Words for the owner' : 'Invite the owner'} open={open !== null} onClose={() => setOpen(null)}>
                 <form className="grid grid-cols-1 gap-4" onSubmit={(event) => { event.preventDefault(); void (open === 'note' ? send('', { note: typed.trim() || null }, 'PUT') : send('/invite', { email: typed })); }}>
                     {open === 'note' ? <TextArea label="What happened, and what is next" rows={5} maxLength={1000} help="They see it at once, and in the report on Monday." value={typed} onChange={(event) => setTyped(event.target.value)} error={error ?? undefined} /> : <TextField label="Their email" type="email" value={typed} onChange={(event) => setTyped(event.target.value)} error={error ?? undefined} />}

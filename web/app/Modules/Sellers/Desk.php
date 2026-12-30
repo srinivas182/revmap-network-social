@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Sellers;
 
 use App\Models\User;
+use App\Modules\Billing\Contracts\PrepaidPackages;
 use App\Modules\Inbox\Contracts\Conversations;
 use App\Modules\Listings\Contracts\OwnerHomes;
 use App\Modules\Messages\Contracts\Alert;
@@ -21,7 +22,7 @@ final readonly class Desk
     /** So a seller compares a few, and does not write to everyone. */
     public const MOST = 3;
 
-    public function __construct(private OwnerHomes $homes, private Conversations $talks, private Notifier $notifier, private Audit $audit) {}
+    public function __construct(private OwnerHomes $homes, private Conversations $talks, private Notifier $notifier, private Audit $audit, private PrepaidPackages $packages) {}
 
     public static function agreement(string $agent): string
     {
@@ -87,8 +88,9 @@ final readonly class Desk
                 $this->drop($other);
             }
 
+            $bought = $this->packages->of($card->user_id, $this->homes->place($card->only(Card::ADDRESS)));
             $this->audit->record('seller.chose-agent', "listing:{$home}", after: ['agent' => $ask->agent_id]);
-            $this->tell($ask->agent_id, "seller-chosen.{$ask->id}", 'You are chosen', $card->address(), "/listings/{$home}", ["{$ask->contact['name']} chose you to sell {$card->address()}.", 'Sign your own agency agreement with them first. It is between you two, and SRE is not part of it.', 'The home waits in My listings, with what the owner typed already.'], 'Open the home');
+            $this->tell($ask->agent_id, "seller-chosen.{$ask->id}", 'You are chosen', $card->address(), "/listings/{$home}", ["{$ask->contact['name']} chose you to sell {$card->address()}.", 'Sign your own agency agreement with them first. It is between you two, and SRE is not part of it.', 'The home waits in My listings, with what the owner typed already.', ...($bought === null ? [] : ["Seller Paid: they bought the {$bought['name']} package. You list the home, and pay SRE nothing for it."])], 'Open the home');
 
             return $home;
         });

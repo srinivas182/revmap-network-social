@@ -253,7 +253,11 @@ final class Checkout implements Packages, Till
 
         $total = array_sum(array_column($lines, 'amount'));
         $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $user->id, 'agency_id' => $role?->agencyId, 'kind' => $kind, 'total' => $total, 'gst' => $this->book->gst($total), 'coupon_id' => $coupon?->id, 'discount' => $was - $total]);
-        $bill->lines()->createMany($lines);
+        $made = $bill->lines()->createMany($lines);
+
+        foreach ($orders as $at => $order) {
+            $order->place === null || Prepaid::query()->create(['user_id' => $user->id, 'bill_id' => $bill->id, 'bill_line_id' => $made[$at]->id, 'product_id' => $order->productId, 'place' => $order->place, 'address' => mb_substr($order->words, 0, 250), 'back' => (string) $order->back]);
+        }
 
         return $bill->load('lines');
     }
@@ -278,7 +282,19 @@ final class Checkout implements Packages, Till
      */
     public function clear(Kind $kind, array $subjects): void
     {
-        foreach (Bill::query()->where('kind', $kind->value)->whereIn('status', ['cart', 'moving'])->whereHas('lines', fn ($line) => $line->whereIn('subject_id', $subjects))->get() as $old) {
+        $this->close(Bill::query()->where('kind', $kind->value)->whereIn('status', ['cart', 'moving'])->whereHas('lines', fn ($line) => $line->whereIn('subject_id', $subjects))->get());
+    }
+
+    /** The same for a home that is not listed yet. */
+    public function clearPlace(int $userId, string $place): void
+    {
+        $this->close(Bill::query()->whereIn('status', ['cart', 'moving'])->whereIn('id', Prepaid::query()->select('bill_id')->where(['user_id' => $userId, 'place' => $place]))->get());
+    }
+
+    /** @param Collection<int, Bill> $bills */
+    private function close(Collection $bills): void
+    {
+        foreach ($bills as $old) {
             $isOpen = $old->status === 'cart' && ($old->session === null || rescue(fn (): bool => $this->stripe->post("checkout/sessions/{$old->session}/expire", [], "close-{$old->session}")['status'] === 'expired', fn (): bool => rescue(fn (): bool => $this->stripe->get("checkout/sessions/{$old->session}")['status'] === 'expired', false, false), false));
 
             if (! $isOpen) {

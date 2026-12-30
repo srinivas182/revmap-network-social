@@ -28,7 +28,7 @@ final readonly class Again implements PackageLife
 {
     private const OPEN = ['running', 'stopped'];
 
-    public function __construct(private HomesToPublish $homes, private HomeOwners $owners, private Settings $settings, private Notifier $notifier, private Audit $audit) {}
+    public function __construct(private HomesToPublish $homes, private HomeOwners $owners, private Settings $settings, private Notifier $notifier, private Audit $audit, private Shelf $shelf) {}
 
     /** Called once, when a package is bought. */
     public function bought(FeePlan $plan, Bill $bill): void
@@ -86,10 +86,44 @@ final readonly class Again implements PackageLife
         return $found;
     }
 
+    /**
+     * Packages that an owner bought before the home was listed.
+     *
+     * @param  list<int>  $listingIds
+     * @return array<int, Prepaid> home => package
+     */
+    public function prepaid(array $listingIds): array
+    {
+        $places = array_filter($this->homes->places($listingIds));
+        $found = [];
+
+        foreach ($places === [] ? [] : Prepaid::ready()->with(['product', 'line', 'bill'])->whereIn('place', array_values(array_unique($places)))->orderByDesc('id')->get() as $one) {
+            foreach (array_keys($places, $one->place, true) as $home) {
+                if (! isset($found[$home]) && $this->owners->sells($one->user_id, $home)) {
+                    $found[$home] = $one;
+                }
+            }
+        }
+
+        return $found;
+    }
+
     /** The home goes live again on what was paid. */
     public function use(int $listingId, User $by): void
     {
         DB::transaction(function () use ($listingId, $by): void {
+            $first = ($this->prepaid([$listingId])[$listingId] ?? null)?->id;
+            $bought = $first === null ? null : Prepaid::ready()->with(['line', 'bill'])->whereKey($first)->lockForUpdate()->first();
+
+            if ($bought !== null) {
+                $plan = $this->shelf->start($bought, $listingId, (int) $this->homes->value($listingId));
+                $this->homes->relist($listingId, (string) $plan->product_id, $by, Rule::from($plan->rule)->campaign === Campaign::PhasedRelease);
+                $this->audit->record('package.prepaid-used', "listing:{$listingId}", after: ['bill' => $bought->bill_id, 'until' => $plan->good_until?->toDateString()]);
+                $by->id === $plan->owner_id || $this->tell($plan, "prepaid.{$plan->id}", 'Your home is on the site', "{$by->name} listed it with the package you bought.", "Your {$this->months()} months start today. The package is good until {$plan->good_until?->format('j F Y')}, or until the home is sold.");
+
+                return;
+            }
+
             $id = ($this->ready([$listingId])[$listingId] ?? null)?->id;
             $plan = $id === null ? null : $this->open()->whereKey($id)->lockForUpdate()->first();
 

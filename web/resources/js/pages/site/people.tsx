@@ -27,5 +27,5 @@ function questionsOf(who: string, usual: [string, string][], months: number | nu
     if (who === 'buyers') return [...usual, ['Who gets my name and number when I ask?', 'The agent or owner you ask, and the agency of that agent. We do not sell your details.']];
     if (who !== 'sellers') return usual;
     const mine = usual.map(([ask, answer]): [string, string] => [ask, ask === 'Can I list my home myself?' && alone ? 'Yes, in the states where it is open. Join as a seller, and you see if yours is one of them. You can also choose an agent.' : answer]);
-    return months === null ? mine : [['My home did not sell. Do I pay again?', `Not if you paid for the package yourself. It is good for ${months} months from the day you paid, also with another agent, until the home is sold. A package that your agent paid ends when the agent takes the home off the market.`], ...mine];
+    return months === null ? mine : [['My home did not sell. Do I pay again?', `Not if you paid for the package yourself. It is good for ${months} months from the day your home is listed, also with another agent, until the home is sold. A package that your agent paid ends when the agent takes the home off the market.`], ...mine];
 }

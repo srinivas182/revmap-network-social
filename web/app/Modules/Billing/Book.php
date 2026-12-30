@@ -81,7 +81,8 @@ final class Book
 
             if ($bill->total > 0) {
                 $this->post->paid($bill);
-                $this->events->record(new Received($bill->id));
+                // Money for a home that is not listed yet can still go back, so nobody earns from it before.
+                Prepaid::query()->where('bill_id', $bill->id)->whereNull('used_at')->exists() || $this->events->record(new Received($bill->id));
             }
 
             return 'paid';
@@ -115,6 +116,7 @@ final class Book
     private function sell(Bill $bill): void
     {
         $sales = $bill->lines()->with('product')->get();
+        Prepaid::query()->where('bill_id', $bill->id)->update(['paid_at' => now()]);
         $sales->each(fn (BillLine $line) => $bill->kind === Kind::Listing ? $this->fees->start($line, $bill) : null);
         $this->events->record(new Paid($bill->id, $bill->kind, $bill->agency_id, $bill->payer->user_id, $bill->user_id, array_values($sales->map(fn (BillLine $line): array => [
             'product' => $line->product_id, 'name' => (string) $line->product?->name, 'subject' => $line->subject_id, 'amount' => $line->amount, 'credits' => Rule::from($line->rule)->credits, 'days' => Rule::from($line->rule)->days, 'early' => Rule::from($line->rule)->campaign === Campaign::PhasedRelease,

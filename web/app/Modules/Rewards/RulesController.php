@@ -25,7 +25,7 @@ final class RulesController
 {
     /** From the business plan of 24 December. They are drafts until someone approves them. */
     private const STARTERS = [
-        ['Listing fee: who introduced the agent', 'listing', 'fee', ['shares' => ['sre' => 8000, 'introducer' => 2000], 'release' => 'ended', 'days' => 14]],
+        ['Seller side listing bonus: who referred the payer', 'listing', 'fee', ['shares' => ['sre' => 8000, 'introducer' => 2000], 'release' => 'ended', 'days' => 14]],
         ['Social fee: people who shared the home', 'listing', 'social', ['shares' => ['sre' => 2000, 'sharer' => 8000], 'release' => 'sold', 'days' => 14]],
         ['Local adverts: who introduced the business', 'advert', 'whole', ['shares' => ['sre' => 8000, 'introducer' => 2000], 'months' => 12, 'release' => 'paid', 'days' => 14]],
     ];

@@ -57,7 +57,7 @@ final readonly class PriceAnswers implements ProvidesAnswers
         if ($has('relist\w*|unsold|withdraw\w*|again|not sell|not sold|another agent|new agent|change agents?|run out|expires?') && $has('list\w*|relist\w*|home|house|property|package|pay|agents?')) {
             $months = (int) $this->settings->get('billing.owner-months');
 
-            return new Found("If you own the home and pay SRE yourself, your package is good for {$months} months. Until the home is sold you can pause, list it again or change to another agent, at no new cost.", 66, [$page('Prices', '')], ['When an agent pays, the package ends when the agent takes the home off the market.', 'A sold home needs a new package next time.']);
+            return new Found("If you own the home and pay SRE yourself, your package is good for {$months} months from the day the home is listed. That is Seller Paid. Until the home is sold you can pause, list it again or change to another agent, at no new cost.", 66, [$page('Prices', '')], ['Agent Paid: when an agent pays, the package ends when the agent takes the home off the market.', 'A sold home needs a new package next time.']);
         }
 
         if (! $has('list\w*|sell\w*|package|packages|agents?|agency|rent out|you|fees?|sre')) {
