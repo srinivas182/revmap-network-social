@@ -43,6 +43,11 @@ Route::middleware(['auth', 'staff:money'])->prefix('admin')->group(function (): 
         Route::put('/monthly', 'monthly')->middleware('recent');
         Route::get('/{id}/pdf', 'paper')->whereNumber('id');
         Route::post('/{id}/refund', 'refund')->whereNumber('id')->middleware('recent');
+        Route::controller(SettlementController::class)->prefix('settlement')->middleware('recent')->group(function (): void {
+            Route::post('/{id}/yes', 'yes')->whereNumber('id');
+            Route::post('/{id}/no', 'no')->whereNumber('id');
+            Route::post('/sent/{id}', 'sent')->whereNumber('id');
+        });
         // Moves made-up days on a test server, and is not there on a live one.
         Route::post('/days/{id}', 'ahead')->whereNumber('id');
         Route::post('/asks/{id}/refuse', 'refuse')->whereNumber('id')->middleware('recent');

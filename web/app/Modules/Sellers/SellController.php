@@ -103,7 +103,7 @@ final class SellController
         return Inertia::render('sellers/show', [
             'card' => [...$card->only(['id', 'category', 'state', 'beds', 'baths', 'cars', 'land_m2', 'hope', 'way', 'costs']), 'address' => $card->address(), 'ticked' => ($card->steps['version'] ?? null) === $rule?->version && $card->steps !== null],
             'proof' => $proof === null ? null : ['status' => $proof->status, 'reason' => $proof->reason, 'at' => $proof->created_at->toIso8601String()], 'relations' => Proof::RELATIONS, 'signing' => self::signing($card),
-            'home' => $home === null ? null : self::view($home), 'life' => $this->life($card), 'bought' => $shelf->of($user->id, $this->homes->place($card->only(Card::ADDRESS))), 'mayBuy' => $shelf->isOpen($user) && ! ($home->isLive ?? false) && ! ($home->isEnded ?? false), 'months' => app(PackageLife::class)->ownerMonths(), 'packages' => $card->hope === null ? [] : $prices->forSale($card->kind, $card->hope),
+            'home' => $home === null ? null : self::view($home), 'life' => $this->life($card), 'lender' => $shelf->settlement($user), 'bought' => $shelf->of($user->id, $this->homes->place($card->only(Card::ADDRESS))), 'mayBuy' => $shelf->isOpen($user) && ! ($home->isLive ?? false) && ! ($home->isEnded ?? false), 'months' => app(PackageLife::class)->ownerMonths(), 'packages' => $card->hope === null ? [] : $prices->forSale($card->kind, $card->hope),
             'alone' => ['on' => $this->features->enabled('sellers.alone', $user) && ($rule->is_open ?? false), 'before' => $rule->before ?? [], 'later' => $rule->later ?? [], 'link' => $rule?->link, 'version' => $rule->version ?? 0],
             'asks' => $asks->map(fn (Ask $one): array => [
                 'id' => $one->id, 'status' => $one->status, 'name' => $people[$one->agent_id]['name'] ?? $one->agent->name, 'slug' => $people[$one->agent_id]['slug'] ?? null, 'photo' => $people[$one->agent_id]['photo'] ?? null, 'agency' => $agencies[$people[$one->agent_id]['agencyId'] ?? 0]['name'] ?? null,
@@ -157,7 +157,7 @@ final class SellController
     public function buy(#[CurrentUser] User $user, Request $request, PrepaidPackages $shelf, int $id): HttpResponse
     {
         $card = $this->find($user, $id);
-        $input = $request->validate(['campaign' => ['required', 'string', 'max:40']], ['campaign.required' => 'Choose a package.']);
+        $input = $request->validate(['campaign' => ['required', 'string', 'max:40'], 'settlement' => ['nullable', 'boolean']], ['campaign.required' => 'Choose a package.']);
         $home = $card->listing_id === null ? null : ($this->homes->of([$card->listing_id])[$card->listing_id] ?? null);
         $life = $this->life($card);
         $wrong = match (true) {
@@ -166,7 +166,7 @@ final class SellController
         };
         $wrong === null || throw ValidationException::withMessages(['package' => $wrong]);
 
-        return Inertia::location($shelf->buy($user, $this->homes->place($card->only(Card::ADDRESS)), $card->address(), $card->kind, (int) $card->hope, $input['campaign'], "/sell/cards/{$card->id}"));
+        return Inertia::location($shelf->buy($user, $this->homes->place($card->only(Card::ADDRESS)), $card->address(), $card->kind, (int) $card->hope, $input['campaign'], "/sell/cards/{$card->id}", (bool) ($input['settlement'] ?? false)));
     }
 
     /** The owner does not need the package any more, and the home was never listed. */

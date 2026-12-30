@@ -24,7 +24,7 @@ final readonly class Shelf implements PrepaidPackages
         return $this->till->isOpen($user);
     }
 
-    public function buy(User $user, string $place, string $address, string $kind, int $value, string $campaign, string $back): string
+    public function buy(User $user, string $place, string $address, string $kind, int $value, string $campaign, string $back, bool $settlement = false): string
     {
         $way = Campaign::tryFrom($campaign);
         $products = Product::query()->with('prices')->where(['kind' => Kind::Listing->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get();
@@ -41,7 +41,12 @@ final readonly class Shelf implements PrepaidPackages
         $this->till->clearPlace($user->id, $place);
 
         // The owner pays, never an agency, also when the same person works for one.
-        return $this->till->buy($user, null, [new Order($product->id, null, $address, $value, place: $place, back: $back)], $back);
+        return $this->till->buy($user, null, [new Order($product->id, null, $address, $value, place: $place, back: $back)], $back, settlement: $settlement);
+    }
+
+    public function settlement(User $user): ?array
+    {
+        return app(Settlement::class)->choice($user);
     }
 
     public function of(int $userId, string $place): ?array

@@ -20,7 +20,10 @@ interface PrepaidPackages
      * @param  int  $value  the price the owner hopes for, in dollars
      * @param  string  $back  where the owner returns, a path on this site
      */
-    public function buy(User $user, string $place, string $address, string $kind, int $value, string $campaign, string $back): string;
+    public function buy(User $user, string $place, string $address, string $kind, int $value, string $campaign, string $back, bool $settlement = false): string;
+
+    /** @return array{name: string}|null the lender, when this person may pay at settlement */
+    public function settlement(User $user): ?array;
 
     /**
      * @param  list<int>  $userIds

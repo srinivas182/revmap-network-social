@@ -34,6 +34,13 @@ final class SendRefund implements ShouldQueue
             return;
         }
 
+        // A lender paid. A person at SRE sends it there, and says so in Money.
+        if (str_starts_with((string) $refund->bill->intent, Settlement::MARK)) {
+            $post->refunded($refund);
+
+            return;
+        }
+
         try {
             $answer = $stripe->post('refunds', ['payment_intent' => $refund->bill->intent, 'amount' => $refund->amount, 'metadata' => ['refund' => $refund->id]], "refund-{$refund->id}");
         } catch (StripeRefused $problem) {

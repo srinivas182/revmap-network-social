@@ -50,7 +50,7 @@ final class EarlyController
             'isMember' => $isMember, 'ends' => $isMember ? $pass->ends_at->toIso8601String() : null, 'signedIn' => $user !== null, 'canPay' => $this->till->isOpen($user), 'fits' => $fits,
             'homes' => array_map(fn (PublicHome $home): array => [...$home->card, 'visit' => $home->nextVisit, 'opens' => $phases->get($home->id)?->early_until->toIso8601String(), 'step' => $phases->get($home->id)?->step() ?? 'members', 'members' => $phases->get($home->id)?->agents_until?->toIso8601String()], array_slice($mine, 0, 100)),
             'total' => count($all), 'suburbs' => array_slice(array_map(fn (string $name, int $count): array => ['name' => $name, 'count' => $count], array_keys($counts), $counts), 0, 12),
-            'days' => (int) app(Settings::class)->get('early.days'), 'packs' => array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name'], 'days' => (int) $one['rule']['days'], 'price' => $one['from']], $this->till->shelf('early')),
+            'days' => (int) app(Settings::class)->get('early.days'), 'packs' => array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name'], 'days' => (int) $one['rule']['days'], 'price' => $one['from'], 'later' => $one['later']], $this->till->shelf('early')),
             'wants' => ['places' => array_values(array_map(fn (Suburb $one): array => ['slug' => $one->slug, 'label' => $one->label()], $this->places->named($pass->wants['places'] ?? []))), 'most' => $pass->wants['most'] ?? null, 'beds' => $pass->wants['beds'] ?? null],
         ]);
     }

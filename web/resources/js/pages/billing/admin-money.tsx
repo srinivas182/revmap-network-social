@@ -17,9 +17,10 @@ type Month = { at: string; total: number; listing: number; credits: number; adve
 type Account = { id: number; name: string; limit: number; used: number };
 type Ask = { id: number; words: string; who: string | null; at: string; bill: Row };
 type ByDay = { id: number; listing: number; address: string; by: string; seller: boolean; day: number; days: number; paid: number; used: number; back: number; paused: boolean };
-type Props = { byDay: ByDay[]; isTest: boolean; asks: Ask[]; agencies: Record<string, string>; monthly: Account[]; show: string; search: string; shows: Record<string, string>; months: Month[]; owed: number; owedCount: number; late: number; lateCount: number; coming: number; packages: { label: string; value: number }[]; bills: Row[]; older: string | null; newer: string | null };
+type Settling = { asks: { id: number; bill: number; lender: string; who: string; words: string; total: number; at: string }[]; back: { id: number; number: string; lender: string; words: string; amount: number; reason: string }[] };
+type Props = { settlement: Settling; byDay: ByDay[]; isTest: boolean; asks: Ask[]; agencies: Record<string, string>; monthly: Account[]; show: string; search: string; shows: Record<string, string>; months: Month[]; owed: number; owedCount: number; late: number; lateCount: number; coming: number; packages: { label: string; value: number }[]; bills: Row[]; older: string | null; newer: string | null };
 
-export default function Money({ asks, agencies, monthly, show, search, shows, months, owed, owedCount, late, lateCount, coming, packages, bills, older, newer, byDay, isTest }: Props) {
+export default function Money({ asks, agencies, monthly, show, search, shows, months, owed, owedCount, late, lateCount, coming, packages, bills, older, newer, byDay, isTest, settlement }: Props) {
     const [text, setText] = useState(search);
     const [giving, setGiving] = useState<Row | null>(null);
     const [refusing, setRefusing] = useState<Ask | null>(null);
@@ -48,6 +49,7 @@ export default function Money({ asks, agencies, monthly, show, search, shows, mo
                 {monthly.length === 0 ? <p className="text-ink-soft">No agency has this yet. Everyone pays for each home at once.</p> : <ul>{monthly.map((one) => <li key={one.id} className="flex items-center gap-4 border-t border-line py-2.5 first:border-0 first:pt-0"><div className="min-w-0 flex-1"><p className="font-semibold">{one.name}</p><p className="text-ink-soft">{formatMoney(one.used)} open, of at most {formatMoney(one.limit)}</p><div aria-hidden className="mt-1.5 h-2 max-w-md overflow-hidden rounded-pill bg-canvas"><div className={`h-full ${one.used > one.limit * 0.8 ? 'bg-commercial' : 'bg-action'}`} style={{ width: `${Math.min(100, (one.used * 100) / one.limit)}%` }} /></div></div><Button look="line" className="w-24 px-3" aria-label={`Change ${one.name}`} onClick={() => setAccount(one)}>Change</Button></li>)}</ul>}
                 <Button look="line" className="mt-4" onClick={() => setAccount('new')}>Add an agency</Button>
             </Card></div>
+            {(settlement.asks.length > 0 || settlement.back.length > 0) && <AtTheLender {...settlement} />}
             {byDay.length > 0 && <div className="mb-5"><Card title="Packages by the day" note="paid at the start, unused days go back when sold"><DataTable caption="Packages by the day" rows={byDay} rowKey={(one) => one.id} empty={null} columns={[
                 { key: 'home', label: 'Home', cell: (one) => <span className="font-semibold wrap-anywhere">{one.address}<span className="block font-normal text-ink-soft">{one.seller ? 'Seller Paid' : 'Agent Paid'}, {one.by}</span></span> },
                 { key: 'day', label: 'Day', cell: (one) => `${one.day} of ${one.days}${one.paused ? ', paused' : ''}` }, { key: 'paid', label: 'Paid', right: true, cell: (one) => formatMoney(one.paid) }, { key: 'used', label: 'Used', right: true, cell: (one) => formatMoney(one.used) }, { key: 'back', label: 'Back if sold today', right: true, cell: (one) => formatMoney(one.back) },
@@ -69,6 +71,21 @@ export default function Money({ asks, agencies, monthly, show, search, shows, mo
             <ReasonDialog title={refusing ? 'Say no to this refund' : null} text="They read your reason in an email. Think of Australian Consumer Law: a service that was not given, or not as promised, must be put right." action={`/admin/money/asks/${refusing?.id}/refuse`} onClose={() => setRefusing(null)} />
             <Dialog title="For the accountant" open={taking} onClose={() => setTaking(false)}><Take /></Dialog>
         </>
+    );
+}
+
+/** Until the lender is connected, a person at SRE types what they said. */
+function AtTheLender({ asks, back }: Settling) {
+    const [yes, setYes] = useState<Settling['asks'][number] | null>(null);
+    const [no, setNo] = useState<number | null>(null);
+    const form = useForm({ reference: '' });
+    return (
+        <div className="mb-5"><Card title="Pay at settlement" note={asks.length > 0 ? `${asks.length} wait for the lender` : undefined}>
+            <ul>{asks.map((one) => <li key={one.id} className="flex flex-col gap-3 border-t border-line py-4 first:border-0 first:pt-0 md:flex-row md:items-center"><div className="min-w-0 flex-1"><p className="font-semibold wrap-anywhere">{one.who}, order SRE-{one.bill}, {formatMoney(one.total)}</p><p className="text-ink-soft wrap-anywhere">{one.words}</p><p className="text-sm text-ink-soft">Asked {one.lender}, {formatDateTime(one.at)}</p></div><div className="grid grid-cols-2 gap-2.5 md:w-80"><Button look="line" className="px-3" onClick={() => setNo(one.id)}>They said no</Button><Button className="px-3" onClick={() => { form.reset(); setYes(one); }}>They paid SRE</Button></div></li>)}
+                {back.map((one) => <li key={`b${one.id}`} className="flex flex-col gap-3 border-t border-line py-4 first:border-0 first:pt-0 md:flex-row md:items-center"><div className="min-w-0 flex-1"><p className="font-semibold">Send {formatMoney(one.amount)} back to the lender, {one.number}</p><p className="text-ink-soft wrap-anywhere">{one.reason}</p></div><Button look="line" className="md:w-40" onClick={() => router.post(`/admin/money/settlement/sent/${one.id}`, {}, { preserveScroll: true })}>It is sent</Button></li>)}</ul>
+            <Dialog title="The lender paid SRE" open={yes !== null} onClose={() => setYes(null)}>{yes && <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/admin/money/settlement/${yes.id}/yes`, { preserveScroll: true, onSuccess: () => setYes(null) }); }}><p>Only when {formatMoney(yes.total)} is in the bank account of SRE. The package of {yes.who} starts at once.</p><TextField label="Number of the lender" required maxLength={80} help="As it stands on the payment" value={form.data.reference} onChange={(event) => form.setData('reference', event.target.value)} error={form.errors.reference} /><Button type="submit" busy={form.processing} className="w-full">Yes, it is paid</Button></form>}</Dialog>
+            <ReasonDialog title={no !== null ? 'The lender said no' : null} text="They read your words in an email, and can pay by card. Never write anything about their money here." action={`/admin/money/settlement/${no}/no`} onClose={() => setNo(null)} />
+        </Card></div>
     );
 }
 

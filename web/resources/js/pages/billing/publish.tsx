@@ -3,6 +3,7 @@ import { Check, House, Lock } from '@/ui/icons';
 import { useRef, useState } from 'react';
 import { formatDate, formatMoney, formatNumber } from '@/lib/format';
 import { useMayOpen } from '@/lib/may-open';
+import { AtSettlement } from '@/ui/at-settlement';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { SelectField, TextField } from '@/ui/field';
@@ -12,9 +13,9 @@ import { StepsSlider } from '@/pages/boosts/steps-slider';
 type Fee = { now: number; full: number } | null;
 type Home = { id: number; address: string; rental: boolean; kindLabel: string; price: string; photo: string | null; missing: string[]; fromCrm: boolean; value: number | null; needsValue: boolean; ready: boolean; fees: Record<string, Fee | undefined>; paid: { name: string; until: string | null; rest: number; mine: boolean } | null; seller: { name: string | null; email: string; asked: boolean } | null };
 type Campaign = { key: string; name: string; summary: string | null; points: string[]; words: string; rental: boolean; credits: number };
-type Props = { maySeller: boolean; usual: { agents: number; early: number; soon: number; all: number }; open: boolean; codes: boolean; mayPay: boolean; payer: string | null; mayChoose: boolean; runsTeam: boolean; chosen: number[]; saved: string | null; self: boolean; monthly: number | null; campaigns: Campaign[]; homes: Home[]; months: number; backDays: number; isOwner: boolean };
+type Props = { lender: { name: string } | null; maySeller: boolean; usual: { agents: number; early: number; soon: number; all: number }; open: boolean; codes: boolean; mayPay: boolean; payer: string | null; mayChoose: boolean; runsTeam: boolean; chosen: number[]; saved: string | null; self: boolean; monthly: number | null; campaigns: Campaign[]; homes: Home[]; months: number; backDays: number; isOwner: boolean };
 
-export default function Publish({ open, codes, mayPay, payer, mayChoose, runsTeam, chosen, self, monthly, campaigns, homes, months, backDays, isOwner, usual, maySeller }: Props) {
+export default function Publish({ open, codes, mayPay, payer, mayChoose, runsTeam, chosen, self, monthly, campaigns, homes, months, backDays, isOwner, usual, maySeller, lender }: Props) {
     const mayOpen = useMayOpen();
     const errors = usePage().props.errors as Record<string, string>;
     const first = homes.find((one) => chosen.includes(one.id)) ?? homes[0];
@@ -51,7 +52,7 @@ export default function Publish({ open, codes, mayPay, payer, mayChoose, runsTea
     const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
     // The fee appears while they type, with no button to press.
     const type = (id: number, text: string) => { const more = { ...values, [id]: text.replace(/\D/g, '').slice(0, 10) }; setValues(more); clearTimeout(soon.current); soon.current = setTimeout(() => price(more), 500); };
-    const pay = (onBill = false) => router.post('/publish', { who: mayChoose ? who : null, monthly: onBill, homes: cart.map((one) => one.id), campaign: campaign?.key ?? '', values, code, ...(phased && { tease, agent_days: plan.agents, early_days: plan.members, soon_days: later }) }, { preserveScroll: true, onStart: () => setBusy(true), onError: () => setBusy(false) });
+    const pay = (onBill = false, settlement = false) => router.post('/publish', { settlement, who: mayChoose ? who : null, monthly: onBill, homes: cart.map((one) => one.id), campaign: campaign?.key ?? '', values, code, ...(phased && { tease, agent_days: plan.agents, early_days: plan.members, soon_days: later }) }, { preserveScroll: true, onStart: () => setBusy(true), onError: () => setBusy(false) });
     if (homes.length === 0) return <><Head title="Choose a package" /><PageTitle title="Choose a package" /><Card><Empty title="No homes are waiting">New homes from your CRM, and drafts you write here, appear on this page.</Empty><div className="flex justify-center pb-4">{mayOpen('/listings') ? <ButtonLink href="/listings">My listings</ButtonLink> : mayOpen('/sell') ? <ButtonLink href="/sell">My home</ButtonLink> : <ButtonLink href="/dashboard">Dashboard</ButtonLink>}</div></Card></>;
     return (
         <>
@@ -111,6 +112,7 @@ export default function Publish({ open, codes, mayPay, payer, mayChoose, runsTea
                         <>
                             {monthly !== null && who !== 'me' && <><Button className="mt-4 w-full min-h-13" busy={busy} disabled={!open || cart.length === 0 || unpriced.length > 0 || full > monthly} onClick={() => pay(true)}>Publish now, on the monthly bill</Button><p className="mt-1.5 text-sm text-ink-soft">{full > monthly ? `Over what is left of your limit: ${formatMoney(monthly)}.` : `Nothing to pay today. One bill on the first of next month. ${formatMoney(monthly)} left of your limit.`}</p></>}
                             <Button look={monthly === null ? 'action' : 'line'} className="mt-4 w-full min-h-13" busy={busy} busyText="Opening the payment page" disabled={!open || cart.length === 0 || unpriced.length > 0} onClick={() => pay()}><Lock size={18} aria-hidden />{now === 0 && cart.length > 0 ? 'Publish' : `Pay ${cart.length > 0 ? formatMoney(now) : ''} and publish`}</Button>
+                            {lender && now > 0 && <AtSettlement name={lender.name} total={full} busy={busy} disabled={!open || cart.length === 0 || unpriced.length > 0} onPress={() => pay(false, true)} />}
                             <p className="mt-2.5 text-sm text-ink-soft">You pay on Stripe’s secure page. We never see your card.{full > now ? ' The later part uses the same card or account.' : ''}</p>
                         </>
                     )}

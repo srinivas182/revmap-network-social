@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace App\Modules\Billing;
 
 use App\Platform\Audit\Audit;
+use App\Platform\Features\Audience;
+use App\Platform\Features\Features;
 use App\Platform\Samples\AddsSamples;
 use App\Platform\Samples\Cast;
 use App\Platform\Samples\ProvidesSamples;
+use App\Platform\Settings\Settings;
 
 /** The usual packages with made-up prices, all on. Prices that Admin has set already stay. */
 final class BillingSamples implements AddsSamples, ProvidesSamples
 {
-    public function __construct(private readonly AdminPackagesController $packages, private readonly Audit $audit) {}
+    public function __construct(private readonly AdminPackagesController $packages, private readonly Audit $audit, private readonly Settings $settings, private readonly Features $features) {}
 
     public function order(): int
     {
@@ -66,6 +69,30 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
             foreach ([['Early Access, monthly', 30, 1995], ['Early Access, quarterly', 91, 4900], ['Early Access, half-yearly', 182, 7900], ['Early Access, annual', 365, 11_900]] as $at => [$name, $days, $cents]) {
                 $this->sell(Product::query()->create(['kind' => Kind::Early, 'name' => $name, 'position' => 210 + $at, 'rule' => (new Rule(days: $days))->toArray()]), $cents);
             }
+        }
+
+        $this->founding();
+        $this->lender();
+    }
+
+    /** The founding price of a year is $79 for the first three months, then $119 (Wes, 30 December 2026). A price that HQ typed stays. */
+    private function founding(): void
+    {
+        $year = Product::query()->with('prices')->where(['kind' => Kind::Early->value, 'is_on' => true])->get()->first(fn (Product $one): bool => $one->rules()->days === 365);
+
+        if ($year !== null && $year->prices->count() === 1 && $year->prices->first()?->user_id === null && $year->price()?->forPostcode() === 11_900) {
+            $year->prices()->create(['starts_on' => Product::today()->toDateString(), 'rows' => [['amount' => 7900]]]);
+            $year->prices()->create(['starts_on' => Product::today()->addMonthsNoOverflow(3)->toDateString(), 'rows' => [['amount' => 11_900]]]);
+        }
+    }
+
+    /** A made-up lender, so testers can try both answers before the real one is connected. */
+    private function lender(): void
+    {
+        if (! $this->features->isTouched('billing.settlement') && blank($this->settings->get('billing.lender-link'))) {
+            $this->settings->set('billing.lender-name', 'Property.Credit (test)', 'Test server');
+            $this->settings->set('billing.lender-link', 'https://example.com/test-lender', 'Test server');
+            $this->features->change('billing.settlement', Audience::Everyone, 'Test server');
         }
     }
 

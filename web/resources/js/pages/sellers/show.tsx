@@ -3,6 +3,7 @@ import { ArrowLeft, BadgeCheck, Clock3, ExternalLink, FileText, Pencil, UserRoun
 import { useEffect, useRef, useState } from 'react';
 import { formatDate, formatMoney } from '@/lib/format';
 import { postJson } from '@/lib/post-json';
+import { AtSettlement } from '@/ui/at-settlement';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Notice, PageTitle } from '@/ui/card';
 import { DayRate, type Rate } from '@/ui/day-rate';
@@ -20,7 +21,7 @@ type TheCard = { id: number; category: string; state: string; beds: number | nul
 type Package = { key: string; name: string; summary: string | null; words: string; now: number; full: number };
 type Ask = { id: number; status: string; name: string; slug: string | null; photo: string | null; agency: string | null; percent: number | null; fixed: number | null; marketing: number | null; cost: number | null; answer: string | null; days: number | null; staysUntil: string | null; isBound: boolean; asksToLeave: boolean; leaveAnswer: string | null; at: string };
 type Alone = { on: boolean; before: string[]; later: string[]; link: string | null; version: number };
-type Props = { months: number | null; life: { name: string; until: string | null; rest: number; rate: Rate | null; home: number } | null; bought: { name: string; bill: number; on: string; paid: number; rest: number; back: number } | null; mayBuy: boolean; card: TheCard; proof: { status: string; reason: string | null; at: string } | null; relations: Record<string, string>; signing: string; home: SoldHome | null; packages: Package[]; alone: Alone; asks: Ask[]; most: number; me: { name: string; email: string; phone: string | null } };
+type Props = { months: number | null; life: { name: string; until: string | null; rest: number; rate: Rate | null; home: number } | null; bought: { name: string; bill: number; on: string; paid: number; rest: number; back: number } | null; mayBuy: boolean; lender: { name: string } | null; card: TheCard; proof: { status: string; reason: string | null; at: string } | null; relations: Record<string, string>; signing: string; home: SoldHome | null; packages: Package[]; alone: Alone; asks: Ask[]; most: number; me: { name: string; email: string; phone: string | null } };
 
 export default function Sell(props: Props) {
     const { card, proof, home, asks, alone, packages, most, life } = props;
@@ -117,7 +118,7 @@ function Compare({ card, packages, asks, alone, months }: { card: TheCard; packa
 }
 
 /** Agent Paid or Seller Paid. A seller may buy the package first, and give it to an agent of their choice. */
-function Pays({ card, proof, packages, months, life, bought, mayBuy, home, asks }: Props) {
+function Pays({ card, proof, packages, months, life, bought, mayBuy, home, asks, lender }: Props) {
     const errors = usePage().props.errors as Record<string, string>;
     const [side, setSide] = useState<Payer | null>(null);
     const [sure, setSure] = useState(false);
@@ -140,6 +141,7 @@ function Pays({ card, proof, packages, months, life, bought, mayBuy, home, asks 
                     <ul className="list-disc space-y-1.5 pl-5"><li>Give it to any agent you choose.</li><li>Not happy? Change your agent and keep your package.</li><li>Off the market and on again is free in the {term} months, here on SRE.</li><li>Not listed yet? You can take all your money back.</li></ul>
                     {errors.package && <Notice tone="bad">{errors.package}</Notice>}{errors.order && <Notice tone="bad">{errors.order}</Notice>}
                     <Button className="min-h-13" busy={busy} busyText="Opening the payment page" onClick={() => router.post(`/sell/cards/${card.id}/package`, { campaign: one.key }, { preserveScroll: true, preserveState: true, onStart: () => setBusy(true), onError: () => setBusy(false) })}>Pay {formatMoney(one.now)}</Button>
+                    {lender && <AtSettlement name={lender.name} total={one.full} busy={busy} onPress={() => router.post(`/sell/cards/${card.id}/package`, { campaign: one.key, settlement: true }, { preserveScroll: true, preserveState: true, onStart: () => setBusy(true), onError: () => setBusy(false) })} />}
                     <p className="text-sm text-ink-soft">You pay on Stripe’s secure page. We never see your card.</p>
                 </div>
             ))}

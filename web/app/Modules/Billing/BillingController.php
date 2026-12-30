@@ -45,7 +45,7 @@ final class BillingController
         ]);
     }
 
-    public function show(#[CurrentUser] User $user, Till $till, int $id): Response
+    public function show(#[CurrentUser] User $user, Till $till, Settlement $settlement, int $id): Response
     {
         $bill = $this->mine($user, $id);
 
@@ -54,7 +54,7 @@ final class BillingController
                 'lines' => $bill->lines->map(fn (BillLine $one): array => ['id' => $one->id, 'words' => $one->words, 'amount' => $one->amount, 'later' => max(0, (int) $one->full_amount - $one->amount)]),
                 'refunds' => $bill->refunds->where('status', '<>', 'failed')->map(fn (Refund $one): array => ['number' => $one->number, 'amount' => $one->amount, 'on' => $one->created_at->toDateString(), 'reason' => $one->reason, 'done' => $one->status === 'done'])->values()],
             'ask' => ($ask = RefundAsk::query()->where('bill_id', $id)->latest('id')->first()) === null ? null : ['status' => $ask->status, 'words' => $ask->words, 'answer' => $ask->answer, 'at' => $ask->created_at->toIso8601String()],
-            'mayAsk' => $this->mayAsk($bill, $ask),
+            'mayAsk' => $this->mayAsk($bill, $ask), 'settlement' => $settlement->of($bill),
             'mayPay' => in_array($bill->status, ['open', 'late'], true) && $till->isOpen($user),
         ]);
     }

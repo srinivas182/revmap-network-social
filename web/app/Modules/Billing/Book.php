@@ -65,7 +65,7 @@ final class Book
                 throw new RuntimeException("Payment {$id} does not match bill {$bill->id}.");
             }
 
-            $isSale = $bill->status === 'cart';
+            $isSale = in_array($bill->status, ['cart', 'lender'], true);
             $method = $this->method($intent);
             $bill->fill(['status' => 'paid', 'paid_at' => now(), 'intent' => $id, 'paid_with' => $method['label'] ?? null, 'try_at' => null, 'problem' => null]);
             $isSale ? $this->issue($bill) : $bill->save();
