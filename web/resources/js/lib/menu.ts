@@ -8,20 +8,21 @@ const daily: Record<string, string[]> = {
     staff: ['/dashboard', '/enquiries', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/mail', '/tasks'],
     'property-manager': ['/dashboard', '/applications', '/enquiries', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/mail', '/tasks'],
     'buyers-agent': ['/dashboard', '/clients', '/enquiries', '/leads', '/contacts', '/search', '/messages', '/mail', '/tasks'],
-    buyer: ['/dashboard', '/search', '/saved', '/enquiries/chats', '/my-visits', '/refer', '/messages', '/mail', '/contacts', '/tasks'],
+    buyer: ['/dashboard', '/search', '/saved', '/enquiries/chats', '/my-visits', '/messages', '/mail', '/contacts', '/tasks'],
     seller: ['/dashboard', '/sell', '/billing', '/offers', '/enquiries', '/inspections', '/messages', '/mail', '/contacts', '/tasks'],
     community: ['/dashboard', '/group', '/share', '/messages', '/mail', '/contacts', '/tasks'],
-    socialiser: ['/dashboard', '/share', '/shares', '/refer', '/wallet', '/enquiries/chats', '/messages', '/mail', '/contacts', '/tasks'],
+    socialiser: ['/dashboard', '/share', '/shares', '/wallet', '/enquiries/chats', '/messages', '/mail', '/contacts', '/tasks'],
     advertiser: ['/dashboard', '/my-adverts', '/enquiries', '/leads', '/contacts', '/messages', '/mail', '/tasks'],
 };
 
 /** The rest, by what someone wants to do. The same page is under the same title for every role. One that is not named goes under More, so nothing gets lost. */
 const parts: [string, string[]][] = [
     ['Properties', ['/compare', '/listings', '/pulse', '/inspections', '/video', '/offers', '/applications', '/sellers', '/boosts', '/publish', '/sell', '/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/admin/listings', '/admin/sellers', '/admin/offers', '/admin/boosts']],
-    ['People', ['/admin/people', '/admin/network', '/admin/modules?only=people', '/admin/referrals', '/admin/groups', '/admin/rooms', '/admin/reviews', '/admin/top-sharers', '/admin/regions', '/admin/team']],
-    ['Share and earn', ['/refer', '/group', '/rooms', '/share', '/network', '/share/invite', '/network/tree', '/shares', '/social', '/wallet', '/rewards', '/moments', '/top-sharers']],
+    ['Leads', ['/refer', ...['buyer', 'seller', 'investor', 'tenant'].flatMap((one) => [`/refer?kind=${one}`, `/admin/referrals?kind=${one}`]), '/refer/value']],
+    ['People', ['/admin/people', '/admin/network', '/admin/modules?only=people', '/admin/groups', '/admin/rooms', '/admin/reviews', '/admin/top-sharers', '/admin/regions', '/admin/team']],
+    ['Share and earn', ['/group', '/rooms', '/share', '/network', '/share/invite', '/network/tree', '/shares', '/social', '/wallet', '/rewards', '/moments', '/top-sharers']],
     ['Money', ['/admin/money', '/admin/rewards', '/engagement', '/admin/adverts', '/admin/ledger', '/admin/payouts', '/admin/reports']],
-    ['Revenue settings', ['/admin/seller-bonus', '/admin/tenant-bonus', '/admin/packages?show=homes', '/admin/subscriptions', '/admin/packages?show=early', '/admin/rewards/rules', '/admin/packages?show=adverts', '/admin/packages?show=offers', '/admin/packages?show=seen', '/admin/packages?show=credits']],
+    ['Revenue settings', ['/admin/lead-values', '/admin/seller-bonus', '/admin/tenant-bonus', '/admin/packages?show=homes', '/admin/subscriptions', '/admin/packages?show=early', '/admin/rewards/rules', '/admin/packages?show=adverts', '/admin/packages?show=offers', '/admin/packages?show=seen', '/admin/packages?show=credits']],
     ['Invoices', ['/admin/invoices', '/admin/invoices?kind=subscription', '/admin/invoices?kind=property', '/admin/invoices?kind=seller', '/admin/invoices?kind=early']],
     ['My business', ['/team', '/reviews', '/my-adverts', '/results', '/reports', '/subscription', '/billing', '/billing?show=early', '/billing?show=subscription', '/crm']],
     ['AI and automation', ['/campaigns', '/workflows', '/helper', '/my-assistant', '/admin/ai', '/ai-credits']],

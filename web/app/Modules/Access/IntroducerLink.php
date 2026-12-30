@@ -20,7 +20,8 @@ final class IntroducerLink
     public function __invoke(Request $request, string $code): RedirectResponse
     {
         $code = Str::upper($code);
-        $response = redirect('/join');
+        $role = (string) $request->string('role');
+        $response = redirect(preg_match('/^[a-z-]{4,20}$/', $role) === 1 ? "/join?role={$role}" : '/join');
 
         if (! User::query()->where('share_code', $code)->exists()) {
             return $response;

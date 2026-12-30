@@ -36,6 +36,7 @@ use Illuminate\Support\Facades\DB;
  * @property int|null $rate hundredths of a percent of the sold price that the agent agreed to pay
  * @property int|null $fee dollars with GST that the agent pays when this tenant moves in
  * @property array<string, mixed>|null $details
+ * @property array{name: string, email: string, phone: string|null}|null $invited an agent who is not on SRE yet
  * @property int|null $home_id the home that a buyer or a tenant wants
  * @property string|null $home_words
  * @property int|null $wish_id the agent that the sender would like
@@ -59,11 +60,11 @@ final class Referral extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['step' => 'new', 'email' => null, 'phone' => null, 'street' => null, 'suburb' => null, 'state' => null, 'postcode' => null, 'words' => null, 'details' => null, 'home_id' => null, 'home_words' => null, 'wish_id' => null, 'proved_at' => null, 'agent_id' => null, 'agency_id' => null, 'lead_id' => null, 'listing_id' => null, 'rate' => null, 'ended_why' => null, 'offered_at' => null, 'ended_at' => null, 'cleared_at' => null];
+    protected $attributes = ['step' => 'new', 'email' => null, 'phone' => null, 'street' => null, 'suburb' => null, 'state' => null, 'postcode' => null, 'words' => null, 'details' => null, 'invited' => null, 'home_id' => null, 'home_words' => null, 'wish_id' => null, 'proved_at' => null, 'agent_id' => null, 'agency_id' => null, 'lead_id' => null, 'listing_id' => null, 'rate' => null, 'ended_why' => null, 'offered_at' => null, 'ended_at' => null, 'cleared_at' => null];
 
     protected function casts(): array
     {
-        return ['kind' => Kind::class, 'details' => 'array', ...array_fill_keys(['proved_at', 'offered_at', 'ended_at', 'cleared_at', 'created_at'], 'immutable_datetime')];
+        return ['kind' => Kind::class, 'details' => 'array', 'invited' => 'array', ...array_fill_keys(['proved_at', 'offered_at', 'ended_at', 'cleared_at', 'created_at'], 'immutable_datetime')];
     }
 
     /** @return BelongsTo<User, $this> */
@@ -93,6 +94,20 @@ final class Referral extends Model
     protected function sent(Builder $query): void
     {
         $query->whereNotIn('step', array_keys(self::UNSENT));
+    }
+
+    /** Such as BUY202600006. People read it out on the phone, so it never changes. */
+    public function code(): string
+    {
+        return ['buyer' => 'BUY', 'tenant' => 'TEN', 'seller' => 'SELL', 'investor' => 'INV'][$this->kind->value].$this->created_at->setTimezone('Australia/Melbourne')->format('Y').str_pad((string) $this->id, 5, '0', STR_PAD_LEFT);
+    }
+
+    /** pending, accepted or closed. A no, and no answer, are kept beside the lead, because it goes on to somebody else. */
+    public function state(): string
+    {
+        return match ($this->step) {
+            'working', 'listed', 'won' => 'accepted', 'lost' => 'closed', default => 'pending',
+        };
     }
 
     public function place(): string
