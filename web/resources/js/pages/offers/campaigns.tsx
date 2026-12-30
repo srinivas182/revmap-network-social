@@ -21,6 +21,7 @@ const day = (at: string) => formatDay(at);
 export default function Campaigns({ now, rows, found, all, page, each, filters, states }: Props) {
     const [more, setMore] = useState(Boolean(filters.q ?? filters.from ?? filters.to ?? filters.with));
     const [form, setForm] = useState({ q: filters.q ?? '', from: filters.from ?? '', to: filters.to ?? '', with: filters.with ?? '' });
+    const [wrong, setWrong] = useState(false);
     const clean = (some: Record<string, string | number | null>) => Object.fromEntries(Object.entries(some).filter(([, value]) => value !== null && value !== '' && value !== 'newest')) as Record<string, string | number>;
     const go = (some: Record<string, string | number | null>) => router.get('/offers/campaigns', clean({ ...filters, ...some }), { preserveScroll: true, preserveState: true });
     const columns: Column<Row>[] = [
@@ -49,12 +50,12 @@ export default function Campaigns({ now, rows, found, all, page, each, filters, 
                     <SelectField label="Sort by" options={sorts} value={filters.sort} onChange={(event) => go({ sort: event.target.value })} />
                     <Button look="line" aria-expanded={more} onClick={() => setMore(!more)}><SlidersHorizontal size={18} aria-hidden />More filters</Button>
                 </div>
-                {more && <form className="mb-5 grid gap-3 rounded-card bg-canvas p-4 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(event) => { event.preventDefault(); go(form); }}>
+                {more && <form className="mb-5 grid gap-3 rounded-card bg-canvas p-4 sm:grid-cols-2 lg:grid-cols-4" noValidate onSubmit={(event) => { event.preventDefault(); const isWrong = form.from !== '' && form.to !== '' && form.to < form.from; setWrong(isWrong); if (!isWrong) go(form); }}>
                     <TextField label="Address or property ID" value={form.q} maxLength={80} onChange={(event) => setForm({ ...form, q: event.target.value })} />
                     <TextField label="Launched from" type="date" value={form.from} onChange={(event) => setForm({ ...form, from: event.target.value })} />
-                    <TextField label="Launched until" type="date" min={form.from || undefined} value={form.to} onChange={(event) => setForm({ ...form, to: event.target.value })} />
+                    <TextField label="Launched until" type="date" error={wrong ? 'This day comes before the first day.' : undefined} value={form.to} onChange={(event) => setForm({ ...form, to: event.target.value })} />
                     <SelectField label="Only homes with" options={[{ value: '', label: 'Everything' }, { value: 'shares', label: 'Shares' }, { value: 'offers', label: 'Offers' }]} value={form.with} onChange={(event) => setForm({ ...form, with: event.target.value })} />
-                    <div className="grid grid-cols-2 gap-2.5 sm:col-span-2 lg:col-span-4 lg:max-w-sm"><Button type="submit">Search</Button><Button look="line" onClick={() => { setForm({ q: '', from: '', to: '', with: '' }); router.get('/offers/campaigns', {}, { preserveScroll: true }); }}>Clear</Button></div>
+                    <div className="grid grid-cols-2 gap-2.5 sm:col-span-2 lg:col-span-4 lg:max-w-sm"><Button type="submit">Search</Button><Button look="line" onClick={() => { setWrong(false); setForm({ q: '', from: '', to: '', with: '' }); router.get('/offers/campaigns', {}, { preserveScroll: true }); }}>Clear</Button></div>
                 </form>}
                 {found > 0 && <p className="mb-2 text-sm text-ink-soft" aria-live="polite">{formatNumber((page - 1) * each + 1)} to {formatNumber(Math.min(page * each, found))} of {many(found, 'home')}</p>}
                 <DataTable caption="Campaigns" columns={columns} rows={rows} rowKey={(one) => one.home} empty={<Empty title={all === 0 ? 'No campaign yet' : 'Nothing fits'}>{all === 0 ? 'Share a home, or take offers for it. Then you see here what came of it.' : 'Take a filter away.'}</Empty>} />
