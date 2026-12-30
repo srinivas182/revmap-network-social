@@ -47,9 +47,12 @@ final readonly class Terms
     /** @param array<string, mixed> $saved */
     public static function from(array $saved): self
     {
-        $points = array_map(intval(...), array_intersect_key((array) ($saved['points'] ?? []), self::POINTS)) + self::POINTS;
+        // The database gives the keys back in its own order. People read them from the nearest to the farthest.
+        $points = array_replace(self::POINTS, array_map(intval(...), array_intersect_key((array) ($saved['points'] ?? []), self::POINTS)));
+        $shares = array_map(intval(...), $saved['shares'] ?? ['sre' => 10000]);
+        $shares = array_replace(array_intersect_key(array_fill_keys(array_column(Who::cases(), 'value'), 0), $shares), $shares);
 
-        return new self(array_map(intval(...), $saved['shares'] ?? ['sre' => 10000]), isset($saved['months']) ? (int) $saved['months'] : null, (string) ($saved['release'] ?? 'paid'), (int) ($saved['days'] ?? 14), (string) ($saved['credit'] ?? 'buyer'), $points, (string) ($saved['both'] ?? 'first'), (bool) ($saved['agency'] ?? false), (string) ($saved['check'] ?? 'all'), (int) ($saved['over'] ?? 0), (int) ($saved['wait'] ?? 365), array_values($saved['states'] ?? []), (int) ($saved['top'] ?? 5), (int) ($saved['least'] ?? 200), (int) ($saved['fades'] ?? 180), (string) ($saved['empty'] ?? 'sre'));
+        return new self($shares, isset($saved['months']) ? (int) $saved['months'] : null, (string) ($saved['release'] ?? 'paid'), (int) ($saved['days'] ?? 14), (string) ($saved['credit'] ?? 'buyer'), $points, (string) ($saved['both'] ?? 'first'), (bool) ($saved['agency'] ?? false), (string) ($saved['check'] ?? 'all'), (int) ($saved['over'] ?? 0), (int) ($saved['wait'] ?? 365), array_values($saved['states'] ?? []), (int) ($saved['top'] ?? 5), (int) ($saved['least'] ?? 200), (int) ($saved['fades'] ?? 180), (string) ($saved['empty'] ?? 'sre'));
     }
 
     /**
@@ -141,7 +144,7 @@ final readonly class Terms
             $lines[] = match (Who::from($who)) {
                 Who::Sre => null,
                 Who::Introducer => "{$percent} of {$of} goes to the person who introduced the customer".($this->months === null ? '.' : ", for {$this->months} months after the first payment."),
-                Who::Second => "{$percent} goes to the person who introduced that person.", Who::Third => "{$percent} goes one step higher.", Who::Fourth, Who::Fifth, Who::Sixth => "{$percent} goes ".(Who::from($who)->level() - 2).' steps higher.',
+                Who::Second => "{$percent} goes to the person who introduced that person.", Who::Third => "{$percent} goes two steps higher.", Who::Fourth => "{$percent} goes three steps higher.", Who::Fifth => "{$percent} goes four steps higher.", Who::Sixth => "{$percent} goes five steps higher.",
                 Who::Sharer => "{$percent} of {$of} is for people who shared the home. ".$this->pays(),
             };
         }
@@ -153,6 +156,7 @@ final readonly class Terms
             'sold' => 'It is earned when the home is sold or let', 'ended' => 'It is earned when the home is sold, let or taken off', 'closed' => 'It is earned when the package is over, sold or not', default => 'It is earned when the customer has paid'
         }.($this->days === 0 ? '.' : ", and is ready {$this->days} ".Str::plural('day', $this->days).' later.');
         $this->has(Who::Sharer) && $this->credit === 'top' && $lines[] = ($this->least === 0 ? '' : 'Whoever has less than '.self::percent($this->least).' of all points gets nothing. ').($this->fades === 0 ? '' : "A step counts less each day, and nothing after {$this->fades} days. ").($this->empty === 'hold' ? 'When nobody earned it, a person at SRE decides.' : 'When nobody earned it, SRE keeps it.');
+        $this->release === 'closed' && $this->has(Who::Introducer) && $lines[] = 'For a package by the day, the part for the listing is ready before that, because it never goes back.';
         $this->states === [] || $lines[] = 'Only for homes in '.Arr::join($this->states, ', ', ' and ').'.';
         $lines[] = 'A refund takes back the same part of the reward.';
 
