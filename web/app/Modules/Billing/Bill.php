@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Billing;
 
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -39,6 +40,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $xero_problem
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at
+ * @property-read User|null $user
  * @property-read Payer $payer
  * @property-read Collection<int, BillLine> $lines
  * @property-read Collection<int, Refund> $refunds
@@ -61,6 +63,12 @@ final class Bill extends Model
     public function payer(): BelongsTo
     {
         return $this->belongsTo(Payer::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     /** @return HasMany<BillLine, $this> */

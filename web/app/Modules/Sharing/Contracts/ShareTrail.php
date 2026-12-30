@@ -57,6 +57,9 @@ interface ShareTrail
      */
     public function busiestHour(int $userId): int;
 
+    /** The member code of who first shared a home with the person of this lead. Null when nobody did. */
+    public function broughtLead(int $listingId, int $leadId): ?string;
+
     /** @return list<int> other members who used the same browser */
     public function sharesDeviceWith(int $userId): array;
 

@@ -179,12 +179,26 @@ function SettingForm({ item, done }: { item: Setting; done: () => void }) {
         <form onSubmit={submit} className="space-y-4">
             {typeof form.data.value === 'boolean'
                 ? <><div className="flex items-center justify-between gap-3"><span className="font-medium">{item.label}</span><Toggle on={form.data.value} label={item.label} onChange={(on) => form.setData('value', on)} /></div><p className="text-ink-soft">{item.help}</p></>
+                : item.key === 'people.role-order' ? <><p className="text-ink-soft">{item.help}</p><RoleOrder value={form.data.value} onChange={(value) => form.setData('value', value)} />{form.errors.value && <p role="alert" className="text-sm font-medium text-bad">{form.errors.value}</p>}</>
                 : <TextField label="New value" help={`${item.help}${item.usual === null ? '' : ` Usually ${plain(item.usual)}.`}`} type={item.type === 'integer' ? 'number' : item.type === 'email' ? 'email' : 'text'} value={form.data.value} onChange={(event) => form.setData('value', event.target.value)} error={form.errors.value} />}
             {item.normal && form.data.value !== '' && (Number(form.data.value) < item.normal[0] || Number(form.data.value) > item.normal[1]) && <Notice tone="warn">{`This is unusual. It is normally between ${item.normal[0]} and ${item.normal[1]}. Check it twice.`}</Notice>}
             <TextField required label="Why are you changing it?" help={item.sensitive ? 'A second person must agree, when that is switched on.' : 'Kept in the activity history.'} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} />
             <div className={`grid gap-2.5 ${item.sensitive ? '' : 'grid-cols-2'}`}>{!item.sensitive && <Button look="line" className="px-3" disabled={isSame} onClick={tryOut}>Only I try it</Button>}<Button type="submit" className="px-3" busy={form.processing} disabled={isSame}>For everyone</Button></div>
             <History kind="setting" at={item.key} words={plain} now={form.data.value} put={(value) => form.setData({ value: item.type === 'boolean' ? Boolean(value) : String(value ?? ''), reason: 'Put back to what it was' })} />
         </form>
+    );
+}
+
+const roleNames: Record<string, string> = { admin: 'SRE Admin', agency: 'Agency owner', agent: 'Agent', staff: 'Office staff', 'property-manager': 'Property manager', 'buyers-agent': 'Buyers agent', community: 'Community group', advertiser: 'Local advertiser', seller: 'Seller', socialiser: 'Socialiser', buyer: 'Buyer' };
+
+/** The roles as a list to move up and down. Nobody types a name, so none can be wrong. */
+function RoleOrder({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+    const named = value.split(',').map((one) => one.trim()).filter((one) => one in roleNames);
+    const order = [...new Set([...named, ...Object.keys(roleNames)])];
+    const move = (at: number, by: number) => { const next = [...order]; const [one] = next.splice(at, 1); if (one) next.splice(at + by, 0, one); onChange(next.join(',')); };
+    return (
+        <ol className="overflow-hidden rounded-control border border-line">{order.map((one, at) => <li key={one} className="flex items-center gap-2 border-t border-line pl-3.5 first:border-0"><span className="w-6 text-ink-soft tabular-nums">{at + 1}</span><span className="min-w-0 flex-1 font-medium">{roleNames[one]}</span>
+            {([[-1, 'up', '↑'], [1, 'down', '↓']] as const).map(([by, word, sign]) => <button key={word} type="button" disabled={at + by < 0 || at + by >= order.length} aria-label={`Move ${roleNames[one]} ${word}`} onClick={() => move(at, by)} className="grid size-11 place-items-center text-xl hover:bg-canvas disabled:opacity-25">{sign}</button>)}</li>)}</ol>
     );
 }
 

@@ -678,7 +678,7 @@ it('lets an agent choose who pays for a home', function (): void {
     $send('agency')->assertStatus(409);
     expect(Bill::query()->latest('id')->first()->payer->agency_id)->toBe($this->agency->id);
 
-    $this->post('/publish/ask', ['homes' => [($this->home)(['agent_id' => $mia->id])->id]])->assertSessionHas('message', 'Olivia Owner has it now. You hear when the home is live.');
+    $this->post('/publish/ask', ['homes' => [($this->home)(['agent_id' => $mia->id])->id]])->assertSessionHas('message', 'Olivia Owner looks at it now and pays for the package. Then your listing is active, and you get a message.');
     $this->actingAs($this->owner)->get('/publish')->assertInertia(fn ($page) => $page->where('mayChoose', false));
 });
 

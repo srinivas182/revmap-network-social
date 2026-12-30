@@ -12,7 +12,7 @@ type Now = { kinds: Record<string, string>; most: number; papers: Paper[]; asks:
 const token = () => decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '');
 
 /** The documents of a home, for whoever sells it. Each one is private, open to everyone, or sent to people who ask. */
-export function HomePapers({ home }: { home: number }) {
+export function HomePapers({ home, locked = false }: { home: number; locked?: boolean }) {
     const [now, setNow] = useState<Now | null>(null);
     const [adding, setAdding] = useState(false);
     const [going, setGoing] = useState<Paper | null>(null);
@@ -24,23 +24,23 @@ export function HomePapers({ home }: { home: number }) {
         if (answer?.status === 422) return Object.fromEntries(Object.entries(((await answer.json()) as { errors: Record<string, string[]> }).errors).map(([key, words]) => [key, words[0] ?? '']));
         return { form: answer ? 'That did not work. Please try again.' : 'You seem to be offline. Please try again.' };
     }, []);
-    if (now === null) return null;
+    if (now === null || (locked && now.papers.length === 0)) return null;
     const change = async (one: Paper, what: Partial<Record<'public' | 'sent', boolean>>) => setWrong(Object.values((await send(`/papers/${one.id}`, 'PUT', JSON.stringify(what))) ?? {})[0] ?? null);
     return (
         <Card title="Documents" note={now.papers.length > 0 ? `${now.papers.length} of ${now.most}` : undefined}>
-            <p className="text-ink-soft">The contract, reports and other papers. You choose for each one who gets it.</p>
+            <p className="text-ink-soft">The contract, reports and other papers. {locked ? 'The home is sold, so they stay as they are.' : 'You choose for each one who gets it.'}</p>
             {now.papers.length > 0 && <ul className="mt-3">{now.papers.map((one) => (
                 <li key={one.id} className="border-t border-line py-3.5 first:border-0">
                     <div className="flex items-center gap-3"><FileText size={24} aria-hidden className="shrink-0 text-action" /><span className="min-w-0 flex-1"><strong className="block font-semibold">{one.label}</strong><a href={`/papers/${one.id}/file`} className="block truncate text-action-dark hover:underline">{one.name}</a><span className="text-sm text-ink-soft">{formatBytes(one.size)}</span></span><button type="button" aria-label={`Remove ${one.name}`} onClick={() => setGoing(one)} className="grid size-11 shrink-0 place-items-center rounded-control text-ink-soft hover:bg-canvas"><Trash2 size={18} aria-hidden /></button></div>
-                    <div className="mt-2 grid gap-1.5 rounded-control bg-canvas px-3.5 py-2">
+                    {!locked && <div className="mt-2 grid gap-1.5 rounded-control bg-canvas px-3.5 py-2">
                         <div className="flex min-h-11 items-center justify-between gap-3"><span><span className="block font-medium">Everyone can open it</span><span className="text-sm text-ink-soft">On the page of the home</span></span><Toggle on={one.public} label={`Everyone can open ${one.name}`} onChange={(on) => void change(one, { public: on })} /></div>
                         <div className="flex min-h-11 items-center justify-between gap-3"><span><span className="block font-medium">Send it to people who ask</span><span className="text-sm text-ink-soft">It goes to their Saved section, and you get their name</span></span><Toggle on={one.sent} label={`Send ${one.name} to people who ask`} onChange={(on) => void change(one, { sent: on })} /></div>
                         {!one.public && !one.sent && <p className="pb-1 text-sm font-medium">Private. Only you and your team see it.</p>}
-                    </div>
+                    </div>}
                 </li>))}</ul>}
             {wrong && <p role="alert" className="mt-2 font-medium text-bad">{wrong}</p>}
             {(now.asks > 0 || now.left > 0) && <p className="mt-3 border-t border-line pt-3">{now.asks} {now.asks === 1 ? 'person has' : 'people have'} the documents.{now.left > 0 && ` ${now.left} deleted the folder and ${now.left === 1 ? 'is' : 'are'} not interested any more.`}</p>}
-            {now.papers.length < now.most && <Button look={now.papers.length === 0 ? 'action' : 'line'} className="mt-4 w-full" onClick={() => setAdding(true)}><Plus size={18} aria-hidden />Add a document</Button>}
+            {!locked && now.papers.length < now.most && <Button look={now.papers.length === 0 ? 'action' : 'line'} className="mt-4 w-full" onClick={() => setAdding(true)}><Plus size={18} aria-hidden />Add a document</Button>}
             <Dialog title="Add a document" open={adding} onClose={() => setAdding(false)}>{adding && <Add home={home} kinds={now.kinds} send={send} done={() => setAdding(false)} />}</Dialog>
             <Dialog title="Remove this document?" open={going !== null} onClose={() => setGoing(null)}><p><strong className="font-semibold">{going?.name}</strong> goes from the page of the home. People who have a copy in their folder keep it.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setGoing(null)}>Keep it</Button><Button look="danger" onClick={() => { const one = going; setGoing(null); if (one) void send(`/papers/${one.id}`, 'DELETE', null).then((errors) => setWrong(Object.values(errors ?? {})[0] ?? null)); }}>Remove</Button></div></Dialog>
         </Card>

@@ -209,7 +209,7 @@ final class Listing extends Model
         $all = [
             ['street', 'address', 'The street, suburb, state and postcode', ! (($this->street || ! $this->show_address) && $this->suburb && $this->state && $this->postcode)],
             ['category', 'details', 'The type of property', ! $this->category],
-            ['beds', 'details', 'Bedrooms and bathrooms', $this->kind->hasRooms() && ($this->beds === null || $this->baths === null)],
+            ['beds', 'details', 'Bedrooms and bathrooms', $this->kind->hasRooms() && ($this->beds === null || $this->baths === null || ($this->beds === 0 && ! $this->fromCrm() && in_array($this->category, self::WITH_BEDROOM, true)))],
             ['land_m2', 'details', 'The land size', $this->needsLand() && ! $this->land_m2],
             ['building_m2', 'details', 'The building size', $this->needsBuilding() && ! $this->building_m2],
             ['photos', 'photos', $photos === 1 ? 'One photo or more' : "{$photos} photos or more", $this->media->filter(fn (Media $one): bool => $one->kind === 'photo' && $one->status !== 'failed')->count() < $photos],
@@ -240,6 +240,12 @@ final class Listing extends Model
     {
         return $this->kind === Kind::Residential && ! $this->fromCrm() ? max(1, (int) app(Settings::class)->get('listings.photos')) : 1;
     }
+
+    /** Sold is final. The page stays as it was on the day of the sale. */
+    /** A house has a bedroom. A studio, a flat or a shed that was made a home may have none. */
+    private const WITH_BEDROOM = ['House', 'Townhouse', 'Villa', 'Duplex', 'Terrace', 'Acreage'];
+
+    public const SOLD = 'This home is sold. A sold home cannot be changed or put on the market again.';
 
     /** Off the market: it can be read, and not changed. */
     public function isPutAway(): bool

@@ -50,7 +50,6 @@ final readonly class Cashier
         $profile = Profile::query()->where('user_id', $user->id)->first();
         $this->refuseIf($profile === null, 'Tell us your tax and bank details first.');
         $this->refuseIf($profile->status !== 'ok', 'We still check your details. You hear from us soon.');
-        $this->refuseIf(Withdrawal::query()->where('user_id', $user->id)->whereIn('status', ['asked', 'prepared'])->exists(), 'You already asked for a payment. Wait for it, or cancel it first.');
         $ready = $this->ledger->of($user->id)[Account::Ready->value];
         $this->refuseIf($gross > $ready, 'There is not that much in your wallet.');
         $least = (int) $this->settings->get('payouts.least') * 100;
@@ -66,6 +65,15 @@ final readonly class Cashier
     public function from(Profile $profile): CarbonImmutable
     {
         return $profile->bank_at->addDays((int) $this->settings->get('payouts.bank-days'))->max(CarbonImmutable::now());
+    }
+
+    /** SRE called the member, and the new bank account is really theirs. Then this one payment need not wait. */
+    public function skipWait(Withdrawal $one, User $by, string $reason): void
+    {
+        $this->refuseIf($one->user_id === $by->id, 'This payment is for you. Another person must do this.');
+        $this->refuseIf($one->status !== 'asked', 'This payment is already being made.');
+        $one->update(['from_at' => CarbonImmutable::now()]);
+        $this->audit->record('payout.wait-skipped', "user:{$one->user_id}", reason: $reason, after: ['number' => $one->number()]);
     }
 
     public function cancel(Withdrawal $one): void

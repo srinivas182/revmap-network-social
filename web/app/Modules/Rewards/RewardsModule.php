@@ -60,7 +60,7 @@ final class RewardsModule extends Module
 
     public function menuFor(RoleContext $role): array
     {
-        return $role->role === Role::Admin ? [new MenuItem('Rewards', '/admin/rewards', 'rewards', 19, StaffArea::Money)] : (app(Features::class)->enabled('rewards.on', auth()->user()) && ! app(Features::class)->enabled('wallet.on', auth()->user()) ? [new MenuItem('My rewards', '/rewards', 'rewards', 14)] : []);
+        return $role->role === Role::Admin ? [new MenuItem('Rewards', '/admin/rewards', 'rewards', 19, StaffArea::Money), new MenuItem('Buyer distribution', '/admin/rewards/rules', 'rewards', 19, StaffArea::Money)] : (app(Features::class)->enabled('rewards.on', auth()->user()) && ! app(Features::class)->enabled('wallet.on', auth()->user()) ? [new MenuItem('My rewards', '/rewards', 'rewards', 14)] : []);
     }
 
     public function listeners(): array

@@ -167,7 +167,7 @@ final class PublishController
         $given = $tasks->give(new NewTask($owner->id, mb_substr("Pay and publish: {$what}", 0, 150), $user->id, $role->agencyId, "{$user->name} asks you to choose a package and pay, so it goes live.{$wish}", link: $link, dueOn: Product::today()->toDateString(), key: $key));
         $given !== null || $notifier->tell($owner, new Alert(AlertKind::Home, $key, "{$user->firstName()} asks you to publish {$what}", "Everything is filled in. Choose the package and pay, and it is live.{$wish}", $link));
 
-        return back()->with('message', "{$owner->name} has it now. You hear when the home is live.");
+        return back()->with('message', "{$owner->name} looks at it now and pays for the package. Then your listing is active, and you get a message.");
     }
 
     /** Seller Paid: the seller of each home chooses the package and pays. It is theirs from the day the home is listed. */

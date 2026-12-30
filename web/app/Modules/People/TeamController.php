@@ -59,7 +59,7 @@ final class TeamController
         }
 
         foreach ($emails as $email) {
-            $this->team->invite($this->agency(), $user, $email, Role::from($input['role']), $input['permissions'], $input['office'] ?? null, $input['pays'] ?? 'agency');
+            $this->team->invite($this->agency(), $user, $email, Role::from($input['role']), $input['permissions'], isset($input['office']) ? (int) $input['office'] : null, $input['pays'] ?? 'agency');
         }
 
         $busy = in_array($input['role'], array_column(RoleRules::AGENTS, 'value'), true)
@@ -99,7 +99,7 @@ final class TeamController
     public function allow(Request $request, int $id): RedirectResponse
     {
         $input = $request->validate($this->rules());
-        $this->team->allow($this->agency(), $id, $input['permissions'], $input['office'] ?? null, $input['pays'] ?? 'agency');
+        $this->team->allow($this->agency(), $id, $input['permissions'], isset($input['office']) ? (int) $input['office'] : null, $input['pays'] ?? 'agency');
 
         return back()->with('message', 'Saved.');
     }
@@ -113,7 +113,7 @@ final class TeamController
             'last_day' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today', 'before:'.today()->addMonths(6)->toDateString()],
         ], ['heir.in' => 'Choose someone else in your agency.']);
         $day = isset($input['last_day']) ? CarbonImmutable::parse($input['last_day']) : null;
-        $this->team->remove($agency, $id, $input['reason'], $input['heir'] ?? null, $day);
+        $this->team->remove($agency, $id, $input['reason'], isset($input['heir']) ? (int) $input['heir'] : null, $day);
 
         return back()->with('message', $day === null ? 'They no longer have access. Their homes and leads move in a moment.' : "They keep access until the end of {$day->format('j F')}.");
     }

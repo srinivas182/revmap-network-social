@@ -34,6 +34,7 @@ use Illuminate\Support\Facades\DB;
  * @property int|null $lead_id
  * @property int|null $listing_id
  * @property int|null $rate hundredths of a percent of the sold price that the agent agreed to pay
+ * @property int|null $fee dollars with GST that the agent pays when this tenant moves in
  * @property array<string, mixed>|null $details
  * @property int|null $home_id the home that a buyer or a tenant wants
  * @property string|null $home_words

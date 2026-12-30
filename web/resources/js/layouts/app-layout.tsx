@@ -23,7 +23,10 @@ type Shared = { auth: { user: { name: string; email: string } | null }; menu: It
 const icons: Record<string, LucideIcon> = { pulse: Activity, refer: UserPlus, social: Share2, rooms: MessagesSquare, contacts: BookUser, campaigns: Send, reviews: Star, video: Webcam, duty: Calculator, compare: ArrowLeftRight, launch: Rocket, workflows: Kanban, moments: PartyPopper, helper: WandSparkles, clients: UserSearch, applications: ClipboardList, tasks: ListUl, market: ChartNoAxesCombined, reports: FileChartColumn, boosts: Rocket, early: Lock, offers: HandCoins, messages: MessageCircle, enquiries: MessageSquareText, sremail: Mail, RefreshCw, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, addresses: MapPinned, money: Wallet, subscriptions: RefreshCw, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, joined: UserPlus, tree: Tree, invite: Megaphone, top: Trophy, shares: Share2, rewards: HandCoins, earn: HandCoins, groups: HeartHandshake, sellers: KeyRound, ledger: BookOpenCheck, payouts: Landmark, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, speed: Gauge, regions: MapPinned, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, idea: Lightbulb, ideas: Lightbulb, ai: Sparkles, assistant: ChatMark as LucideIcon, people: Users, team: UsersRound, security: ShieldCheck, shield: ShieldAlert };
 
 const isHere = (url: string, href: string) => {
-    const path = url.split('?')[0] ?? '';
+    const [path = '', asked = ''] = url.split('?');
+    const [page = '', wants] = href.split('?');
+    // A line such as /admin/invoices?kind=early is one of several with the same page.
+    if (wants !== undefined) { const now = new URLSearchParams(asked); return path === page && [...new URLSearchParams(wants)].every(([key, value]) => now.get(key) === value); }
     return href === '/admin' || href === '/dashboard' ? path === href : path === href || path.startsWith(`${href}/`);
 };
 const signOut = () => router.post('/sign-out');

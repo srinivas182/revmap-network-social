@@ -6,7 +6,7 @@ import { postJson } from '@/lib/post-json';
 import { AiTools, type AiOffer } from '@/ui/ai-tools';
 import { Button } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';
-import { Must, SelectField, TextField, Toggle } from '@/ui/field';
+import { Must, SelectField, TextField, Toggle, useShownError } from '@/ui/field';
 import { PlaceBox } from '@/ui/place-box';
 import { PlaceFields } from '@/ui/place-fields';
 import { HomePapers } from '../papers/host';
@@ -139,6 +139,21 @@ function Choice({ label, value, onChange, options }: { label: string; value: str
 
 type AddressData = { unit: string; street_number: string; street: string; suburb: string; state: string; postcode: string };
 
+const shortStates: Record<string, string> = { victoria: 'VIC', 'new south wales': 'NSW', queensland: 'QLD', 'western australia': 'WA', 'south australia': 'SA', tasmania: 'TAS', 'australian capital territory': 'ACT', 'northern territory': 'NT' };
+const streetEnd = '(?:street|st|road|rd|avenue|ave|av|drive|dr|court|ct|crescent|cres|close|cl|place|pl|highway|hwy|parade|pde|terrace|tce|lane|ln|grove|gr|boulevard|blvd|esplanade|esp|circuit|cct|square|sq|way|rise|loop|mews|walk|track|quay|circle|view)';
+
+/** Takes a whole typed address apart: "2/6 Sinclair Street, Ocean Grove VIC 3226". Null when it is not whole yet. */
+function apart(typed: string): AddressData | null {
+    let words = typed.replace(/,?\s*australia\.?$/i, '').trim();
+    for (const [long, short] of Object.entries(shortStates)) words = words.replace(new RegExp(`\\b${long}\\b`, 'i'), short);
+    const end = words.match(/^(.*?)[\s,]+(VIC|NSW|QLD|WA|SA|TAS|ACT|NT)[\s,]*(\d{4})?$/i);
+    if (!end?.[1] || !end[2]) return null;
+    const start = end[1].match(/^(?:(?:unit|flat|apartment|apt)?\s*([a-z]?\d+[a-z]?)\s*[/,]\s*)?(\d+[a-z]?(?:-\d+[a-z]?)?)\s+(.+)$/i);
+    if (!start?.[2] || !start[3]) return null;
+    const parts = start[3].match(/^([^,]+),\s*(.+)$/) ?? start[3].match(new RegExp(`^(.+?\\s${streetEnd})\\.?\\s+(.+)$`, 'i'));
+    return parts?.[1] && parts[2] ? { unit: start[1] ?? '', street_number: start[2], street: parts[1].trim(), suburb: parts[2].trim(), state: end[2].toUpperCase(), postcode: end[3] ?? '' } : null;
+}
+
 function AddressFields({ data, set, fill, errors, states }: { fill: (address: AddressData) => void; data: AddressData; set: (key: keyof AddressData, value: string) => void; errors: Partial<Record<keyof AddressData, string>>; states: string[] }) {
     const line = (one: AddressData) => `${one.unit ? `${one.unit}/` : ''}${one.street_number} ${one.street}, ${one.suburb} ${one.state} ${one.postcode}`;
     const [find, setFind] = useState('');
@@ -146,12 +161,26 @@ function AddressFields({ data, set, fill, errors, states }: { fill: (address: Ad
     const [locked, setLocked] = useState(false);
     const lock = locked ? { readOnly: true, className: 'bg-canvas' } : {};
     const field = (key: keyof AddressData, label: string, extra = {}) => <TextField label={label} value={data[key]} onChange={(event) => set(key, event.target.value)} error={errors[key]} {...extra} />;
+    // The official list does not know it. What was typed still goes into the boxes, and the suburb comes from the list of suburbs.
+    const [filled, setFilled] = useState(false);
+    const takeApart = (typed: string) => {
+        const home = apart(typed);
+        if (!home) return;
+        void fetch(`/places/suburbs?state=${home.state}&q=${encodeURIComponent(home.suburb)}`, { headers: { Accept: 'application/json' } })
+            .then((answer) => (answer.ok ? (answer.json() as Promise<{ name: string; postcode: string }[]>) : [])).catch(() => [])
+            .then((all) => {
+                const same = all.filter((one) => one.name.toLowerCase() === home.suburb.toLowerCase());
+                const one = same.find((some) => some.postcode === home.postcode) ?? same[0];
+                fill({ ...home, suburb: one?.name ?? home.suburb, postcode: one?.postcode ?? home.postcode });
+                setFilled(true);
+            });
+    };
     return (
         <>
-            <PlaceBox<AddressData & { id: string }> label="Find the address" placeholder="Start with the number, such as 12 Sample" value={find} onChange={(words) => { setFind(words); setLocked(false); }} address="/places/addresses" words={line} none="Not in the list? Type the address in the boxes below."
+            <PlaceBox<AddressData & { id: string }> label="Find the address" placeholder="Start with the number, such as 12 Sample" value={find} onChange={(words) => { setFind(words); setLocked(false); setFilled(false); }} onNone={takeApart} address="/places/addresses" words={line} none={filled ? 'Not in the official list. We filled the boxes below for you. Please check them.' : 'Not in the list. Type the whole address with suburb and state, or fill the boxes below.'}
                 onPick={(one) => { const home = { unit: one.unit, street_number: one.street_number, street: one.street, suburb: one.suburb, state: one.state, postcode: one.postcode }; setFind(line(home)); setLocked(true); fill(home); }} />
             {locked && <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-good-soft px-3.5 py-1"><span className="flex items-center gap-2"><Lock size={17} aria-hidden className="text-good" />This is the official address.</span><button type="button" onClick={() => setLocked(false)} className="min-h-11 font-semibold text-action-dark hover:underline">Change it myself</button></div>}
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-[110px_110px_1fr]">{field('unit', 'Unit', { placeholder: 'If any', ...(locked && data.unit !== '' ? lock : {}) })}{field('street_number', 'Number', lock)}<div className="col-span-2 sm:col-span-1">{field('street', 'Street', { required: true, autoComplete: 'off', ...lock })}</div></div>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-[110px_110px_1fr]">{field('unit', 'Unit', { placeholder: 'Only flats', ...(locked && data.unit !== '' ? lock : {}) })}{field('street_number', 'Number', lock)}<div className="col-span-2 sm:col-span-1">{field('street', 'Street', { required: true, autoComplete: 'off', ...lock })}</div></div>
             {locked ? <div className="grid grid-cols-2 gap-4 sm:grid-cols-[130px_1fr_130px]">{field('state', 'State', lock)}<div className="max-sm:order-3 max-sm:col-span-2">{field('suburb', 'Suburb', lock)}</div>{field('postcode', 'Postcode', lock)}</div>
                 : <PlaceFields required states={states} value={data} errors={errors} onChange={(place) => fill({ ...data, ...place })} />}
         </>
@@ -208,7 +237,7 @@ function Details({ listing, options }: { listing: Listing; options: Options }) {
             <SelectField label="Type" required options={[{ value: '', label: 'Choose one' }, ...(kind?.categories ?? []).map((one) => ({ value: one, label: one }))]} value={form.data.category} onChange={(event) => form.setData('category', event.target.value)} error={form.errors.category} />
             {isShop && <SelectField label="Second type (if it fits two)" options={[{ value: '', label: 'None' }, ...(kind?.categories ?? []).filter((one) => one !== form.data.category).map((one) => ({ value: one, label: one }))]} value={form.data.terms.second_type} onChange={(event) => form.setData('terms', { second_type: event.target.value })} error={errors['terms.second_type']} />}
             {isShop && <Counter label="Car spaces" value={form.data.cars} onChange={(value) => form.setData('cars', value)} />}
-            {kind?.rooms && <div data-wrong={!!errors.beds}><div className="flex flex-wrap gap-x-10 gap-y-5"><Counter must label="Bedrooms" value={form.data.beds} onChange={(value) => form.setData('beds', value)} /><Counter must label="Bathrooms" value={form.data.baths} onChange={(value) => form.setData('baths', value)} /><Counter label="Car spaces" value={form.data.cars} onChange={(value) => form.setData('cars', value)} /></div>{errors.beds && (form.data.beds === '' || form.data.baths === '') && <p role="alert" className="mt-1.5 text-sm font-medium text-bad">{errors.beds}</p>}</div>}
+            {kind?.rooms && <div data-wrong={!!errors.beds}><div className="flex flex-wrap gap-x-10 gap-y-5"><Counter must label="Bedrooms" value={form.data.beds} onChange={(value) => form.setData('beds', value)} /><Counter must label="Bathrooms" value={form.data.baths} onChange={(value) => form.setData('baths', value)} /><Counter label="Car spaces" value={form.data.cars} onChange={(value) => form.setData('cars', value)} /></div>{errors.beds && (form.data.beds === '' || form.data.beds === '0' || form.data.baths === '') && <p role="alert" className="mt-1.5 text-sm font-medium text-bad">{errors.beds}</p>}</div>}
             {listing.kind === 'residential' && <SelectField label="New or established" options={[{ value: '', label: 'Not said' }, { value: '1', label: 'New: nobody lived in it yet' }, { value: '0', label: 'Established' }]} value={form.data.is_new === null ? '' : form.data.is_new ? '1' : '0'} onChange={(event) => form.setData('is_new', event.target.value === '' ? null : event.target.value === '1')} />}
             {listing.kind !== 'land' && <fieldset><legend className="mb-1.5 font-medium">{isShop ? 'Energy' : 'More about the rooms'}</legend><div className="flex flex-wrap gap-x-10 gap-y-5">{Object.entries(options.rooms).filter(([key]) => key !== 'energy' && !isShop).map(([key, label]) => <div key={key}><Counter label={label} value={form.data.rooms[key] ?? ''} onChange={(value) => form.setData('rooms', { ...form.data.rooms, [key]: value })} />{errors[`rooms.${key}`] && <p role="alert" className="mt-1.5 text-sm font-medium text-bad">{errors[`rooms.${key}`]}</p>}</div>)}</div>{options.rooms.energy && <div className="mt-5 max-w-60"><SelectField label={options.rooms.energy} options={[{ value: '', label: 'Not said' }, ...stars.map((one) => ({ value: one, label: one === '0' ? '0 stars' : one === '1' ? '1 star' : `${one} stars` }))]} value={form.data.rooms.energy ?? ''} onChange={(event) => form.setData('rooms', { ...form.data.rooms, energy: event.target.value })} error={errors['rooms.energy']} /></div>}</fieldset>}
             <div className="grid gap-4 sm:grid-cols-2"><Area label="Land size" value={form.data.land_m2} onChange={(value) => form.setData('land_m2', value)} error={form.errors.land_m2} kind={listing.kind === 'rural' ? 'rural' : 'land'} example={listing.kind === 'rural' ? 'Such as 12' : 'Such as 650'} required={landMust} />{listing.kind !== 'land' && <Area label={isShop ? 'Total floor area' : 'Building size'} value={form.data.building_m2} onChange={(value) => form.setData('building_m2', value)} error={form.errors.building_m2} kind="building" example="Such as 180" required={roomsMust} />}</div>
@@ -225,6 +254,7 @@ function Words({ listing, ai }: { listing: Listing; ai: AiOffer }) {
     const [said, setSaid] = useState<{ tone: 'info' | 'warn'; text: string } | null>(null);
     const [left, setLeft] = useState(ai.left);
     const [older, setBefore] = useState<{ headline: string; description: string } | null>(null);
+    const [problem, edited] = useShownError(form.errors.description);
     const words = form.data.description.trim() === '' ? 0 : form.data.description.trim().split(/\s+/).length;
     const hasText = words >= 5;
     const run = async (address: string, body: Record<string, unknown>, good: (byAi: boolean) => string) => {
@@ -248,7 +278,7 @@ function Words({ listing, ai }: { listing: Listing; ai: AiOffer }) {
                 undo={older && (() => { form.setData({ ...form.data, ...older }); setBefore(null); setSaid(null); })} />
             {said && <Notice tone={said.tone}>{said.text}</Notice>}
             <TextField label="Headline" aria-required maxLength={150} placeholder="Such as Bright family home near the beach" value={form.data.headline} onChange={(event) => form.setData('headline', event.target.value)} error={form.errors.headline} />
-            <div><label htmlFor="description" className="font-medium">Description<Must /></label><textarea id="description" rows={10} aria-invalid={!!form.errors.description} value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} className="mt-1.5 block w-full rounded-control border border-line-strong px-3.5 py-3" /><p className={`mt-1 text-sm ${words >= 20 ? 'text-good' : 'text-ink-soft'}`}>{words} words{words < 20 ? ', 20 or more needed' : ''}</p>{form.errors.description && <p role="alert" className="font-medium text-bad">{form.errors.description}</p>}</div>
+            <div><label htmlFor="description" className="font-medium">Description<Must /></label><textarea id="description" rows={10} aria-invalid={!!problem} value={form.data.description} onChange={(event) => { form.setData('description', event.target.value); edited(); }} className="mt-1.5 block w-full rounded-control border border-line-strong px-3.5 py-3" /><p className={`mt-1 text-sm ${words >= 20 ? 'text-good' : 'text-ink-soft'}`}>{words} words{words < 20 ? ', 20 or more needed' : ''}</p>{problem && <p role="alert" className="font-medium text-bad">{problem}</p>}</div>
             <div className="grid gap-4 sm:grid-cols-2"><TextField label="Video link (if you have one)" type="url" placeholder="https://" value={form.data.video_url} onChange={(event) => form.setData('video_url', event.target.value)} error={form.errors.video_url} /><TextField label="3D tour link (if you have one)" type="url" placeholder="https://" value={form.data.tour_url} onChange={(event) => form.setData('tour_url', event.target.value)} error={form.errors.tour_url} /></div>
             <Save busy={form.processing} listing={listing} step="words" />
         </form>

@@ -14,7 +14,10 @@ use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Modules\People\Contracts\Faces;
+use App\Modules\Sharing\Contracts\ShareTrail;
 use App\Platform\Features\Features;
+use App\Platform\Http\Middleware\EnsureAgencyMay;
+use App\Platform\Roles\CurrentRole;
 use App\Platform\Settings\Settings;
 use App\Platform\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
@@ -35,7 +38,7 @@ final class LeadsController
 {
     private const AI = 'You help a real estate agent or a local business in Australia answer one person who asked a question. Use only the facts given. Never invent a price, a time, a promise or an opinion about the law, a loan or the value of a home. Never guess who the person is. If the answer is not in the facts, say it will be checked. Plain, friendly English, no emojis. ';
 
-    public function __construct(private readonly Board $board, private readonly Settings $settings) {}
+    public function __construct(private readonly Board $board, private readonly Settings $settings, private readonly CurrentRole $current) {}
 
     /** What people asked on SRE. */
     public function enquiries(#[CurrentUser] User $user, Request $request, AgencyDirectory $directory, Features $features): Response
@@ -56,7 +59,7 @@ final class LeadsController
         $late = now()->subHours((int) $this->settings->get('leads.late-hours'));
         $ended = $stages->where('kind', '!=', 'open')->modelKeys();
         $mine = fn () => $this->board->leads($user)->where('list', $list);
-        $leads = $mine()->with('stage')->whereNotIn('stage_id', $ended)->orderByRaw('answered_at is null desc')->orderByDesc('score')->orderByDesc('id')->limit(400)->get()
+        $leads = $mine()->with('stage')->whereNotIn('stage_id', $ended)->orderByDesc('created_at')->orderByDesc('id')->limit(400)->get()
             ->concat($mine()->with('stage')->whereIn('stage_id', $ended)->where('ended_at', '>', now()->subDays(60))->orderByDesc('ended_at')->limit(100)->get());
         $team = $this->board->agency() !== null && $this->board->seesAll() ? $directory->team((int) $this->board->agency()) : [];
         $month = $mine()->toBase()->where('leads.created_at', '>', now()->subDays(30))->selectRaw('count(*) as came, percentile_cont(0.5) within group (order by extract(epoch from answered_at - created_at)) as wait')->firstOrFail();
@@ -65,7 +68,7 @@ final class LeadsController
 
         return Inertia::render('leads/index', [
             'stages' => $stages->map(fn (Stage $one): array => ['id' => $one->id, 'name' => $one->name, 'kind' => $one->kind]), 'leads' => $leads->map(fn (Lead $one): array => $this->card($one, $late, $team)), 'team' => $team, 'mayChange' => $this->board->seesAll(), 'most' => Board::MOST_STAGES,
-            'list' => $list, 'chats' => $features->enabled('inbox.on', $user), 'isAdvert' => str_ends_with($key, ':advert'), 'calls' => $features->enabled('leads.calls', $user), 'show' => $request->query('show') === 'late' ? 'late' : 'all', 'lateHours' => (int) $this->settings->get('leads.late-hours'),
+            'list' => $list, 'mayAdd' => EnsureAgencyMay::is($this->current, $this->settings, 'leads.by-agency'), 'chats' => $features->enabled('inbox.on', $user), 'isAdvert' => str_ends_with($key, ':advert'), 'calls' => $features->enabled('leads.calls', $user), 'show' => $request->query('show') === 'late' ? 'late' : 'all', 'lateHours' => (int) $this->settings->get('leads.late-hours'),
             'numbers' => ['late' => $mine()->unanswered()->where('created_at', '<', $late)->count(), 'waiting' => $mine()->unanswered()->count(), 'came' => (int) $month->came, 'wait' => $month->wait === null ? null : (int) round((float) $month->wait / 60), 'won' => (int) $won->total, 'value' => (int) $won->value],
             'weeks' => array_map(fn (int $ago): array => ['at' => $week = now()->subWeeks($ago)->startOfWeek()->toDateString(), 'total' => (int) ($weeks[$week] ?? 0)], range(7, 0)),
         ]);
@@ -80,7 +83,7 @@ final class LeadsController
 
         return Inertia::render('leads/show', [
             'lead' => [...$this->card($lead, $late, $team), 'email' => $lead->email, 'message' => $lead->message, 'wants' => array_map(fn (string $one): string => app(AskTypes::class)->label($one), $lead->wants), 'reasons' => $lead->reasons, 'agreed' => $lead->agreed, 'remindOf' => $lead->remind_of, 'agentId' => $lead->agent_id, 'lostWhy' => $lead->lost_why, 'link' => $lead->kind === 'home' ? "/property/{$lead->subject_id}" : null, 'cleared' => $lead->cleared_at !== null, 'mayList' => $lead->kind === 'referral' && $lead->ended_at === null && preg_match('/^Referred (seller|investor)/', $lead->about) === 1 ? $lead->subject_id : null, 'home' => $lead->kind === 'home' ? $lead->subject_id : null, 'list' => $lead->list],
-            'house' => $this->house($lead, $homes), 'person' => $this->person($lead, $user, $faces),
+            'house' => $this->house($lead, $homes), 'broughtBy' => $lead->kind === 'home' && $lead->subject_id !== null ? app(ShareTrail::class)->broughtLead($lead->subject_id, $lead->id) : null, 'person' => $this->person($lead, $user, $faces),
             'stages' => $lead->stages()->map(fn (Stage $one): array => ['id' => $one->id, 'name' => $one->name, 'kind' => $one->kind]), 'team' => $team, 'ai' => $desk->offer($user, $this->board->agency()), 'canEmail' => app(Messenger::class)->canEmail(), 'talk' => $talks->ofLead($lead->id),
             'events' => DB::table('lead_events')->leftJoin('users', 'users.id', '=', 'user_id')->where('lead_id', $lead->id)->orderByDesc('lead_events.id')->limit(100)->get(['lead_events.id', 'lead_events.kind', 'words', 'lead_events.created_at', 'users.name'])->map(fn (stdClass $one): array => ['id' => $one->id, 'kind' => $one->kind, 'words' => $one->words, 'at' => CarbonImmutable::parse($one->created_at)->toIso8601String(), 'who' => $one->name]),
         ]);

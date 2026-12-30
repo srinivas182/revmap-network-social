@@ -22,7 +22,7 @@ export function Sellers({ id, sellers, isCard = false }: { id: number; sellers: 
     if (team.length < 2 && !(sellers.mayChoose && team.some((one) => one.id !== sellers.first))) return null;
     const isSame = first === sellers.first && others.join() === sellers.with.join();
     const all = first === null ? others : [first, ...others];
-    // Someone who may not change the main agent moves only the colleagues below.
+    // Someone who may not change the primary agent moves only the colleagues below.
     const low = sellers.mayChoose ? 0 : 1;
     const put = (next: number[]) => { setFirst(next[0] ?? null); setOthers(next.slice(1)); };
     const shift = (from: number, to: number) => { if (from < low || to < low || to >= all.length || from === to) return; const next = [...all]; const [one] = next.splice(from, 1); if (one !== undefined) next.splice(to, 0, one); put(next); };
@@ -30,17 +30,17 @@ export function Sellers({ id, sellers, isCard = false }: { id: number; sellers: 
     const small = 'grid size-11 place-items-center rounded-control text-ink-soft hover:bg-canvas disabled:opacity-30';
     const body = (
         <>
-            <p className="text-ink-soft">The main agent gets the questions first, and the others see them too. Everyone stands on the page of the home, in this order. Drag a name, or use the arrows.</p>
+            <p className="text-ink-soft">The primary agent gets the questions first, and the others see them too. Everyone stands on the page of the home, in this order. Drag a name, or use the arrows.</p>
             <ol className="mt-3 grid gap-2">{all.map((id, at) => { const name = sellers.team[id] ?? 'Not in the team any more'; const mayMove = at >= low && all.length - low > 1; return (
                 // Dragging is an extra. The arrows do the same with the keyboard.
                 // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
                 <li key={id} draggable={mayMove} onDragStart={(event) => { setHeld(at); event.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => setHeld(null)} onDragOver={(event) => { if (held === null || at < low) return; event.preventDefault(); if (held !== at) { shift(held, at); setHeld(at); } }} onDrop={(event) => event.preventDefault()}
                     className={`flex items-center gap-2 rounded-control border bg-surface pl-3 ${held === at ? 'border-action opacity-60' : 'border-line'} ${mayMove ? 'cursor-grab' : ''}`}>
-                    <span aria-hidden className={mayMove ? 'text-ink-soft' : 'invisible'}>⠿</span><span className="min-w-0 flex-1 py-2"><strong className="block truncate font-semibold">{name}</strong><span className="text-sm text-ink-soft">{at === 0 ? 'Main agent' : places[at - 1]}</span></span>
+                    <span aria-hidden className={mayMove ? 'text-ink-soft' : 'invisible'}>⠿</span><span className="min-w-0 flex-1 py-2"><strong className="block truncate font-semibold">{name}</strong><span className="text-sm text-ink-soft">{at === 0 ? 'Primary agent' : places[at - 1]}</span></span>
                     <button type="button" className={small} disabled={!mayMove || at - 1 < low} aria-label={`Move ${name} up`} onClick={() => shift(at, at - 1)}><ChevronDown size={18} aria-hidden className="rotate-180" /></button><button type="button" className={small} disabled={!mayMove || at + 1 >= all.length} aria-label={`Move ${name} down`} onClick={() => shift(at, at + 1)}><ChevronDown size={18} aria-hidden /></button>
                     {(at > 0 || (sellers.mayChoose && all.length > 1)) && <button type="button" className={small} aria-label={`Take ${name} off`} onClick={() => put(all.filter((one) => one !== id))}><Trash2 size={17} aria-hidden /></button>}
                 </li>); })}</ol>
-            {free.length > 0 && all.length < 4 && <div className="mt-3"><SelectField label={first === null ? 'Main agent' : 'Add an agent'} options={[{ value: '', label: 'Choose a colleague' }, ...free.map((one) => ({ value: String(one.id), label: one.name }))]} value="" onChange={(event) => event.target.value && put([...all, Number(event.target.value)])} /></div>}
+            {free.length > 0 && all.length < 4 && <div className="mt-3"><SelectField label={first === null ? 'Primary agent' : 'Add an agent'} options={[{ value: '', label: 'Choose a colleague' }, ...free.map((one) => ({ value: String(one.id), label: one.name }))]} value="" onChange={(event) => event.target.value && put([...all, Number(event.target.value)])} /></div>}
             {!isSame && <Button busy={busy} disabled={first === null} onClick={() => router.put(`/listings/${id}/agents`, { agents: others, first }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) })} className="mt-3 w-full">Save the agents</Button>}
         </>
     );

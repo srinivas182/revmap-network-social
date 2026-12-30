@@ -116,6 +116,15 @@ final class Trail implements ShareTrail
         return array_values($all->all());
     }
 
+    public function broughtLead(int $listingId, int $leadId): ?string
+    {
+        $steps = DB::table('share_steps')->where(['listing_id' => $listingId, 'person' => "lead:{$leadId}"])->orderBy('created_at')->get();
+        $first = $steps->first();
+        $shares = $first === null ? [] : array_values(array_filter($this->shares($listingId, array_values(array_unique($steps->map(fn (stdClass $one): string => (string) $one->visitor)->all())), CarbonImmutable::parse($first->created_at)), fn (array $share): bool => ! $share['own']));
+
+        return $shares === [] ? null : User::query()->whereKey($shares[0]['user'])->value('share_code');
+    }
+
     public function busiestHour(int $userId): int
     {
         return (int) DB::query()->fromSub(DB::table('share_visits')->join('share_links', 'share_links.id', '=', 'link_id')->where('user_id', $userId)->where('share_visits.created_at', '>=', now()->subDays(self::DAYS))->selectRaw("count(distinct visitor) as people, link_id, date_trunc('hour', share_visits.created_at) as hour")->groupBy('link_id', 'hour'), 'hours')->max('people');

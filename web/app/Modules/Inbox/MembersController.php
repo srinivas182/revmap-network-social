@@ -31,6 +31,10 @@ final readonly class MembersController
         $words = trim((string) $request->string('q')->limit(40, ''));
         $closed = DB::table('chat_closed')->pluck('user_id')->map(fn (mixed $id): int => (int) $id)->all();
         $ids = $this->faces->find($role, $words, array_values([$user->id, ...$closed]), self::MOST);
+        // Two people can have one name. The member code belongs to one person only.
+        $code = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $words));
+        $known = strlen($code) !== 8 ? [] : User::query()->where('share_code', $code)->where('is_staff', false)->whereNull('suspended_at')->whereNull('closes_at')->whereNotIn('id', [$user->id, ...$closed])->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
+        $ids = array_values(array_unique([...$known, ...$ids]));
 
         return response()->json($this->cards($user, $ids));
     }
@@ -71,6 +75,7 @@ final readonly class MembersController
         // Two people with one name: the agency, or the day they joined, says who is who.
         $twice = array_filter(array_count_values(array_map(fn (array $one): string => mb_strtolower(trim($one['name'])), $faces)), fn (int $times): bool => $times > 1);
         $since = User::query()->whereKey($ids)->pluck('created_at', 'id');
+        $codes = User::query()->whereKey($ids)->pluck('share_code', 'id');
         $where = [];
 
         foreach ($faces as $id => $face) {
@@ -80,6 +85,6 @@ final readonly class MembersController
 
         $threads = $this->talks->with($user->id, $ids);
 
-        return array_map(fn (int $id): array => ['id' => $id, 'name' => $faces[$id]['name'], 'label' => implode(', ', array_unique(array_filter([$faces[$id]['label'], $where[$id] ?? null]))), 'photo' => $faces[$id]['photo'], 'thread' => $threads[$id] ?? null], array_values(array_filter($ids, fn (int $id): bool => isset($faces[$id]))));
+        return array_map(fn (int $id): array => ['id' => $id, 'name' => $faces[$id]['name'], 'label' => implode(', ', array_unique(array_filter([$faces[$id]['label'], $where[$id] ?? null, isset($codes[$id]) ? "member {$codes[$id]}" : null]))), 'photo' => $faces[$id]['photo'], 'thread' => $threads[$id] ?? null], array_values(array_filter($ids, fn (int $id): bool => isset($faces[$id]))));
     }
 }

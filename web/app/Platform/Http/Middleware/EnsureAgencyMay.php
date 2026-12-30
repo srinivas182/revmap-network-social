@@ -18,7 +18,12 @@ final readonly class EnsureAgencyMay
 
     public static function is(CurrentRole $current, Settings $settings, string $key): bool
     {
-        return ! in_array($current->get()?->role, [Role::Agency, Role::Staff], true) || $settings->get($key) !== false;
+        return self::isRole($current->get()?->role, $settings, $key);
+    }
+
+    public static function isRole(?Role $role, Settings $settings, string $key): bool
+    {
+        return ! in_array($role, [Role::Agency, Role::Staff], true) || $settings->get($key) !== false;
     }
 
     /** @param Closure(Request): Response $next */

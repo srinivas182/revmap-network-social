@@ -23,6 +23,10 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
         return 50;
     }
 
+    private const FIRST_LIST = "500000 700\n1000000 1200\n2000000 1900\n5000000 2900";
+
+    private const OFFER_PLANS = [['Make an Offer, residential', 'residential', 10_000], ['Make an Offer, commercial', 'commercial', 25_000], ['Make an Offer, rural', 'rural', 29_500]];
+
     public function samples(Cast $cast): void
     {
         Product::query()->where('kind', Kind::Listing->value)->exists() || $this->packages->starter($this->audit);
@@ -31,7 +35,7 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
 
         foreach (Product::query()->whereDoesntHave('prices')->get() as $product) {
             $table = match ($product->kind) {
-                Kind::Listing => $product->rules()->campaign === Campaign::ExtendedRent ? "500 150\n1000 250\n3000 350" : "500000 700\n1000000 1200\n2000000 1900\n5000000 2900",
+                Kind::Listing => $product->rules()->campaign === Campaign::ExtendedRent ? "500 150\n1000 250\n3000 350" : self::FIRST_LIST,
                 Kind::Credits => match ($product->rules()->credits) {
                     50 => '19', 200 => '59', default => '129',
                 },
@@ -86,8 +90,49 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
             }
         }
 
+        $this->priceList();
         $this->founding();
         $this->lender();
+    }
+
+    /** The package price list of Wes (13 November 2026), and his offer plans, in place of the first examples. Only once, and never over a price that HQ typed. */
+    private function priceList(): void
+    {
+        if (AuditEntry::query()->where('action', 'package.price-list')->exists()) {
+            return;
+        }
+
+        foreach (Product::query()->with('prices')->where('kind', Kind::Listing->value)->get()->filter(fn (Product $one): bool => $one->rules()->campaign?->isRental() === false) as $package) {
+            if ($package->prices->count() === 1 && $package->prices->first()?->user_id === null && $package->prices->first()?->rows === PriceTable::read(self::FIRST_LIST, $package)) {
+                $package->prices()->create(['starts_on' => Product::today()->toDateString(), 'rows' => PriceTable::read(self::list(), $package)]);
+            }
+        }
+
+        foreach (self::OFFER_PLANS as $at => [$name, $kind, $cents]) {
+            Product::query()->where(['kind' => Kind::Offers->value, 'name' => $name])->exists() || $this->sell(Product::query()->create(['kind' => Kind::Offers, 'name' => $name, 'position' => 230 + $at, 'rule' => (new Rule(days: 365, kinds: [$kind]))->toArray()]), $cents);
+        }
+
+        $this->audit->record('package.price-list', 'products', after: ['until' => 3_000_000]);
+    }
+
+    /** $600 up to $300,000, then $50 for each $50,000 more, and so on. The last row is for $3,000,000. */
+    private static function list(): string
+    {
+        $rows = [];
+
+        for ($price = 300_000; $price <= 1_000_000; $price += 50_000) {
+            $rows[] = $price.' '.(600 + intdiv($price - 300_000, 1000));
+        }
+
+        for ($price = 1_100_000; $price <= 2_000_000; $price += 100_000) {
+            $rows[] = $price.' '.(1300 + intdiv($price - 1_000_000, 100_000) * 70);
+        }
+
+        for ($price = 2_100_000; $price <= 3_000_000; $price += 100_000) {
+            $rows[] = $price.' '.(2000 + intdiv($price - 2_000_000, 100_000) * 50);
+        }
+
+        return implode("\n", $rows);
     }
 
     /** The founding price of a year is $79 for the first three months, then $119 (Wes, 30 December 2026). A price that HQ typed stays. */

@@ -30,6 +30,7 @@ Route::middleware(['auth', 'staff:money'])->prefix('admin/payouts')->controller(
         Route::post('/batches/{id}/back', 'back')->whereNumber('id');
         Route::post('/batches/{id}/again', 'again')->whereNumber('id');
         Route::post('/batches/{id}/stop', 'stop')->whereNumber('id');
+        Route::post('/{id}/now', 'now')->whereNumber('id');
         Route::post('/{id}/refuse', 'refuse')->whereNumber('id');
         Route::get('/people/{id}', 'person')->whereNumber('id');
         Route::post('/people/{id}', 'decide')->whereNumber('id');

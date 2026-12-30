@@ -22,7 +22,7 @@ final class AdminPayoutsController
     public function index(#[CurrentUser] User $user): Response
     {
         $asked = Withdrawal::query()->with('user:id,name,email')->where('status', 'asked')->orderBy('from_at')->orderBy('id')->limit(100)->get();
-        $sums = Withdrawal::query()->toBase()->selectRaw("coalesce(sum(net) filter (where status = 'asked'), 0) as asked, count(*) filter (where status = 'asked') as asked_people, coalesce(sum(net) filter (where status in ('prepared', 'sending', 'sent')), 0) as moving, coalesce(sum(net) filter (where status = 'paid' and paid_at >= ?), 0) as paid, count(*) filter (where status = 'failed' and returned_at >= ?) as failed", [now()->subDays(30), now()->subDays(30)])->firstOrFail();
+        $sums = Withdrawal::query()->toBase()->selectRaw("coalesce(sum(net) filter (where status = 'asked'), 0) as asked, count(distinct user_id) filter (where status = 'asked') as asked_people, coalesce(sum(net) filter (where status in ('prepared', 'sending', 'sent')), 0) as moving, coalesce(sum(net) filter (where status = 'paid' and paid_at >= ?), 0) as paid, count(*) filter (where status = 'failed' and returned_at >= ?) as failed", [now()->subDays(30), now()->subDays(30)])->firstOrFail();
         $months = TaxPaper::query()->toBase()->where('at', '>=', now('Australia/Melbourne')->startOfMonth()->subMonths(5))->selectRaw("to_char(at at time zone 'Australia/Melbourne', 'YYYY-MM') as month, sum(net) as net")->groupBy('month')->pluck('net', 'month');
 
         return Inertia::render('payouts/admin', [
@@ -41,6 +41,13 @@ final class AdminPayoutsController
         $batch = $this->cashier->prepare(array_map(intval(...), array_values($ids)), $user);
 
         return redirect("/admin/payouts/batches/{$batch->id}")->with('message', 'Prepared. Another person must agree now.');
+    }
+
+    public function now(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $this->cashier->skipWait(Withdrawal::query()->findOrFail($id), $user, $this->reason($request));
+
+        return back()->with('message', 'You can choose this payment now.');
     }
 
     public function show(#[CurrentUser] User $user, int $id): Response
