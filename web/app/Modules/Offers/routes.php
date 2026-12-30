@@ -9,6 +9,10 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth', 'module:module.offers'])->prefix('offers')->controller(OffersController::class)->group(function (): void {
     Route::post('/', 'store')->middleware(['role:agent,agency,staff,seller', 'can-do:offers', 'approved', 'agency-may:offers.by-agency', 'throttle:form']);
     Route::get('/', 'index');
+    Route::middleware(['role:agent,agency,staff', 'can-do:offers', 'module:offers.campaigns'])->controller(CampaignsController::class)->group(function (): void {
+        Route::get('/campaigns', 'index');
+        Route::get('/campaigns/download', 'download')->middleware('throttle:form');
+    });
     Route::prefix('setup/{home}')->whereNumber('home')->middleware(['role:agent,agency,staff,seller', 'can-do:offers', 'approved', 'agency-may:offers.by-agency'])->controller(SetupController::class)->group(function (): void {
         Route::get('/', 'show');
         Route::put('/', 'save');

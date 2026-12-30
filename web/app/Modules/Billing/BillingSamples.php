@@ -90,6 +90,13 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
             }
         }
 
+        // Prices for the test only. HQ sets the real ones under Boost and Featured.
+        if (! Product::query()->where('kind', Kind::Boost->value)->exists()) {
+            foreach ([5500, 11_000, 22_000] as $at => $cents) {
+                $this->sell(Product::query()->create(['kind' => Kind::Boost, 'name' => 'Boost $'.intdiv($cents, 100), 'position' => 240 + $at, 'rule' => (new Rule(days: 14))->toArray()]), $cents);
+            }
+        }
+
         $this->adverts();
         $this->priceList();
         $this->founding();

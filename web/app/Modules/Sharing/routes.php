@@ -30,6 +30,8 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/{key}/write', 'write')->where('key', '[a-z]+-[0-9]{1,2}')->middleware('throttle:form');
     });
 
+    Route::get('/share/canva', CanvaController::class)->middleware(['module:sharing.canva', 'role:agent,agency,staff,property-manager']);
+
     Route::middleware('module:sharing.earn')->controller(EarnController::class)->group(function (): void {
         Route::get('/share', 'overview');
         Route::get('/share/homes', 'index');

@@ -95,6 +95,20 @@ final class Trail implements ShareTrail
         ];
     }
 
+    public function ofHomes(array $listingIds): array
+    {
+        if ($listingIds === []) {
+            return [];
+        }
+
+        // The number of the home stands at the end of its address.
+        $ends = DB::table('share_links')->selectRaw("id, substring(path from '([0-9]{1,15})$')::bigint as home")->whereRaw("path ~ '^/property/([a-z0-9-]*-)?[0-9]{1,15}$'");
+
+        return DB::query()->fromSub($ends, 'links')->leftJoin('share_visits', 'share_visits.link_id', '=', 'links.id')->whereIn('links.home', $listingIds)
+            ->groupBy('links.home')->selectRaw('links.home, count(distinct links.id) as links, count(distinct share_visits.visitor) as people')->get()
+            ->mapWithKeys(fn (stdClass $one): array => [(int) $one->home => ['links' => (int) $one->links, 'people' => (int) $one->people]])->all();
+    }
+
     public function forHome(int $listingId): array
     {
         $steps = DB::table('share_steps')->where('listing_id', $listingId)->orderBy('created_at')->orderBy('id')->get()->groupBy('person');
