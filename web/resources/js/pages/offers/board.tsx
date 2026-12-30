@@ -14,7 +14,7 @@ import { Check, FileDown, FileText, Mail, Phone, UserRound } from '@/ui/icons';
 import { ReasonDialog } from '@/ui/reason-dialog';
 import type { Tone } from '@/ui/tone';
 import { CampaignFrame, campaignSteps, SmallTitle, StepFoot } from './campaign-frame';
-import { CampaignSign, RuleList, stages, terms, waitWords, when, type Common, type Legal, type More, type Progress, type Version } from './parts';
+import { CampaignSign, RuleList, stages, terms, TimeBoxes, useLeft, waitWords, when, type Common, type Legal, type More, type Progress, type Version } from './parts';
 import { LegalContacts, legalGaps, Notifications, OfferDetails, SaleMethod, SalesTeam, startData, Switch, TabRow, times, toSend, type Data, type DetailsTab, type Errors, type SetData } from './setup-steps';
 
 type Offer = { id: number; code: string; member: string | null; number: number; name: string; email: string | null; phone: string | null; status: 'in' | 'back' | 'chosen' | 'out'; flag: string | null; held: boolean; papers: string[]; legal: Legal | null; lead: number | null; marks: string[]; details: More | null; progress: Progress; progressWords: string | null; versions: Version[] };
@@ -54,12 +54,12 @@ export default function OfferBoard(props: Props) {
     // Why the winner cannot be selected yet, so nobody looks for a button that is not there.
     const why = !mayAct || !isLive ? null : standing.length === 0 ? null : round.stage === 'soon' ? 'The campaign has not started yet.' : !mayChoose ? `The rules say that nobody is selected before ${when(round.endsAt, home.zone)}.` : null;
     const able = mayChoose ? standing.filter((one) => one.status === 'in' && !one.held) : [];
-    const sign = { endsAt: round.endsAt, now, zone: home.zone, startsAt: round.stage === 'soon' ? round.startsAt : null, takes: round.takes, endless: round.endless, watchOnly: round.watchOnly, hasClock: true, waits: round.waits, label: round.label, price: home.price, count: props.buyerCount, best: best > 0 ? best : null, firm: null };
+    const sign = { endsAt: round.endsAt, now, zone: home.zone, startsAt: round.stage === 'soon' ? round.startsAt : null, takes: round.takes, endless: round.endless, paused: round.paused, chosen: round.stage === 'agreed', watchOnly: round.watchOnly, hasClock: true, waits: round.waits, label: round.label, price: home.price, count: props.buyerCount, best: best > 0 ? best : null, firm: null };
     return (
         <>
             <Head title={`Offers for ${fullAddress}`} />
             <CampaignFrame title="Campaign" back={{ href: '/offers', label: 'Back to Offers' }} address={fullAddress} under={home.price} photo={home.photo} badge={stage} heading="Campaign" steps={campaignSteps} at={step} top={top} lead={leads[step] ?? ''} onStep={go} closed={() => null} done={(one) => one < OFFERS}
-                actions={mayAct && isLive ? <Button look="line" onClick={() => setLater(true)}>{round.waits || round.endless ? 'Set the end' : isOver ? 'Ask for best offers' : 'Give more time'}</Button> : undefined}>
+                actions={mayAct && isLive ? <Button look="line" onClick={() => setLater(true)}>{round.waits || (round.endless && round.paused === null) ? 'Set the end' : isOver ? 'Ask for best offers' : 'Give more time'}</Button> : undefined}>
                 {!mayAct && <div className="mb-4"><Notice>SRE lets only the agent of this property and the seller answer offers. You can see everything here.</Notice></div>}
                 {(errors.offer ?? errors.how) && <div className="mb-4"><Notice tone="bad">{errors.offer ?? errors.how}</Notice></div>}
                 {step >= OFFERS && winner && round.stage === 'agreed' && <div className="mb-5 rounded-card border-2 border-chart-3 bg-good-soft p-4"><p className="text-lg font-bold">Winner: {winner.name}</p><p className="mt-1">{formatMoney(winner.versions[0]?.price ?? 0)}. {isSeller ? 'Your agent or conveyancer sends the contract now.' : 'Send the contract now.'} Nobody has to buy or sell until both have signed.{how && how !== 'the seller agrees' ? ` The seller said yes: ${how}.` : ''}</p>{mayAct && <div className="mt-4 flex flex-wrap gap-2.5"><Button busy={busy} onClick={() => post('finish')}>Both signed the contract</Button><Button look="line" onClick={() => setAsking('fell')}>It does not go ahead</Button></div>}</div>}
@@ -97,8 +97,7 @@ function BuyerOffers(props: List) {
             {watchOnly && <Notice>Make offers is off. Buyers register and hear the news. End this campaign and start a new one to take offers.</Notice>}
             {offers.length === 0 ? <Empty title="No offers found for this property">Buyers see the campaign on the page of the property. Share it, and tell the people who came to see it.</Empty> : <>
                 <Chips label="Which offers" items={groups} value={show} onChange={setShow} />
-                <div className="hidden overflow-x-auto xl:block"><table className="w-full text-left"><thead><tr className="border-b border-line-strong text-sm text-ink-soft">{['Member code', 'Buyer(s)', 'Price', 'Conditional', 'Loan', 'Deposit', 'Settlement'].map((word) => <th key={word} scope="col" className="px-2 py-2.5 font-medium whitespace-nowrap first:pl-0">{word}</th>)}</tr></thead>{shown.map((one) => <Line key={one.id} one={one} {...props} />)}</table></div>
-                <ul className="grid gap-3 xl:hidden">{shown.map((one) => <OfferCard key={one.id} one={one} {...props} />)}</ul>
+                <ul className="grid gap-3">{shown.map((one) => <OfferCard key={one.id} one={one} {...props} />)}</ul>
                 {shown.length === 0 && <p className="text-ink-soft">No offer has this status now.</p>}</>}
         </div>
     );
@@ -118,34 +117,18 @@ function StatusPick({ one, progress, isLive, tell }: List & { one: Offer }) {
 const WinButton = ({ one, able, wantsYes, pick, suggest, proposed, sellerNames }: List & { one: Offer }) => (!able.includes(one) ? null : wantsYes ? <Button onClick={() => pick(one)}>Select winner</Button> : proposed === one.id ? <span className="font-medium text-action-dark">{sellerNames.join(' and ')} decides now</span> : <Button look="line" onClick={() => suggest(one)}>Suggest it</Button>);
 const Marks = ({ one }: { one: Offer }) => <>{one.marks.map((mark) => <Badge key={mark} tone={mark === 'Highest' ? 'good' : 'info'}>{mark}</Badge>)}{one.flag && <Badge tone="warn">Same browser</Badge>}</>;
 
-function Line(props: List & { one: Offer }) {
-    const { one, conditions, read } = props;
-    const last = one.versions[0];
-    if (!last) return null;
-    const cell = 'px-2 py-3 align-top first:pl-0';
-    return (
-        <tbody className={`border-b border-line-strong ${one.status === 'chosen' ? 'bg-good-soft' : one.status === 'back' || one.status === 'out' ? 'text-ink-soft' : ''}`}><tr>
-            <td className={`${cell} font-medium tabular-nums`}>{one.member ?? '–'}<span className="block text-sm text-ink-soft">Shown as {one.code}</span></td>
-            <td className={cell}><strong className="block max-w-44 font-semibold wrap-anywhere">{names(one)}</strong>{one.details && <button type="button" onClick={() => read(one)} className={link}>Whole offer</button>}</td>
-            <td className={cell}><strong className="block text-lg whitespace-nowrap">{formatMoney(last.price)}</strong><span className="mt-1 flex flex-wrap gap-1"><Marks one={one} /></span></td>
-            <td className={cell}>{last.conditions.length === 0 ? <Badge tone="good">No</Badge> : <><Badge tone="warn">Yes</Badge><span className="mt-1 block max-w-40 text-sm text-ink-soft">{last.conditions.map((key) => conditions[key]).join(', ')}</span></>}</td>
-            <td className={`${cell} whitespace-nowrap`}>{loanWords(one)}</td><td className={`${cell} whitespace-nowrap`}>{formatMoney(last.depositCents)}{!last.isFixed && <span className="block text-sm text-ink-soft">{last.deposit}%</span>}</td><td className={`${cell} whitespace-nowrap`}>{settles(one)}</td>
-        </tr><tr><td colSpan={7} className="pb-3"><div className="flex flex-wrap items-end gap-x-5 gap-y-2">{one.phone && <a href={`tel:${one.phone.replace(/[^\d+]/g, '')}`} className={`${link} whitespace-nowrap`}><Phone size={16} aria-hidden />{one.phone}</a>}{one.email && <a href={`mailto:${one.email}`} className={link}><Mail size={16} aria-hidden />{one.email}</a>}{one.lead !== null && <Link href={`/leads/${one.lead}`} className={link}><UserRound size={16} aria-hidden />Lead</Link>}<span className="ml-auto flex flex-wrap items-end gap-2.5"><StatusPick {...props} /><WinButton {...props} /></span></div></td></tr></tbody>
-    );
-}
-
 function OfferCard(props: List & { one: Offer }) {
     const { one, conditions, read, zone } = props;
     const last = one.versions[0];
     if (!last) return null;
-    const rows: [string, ReactNode][] = [['Conditional', last.conditions.length === 0 ? 'No' : last.conditions.map((key) => conditions[key]).join(', ')], ['Loan', loanWords(one)], ['Deposit', `${formatMoney(last.depositCents)}${last.isFixed ? '' : ` (${last.deposit}%)`}`], ['Settlement', settles(one)], ['Member code', one.member ?? 'None']];
+    const facts: [string, ReactNode][] = [['Conditions', last.conditions.length === 0 ? 'None' : last.conditions.map((key) => conditions[key]).join(', ')], ['Loan', loanWords(one)], ['Deposit', <>{formatMoney(last.depositCents)}{!last.isFixed && <span className="font-normal text-ink-soft"> ({last.deposit}%)</span>}</>], ['Settlement', settles(one)]];
     return (
-        <li className={`rounded-card border p-4 ${one.status === 'chosen' ? 'border-2 border-chart-3 bg-good-soft' : one.status === 'back' || one.status === 'out' ? 'border-line bg-canvas' : 'border-line'}`}>
-            <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-2xl font-bold">{formatMoney(last.price)}</p><p className="font-medium">{names(one)}</p><p className="text-sm text-ink-soft">{when(last.at, zone)}, shown as {one.code}</p></div><div className="flex flex-wrap gap-1.5"><Marks one={one} /></div></div>
-            <dl className="mt-3 grid gap-x-6 sm:grid-cols-2">{rows.map(([word, value]) => <div key={word} className="flex justify-between gap-4 border-t border-line py-1.5"><dt className="text-ink-soft">{word}</dt><dd className="text-right font-medium">{value}</dd></div>)}</dl>
-            {one.flag && <p className="mt-2 text-sm text-ink-soft">{one.flag} Please look closely.</p>}
-            <div className="mt-1 flex flex-wrap gap-x-5">{one.details && <button type="button" onClick={() => read(one)} className={link}>Whole offer</button>}{one.phone && <a href={`tel:${one.phone.replace(/[^\d+]/g, '')}`} className={link}><Phone size={17} aria-hidden />{one.phone}</a>}{one.email && <a href={`mailto:${one.email}`} className={link}><Mail size={17} aria-hidden />Email</a>}{one.lead !== null && <Link href={`/leads/${one.lead}`} className={link}><UserRound size={17} aria-hidden />Lead</Link>}</div>
-            <div className="mt-2 flex flex-wrap items-end justify-between gap-3"><StatusPick {...props} /><WinButton {...props} /></div>
+        <li className={`overflow-hidden rounded-card border ${one.status === 'chosen' ? 'border-2 border-chart-3' : 'border-line'} ${one.status === 'back' || one.status === 'out' ? 'bg-canvas' : 'bg-surface'}`}>
+            <div className={`flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 pt-4 pb-3 ${one.status === 'chosen' ? 'bg-good-soft' : ''}`}><div className="min-w-0"><p className="text-lg font-semibold wrap-anywhere">{names(one)}</p><p className="text-sm text-ink-soft">{one.member ? `Member ${one.member}. ` : ''}Buyers see the code {one.code}</p><p className="text-sm text-ink-soft">Sent {when(last.at, zone)}</p></div><div className="grid gap-1.5 sm:justify-items-end"><p className="text-2xl leading-tight font-bold tabular-nums">{formatMoney(last.price)}</p><div className="flex flex-wrap gap-1.5 sm:justify-end"><Marks one={one} /></div></div></div>
+            <dl className="grid grid-cols-2 border-y border-line sm:grid-cols-4">{facts.map(([word, value]) => <div key={word} className="border-line px-4 py-2.5 not-first:sm:border-l nth-[n+3]:max-sm:border-t nth-[2n]:max-sm:border-l"><dt className="text-sm text-ink-soft">{word}</dt><dd className="font-medium wrap-anywhere">{value}</dd></div>)}</dl>
+            {one.flag && <p className="px-4 pt-2.5 text-sm text-ink-soft">{one.flag} Please look closely.</p>}
+            <div className="flex flex-wrap gap-x-5 px-4 pt-1">{one.details && <button type="button" onClick={() => read(one)} className={link}><FileText size={16} aria-hidden />Whole offer</button>}{one.phone && <a href={`tel:${one.phone.replace(/[^\d+]/g, '')}`} className={link}><Phone size={16} aria-hidden />{one.phone}</a>}{one.email && <a href={`mailto:${one.email}`} className={`${link} wrap-anywhere`}><Mail size={16} aria-hidden />{one.email}</a>}{one.lead !== null && <Link href={`/leads/${one.lead}`} className={link}><UserRound size={16} aria-hidden />Lead</Link>}</div>
+            <div className="flex flex-wrap items-end justify-between gap-3 px-4 pt-1 pb-4"><StatusPick {...props} /><WinButton {...props} /></div>
         </li>
     );
 }
@@ -187,11 +170,12 @@ function AfterLaunch({ step, round, home, now, setup, labels, allSees, lateMinut
     return (
         <>
             {step === DETAILS && <TabRow value={tab} onChange={setTab} />}
-            {!isFree && <div className="mb-5"><Notice>Every buyer read this at the start, so it stays the same for all of them.{step === DETAILS && tab === 'Countdown' && isLive ? <> You can give more time. <button type="button" onClick={more} className="min-h-11 font-semibold underline">Set the end</button></> : ''}</Notice></div>}
+            {!isFree && !(step === DETAILS && tab === 'Countdown') && <div className="mb-5"><Notice>Every buyer read this at the start, so it stays the same for all of them.</Notice></div>}
+            {step === DETAILS && tab === 'Countdown' ? <Clock round={round} zone={home.zone} now={now} isLive={isLive} more={more} rules={rules} toMessages={() => setTab('Notifications')} /> : <>
             <fieldset disabled={!isFree || !isLive} className="min-w-0 disabled:opacity-80"><legend className="sr-only">{campaignSteps[step]?.label}</legend>
                 {step === 0 && <SaleMethod {...shared} />}{step === TEAM && <SalesTeam {...shared} agents={agents} team={team} />}{step === LEGAL && <LegalContacts {...shared} buyer={winner} />}
                 {step === DETAILS && (tab === 'Notifications' ? <div className="grid gap-4"><Notifications data={data} set={set} address={fullAddress} agency={agents[0] ?? home.host} />{!round.endless && <><Switch on={data.options.near} set={(on) => set('options', { ...data.options, near: on })} title="Send SMS to buyers when timer hits 70%" words="Also buyers who started an offer and did not send it." /><Switch on={data.options.hour} set={(on) => set('options', { ...data.options, hour: on })} title="Send SMS 1h before deadline" words="The last call, to every registered buyer." /></>}</div> : <OfferDetails {...shared} tab={tab} now={now} zone={home.zone} address={fullAddress} agency={agents[0] ?? home.host} late={lateMinutes} labels={labels} conditions={conditions} mayShowBest={mayShowBest} sees={allSees} />)}
-            </fieldset>
+            </fieldset></>}
             {step === 0 && <div className="mt-6 grid gap-3"><SmallTitle>The rules every buyer read</SmallTitle><RuleList rules={rules} /></div>}
             {isFree && isLive && <StepFoot left={<span />} state={state}><Button className="min-h-12 max-sm:w-full" disabled={!open} busy={state === 'Saving'} onClick={save}>Save changes</Button></StepFoot>}
         </>
@@ -241,6 +225,27 @@ function SayYes({ round, one, isSeller, agentDecides, conditions, asksCode, done
             {asksCode && (sent ? <div><CodeField label="The code we sent to your mobile" value={form.data.code} onChange={(value) => form.setData('code', value)} error={form.errors.code} /><button type="button" disabled={sending} onClick={code} className="mt-1 min-h-11 font-medium text-action-dark underline">Send a new code</button></div> : problem && <Notice tone="bad">{problem}{problem.startsWith('Add your mobile') && <> <Link href="/account/security" className="font-semibold underline">Add my mobile</Link></>}</Notice>)}
             <div className="grid grid-cols-2 gap-2.5"><Button look="line" onClick={done}>Not yet</Button>{asksCode && !sent ? <Button busy={sending} disabled={!isReady} onClick={code}>Send me a code</Button> : <Button type="submit" busy={form.processing} disabled={!isReady || (asksCode && form.data.code.length < 6)}>Select winner</Button>}</div>
         </form>
+    );
+}
+
+/** The countdown after the launch: pause it, go on, give more time, or end it. The rules stay to read. */
+function Clock({ round, zone, now, isLive, more, rules, toMessages }: { round: Props['round']; zone: string; now: string; isLive: boolean; more: () => void; rules: string[]; toMessages: () => void }) {
+    const [asking, setAsking] = useState<'pause' | 'none' | null>(null);
+    const [busy, setBusy] = useState(false);
+    const left = useLeft(round.endsAt, now);
+    const paused = round.paused ?? null;
+    const runs = paused === null && !round.endless && round.waits === null && round.stage === 'takes';
+    const send = (to: 'pause' | 'resume' | 'none') => router.post(`/offers/${round.id}/clock`, { to }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => { setBusy(false); setAsking(null); } });
+    const note = paused !== null ? 'Paused. Buyers can still offer' : round.endless ? 'No countdown' : round.waits ? 'Waiting to start' : left > 0 ? `${round.label ?? 'Offers close'} ${when(round.endsAt, zone)}` : 'Closed';
+    return (
+        <div className="grid gap-6">
+            <SmallTitle>Countdown timer</SmallTitle>
+            <TimeBoxes left={paused !== null ? paused * 1000 : round.endless || round.waits ? 0 : left} note={note} />
+            {isLive && <div className="grid gap-2.5 sm:grid-cols-3">{paused !== null ? <Button className="min-h-12" busy={busy} onClick={() => send('resume')}>Resume</Button> : <Button look="line" className="min-h-12" disabled={!runs} onClick={() => setAsking('pause')}>Pause</Button>}<Button look="line" className="min-h-12" onClick={more}>{round.waits || (round.endless && paused === null) ? 'Set the end' : 'Give more time'}</Button><Button look="line" className="min-h-12" disabled={round.method === 'tender' || (round.endless && paused === null) || round.stage !== 'takes'} onClick={() => setAsking('none')}>End the countdown</Button></div>}
+            {round.method === 'tender' && <Notice>A tender closes on its day, so its countdown cannot be ended.</Notice>}
+            <div className="grid gap-3"><SmallTitle>What every buyer read</SmallTitle><RuleList rules={rules} /><p className="text-ink-soft">These rules stay the same for all buyers after the launch, so nobody gets a better chance. The two reminders by SMS are under <button type="button" onClick={toMessages} className="min-h-11 font-semibold text-action-dark underline">Notifications</button>.</p></div>
+            <Dialog title={asking === 'none' ? 'End the countdown?' : 'Pause the countdown?'} open={asking !== null} onClose={() => setAsking(null)}><ul className="list-disc space-y-1.5 pl-5">{(asking === 'none' ? ['There is no closing time any more.', 'Buyers can offer until you select a winner. You can do that at any time.', 'Every buyer hears it now. Nobody loses time.'] : ['The clock stands still, and the time that is left is kept.', 'Buyers can still make an offer, or a better one.', 'Every buyer hears it now, and again when you press Resume.']).map((one) => <li key={one}>{one}</li>)}</ul><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setAsking(null)}>Not now</Button><Button busy={busy} onClick={() => asking && send(asking)}>{asking === 'none' ? 'End it' : 'Pause it'}</Button></div></Dialog>
+        </div>
     );
 }
 

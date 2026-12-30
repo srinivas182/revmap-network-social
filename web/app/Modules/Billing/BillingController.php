@@ -32,9 +32,10 @@ final class BillingController
     {
         $show = array_key_exists((string) $request->string('show'), self::SHOW) ? (string) $request->string('show') : 'all';
         $role = $this->current->get();
-        $payer = Payer::for($user, $role);
-        // Someone who pays for themselves sees their own bills here, not the agency's.
-        $mine = $role?->paysOwn ? [$payer->id] : (Payer::seenBy($user, $role) ?: [$payer->id]);
+        $payer = $this->payer($user);
+        // Someone who pays for themselves, or who may not see the agency's money, sees their own bills here.
+        $isOwn = $role?->paysOwn || $payer->agency_id === null;
+        $mine = $isOwn ? [$payer->id] : (Payer::seenBy($user, $role) ?: [$payer->id]);
         $bills = Bill::query()->with('lines')->whereIn('payer_id', $mine)->whereNotNull('number')->when($show !== 'all', fn (Builder $query) => $query->whereIn('kind', array_column(self::SHOW[$show] ?? [], 'value')))->latest('id')->cursorPaginate(25)->withQueryString();
         $kinds = Bill::query()->toBase()->whereIn('payer_id', $mine)->whereNotNull('number')->selectRaw('kind, count(*) as total')->groupBy('kind')->pluck('total', 'kind')->all();
         $parts = FeePart::query()->with('plan')->where('status', 'waiting')->whereHas('plan', fn ($plan) => $plan->whereIn('payer_id', $mine))->orderBy('due_on')->limit(50)->get();
@@ -44,7 +45,7 @@ final class BillingController
 
         return Inertia::render('billing/index', [
             'show' => $show, 'kinds' => ['all' => array_sum($kinds), ...array_map(fn (array $some): int => (int) array_sum(array_intersect_key($kinds, array_flip(array_column($some, 'value')))), self::SHOW)],
-            'payer' => $payer->only(['name', 'email', 'abn']), 'method' => $payer->method['label'] ?? null, 'self' => $role->paysOwn ?? false, 'monthly' => $payer->monthly_limit === null ? null : ['limit' => $payer->monthly_limit, 'used' => $payer->open(), 'on' => Product::today()->addMonthNoOverflow()->startOfMonth()->toDateString(), 'next' => (int) FeePart::query()->where('status', 'waiting')->where('due_on', '<=', Product::today()->addMonthNoOverflow()->startOfMonth())->whereHas('plan', fn ($plan) => $plan->where('payer_id', $payer->id))->sum('amount')], 'owed' => (int) ($owed->total ?? 0), 'owedCount' => (int) ($owed->count ?? 0), 'late' => (int) ($owed->late ?? 0),
+            'payer' => $payer->only(['name', 'email', 'abn']), 'method' => $payer->method['label'] ?? null, 'self' => $role?->agencyId !== null && $isOwn, 'monthly' => $payer->monthly_limit === null ? null : ['limit' => $payer->monthly_limit, 'used' => $payer->open(), 'on' => Product::today()->addMonthNoOverflow()->startOfMonth()->toDateString(), 'next' => (int) FeePart::query()->where('status', 'waiting')->where('due_on', '<=', Product::today()->addMonthNoOverflow()->startOfMonth())->whereHas('plan', fn ($plan) => $plan->where('payer_id', $payer->id))->sum('amount')], 'owed' => (int) ($owed->total ?? 0), 'owedCount' => (int) ($owed->count ?? 0), 'late' => (int) ($owed->late ?? 0),
             'months' => array_map(fn (int $ago): array => ['at' => $at = Product::today()->startOfMonth()->subMonths($ago)->format('Y-m'), 'total' => (int) ($year[$at] ?? 0)], range(11, 0)),
             'next' => $parts->map(fn (FeePart $one): array => ['id' => $one->id, 'on' => ($payer->monthly_limit === null || $one->due_on->day === 1 ? $one->due_on : $one->due_on->addMonthNoOverflow()->startOfMonth())->toDateString(), 'amount' => $one->amount, 'words' => $one->plan->words, 'home' => $addresses[$one->plan->listing_id] ?? null, 'mayChange' => $one->from_on !== null]),
             'bills' => array_map(self::card(...), $bills->items()), 'older' => $bills->nextPageUrl(), 'newer' => $bills->previousPageUrl(),
@@ -135,14 +136,14 @@ final class BillingController
             throw ValidationException::withMessages(['abn' => 'An ABN has 11 numbers.']);
         }
 
-        Payer::for($user, $this->current->get())->update(['name' => $input['name'], 'email' => $input['email'], 'abn' => $abn]);
+        $this->payer($user)->update(['name' => $input['name'], 'email' => $input['email'], 'abn' => $abn]);
 
         return back()->with('message', 'Saved. New invoices use these details.');
     }
 
     public function forget(#[CurrentUser] User $user, Stripe $stripe): RedirectResponse
     {
-        $payer = Payer::for($user, $this->current->get());
+        $payer = $this->payer($user);
         $method = $payer->method;
         $payer->update(['method' => null]);
         // It also ends the agreement at the bank.
@@ -155,6 +156,14 @@ final class BillingController
     public static function card(Bill $bill): array
     {
         return ['id' => $bill->id, 'number' => $bill->number, 'words' => $bill->words(), 'status' => $bill->status, 'total' => $bill->total, 'refunded' => $bill->refunded, 'on' => $bill->issued_on?->toDateString(), 'due' => $bill->due_on?->toDateString(), 'paidWith' => $bill->paid_with];
+    }
+
+    /** Who pays on this page: the agency, for people who may see its money. Everyone else pays for themselves. */
+    private function payer(User $user): Payer
+    {
+        $role = $this->current->get();
+
+        return Payer::for($user, $role?->can(Permission::Billing) ? $role : null);
     }
 
     private function mine(User $user, int $id): Bill

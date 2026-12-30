@@ -2,7 +2,7 @@ import { Activity } from '@/ui/icons';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowLeft, ExternalLink, Lightbulb, MessageCircle, Phone, Share2 } from '@/ui/icons';
 import { useState } from 'react';
-import { formatDate, formatDay, formatNumber } from '@/lib/format';
+import { formatDate, formatDay, formatMoney, formatNumber } from '@/lib/format';
 import { GiftCard } from '@/pages/groups/gift';
 import { OffersCard, type OnPage } from '@/pages/offers/parts';
 import { Button, ButtonLink } from '@/ui/button';
@@ -13,13 +13,15 @@ import { Toggle } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 import { ShareDialog } from '@/ui/public/share-dialog';
 import { Face } from './agents';
+import { StopSelling } from './stop';
 import { people, type Numbers, type SoldHome } from './parts';
 
 type Report = { id: number; week: string; numbers: Record<string, number>; advice: string[]; note: string | null };
 type Life = { name: string; until: string | null; rest: number; rate: Rate | null };
-type Props = { todo: string[]; life: Life | null; offers: OnPage; home: SoldHome; numbers: Numbers; days: { at: string; total: number }[]; agent: { name: string; photo: string | null; phone: string | null; slug: string; agency: string | null } | null; visits: { id: number; start: string; end: string }[]; zone: string; note: { words: string; at: string } | null; reads: boolean; wantsReport: boolean; card: number | null; reports: Report[]; advice: string[] };
+export type Paid = { id: number; number: string; words: string; on: string; total: number; refunded: number; status: string };
+type Props = { bills: Paid[]; todo: string[]; life: Life | null; offers: OnPage; home: SoldHome; numbers: Numbers; days: { at: string; total: number }[]; agent: { name: string; photo: string | null; phone: string | null; slug: string; agency: string | null } | null; visits: { id: number; start: string; end: string }[]; zone: string; note: { words: string; at: string } | null; reads: boolean; wantsReport: boolean; card: number | null; reports: Report[]; advice: string[] };
 
-export default function Follow({ home, numbers, days, agent, visits, zone, note, reads, wantsReport, card, reports, advice, offers, life, todo }: Props) {
+export default function Follow({ home, numbers, days, agent, visits, zone, note, reads, wantsReport, card, reports, advice, offers, life, todo, bills }: Props) {
     const { pulse } = usePage().props as unknown as { pulse?: boolean };
     const [sharing, setSharing] = useState(false);
     const when = (iso: string) => new Intl.DateTimeFormat('en-AU', { timeZone: zone, weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
@@ -44,7 +46,8 @@ export default function Follow({ home, numbers, days, agent, visits, zone, note,
                 </div>
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     {agent ? <Card title="Your agent"><div className="flex items-center gap-3"><Face name={agent.name} photo={agent.photo} /><div><p className="text-lg font-semibold">{agent.name}</p><p className="text-ink-soft">{agent.agency}</p></div></div>{note && <div className="mt-3 rounded-control bg-canvas px-4 py-3"><p className="whitespace-pre-line">{note.words}</p><p className="mt-1 text-sm text-ink-soft">{formatDay(note.at.slice(0, 10))}</p></div>}<div className="mt-4 grid gap-2.5">{agent.phone && <a href={`tel:${agent.phone}`} className="flex min-h-11 items-center justify-center gap-2 rounded-control bg-action px-5 font-semibold text-white hover:bg-action-dark"><Phone size={18} aria-hidden />Call {agent.name.split(' ')[0]}</a>}{reads && <ButtonLink href="/messages" look="line"><MessageCircle size={18} aria-hidden />Read the chats</ButtonLink>}{card && <ButtonLink href={`/sell/cards/${card}`} look="line">Our agreement here</ButtonLink>}</div></Card> : home.byOwner && <Card title="You sell it yourself">{numbers.waiting > 0 && <p className="mb-3"><Badge tone="warn">{`${people(numbers.waiting)} wait for you`}</Badge></p>}<div className="grid gap-2.5"><ButtonLink href="/leads">Answer buyers</ButtonLink><ButtonLink href="/inspections" look="line">Open times and visits</ButtonLink><ButtonLink href={`/listings/${home.id}`} look="line">Change the listing</ButtonLink>{card && <ButtonLink href={`/sell/cards/${card}`} look="line">Ask an agent instead</ButtonLink>}</div></Card>}
-                    {life && <Card title="Your package"><p className="text-lg font-semibold">{life.name}</p>{life.until && !home.isEnded && <p>Paid, and good until <strong className="font-semibold">{formatDate(life.until)}</strong>.</p>}{life.rate && <DayRate rate={life.rate} mine />}<ButtonLink look="line" href="/billing?show=homes" className="mt-3 w-full">Invoices and money back</ButtonLink></Card>}
+                    {life && <Card title="Your package"><p className="text-lg font-semibold">{life.name}</p>{life.until && !home.isEnded && <p>Paid, and good until <strong className="font-semibold">{formatDate(life.until)}</strong>.</p>}{life.rate && <DayRate rate={life.rate} mine />}<StopSelling path={`/sell/homes/${home.id}/stop`} rate={life.rate} /></Card>}
+                    {bills.length > 0 && <Card title="What you paid for this home" action={{ label: 'All invoices', href: '/billing' }}><ul>{bills.map((one) => <li key={one.id} className="border-t border-line first:border-0"><Link href={`/billing/${one.id}`} className="flex min-h-13 items-center justify-between gap-3 py-2.5 hover:underline"><span className="min-w-0"><strong className="block font-semibold">{one.number}</strong><span className="text-sm text-ink-soft">{formatDate(one.on)}</span></span><span className="text-right"><strong className="block font-semibold">{formatMoney(one.total)}</strong><span className={`text-sm ${one.refunded > 0 || one.status === 'paid' ? 'text-good' : 'text-warn'}`}>{one.refunded > 0 ? `${formatMoney(one.refunded)} back to you` : one.status === 'paid' ? 'Paid' : one.status === 'open' || one.status === 'late' ? 'To pay' : 'Not paid'}</span></span></Link></li>)}</ul></Card>}
                     {offers !== null && <OffersCard home={home.id} offers={offers} zone={zone} />}
                     <GiftCard home={home.id} />
                     <Card title="Next open times">{visits.length === 0 ? <p className="text-ink-soft">None are listed now.</p> : <ul>{visits.map((one) => <li key={one.id} className="border-t border-line py-2.5 font-medium first:border-0">{when(one.start)}</li>)}</ul>}</Card>

@@ -53,7 +53,7 @@ final class AgentController
         $ask = $this->find($user, $id);
         $input = $request->validate([
             'way' => ['required', Rule::in(['percent', 'fixed'])], 'percent' => ['nullable', 'required_if:way,percent', 'numeric', 'min:0.1', 'max:10'], 'fixed' => ['nullable', 'required_if:way,fixed', 'integer', 'min:1', 'max:1000000'], 'marketing' => ['required', 'integer', 'min:0', 'max:1000000'], 'days' => ['required', 'integer', 'min:0', 'max:180'], 'answer' => ['nullable', 'string', 'max:1000'],
-        ], ['percent.required_if' => 'Type your part, such as 2.0.', 'fixed.required_if' => 'Type the amount.', 'marketing.required' => 'Type 0 when there is none.', 'days.required' => 'Type the days, or 0.', 'percent.max' => 'Type a percent, such as 2.0.']);
+        ], ['percent.required_if' => 'Type your part, such as 2.0.', 'fixed.required_if' => 'Type the amount.', 'marketing.required' => 'Type 0 when there is none.', 'days.required' => 'Type the days, or 0.', 'percent.max' => 'A fee is 10% at most. Such as 2 for two percent.', 'percent.min' => 'Type at least 0.1.', 'percent.numeric' => 'Type a number, such as 2.0.']);
         $this->desk->answer($ask, ['percent' => $input['way'] === 'percent' ? (float) $input['percent'] : null, 'fixed' => $input['way'] === 'fixed' ? (int) $input['fixed'] : null, 'marketing' => (int) $input['marketing'], 'days' => (int) $input['days'], 'answer' => $input['answer'] ?? null]);
 
         return back()->with('message', 'Sent. The owner sees it now.');

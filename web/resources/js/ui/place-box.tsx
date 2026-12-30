@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Must } from './field';
 
+/** What was found before, for this visit. Addresses and suburbs do not change while someone types. */
+const known = new Map<string, unknown[]>();
+
 /** A text box that suggests while someone types. Arrow keys, Enter and Escape work as people expect. */
 export function PlaceBox<Item>({ label, hideLabel = false, small = false, value, onChange, address, words, onPick, onEnter, placeholder, className = '', children, none, must = false, disabled = false, eager = false, onNone }: {
     must?: boolean; disabled?: boolean;
@@ -25,12 +28,15 @@ export function PlaceBox<Item>({ label, hideLabel = false, small = false, value,
     useEffect(() => {
         if (!typed.current || value.trim().length < 2) return;
         const stop = new AbortController();
+        const path = `${address}${address.includes('?') ? '&' : '?'}q=${encodeURIComponent(value.trim().toLowerCase())}`;
+        const kept = address.startsWith('/places/') ? (known.get(path) as Item[] | undefined) : undefined;
         const timer = setTimeout(() => {
-            fetch(`${address}${address.includes('?') ? '&' : '?'}q=${encodeURIComponent(value.trim())}`, { headers: { Accept: 'application/json' }, signal: stop.signal })
-                .then((answer) => (answer.ok ? (answer.json() as Promise<Item[]>) : []))
-                .then((found) => { setItems(found); setAt(-1); setOpen(found.length > 0); setEmpty(found.length === 0); if (found.length === 0 && told.current !== value) { told.current = value; missing.current?.(value.trim()); } })
+            (kept ? Promise.resolve(kept) : fetch(path, { headers: { Accept: 'application/json' }, signal: stop.signal }).then((answer) => (answer.ok ? (answer.json() as Promise<Item[]>) : [])))
+                .then((found) => {
+                    if (!kept && address.startsWith('/places/')) { if (known.size > 300) known.clear(); known.set(path, found); }
+                     setItems(found); setAt(-1); setOpen(found.length > 0); setEmpty(found.length === 0); if (found.length === 0 && told.current !== value) { told.current = value; missing.current?.(value.trim()); } })
                 .catch(() => undefined);
-        }, 160);
+        }, kept ? 0 : 160);
         return () => { clearTimeout(timer); stop.abort(); };
     }, [value, address]);
     const pick = (item: Item) => { typed.current = false; setOpen(false); setItems([]); onPick(item); };

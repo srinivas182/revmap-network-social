@@ -5,14 +5,17 @@ import { Dialog } from '@/ui/dialog';
 import { say } from '@/ui/toast';
 import { PropertyCard } from '@/ui/public/property-card';
 import { ShareDialog } from '@/ui/public/share-dialog';
+import { useCompare } from './compare-tray';
 import { SaveHome } from './save-home';
 import { FeatureWindow } from './feature-window';
 import { landSize, type Card } from './types';
 
 /** One home from a search, on the approved property card. */
-export function HomeCard({ home, saved = false, onRemoved, compared, onCompare, secret = false, snb = false, onPick, picked }: { /** The SNB switch of the search is on. The amount shows only then, as on the website before. */ snb?: boolean; onPick?: () => void; picked?: boolean; home: Card; secret?: boolean; saved?: boolean; onRemoved?: () => void; compared?: boolean; onCompare?: () => void }) {
+export function HomeCard({ home, saved = false, onRemoved, secret = false, snb = false, onPick, picked }: { /** The SNB switch of the search is on. The amount shows only then, as on the website before. */ snb?: boolean; onPick?: () => void; picked?: boolean; home: Card; secret?: boolean; saved?: boolean; onRemoved?: () => void; }) {
     const { auth, offering } = usePage().props as unknown as { auth: { user: unknown }; offering?: Record<string, number> };
     const signedIn = auth.user !== null;
+    const compare = useCompare();
+    const round = offering?.[home.id] ?? home.offer;
     const [sharing, setSharing] = useState(false);
     const [isSaved, setIsSaved] = useState(saved);
     const [asking, setAsking] = useState(false);
@@ -26,7 +29,7 @@ export function HomeCard({ home, saved = false, onRemoved, compared, onCompare, 
     };
     return (
         <div className="flex h-full flex-col">
-            <div className="min-h-0 flex-1"><PropertyCard key={home.id} offer={offering?.[home.id] ? `/offers/${offering[home.id]}` : undefined} saved={isSaved} onSave={save} onPick={onPick} picked={picked} onShare={secret ? undefined : () => setSharing(true)} compared={compared} onCompare={onCompare} onFeatures={() => setFeatures(true)} property={{
+            <div className="min-h-0 flex-1"><PropertyCard key={home.id} offer={round ? `/offers/${round}` : undefined} saved={isSaved} onSave={save} onPick={onPick} picked={picked} onShare={secret ? undefined : () => setSharing(true)} compared={compare.list.some((one) => one.id === home.id)} onCompare={secret ? undefined : () => compare.flip(home)} onFeatures={() => setFeatures(true)} property={{
                 href: `/property/${home.slug}`, agency: { name: home.agency, logo: home.agencyLogo ?? undefined, colour: home.colour ?? undefined }, agent: { name: home.agent ?? home.agency, photo: home.agentPhoto ?? undefined }, photos: home.photos, mark: home.mark ?? null, badge: home.status === 'active' ? null : home.statusLabel, bonus: snb && home.bonus ? `$${home.bonus.toLocaleString('en-AU')}` : null, price: home.price, address: home.address,
                 beds: home.beds ?? undefined, baths: home.baths ?? undefined, cars: home.cars ?? undefined, land: home.land ? landSize(home.land) : undefined, kind: home.kind ?? undefined, wishes: home.wishes,
             }} /></div>

@@ -1,19 +1,20 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { BellRing, CalendarClock, ChevronDown, Lock, X } from '@/ui/icons';
+import { BellRing, ChevronDown, Lock, X } from '@/ui/icons';
 import { useState } from 'react';
 import { clockDay, clockShortDay } from '@/lib/clock';
 import { formatDay, formatMoney, formatNumber } from '@/lib/format';
-import { HomeCard } from '@/pages/search/home-card';
-import type { Card as Home } from '@/pages/search/types';
+import type { MapSpec } from '@/lib/map';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Notice } from '@/ui/card';
 import { SelectField, TextField } from '@/ui/field';
 import { PlaceBox } from '@/ui/place-box';
 import { SiteShell, wide } from '@/ui/public/site-shell';
 
+import { EarlyHomes, type EarlyHome } from './early-homes';
+
 type Place = { slug: string; label: string };
 type Props = {
-    isMember: boolean; ends: string | null; signedIn: boolean; canPay: boolean; fits: number[]; homes: (Home & { opens: string | null; step: 'agents' | 'members'; members: string | null })[]; soon: { suburb: string; state: string; beds: number | null; opens: string }[]; isPro: boolean; areas: Area[]; isFull: boolean; seen: number; mostHomes: number; invites: Invite[]; left: number; total: number; first: number; next: string | null; suburbs: { name: string; count: number }[]; days: number;
+    isMember: boolean; ends: string | null; signedIn: boolean; canPay: boolean; fits: number[]; map: MapSpec | null; homes: EarlyHome[]; soon: { suburb: string; state: string; beds: number | null; opens: string }[]; isPro: boolean; areas: Area[]; isFull: boolean; seen: number; mostHomes: number; invites: Invite[]; left: number; total: number; first: number; next: string | null; suburbs: { name: string; count: number }[]; days: number;
     packs: { id: number; name: string; days: number; price: number | null; later: { cents: number; on: string } | null }[]; wants: { places: Place[]; most: number | null; beds: number | null };
 };
 type Area = { suburb: string; state: string; postcode: string; agents: number; members: number; open: number; sold: number; days: number | null };
@@ -24,12 +25,10 @@ export default function EarlyAccess(props: Props) {
     const { soon, isPro, areas, isFull, seen, mostHomes, invites, left, isMember, ends, signedIn, canPay, fits, homes, total, first, next, suburbs, days, packs } = props;
     const wrong = (usePage().props.errors as Record<string, string>).order;
     const [busy, setBusy] = useState<number | null>(null);
-    const [all, setAll] = useState(false);
     const [more, setMore] = useState(false);
     const buy = (id: number) => router.post('/early', { product: id }, { onStart: () => setBusy(id), onFinish: () => setBusy(null) });
     /** Homes that only agents see now, and the day when the next one opens to members. */
     const waiting = first > 0 && next ? `${formatNumber(first)} ${first === 1 ? 'home is' : 'homes are'} with agents first. The next one opens to members on ${clockDay(next, zone)}.` : null;
-    const chosen = isMember && !all && fits.length > 0 && fits.length < homes.length ? homes.filter((one) => fits.includes(one.id)) : homes;
     return (
         <SiteShell title="Early Access">
             <div className={`${wide} py-6 lg:py-10`}>
@@ -39,8 +38,7 @@ export default function EarlyAccess(props: Props) {
                 {!isPro && !isMember && !isFull && seen > 0 && <div className="mt-4"><Notice>You are a guest of a member. You have seen {seen} of {mostHomes} homes.</Notice></div>}
                 {!isMember && !isPro && <ol className="mt-6 grid gap-3 sm:grid-cols-3">{stepWords.map(([name, words, colour], index) => <li key={name} className="flex gap-3 rounded-card border border-line p-4"><span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-pill font-bold text-white ${colour}`}>{index + 1}</span><span><strong className="block font-semibold">{name}</strong><span className="text-ink-soft">{words}</span></span></li>)}</ol>}
                 {wrong && <div className="mt-4"><Notice tone="bad">{wrong}</Notice></div>}
-                {homes.length > 0 && <section className="mt-7"><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="text-2xl font-bold">{chosen === homes ? `${formatNumber(homes.length)} ${homes.length === 1 ? 'home' : 'homes'} now` : `${formatNumber(chosen.length)} fit you`}</h2>{isMember && fits.length > 0 && fits.length < homes.length && <button type="button" onClick={() => setAll(!all)} className="min-h-11 font-medium text-action-dark underline">{all ? 'Only what fits me' : `Show all ${formatNumber(homes.length)}`}</button>}</div>
-                    <ul className="grid gap-5 *:min-w-0 sm:grid-cols-2 lg:grid-cols-3">{chosen.map((home) => <li key={home.id} className="flex flex-col"><div className="flex-1"><HomeCard home={home} secret /></div>{home.opens && <p className="mt-2 flex items-start gap-2 px-1 text-ink-soft"><CalendarClock size={18} aria-hidden className="mt-1 shrink-0" /><span>{home.step === 'agents' && home.members && <span className="block">Agents only until {clockShortDay(home.members, zone)}</span>}Opens for everyone {clockShortDay(home.opens, zone)}</span></p>}</li>)}</ul></section>}
+                {homes.length > 0 && <EarlyHomes homes={homes} fits={isMember ? fits : []} map={props.map} />}
                 {(isMember || isPro) && homes.length === 0 && <div className="mt-7 rounded-card border border-line p-6 text-center"><p className="text-xl font-semibold">{first > 0 ? 'No home is open to members today' : 'No home is in Early Access today'}</p>{waiting && <p className="mt-1">{waiting}</p>}<p className="mt-1 text-ink-soft">Tell us what you look for, and you hear it the moment one comes.</p></div>}
                 {soon.length > 0 && <section className="mt-8"><h2 className="text-2xl font-bold">Coming soon</h2><ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{soon.slice(0, 24).map((one, index) => <li key={index} className="flex items-center gap-3 rounded-card border border-line p-4"><Lock size={22} aria-hidden className="shrink-0 text-action-dark" /><span><strong className="block font-semibold">{one.beds ? `${one.beds} bedrooms in ${one.suburb}` : `A home in ${one.suburb}`}</strong><span className="text-ink-soft">Opens for everyone {clockShortDay(one.opens, zone)}</span></span></li>)}</ul></section>}
                 {!isPro && <div className="mt-8 grid gap-5 lg:grid-cols-[1.3fr_1fr] lg:items-start lg:gap-8">

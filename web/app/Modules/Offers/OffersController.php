@@ -252,6 +252,15 @@ final class OffersController
         return back()->with('message', 'Saved. Every buyer got the new time.');
     }
 
+    public function clock(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $round = $this->hosted($user, $id);
+        $to = $request->validate(['to' => ['required', Rule::in(['pause', 'resume', 'none'])]])['to'];
+        $to === 'none' ? $this->deal->noClock($round, $user) : $this->deal->pause($round, $user, $to === 'pause');
+
+        return back()->with('message', ['pause' => 'Paused. Every buyer knows it.', 'resume' => 'The countdown runs again. Every buyer knows it.', 'none' => 'The countdown ended. Every buyer knows it.'][$to]);
+    }
+
     /** ID of a buyer. Each opening is in the record. */
     public function paper(#[CurrentUser] User $user, SafeFiles $files, int $id, int $offer, int $at): HttpResponse
     {

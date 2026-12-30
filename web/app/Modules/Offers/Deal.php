@@ -315,11 +315,44 @@ final readonly class Deal
             $home = $this->home($round);
             self::refuseIf($round->status !== 'open', 'Offers are closed.', 'day');
             self::refuseIf((! $round->waits() && ! $round->isEndless() && $end->lte($round->ends_at)) || $end->isPast(), 'Choose a time after the one it has now.', 'day');
+            self::refuseIf($round->pausedFor() !== null && $end->lt(now()->addSeconds((int) $round->pausedFor())), 'Buyers had more time than this when you paused. Choose a later time, or press Resume.', 'day');
             $wasClosed = ! $round->takesOffers();
-            $round->update(['ends_at' => $end, 'first_end' => $end, 'told_end_at' => null, 'proposed_id' => null, 'options' => $round->options === null ? null : [...$round->options, 'starts' => null, 'endless' => false]]);
+            $round->update(['ends_at' => $end, 'first_end' => $end, 'told_end_at' => null, 'proposed_id' => null, 'options' => $round->options === null ? null : [...$round->options, 'starts' => null, 'endless' => false, 'paused' => null]]);
             $words = $end->setTimezone($home->zone)->format('l j F, g:i a');
             $round->step($wasClosed ? 'again' : 'later', $wasClosed ? "Everyone may give a last and best offer until {$words}." : "The end moved to {$words}.", $this->whoIs($by, $home), $by->id);
             $this->tellBuyers($round, "round.{$round->id}.end.{$end->getTimestamp()}", $wasClosed ? 'Give your last and best offer' : 'You have more time', "{$home->address}, until {$words}. Everyone got this message at the same time.");
+        });
+    }
+
+    /** The clock stands still, and goes on later with the same time. Buyers can still offer, and nobody loses a minute. */
+    public function pause(Round $round, User $by, bool $isPaused): void
+    {
+        DB::transaction(function () use ($round, $by, $isPaused): void {
+            $round = Round::query()->lockForUpdate()->findOrFail($round->id);
+            $home = $this->home($round);
+            $left = $round->pausedFor();
+            self::refuseIf($round->status !== 'open' || $round->isSoon() || $round->waits(), 'The countdown does not run now.');
+            self::refuseIf($isPaused ? $left !== null || $round->isEndless() || $round->ends_at->isPast() : $left === null, $isPaused ? 'There is no countdown to pause.' : 'The countdown is not paused.');
+            $end = $isPaused ? now()->toImmutable()->addDays(90) : now()->toImmutable()->addSeconds((int) $left);
+            $round->update(['ends_at' => $end, 'first_end' => $end, 'told_end_at' => null, 'options' => [...($round->options ?? Options::of($round)->toArray()), 'endless' => $isPaused, 'paused' => $isPaused ? (int) now()->diffInSeconds($round->ends_at) : null]]);
+            $words = $end->setTimezone($home->zone)->format('l j F, g:i a');
+            $round->step($isPaused ? 'paused' : 'resumed', $isPaused ? 'The countdown is paused. The time that is left stays.' : "The countdown runs again, until {$words}.", $this->whoIs($by, $home), $by->id);
+            $this->tellBuyers($round, "round.{$round->id}.".($isPaused ? 'paused' : 'resumed').'.'.now()->getTimestamp(), $isPaused ? 'The countdown is paused' : 'The countdown runs again', $isPaused ? "{$home->address}. You can still offer, and you lose no time." : "{$home->address}, until {$words}.", andWho: true);
+        });
+    }
+
+    /** No countdown any more: buyers offer until the seller has chosen. It never takes time from anybody. */
+    public function noClock(Round $round, User $by): void
+    {
+        DB::transaction(function () use ($round, $by): void {
+            $round = Round::query()->lockForUpdate()->findOrFail($round->id);
+            $home = $this->home($round);
+            self::refuseIf($round->status !== 'open' || $round->isSoon() || ($round->isEndless() && $round->pausedFor() === null), 'There is no countdown to end.');
+            self::refuseIf($round->method === 'tender', 'A tender closes on its day, so the countdown stays.');
+            $end = now()->toImmutable()->addDays(90);
+            $round->update(['ends_at' => $end, 'first_end' => $end, 'told_end_at' => null, 'may_end_early' => true, 'options' => [...($round->options ?? Options::of($round)->toArray()), 'starts' => null, 'endless' => true, 'paused' => null]]);
+            $round->step('no-clock', 'The countdown ended. Buyers can offer until the seller has chosen.', $this->whoIs($by, $home), $by->id);
+            $this->tellBuyers($round, "round.{$round->id}.no-clock.".now()->getTimestamp(), 'No countdown any more', "{$home->address}. You can offer until the seller has chosen, so give a good offer early.", andWho: true);
         });
     }
 

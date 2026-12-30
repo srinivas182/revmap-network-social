@@ -163,9 +163,14 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
     /** A made-up lender, so testers can try both answers before the real one is connected. */
     private function lender(): void
     {
+        // The first made-up lender was a page of somebody else, which shows other words in each country.
+        if ($this->settings->get('billing.lender-link') === 'https://example.com/test-lender') {
+            $this->settings->set('billing.lender-link', url('/billing/test-lender'), 'Test server');
+        }
+
         if (! $this->features->isTouched('billing.settlement') && blank($this->settings->get('billing.lender-link'))) {
             $this->settings->set('billing.lender-name', 'Property.Credit (test)', 'Test server');
-            $this->settings->set('billing.lender-link', 'https://example.com/test-lender', 'Test server');
+            $this->settings->set('billing.lender-link', url('/billing/test-lender'), 'Test server');
             $this->features->change('billing.settlement', Audience::Everyone, 'Test server');
         }
     }

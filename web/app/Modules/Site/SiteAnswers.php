@@ -30,6 +30,12 @@ final readonly class SiteAnswers implements ProvidesAnswers
             return null;
         }
 
+        $first = $this->stranger(Str::lower($question));
+
+        if ($first !== null) {
+            return $first;
+        }
+
         $agent = $asker->page === null ? null : $this->agents->look($question, $asker->page);
 
         if ($agent?->text !== null) {
@@ -46,6 +52,20 @@ final readonly class SiteAnswers implements ProvidesAnswers
         $best = Best::of($question, array_map(fn (array $one): Fact => new Fact(trim($one[1]), trim($one[2]), '/faqs'), $parts), 2);
 
         return $best === [] && $agent === null ? null : new Found(facts: [...($agent->facts ?? []), ...$best]);
+    }
+
+    /** What somebody asks who sees SRE for the first time. Fixed words, checked by a person, and never a promise of money. */
+    private function stranger(string $text): ?Found
+    {
+        $has = fn (string $pattern): bool => preg_match("/{$pattern}/", $text) === 1;
+        $link = fn (string $label, string $href): array => ['kind' => 'link', 'label' => $label, 'href' => $href];
+
+        return match (true) {
+            $has('^(is|are) (this|it|sre|social real estate|the site|this site|everything|joining)( all)? (really )?(free|for free)\b') || $has('^does (this|it|sre|joining) cost( me)?( anything| money)?( to join)?\??$') => new Found('It is free to look, to join, to save homes, to ask an agent and to share. Money is paid only for a package when a home is sold or let, for Early Access, and for adverts. You see each price before you pay.', 80, [new Fact('Prices', 'Every price, for everyone to read.', '/prices')], steps: [$link('See the prices', '/prices')]),
+            $has('\bwho (can |will |could )?(see|sees|read|reads|get|gets|has|have)\b.*\b(my )?(phone|number|email|details|name|data|address)\b') || $has('\b(is|are) my (phone|number|email|details|data).*\b(safe|private|public|shown|sold)\b') => new Found('Nobody sees it on the site. When you ask about a home, or book a visit, the agent of that home gets your name and number, and only after you tick the box. SRE does not sell your details.', 80, [new Fact('Privacy Policy', 'What we keep, and why.', '/privacy-policy')], steps: [$link('Read the Privacy Policy', '/privacy-policy')]),
+            $has('\bhow (do|can|could|would) (i|you|we|people|members|a member|someone) (earn|make|get) (any |some |the )?(money|paid|rewards?|cash|income)\b') || $has('\bhow does (sre|this|it|social real estate) (earn|make) (its )?money\b') => new Found('SRE lives from the package that is paid for a home, from Early Access and from adverts. A part of the package can go to members who shared the home, after it is sold and after SRE has checked it. Most shared homes bring nothing, so please do not count on it. Joining or inviting people never pays by itself.', 80, [new Fact('For socialisers', 'How sharing works.', '/for/socialisers')], steps: [$link('How sharing works', '/for/socialisers')]),
+            default => null,
+        };
     }
 
     private function suburb(string $text): ?Found

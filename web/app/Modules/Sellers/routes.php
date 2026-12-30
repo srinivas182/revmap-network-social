@@ -48,6 +48,7 @@ Route::middleware(['auth', 'module:module.sellers'])->group(function (): void {
         Route::prefix('homes/{id}')->whereNumber('id')->controller(FollowController::class)->group(function (): void {
             Route::get('/', 'show');
             Route::post('/report', 'report')->middleware('throttle:form');
+            Route::post('/stop', 'end')->middleware('throttle:form');
         });
     });
 

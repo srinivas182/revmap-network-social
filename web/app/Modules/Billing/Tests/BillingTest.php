@@ -425,7 +425,11 @@ it('keeps money pages apart', function (): void {
     $member = app(People::class)->add($agent, Role::Agent, $this->agency, 'active', ['listings']);
     $agent->forceFill(['last_role' => (string) $member->id])->save();
     $mine = ($this->home)(['agent_id' => $agent->id]);
-    $this->actingAs($agent)->get('/billing')->assertForbidden();
+    // Without the right to see its money, the page holds only what this person paid alone, and names nobody else.
+    $this->actingAs($agent)->get('/billing')->assertOk()->assertInertia(fn ($page) => $page->has('bills', 0)->has('next', 0)->where('payer.name', $agent->name)->where('owed', 0)->where('method', null)->where('self', true));
+    $this->get("/billing/{$bill->id}")->assertNotFound();
+    $this->put('/billing/details', ['name' => 'Agent alone', 'email' => 'alone@example.test', 'abn' => null])->assertSessionHasNoErrors();
+    expect($bill->payer->refresh()->name)->not->toBe('Agent alone');
     $this->get('/publish')->assertInertia(fn ($page) => $page->where('mayPay', false)->has('homes', 1));
     $this->post('/publish', ['homes' => [$mine->id], 'campaign' => 'extended_sale'])->assertForbidden();
     $other = User::factory()->create();
@@ -520,7 +524,7 @@ it('sends the bill to the agent who pays for themselves, and a change in the mid
 
     // Without the right to spend, she still reaches the bills she owes, and only those.
     $member->update(['permissions' => ['listings']]);
-    $this->actingAs($mia->refresh())->get('/billing')->assertForbidden();
+    $this->actingAs($mia->refresh())->get('/billing')->assertInertia(fn ($page) => $page->where('payer.name', 'Mia Chen')->where('bills', fn ($bills): bool => ! collect($bills)->contains('id', $second->id) && collect($bills)->contains('id', $first->id)));
     $this->get("/billing/{$first->id}")->assertOk();
     $this->get("/billing/{$second->id}")->assertNotFound();
 });
@@ -663,7 +667,7 @@ it('lets an agent pay with the money of the agency, and ask the owner when the a
     $this->actingAs($jack)->get("/billing/{$bill->id}")->assertNotFound();
     $this->actingAs($mia->refresh());
     // Paying for a home does not open the books of the agency.
-    $this->get('/billing')->assertForbidden();
+    $this->get('/billing')->assertInertia(fn ($page) => $page->has('bills', 0)->where('payer.name', 'Mia Chen'));
 
     $member->update(['permissions' => ['listings']]);
     $this->actingAs($mia->refresh())->get('/publish')->assertInertia(fn ($page) => $page->where('mayPay', false));

@@ -64,6 +64,10 @@ it('counts the same people on the dashboard and under People', function (): void
     $staff = staff();
     User::factory()->create()->forceFill(['is_group' => true])->save();
     $total = $this->actingAs($staff)->get('/admin/people')->inertiaProps('total');
+    $leaves = User::factory()->create(['name' => 'Lea Leaves']);
+    $leaves->forceFill(['closes_at' => now()->addDays(30)])->save();
+    $this->get('/admin/people?closed=1')->assertInertia(fn ($page) => $page->where('closing', 1)->has('people', 1)->where('people.0.name', 'Lea Leaves'));
+    $leaves->delete();
     expect(app(PeopleOverview::class)->kpis()[0]->value)->toBe((string) $total);
 });
 

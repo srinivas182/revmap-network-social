@@ -204,3 +204,7 @@ it('finds the right page for the test questions', function (string $question, st
     ['How do I block someone?', '/help/block-or-report-someone'], ['How do I connect my CRM?', '/help/bring-your-homes-from-your-crm'], ['How do I run an open home?', '/help/run-an-open-home'], ['How do refunds work?', '/help/packages-bills-and-refunds'], ['How do I advertise?', '/help/advertise-in-your-area'],
     ['How much does a house cost in Lara?', '/suburb/lara'], ['What does it cost to connect a CRM?', '/prices'], ['What does it cost to list a home?', '/prices'], ['Fee to sell a home at 850k', '/prices'],
 ]);
+
+it('answers a stranger\'s first questions in one sentence', function (string $question, string $says): void {
+    expect(($this->ask)($question)['text'] ?? '')->toContain($says);
+})->with([['Is this free?', 'free to look'], ['Who sees my phone number?', 'Nobody sees it on the site'], ['How do I earn money?', 'SRE lives from the package']]);

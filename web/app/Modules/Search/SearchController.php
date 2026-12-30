@@ -30,6 +30,9 @@ use Inertia\Response;
 /** The public search page, its map and plain-word search. */
 final class SearchController
 {
+    /** The region where SRE starts. West, south, east, north. */
+    private const GEELONG = [144.10, -38.35, 144.72, -37.98];
+
     public function __construct(private readonly SearchEngine $engine, private readonly PlaceFinder $places, private readonly Features $features, private readonly MapSource $maps, private readonly Schools $schools, private readonly TopPlaces $paid, private readonly HomeLists $lists) {}
 
     public function index(Request $request): Response
@@ -78,7 +81,7 @@ final class SearchController
             'features' => Marks::NAMES, 'groups' => HomeFeatures::groups(), 'folders' => $user === null ? 0 : Folder::query()->openTo($user)->count(),
             'saved' => $user === null ? [] : DB::table('saved_homes')->join('saved_folders', 'saved_folders.id', '=', 'folder_id')->where('saved_folders.user_id', $user->id)->whereIn('listing_id', array_column($homes, 'id'))->distinct()->pluck('listing_id'),
             // Known from the start, so the map opens in the right place without asking first.
-            'edges' => $map === null || $filters->box !== [] ? null : $this->engine->edges($filters),
+            'edges' => $map === null || $filters->box !== [] ? null : $this->mapEdges($filters),
             'map' => $map, 'plain' => $this->features->enabled('search.plain-words', $user), 'alerts' => $this->features->enabled('search.alerts', $user), 'often' => SavedSearch::OFTEN,
             'heard' => session('heard'), 'school' => $school === null ? null : ['name' => $school['name'], 'slug' => $school['slug'], 'zoned' => ($this->schools->reach($school['slug'])['zones'] ?? []) !== []],
         ]);
@@ -147,7 +150,17 @@ final class SearchController
     public function edges(Request $request): JsonResponse
     {
         // An empty answer from Laravel is an object, so "nowhere" is said with an empty list.
-        return response()->json($this->engine->edges(Filters::from($request->query())) ?? []);
+        return response()->json($this->mapEdges(Filters::from($request->query())) ?? []);
+    }
+
+    /**
+     * Where the map opens: around the homes of a chosen place, and around Geelong when nobody chose one.
+     *
+     * @return array{float, float, float, float}|null west, south, east, north
+     */
+    private function mapEdges(Filters $filters): ?array
+    {
+        return $filters->places === [] && $filters->school === null && $filters->area === [] ? self::GEELONG : $this->engine->edges($filters);
     }
 
     /** The few homes behind one marker. */

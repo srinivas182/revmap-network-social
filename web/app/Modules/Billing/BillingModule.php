@@ -96,12 +96,17 @@ final class BillingModule extends Module
                 new MenuItem('Seller Paid invoice', '/admin/invoices?kind=seller', 'sellers', 19, StaffArea::Money),
                 new MenuItem('Early Access invoice', '/admin/invoices?kind=early', 'early', 19, StaffArea::Money),
             ],
-            in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser, Role::Seller], true) && app(Features::class)->enabled('billing.on', auth()->user()) => [
-                new MenuItem('Invoices', '/billing', 'money', 58, permission: Permission::Billing),
-                ...($role->role === Role::Agent ? [new MenuItem('Early Access invoice', '/billing?show=early', 'early', 58, permission: Permission::Billing), new MenuItem('Subscription invoice', '/billing?show=subscription', 'subscriptions', 58, permission: Permission::Billing)] : []),
+            // An agent always has them: what the agent pays alone, and with the right to see money also what the agency pays.
+            $role->role === Role::Agent && app(Features::class)->enabled('billing.on', auth()->user()) => [
+                new MenuItem('Invoices', '/billing', 'money', 58),
+                new MenuItem('Early Access invoice', '/billing?show=early', 'early', 58),
+                new MenuItem('Subscription invoice', '/billing?show=subscription', 'subscriptions', 58),
+            ],
+            $role->can(Permission::Billing) && in_array($role->role, [Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser, Role::Seller], true) && app(Features::class)->enabled('billing.on', auth()->user()) => [
+                new MenuItem('Invoices', '/billing', 'money', 58),
             ],
             // A buyer or a member who bought Early Access wants the invoice too. Nobody else sees an empty page.
-            app(Features::class)->enabled('billing.on', auth()->user()) && Payer::query()->where('user_id', auth()->id())->exists() => [new MenuItem('Invoices', '/billing', 'money', 58, permission: Permission::Billing)],
+            app(Features::class)->enabled('billing.on', auth()->user()) && Payer::query()->where('user_id', auth()->id())->exists() => [new MenuItem('Invoices', '/billing', 'money', 58)],
             default => [],
         };
     }

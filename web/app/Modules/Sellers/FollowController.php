@@ -39,7 +39,7 @@ final class FollowController
         $ask = Ask::query()->where(['listing_id' => $id, 'user_id' => $user->id, 'status' => 'chosen'])->first();
 
         return Inertia::render('sellers/follow', [
-            'offers' => app(HomeOffers::class)->of($id, null), 'life' => ($life = app(PackageLife::class)->of([$id])[$id] ?? null)['byOwner'] ?? false ? $life : null,
+            'offers' => app(HomeOffers::class)->of($id, null), 'life' => ($life = app(PackageLife::class)->of([$id])[$id] ?? null)['byOwner'] ?? false ? $life : null, 'bills' => app(PackageLife::class)->bills($user, $id),
             'home' => SellController::view($home), 'todo' => $home->isDraft ? $home->missing : [], 'numbers' => $numbers->now($id), 'days' => collect($views->days($id, 28))->map(fn (int $total, string $day): array => ['at' => $day, 'total' => $total])->values(),
             'agent' => $agent === null ? null : ['id' => $agent['id'], 'name' => $agent['name'], 'photo' => $agent['photo'], 'phone' => $agent['phone'], 'slug' => $agent['slug'], 'agency' => $agent['agencyId'] === null ? null : ($directory->names([$agent['agencyId']])[$agent['agencyId']] ?? null)],
             'visits' => array_map(fn (OpenTime $one): array => ['id' => $one->id, 'start' => $one->start->toIso8601String(), 'end' => $one->end->toIso8601String()], array_slice($times->next($id), 0, 6)), 'zone' => $home->zone,
@@ -54,6 +54,15 @@ final class FollowController
         $this->seller($user, $id)->update(['wants_report' => (bool) $request->validate(['on' => ['required', 'boolean']])['on']]);
 
         return back()->with('message', $request->boolean('on') ? 'You get the report each Monday.' : 'No more emails. The reports stay here.');
+    }
+
+    /** The owner paid for the package, and does not sell any more. */
+    public function end(#[CurrentUser] User $user, PackageLife $packages, int $id): RedirectResponse
+    {
+        $this->seller($user, $id);
+        $packages->stop($user, $id);
+
+        return back()->with('message', 'Your home is off the site, and the package has ended.');
     }
 
     /** One press in the email. */

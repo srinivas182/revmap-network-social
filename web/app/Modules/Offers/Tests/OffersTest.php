@@ -454,3 +454,28 @@ it('keeps offers for the agent when HQ wants that, and the office still looks', 
     $this->actingAs($this->mia)->post("/offers/{$round->id}/progress/{$offer->id}", ['to' => 'progressed'])->assertSessionHasNoErrors();
     expect($offer->refresh()->progress)->toBe('progressed');
 });
+
+it('stops the countdown and lets it run on with the same time', function (): void {
+    $round = ($this->open)(['late' => false]);
+    ($this->bid)($this->ben, $round, 600000)->assertSessionHasNoErrors();
+    $this->post("/offers/{$round->id}/clock", ['to' => 'pause'])->assertNotFound();
+    $this->actingAs($this->mia)->post("/offers/{$round->id}/clock", ['to' => 'resume'])->assertSessionHasErrors();
+    $this->post("/offers/{$round->id}/clock", ['to' => 'pause'])->assertSessionHasNoErrors();
+    $this->post("/offers/{$round->id}/clock", ['to' => 'pause'])->assertSessionHasErrors();
+    expect(($this->alerts)($this->ben))->toContain('The countdown is paused');
+    // Long after the first end it still takes offers, and nobody lost time.
+    $left = $round->refresh()->pausedFor();
+    $this->travel(20)->days();
+    ($this->full)($this->cat, $round, 640000)->assertSessionHasNoErrors();
+    $this->actingAs($this->mia)->post("/offers/{$round->id}/clock", ['to' => 'resume'])->assertSessionHasNoErrors();
+    expect($round->refresh()->pausedFor())->toBeNull()->and($round->isEndless())->toBeFalse()->and((int) now()->diffInSeconds($round->ends_at))->toBe($left)->and(($this->alerts)($this->ben))->toContain('The countdown runs again');
+});
+
+it('ends the countdown, and offers go on until the seller has chosen', function (): void {
+    $round = ($this->open)();
+    $this->post("/offers/{$round->id}/clock", ['to' => 'none'])->assertSessionHasNoErrors();
+    expect($round->refresh()->isEndless())->toBeTrue()->and($round->pausedFor())->toBeNull();
+    $this->post("/offers/{$round->id}/clock", ['to' => 'none'])->assertSessionHasErrors();
+    $this->travel(10)->days();
+    ($this->full)($this->ben, $round, 600000)->assertSessionHasNoErrors();
+});

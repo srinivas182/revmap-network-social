@@ -13,7 +13,7 @@ import { AskSre } from '@/ui/public/ask-sre';
 import { SiteHeader } from '@/ui/public/site-header';
 import { FilterPanel } from './filter-panel';
 import { FeaturedHome } from './featured';
-import { CompareTray, useCompare } from './compare-tray';
+import { CompareTray } from './compare-tray';
 import { HomeCard } from './home-card';
 import { QuickFilters } from './quick-filters';
 import { Refine } from './refine';
@@ -49,10 +49,6 @@ function Page(props: Props) {
     useEffect(() => { const timer = setTimeout(() => { setIsHere(true); setIsWide(window.matchMedia('(min-width: 64rem)').matches); }, 0); return () => clearTimeout(timer); }, []);
     // The code of the map comes while the page still draws itself.
     useEffect(() => { if (map) void mapCode().then(() => fetchMap()); }, [map]);
-    const compared = useCompare();
-    const { load } = compared;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(() => { const timer = setTimeout(load, 0); return () => clearTimeout(timer); }, []);
     // What the window of features works on: the bar, or what was chosen in the filters of a phone.
     const [refined, setRefined] = useState<Filters | null>(null);
     const [picked, setPicked] = useState<{ id: number; at: [number, number] } | null>(null);
@@ -113,7 +109,7 @@ function Page(props: Props) {
                             {filters.some && homes.length > 0 && <div className="mb-4"><Notice><strong className="block">No home has all {filters.features?.length} features.</strong>These have some of them, the ones with most first. The green signs show which. <button type="button" onClick={() => setOpen('refine')} className="min-h-11 font-semibold underline">Change the features</button></Notice></div>}
                             {homes.length === 0 && <Nothing chips={[...bar, ...chips]} alerts={alerts} all={() => visit({ market: filters.market })} />}
                             {featured && <section aria-label="Featured" className="mb-4"><FeaturedHome home={featured} /></section>}
-                            <ul className={`grid gap-4 *:min-w-0 sm:grid-cols-2 ${isSplit ? '' : isSingle ? 'lg:grid-cols-1' : 'lg:grid-cols-3'}`}>{homes.map((home) => <li key={home.id}><HomeCard home={home} snb={!!chosen.snb} saved={props.saved.includes(home.id)} compared={compared.list.some((one) => one.id === home.id)} onCompare={() => compared.flip(home)} picked={picked?.id === home.id} onPick={isWide && map && props.spots[home.id] ? () => setPicked({ id: home.id, at: props.spots[home.id] as [number, number] }) : undefined} /></li>)}</ul>
+                            <ul className={`grid gap-4 *:min-w-0 sm:grid-cols-2 ${isSplit ? '' : isSingle ? 'lg:grid-cols-1' : 'lg:grid-cols-3'}`}>{homes.map((home) => <li key={home.id}><HomeCard home={home} snb={!!chosen.snb} saved={props.saved.includes(home.id)} picked={picked?.id === home.id} onPick={isWide && map && props.spots[home.id] ? () => setPicked({ id: home.id, at: props.spots[home.id] as [number, number] }) : undefined} /></li>)}</ul>
                             {unpriced > 0 && <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 sm:p-5"><p><strong className="block text-lg">{unpriced > countTo ? `${formatNumber(countTo)}+` : unpriced} more {unpriced === 1 ? 'home gives' : 'homes give'} no price</strong><span className="text-ink-soft">They fit everything else. We keep them apart, so your price always holds.</span></p><ButtonLink look="line" href={`/search?${toQuery({ ...filters, unpriced: true })}`}>See them</ButtonLink></div>}
                             <div className="mt-7 flex justify-center"><Pages page={page} last={Math.min(100, Math.ceil(total / perPage))} more={total > countTo} go={(to) => go({}, { page: to })} /></div>
                         </div>
@@ -125,7 +121,7 @@ function Page(props: Props) {
             <SiteFooter />
             <Toast message={null} visit="search" />
             <AskSre />
-            <CompareTray list={compared.list} onDrop={compared.drop} onClear={compared.clear} />
+            <CompareTray />
             <Dialog title="Advanced Filters" open={open === 'filters'} onClose={closed('filters')}><FilterPanel early={props.early} filters={refined ?? chosen} types={props.types} onRefine={(next) => { setRefined(next); setOpen('refine'); }} onHelp={() => setOpen('snb')} onDone={(next) => { setOpen(null); visit(next); }} /></Dialog>
             <Dialog title="Tell me about new homes" open={open === 'save'} onClose={closed('save')}><SaveSearch name={name} filters={filters} often={props.often} done={() => setOpen(null)} /></Dialog>
             <Dialog title="Filters" open={open === 'quick'} onClose={closed('quick')}><QuickFilters filters={chosen} family={family} onDone={(next) => { setOpen(null); visit(next); }} /></Dialog>
