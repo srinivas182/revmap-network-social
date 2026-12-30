@@ -52,8 +52,8 @@ export default function One({ application: one, home, together, reasons, deleteD
 }
 
 function No({ id, reasons, note, done }: { id: number; reasons: string[]; note: string; done: () => void }) {
-    const form = useForm({ to: 'declined', reason: reasons[0] ?? '' });
-    return <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); form.post(`/applications/${id}`, { preserveScroll: true, onSuccess: done }); }}><SelectField label="Why?" options={reasons.map((one) => ({ value: one, label: one }))} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} /><p className="text-ink-soft">They read this reason.{note}</p><Button type="submit" look="danger" busy={form.processing}>Say no</Button></form>;
+    const form = useForm({ to: 'declined', reason: '' });
+    return <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); form.post(`/applications/${id}`, { preserveScroll: true, onSuccess: done }); }}><SelectField label="Why?" required options={[{ value: '', label: 'Choose the real reason' }, ...reasons.map((one) => ({ value: one, label: one }))]} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} /><p className="text-ink-soft">They read this reason.{note}</p><Button type="submit" look="danger" busy={form.processing}>Say no</Button></form>;
 }
 
 function Ask({ id, people, done }: { id: number; people: { key: string; name?: string | null; email?: string | null; what: string }[]; done: () => void }) {
