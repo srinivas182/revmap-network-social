@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Offers;
 
 use App\Modules\Offers\Contracts\HomeOffers;
+use App\Platform\Features\Feature;
+use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
 use App\Platform\Roles\Permission;
@@ -32,6 +34,11 @@ final class OffersModule extends Module
         return 'Offers for a home with the same rules for every buyer, a countdown, a yes from the seller and a record that cannot be changed.';
     }
 
+    public function features(): array
+    {
+        return [new Feature('offers.campaigns', 'Campaign details', 'For an agent: every home that was shared or took offers, with its days, its shares and its offers.')];
+    }
+
     public function settings(): array
     {
         return [
@@ -55,7 +62,7 @@ final class OffersModule extends Module
         return match (true) {
             $role->role === Role::Admin => [new MenuItem('Offers', '/admin/offers', 'offers', 16, StaffArea::Listings)],
             ! app(OnPage::class)->isOpen($user) => [],
-            in_array($role->role, [Role::Agent, Role::Agency, Role::Staff], true) => [new MenuItem('Offers', '/offers', 'offers', 14, permission: Permission::Offers)],
+            in_array($role->role, [Role::Agent, Role::Agency, Role::Staff], true) => [new MenuItem('Offers', '/offers', 'offers', 14, permission: Permission::Offers), ...(app(Features::class)->enabled('offers.campaigns', $user) ? [new MenuItem('Campaign details', '/offers/campaigns', 'results', 14, permission: Permission::Offers)] : [])],
             default => $role->role === Role::Seller || Offer::query()->where('user_id', $user?->id)->exists() ? [new MenuItem('Offers', '/offers', 'offers', 14)] : [],
         };
     }

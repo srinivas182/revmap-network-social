@@ -479,3 +479,26 @@ it('ends the countdown, and offers go on until the seller has chosen', function 
     $this->travel(10)->days();
     ($this->full)($this->ben, $round, 600000)->assertSessionHasNoErrors();
 });
+
+it('shows an agent every campaign with its shares and offers, and finds one', function (): void {
+    app(Features::class)->change('offers.campaigns', Audience::Everyone, 'test');
+    $this->actingAs($this->mia)->get('/offers/campaigns')->assertInertia(fn ($page) => $page->component('offers/campaigns')->where('all', 0)->where('now.shares', 0));
+    $path = '/property/1-bay-road-'.$this->home->id;
+    DB::table('share_links')->insert(array_map(fn (User $who): array => ['token' => Str::random(10), 'user_id' => $who->id, 'path' => $path, 'title' => '1 Bay Road', 'created_at' => now()], [$this->ben, $this->cat]));
+    // Only shared, no campaign yet.
+    $this->get('/offers/campaigns')->assertInertia(fn ($page) => $page->where('now', ['promoted' => 1, 'shares' => 2, 'live' => 1, 'offers' => 0])->where('rows.0.state', 'shared')->where('rows.0.launch', null));
+    $round = ($this->open)();
+    ($this->bid)($this->ben, $round, 600000)->assertSessionHasNoErrors();
+    ($this->bid)($this->cat, $round, 610000)->assertSessionHasNoErrors();
+    $this->post("/offers/{$round->id}/back")->assertSessionHasNoErrors();
+    // An offer that was taken back does not count.
+    $this->actingAs($this->mia)->get('/offers/campaigns')->assertInertia(fn ($page) => $page->where('now.offers', 1)->where('rows.0.state', 'active')->where('rows.0.launch', '2027-04-19')->where('rows.0.ends', '2027-04-26'));
+    $this->get('/offers/campaigns?state=ended')->assertInertia(fn ($page) => $page->has('rows', 0)->where('all', 1));
+    $this->get('/offers/campaigns?q=bay&with=offers&from=2027-04-19&to=2027-04-19')->assertInertia(fn ($page) => $page->has('rows', 1));
+    $this->get('/offers/campaigns?from=2027-04-20')->assertInertia(fn ($page) => $page->has('rows', 0));
+    $this->get('/offers/campaigns?from=2027-04-20&to=2027-04-01')->assertSessionHasErrors('to');
+    expect($this->get('/offers/campaigns/download')->assertOk()->streamedContent())->toContain('1 Bay Road')->toContain('Active');
+    // Another agent sees none of it, and a buyer has no such page.
+    $this->actingAs($this->tom)->get('/offers/campaigns')->assertInertia(fn ($page) => $page->where('all', 0));
+    $this->actingAs($this->ben)->get('/offers/campaigns')->assertNotFound();
+});

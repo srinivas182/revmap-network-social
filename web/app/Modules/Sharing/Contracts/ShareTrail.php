@@ -47,6 +47,14 @@ interface ShareTrail
     /** @return array{links: int, people: int} how often this home was shared, and how many people came, in these days or ever */
     public function ofHome(int $listingId, ?CarbonImmutable $from = null, ?CarbonImmutable $to = null): array;
 
+    /**
+     * The same for many homes at once, for ever.
+     *
+     * @param  list<int>  $listingIds
+     * @return array<int, array{links: int, people: int}> home => what sharing did, only homes that somebody shared
+     */
+    public function ofHomes(array $listingIds): array;
+
     /** @return list<Brought> */
     public function forHome(int $listingId): array;
 

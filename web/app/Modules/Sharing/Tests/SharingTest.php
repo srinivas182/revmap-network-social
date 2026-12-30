@@ -7,6 +7,7 @@ use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Listings\Listing;
 use App\Modules\Listings\Listings;
 use App\Modules\People\Contracts\Memberships;
+use App\Modules\People\People;
 use App\Modules\Sharing\Contracts\Post;
 use App\Modules\Sharing\MakeReel;
 use App\Modules\Sharing\Picture;
@@ -210,4 +211,15 @@ it('shows on the overview what sharing brought, and something to share next', fu
 
     // Older links with a home still open that home.
     $this->get("/share?home={$home->id}")->assertRedirect("/share/homes?home={$home->id}");
+});
+
+it('gives an agent the photos, words and link of a home for Canva', function (): void {
+    app(Features::class)->change('sharing.canva', Audience::Everyone, 'test');
+    app(People::class)->add($this->agent, Role::Agent, null, 'active');
+    $home = ($this->home)(['published_at' => now()]);
+    $this->actingAs($this->agent)->get('/share/canva')->assertInertia(fn ($page) => $page->component('sharing/canva')->has('homes', 1)->where('home', null));
+    $this->get("/share/canva?home={$home->id}")->assertInertia(fn ($page) => $page->where('home.address', '1 Bay Road, Geelong VIC 3220')->has('home.photos', 1)->where('home.words', fn (string $words): bool => str_contains($words, '/s/')));
+    // Only their own homes, and only for people who sell or let.
+    $this->get('/share/canva?home=999999')->assertInertia(fn ($page) => $page->where('home', null));
+    $this->actingAs($this->ana)->get('/share/canva')->assertNotFound();
 });
