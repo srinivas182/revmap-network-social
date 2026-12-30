@@ -11,7 +11,7 @@ final class Beat
 {
     /** What the page can tell us. The words are the ones the agent reads. */
     public const KINDS = [
-        'view' => 'Opened the page', 'photos' => 'Looked at the photos', 'plan' => 'Looked at the floor plan', 'video' => 'Played the video', 'tour' => 'Walked through in 3D', 'map' => 'Looked at the map', 'times' => 'Looked at the inspection times',
+        'view' => 'Opened the page', 'photos' => 'Looked at the photos', 'allphotos' => 'Saw all photos', 'offerstart' => 'Started an offer', 'plan' => 'Looked at the floor plan', 'video' => 'Played the video', 'tour' => 'Walked through in 3D', 'map' => 'Looked at the map', 'times' => 'Looked at the inspection times',
         'papers' => 'Looked at the documents', 'cost' => 'Counted the cost to buy', 'save' => 'Saved the home', 'share' => 'Shared the home', 'call' => 'Pressed Call',
     ];
 

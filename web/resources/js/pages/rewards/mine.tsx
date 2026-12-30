@@ -34,7 +34,7 @@ export default function MyRewards({ sums, months, rewards, how, coming }: Props)
                 </div>
                 <Card title="How it works">
                     {how.length === 0 ? <p>There is no reward now. We tell you here when that changes.</p> : <div className="grid gap-5">{how.map((one) => <section key={one.name}><h3 className="font-semibold">{one.name}</h3><ul className="mt-1.5 list-disc space-y-1 pl-5">{one.words.map((words) => <li key={words}>{words}</li>)}</ul></section>)}</div>}
-                    <ul className="mt-5 space-y-1.5 border-t border-line pt-4 text-ink-soft"><li>A link counts for 90 days after someone opens it.</li><li>Your own visits do not count.</li><li>Most shared homes bring no reward. Do not count on it.</li></ul>
+                    <ul className="mt-5 space-y-1.5 border-t border-line pt-4 text-ink-soft"><li>A link counts for 90 days after someone opens it.</li><li>Your own visits do not count.</li><li>Early Access: when several members invite the same person, the first invitation that they accept counts. It pays only after the home is sold, and not when the agent knew that buyer before. If people disagree, SRE looks at it and decides.</li><li>Most shared homes bring no reward. Do not count on it.</li></ul>
                 </Card>
             </div>
             <Dialog title={open?.title ?? ''} open={open !== null} onClose={() => setOpen(null)}>{open && <div className="space-y-4">

@@ -132,7 +132,7 @@ final readonly class Again implements PackageLife
             }
 
             if ($by->id !== $plan->owner_id && $this->rest($plan) > 0) {
-                throw ValidationException::withMessages(['order' => 'The owner still pays a part of this package, so the owner presses this. Use “Ask the owner to pay” on the page of the home.']);
+                throw ValidationException::withMessages(['order' => 'The owner still pays a part of this package, so the owner says yes first. Press “Ask the seller”.']);
             }
 
             $old = $plan->listing_id;

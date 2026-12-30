@@ -7,14 +7,17 @@ namespace App\Modules\Boosts;
 use App\Models\User;
 use App\Modules\Listings\Contracts\EarlyDoor;
 use App\Modules\Listings\Contracts\OpenTimes;
+use App\Modules\People\Contracts\Memberships;
 use App\Modules\Sellers\Contracts\HomeOwners;
+use App\Modules\Subscriptions\Contracts\Subscribers;
 use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
+use App\Platform\Roles\Role;
 
-/** Who holds a key: a member, a guest of this home, and the people who sell it. */
+/** Who holds a key: agents first, then members and their guests, and always the people who sell the home and whom they invited. */
 final readonly class Door implements EarlyDoor
 {
-    public function __construct(private Features $features, private HomeOwners $owners, private OpenTimes $homes, private CurrentRole $current) {}
+    public function __construct(private Features $features, private HomeOwners $owners, private OpenTimes $homes, private CurrentRole $current, private Memberships $directory, private Subscribers $subscribers) {}
 
     public function mayOpen(int $listingId, ?int $userId): bool
     {
@@ -24,8 +27,37 @@ final readonly class Door implements EarlyDoor
             return false;
         }
 
-        return ($this->features->enabled('early.on', $user) && (self::isMember($user->id) || Guest::query()->where(['listing_id' => $listingId, 'user_id' => $user->id])->exists()))
+        return ($this->features->enabled('early.on', $user) && ($this->isPro($user) || Guest::query()->where(['listing_id' => $listingId, 'user_id' => $user->id])->exists() || $this->isForMembers($listingId, $user->id)))
             || $this->sells($user, $listingId);
+    }
+
+    /** Step 2: people who paid for Early Access, and whom they invited. In step 1 the home is for agents and buyers agents only. */
+    private function isForMembers(int $listingId, int $userId): bool
+    {
+        return Phase::query()->find($listingId)?->step() !== 'agents' && (self::isMember($userId) || Invite::query()->where(['listing_id' => $listingId, 'user_id' => $userId])->whereNotNull('accepted_at')->exists());
+    }
+
+    /** Agents and buyers agents pay each month, so Early Access is part of it. */
+    public function isPro(User $user): bool
+    {
+        return in_array($user->id, $this->pros([$user->id]), true);
+    }
+
+    /**
+     * @param  list<int>  $users
+     * @return list<int>
+     */
+    public function pros(array $users): array
+    {
+        return array_values(array_filter($users, function (int $id): bool {
+            foreach ($this->directory->working($id, [Role::Agent, Role::Agency, Role::BuyersAgent]) as $agency) {
+                if ($this->subscribers->mayPublish($id, $agency === 0 ? null : $agency)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }));
     }
 
     public function sells(User $user, int $listingId): bool

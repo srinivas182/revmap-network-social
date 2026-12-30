@@ -1,6 +1,12 @@
 import { usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useRef } from 'react';
 
+/** One thing that happened on another page about this home. */
+export function tellPulse(home: number, body: { kind: string; way?: string }) {
+    const token = document.cookie.split('; ').find((one) => one.startsWith('XSRF-TOKEN='))?.slice(11) ?? '';
+    void fetch(`/pulse/${home}`, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(token) }, body: JSON.stringify(body) }).catch(() => undefined);
+}
+
 /** Tells the people who sell a home what happens on its page. Nobody waits for it, and a problem with it changes nothing. */
 export function usePulse(home: number) {
     const isOn = (usePage().props as unknown as { pulse?: boolean }).pulse === true;
@@ -10,8 +16,7 @@ export function usePulse(home: number) {
         const mark = `${kind}.${way ?? ''}`;
         if (!isOn || (once && seen.current.has(mark))) return;
         seen.current.add(mark);
-        const token = document.cookie.split('; ').find((one) => one.startsWith('XSRF-TOKEN='))?.slice(11) ?? '';
-        void fetch(`/pulse/${home}`, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(token) }, body: JSON.stringify(way ? { kind, way } : { kind }) }).catch(() => undefined);
+        tellPulse(home, way ? { kind, way } : { kind });
     }, [home, isOn]);
     useEffect(() => {
         pulse('view');

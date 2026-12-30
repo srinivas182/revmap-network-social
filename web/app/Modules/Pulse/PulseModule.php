@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Pulse;
 
+use App\Modules\Pulse\Contracts\HomeSteps;
 use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
@@ -22,6 +23,11 @@ final class PulseModule extends Module
     public function name(): string
     {
         return 'Property pulse';
+    }
+
+    public function bindings(): array
+    {
+        return [HomeSteps::class => Steps::class];
     }
 
     public function description(): string

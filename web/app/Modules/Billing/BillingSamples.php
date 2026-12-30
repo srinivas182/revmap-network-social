@@ -42,6 +42,12 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
     /** One free plan and one that costs money, so testers can try both ways. What HQ changed later stays as it is. */
     public function add(): void
     {
+        // The words of the three steps (Wes, 30 December 2026).
+        foreach (Product::query()->where('kind', Kind::Listing->value)->get() as $package) {
+            $points = array_map(fn (string $one): string => $one === 'Early Access, then Coming soon, then live' ? 'Agents first, then paid members, then everyone' : $one, $package->points);
+            $points === $package->points || $package->update(['points' => $points]);
+        }
+
         if (! Product::query()->where('kind', Kind::Offers->value)->exists()) {
             $this->packages->offers($this->audit);
 

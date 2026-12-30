@@ -18,6 +18,14 @@ interface Memberships
 
     public function needsTwoSteps(User $user): bool;
 
+    /**
+     * The agencies where this person works in one of these roles now, after SRE said yes. 0 for a role without an agency.
+     *
+     * @param  list<Role>  $roles
+     * @return list<int>
+     */
+    public function working(int $userId, array $roles): array;
+
     /** The agency this person runs, by name. */
     public function owns(User $user): ?string;
 

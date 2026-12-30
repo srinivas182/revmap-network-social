@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
 final readonly class Pulse
 {
     /** What each thing says about how serious someone is. Plain sums, so an agent can explain them. */
-    public const POINTS = ['view' => 1, 'photos' => 1, 'map' => 2, 'plan' => 3, 'video' => 3, 'tour' => 3, 'times' => 4, 'cost' => 4, 'papers' => 5, 'share' => 6, 'save' => 8, 'call' => 10, 'asked' => 15, 'visit' => 20, 'offer' => 40];
+    public const POINTS = ['view' => 1, 'photos' => 1, 'allphotos' => 3, 'map' => 2, 'plan' => 3, 'video' => 3, 'tour' => 3, 'times' => 4, 'cost' => 4, 'papers' => 5, 'share' => 6, 'save' => 8, 'call' => 10, 'asked' => 15, 'visit' => 20, 'offerstart' => 15, 'offer' => 40];
 
     public const AGAIN = 5;
 
@@ -99,10 +99,16 @@ final readonly class Pulse
             $points = (int) $did->groupBy(fn (array $one): string => $one['day'].$one['kind'])->sum(fn (Collection $same): int => min(self::MOST_A_DAY, (int) $same->sum('times')) * (self::POINTS[$same->first()['kind'] ?? ''] ?? 0)) + ($days->count() - 1) * self::AGAIN;
 
             return [
-                'code' => 'M-'.strtoupper(substr(hash_hmac('sha256', "pulse.{$home}.{$user}", (string) config('app.key')), 0, 6)), 'points' => $points, 'level' => self::level($points), 'days' => $days->count(), 'last' => (string) $days->max(),
+                'code' => self::code($home, $user), 'points' => $points, 'level' => self::level($points), 'days' => $days->count(), 'last' => (string) $days->max(),
                 'did' => array_values($did->groupBy('kind')->map(fn (Collection $same, string $kind): array => ['label' => $labels[$kind] ?? $kind, 'times' => (int) $same->sum('times')])->sortByDesc(fn (array $one, string $kind): int => self::POINTS[$kind] ?? 0)->all()),
             ];
         })->sortByDesc('points')->all());
+    }
+
+    /** The same person has another code at each home, so nobody can follow them. */
+    public static function code(int $home, int $user): string
+    {
+        return 'M-'.strtoupper(substr(hash_hmac('sha256', "pulse.{$home}.{$user}", (string) config('app.key')), 0, 6));
     }
 
     public static function level(int $points): string

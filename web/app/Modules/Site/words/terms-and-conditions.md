@@ -34,6 +34,16 @@ You hold the licences your work needs, and have the owner's written authority fo
 
 A share link shows who shared a home. A bonus or reward is paid only under the reward rules that are shown to you before you take part. In some states you may need a licence to be paid for introducing a buyer, seller or tenant. You are responsible for following the law where you are.
 
+## Listing packages
+
+A package is **Agent Paid** or **Seller Paid**. An Agent Paid package ends when the agent takes the home off the market. A Seller Paid package belongs to the seller for 12 months from the day the home is listed, or until the home is sold. In that time the seller may take the home off, list it again on Social Real Estate or change agents, at no new cost. It does not cover other websites. A Seller Paid package that was never used for a listing is paid back in full when the seller asks.
+
+## Early Access
+
+A home in Early Access opens in steps: first for agents and buyers agents, then for paid members and the people they invite, then for everyone. A membership is paid once and ends by itself. What you see there is for you only. Please do not copy or share the address, photos or plans before the home is open to everyone.
+
+A member may invite somebody to one home at a time. A guest sees 3 different homes at most, from all members together. When several members invite the same person to a home, only the first invitation that this person accepts counts. A reward for it is paid only after the home is sold, under the reward rules, and not when the agent of the home knew that buyer before the invitation. If people disagree, a person at Social Real Estate looks at the records and decides.
+
 ## Paid services
 
 Prices, what is included and how to cancel are shown before you pay. Prices are in Australian dollars, and show if GST is included.

@@ -13,7 +13,6 @@ use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Places\Contracts\Suburb;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Settings\Settings;
-use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -26,25 +25,30 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
 /** For people who want to see homes first, and for the agent or seller who shows one. */
 final class EarlyController
 {
-    public function __construct(private readonly Early $early, private readonly PublicHomes $homes, private readonly PlaceFinder $places, private readonly Till $till, private readonly Door $door, private readonly CurrentRole $current) {}
+    public function __construct(private readonly Early $early, private readonly PublicHomes $homes, private readonly PlaceFinder $places, private readonly Till $till, private readonly Door $door, private readonly CurrentRole $current, private readonly Friends $friends, private readonly Report $report) {}
 
-    public function index(#[CurrentUser] ?User $user): Response
+    public function index(#[CurrentUser] ?User $user, Request $request): Response
     {
         abort_unless($this->early->isOn($user), 404);
         $pass = $user === null ? null : Pass::query()->where('user_id', $user->id)->first();
         $isMember = $pass !== null && $pass->ends_at->isFuture();
         $guest = $user === null ? [] : Guest::query()->where('user_id', $user->id)->pluck('listing_id')->all();
         $all = $this->homes->allEarly(500);
-        $opens = Phase::query()->pluck('early_until', 'listing_id')->map(fn (CarbonImmutable $at): string => $at->toIso8601String());
+        $phases = Phase::query()->get()->keyBy('listing_id');
+        $isPro = $user !== null && $this->door->isPro($user);
+        $friend = $user === null ? [] : Invite::homesOf($user->id);
         $slug = fn (PublicHome $home): string => $this->places->slug($home->suburb, $home->state, $home->postcode);
-        $mine = array_values(array_filter($all, fn (PublicHome $home): bool => $isMember || in_array($home->id, $guest, true)));
+        $mine = array_values(array_filter($all, fn (PublicHome $home): bool => $isPro || in_array($home->id, $guest, true) || ($phases->get($home->id)?->step() !== 'agents' && ($isMember || in_array($home->id, $friend, true)))));
         $fits = $pass === null ? [] : array_values(array_map(fn (PublicHome $home): int => $home->id, array_filter($mine, fn (PublicHome $home): bool => $pass->wantsHome($home, $slug($home)))));
         $counts = array_count_values(array_map(fn (PublicHome $home): string => $home->suburb, $all));
         arsort($counts);
 
         return Inertia::render('boosts/early', [
+            // People without a key read the suburb, the bedrooms and the day, when the agent wants that.
+            'soon' => array_values(array_map(fn (PublicHome $home): array => ['suburb' => $home->suburb, 'state' => $home->state, 'beds' => $home->beds, 'opens' => (string) $phases->get($home->id)?->early_until->toIso8601String()], array_filter($all, fn (PublicHome $home): bool => $phases->get($home->id)?->is_teased === true && ! in_array($home->id, array_map(fn (PublicHome $one): int => $one->id, $mine), true)))),
+            'isPro' => $isPro, 'areas' => $this->report->areas(), 'isFull' => $request->boolean('full'), 'seen' => count($friend), 'mostHomes' => Invite::HOMES, 'invites' => $user === null ? [] : $this->friends->mine($user), 'left' => $user === null ? 0 : $this->friends->left($user), 'usual' => app(Settings::class)->get('early.agent-days'),
             'isMember' => $isMember, 'ends' => $isMember ? $pass->ends_at->toIso8601String() : null, 'signedIn' => $user !== null, 'canPay' => $this->till->isOpen($user), 'fits' => $fits,
-            'homes' => array_map(fn (PublicHome $home): array => [...$home->card, 'visit' => $home->nextVisit, 'opens' => $opens[$home->id] ?? null], array_slice($mine, 0, 100)),
+            'homes' => array_map(fn (PublicHome $home): array => [...$home->card, 'visit' => $home->nextVisit, 'opens' => $phases->get($home->id)?->early_until->toIso8601String(), 'step' => $phases->get($home->id)?->step() ?? 'members', 'members' => $phases->get($home->id)?->agents_until?->toIso8601String()], array_slice($mine, 0, 100)),
             'total' => count($all), 'suburbs' => array_slice(array_map(fn (string $name, int $count): array => ['name' => $name, 'count' => $count], array_keys($counts), $counts), 0, 12),
             'days' => (int) app(Settings::class)->get('early.days'), 'packs' => array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name'], 'days' => (int) $one['rule']['days'], 'price' => $one['from']], $this->till->shelf('early')),
             'wants' => ['places' => array_values(array_map(fn (Suburb $one): array => ['slug' => $one->slug, 'label' => $one->label()], $this->places->named($pass->wants['places'] ?? []))), 'most' => $pass->wants['most'] ?? null, 'beds' => $pass->wants['beds'] ?? null],
@@ -69,8 +73,23 @@ final class EarlyController
         return back()->with('message', 'Saved. We tell you the moment one comes.');
     }
 
+    /** A member shows this one home to one person. */
+    public function friend(#[CurrentUser] User $user, Request $request, int $id): JsonResponse
+    {
+        abort_unless($this->early->isOn($user) && $this->friends->mayInvite($user, $id), 404);
+        $this->friends->invite($user, $id, $request->validate(['email' => ['required', 'email:rfc,filter', 'max:190']], ['email.required' => 'Type their email.', 'email.email' => 'Type a full email address.'])['email']);
+
+        return response()->json(['left' => $this->friends->left($user)]);
+    }
+
     public function enter(#[CurrentUser] User $user, string $token): RedirectResponse|Response
     {
+        $invite = Invite::query()->where('token', $token)->first();
+
+        if ($invite !== null) {
+            return $user->email_verified_at !== null && strtolower($user->email) === $invite->email ? redirect($this->friends->accept($invite, $user)) : Inertia::render('boosts/not-yours');
+        }
+
         $guest = $this->early->enter($token, $user);
 
         return $guest === null ? Inertia::render('boosts/not-yours') : redirect("/property/{$guest->listing_id}");
@@ -82,14 +101,22 @@ final class EarlyController
         abort_unless($this->door->sells($user, $id), 404);
         $phase = Phase::query()->find($id);
 
-        return response()->json(['on' => $this->early->isOn($user), 'phase' => $phase === null ? null : ['started' => $phase->started_at->toIso8601String(), 'early' => $phase->early_until->toIso8601String(), 'soon' => $phase->soon_until->toIso8601String()], 'guests' => Guest::query()->where('listing_id', $id)->orderBy('id')->get()->map(fn (Guest $one): array => ['id' => $one->id, 'email' => $one->email, 'opened' => $one->opened_at !== null]), 'members' => Pass::query()->where('ends_at', '>', now())->count()]);
+        return response()->json(['on' => $this->early->isOn($user), 'steps' => $this->report->steps($id), 'all' => (int) app(Settings::class)->get('early.campaign-days'), 'phase' => $phase === null ? null : ['step' => $phase->step(), 'teased' => $phase->is_teased, 'fixed' => $phase->next()->lte(now()->addDay()), 'agents' => $phase->agents_until?->toIso8601String(), 'started' => $phase->started_at->toIso8601String(), 'early' => $phase->early_until->toIso8601String(), 'soon' => $phase->soon_until->toIso8601String()], 'guests' => Guest::query()->where('listing_id', $id)->orderBy('id')->get()->map(fn (Guest $one): array => ['id' => $one->id, 'email' => $one->email, 'opened' => $one->opened_at !== null]), 'members' => Pass::query()->where('ends_at', '>', now())->count()]);
     }
 
     public function plan(#[CurrentUser] User $user, Request $request, int $id): JsonResponse
     {
         abort_unless($this->door->sells($user, $id), 404);
-        $input = $request->validate(['days' => ['required', 'integer', 'min:1', 'max:30'], 'soon' => ['required', 'integer', 'min:0', 'max:14']]);
-        $this->early->plan($id, (int) $input['days'], (int) $input['soon']);
+        $input = $request->validate(['agents' => ['required', 'integer', 'min:0', 'max:60'], 'days' => ['required', 'integer', 'min:1', 'max:60'], 'soon' => ['required', 'integer', 'min:0', 'max:14']]);
+        $this->early->plan($id, (int) $input['agents'], (int) $input['days'], (int) $input['soon']);
+
+        return $this->home($user, $id);
+    }
+
+    public function tease(#[CurrentUser] User $user, Request $request, int $id): JsonResponse
+    {
+        abort_unless($this->door->sells($user, $id), 404);
+        $this->early->tease($id, (bool) $request->validate(['on' => ['required', 'boolean']])['on']);
 
         return $this->home($user, $id);
     }

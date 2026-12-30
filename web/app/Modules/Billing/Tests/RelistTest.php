@@ -147,8 +147,9 @@ it('asks the owner when a part is still to pay', function (): void {
     ($this->move)($old, Status::Withdrawn);
     $new = ($this->home)($this->tom);
     ($this->owns)($new);
-    $this->actingAs($this->tom)->post("/publish/{$new->id}/again")->assertSessionHasErrors(['order' => 'The owner still pays a part of this package, so the owner presses this. Use “Ask the owner to pay” on the page of the home.']);
-    $new->update(['pay_by' => $this->ann->id]);
+    $this->actingAs($this->tom)->post("/publish/{$new->id}/again")->assertSessionHasErrors(['order' => 'The owner still pays a part of this package, so the owner says yes first. Press “Ask the seller”.']);
+    $this->post('/publish/seller', ['homes' => [$new->id]])->assertSessionHasNoErrors();
+    expect($new->refresh()->pay_by)->toBe($this->ann->id);
     $this->actingAs($this->ann)->get('/publish')->assertInertia(fn ($page) => $page->where('homes.0.paid.mine', true)->where('homes.0.paid.rest', 40000));
     $this->post("/publish/{$new->id}/again")->assertSessionHasNoErrors()->assertRedirect('/sell');
     expect($new->refresh()->status)->toBe(Status::Active)->and((int) FeePlan::query()->sole()->parts()->where('status', 'waiting')->sum('amount'))->toBe(40000);

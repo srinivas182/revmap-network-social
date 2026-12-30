@@ -46,7 +46,8 @@ final class BoostsModule extends Module
     {
         return [
             new Feature('boosts.on', 'Boost and Featured', 'Paid places in search, always marked. Needs prices under Packages.'),
-            new Feature('early.on', 'Early Access for members', 'People pay to see homes first, and agents invite guests. Needs a price under Packages.'),
+            new Feature('early.on', 'Early Access for members', 'Agents and buyers agents see homes first, then paid members and whom they invite, then everyone. Needs a price under Packages.'),
+            new Feature('early.mark', 'Member number on Early Access photos', 'The number of the member and the time stand across each photo and floor plan of a home in Early Access, and never on a public home.'),
         ];
     }
 
@@ -57,8 +58,10 @@ final class BoostsModule extends Module
             new SettingDefinition('boosts.featured-most', 'Featured homes in one postcode at the same time', 'They share the place equally, so 6 homes get a sixth each.', 'integer', 6, ['min:1', 'max:30'], normal: [3, 8]),
             new SettingDefinition('boosts.helped', 'How many more people count as help, in %', 'Below this we say plainly that it did not help.', 'integer', 10, ['min:1', 'max:100'], normal: [5, 25]),
             new SettingDefinition('boosts.again', 'Same days again for free when it did not bring more people', 'Once for each purchase.', 'boolean', true),
-            new SettingDefinition('early.days', 'Days in Early Access', 'The agent can change it for each home.', 'integer', 7, ['min:1', 'max:30'], normal: [3, 14]),
-            new SettingDefinition('early.soon-days', 'Days in Coming soon after that', 'Then the home is live. 0 skips it.', 'integer', 3, ['min:0', 'max:14']),
+            new SettingDefinition('early.campaign-days', 'Days of an Early Access campaign', 'All steps together. After them the home stays on the site until it is sold or taken off.', 'integer', 25, ['min:3', 'max:60'], normal: [14, 30]),
+            new SettingDefinition('early.agent-days', 'Step 1: days for agents and buyers agents only', 'They see it as part of their subscription. The listing agent can change it for each home.', 'integer', 5, ['min:1', 'max:30'], normal: [2, 10]),
+            new SettingDefinition('early.days', 'Step 2: days for paid members too', 'Then the home is open to everyone. The listing agent can change it for each home.', 'integer', 7, ['min:1', 'max:30'], normal: [3, 14]),
+            new SettingDefinition('early.soon-days', 'Days in Coming soon after that', 'Then the home is live. 0 skips it, and then agents are not asked for it.', 'integer', 0, ['min:0', 'max:14']),
         ];
     }
 

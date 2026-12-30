@@ -103,7 +103,7 @@ final class PublishController
             $role = new RoleContext($role->id, $role->role, $role->approved, $role->status, $role->agencyId, $role->agencyName, $role->permissions, true, $role->wasApproved);
         }
 
-        $input = $request->validate(['homes' => ['required', 'array', 'min:1', 'max:100'], 'homes.*' => ['integer', 'distinct'], 'code' => ['nullable', 'string', 'max:30'], 'monthly' => ['nullable', 'boolean'], 'campaign' => ['required', Rule::enum(Campaign::class)], 'early_days' => ['nullable', 'integer', 'min:1', 'max:30'], 'soon_days' => ['nullable', 'integer', 'min:0', 'max:14']]);
+        $input = $request->validate(['homes' => ['required', 'array', 'min:1', 'max:100'], 'homes.*' => ['integer', 'distinct'], 'code' => ['nullable', 'string', 'max:30'], 'monthly' => ['nullable', 'boolean'], 'campaign' => ['required', Rule::enum(Campaign::class)], 'agent_days' => ['nullable', 'integer', 'min:1', 'max:30'], 'early_days' => ['nullable', 'integer', 'min:1', 'max:30'], 'tease' => ['nullable', 'boolean'], 'soon_days' => ['nullable', 'integer', 'min:0', 'max:14']]);
         $campaign = Campaign::from($input['campaign']);
         $values = $this->values($request);
         $homes = $this->homes->waiting($user, $role, array_values(array_map(intval(...), $input['homes'])));
@@ -127,7 +127,13 @@ final class PublishController
         }, $homes);
 
         if ($campaign === Campaign::PhasedRelease && isset($input['early_days'])) {
-            $early->plan(array_column($homes, 'id'), (int) $input['early_days'], (int) ($input['soon_days'] ?? $early->usual()['soon']));
+            $agents = (int) ($input['agent_days'] ?? $early->usual()['agents']);
+
+            if ($agents + (int) $input['early_days'] >= $early->usual()['all']) {
+                throw ValidationException::withMessages(['order' => "The first two steps together must be shorter than the {$early->usual()['all']} days of the campaign."]);
+            }
+
+            $early->plan(array_column($homes, 'id'), $agents, (int) $input['early_days'], (int) ($input['soon_days'] ?? $early->usual()['soon']), (bool) ($input['tease'] ?? false));
         }
 
         return Inertia::location($till->buy($user, $role, $orders, '/publish?homes='.implode(',', array_column($homes, 'id')), $input['code'] ?? null, (bool) ($input['monthly'] ?? false)));
