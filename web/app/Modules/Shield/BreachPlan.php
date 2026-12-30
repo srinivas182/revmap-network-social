@@ -25,7 +25,7 @@ final class BreachPlan
             ['police', 'Find out', 'lead', 'Tell the police and the cyber centre', 'Report it at cyber.gov.au. Call the insurance too.', 24],
             ['regulator', 'Tell people', 'legal', 'Tell the privacy regulator (OAIC)', 'As soon as we believe that it can do serious harm. Use the form at oaic.gov.au.', 96],
             ['members', 'Tell people', 'words', 'Tell the people it is about', 'What happened, which details, what they should do now, and whom they can call. In plain words.', 96],
-            ['agencies', 'Tell people', 'words', 'Tell agencies and partners', 'Those whose clients are touched, and Stripe, Airwallex or the CRM company if it is about them.', 96],
+            ['agencies', 'Tell people', 'words', 'Tell agencies and partners', 'Those whose clients are touched, and Stripe, the bank or the CRM company if it is about them.', 96],
             ['mend', 'Learn', 'tech', 'Mend the cause, with a test', 'So the same hole cannot come back.', 336],
             ['learn', 'Learn', 'lead', 'Write what we learned', 'What went well, what was slow, and what we change. Then practise again.', 720],
         ]));

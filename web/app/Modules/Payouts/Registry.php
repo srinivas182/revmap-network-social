@@ -48,6 +48,16 @@ final readonly class Registry
         $seen = $this->look($input);
         $old = Profile::query()->where('user_id', $user->id)->first();
         $bank = blank($input['number'] ?? null) && $old !== null ? $old->bank : ['name' => trim((string) $input['holder']), 'bsb' => (string) preg_replace('/\D/', '', (string) $input['bsb']), 'number' => (string) preg_replace('/\D/', '', (string) $input['number'])];
+
+        // Banks take 5 to 9 numbers in their file, and a BSB of one repeated number does not exist.
+        if (strlen($bank['number']) < 5 || strlen($bank['number']) > 9 || trim($bank['number'], '0') === '') {
+            throw ValidationException::withMessages(['number' => 'This is not an account number. It has 5 to 9 numbers.']);
+        }
+
+        if (strlen($bank['bsb']) !== 6 || count_chars($bank['bsb'], 3) === $bank['bsb'][0]) {
+            throw ValidationException::withMessages(['bsb' => 'This is not a BSB. It has 6 numbers, such as 063-000.']);
+        }
+
         $mark = Profile::mark($bank['bsb'], $bank['number']);
         $isNew = $old === null || $old->bank_mark !== $mark;
         $name = trim((string) $input['name']);

@@ -39,4 +39,11 @@ interface GroupAccounts
 
     /** A group that would have fewer than two managers without this person. */
     public function needs(User $user): ?string;
+
+    /**
+     * Groups that can get money now, those in the suburb of this address first.
+     *
+     * @return list<array{account: int, name: string, suburb: string|null, isNear: bool}>
+     */
+    public function near(string $address): array;
 }

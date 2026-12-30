@@ -34,7 +34,7 @@ final class PayoutsModule extends Module
 
     public function features(): array
     {
-        return [new Feature('payouts.send', 'Send money to the bank', 'Real payments through Airwallex. Turn it on only when the accountant has approved the tax rules.')];
+        return [new Feature('payouts.send', 'Send money to the bank', 'HQ can agree to payments, by bank file or through Stripe. Turn it on only when the accountant has approved the tax rules.')];
     }
 
     public function settings(): array
@@ -83,6 +83,11 @@ final class PayoutsModule extends Module
     public function listeners(): array
     {
         return ['account.erased' => [OnAccountErased::class]];
+    }
+
+    public function samples(): string
+    {
+        return PayoutsSamples::class;
     }
 
     public function work(): string

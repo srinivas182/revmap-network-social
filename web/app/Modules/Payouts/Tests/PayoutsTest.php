@@ -39,80 +39,83 @@ use Illuminate\Support\Facades\Queue;
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2027-04-05 10:00', 'Australia/Melbourne'));
     Mail::fake();
-    // A small Airwallex: it keeps what it gets, and refuses the same number twice, as the real one does.
-    $this->bank = (object) ['batches' => [], 'items' => [], 'transfers' => [], 'bad' => [], 'break' => null, 'made' => 0, 'calls' => [], 'register' => ['Abn' => '51824753556', 'AbnStatus' => 'Active', 'EntityName' => 'PRICE, DANIEL', 'EntityTypeName' => 'Individual/Sole Trader', 'Gst' => '']];
+    // A small Stripe: it keeps what it gets, gives the old answer to the same words, and knows how much money SRE has.
+    $this->bank = (object) ['accounts' => [], 'transfers' => [], 'payouts' => [], 'once' => [], 'money' => 1_000_000, 'ready' => true, 'country' => 'AU', 'noBank' => [], 'break' => null, 'calls' => [], 'register' => ['Abn' => '51824753556', 'AbnStatus' => 'Active', 'EntityName' => 'PRICE, DANIEL', 'EntityTypeName' => 'Individual/Sole Trader', 'Gst' => '']];
     Http::preventStrayRequests();
-    Http::fake(['abr.business.gov.au/*' => fn () => Http::response('callback('.json_encode($this->bank->register).')'), 'api.sandbox.airwallex.com/*' => function (HttpRequest $request) {
+    Http::fake(['abr.business.gov.au/*' => fn () => Http::response('callback('.json_encode($this->bank->register).')'), 'api.stripe.com/*' => function (HttpRequest $request) {
         $bank = $this->bank;
-        $path = (string) str((string) parse_url($request->url(), PHP_URL_PATH))->after('/api/v1/');
-        $bank->calls[] = $path;
-
-        if ($path === 'authentication/login') {
-            return Http::response(['token' => 'token-1']);
-        }
-
-        $done = function () use ($request, $path, $bank) {
-            if ($path === 'batch_transfers') {
-                return ['items' => array_values(array_filter($bank->batches, fn (array $one): bool => $one['request_id'] === $request['request_id']))];
+        $path = (string) str((string) parse_url($request->url(), PHP_URL_PATH))->after('/v1/');
+        $isPost = $request->method() === 'POST';
+        $bank->calls[] = $request->method().' '.$path;
+        $as = $request->header('Stripe-Account')[0] ?? null;
+        $no = fn (string $code, string $words) => [400, ['error' => ['code' => $code, 'message' => $words]]];
+        $done = function () use ($request, $path, $bank, $isPost, $as, $no): array {
+            if ($path === 'account') {
+                return [200, ['id' => 'acct_sre', 'country' => $bank->country]];
             }
-            if ($path === 'batch_transfers/create') {
-                if (collect($bank->batches)->contains('request_id', $request['request_id'])) {
-                    return Http::response(['message' => 'Duplicate request_id'], 400);
-                }
-                $id = 'b'.++$bank->made;
+            if ($path === 'accounts' && $isPost) {
+                expect($request['country'])->toBe('AU');
+                $id = 'acct_'.(count($bank->accounts) + 1);
 
-                return $bank->batches[$id] = ['id' => $id, 'request_id' => $request['request_id'], 'status' => 'DRAFTING'];
+                return [200, $bank->accounts[$id] = ['id' => $id]];
+            }
+            if (str_ends_with($path, '/login_links') || $path === 'account_links') {
+                return [200, ['url' => 'https://connect.stripe.com/setup/x']];
+            }
+            if (str_starts_with($path, 'accounts/')) {
+                return isset($bank->accounts[substr($path, 9)]) ? [200, ['payouts_enabled' => $bank->ready, 'capabilities' => ['transfers' => $bank->ready ? 'active' : 'pending'], 'requirements' => ['currently_due' => $bank->ready ? [] : ['external_account']]]] : $no('account_invalid', 'No such account');
+            }
+            if ($path === 'transfers' && $isPost) {
+                expect($request['currency'])->toBe('aud');
+                if ($request['amount'] > $bank->money) {
+                    return $no('balance_insufficient', 'You have insufficient available funds');
+                }
+                $bank->money -= (int) $request['amount'];
+                $id = 'tr_'.(count($bank->transfers) + 1);
+
+                return [200, $bank->transfers[$id] = ['id' => $id, 'amount' => (int) $request['amount'], 'transfer_group' => $request['transfer_group'], 'reversed' => false]];
+            }
+            if ($path === 'transfers') {
+                return [200, ['data' => array_values(array_filter($bank->transfers, fn (array $one): bool => $one['transfer_group'] === $request['transfer_group']))]];
+            }
+            if (str_ends_with($path, '/reversals')) {
+                $id = explode('/', $path)[1];
+                $bank->transfers[$id]['reversed'] = true;
+                $bank->money += $bank->transfers[$id]['amount'];
+
+                return [200, ['id' => 'trr_1']];
             }
             if (str_starts_with($path, 'transfers/')) {
-                return ['status' => $bank->transfers[substr($path, 10)]];
+                return [200, $bank->transfers[substr($path, 10)]];
             }
-            [, $id, $what] = [...explode('/', $path), null];
-
-            if ($what === null) {
-                return $bank->batches[$id];
-            }
-            if ($what === 'add_items') {
-                foreach ($request['items'] as $one) {
-                    if (isset($bank->items[$one['request_id']])) {
-                        return Http::response(['message' => 'Duplicate item'], 400);
-                    }
-                    $bank->items[$one['request_id']] = ['id' => 'i'.count($bank->items), 'batch' => $id, 'request_id' => $one['request_id'], 'transfer_draft' => $one, 'status' => in_array($one['beneficiary']['bank_details']['account_number'], $bank->bad, true) ? 'VALIDATION_FAILED' : 'VALIDATED'];
+            if ($path === 'payouts' && $isPost) {
+                if (in_array($as, $bank->noBank, true)) {
+                    return $no('account_closed', 'The bank account is closed');
                 }
-            }
-            if ($what === 'items') {
-                return ['items' => array_values(array_filter($bank->items, fn (array $one): bool => $one['batch'] === $id))];
-            }
-            if ($what === 'delete_items') {
-                $bank->items = array_filter($bank->items, fn (array $one): bool => ! in_array($one['id'], $request['item_ids'], true));
-            }
-            if ($what === 'delete') {
-                unset($bank->batches[$id]);
+                $id = 'po_'.(count($bank->payouts) + 1);
 
-                return [];
+                return [200, $bank->payouts[$id] = ['id' => $id, 'as' => $as, 'status' => 'pending', 'amount' => (int) $request['amount'], 'metadata' => $request['metadata']]];
             }
-            if ($what === 'submit') {
-                $bank->batches[$id]['status'] = 'BOOKED';
-                foreach ($bank->items as $key => $one) {
-                    $bank->items[$key]['transfer_id'] = "t{$one['id']}";
-                    $bank->items[$key]['status'] = 'BOOKED';
-                    $bank->transfers["t{$one['id']}"] ??= 'PROCESSING';
-                }
+            if ($path === 'payouts') {
+                return [200, ['data' => array_values(array_filter($bank->payouts, fn (array $one): bool => $one['as'] === $as))]];
             }
 
-            return $bank->batches[$id] ?? [];
+            return [200, $bank->payouts[substr($path, 8)]];
         };
-        $answer = $done();
+        $key = $isPost ? $request->header('Idempotency-Key')[0] : null;
+        $answer = $key !== null && isset($bank->once[$key]) ? $bank->once[$key] : $done();
+        $key === null || $bank->once[$key] = $answer;
 
         // The step was done, and then the line went dead. This is how money gets paid twice elsewhere.
-        if ($bank->break !== null && str_ends_with($path, $bank->break)) {
+        if ($bank->break !== null && $isPost && $path === $bank->break) {
             $bank->break = null;
 
             throw new ConnectionException('The line went dead');
         }
 
-        return is_array($answer) ? Http::response($answer) : $answer;
+        return Http::response($answer[1], $answer[0]);
     }]);
-    $this->keys = ['airwallex' => ['mode' => 'Demo', 'client_id' => 'c', 'api_key' => 'k'], 'abn-lookup' => ['guid' => 'g']];
+    $this->keys = ['bank-file' => ['account_name' => 'Social Real Estate Pty Ltd', 'bsb' => '062-000', 'number' => '87654321', 'bank' => 'CBA', 'user_id' => '301500', 'balance' => 'No'], 'abn-lookup' => ['guid' => 'g']];
     $this->mock(Credentials::class)->shouldReceive('for')->andReturnUsing(fn (string $service): ?array => $this->keys[$service] ?? null);
     $this->withoutMiddleware(EnsureRecentSignIn::class);
 
@@ -145,6 +148,14 @@ beforeEach(function (): void {
         $this->actingAs($this->bob)->post("/admin/payouts/batches/{$batch->id}/agree")->assertSessionHasNoErrors();
 
         return $batch->refresh();
+    };
+    $this->arrive = fn (Batch $batch) => $this->actingAs($this->bob)->post("/admin/payouts/batches/{$batch->id}/paid", ['receipt' => 'CBA-7781'])->assertSessionHasNoErrors();
+    // This member went through the pages of Stripe some days ago.
+    $this->withStripe = function (User $user): void {
+        $this->keys += ['stripe' => ['secret_key' => 'sk_test_1'], 'stripe-connect' => []];
+        $this->actingAs($user)->post('/payout/stripe')->assertRedirect('https://connect.stripe.com/setup/x');
+        $this->get('/payout/stripe/back')->assertRedirect('/payout');
+        Profile::query()->where('user_id', $user->id)->update(['stripe_at' => now()->subDays(10)]);
     };
     $this->sums = fn (User $user): array => app(Ledger::class)->of($user->id);
 });
@@ -198,16 +209,17 @@ it('pays only when one person prepares and another agrees', function (): void {
     $this->actingAs($this->ann)->post('/admin/payouts/prepare', ['ids' => [Withdrawal::query()->sole()->id]])->assertSessionHasNoErrors();
     $batch = Batch::query()->sole();
     $this->post("/admin/payouts/batches/{$batch->id}/agree")->assertSessionHasErrors('amount');
-    expect($batch->refresh()->status)->toBe('prepared')->and($this->bank->calls)->toBe([]);
+    expect($batch->refresh()->status)->toBe('prepared');
     // The database refuses it too, whatever the code does.
     expect(fn () => DB::transaction(fn () => $batch->update(['agreed_by' => $this->ann->id])))->toThrow(QueryException::class);
     expect(fn () => DB::transaction(fn () => $batch->refresh()->update(['status' => 'sending'])))->toThrow(QueryException::class);
     $this->actingAs($this->bob)->post("/admin/payouts/batches/{$batch->id}/agree")->assertSessionHasNoErrors();
-    expect($batch->refresh()->status)->toBe('sent')->and($this->bank->items)->toHaveCount(1);
+    expect($batch->refresh()->status)->toBe('sent');
     $this->artisan('payouts:follow');
-    expect(Withdrawal::query()->sole()->status)->toBe('sent');
-    $this->bank->transfers = array_map(fn (): string => 'PAID', $this->bank->transfers);
-    $this->artisan('payouts:follow');
+    expect(Withdrawal::query()->sole()->status)->toBe('sent')->and($batch->refresh()->status)->toBe('sent');
+    $this->post("/admin/payouts/batches/{$batch->id}/paid", ['receipt' => ''])->assertSessionHasErrors('receipt');
+    ($this->arrive)($batch);
+    $this->post("/admin/payouts/batches/{$batch->id}/paid", ['receipt' => 'CBA-7781'])->assertSessionHasErrors('receipt');
     expect(($this->sums)($user))->toMatchArray(['ready' => 4000, 'leaving' => 0, 'paid' => 6000])->and($batch->refresh()->status)->toBe('done')->and(app(Books::class)->prove()['problems'])->toBe([]);
     $paper = TaxPaper::query()->sole();
     expect($paper->number())->toBe('SRE-R000001')->and($paper->kind)->toBe('note');
@@ -232,58 +244,189 @@ it('needs three people for a large payment, and nobody pays themselves', functio
     $this->post('/admin/payouts/prepare', ['ids' => [Withdrawal::query()->where('user_id', $this->ann->id)->sole()->id]])->assertSessionHasErrors('ids');
 });
 
-it('never pays twice when the line goes dead', function (string $step): void {
+it('makes a bank file that every bank in Australia reads', function (): void {
+    foreach ([['number' => '12345678', 'holder' => 'D Price', 6000], ['number' => '555555555', 'holder' => "D\u{e9}irdre O\u{2019}Price", 7050]] as $form) {
+        $cents = array_pop($form);
+        $user = ($this->member)(10000, $form);
+        Profile::query()->update(['status' => 'ok']);
+        $this->actingAs($user)->post('/payout', ['amount' => $cents])->assertSessionHasNoErrors();
+    }
+    $batch = ($this->pay)();
+    $this->actingAs(($this->member)(0, ['number' => '1111122']))->get("/admin/payouts/batches/{$batch->id}/file")->assertNotFound();
+    $answer = $this->actingAs($this->bob)->get("/admin/payouts/batches/{$batch->id}/file")->assertOk()->assertDownload("SRE-{$batch->number()}.aba");
+    $lines = explode("\r\n", rtrim($answer->getContent(), "\r\n"));
+    expect($lines)->toHaveCount(4)->and(array_unique(array_map(strlen(...), $lines)))->toBe([120])
+        ->and($lines[0])->toStartWith('0                 01CBA       Social Real Estate Pty Ltd301500SRE P')->and(substr($lines[0], 74, 6))->toBe('050427')
+        ->and($lines[1])->toStartWith('1063-000 12345678 500000006000D Price                         SRE W')->and(substr($lines[1], 80, 40))->toBe('062-000 87654321Social Real Esta00000000')
+        ->and($lines[2])->toContain('555555555 500000007050Deirdre O\'Price')
+        ->and($lines[3])->toStartWith('7999-999            000001305000000130500000000000')->and(substr($lines[3], 74, 6))->toBe('000002');
+    $this->keys['bank-file']['balance'] = 'Yes';
+    $lines = explode("\r\n", rtrim($this->get("/admin/payouts/batches/{$batch->id}/file")->getContent(), "\r\n"));
+    expect($lines)->toHaveCount(5)->and($lines[3])->toStartWith('1062-000 87654321 130000013050')->and(substr($lines[4], 20, 30))->toBe('000000000000000130500000013050')->and($batch->refresh()->files)->toBe(2);
+    expect($this->get("/admin/payouts/batches/{$batch->id}/file?as=table")->assertOk()->streamedContent())->toContain('063-000', '12345678', '60.00', '70.50');
+    ($this->arrive)($batch);
+    // A file that is paid cannot be downloaded again.
+    $this->get("/admin/payouts/batches/{$batch->id}/file")->assertNotFound();
+});
+
+it('refuses account numbers and BSBs that cannot be real', function (array $form, string $field): void {
+    $user = User::factory()->create(['name' => 'Daniel Price']);
+    $this->actingAs($user)->post('/payout/details', [...$this->form, ...$form])->assertSessionHasErrors($field);
+    expect(Profile::query()->count())->toBe(0);
+})->with([
+    'BSB too short' => [['bsb' => '0630'], 'bsb'], 'BSB with letters' => [['bsb' => 'ABC-000'], 'bsb'], 'BSB of zeros' => [['bsb' => '000-000'], 'bsb'], 'no BSB' => [['bsb' => ''], 'bsb'],
+    'number too short' => [['number' => '1234'], 'number'], 'number with 10' => [['number' => '1234567890'], 'number'], 'number of zeros' => [['number' => '00000000'], 'number'], 'letters in the number' => [['number' => '12E45678'], 'number'], 'no name' => [['holder' => ''], 'holder'],
+]);
+
+it('puts the money back when the bank could not pay one of them, now or days later', function (): void {
+    [$good, $wrong] = [($this->member)(10000), ($this->member)(10000, ['number' => '55555555'])];
+    foreach ([$good, $wrong] as $user) {
+        $this->actingAs($user)->post('/payout', ['amount' => 5000]);
+    }
+    $batch = ($this->pay)();
+    $one = Withdrawal::query()->where('user_id', $wrong->id)->sole();
+    $this->post("/admin/payouts/{$one->id}/returned", ['reason' => ''])->assertSessionHasErrors('reason');
+    $this->post("/admin/payouts/{$one->id}/returned", ['reason' => 'The bank does not know this account'])->assertSessionHasNoErrors();
+    expect(($this->sums)($wrong))->toMatchArray(['ready' => 10000, 'leaving' => 0])->and($batch->refresh()->status)->toBe('sent');
+    ($this->arrive)($batch);
+    expect(($this->sums)($wrong)['paid'])->toBe(0)->and(($this->sums)($good)['paid'])->toBe(5000)->and($batch->refresh()->status)->toBe('done');
+    $this->travel(3)->days();
+    $paid = Withdrawal::query()->where('user_id', $good->id)->sole();
+    foreach ([1, 2] as $press) {
+        $this->post("/admin/payouts/{$paid->id}/returned", ['reason' => 'The account is closed']);
+    }
+    expect(($this->sums)($good))->toMatchArray(['ready' => 10000, 'paid' => 0])->and(TaxPaper::query()->orderBy('id')->pluck('kind')->all())->toBe(['note', 'adjustment'])->and((int) TaxPaper::query()->sum('net'))->toBe(0)->and(app(Books::class)->prove()['problems'])->toBe([]);
+    expect(fn () => DB::transaction(fn () => TaxPaper::query()->update(['net' => 1])))->toThrow(QueryException::class);
+});
+
+it('takes back a file that the bank did not pay', function (): void {
+    $user = ($this->member)(10000);
+    $this->actingAs($user)->post('/payout', ['amount' => 5000]);
+    $batch = ($this->pay)();
+    $this->post("/admin/payouts/batches/{$batch->id}/stop", ['reason' => 'The bank did not take the file'])->assertSessionHasNoErrors();
+    expect(Withdrawal::query()->sole()->status)->toBe('asked')->and($batch->refresh()->status)->toBe('back')->and(($this->sums)($user)['leaving'])->toBe(5000);
+    $this->post("/admin/payouts/batches/{$batch->id}/paid", ['receipt' => 'CBA-1'])->assertSessionHasErrors('receipt');
+    $batch = ($this->pay)();
+    ($this->arrive)($batch);
+    expect(($this->sums)($user))->toMatchArray(['ready' => 5000, 'paid' => 5000]);
+});
+
+it('never lets a person say that their own money is paid', function (): void {
+    app(Ledger::class)->stand('correction:cat', [new Balance(Account::Ready, 9000, $this->cat->id), new Balance(Account::Sre, -9000)], 'correction', 'Test');
+    $this->actingAs($this->cat)->post('/payout/details', [...$this->form, 'number' => '99999999']);
+    Profile::query()->update(['bank_at' => now()->subDays(10), 'status' => 'ok']);
+    $this->post('/payout', ['amount' => 5000])->assertSessionHasNoErrors();
+    $batch = ($this->pay)();
+    $this->actingAs($this->cat)->post("/admin/payouts/batches/{$batch->id}/paid", ['receipt' => 'CBA-1'])->assertSessionHasErrors('receipt');
+    $this->post('/admin/payouts/'.Withdrawal::query()->sole()->id.'/returned', ['reason' => 'Give it back'])->assertSessionHasErrors('reason');
+    expect(Withdrawal::query()->sole()->status)->toBe('sent');
+});
+
+it('pays through Stripe, and says it is in the bank only when Stripe says so', function (): void {
+    $user = ($this->member)(10000);
+    $this->actingAs($user)->post('/payout/way', ['way' => 'stripe'])->assertSessionHasErrors('way');
+    ($this->withStripe)($user);
+    $this->actingAs($user)->get('/payout')->assertInertia(fn ($page) => $page->where('way', 'stripe')->where('stripe.isReady', true));
+    $this->post('/payout', ['amount' => 6000])->assertSessionHasNoErrors();
+    $batch = ($this->pay)();
+    expect([$batch->way, $batch->status])->toBe(['stripe', 'sent'])->and($this->bank->payouts['po_1'])->toMatchArray(['as' => 'acct_1', 'amount' => 6000]);
+    $this->post("/admin/payouts/batches/{$batch->id}/paid", ['receipt' => 'CBA-1'])->assertSessionHasErrors('receipt');
+    $this->get("/admin/payouts/batches/{$batch->id}/file")->assertNotFound();
+    $this->artisan('payouts:follow');
+    expect(($this->sums)($user))->toMatchArray(['leaving' => 6000, 'paid' => 0]);
+    $this->bank->payouts['po_1']['status'] = 'paid';
+    $this->artisan('payouts:follow');
+    expect(($this->sums)($user))->toMatchArray(['ready' => 4000, 'leaving' => 0, 'paid' => 6000])->and($batch->refresh()->status)->toBe('done');
+    // Days later the bank of the member sends it back.
+    $this->travel(2)->days();
+    $this->bank->payouts['po_1']['status'] = 'failed';
+    $this->artisan('payouts:follow --late');
+    $this->artisan('payouts:follow --late');
+    expect(($this->sums)($user))->toMatchArray(['ready' => 10000, 'paid' => 0])->and($this->bank->money)->toBe(1_000_000)->and($this->bank->transfers['tr_1']['reversed'])->toBeTrue()->and(app(Books::class)->prove()['problems'])->toBe([]);
+});
+
+it('never pays twice through Stripe when the line goes dead', function (string $step): void {
     $users = [($this->member)(10000), ($this->member)(10000, ['number' => '55555555'])];
     foreach ($users as $user) {
-        $this->actingAs($user)->post('/payout', ['amount' => 5000])->assertSessionHasNoErrors();
+        ($this->withStripe)($user);
+        $this->post('/payout', ['amount' => 5000])->assertSessionHasNoErrors();
     }
     Queue::fake([SendBatch::class]);
     $batch = ($this->pay)();
     $this->bank->break = $step;
     $run = fn () => app()->call([new SendBatch($batch->id), 'handle']);
     expect($run)->toThrow(ConnectionException::class);
+    // Stripe forgets the words after a day. We still find what is there.
+    $this->bank->once = [];
     $run();
     $run();
-    expect($batch->refresh()->status)->toBe('sent')->and($this->bank->batches)->toHaveCount(1)->and($this->bank->items)->toHaveCount(2)
-        ->and(array_count_values($this->bank->calls)['batch_transfers/b1/submit'])->toBe(1);
-})->with(['create', 'add_items', 'submit']);
+    expect($batch->refresh()->status)->toBe('sent')->and($this->bank->transfers)->toHaveCount(2)->and($this->bank->payouts)->toHaveCount(2)->and($this->bank->money)->toBe(990_000);
+})->with(['transfers', 'payouts']);
 
-it('gives the money back when the bank says no, before and after', function (): void {
-    [$good, $wrong] = [($this->member)(10000), ($this->member)(10000, ['number' => '55555555'])];
-    foreach ([$good, $wrong] as $user) {
-        $this->actingAs($user)->post('/payout', ['amount' => 5000]);
-    }
-    $this->bank->bad = ['55555555'];
+it('waits when the Stripe account of SRE is empty, and goes on after money came', function (): void {
+    $user = ($this->member)(10000);
+    ($this->withStripe)($user);
+    $this->post('/payout', ['amount' => 5000]);
+    $this->bank->money = 100;
     $batch = ($this->pay)();
-    expect(($this->sums)($wrong))->toMatchArray(['ready' => 10000, 'leaving' => 0])->and($batch->status)->toBe('sent')->and($this->bank->items)->toHaveCount(1);
-    $this->bank->transfers = array_map(fn (): string => 'PAID', $this->bank->transfers);
-    $this->artisan('payouts:follow');
-    // Three days later the bank sends it back.
-    $this->travel(3)->days();
-    $this->bank->transfers = array_map(fn (): string => 'FAILED', $this->bank->transfers);
-    $this->artisan('payouts:follow --late');
-    $this->artisan('payouts:follow --late');
-    expect(($this->sums)($good))->toMatchArray(['ready' => 10000, 'paid' => 0])->and(TaxPaper::query()->orderBy('id')->pluck('kind')->all())->toBe(['note', 'adjustment'])->and((int) TaxPaper::query()->sum('net'))->toBe(0);
-    expect(fn () => DB::transaction(fn () => TaxPaper::query()->update(['net' => 1])))->toThrow(QueryException::class);
+    expect($batch->status)->toBe('stuck')->and($batch->problem)->toContain('not enough money in the Stripe account of SRE')->and(($this->sums)($user)['leaving'])->toBe(5000);
+    $this->bank->money = 1_000_000;
+    $this->post("/admin/payouts/batches/{$batch->id}/again")->assertSessionHasNoErrors();
+    expect($batch->refresh()->status)->toBe('sent');
+    $this->post("/admin/payouts/batches/{$batch->id}/stop", ['reason' => 'Too late now'])->assertSessionHasErrors('reason');
 });
 
-it('stops when Airwallex has something else, and can be taken back', function (): void {
+it('takes back a Stripe payment that never went, and never one that did', function (): void {
     $user = ($this->member)(10000);
-    $this->actingAs($user)->post('/payout', ['amount' => 5000]);
-    Queue::fake([SendBatch::class]);
+    ($this->withStripe)($user);
+    $this->post('/payout', ['amount' => 5000]);
+    $this->bank->money = 0;
     $batch = ($this->pay)();
-    $this->bank->batches['b1'] = ['id' => 'b1', 'request_id' => $batch->request_id, 'status' => 'DRAFTING'];
-    $this->bank->items['other'] = ['id' => 'i9', 'batch' => 'b1', 'request_id' => 'other', 'status' => 'VALIDATED', 'transfer_draft' => ['transfer_amount' => 1]];
-    app()->call([new SendBatch($batch->id), 'handle']);
-    expect($batch->refresh()->status)->toBe('stuck')->and($this->bank->calls)->not->toContain('batch_transfers/b1/submit');
-    $this->actingAs($this->bob)->get("/admin/payouts/batches/{$batch->id}")->assertOk();
-    $this->post("/admin/payouts/batches/{$batch->id}/stop", ['reason' => 'Look at it again'])->assertSessionHasNoErrors();
-    expect(Withdrawal::query()->sole()->status)->toBe('asked')->and($this->bank->batches)->toBe([]);
+    $this->post("/admin/payouts/batches/{$batch->id}/stop", ['reason' => 'Pay it by bank'])->assertSessionHasNoErrors();
+    expect(Withdrawal::query()->sole()->status)->toBe('asked');
+    $this->bank->money = 1_000_000;
+    $batch = ($this->pay)();
+    $batch->update(['status' => 'stuck']);
+    Withdrawal::query()->update(['status' => 'sending']);
+    $this->post("/admin/payouts/batches/{$batch->id}/stop", ['reason' => 'Pay it by bank'])->assertSessionHasErrors('reason');
+});
 
+it('pays the others when one member has a problem at Stripe', function (): void {
+    [$one, $two] = [($this->member)(10000), ($this->member)(10000, ['number' => '55555555'])];
+    foreach ([$one, $two] as $user) {
+        ($this->withStripe)($user);
+        $this->post('/payout', ['amount' => 5000]);
+    }
+    $this->bank->noBank = ['acct_1'];
     $batch = ($this->pay)();
-    $this->bank->batches['b9'] = ['id' => 'b9', 'request_id' => $batch->request_id, 'status' => 'BOOKED'];
-    $batch->update(['status' => 'stuck', 'outside_id' => 'b9']);
-    $this->post("/admin/payouts/batches/{$batch->id}/stop", ['reason' => 'Look at it again'])->assertSessionHasErrors('reason');
+    expect(($this->sums)($one))->toMatchArray(['ready' => 10000, 'leaving' => 0])->and(($this->sums)($two)['leaving'])->toBe(5000)->and($this->bank->money)->toBe(995_000)->and($batch->status)->toBe('sent');
+});
+
+it('knows who is not finished at Stripe, and pays them by bank', function (): void {
+    $user = ($this->member)(10000);
+    $this->bank->ready = false;
+    ($this->withStripe)($user);
+    Profile::query()->update(['stripe_at' => null]);
+    $this->get('/payout')->assertInertia(fn ($page) => $page->where('way', 'bank')->where('stripe.isReady', false)->where('stripe.note', 'Stripe needs a little more from you.'));
+    $this->post('/payout', ['amount' => 5000]);
+    expect(Withdrawal::query()->sole()->way)->toBe('bank');
+    // Later our own Stripe account changes to the Australian one, which does not know the old accounts.
+    $this->bank->accounts = [];
+    $this->bank->ready = true;
+    $this->travel(1)->minutes();
+    $this->post('/payout/stripe')->assertRedirect('https://connect.stripe.com/setup/x');
+    expect($this->bank->accounts)->toHaveCount(1);
+});
+
+it('does not mix the two ways, and never sends real money from a test server', function (): void {
+    [$one, $two] = [($this->member)(10000), ($this->member)(10000, ['number' => '55555555'])];
+    ($this->withStripe)($one);
+    $this->post('/payout', ['amount' => 5000]);
+    $this->actingAs($two)->post('/payout', ['amount' => 5000]);
+    $this->actingAs($this->ann)->post('/admin/payouts/prepare', ['ids' => Withdrawal::query()->pluck('id')->all()])->assertSessionHasErrors('ids');
+    $this->keys['stripe'] = ['secret_key' => 'sk_live_1'];
+    $this->post('/admin/payouts/prepare', ['ids' => [Withdrawal::query()->where('way', 'stripe')->sole()->id]])->assertSessionHasNoErrors();
+    $this->actingAs($this->bob)->post('/admin/payouts/batches/'.Batch::query()->sole()->id.'/agree')->assertSessionHasErrors('amount');
 });
 
 it('makes a tax invoice for a member with GST, and can pay GST on top', function (): void {
@@ -292,9 +435,7 @@ it('makes a tax invoice for a member with GST, and can pay GST on top', function
     $user = ($this->member)(11000, ['tax' => 'abn', 'abn' => '51824753556']);
     expect(Profile::query()->sole()->signed_words)->toContain('makes the tax invoices');
     $this->actingAs($user)->post('/payout', ['amount' => 10000])->assertSessionHasNoErrors();
-    ($this->pay)();
-    $this->bank->transfers = array_map(fn (): string => 'PAID', $this->bank->transfers);
-    $this->artisan('payouts:follow');
+    ($this->arrive)(($this->pay)());
     $paper = TaxPaper::query()->sole();
     expect([$paper->kind, $paper->gross, $paper->gst, $paper->net])->toBe(['invoice', 10000, 1000, 11000])->and(($this->sums)($user))->toMatchArray(['ready' => 1000, 'paid' => 11000, 'gst' => -1000])->and(app(Books::class)->prove()['problems'])->toBe([]);
     expect(view('paper.payout', ['paper' => $paper, 'logo' => null])->render())->toContain('Recipient created tax invoice', 'Sample SRE Pty Ltd', '51824753556', '$100.00', '$10.00', '$110.00', 'payable by the supplier');
@@ -339,7 +480,7 @@ it('lets a person look when something does not fit', function (): void {
     $this->actingAs($user)->get('/admin/payouts')->assertNotFound();
 });
 
-it('sends nothing until the accountant, the switch and Airwallex are ready', function (): void {
+it('sends nothing until the accountant, the switch and a way to pay are ready', function (): void {
     $user = ($this->member)(10000);
     $this->actingAs($user)->post('/payout', ['amount' => 5000]);
     app(Settings::class)->set('payouts.accountant', '', 'test');

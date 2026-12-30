@@ -9,11 +9,12 @@ import { ReasonDialog } from '@/ui/reason-dialog';
 import { tones, type Row } from './admin';
 
 type Brought = { person: string; step: string; at: string; shares: { name: string; at: string; own: boolean }[] };
-type Props = { reward: Row & { reason: string | null; decider: string | null; decidedAt: string | null; why: string[]; email: string | null; since: string | null; pot: boolean; asked: string | null }; signs: { title: string; words: string }[]; source: { about: string; bill: number; paidAt: string; amount: number; full: number; withGst: boolean; back: number; net: number | null; gross: number | null; home: string | null }; rule: { id: number; name: string; version: number; words: string[] }; parts: Row[]; brought: Brought[]; more: number };
+type Group = { account: number; name: string; suburb: string | null; isNear: boolean };
+type Props = { groups: Group[] | null; reward: Row & { reason: string | null; decider: string | null; decidedAt: string | null; why: string[]; email: string | null; since: string | null; pot: boolean; asked: string | null }; signs: { title: string; words: string }[]; source: { about: string; bill: number; paidAt: string; amount: number; full: number; withGst: boolean; back: number; net: number | null; gross: number | null; home: string | null }; rule: { id: number; name: string; version: number; words: string[] }; parts: Row[]; brought: Brought[]; more: number };
 
 const did: Record<string, string> = { opened: 'Opened the link', asked: 'Asked the agent', booked: 'Booked a visit', came: 'Came to see it', offered: 'Made an offer', contract: 'Asked for the contract', bought: 'Bought the home' };
 
-export default function RewardPage({ reward, signs, source, rule, parts, brought, more }: Props) {
+export default function RewardPage({ groups, reward, signs, source, rule, parts, brought, more }: Props) {
     const form = useForm({ ok: false, reason: '' });
     const [buyer, setBuyer] = useState<Brought | null>(null);
     const [most, setMost] = useState(8);
@@ -26,11 +27,12 @@ export default function RewardPage({ reward, signs, source, rule, parts, brought
             <PageTitle title={`${formatMoney(reward.left)} for ${reward.name ?? 'people who shared'}`}>{source.about}</PageTitle>
             <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid gap-4 lg:gap-5">
-                    {(reward.status === 'check' || reward.asked) && <Card title={reward.asked ? 'Look again' : 'Decide'}>
+                    {groups && <GiveIt id={reward.id} money={reward.left} groups={groups} />}
+                    {(reward.status === 'check' || reward.asked) && <Card title={reward.asked ? 'Look again' : groups ? 'Or decide something else' : 'Decide'}>
                         {reward.asked && <blockquote className="mb-4 border-l-4 border-line-strong pl-4 text-lg wrap-anywhere">{reward.asked}</blockquote>}
                         {signs.length > 0 ? <ul className="mb-4 grid gap-2.5">{signs.map((one) => <li key={one.title} className="flex gap-3 rounded-control bg-warn-soft p-3.5"><TriangleAlert size={22} aria-hidden className="mt-0.5 shrink-0 text-warn" /><span><strong>{one.title}</strong><span className="block">{one.words}</span></span></li>)}</ul> : !reward.asked && <p className="mb-4">Nothing looks wrong. The rule asks for your yes.</p>}
                         <TextField required label="Why?" help={reward.pot ? 'Kept in the history.' : reward.asked ? 'The person reads this.' : 'Kept in the history. When you say no, the person reads this.'} maxLength={300} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason} />
-                        <div className="mt-4 grid grid-cols-2 gap-2.5"><Button look="line" busy={form.processing} onClick={() => send(false)}>{reward.pot ? 'Keep with SRE' : reward.asked ? 'It stays no' : 'Say no'}</Button><Button busy={form.processing} onClick={() => send(true)}>{reward.pot ? 'Divide it' : 'Agree'}</Button></div>
+                        <div className="mt-4 grid grid-cols-2 gap-2.5"><Button look="line" busy={form.processing} onClick={() => send(false)}>{reward.pot ? 'Keep with SRE' : reward.asked ? 'It stays no' : 'Say no'}</Button><Button busy={form.processing} onClick={() => send(true)}>{groups ? 'Look for people again' : reward.pot ? 'Divide it' : 'Agree'}</Button></div>
                     </Card>}
                     <Card title="Why they earn it"><ul className="grid gap-2">{reward.why.map((words) => <li key={words} className="rounded-control bg-canvas px-4 py-3">{words}</li>)}</ul>{reward.decider && <p className="mt-3 text-ink-soft">{reward.decider} decided on {reward.decidedAt && formatDateTime(reward.decidedAt)}: {reward.reason}</p>}{!reward.decider && reward.reason && <p className="mt-3">{reward.reason}</p>}</Card>
                     {brought.length > 0 && <Card title="People who came through a shared link" note={more > 0 ? `the first 50, and ${formatNumber(more)} more` : undefined}>
@@ -52,3 +54,19 @@ export default function RewardPage({ reward, signs, source, rule, parts, brought
 }
 
 const Pair = ({ name, value }: { name: string; value: string }) => <div className="flex justify-between gap-3"><dt className="text-ink-soft">{name}</dt><dd className="font-semibold">{value}</dd></div>;
+
+/** Nobody shared this home. SRE gives the bonus to one or two groups near it. */
+function GiveIt({ id, money, groups }: { id: number; money: number; groups: Group[] }) {
+    const form = useForm<{ groups: number[]; reason: string }>({ groups: [], reason: 'Nobody shared this home' });
+    const chosen = form.data.groups;
+    const flip = (account: number) => form.setData('groups', chosen.includes(account) ? chosen.filter((one) => one !== account) : [...chosen, account].slice(-2));
+    return (
+        <Card title="Give it to a community group" note="choose one or two">
+            {groups.length === 0 ? <p>No community group is open yet. HQ adds one under People, Groups.</p> : <form noValidate className="grid gap-4" onSubmit={(event) => { event.preventDefault(); form.post(`/admin/rewards/${id}/give`); }}>
+                <ul className="grid max-h-96 gap-2 overflow-y-auto">{groups.map((one) => <li key={one.account}><label className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-control border px-4 py-2.5 ${chosen.includes(one.account) ? 'border-action bg-action-soft' : 'border-line-strong hover:bg-canvas'}`}><input type="checkbox" checked={chosen.includes(one.account)} onChange={() => flip(one.account)} className="size-6 shrink-0 accent-action" /><span className="min-w-0 flex-1"><strong className="block font-semibold wrap-anywhere">{one.name}</strong><span className="block text-sm text-ink-soft">{one.suburb ?? 'No suburb'}</span></span>{one.isNear && <Badge tone="good">Near the home</Badge>}</label></li>)}</ul>
+                <TextField required label="Why?" help="Kept in the history." maxLength={300} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} error={form.errors.reason ?? form.errors.groups} />
+                <Button type="submit" busy={form.processing} disabled={chosen.length === 0} className="w-full">{chosen.length === 0 ? 'Choose a group' : chosen.length === 1 ? `Give ${formatMoney(money)}` : `Give ${formatMoney(money)}, half each`}</Button>
+            </form>}
+        </Card>
+    );
+}

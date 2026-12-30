@@ -6,6 +6,7 @@ namespace App\Modules\Rewards;
 
 use App\Models\User;
 use App\Modules\Billing\Contracts\Receipts;
+use App\Modules\Groups\Contracts\GroupAccounts;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Sharing\Contracts\Brought;
 use App\Modules\Sharing\Contracts\ShareTrail;
@@ -46,7 +47,7 @@ final class RewardsController
         ]);
     }
 
-    public function show(OpenTimes $homes, ShareTrail $trail, Receipts $receipts, int $id): Response
+    public function show(OpenTimes $homes, GroupAccounts $groups, ShareTrail $trail, Receipts $receipts, int $id): Response
     {
         $reward = Reward::query()->with(['source.rule', 'source.rewards.user:id,name', 'source.rewards.source', 'user:id,name,email,phone,created_at', 'decider:id,name'])->findOrFail($id);
         $source = $reward->source;
@@ -61,7 +62,10 @@ final class RewardsController
         // The ones who came furthest first. Who they are stays with the agent.
         usort($brought, fn (Brought $a, Brought $b): int => array_search($b->step, Brought::STEPS, true) <=> array_search($a->step, Brought::STEPS, true));
 
+        $isFree = $reward->status === 'check' && $reward->user_id === null && in_array('nobody', $reward->flags, true);
+
         return Inertia::render('rewards/show', [
+            'groups' => $isFree ? $groups->near((string) $homes->home((int) $source->subject_id)?->fullAddress) : null,
             'reward' => [...self::card($reward), 'reason' => $reward->reason, 'decider' => $reward->decider?->name, 'decidedAt' => $reward->decided_at?->toIso8601String(), 'why' => $reward->why, 'email' => $reward->user?->email, 'since' => $reward->user?->created_at->toIso8601String(), 'asked' => $reward->asked_at !== null && $reward->asked_done_at === null ? $reward->asked_words : null, 'pot' => $reward->who === Who::Sharer && $reward->user_id === null],
             'signs' => array_map(fn (string $flag): array => ['title' => Checks::SIGNS[$flag][0] ?? $flag, 'words' => Checks::SIGNS[$flag][1] ?? ''], $reward->flags),
             'source' => ['about' => $source->about, 'bill' => $source->bill_id, 'paidAt' => $source->paid_at->toIso8601String(), 'amount' => $source->amount, 'back' => $source->shown($source->back), 'full' => $source->full(), 'withGst' => $source->withGst(), 'net' => $line['net'] ?? null, 'gross' => $line['gross'] ?? null, 'home' => $source->kind === 'listing' ? $homes->home((int) $source->subject_id)?->link : null],
@@ -80,6 +84,23 @@ final class RewardsController
         $audit->record($input['ok'] ? 'reward.agreed' : 'reward.refused', "reward:{$id}", after: ['money' => Reward::money($reward->left()), 'signs' => $reward->flags], reason: $input['reason']);
 
         return redirect('/admin/rewards')->with('message', $input['ok'] ? 'Done.' : 'This reward is cancelled.');
+    }
+
+    /** Nobody shared it: one or two groups near the home get the bonus. */
+    public function give(#[CurrentUser] User $user, Request $request, Engine $engine, GroupAccounts $groups, OpenTimes $homes, Audit $audit, int $id): RedirectResponse
+    {
+        $input = $request->validate(['groups' => ['required', 'array', 'min:1', 'max:2'], 'groups.*' => ['integer', 'distinct'], 'reason' => ['required', 'string', 'min:3', 'max:300']], ['groups.required' => 'Choose one or two groups.', 'groups.max' => 'Choose two at most.', 'reason.required' => 'Write why. The history keeps it.']);
+        $reward = Reward::query()->with('source')->where('status', 'check')->whereNull('user_id')->findOrFail($id);
+        abort_unless(in_array('nobody', $reward->flags, true), 404);
+        abort_if($reward->source->user_id === $user->id, 403, 'This is about you, so another person must decide.');
+        $known = array_column($groups->near((string) $homes->home((int) $reward->source->subject_id)?->fullAddress), 'name', 'account');
+        $chosen = array_values(array_intersect(array_map(intval(...), $input['groups']), array_keys($known)));
+        abort_if(count($chosen) !== count($input['groups']), 404);
+        abort_if(array_intersect($chosen, $groups->managed($user->id)) !== [], 403, 'You manage one of these groups, so another person must decide.');
+        $engine->give($reward, $chosen, $input['reason'], $user);
+        $audit->record('reward.given', "reward:{$id}", after: ['money' => Reward::money($reward->left()), 'groups' => array_values(array_intersect_key($known, array_flip($chosen)))], reason: $input['reason']);
+
+        return redirect('/admin/rewards')->with('message', 'Done. The bonus is in the wallet of '.implode(' and ', array_intersect_key($known, array_flip($chosen))).'.');
     }
 
     /** The member asked to look again at a no. Another person than the first one decides, when there is one. */

@@ -27,6 +27,7 @@ Route::middleware(['auth', 'staff:money'])->prefix('admin/rewards')->group(funct
         Route::get('/', 'index');
         Route::get('/{id}', 'show')->whereNumber('id');
         Route::post('/{id}', 'decide')->whereNumber('id')->middleware('recent');
+        Route::post('/{id}/give', 'give')->whereNumber('id')->middleware('recent');
         Route::post('/{id}/again', 'again')->whereNumber('id')->middleware('recent');
         Route::post('/{id}/buyer', 'buyer')->whereNumber('id')->middleware('recent');
     });

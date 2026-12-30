@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Payouts;
 
 use App\Models\User;
+use App\Platform\Audit\Audit;
 use App\Platform\Support\Sheet;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -17,7 +18,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** For SRE: one person prepares payments, another agrees, and everyone sees how far they are. */
 final class AdminPayoutsController
 {
-    public function __construct(private readonly Cashier $cashier, private readonly Signs $signs) {}
+    public function __construct(private readonly Cashier $cashier, private readonly Signs $signs, private readonly Ways $ways) {}
 
     public function index(#[CurrentUser] User $user): Response
     {
@@ -26,9 +27,9 @@ final class AdminPayoutsController
         $months = TaxPaper::query()->toBase()->where('at', '>=', now('Australia/Melbourne')->startOfMonth()->subMonths(5))->selectRaw("to_char(at at time zone 'Australia/Melbourne', 'YYYY-MM') as month, sum(net) as net")->groupBy('month')->pluck('net', 'month');
 
         return Inertia::render('payouts/admin', [
-            'missing' => $this->cashier->missing(), 'numbers' => ['asked' => (int) $sums->asked, 'people' => (int) $sums->asked_people, 'moving' => (int) $sums->moving, 'paid' => (int) $sums->paid, 'failed' => (int) $sums->failed, 'held' => (int) TaxPaper::query()->where('at', '>=', Tax::yearStart())->sum('held')],
+            'missing' => $this->cashier->missing(), 'ways' => $this->ways->all(), 'numbers' => ['asked' => (int) $sums->asked, 'people' => (int) $sums->asked_people, 'moving' => (int) $sums->moving, 'paid' => (int) $sums->paid, 'failed' => (int) $sums->failed, 'held' => (int) TaxPaper::query()->where('at', '>=', Tax::yearStart())->sum('held')],
             'asked' => $asked->map(fn (Withdrawal $one): array => [...$this->told($one), 'isMine' => $one->user_id === $user->id, 'from' => $one->from_at->isFuture() ? $one->from_at->toIso8601String() : null]),
-            'batches' => Batch::query()->orderByRaw("status in ('prepared', 'stuck') desc")->orderByDesc('id')->limit(20)->get()->map(fn (Batch $one): array => $this->batch($one)),
+            'batches' => Batch::query()->orderByRaw("(status in ('prepared', 'stuck') or (status = 'sent' and way = 'bank')) desc")->orderByDesc('id')->limit(20)->get()->map(fn (Batch $one): array => $this->batch($one)),
             'months' => array_map(fn (int $ago): array => ['at' => $at = now('Australia/Melbourne')->startOfMonth()->subMonths($ago)->format('Y-m'), 'net' => (int) ($months[$at] ?? 0)], range(5, 0)),
             'details' => Profile::query()->with('user:id,name')->where('status', 'waiting')->orderBy('updated_at')->limit(50)->get()->map(fn (Profile $one): array => ['id' => $one->id, 'name' => $one->user->name, 'kind' => Profile::KINDS[$one->kind], 'doubts' => $one->doubts ?? []]),
             'year' => (int) Tax::yearStart()->setTimezone('Australia/Melbourne')->format('Y'),
@@ -56,8 +57,8 @@ final class AdminPayoutsController
         $names = User::query()->whereKey($batch->hands())->pluck('name', 'id');
 
         return Inertia::render('payouts/batch', [
-            'batch' => [...$this->batch($batch), 'needs' => $batch->needs, 'problem' => $batch->problem, 'reason' => $batch->reason, 'outside' => $batch->outside_id, 'hands' => array_map(fn (int $one, int $at): array => ['name' => $names[$one] ?? 'Someone who left', 'did' => $at === 0 ? 'Prepared it' : 'Agreed'], $batch->hands(), array_keys($batch->hands()))],
-            'payments' => $batch->withdrawals->sortBy('id')->map($this->told(...))->values(), 'missing' => $batch->status === 'prepared' ? $this->cashier->missing() : [],
+            'batch' => [...$this->batch($batch), 'needs' => $batch->needs, 'problem' => $batch->problem, 'reason' => $batch->reason, 'atDesk' => $batch->isAtDesk(), 'files' => $batch->files, 'fileAt' => $batch->file_at?->toIso8601String(), 'fileBy' => $batch->file_by === null ? null : User::query()->whereKey($batch->file_by)->value('name'), 'receipt' => $batch->receipt, 'mayReturn' => $batch->way === 'bank' && in_array($batch->status, ['sent', 'done'], true), 'hands' => array_map(fn (int $one, int $at): array => ['name' => $names[$one] ?? 'Someone who left', 'did' => $at === 0 ? 'Prepared it' : 'Agreed'], $batch->hands(), array_keys($batch->hands()))],
+            'payments' => $batch->withdrawals->sortBy('id')->map($this->told(...))->values(), 'missing' => $batch->status === 'prepared' ? $this->cashier->missing($batch->way) : [],
             'why' => match (true) {
                 $batch->status !== 'prepared' => null, in_array($user->id, $batch->hands(), true) => 'You already had a part in this. Another person must agree.', $batch->withdrawals->contains('user_id', $user->id) => 'One of these payments is for you. Another person must agree.', default => null,
             },
@@ -68,7 +69,7 @@ final class AdminPayoutsController
     {
         $batch = $this->cashier->agree(Batch::query()->findOrFail($id), $user);
 
-        return back()->with('message', $batch->status === 'sending' ? 'Agreed. The money is on its way.' : 'Agreed. This is a large payment, so one more person must agree.');
+        return back()->with('message', in_array($batch->refresh()->status, ['sending', 'sent'], true) ? ($batch->way === 'bank' ? 'Agreed. Download the bank file now, and pay it at the bank.' : 'Agreed. Stripe sends the money now.') : 'Agreed. This is a large payment, so one more person must agree.');
     }
 
     public function back(Request $request, int $id): RedirectResponse
@@ -85,11 +86,47 @@ final class AdminPayoutsController
         return back()->with('message', 'We try again now. Nobody is paid twice.');
     }
 
-    public function stop(Request $request, Airwallex $bank, int $id): RedirectResponse
+    public function stop(Request $request, int $id): RedirectResponse
     {
-        $this->cashier->stop(Batch::query()->findOrFail($id), $bank, $this->reason($request));
+        $this->cashier->stop(Batch::query()->findOrFail($id), $this->reason($request));
 
         return redirect('/admin/payouts')->with('message', 'Taken back. The payments are in the list again.');
+    }
+
+    /** The file for the bank of SRE, or the same payments as a table to type by hand. */
+    public function file(#[CurrentUser] User $user, Request $request, BankFile $file, Audit $audit, int $id): HttpResponse|StreamedResponse|RedirectResponse
+    {
+        $batch = Batch::query()->findOrFail($id);
+        abort_unless($batch->isAtDesk(), 404);
+        $isTable = $request->query('as') === 'table';
+
+        try {
+            $words = $isTable ? '' : $file->make($batch);
+        } catch (Refused $no) {
+            return redirect("/admin/payouts/batches/{$id}")->withErrors(['file' => $no->getMessage()]);
+        }
+
+        $batch->increment('files', 1, ['file_at' => now(), 'file_by' => $user->id]);
+        $audit->record('payout.file', "batch:{$id}", after: ['kind' => $isTable ? 'table' : 'bank file', 'times' => $batch->files]);
+        $rows = fn (): iterable => $batch->withdrawals()->where('status', 'sent')->orderBy('id')->get()->map(fn (Withdrawal $one): array => [$one->number(), $one->to['name'], substr($one->to['bsb'], 0, 3).'-'.substr($one->to['bsb'], 3), "'".$one->to['number'], number_format($one->net / 100, 2, '.', ''), "SRE {$one->number()}"]);
+
+        return $isTable ? Sheet::download("{$batch->number()}-payments.csv", ['Payment', 'Name on the account', 'BSB', 'Account number', 'Dollars', 'Reference'], $rows())
+            : response($words, 200, ['Content-Type' => 'text/plain; charset=us-ascii', 'Content-Disposition' => "attachment; filename=\"SRE-{$batch->number()}.aba\"", 'Cache-Control' => 'no-store, private']);
+    }
+
+    public function paid(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $receipt = (string) $request->validate(['receipt' => ['required', 'string', 'min:3', 'max:60']], ['receipt.required' => 'Type the receipt number of the bank.', 'receipt.min' => 'Type the whole receipt number.'])['receipt'];
+        $this->cashier->paid(Batch::query()->findOrFail($id), $receipt, $user);
+
+        return back()->with('message', 'Paid. Every wallet shows it, and every member gets an email.');
+    }
+
+    public function returned(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $this->cashier->returned(Withdrawal::query()->with('batch')->findOrFail($id), $this->reason($request), $user);
+
+        return back()->with('message', 'The money is in their wallet again, and they read your reason.');
     }
 
     public function refuse(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
@@ -144,12 +181,12 @@ final class AdminPayoutsController
     /** @return array<string, mixed> */
     private function batch(Batch $one): array
     {
-        return ['id' => $one->id, 'number' => $one->number(), 'status' => $one->status, 'label' => Batch::LABELS[$one->status], 'people' => $one->people, 'cents' => $one->cents, 'at' => $one->created_at->toIso8601String()];
+        return ['id' => $one->id, 'number' => $one->number(), 'status' => $one->status, 'label' => $one->label(), 'way' => $one->way, 'people' => $one->people, 'cents' => $one->cents, 'at' => $one->created_at->toIso8601String()];
     }
 
     /** @return array<string, mixed> */
     private function told(Withdrawal $one): array
     {
-        return ['id' => $one->id, 'number' => $one->number(), 'name' => $one->user->name ?? 'A closed account', 'email' => $one->user?->email, 'to' => $one->to['name'], 'bankEnd' => mb_substr($one->to['number'], -3), 'abn' => $one->to['abn'], 'gross' => $one->gross, 'gst' => $one->gst_on_top ? $one->gst : 0, 'held' => $one->held, 'net' => $one->net, 'status' => $one->status, 'label' => $one->label(), 'reason' => $one->reason, 'at' => $one->created_at->toIso8601String(), 'signs' => in_array($one->status, ['asked', 'prepared'], true) ? $this->signs->of($one) : []];
+        return ['id' => $one->id, 'way' => $one->way, 'number' => $one->number(), 'name' => $one->user->name ?? 'A closed account', 'email' => $one->user?->email, 'to' => $one->to['name'], 'bankEnd' => mb_substr($one->to['number'], -3), 'abn' => $one->to['abn'], 'gross' => $one->gross, 'gst' => $one->gst_on_top ? $one->gst : 0, 'held' => $one->held, 'net' => $one->net, 'status' => $one->status, 'label' => $one->label(), 'reason' => $one->reason, 'at' => $one->created_at->toIso8601String(), 'signs' => in_array($one->status, ['asked', 'prepared'], true) ? $this->signs->of($one) : []];
     }
 }
