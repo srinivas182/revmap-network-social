@@ -401,3 +401,21 @@ it('pays every scenario of the commission story to the cent', function (array $p
         'nobody' => [$day, 60, Status::Sold, [], ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [], 'sre' => 409.09, 'pot' => 400]],
     ];
 });
+
+it('divides a rental like a sale, or without a bonus when HQ sets it to 0', function (?int $social, array $want): void {
+    app(Settings::class)->set('billing.gst', true, 'test');
+    $home = ($this->home)();
+    $home->update(['is_rental' => true, 'price' => 500]);
+    $payer = Payer::query()->createOrFirst(['agency_id' => $this->agency->id], ['name' => 'Bay Realty', 'email' => 'bay@example.test']);
+    $rule = ['campaign' => 'extended_rent', 'first' => 100, 'days' => 0, 'endsFree' => false];
+    $product = Product::query()->create(['kind' => Kind::Listing, 'name' => 'Extended Rent', 'is_on' => true, 'rule' => $rule]);
+    $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $this->owner->id, 'agency_id' => $payer->agency_id, 'kind' => Kind::Listing, 'status' => 'cart', 'total' => 20000, 'gst' => 1818]);
+    $bill->lines()->create(['product_id' => $product->id, 'subject_id' => $home->id, 'words' => 'Extended Rent', 'amount' => 20000, 'full_amount' => 20000, 'rule' => [...$rule, ...($social === null ? [] : ['social' => $social])]]);
+    app(Book::class)->settle($bill->id, ['id' => 'pi_1', 'amount_received' => 20000, 'currency' => 'aud', 'payment_method' => ['id' => 'pm', 'type' => 'card', 'card' => []]]);
+    $ana = User::factory()->create();
+    ($this->trail)([($this->did)($ana, 'lead:900', ['asked', 'bought'])]);
+    ($this->to)($home, Status::Let);
+    ($this->later)(15);
+    $of = fn (int $id): float => (int) Reward::query()->where('user_id', $id)->sum(DB::raw('amount - back')) / 100;
+    expect([array_map(fn (int $level): float => $of($this->line[$level]->id), range(1, 6)), $of($ana->id)])->toEqual($want);
+})->with(['price in dollars' => [null, [[13, 2.4, 1.6, 1.2, 1, 0.8], 80]], 'no bonus' => [0, [[26, 4.8, 3.2, 2.4, 2, 1.6], 0]]]);
