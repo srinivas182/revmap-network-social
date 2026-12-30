@@ -223,7 +223,7 @@ it('says the price, the bonus and the share before anyone pays, and charges once
     $home = ($this->home)();
     $boost = ($this->sell)(Kind::Boost, 14, 22000);
     ($this->sell)(Kind::Featured, 7, 9900);
-    $this->mock(BonusPlan::class)->shouldReceive('raise')->with(20000, 'VIC 3220')->andReturn(16000);
+    $this->mock(BonusPlan::class)->shouldReceive('raise')->with(20000, 22000, 'VIC 3220', true)->andReturn(16000);
     ($this->paid)('featured', ($this->home)(), $this->tom, 7, 9900, 5);
     $this->actingAs($this->mia)->get("/boosts?home={$home->id}")->assertInertia(fn ($page) => $page->component('boosts/index')->where('shelf.boosts.0.raise', 16000)->where('shelf.boosts.0.price', 22000)->where('shelf.featured.0.share', 50));
     $till = $this->partialMock(Till::class);
@@ -316,9 +316,12 @@ it('counts one bill once, and takes only its own days back', function (): void {
 
 it('raises the bonus of the home through the rule for sharers', function (): void {
     app(Features::class)->change('rewards.on', Audience::Everyone, 'test');
-    expect(app(BonusPlan::class)->raise(20000, 'VIC 3220'))->toBeNull();
+    expect(app(BonusPlan::class)->raise(20000, 22000, 'VIC 3220'))->toBeNull();
     RewardRule::query()->create(['name' => 'Social', 'kind' => 'listing', 'part' => 'social', 'status' => 'live', 'terms' => ['shares' => ['sre' => 2000, 'sharer' => 8000], 'release' => 'sold', 'days' => 14]]);
-    expect(app(BonusPlan::class)->raise(20000, 'VIC 3220'))->toBe(16000);
+    expect(app(BonusPlan::class)->raise(20000, 22000, 'VIC 3220'))->toBe(17600);
+    // An agent who pays extra: half for people who share, half for SRE.
+    RewardRule::query()->sole()->update(['terms' => ['shares' => ['sre' => 2000, 'sharer' => 8000], 'release' => 'sold', 'days' => 14, 'raise' => 5000]]);
+    expect(app(BonusPlan::class)->raise(20000, 22000, 'VIC 3220', true))->toBe(11000)->and(app(BonusPlan::class)->raise(20000, 22000, 'VIC 3220'))->toBe(17600);
 });
 
 it('counts where a home stands in its own suburb', function (): void {

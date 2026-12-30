@@ -73,6 +73,14 @@ final class Reward extends Model
         return $this->status === 'cancelled' && $this->before === null && $this->asked_at === null && $this->decided_at !== null && $this->decided_at->gt(now()->subDays(30));
     }
 
+    /** What the percent of this reward was counted from, in cents. The part for the listing and the part for the days each have their own. */
+    public function pot(): int
+    {
+        $all = (int) $this->source->rewards->filter(fn (Reward $one): bool => $one->who === $this->who && $one->user_id === $this->user_id)->sum('amount');
+
+        return (int) round($this->source->full() * ($all > 0 ? $this->amount / $all : 1));
+    }
+
     /** What is left after refunds. */
     public function left(): int
     {

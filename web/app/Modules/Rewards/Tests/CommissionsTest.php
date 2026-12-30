@@ -78,7 +78,7 @@ beforeEach(function (): void {
         $payer = Payer::query()->createOrFirst(['agency_id' => $this->agency->id], ['name' => 'Bay Realty', 'email' => 'bay@example.test']);
         $rule = ['campaign' => 'phased_release', 'first' => 100, 'open' => 50, 'days' => 25];
         $package = Product::query()->firstOrCreate(['kind' => Kind::Listing, 'name' => 'Phased Release'], ['is_on' => true, 'rule' => $rule]);
-        $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $this->owner->id, 'agency_id' => $payer->agency_id, 'kind' => Kind::Listing, 'status' => 'cart', 'total' => count($homes) * 100000, 'gst' => 0]);
+        $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $this->owner->id, 'agency_id' => $payer->agency_id, 'kind' => Kind::Listing, 'status' => 'cart', 'total' => count($homes) * 100000, 'gst' => (bool) app(Settings::class)->get('billing.gst') ? intdiv(count($homes) * 200000 + 11, 22) : 0]);
         foreach ($homes as $home) {
             $bill->lines()->create(['product_id' => $package->id, 'subject_id' => $home->id, 'words' => 'Phased Release', 'amount' => 100000, 'full_amount' => 100000, 'rule' => $rule]);
         }
@@ -134,14 +134,29 @@ it('gives unused days back when the home is sold on day 10, and divides what was
     expect(app(DayRate::class)->again())->toBe(0)->and(Refund::query()->count())->toBe(1);
 });
 
-it('gives nothing back after day 25, and pays 35, 25, 18, 12, 7 and 3 percent up the line', function (): void {
+it('counts the percentages from the price with GST, and SRE pays the GST from its own part', function (): void {
+    app(Settings::class)->set('billing.gst', true, 'test');
+    $home = ($this->home)();
+    ($this->pay)($home);
+    $sums = ($this->sums)();
+    $first = Reward::query()->where('who', Who::Introducer)->with('source')->first();
+    expect($first?->source->withGst())->toBeTrue()->and($first?->pot())->toBe(25000);
+    expect($sums['introduction'])->toBe(10000)->and($sums['snb'])->toBe(40000)->and($sums['sre'])->toBeGreaterThanOrEqual(40908)->toBeLessThanOrEqual(40910);
+    ($this->later)(10);
+    ($this->to)($home, Status::Sold);
+    $sums = ($this->sums)();
+    // $815 was used: 10% is $81.50, 40% is $326, and SRE keeps the rest without the GST.
+    expect($sums['introduction'])->toBeGreaterThanOrEqual(8149)->toBeLessThanOrEqual(8151)->and($sums['snb'])->toBeGreaterThanOrEqual(32599)->toBeLessThanOrEqual(32601)->and(array_sum($sums))->toBeGreaterThanOrEqual(74089)->toBeLessThanOrEqual(74092);
+});
+
+it('gives nothing back after day 25, and pays 65, 12, 8, 6, 5 and 4 percent up the line', function (): void {
     $home = ($this->home)();
     ($this->pay)($home);
     ($this->later)(60);
     ($this->to)($home, Status::Sold);
     ($this->later)(14);
     expect(Refund::query()->count())->toBe(0);
-    foreach ([1 => 3500, 2 => 2500, 3 => 1800, 4 => 1200, 5 => 700, 6 => 300] as $level => $cents) {
+    foreach ([1 => 6500, 2 => 1200, 3 => 800, 4 => 600, 5 => 500, 6 => 400] as $level => $cents) {
         expect((int) Reward::query()->where(['user_id' => $this->line[$level]->id, 'status' => 'ready'])->sum('amount'))->toBe($cents);
     }
 });
@@ -151,10 +166,10 @@ it('pays the introducer the part for the listing after two weeks, and the days o
     ($this->pay)($home);
     ($this->later)(14);
     $mine = fn (string $status): int => (int) Reward::query()->where(['user_id' => $this->line[1]->id, 'status' => $status])->sum(DB::raw('amount - back'));
-    expect($mine('ready'))->toBe(1750)->and($mine('waiting'))->toBe(1750);
+    expect($mine('ready'))->toBe(3250)->and($mine('waiting'))->toBe(3250);
     ($this->to)($home, Status::Sold);
     // 14 days cost $398 of the $500, so $102 went back. The part that was paid out is not touched.
-    expect($mine('ready'))->toBe(1750)->and(Refund::query()->sole()->amount)->toBe(10200)->and($mine('waiting'))->toBe(1393);
+    expect($mine('ready'))->toBe(3250)->and(Refund::query()->sole()->amount)->toBe(10200)->and($mine('waiting'))->toBe(2587);
 });
 
 it('does not count the days of a pause', function (): void {
@@ -280,4 +295,18 @@ it('lets the owner who paid stop for good, and nobody else', function (): void {
     expect(FeePlan::query()->sole()->status)->toBe('over')->and($home->refresh()->status)->toBe(Status::OffMarket)->and(Refund::query()->count())->toBe(0);
     expect(Reward::query()->where('who', Who::Sharer)->sole()->ready_on)->not->toBeNull();
     expect(fn () => app(PackageLife::class)->stop($grace, $home->id))->toThrow(ValidationException::class);
+});
+
+it('shows the whole bonus of an Extended Sale from the first day, and charges the second half when it sells sooner', function (): void {
+    $home = ($this->home)();
+    $payer = Payer::query()->createOrFirst(['agency_id' => $this->agency->id], ['name' => 'Bay Realty', 'email' => 'bay@example.test']);
+    $rule = ['campaign' => 'extended_sale', 'first' => 50, 'endsFree' => false];
+    $package = Product::query()->create(['kind' => Kind::Listing, 'name' => 'Extended Sale', 'is_on' => true, 'rule' => $rule]);
+    $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $this->owner->id, 'agency_id' => $payer->agency_id, 'kind' => Kind::Listing, 'status' => 'cart', 'total' => 50000, 'gst' => 0]);
+    $bill->lines()->create(['product_id' => $package->id, 'subject_id' => $home->id, 'words' => 'Extended Sale', 'amount' => 50000, 'full_amount' => 100000, 'rule' => $rule]);
+    app(Book::class)->settle($bill->id, ['id' => 'pi_x', 'amount_received' => 50000, 'currency' => 'aud', 'payment_method' => ['id' => 'pm', 'type' => 'card', 'card' => []]]);
+    expect(($this->sums)())->toBe(['introduction' => 5000, 'snb' => 20000, 'sre' => 25000])->and(($this->bonus)($home))->toBe(400);
+    ($this->later)(10);
+    ($this->to)($home, Status::Sold);
+    expect(app(DayRate::class)->coming($home->id))->toBe(0)->and(FeePlan::query()->sole()->status)->toBe('done')->and(FeePlan::query()->sole()->parts()->sole()->due_on->toDateString())->toBe(now('Australia/Melbourne')->toDateString())->and(Refund::query()->count())->toBe(0);
 });

@@ -7,12 +7,13 @@ namespace App\Modules\Rewards;
 use App\Modules\Rewards\Contracts\BonusPlan;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
+use App\Platform\Settings\Settings;
 
 final readonly class Raise implements BonusPlan
 {
-    public function __construct(private Features $features) {}
+    public function __construct(private Features $features, private Settings $settings) {}
 
-    public function raise(int $cents, ?string $address): ?int
+    public function raise(int $net, int $gross, ?string $address, bool $isExtra = false): ?int
     {
         if ($this->features->audience('rewards.on') === Audience::Off) {
             return null;
@@ -20,6 +21,12 @@ final readonly class Raise implements BonusPlan
 
         $rule = RewardRule::query()->where(['status' => 'live', 'kind' => 'listing'])->whereIn('part', ['social', 'whole'])->orderBy('id')->get()->first(fn (RewardRule $one): bool => $one->read()->fits($address) && $one->read()->has(Who::Sharer));
 
-        return $rule === null ? null : intdiv($cents * ($rule->read()->shares[Who::Sharer->value] ?? 0), 10_000);
+        if ($rule === null) {
+            return null;
+        }
+
+        $terms = $isExtra ? $rule->read()->raised() : $rule->read();
+
+        return $terms->parts($net, (bool) $this->settings->get('rewards.with-gst') ? $gross : $net)[Who::Sharer->value] ?? 0;
     }
 }

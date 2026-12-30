@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Rewards;
 
+use App\Platform\Support\Cents;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -40,9 +41,10 @@ final readonly class Terms
      * @param  int  $top  how many people share, for credit = top
      * @param  int  $least  hundredths of a percent of all points; who has less gets nothing, for credit = top
      * @param  int  $fades  days until a step counts nothing any more, 0 for never, for credit = top
+     * @param  int|null  $raise  hundredths of a percent for sharers when an agent pays extra to raise the bonus; null is the same as always
      * @param  string  $empty  when nobody earned it: sre keeps it, or hold it until a person decides
      */
-    public function __construct(public array $shares, public ?int $months, public string $release, public int $days, public string $credit, public array $points, public string $both, public bool $agency, public string $check, public int $over, public int $wait, public array $states = [], public int $top = 5, public int $least = 200, public int $fades = 180, public string $empty = 'sre') {}
+    public function __construct(public array $shares, public ?int $months, public string $release, public int $days, public string $credit, public array $points, public string $both, public bool $agency, public string $check, public int $over, public int $wait, public array $states = [], public int $top = 5, public int $least = 200, public int $fades = 180, public string $empty = 'sre', public ?int $raise = null) {}
 
     /** @param array<string, mixed> $saved */
     public static function from(array $saved): self
@@ -52,7 +54,7 @@ final readonly class Terms
         $shares = array_map(intval(...), $saved['shares'] ?? ['sre' => 10000]);
         $shares = array_replace(array_intersect_key(array_fill_keys(array_column(Who::cases(), 'value'), 0), $shares), $shares);
 
-        return new self($shares, isset($saved['months']) ? (int) $saved['months'] : null, (string) ($saved['release'] ?? 'paid'), (int) ($saved['days'] ?? 14), (string) ($saved['credit'] ?? 'buyer'), $points, (string) ($saved['both'] ?? 'first'), (bool) ($saved['agency'] ?? false), (string) ($saved['check'] ?? 'all'), (int) ($saved['over'] ?? 0), (int) ($saved['wait'] ?? 365), array_values($saved['states'] ?? []), (int) ($saved['top'] ?? 5), (int) ($saved['least'] ?? 200), (int) ($saved['fades'] ?? 180), (string) ($saved['empty'] ?? 'sre'));
+        return new self($shares, isset($saved['months']) ? (int) $saved['months'] : null, (string) ($saved['release'] ?? 'paid'), (int) ($saved['days'] ?? 14), (string) ($saved['credit'] ?? 'buyer'), $points, (string) ($saved['both'] ?? 'first'), (bool) ($saved['agency'] ?? false), (string) ($saved['check'] ?? 'all'), (int) ($saved['over'] ?? 0), (int) ($saved['wait'] ?? 365), array_values($saved['states'] ?? []), (int) ($saved['top'] ?? 5), (int) ($saved['least'] ?? 200), (int) ($saved['fades'] ?? 180), (string) ($saved['empty'] ?? 'sre'), isset($saved['raise']) ? (int) $saved['raise'] : null);
     }
 
     /**
@@ -66,7 +68,7 @@ final readonly class Terms
             'shares' => ['required', 'array:'.implode(',', array_column(Who::cases(), 'value'))], 'shares.*' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
             'months' => ['nullable', 'integer', 'min:1', 'max:120'], 'release' => ['required', Rule::in(array_keys(self::RELEASES))], 'days' => ['required', 'integer', 'min:0', 'max:180'],
             'credit' => ['required', Rule::in(self::CREDITS)], 'points' => ['array:'.implode(',', array_keys(self::POINTS))], 'points.*' => ['nullable', 'integer', 'min:0', 'max:1000'], 'both' => ['required', Rule::in(['first', 'last', 'even'])], 'agency' => ['required', 'boolean'],
-            'check' => ['required', Rule::in(['all', 'over', 'none'])], 'over' => ['nullable', 'integer', 'min:0', 'max:100000'], 'wait' => ['required', 'integer', 'min:30', 'max:1095'], 'top' => ['nullable', 'integer', 'min:1', 'max:50'], 'least' => ['nullable', 'integer', 'min:0', 'max:5000'], 'fades' => ['nullable', 'integer', 'min:0', 'max:1095'], 'empty' => ['nullable', Rule::in(['sre', 'hold'])], 'states' => ['array'], 'states.*' => [Rule::in(self::STATES)],
+            'check' => ['required', Rule::in(['all', 'over', 'none'])], 'over' => ['nullable', 'integer', 'min:0', 'max:100000'], 'wait' => ['required', 'integer', 'min:30', 'max:1095'], 'top' => ['nullable', 'integer', 'min:1', 'max:50'], 'least' => ['nullable', 'integer', 'min:0', 'max:5000'], 'fades' => ['nullable', 'integer', 'min:0', 'max:1095'], 'empty' => ['nullable', Rule::in(['sre', 'hold'])], 'raise' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'], 'states' => ['array'], 'states.*' => [Rule::in(self::STATES)],
         ], ['name.required' => 'Give the rule a name.', 'shares.*.decimal' => 'Use at most 2 numbers after the point.'])->validate();
         $shares = array_map(fn (mixed $share): int => (int) round((float) $share * 100), $good['shares']);
         $shares = array_filter(array_map(fn (string $who): int => $shares[$who] ?? 0, array_combine($all = array_column(Who::cases(), 'value'), $all)));
@@ -99,7 +101,7 @@ final readonly class Terms
 
         $problems === [] || throw ValidationException::withMessages($problems);
 
-        return ['name' => trim($good['name']), 'kind' => $good['kind'], 'part' => $good['part'], 'terms' => self::from([...$good, 'shares' => $shares, 'over' => (int) ($good['over'] ?? 0) * 100, 'states' => $good['kind'] === 'listing' ? array_values($good['states'] ?? []) : []])];
+        return ['name' => trim($good['name']), 'kind' => $good['kind'], 'part' => $good['part'], 'terms' => self::from([...$good, 'shares' => $shares, 'over' => (int) ($good['over'] ?? 0) * 100, 'raise' => isset($good['raise'], $shares['sharer']) ? (int) round((float) $good['raise'] * 100) : null, 'states' => $good['kind'] === 'listing' ? array_values($good['states'] ?? []) : []])];
     }
 
     /** @return array<string, mixed> */
@@ -112,6 +114,27 @@ final readonly class Terms
     public function fits(?string $address): bool
     {
         return $this->states === [] || (preg_match('/\b([A-Z]{2,3}) \d{4}$/', (string) $address, $found) === 1 && in_array($found[1], $this->states, true));
+    }
+
+    /** The same rule for extra money of an agent who raises the bonus. */
+    public function raised(): self
+    {
+        return $this->raise === null || ! $this->has(Who::Sharer) ? $this : self::from([...$this->toArray(), 'shares' => ['sre' => 10_000 - $this->raise, 'sharer' => $this->raise]]);
+    }
+
+    /**
+     * People earn their percent of the price with GST. The GST itself is owed to the tax office, so it comes out of the part of SRE.
+     *
+     * @return array<string, int> who => cents, together the money without GST
+     */
+    public function parts(int $net, int $gross): array
+    {
+        $all = Cents::divide($gross, $this->shares);
+        $sre = Who::Sre->value;
+        $people = array_sum($all) - ($all[$sre] ?? 0);
+
+        // SRE keeps too little to pay the GST, so everyone gets their percent of what is left.
+        return ! isset($all[$sre]) || $people > $net ? Cents::divide($net, $this->shares) : [...$all, $sre => $net - $people];
     }
 
     public function has(Who $who): bool
@@ -156,6 +179,7 @@ final readonly class Terms
             'sold' => 'It is earned when the home is sold or let', 'ended' => 'It is earned when the home is sold, let or taken off', 'closed' => 'It is earned when the package is over, sold or not', default => 'It is earned when the customer has paid'
         }.($this->days === 0 ? '.' : ", and is ready {$this->days} ".Str::plural('day', $this->days).' later.');
         $this->has(Who::Sharer) && $this->credit === 'top' && $lines[] = ($this->least === 0 ? '' : 'Whoever has less than '.self::percent($this->least).' of all points gets nothing. ').($this->fades === 0 ? '' : "A step counts less each day, and nothing after {$this->fades} days. ").($this->empty === 'hold' ? 'When nobody earned it, a person at SRE decides.' : 'When nobody earned it, SRE keeps it.');
+        $this->has(Who::Sharer) && $this->raise !== null && $lines[] = 'When an agent pays extra to raise the bonus, '.self::percent($this->raise).' of the extra is for people who shared.';
         $this->release === 'closed' && $this->has(Who::Introducer) && $lines[] = 'For a package by the day, the part for the listing is ready before that, because it never goes back.';
         $this->states === [] || $lines[] = 'Only for homes in '.Arr::join($this->states, ', ', ' and ').'.';
         $lines[] = 'A refund takes back the same part of the reward.';

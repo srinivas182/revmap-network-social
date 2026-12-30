@@ -47,8 +47,7 @@ final readonly class Shop
         return [
             'boosts' => array_values(array_filter(array_map(function (array $one) use ($home): ?array {
                 $price = $this->till->price($one['id'], null, $home->postcode);
-                // A tax invoice has GST inside. The bonus comes from what is left.
-                $raise = $price === null ? null : $this->plan->raise($price - (int) round($price / 11), "{$home->state} {$home->postcode}");
+                $raise = $price === null ? null : $this->plan->raise($price - (int) round($price / 11), $price, "{$home->state} {$home->postcode}", true);
 
                 return $price === null ? null : ['id' => $one['id'], 'name' => $one['name'], 'price' => $price, 'days' => (int) $one['rule']['days'], 'raise' => $raise];
             }, $this->till->shelf('boost')))),

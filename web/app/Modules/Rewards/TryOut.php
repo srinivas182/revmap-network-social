@@ -35,7 +35,9 @@ final class TryOut
             foreach ($receipt->lines as $line) {
                 $base = $this->engine->base($rule, $line['net'], $line['social']);
                 // Refunds are taken off, as they would be.
-                $base -= $receipt->total === 0 ? 0 : intdiv($base * $receipt->back + intdiv($receipt->total, 2), $receipt->total);
+                $left = fn (int $of): int => $of - ($receipt->total === 0 ? 0 : intdiv($of * $receipt->back + intdiv($receipt->total, 2), $receipt->total));
+                $full = $left($this->engine->base($rule, $this->engine->counted($line['net'], $line['gross']), $line['social']));
+                $base = $left($base);
 
                 if ($base < 1 || ! $terms->fits($line['subject'] === null || $receipt->kind !== 'listing' ? null : $this->homes->home($line['subject'])?->fullAddress)) {
                     continue;
@@ -46,7 +48,7 @@ final class TryOut
                 $home = $line['subject'] === null ? null : DB::table('reward_homes')->where('listing_id', $line['subject'])->first();
                 $due = $terms->release === 'paid' || ($home !== null && ($terms->release === 'ended' || $home->is_sold || ($terms->release === 'closed' && $home->is_closed)));
 
-                foreach (Cents::divide($base, $terms->shares) as $key => $cents) {
+                foreach ($terms->parts($base, $full) as $key => $cents) {
                     $who = Who::from($key);
 
                     if (! $due && $who !== Who::Sre) {
@@ -89,8 +91,9 @@ final class TryOut
         $terms = $rule->read();
         $net = $paid - ($gst ? intdiv($paid * 2 + 11, 22) : 0);
         $base = $this->engine->base($rule, $net, null);
-        $cents = Cents::divide($base, $terms->shares);
-        $lines = array_map(fn (string $who): array => ['who' => $who, 'label' => Who::from($who)->label(), 'percent' => Terms::percent($terms->shares[$who]), 'cents' => $cents[$who]], array_keys($cents));
+        $full = $this->engine->base($rule, $this->engine->counted($net, $paid), null);
+        $cents = $terms->parts($base, $full);
+        $lines = array_map(fn (string $who): array => ['who' => $who, 'label' => Who::from($who)->label(), 'percent' => $who === 'sre' && $full > $base ? 'the rest, after GST' : Terms::percent($terms->shares[$who]), 'cents' => $cents[$who]], array_keys($cents));
         $found = $terms->has(Who::Sharer) ? Credit::divide($terms, self::story()) : [];
         $sharers = [];
 
@@ -98,7 +101,7 @@ final class TryOut
             $sharers[] = ['name' => ['Ana', 'Ben', 'Cara'][$user - 1], 'cents' => $part, 'why' => $found[$user]['why']];
         }
 
-        return ['net' => $net, 'base' => $base, 'lines' => $lines, 'sharers' => $sharers, 'words' => $terms->words($rule->kind, $rule->part), 'months' => $terms->months, 'year' => $net - $base + ($cents['sre'] ?? 0)];
+        return ['net' => $net, 'base' => $full, 'lines' => $lines, 'sharers' => $sharers, 'words' => $terms->words($rule->kind, $rule->part), 'months' => $terms->months, 'year' => $net - $base + ($cents['sre'] ?? 0)];
     }
 
     /**

@@ -27,7 +27,7 @@ final class RewardsController
     public function index(Request $request): Response
     {
         $show = array_key_exists($key = (string) $request->string('show'), Reward::STATES) && $key !== 'divided' ? $key : 'check';
-        $page = Reward::query()->with(['source', 'user:id,name'])->where('status', $show)->when($show === 'waiting', fn ($query) => $query->orderByRaw('ready_on asc nulls last'))->orderByDesc('id')->paginate(30)->withQueryString();
+        $page = Reward::query()->with(['source.rewards', 'user:id,name'])->where('status', $show)->when($show === 'waiting', fn ($query) => $query->orderByRaw('ready_on asc nulls last'))->orderByDesc('id')->paginate(30)->withQueryString();
         $left = DB::raw('sum(amount - back) as money, count(*) as total');
         $states = Reward::query()->toBase()->where('status', '<>', 'divided')->select('status', $left)->groupBy('status')->get()->keyBy('status');
         $start = CarbonImmutable::now('Australia/Melbourne')->startOfWeek()->subWeeks(11);
@@ -64,7 +64,7 @@ final class RewardsController
         return Inertia::render('rewards/show', [
             'reward' => [...self::card($reward), 'reason' => $reward->reason, 'decider' => $reward->decider?->name, 'decidedAt' => $reward->decided_at?->toIso8601String(), 'why' => $reward->why, 'email' => $reward->user?->email, 'since' => $reward->user?->created_at->toIso8601String(), 'asked' => $reward->asked_at !== null && $reward->asked_done_at === null ? $reward->asked_words : null, 'pot' => $reward->who === Who::Sharer && $reward->user_id === null],
             'signs' => array_map(fn (string $flag): array => ['title' => Checks::SIGNS[$flag][0] ?? $flag, 'words' => Checks::SIGNS[$flag][1] ?? ''], $reward->flags),
-            'source' => ['about' => $source->about, 'bill' => $source->bill_id, 'paidAt' => $source->paid_at->toIso8601String(), 'amount' => $source->amount, 'back' => $source->back, 'net' => $line['net'] ?? null, 'gross' => $line['gross'] ?? null, 'home' => $source->kind === 'listing' ? $homes->home((int) $source->subject_id)?->link : null],
+            'source' => ['about' => $source->about, 'bill' => $source->bill_id, 'paidAt' => $source->paid_at->toIso8601String(), 'amount' => $source->amount, 'back' => $source->shown($source->back), 'full' => $source->full(), 'withGst' => $source->withGst(), 'net' => $line['net'] ?? null, 'gross' => $line['gross'] ?? null, 'home' => $source->kind === 'listing' ? $homes->home((int) $source->subject_id)?->link : null],
             'rule' => ['id' => $source->rule_id, 'name' => $source->rule->name, 'version' => $source->rule->version, 'words' => $source->rule->read()->words($source->rule->kind, $source->rule->part)],
             'parts' => $source->rewards->where('status', '<>', 'divided')->values()->map(self::card(...)),
             'brought' => array_map(fn (Brought $one): array => ['person' => $one->person, 'step' => $one->step, 'at' => $one->at->toIso8601String(), 'shares' => array_map(fn (array $share): array => ['name' => $names[$share['user']] ?? 'A closed account', 'at' => $share['at']->toIso8601String(), 'own' => $share['own']], $one->shares)], array_slice($brought, 0, 50)), 'more' => max(0, count($brought) - 50),
@@ -109,6 +109,6 @@ final class RewardsController
     /** @return array<string, mixed> */
     public static function card(Reward $reward): array
     {
-        return ['id' => $reward->id, 'who' => $reward->who->label(), 'name' => $reward->user?->name, 'about' => $reward->source->about, 'share' => Terms::percent($reward->share), 'amount' => $reward->amount, 'back' => $reward->back, 'left' => $reward->left(), 'status' => $reward->status, 'label' => Reward::STATES[$reward->status], 'readyOn' => $reward->ready_on?->toIso8601String(), 'paidAt' => $reward->source->paid_at->toIso8601String(), 'signs' => array_map(fn (string $flag): string => Checks::SIGNS[$flag][0] ?? $flag, $reward->flags)];
+        return ['id' => $reward->id, 'who' => $reward->who->label(), 'name' => $reward->user?->name, 'about' => $reward->source->about, 'share' => $reward->who === Who::Sre && $reward->source->withGst() ? 'The rest, after GST' : Terms::percent($reward->share), 'amount' => $reward->amount, 'back' => $reward->back, 'left' => $reward->left(), 'status' => $reward->status, 'label' => Reward::STATES[$reward->status], 'readyOn' => $reward->ready_on?->toIso8601String(), 'paidAt' => $reward->source->paid_at->toIso8601String(), 'signs' => array_map(fn (string $flag): string => Checks::SIGNS[$flag][0] ?? $flag, $reward->flags)];
     }
 }

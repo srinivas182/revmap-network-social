@@ -457,7 +457,7 @@ it('lets Admin start, price and switch on a package, and plan a new price', func
     $this->withoutMiddleware(EnsureRecentSignIn::class);
     $this->post('/admin/packages/starter')->assertSessionHasNoErrors();
     $product = Product::query()->where('name', 'Extended Sale')->sole();
-    expect(Product::query()->where('is_on', true)->count())->toBe(0)->and($product->rules()->endsFree)->toBeTrue()->and(Product::query()->where('name', 'Accelerated')->sole()->rules()->endsFree)->toBeFalse();
+    expect(Product::query()->where('is_on', true)->count())->toBe(0)->and($product->rules()->endsFree)->toBeFalse()->and(Product::query()->where('name', 'Accelerated')->sole()->rules()->endsFree)->toBeFalse();
     $this->put("/admin/packages/{$product->id}/switch", ['on' => true])->assertSessionHasErrors('on');
     $this->post("/admin/packages/{$product->id}/prices", ['starts_on' => '2027-01-20', 'table' => "Price up to\tFee\n$350,000\t$650\n300000 600"])->assertSessionHasNoErrors();
     $this->post("/admin/packages/{$product->id}/prices", ['starts_on' => '2027-02-01', 'table' => '300000 700'])->assertSessionHasNoErrors();

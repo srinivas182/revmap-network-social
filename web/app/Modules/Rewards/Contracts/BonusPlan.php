@@ -6,6 +6,12 @@ namespace App\Modules\Rewards\Contracts;
 
 interface BonusPlan
 {
-    /** How many cents the bonus for sharers goes up when this much more is paid for it, without GST. Null while rewards are off or no rule divides it. */
-    public function raise(int $cents, ?string $address): ?int;
+    /**
+     * How many cents of the social fee go to people who share. Null while rewards are off or no rule divides it.
+     *
+     * @param  int  $net  the social fee without GST
+     * @param  int  $gross  the same with GST
+     * @param  bool  $isExtra  an agent pays this on top, to raise the bonus
+     */
+    public function raise(int $net, int $gross, ?string $address, bool $isExtra = false): ?int;
 }

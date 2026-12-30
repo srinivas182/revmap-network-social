@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Billing;
 
 use App\Platform\Audit\Audit;
+use App\Platform\Audit\AuditEntry;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Samples\AddsSamples;
@@ -54,6 +55,20 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
             if ($package->rules()->campaign?->byDay() && $package->rules()->first === 50 && ! isset($package->rule['open'])) {
                 $package->update(['rule' => [...$package->rule, 'first' => 100, 'open' => 50], 'points' => array_values(array_unique(array_map(fn (string $one): string => in_array($one, ['Charged by the day, a little less each day', 'Stops the day the home is sold'], true) ? 'Sold sooner: the unused days go back to you' : $one, $package->points)))]);
             }
+        }
+
+        // Sold or withdrawn in the first 30 days: the rest is owed too, as on the old site (Hitesh, 30 December 2026). Only once.
+        if (! AuditEntry::query()->where('action', 'package.extended-rest')->exists()) {
+            foreach (Product::query()->where('kind', Kind::Listing->value)->get()->filter(fn (Product $one): bool => $one->rules()->campaign === Campaign::ExtendedSale) as $package) {
+                $package->update(['rule' => [...$package->rule, 'endsFree' => false], 'summary' => $package->summary === 'Half now, the rest only when it counts.' ? 'Half now, half after 30 days.' : $package->summary, 'points' => array_map(fn (string $one): string => $one === 'Withdrawn in the first 30 days: nothing more to pay' ? 'The second half after 30 days, or when it is sold or withdrawn before' : $one, $package->points)]);
+            }
+
+            // The old admin has 25 days here too.
+            foreach (Product::query()->where('kind', Kind::Listing->value)->get()->filter(fn (Product $one): bool => $one->rules()->campaign === Campaign::Accelerated && $one->rules()->days === 20) as $package) {
+                $package->update(['rule' => [...$package->rule, 'days' => 25]]);
+            }
+
+            $this->audit->record('package.extended-rest', 'products', after: ['endsFree' => false]);
         }
 
         if (! Product::query()->where('kind', Kind::Offers->value)->exists()) {
