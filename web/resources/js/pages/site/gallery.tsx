@@ -1,16 +1,24 @@
 import { Images, Play } from '@/ui/icons';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { PhotoMark } from '@/ui/public/photo-mark';
 import { PhotoView, type Photo, type ViewProps } from './photo-view';
 
 export type { Photo } from './photo-view';
 
 /** On a phone the photos slide under a finger. On a wide screen one is large with three beside it: the video first, then photos. */
-export function Gallery({ photos, onLook, ...view }: { photos: Photo[]; onLook?: (what: 'photos' | 'video') => void } & Omit<ViewProps, 'photos' | 'start' | 'close'>) {
+export function Gallery({ photos, onLook, ...view }: { photos: Photo[]; onLook?: (what: 'photos' | 'video' | 'allphotos') => void } & Omit<ViewProps, 'photos' | 'start' | 'close' | 'onSee'>) {
     const [open, setOpen] = useState<{ part: 'photos' | 'video'; at: number } | null>(null);
     const [at, setAt] = useState(0);
+    /** Each photo that stood large on the screen. All of them says that somebody is serious. */
+    const seen = useRef(new Set<number>());
+    const count = photos.filter((one) => one.urls !== null).length;
+    const see = useCallback((index: number) => { if (index < 0 || index >= count) return; seen.current.add(index); if (seen.current.size === count) onLook?.('allphotos'); }, [count, onLook]);
     const all = photos.filter((one) => one.urls !== null);
     if (all.length === 0) return <div className="grid aspect-3/2 max-h-96 w-full place-items-center bg-linear-to-br from-[#cfe3f7] to-[#dff3e8] text-lg text-ink-soft">Photos coming soon</div>;
-    const { name, video } = view;
+    const { name, video, mark } = view;
+    // Somebody who may not keep these photos: no menu, no dragging and no print.
+    const keep = mark ? { onContextMenu: (event: { preventDefault: () => void }) => event.preventDefault(), onDragStart: (event: { preventDefault: () => void }) => event.preventDefault() } : {};
+    const hide = mark ? 'print:hidden' : '';
     const alt = (index: number) => all[index]?.caption ?? `${name}, photo ${index + 1}`;
     const show = (index: number) => { onLook?.('photos'); setOpen({ part: 'photos', at: index }); };
     const small = video ? 2 : 3;
@@ -18,19 +26,19 @@ export function Gallery({ photos, onLook, ...view }: { photos: Photo[]; onLook?:
     const more = all.length - small - 1;
     return (
         <>
-            <div className="relative -mx-4 md:hidden">
-                <div onScroll={(event) => setAt(Math.round(event.currentTarget.scrollLeft / event.currentTarget.clientWidth))} className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]">{all.map((one, index) => <button key={one.id} type="button" onClick={() => show(index)} aria-label={`Open photo ${index + 1}`} className="w-full shrink-0 snap-center"><img src={one.urls?.m} alt={alt(index)} loading={index < 2 ? 'eager' : 'lazy'} fetchPriority={index === 0 ? 'high' : undefined} className="aspect-4/3 w-full object-cover" /></button>)}</div>
+            <div {...keep} className={`relative -mx-4 md:hidden ${hide}`}>
+                <div onScroll={(event) => { const to = Math.round(event.currentTarget.scrollLeft / event.currentTarget.clientWidth); setAt(to); see(to); }} className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]">{all.map((one, index) => <button key={one.id} type="button" onClick={() => show(index)} aria-label={`Open photo ${index + 1}`} className="relative w-full shrink-0 snap-center"><PhotoMark words={mark} /><img src={one.urls?.m} alt={alt(index)} loading={index < 2 ? 'eager' : 'lazy'} fetchPriority={index === 0 ? 'high' : undefined} className="aspect-4/3 w-full object-cover" /></button>)}</div>
                 <button type="button" onClick={() => show(at)} className="absolute right-3 bottom-3 flex min-h-11 items-center gap-2 rounded-pill bg-black/75 px-4 text-white"><Images size={18} aria-hidden />{at + 1} of {all.length} photos</button>
             </div>
-            <div className={`relative grid gap-1 max-md:hidden ${beside ? 'aspect-[1021/560] grid-cols-[2.69fr_1fr]' : ''}`}>
-                <button type="button" onClick={() => show(0)} aria-label="Open the photos" className="min-h-0"><img src={all[0]?.urls?.l} alt={alt(0)} fetchPriority="high" className={`w-full object-cover ${beside ? 'h-full' : 'max-h-[35rem]'}`} /></button>
+            <div {...keep} className={`relative grid gap-1 max-md:hidden ${hide} ${beside ? 'aspect-[1021/560] grid-cols-[2.69fr_1fr]' : ''}`}>
+                <button type="button" onClick={() => show(0)} aria-label="Open the photos" className="relative min-h-0"><PhotoMark words={mark} /><img src={all[0]?.urls?.l} alt={alt(0)} fetchPriority="high" className={`w-full object-cover ${beside ? 'h-full' : 'max-h-[35rem]'}`} /></button>
                 {beside && <div className="grid min-h-0 grid-rows-3 gap-1">
                     {video && <button type="button" onClick={() => { onLook?.('video'); setOpen({ part: 'video', at: 0 }); }} aria-label="Open the video" className="relative min-h-0"><img src={(all[3] ?? all[1])?.urls?.m} alt="" className="size-full object-cover" /><span className="absolute inset-0 grid place-items-center"><span className="grid size-16 place-items-center rounded-pill bg-white/95 text-strip"><Play size={34} aria-hidden className="ml-0.5" /></span></span></button>}
-                    {all.slice(1, small + 1).map((one, index) => { const last = index === small - 1 && more > 0; return <button key={one.id} type="button" onClick={() => show(index + 1)} aria-label={last ? `Open the photos, ${more} more` : `Open photo ${index + 2}`} className="relative min-h-0"><img src={one.urls?.m} alt={alt(index + 1)} className="size-full object-cover" />{last && <span className="absolute inset-0 flex items-end justify-end bg-black/35 p-2 text-2xl font-bold text-white">+{more}</span>}</button>; })}
+                    {all.slice(1, small + 1).map((one, index) => { const last = index === small - 1 && more > 0; return <button key={one.id} type="button" onClick={() => show(index + 1)} aria-label={last ? `Open the photos, ${more} more` : `Open photo ${index + 2}`} className="relative min-h-0"><PhotoMark words={mark} small /><img src={one.urls?.m} alt={alt(index + 1)} className="size-full object-cover" />{last && <span className="absolute inset-0 flex items-end justify-end bg-black/35 p-2 text-2xl font-bold text-white">+{more}</span>}</button>; })}
                 </div>}
                 {!beside && all.length > 1 && <button type="button" onClick={() => show(0)} className="absolute right-4 bottom-4 flex min-h-11 items-center gap-2 rounded-pill bg-black/75 px-4 text-white"><Images size={18} aria-hidden />{all.length} photos</button>}
             </div>
-            {open !== null && <PhotoView photos={all} start={open} close={() => setOpen(null)} {...view} />}
+            {open !== null && <PhotoView photos={all} start={open} close={() => setOpen(null)} onSee={see} {...view} />}
         </>
     );
 }

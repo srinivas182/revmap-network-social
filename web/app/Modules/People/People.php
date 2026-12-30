@@ -120,6 +120,11 @@ final class People implements Arrivals, Memberships, RoleSource
         });
     }
 
+    public function working(int $userId, array $roles): array
+    {
+        return array_values(Membership::query()->where(['user_id' => $userId, 'status' => 'active'])->whereIn('role', array_map(fn (Role $role): string => $role->value, $roles))->get()->map(fn (Membership $one): int => $one->agency_id ?? 0)->all());
+    }
+
     public function owns(User $user): ?string
     {
         return Agency::query()->where('owner_id', $user->id)->whereHas('memberships', fn (Builder $query) => $query->where('status', '<>', 'ended'))->value('name');

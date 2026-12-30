@@ -57,6 +57,7 @@ final class Library
         'Homes and sellers' => [
             'search.new' => ['New homes for a saved search', 'As often as the person chose', '2 new homes for you: Geelong', '2 new homes for you', 'For your search: House in Geelong.', 'See them all'],
             'early.invite' => ['Early look at a home', 'When an agent invites a buyer', 'Mia Chen shows you a home first', 'See it before everyone else', 'Mia Chen invites you to see a home.', 'See the home'],
+            'early.friend' => ['A member shows a home', 'When an Early Access member invites somebody', 'Jack Moore wants to show you a home', 'See it before everyone else', 'Jack Moore is an Early Access member and invites you to see one home.', 'See the home'],
             'sellers.invite' => ['Follow your sale', 'When an agent invites the seller', 'Follow the sale of 12 Example Street', 'Follow your home, live', 'You see how many people look, ask and visit.', 'Follow my home'],
             'search.folder' => ['Invited to a folder', 'When someone shares saved homes', 'Mia shares homes with you', 'Mia shares homes with you', 'Mia Chen shares the folder “Near Mum” with you.', 'Open the folder'],
             'sellers.week' => ['Your home this week', 'Once a week, to the seller', 'Your home this week: 84 people looked', 'Your home this week', '84 people looked at the page.', 'See everything'],

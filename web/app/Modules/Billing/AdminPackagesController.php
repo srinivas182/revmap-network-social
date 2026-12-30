@@ -57,7 +57,7 @@ final class AdminPackagesController
         $words = [
             [Campaign::ExtendedSale, 'Half now, the rest only when it counts.', ['Stays on the site until it is sold', 'Withdrawn in the first 30 days: nothing more to pay'], 0, true],
             [Campaign::Accelerated, 'For a fast sale. Sell sooner, pay less.', ['Charged by the day, a little less each day', 'Stops the day the home is sold'], 20, false],
-            [Campaign::PhasedRelease, 'Early Access first, then everyone.', ['Early Access, then Coming soon, then live', 'Charged by the day, a little less each day'], 25, false],
+            [Campaign::PhasedRelease, 'Early Access first, then everyone.', ['Agents first, then paid members, then everyone', 'Charged by the day, a little less each day'], 25, false],
             [Campaign::ExtendedRent, 'One fee for a home to rent.', ['Paid once', 'Stays until it is let'], 0, false],
         ];
 

@@ -17,6 +17,8 @@ Route::controller(EarlyController::class)->prefix('early')->group(function (): v
         Route::prefix('home/{id}')->whereNumber(['id', 'guest'])->group(function (): void {
             Route::get('/', 'home')->middleware('throttle:places');
             Route::put('/', 'plan')->middleware('throttle:form');
+            Route::put('/soon', 'tease')->middleware('throttle:form');
+            Route::post('/friends', 'friend')->middleware('throttle:form');
             Route::post('/guests', 'invite')->middleware(['approved', 'throttle:form']);
             Route::delete('/guests/{guest}', 'drop');
         });

@@ -1,6 +1,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Calculator, FileText, SquarePen, Bath, BedDouble, Bell, CalendarPlus, ChevronDown, CircleDollarSign, CarFront, ChevronLeft, GraduationCap, Heart, HeartFull, HeartHandshake, House, KeyRound, GridNine, Lines, Lock, Mail, MapPin, MessageCircle, Navigation, PanelsTopLeft, Phone, Send, Share2, SquareDashed, Tour3d, UserRound, VideoBox, type LucideIcon } from '@/ui/icons';
 import { usePulse } from '@/lib/pulse';
+import { InviteFriend } from '@/pages/boosts/invite-friend';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { formatMoney } from '@/lib/format';
 import { priceOf } from '@/lib/price';
@@ -35,7 +36,7 @@ type Props = {
     page: { slug: string; ended: boolean; description: string | null; features: string[]; groups: { label: string; items: string[] }[]; rooms: { label: string; value: string }[]; building: number | null; media: (Photo & { kind: string })[]; video: Player; tour: Player; visits: { id: number; start: string; end: string }[]; auction: string | null; bond: number | null; available: string | null; soldOn: string | null; byOwner: boolean; guide: { link: string; on: string } | null; phone: string | null };
     agent: { id: number; name: string; slug: string; photo: string | null } | null; agency: { name: string; slug: string; logo: string | null; colour: string | null } | null; place: { lat: number; lng: number } | null; area: { lat: number; lng: number } | null; map: MapSpec | null;
     viewing: { open: boolean; private: boolean }; schools: SchoolsNear; suburb: { slug: string; name: string; state: string }; adverts: Record<string, Advert | undefined>; more: Card[]; similar: Card[]; alerts: boolean; saved: number[];
-    early: string | null;
+    early: string | null; guest: { invite: boolean; left: number; mark: string | null } | null;
     stars: { of: StarCount } | null;
     others: { name: string; slug: string; photo: string | null; stars: StarCount }[];
     rent: boolean;
@@ -53,7 +54,7 @@ const finders: Record<string, [string, string] | undefined> = {
 const words = { buy: 'Buy', rent: 'Rent', sold: 'Sold', let: 'Let' };
 
 export default function Property(props: Props) {
-    const { home, market, page, agent, agency, place, area, map, viewing, schools, suburb, adverts, more, similar, alerts, gift, offers, early, rent, stars, others, costs } = props;
+    const { home, market, page, agent, agency, place, area, map, viewing, schools, suburb, adverts, more, similar, alerts, gift, offers, early, guest, rent, stars, others, costs } = props;
     const signedIn = (usePage().props as unknown as { auth: { user: unknown } }).auth.user !== null;
     const documents = useDocuments(home.id, (usePage().props as unknown as { papers?: boolean }).papers === true && !early);
     const pulse = usePulse(home.id);
@@ -96,10 +97,11 @@ export default function Property(props: Props) {
                     <div className="flex max-md:w-full max-md:justify-between">{!early && <button type="button" onClick={() => setSharing(true)} className={act}><Share2 size={19} aria-hidden />Share</button>}<button type="button" aria-pressed={saved} onClick={save} className={act}>{saved ? <HeartFull size={19} aria-hidden className="text-search" /> : <Heart size={19} aria-hidden />}{saved ? 'Saved' : 'Save'}</button>{alerts && <Link href={`/search?market=${market === 'sold' ? 'buy' : market === 'let' ? 'rent' : market}&places=${suburb.slug}`} className={act}><Bell size={19} aria-hidden />Alerts</Link>}</div>
                 </div>
                 {early && <p className="mb-3 flex items-center gap-3 rounded-card bg-action-soft px-4 py-3 font-medium text-action-dark"><Lock size={20} aria-hidden className="shrink-0" />Early Access. Everyone sees this home from {day(early)}. Please keep it to yourself until then.</p>}
+                {guest?.invite && <div className="mb-3"><InviteFriend home={home.id} left={guest.left} /></div>}
             </div>
             <div className="bg-canvas">
                 <div className={wide}>
-                    <Gallery onLook={pulse} photos={photos} name={home.address} plans={plans} video={page.video} tour={page.tour} map={map} place={place} tile={adverts[5]} last={adverts[6]} saved={saved} onSave={save} onAsk={mayAsk ? () => setAsking(true) : null} />
+                    <Gallery mark={guest?.mark} onLook={pulse} photos={photos} name={home.address} plans={plans} video={page.video} tour={page.tour} map={map} place={place} tile={adverts[5]} last={adverts[6]} saved={saved} onSave={save} onAsk={mayAsk ? () => setAsking(true) : null} />
                 </div>
             </div>
             <div ref={row} className="border-b border-line bg-canvas max-lg:sticky max-lg:top-0 max-lg:z-20"><div className={`${wide} py-1.5 md:py-2.5`}><Signs tabs={tabs} here={here} id={home.id} /></div></div>

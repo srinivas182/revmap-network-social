@@ -594,7 +594,7 @@ it('says why with a test key when the payment page cannot open', function (): vo
 it('keeps the days of a phased release until the home starts', function (): void {
     ($this->sell)('phased_release');
     $home = ($this->home)();
-    $bill = ($this->buy)($home, 'phased_release', ['early_days' => 5, 'soon_days' => 2]);
+    $bill = ($this->buy)($home, 'phased_release', ['agent_days' => 3, 'early_days' => 2, 'soon_days' => 2]);
     ($this->paid)($bill);
     $phase = DB::table('home_phases')->where('listing_id', $home->id)->first();
     expect($phase)->not->toBeNull()->and((int) CarbonImmutable::parse($phase->started_at)->diffInDays($phase->early_until))->toBe(5)->and((int) CarbonImmutable::parse($phase->early_until)->diffInDays($phase->soon_until))->toBe(2);

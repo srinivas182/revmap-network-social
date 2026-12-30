@@ -1,6 +1,7 @@
-import { router, useForm } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { formatMoney, formatNumber } from '@/lib/format';
+import { tellPulse } from '@/lib/pulse';
 import { Chips } from '@/pages/sharing/tabs';
 import { Button } from '@/ui/button';
 import { Card, Notice } from '@/ui/card';
@@ -65,6 +66,7 @@ export function OfferForm(props: Props) {
     const [at, setAt] = useState(0);
     const [kept, setKept] = useState(props.draft !== null);
     const [touched, setTouched] = useState(false);
+    const pulses = (usePage().props as unknown as { pulse?: boolean }).pulse === true;
     const form = useForm<Data>(() => start(props));
     const { data } = form;
     const errors = form.errors as Record<string, string>;
@@ -84,6 +86,8 @@ export function OfferForm(props: Props) {
     // Kept two seconds after the last change. Nobody else sees it before it is sent.
     const latest = useRef(() => {});
     useEffect(() => { latest.current = () => { const all = toSend(data, asksLoan, isSerious); router.put(`/offers/${round.id}/draft`, { price: all.price, deposit: all.deposit, days: all.days, conditions: all.conditions, words: all.words, legal: all.legal, more: all.more }, { preserveScroll: true, preserveState: true, showProgress: false, only: ['draft'], onSuccess: () => setKept(true) }); }; });
+    // Once, when the buyer types the first word.
+    useEffect(() => { if (touched && pulses) tellPulse(home.id, { kind: 'offerstart' }); }, [touched, pulses, home.id]);
     useEffect(() => { if (!touched || form.processing) return; const timer = setTimeout(() => latest.current(), 2000); return () => clearTimeout(timer); }, [data, touched, form.processing]);
 
     const send = () => { setTouched(false); form.transform((all) => toSend(all, asksLoan, isSerious) as unknown as Data); form.post(`/offers/${round.id}/offer`, { preserveScroll: true, forceFormData: data.papers.length > 0, onSuccess: done, onError: (wrong) => { const first = Object.keys(wrong)[0] ?? ''; go(Math.max(0, steps.indexOf(stepOf(first)))); } }); };

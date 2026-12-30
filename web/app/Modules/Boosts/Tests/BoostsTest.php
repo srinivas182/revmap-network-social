@@ -102,7 +102,6 @@ it('keeps a home in Early Access out of everything public', function (): void {
     $this->get("/property/{$home->id}")->assertInertia(fn ($page) => $page->component('site/early')->where('home.suburb', 'Geelong'))->assertSee('noindex', false);
     $this->getJson("/book/{$home->id}")->assertNotFound();
     $this->actingAs($this->ben)->get("/property/{$home->id}")->assertInertia(fn ($page) => $page->component('site/early'));
-    $this->actingAs($this->tom)->get("/property/{$home->id}")->assertInertia(fn ($page) => $page->component('site/early'));
 });
 
 it('opens it for a member and for a guest, who can ask, book and look', function (): void {
@@ -110,9 +109,11 @@ it('opens it for a member and for a guest, who can ask, book and look', function
     ($this->to)($home, Status::EarlyAccess);
     app(Early::class)->follow($home->id, 'early_access');
     ($this->paid)('early', null, $this->ben, 30);
+    // Step 1 is over.
+    Phase::query()->update(['agents_until' => now()->subMinute()]);
     expect(Pass::query()->sole()->ends_at->toDateString())->toBe('2027-05-26');
     $slug = '1-secret-road-geelong-vic-3220-'.$home->id;
-    $this->actingAs($this->ben)->get("/property/{$slug}")->assertInertia(fn ($page) => $page->component('site/property')->where('early', fn (string $opens): bool => str_starts_with($opens, '2027-05-03')))->assertSee('noindex', false);
+    $this->actingAs($this->ben)->get("/property/{$slug}")->assertInertia(fn ($page) => $page->component('site/property')->where('early', fn (string $opens): bool => str_starts_with($opens, '2027-05-08')))->assertSee('noindex', false);
     $this->get('/early')->assertInertia(fn ($page) => $page->where('isMember', true)->has('homes', 1)->where('homes.0.id', $home->id));
     $this->getJson("/book/{$home->id}")->assertOk();
 
@@ -126,6 +127,7 @@ it('opens it for a member and for a guest, who can ask, book and look', function
     $this->get("/property/{$slug}")->assertInertia(fn ($page) => $page->component('site/property'));
     $second = ($this->home)(['status' => 'early_access']);
     app(Early::class)->follow($second->id, 'early_access');
+    Phase::query()->update(['agents_until' => now()->subMinute()]);
     $this->get("/property/{$second->id}")->assertInertia(fn ($page) => $page->component('site/early'));
 
     // The key ends with the pass.
@@ -138,8 +140,8 @@ it('opens each home on time, first as Coming soon and then for everyone', functi
     $home = ($this->home)(['status' => 'draft']);
     ($this->to)($home, Status::EarlyAccess);
     app(Early::class)->follow($home->id, 'early_access');
-    $this->actingAs($this->mia)->putJson("/early/home/{$home->id}", ['days' => 5, 'soon' => 2])->assertOk();
-    $this->actingAs($this->tom)->putJson("/early/home/{$home->id}", ['days' => 1, 'soon' => 0])->assertNotFound();
+    $this->actingAs($this->mia)->putJson("/early/home/{$home->id}", ['agents' => 2, 'days' => 3, 'soon' => 2])->assertOk();
+    $this->actingAs($this->tom)->putJson("/early/home/{$home->id}", ['agents' => 1, 'days' => 1, 'soon' => 0])->assertNotFound();
     expect(app(Early::class)->tick())->toBe(0);
     $this->travel(5)->days();
     expect(app(Early::class)->tick())->toBe(1)->and($home->refresh()->status)->toBe(Status::ComingSoon);
@@ -156,6 +158,10 @@ it('tells a member once about a home that fits, and nobody else', function (): v
     $this->actingAs($this->cat)->put('/early/wants', ['places' => [], 'most' => 500000, 'beds' => null])->assertSessionHasNoErrors();
     $home = ($this->home)(['status' => 'early_access']);
     app(Early::class)->follow($home->id, 'early_access');
+    // In step 1 only agents see it, so members hear nothing yet.
+    app(Early::class)->tick();
+    expect(($this->alerts)($this->ben))->toBe([]);
+    $this->travel(5)->days();
     app(Early::class)->tick();
     app(Early::class)->tick();
     expect(($this->alerts)($this->ben))->toBe(['New in Geelong, before everyone else'])->and(($this->alerts)($this->cat))->toBe([]);
