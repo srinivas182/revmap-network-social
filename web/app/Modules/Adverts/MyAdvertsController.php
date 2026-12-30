@@ -76,9 +76,11 @@ final class MyAdvertsController
         $again = Advert::query()->where('user_id', $user->id)->whereKey($request->integer('again'))->first();
         $postcode = preg_match('/^\d{4}$/', (string) $request->string('postcode')) === 1 ? (string) $request->string('postcode') : (string) $again?->postcode;
 
+        $isKnown = $postcode === '' || self::hasHomes($postcode);
+
         return Inertia::render('adverts/buy', [
-            'postcode' => $postcode, 'spot' => $request->integer('spot') ?: $again?->spot->value, 'ai' => $desk->offer($user, null), 'categories' => Advert::CATEGORIES, 'licensed' => Advert::LICENSED,
-            'spots' => $postcode === '' ? [] : $this->spots($postcode, $again), 'open' => $this->till->isOpen($user), 'approved' => $this->current->get()->approved ?? false, 'bundle' => ['from' => (int) $this->settings->get('adverts.bundle-from'), 'percent' => (int) $this->settings->get('adverts.bundle-percent'), 'most' => self::MOST], 'mayRenew' => (bool) $this->settings->get('adverts.may-renew'),
+            'isKnown' => $isKnown, 'postcode' => $postcode, 'spot' => $request->integer('spot') ?: $again?->spot->value, 'ai' => $desk->offer($user, null), 'categories' => Advert::CATEGORIES, 'licensed' => Advert::LICENSED,
+            'spots' => $postcode === '' || ! $isKnown ? [] : $this->spots($postcode, $again), 'open' => $this->till->isOpen($user), 'approved' => $this->current->get()->approved ?? false, 'bundle' => ['from' => (int) $this->settings->get('adverts.bundle-from'), 'percent' => (int) $this->settings->get('adverts.bundle-percent'), 'most' => self::MOST], 'mayRenew' => (bool) $this->settings->get('adverts.may-renew'),
             'ideas' => $postcode !== '' ? [] : $where->best(4, not: array_values(Advert::query()->where(['user_id' => $user->id, 'status' => 'live'])->where('ends_on', '>=', today())->pluck('postcode')->unique()->all())),
             'again' => $again === null ? null : [...$again->only(['id', 'business', 'category', 'title', 'words', 'website', 'phone', 'licence']), 'picture' => $this->picture($again)],
         ]);
@@ -96,6 +98,11 @@ final class MyAdvertsController
         $old = Advert::query()->where('user_id', $user->id)->whereKey($input['again'] ?? 0)->first();
         $codes = [$input['postcode'], ...array_values($input['more'] ?? [])];
         $renews = (bool) ($input['renews'] ?? false) && $this->settings->get('adverts.may-renew');
+
+        foreach ($codes as $code) {
+            // Nobody pays for a place where no home can ever be.
+            self::hasHomes((string) $code) || throw ValidationException::withMessages(['postcode' => "There are no homes in {$code}. Please check the four numbers."]);
+        }
 
         if ($offer === null) {
             throw ValidationException::withMessages(['spot' => 'This spot is not on sale now.']);
@@ -333,6 +340,12 @@ final class MyAdvertsController
 
             return ['value' => $spot->value, 'label' => $spot->label(), 'needsPicture' => ! $spot->isStrip(), 'days' => (int) $offer['rule']['days'], 'price' => $this->till->price((int) $offer['id'], postcode: $postcode), 'from' => $room['from']->toDateString(), 'sharing' => $room['sharing'], 'soon' => $room['from']->lte(today()->addDays(7)) || $isSame];
         }, $this->till->shelf('advert'));
+    }
+
+    /** Homes stand in 0800 to 0899 and in 2000 to 7999. The other numbers are post boxes and large companies, or do not exist. */
+    private static function hasHomes(string $postcode): bool
+    {
+        return ($postcode >= '0800' && $postcode <= '0899') || ($postcode >= '2000' && $postcode <= '7999');
     }
 
     private function mayEdit(Advert $one): bool

@@ -40,13 +40,15 @@ export default function Search({ search, picks, agent }: Props) {
 function Home({ one, search, agent, isOpen }: { one: Pick; search: number; agent: string; isOpen: boolean }) {
     const form = useForm<{ answer: string; reply: string }>({ answer: one.answer ?? '', reply: one.reply ?? '' });
     const isNew = form.data.answer !== (one.answer ?? '') || form.data.reply !== (one.reply ?? '');
+    // One press is the answer. The reason can follow.
+    const say = (answer: string) => { form.setData('answer', answer); router.post(`/my-search/${search}/homes/${one.id}`, { answer, reply: form.data.reply }, { preserveScroll: true, preserveState: true }); };
     return (
         <Card>
             {!one.seen && <p className="mb-2"><Badge tone="info">New</Badge></p>}
             <HomeLine {...one} />
             {one.note && <p className="mt-3 rounded-control bg-canvas px-3.5 py-2.5"><strong>{agent}:</strong> {one.note}</p>}
             {isOpen ? <form className="mt-3 border-t border-line pt-3" onSubmit={(event) => { event.preventDefault(); form.post(`/my-search/${search}/homes/${one.id}`, { preserveScroll: true, preserveState: true }); }}>
-                <fieldset><legend className="sr-only">What do you think?</legend><div className="grid grid-cols-3 gap-2">{choices.map(([value, label]) => <label key={value} className="flex min-h-12 cursor-pointer items-center justify-center rounded-control border border-line-strong px-2 text-center font-medium has-checked:border-action has-checked:bg-action has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action"><input type="radio" name={`answer-${one.id}`} className="sr-only" checked={form.data.answer === value} onChange={() => form.setData('answer', value)} />{label}</label>)}</div></fieldset>
+                <fieldset><legend className="sr-only">What do you think?</legend><div className="grid grid-cols-3 gap-2">{choices.map(([value, label]) => <label key={value} className="flex min-h-12 cursor-pointer items-center justify-center rounded-control border border-line-strong px-2 text-center font-medium has-checked:border-action has-checked:bg-action has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-action"><input type="radio" name={`answer-${one.id}`} className="sr-only" checked={form.data.answer === value} onChange={() => say(value)} />{label}</label>)}</div></fieldset>
                 {form.data.answer !== '' && <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"><TextField label="Why? You can leave it empty" maxLength={500} value={form.data.reply} onChange={(event) => form.setData('reply', event.target.value)} error={form.errors.reply} />{isNew && <Button type="submit" className="min-h-12" busy={form.processing}>Send</Button>}</div>}
             </form> : one.answer && <p className="mt-3 text-ink-soft">You said: {choices.find(([value]) => value === one.answer)?.[1]}</p>}
         </Card>

@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2027-02-01 10:00'));
@@ -313,3 +314,14 @@ describe('help with an advert', function (): void {
         $this->actingAs($this->me)->get('/my-adverts/new')->assertInertia(fn ($page) => $page->has('ideas', 2)->where('ideas.0.postcode', '3216')->where('ideas.0.homes', 4)->where('ideas.1.postcode', '3220'));
     });
 });
+
+it('sells no place where no home can be', function (string $postcode): void {
+    $this->actingAs($this->me)->get("/my-adverts/new?postcode={$postcode}")->assertInertia(fn (AssertableInertia $page) => $page->where('isKnown', false)->where('spots', []));
+    ($this->order)(null, ['postcode' => $postcode])->assertSessionHasErrors('postcode');
+    ($this->order)(null, ['more' => [$postcode]])->assertSessionHasErrors('postcode');
+    expect(Advert::query()->count())->toBe(0);
+})->with(['9999', '0000', '1000', '8001']);
+
+it('sells places in every state', function (string $postcode): void {
+    $this->actingAs($this->me)->get("/my-adverts/new?postcode={$postcode}")->assertInertia(fn (AssertableInertia $page) => $page->where('isKnown', true)->has('spots', 1));
+})->with(['0800', '2000', '2600', '3000', '4000', '5000', '6000', '7000']);
