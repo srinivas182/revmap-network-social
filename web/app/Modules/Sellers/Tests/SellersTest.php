@@ -109,6 +109,17 @@ it('looks at papers with another person, tells the owner, and drops the files af
     expect(fn () => Proof::query()->create(['card_id' => $card->id, 'user_id' => $this->ann->id, 'relation' => 'owner', 'files' => [], 'signed_words' => 'x', 'signed_by' => 'x', 'decided_by' => $this->ann->id]))->toThrow(QueryException::class);
 });
 
+it('opens papers again when the yes was too early', function (): void {
+    $card = ($this->card)();
+    $this->post("/sell/cards/{$card->id}/proof", ['relation' => 'owner', 'files' => [UploadedFile::fake()->create('rates.pdf', 40, 'application/pdf')], 'signed' => 'Bob Other', 'agree' => true])->assertSessionHasNoErrors();
+    $proof = Proof::query()->sole();
+    $this->actingAs($this->staff)->post("/admin/sellers/proofs/{$proof->id}", ['ok' => true])->assertSessionHasNoErrors();
+    $this->get("/admin/sellers/proofs/{$proof->id}")->assertInertia(fn ($page) => $page->has('doubts', 0)->where('mayReopen', true));
+    $this->post("/admin/sellers/proofs/{$proof->id}/again")->assertSessionHasErrors('reason');
+    $this->post("/admin/sellers/proofs/{$proof->id}/again", ['reason' => 'I pressed yes by mistake'])->assertSessionHasNoErrors();
+    expect($proof->refresh()->status)->toBe('waiting');
+});
+
 it('lets a seller compare three agents by the whole cost, and choose one', function (): void {
     $card = ($this->card)();
     $ask = ($this->ask)($card, $this->mia);

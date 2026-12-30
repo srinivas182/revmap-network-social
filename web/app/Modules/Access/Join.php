@@ -143,9 +143,17 @@ final class Join
         return $id === null ? null : ($this->faces->of([$id])[$id]['name'] ?? null);
     }
 
-    private function introducer(): ?int
+    /** Whose link was opened later, when that is somebody else. */
+    public function invitedLater(): ?string
     {
-        $code = $this->request->cookie(IntroducerLink::COOKIE);
+        $id = $this->features->enabled('module.network') ? $this->introducer(IntroducerLink::LATER) : null;
+
+        return $id === null || $id === $this->introducer() ? null : ($this->faces->of([$id])[$id]['name'] ?? null);
+    }
+
+    private function introducer(string $cookie = IntroducerLink::COOKIE): ?int
+    {
+        $code = $this->request->cookie($cookie);
 
         return is_string($code) ? User::query()->where('share_code', $code)->whereNull('suspended_at')->value('id') : null;
     }

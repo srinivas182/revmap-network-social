@@ -85,18 +85,16 @@ final readonly class Early
         DB::transaction(function () use ($listingId, $agents, $members, $soon): void {
             $phase = Phase::query()->lockForUpdate()->findOrFail($listingId);
 
-            if ($phase->next()->lte(now()->addDay())) {
-                throw ValidationException::withMessages(['days' => 'The next step starts in less than 24 hours, so nothing changes any more.']);
-            }
-
+            abort_if($phase->step() === 'public', 409, 'Everyone sees this home already.');
             $isFirst = $phase->step() === 'agents';
             // Step 1 is over, or there was none: its day stays.
             $one = $isFirst ? $phase->started_at->addDays($agents) : ($phase->agents_until ?? $phase->started_at);
             $two = $one->addDays($members);
+            $all = (int) $this->settings->get('early.campaign-days');
+            // The agent may change their mind, both ways. Only a day that has passed does not come back.
             $wrong = match (true) {
-                $two->gt($phase->early_until) => 'The home can open sooner, not later. People were told the day.',
-                $isFirst && $phase->agents_until !== null && $one->gt($phase->agents_until) => 'Step 1 can get shorter, not longer.',
-                ($isFirst ? $one : $two)->lte(now()->addDay()) => 'The next step must be more than 24 hours away, so people hear it in time.', default => null,
+                ($isFirst ? $one : $two)->lte(now()) => 'These days have passed already. Choose a later day.',
+                $two->gt($phase->started_at->addDays($all)) => "The campaign has {$all} days in all.", default => null,
             };
             $wrong === null || throw ValidationException::withMessages(['days' => $wrong]);
             $phase->update(['agents_until' => $isFirst ? $one : $phase->agents_until, 'early_until' => $two, 'soon_until' => $two->addDays($soon)]);

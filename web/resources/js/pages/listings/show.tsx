@@ -65,6 +65,7 @@ export default function Show({ listing, moves, history, needsPackage, life, pack
                     {people && !isOff && !isOver && <Sellers key={`${people.first}-${people.with.join()}`} id={listing.id} sellers={people} isCard />}
                     {!listing.is_rental && !isOver && !isOff && <PriceGuide key={guide?.link} id={listing.id} guide={guide} isNeeded={needsGuide} />}
                     {listing.status === 'sold' && !listing.sold_price && !listing.fromCrm && <SoldPrice id={listing.id} />}
+                    {listing.status === 'sold' && !buyer && !listing.is_rental && <LateBuyer id={listing.id} asked={asked} />}
                     {buyer && <Card title="Who bought it" note="only you see this"><p className="font-semibold">{buyer.lead ? <Link href={`/leads/${buyer.lead}`} className="text-action-dark hover:underline">{buyer.name}</Link> : buyer.name}</p>{(buyer.email ?? buyer.phone) && <p className="text-ink-soft wrap-anywhere">{[buyer.phone, buyer.email].filter(Boolean).join(', ')}</p>}</Card>}
                     {listing.visits.length > 0 && <Card title="Open times"><ul>{listing.visits.map((visit) => <li key={visit.start} className="border-t border-line py-2.5 font-medium first:border-0">{formatDateTime(visit.start)}</li>)}</ul></Card>}
                     <Card title="History"><ol>{history.map((event) => <li key={event.id} className="border-t border-line py-2.5 first:border-0 first:pt-0"><p className="font-semibold">{event.kind === 'created' ? 'Added' : event.kind === 'status' ? `Now ${(event.changes.status?.[1] ?? '').replace('_', ' ')}` : `Changed ${Object.keys(event.changes).map(name).join(', ').toLowerCase()}`}</p>{event.kind === 'changed' && Object.entries(event.changes).filter(([key]) => ['price', 'price_text', 'rent_week', 'headline'].includes(key)).map(([key, [before, after]]) => <p key={key} className="text-ink-soft wrap-anywhere">{before ?? 'Empty'} to {after ?? 'empty'}</p>)}<p className="text-sm text-ink-soft">{event.who}, {formatDateTime(event.at)}</p></li>)}</ol></Card>
@@ -106,6 +107,28 @@ function LifeLine({ life, isOff }: { life: Life; isOff: boolean }) {
         : isOff && life.until ? `Bring it back by ${formatDate(life.until)}, or it needs a new package.`
         : `If you take it off the market, ${life.days === 0 ? 'coming back needs a new package.' : `you have ${life.days} ${life.days === 1 ? 'day' : 'days'} to bring it back. After that it needs a new package.`}`;
     return <><p className="mt-3 rounded-control bg-canvas p-3 text-sm">{words}</p>{life.rate && <DayRate rate={life.rate} mine={!life.byOwner} />}</>;
+}
+
+/** Sold first, and the buyer is known later. People who shared the home wait for this. */
+function LateBuyer({ id, asked }: { id: number; asked: Record<string, string> }) {
+    const people = Object.entries(asked).sort(([a], [b]) => Number(b) - Number(a));
+    const [who, setWho] = useState('');
+    const form = useForm({ status: 'sold', name: '', email: '', phone: '' });
+    const errors = form.errors as Record<string, string>;
+    const send = () => {
+        form.transform(({ name, email, phone, ...rest }) => ({ ...rest, buyer: who === 'other' ? { name, email: email || null, phone: phone || null } : { lead: Number(who) } }) as unknown as typeof form.data);
+        form.post(`/listings/${id}/status`, { preserveScroll: true });
+    };
+    return (
+        <Card title="Who bought it?" note="only once">
+            <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); send(); }}>
+                <p className="text-ink-soft">People who shared this home wait for your answer.</p>
+                <SelectField label="The buyer" required help="Only you and your agency see this" options={[{ value: '', label: 'Choose one' }, ...people.map(([value, label]) => ({ value, label: `${label}, asked about it here` })), { value: 'other', label: 'Someone else' }]} value={who} onChange={(event) => setWho(event.target.value)} error={errors['buyer.lead']} />
+                {who === 'other' && <><TextField label="Name of the buyer" required maxLength={120} value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} error={errors['buyer.name']} /><TextField label="Email" type="email" value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} error={errors['buyer.email']} /><TextField label="Phone" type="tel" value={form.data.phone} onChange={(event) => form.setData('phone', event.target.value)} error={errors['buyer.phone']} /></>}
+                <Button type="submit" busy={form.processing} disabled={who === ''} className="w-full">Save the buyer</Button>
+            </form>
+        </Card>
+    );
 }
 
 /** Some agents mark a home as sold first, and know the price later. */

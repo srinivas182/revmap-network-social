@@ -101,7 +101,7 @@ final class EarlyController
         abort_unless($this->door->sells($user, $id), 404);
         $phase = Phase::query()->find($id);
 
-        return response()->json(['on' => $this->early->isOn($user), 'steps' => $this->report->steps($id), 'all' => (int) app(Settings::class)->get('early.campaign-days'), 'phase' => $phase === null ? null : ['step' => $phase->step(), 'teased' => $phase->is_teased, 'fixed' => $phase->next()->lte(now()->addDay()), 'agents' => $phase->agents_until?->toIso8601String(), 'started' => $phase->started_at->toIso8601String(), 'early' => $phase->early_until->toIso8601String(), 'soon' => $phase->soon_until->toIso8601String()], 'guests' => Guest::query()->where('listing_id', $id)->orderBy('id')->get()->map(fn (Guest $one): array => ['id' => $one->id, 'email' => $one->email, 'opened' => $one->opened_at !== null]), 'members' => Pass::query()->where('ends_at', '>', now())->count()]);
+        return response()->json(['on' => $this->early->isOn($user), 'steps' => $this->report->steps($id), 'all' => (int) app(Settings::class)->get('early.campaign-days'), 'phase' => $phase === null ? null : ['step' => $phase->step(), 'teased' => $phase->is_teased, 'agents' => $phase->agents_until?->toIso8601String(), 'started' => $phase->started_at->toIso8601String(), 'early' => $phase->early_until->toIso8601String(), 'soon' => $phase->soon_until->toIso8601String()], 'guests' => Guest::query()->where('listing_id', $id)->orderBy('id')->get()->map(fn (Guest $one): array => ['id' => $one->id, 'email' => $one->email, 'opened' => $one->opened_at !== null]), 'members' => Pass::query()->where('ends_at', '>', now())->count()]);
     }
 
     public function plan(#[CurrentUser] User $user, Request $request, int $id): JsonResponse

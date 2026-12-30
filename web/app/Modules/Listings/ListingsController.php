@@ -180,6 +180,13 @@ final class ListingsController
             return back()->with('message', 'The sold price is written down.');
         }
 
+        // And who bought it, when the agent did not know it on the day. Whoever shared the home waits for this.
+        if ($listing->status === Status::Sold && $to === Status::Sold && (isset($input['buyer']['lead']) || filled($input['buyer']['name'] ?? null)) && app(HomeBuyers::class)->of($listing->id) === null) {
+            app(HomeBuyers::class)->keep($listing->id, $input['buyer'], $listing->sold_price, $user);
+
+            return back()->with('message', 'The buyer is written down.');
+        }
+
         abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
         abort_if($listing->fromCrm() && ! in_array($to, $this->moves($listing), true), 409, 'Change this in your CRM. It arrives here by itself.');
 

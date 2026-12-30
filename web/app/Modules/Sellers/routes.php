@@ -73,6 +73,7 @@ Route::middleware(['auth', 'module:module.sellers'])->group(function (): void {
         Route::get('/', 'index');
         Route::get('/proofs/{id}', 'show')->whereNumber('id');
         Route::get('/proofs/{id}/files/{at}', 'file')->whereNumber(['id', 'at']);
+        Route::post('/proofs/{id}/again', 'reopen')->whereNumber('id')->middleware('throttle:form');
         Route::post('/proofs/{id}', 'decide')->whereNumber('id')->middleware('throttle:form');
         Route::put('/states/{state}', 'state')->where('state', '[A-Z]{2,3}')->middleware('recent');
     });

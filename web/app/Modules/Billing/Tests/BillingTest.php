@@ -701,3 +701,17 @@ it('puts the advert places on sale on a test site, once', function (): void {
     app(BillingSamples::class)->add();
     expect(Product::query()->where('kind', 'advert')->sole()->is_on)->toBeFalse();
 });
+
+it('opens the page after paying for every role, and what was bought is there', function (): void {
+    foreach ([Role::Buyer, Role::Community, Role::Socialiser, Role::BuyersAgent] as $role) {
+        $user = User::factory()->create();
+        app(People::class)->add($user, $role, null, 'active');
+        $payer = Payer::for($user, null);
+        $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $user->id, 'kind' => 'early', 'status' => 'paid', 'total' => 1995, 'gst' => 181, 'number' => 'SRE-X'.$user->id, 'issued_on' => today(), 'due_on' => today(), 'paid_at' => now(), 'seller' => [], 'buyer' => []]);
+        $this->actingAs($user)->get("/billing/{$bill->id}/done")->assertRedirect('/early');
+        $this->get("/billing/{$bill->id}")->assertOk();
+        $this->get('/billing')->assertOk()->assertInertia(fn ($page) => $page->has('bills', 1));
+        // Not the bill of somebody else.
+        $this->actingAs(User::factory()->create())->get("/billing/{$bill->id}")->assertNotFound();
+    }
+});

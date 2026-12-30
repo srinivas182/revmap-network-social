@@ -67,7 +67,7 @@ final readonly class Rule
     /** Said in full before anyone pays. */
     private function rate(): string
     {
-        return "Paid in full now. {$this->open}% is for the listing. The other ".(100 - $this->open)."% counts day by day for {$this->days} days, most on the first day. Sell sooner, and the unused days go back to you by themselves. A pause does not count."
+        return "Paid in full now. {$this->open}% is for the listing. The other ".(100 - $this->open)."% counts day by day for {$this->days} days, most on the first day. Sell sooner, and the unused days go back to you by themselves, to the card or account you paid with. A pause does not count."
             .($this->endsFree ? ' If you stop for good, the unused days go back too.' : ' If you take the home off for good, nothing goes back.');
     }
 }

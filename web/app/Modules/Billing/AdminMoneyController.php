@@ -61,7 +61,12 @@ final class AdminMoneyController
     {
         abort_unless(self::isTest(), 404);
         $days = (int) $request->validate(['days' => ['required', 'integer', 'min:1', 'max:365']])['days'];
-        $plan = FeePlan::query()->where('status', 'running')->findOrFail($id);
+        $plan = FeePlan::query()->findOrFail($id);
+
+        if ($plan->status !== 'running') {
+            return back()->with('message', 'This package has ended, because the home is sold or taken off. The days do not go on.');
+        }
+
         $rate->ahead($plan, $days);
         $audit->record('package.test-days', "listing:{$plan->listing_id}", after: ['days' => $days]);
 

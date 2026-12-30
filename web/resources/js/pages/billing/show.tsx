@@ -23,7 +23,7 @@ export default function Show({ bill, ask, mayAsk, mayPay, settlement }: { bill: 
         <>
             <Head title={bill.number ?? 'Your order'} />
             {waits && <Look />}
-            <Link href="/billing" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Billing</Link>
+            <Link href="/billing" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Invoices</Link>
             <PageTitle title={bill.number ?? 'Your order'} actions={bill.number ? <a href={`/billing/${bill.id}/pdf`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-line-strong bg-surface px-5 font-semibold hover:bg-canvas"><Download size={18} aria-hidden />PDF</a> : undefined}>{bill.on ? `Of ${formatDay(bill.on)}` : undefined}</PageTitle>
             {errors.order && <div className="mb-4"><Notice tone="bad">{errors.order}</Notice></div>}
             {bill.status === 'moving' && <div className="mb-4"><Notice>Your bank is sending the money. This can take some days, and we tell you when it arrives.</Notice></div>}

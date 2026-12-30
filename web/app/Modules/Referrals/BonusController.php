@@ -14,7 +14,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use stdClass;
 
-/** SRE sets the eight levels and the lowest fee, tries them out, and sees each bonus. */
+/** SRE sets the six levels and the lowest fee, tries them out, and sees each bonus. */
 final readonly class BonusController
 {
     public function __construct(private Bonuses $bonuses, private Settings $settings, private Audit $audit, private Features $features) {}

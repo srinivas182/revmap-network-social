@@ -25,7 +25,7 @@ final class JoinController
         return Inertia::render('access/join', [
             'open' => $this->messenger->canEmail(),
             'test' => TestCode::isOn(),
-            'by' => $this->join->invitedBy(),
+            'by' => $this->join->invitedBy(), 'later' => $this->join->invitedLater(),
             'waiting' => $this->join->waiting(),
             'others' => $this->accounts->open(),
             'with' => $with === null ? null : ['label' => Provider::from($with['provider'])->label(), 'name' => $with['name'], 'email' => $with['email'] ?? '', 'sure' => $with['sure']],
@@ -34,6 +34,14 @@ final class JoinController
                 'key' => $role->value, 'label' => $role->label(), 'purpose' => $role->purpose(), 'checked' => $role->needsAbn(),
             ], Role::open()),
         ]);
+    }
+
+    /** Two people sent a link. Only the person who joins knows who it was. */
+    public function other(Request $request): RedirectResponse
+    {
+        [$first, $later] = [$request->cookie(IntroducerLink::COOKIE), $request->cookie(IntroducerLink::LATER)];
+
+        return is_string($first) && is_string($later) ? back()->withCookie(cookie(IntroducerLink::COOKIE, $later, 90 * 1440, sameSite: 'lax'))->withCookie(cookie(IntroducerLink::LATER, $first, 90 * 1440, sameSite: 'lax')) : back();
     }
 
     public function start(Request $request): RedirectResponse

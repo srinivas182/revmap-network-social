@@ -146,6 +146,7 @@ const OPEN_DOORS = [
     'POST invite/{token}',
     'POST join',
     'POST join/again',
+    'POST join/by',
     'POST join/change',
     'POST join/code',
     'POST login',

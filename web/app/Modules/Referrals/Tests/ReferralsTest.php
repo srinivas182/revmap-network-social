@@ -163,7 +163,7 @@ it('closes one with a reason, and forgets the details after a year', function ()
     expect($one->refresh()->name)->toBe('Someone')->and($one->phone)->toBeNull();
 });
 
-it('sends an invoice when the home of a referred seller is sold, and divides what was paid over eight levels', function (): void {
+it('sends an invoice when the home of a referred seller is sold, and divides what was paid over six levels', function (): void {
     foreach (['referrals.bonus', 'referrals.pay', 'billing.on'] as $one) {
         app(Features::class)->change($one, Audience::Everyone, 'test');
     }
@@ -200,13 +200,13 @@ it('sends an invoice when the home of a referred seller is sold, and divides wha
     app(Bonuses::class)->look((int) $bill->id);
     app(Bonuses::class)->look((int) $bill->id);
     $parts = DB::table('seller_bonus_parts')->orderBy('level')->get();
-    expect($parts)->toHaveCount(8)->and($parts->pluck('cents')->map(intval(...))->all())->toBe([200000, 0, 60000, 0, 0, 0, 0, 0])->and($parts[2]->user_id)->toBe($finn->id);
+    expect($parts)->toHaveCount(6)->and($parts->pluck('cents')->map(intval(...))->all())->toBe([200000, 0, 60000, 0, 0, 0])->and($parts[2]->user_id)->toBe($finn->id);
     $wallet = fn (User $user, string $account): int => (int) DB::table('ledger_lines')->where('user_id', $user->id)->where('account', $account)->sum('cents');
     expect($wallet($this->mia, 'pending'))->toBe(200000)->and($wallet($finn, 'pending'))->toBe(60000)->and((int) DB::table('ledger_lines')->sum('cents'))->toBe(0);
 
     // A later change of the levels leaves this one alone. After the waiting days it is ready.
-    $this->actingAs($this->hq)->withoutMiddleware(EnsureRecentSignIn::class)->put('/admin/seller-bonus', ['levels' => [9000, 2000, 0, 0, 0, 0, 0, 0], 'least' => 25])->assertSessionHasErrors('levels');
-    $this->put('/admin/seller-bonus', ['levels' => [1000, 0, 0, 0, 0, 0, 0, 0], 'least' => 30])->assertSessionHasNoErrors();
+    $this->actingAs($this->hq)->withoutMiddleware(EnsureRecentSignIn::class)->put('/admin/seller-bonus', ['levels' => [9000, 2000, 0, 0, 0, 0], 'least' => 25])->assertSessionHasErrors('levels');
+    $this->put('/admin/seller-bonus', ['levels' => [1000, 0, 0, 0, 0, 0], 'least' => 30])->assertSessionHasNoErrors();
     $this->travel(15)->days();
     $this->artisan('referrals:settle')->assertSuccessful();
     expect($wallet($this->mia, 'pending'))->toBe(0)->and($wallet($this->mia, 'ready'))->toBe(200000);
@@ -217,7 +217,7 @@ it('sends an invoice when the home of a referred seller is sold, and divides wha
     app(Bonuses::class)->look((int) $bill->id);
     expect($wallet($this->mia, 'ready'))->toBe(0);
 
-    $this->get('/admin/seller-bonus')->assertOk()->assertInertia(fn ($page) => $page->where('least', 30)->where('bonuses.0.price', 1100000)->has('bonuses.0.parts', 8));
+    $this->get('/admin/seller-bonus')->assertOk()->assertInertia(fn ($page) => $page->where('least', 30)->where('bonuses.0.price', 1100000)->has('bonuses.0.parts', 6));
     $this->actingAs($finn)->get('/refer')->assertOk()->assertInertia(fn ($page) => $page->where('bonuses.0.level', 3))->assertDontSee('Grace');
     $this->get('/admin/seller-bonus')->assertNotFound();
 });

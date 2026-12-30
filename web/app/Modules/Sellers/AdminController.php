@@ -45,10 +45,11 @@ final class AdminController
         return Inertia::render('sellers/check', [
             'proof' => ['id' => $proof->id, 'status' => $proof->status, 'relation' => Proof::RELATIONS[$proof->relation] ?? $proof->relation, 'words' => $proof->signed_words, 'signedBy' => $proof->signed_by, 'reason' => $proof->reason, 'at' => $proof->created_at->toIso8601String(), 'files' => $proof->files_gone_at === null ? array_map(fn (array $one): array => ['name' => $one['name'], 'size' => $one['size']], $proof->files) : [], 'gone' => $proof->files_gone_at !== null],
             'card' => ['address' => $card->address(), 'category' => $card->category, 'beds' => $card->beds, 'land' => $card->land_m2], 'person' => ['name' => $card->user->name, 'email' => $card->user->email, 'since' => $card->user->created_at->toIso8601String(), 'phone' => $card->user->phone_verified_at !== null],
-            'doubts' => array_values(array_filter([
+            // After a yes nobody needs the question any more.
+            'doubts' => $proof->status !== 'waiting' ? [] : array_values(array_filter([
                 $others > 0 ? 'Another member has shown papers for the same address.' : null, $homes->twin($card->only(Card::HOME), $card->listing_id) ? 'This home is on SRE now, with someone else.' : null, array_intersect($names($proof->signed_by), $names($card->user->name)) === [] ? 'The name they signed with is not the name of the account.' : null,
             ])),
-            'isMine' => $proof->user_id === $user->id,
+            'isMine' => $proof->user_id === $user->id, 'mayReopen' => $proof->status === 'ok' && $proof->files_gone_at === null && ! $this->isListed($card, $homes),
         ]);
     }
 
@@ -73,6 +74,25 @@ final class AdminController
         });
 
         return redirect('/admin/sellers')->with('message', 'Saved. The owner hears from us.');
+    }
+
+    private function isListed(Card $card, OwnerHomes $homes): bool
+    {
+        $home = $card->listing_id === null ? null : ($homes->of([$card->listing_id])[$card->listing_id] ?? null);
+
+        return $home !== null && ($home->isLive || $home->isEnded);
+    }
+
+    /** A yes too early, before the home is on the site: the papers wait for a person again. */
+    public function reopen(Request $request, OwnerHomes $homes, Audit $audit, int $id): RedirectResponse
+    {
+        $reason = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:300']], ['reason.required' => 'Write why.'])['reason'];
+        $proof = Proof::query()->with('card')->where('status', 'ok')->whereNull('files_gone_at')->findOrFail($id);
+        abort_if($this->isListed($proof->card, $homes), 409, 'The home is on the site already. Take it off first.');
+        $proof->update(['status' => 'waiting', 'decided_by' => null, 'decided_at' => null]);
+        $audit->record('seller.proof-reopened', "proof:{$proof->id}", reason: $reason);
+
+        return back()->with('message', 'Open again. Look at the papers, and decide.');
     }
 
     /** Opens a state only with the name of the lawyer who read its steps. New words ask every owner to tick again. */

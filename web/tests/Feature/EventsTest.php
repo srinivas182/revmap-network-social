@@ -36,6 +36,18 @@ it('tells a module that is on, once', function (): void {
     $this->assertDatabaseHas('event_deliveries', ['status' => 'done']);
 });
 
+it('does not leave it to the queue while a person waits for it', function (): void {
+    app(Features::class)->change('module.receiver', Audience::Everyone, 'Test');
+    app(EventRecorder::class)->record(new HomeSold(7));
+    app(EventRecorder::class)->now(HomeSold::name(), 'home', 8);
+    expect(CountSales::$homes)->toBe([]);
+    app(EventRecorder::class)->now(HomeSold::name(), 'home', 7);
+    // The queue comes later, and finds that it is done.
+    deliver();
+
+    expect(CountSales::$homes)->toBe([7]);
+});
+
 it('leaves out a module that is off', function (): void {
     app(EventRecorder::class)->record(new HomeSold(7));
     deliver();

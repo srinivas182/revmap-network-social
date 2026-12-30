@@ -13,17 +13,19 @@ import { KpiGrid } from '@/ui/kpi';
 import { BillStatus, type Bill } from './bill-status';
 
 type Payer = { name: string; email: string; abn: string | null };
-type Props = { self: boolean; monthly: { limit: number; used: number; on: string; next: number } | null; payer: Payer; method: string | null; owed: number; owedCount: number; late: number; months: { at: string; total: number }[]; next: { id: number; on: string; amount: number; words: string; home: string | null; mayChange: boolean }[]; bills: Bill[]; older: string | null; newer: string | null };
+type Show = 'all' | 'homes' | 'early' | 'subscription' | 'other';
+const tabs: [Show, string][] = [['all', 'All'], ['homes', 'Homes'], ['early', 'Early Access'], ['subscription', 'Subscription'], ['other', 'Other']];
+type Props = { show: Show; kinds: Record<Show, number>; self: boolean; monthly: { limit: number; used: number; on: string; next: number } | null; payer: Payer; method: string | null; owed: number; owedCount: number; late: number; months: { at: string; total: number }[]; next: { id: number; on: string; amount: number; words: string; home: string | null; mayChange: boolean }[]; bills: Bill[]; older: string | null; newer: string | null };
 
-export default function Billing({ self, monthly, payer, method, owed, owedCount, late, months, next, bills, older, newer }: Props) {
+export default function Billing({ show, kinds, self, monthly, payer, method, owed, owedCount, late, months, next, bills, older, newer }: Props) {
     const mayOpen = useMayOpen();
     const [open, setOpen] = useState<'details' | 'forget' | null>(null);
     const year = months.reduce((sum, one) => sum + one.total, 0);
     const first = next[0];
     return (
         <>
-            <Head title="Billing" />
-            <PageTitle title="Billing" actions={mayOpen('/listings') || mayOpen('/sell') ? <ButtonLink href="/publish">Choose a package</ButtonLink> : undefined}>What you paid, what comes next, and every invoice.</PageTitle>
+            <Head title="Invoices" />
+            <PageTitle title={show === 'early' ? 'Early Access invoices' : show === 'subscription' ? 'Subscription invoices' : 'Invoices'} actions={mayOpen('/listings') || mayOpen('/sell') ? <ButtonLink href="/publish">Choose a package</ButtonLink> : undefined}>What you paid, what comes next, and every invoice.</PageTitle>
             {self && <div className="mb-4"><Notice>You pay for your own homes, so only your own invoices are here.</Notice></div>}
             {late > 0 && <div className="mb-4"><Notice tone="bad"><strong className="block">{late === 1 ? 'One invoice is' : `${late} invoices are`} overdue.</strong>Your homes stay on the site. New ones wait until it is paid.</Notice></div>}
             <KpiGrid items={[
@@ -34,10 +36,12 @@ export default function Billing({ self, monthly, payer, method, owed, owedCount,
             ]} />
             <div className="grid gap-4 xl:grid-cols-[1.7fr_1fr] xl:items-start xl:gap-5">
                 <div className="grid min-w-0 gap-4 xl:gap-5">
-                    <Card title="Invoices">
+                    <Card title="Every invoice">
+                        <nav aria-label="Kind of invoice" className="mb-4 flex flex-wrap gap-2">{tabs.filter(([key]) => key === 'all' || key === show || kinds[key] > 0).map(([key, label]) => <Link key={key} href={key === 'all' ? '/billing' : `/billing?show=${key}`} preserveScroll aria-current={show === key ? 'page' : undefined} className={`flex min-h-11 items-center gap-1.5 rounded-pill border px-4 font-medium ${show === key ? 'border-action bg-action text-white' : 'border-line-strong bg-surface hover:bg-canvas'}`}>{label}<span className={show === key ? '' : 'text-ink-soft'}>{kinds[key]}</span></Link>)}</nav>
                         <DataTable caption="Invoices" rows={bills} rowKey={(one) => one.id} empty={<Empty title="No invoices yet">They appear here when you buy something.</Empty>} columns={[
                             { key: 'number', label: 'Invoice', cell: (one) => <Link href={`/billing/${one.id}`} className="inline-flex min-h-11 items-center font-semibold text-action-dark hover:underline">{one.number}</Link> },
                             { key: 'for', label: 'For', cell: (one) => <span className="wrap-anywhere">{one.words}</span> }, { key: 'on', label: 'Date', cell: (one) => formatDay(one.on) }, { key: 'total', label: 'Total', right: true, cell: (one) => formatMoney(one.total) }, { key: 'state', label: 'State', cell: (one) => <BillStatus bill={one} /> },
+                            { key: 'open', label: 'Open', right: true, cell: (one) => <span className="flex justify-end gap-2">{['open', 'late'].includes(one.status) && <ButtonLink href={`/billing/${one.id}`} className="px-3 whitespace-nowrap">Pay now</ButtonLink>}<ButtonLink plain look="line" href={`/billing/${one.id}/pdf`} aria-label={`PDF of ${one.number}`} className="px-3">PDF</ButtonLink></span> },
                         ]} />
                         {(older || newer) && <div className="mt-4 flex justify-between gap-3">{newer ? <ButtonLink look="line" href={newer}>Newer</ButtonLink> : <span />}{older && <ButtonLink look="line" href={older}>Older</ButtonLink>}</div>}
                     </Card>

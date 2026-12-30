@@ -15,7 +15,7 @@ export function StepsSlider({ value, onChange, all, start, zone, locked = false,
     const lasts = [value.agents, value.members, Math.max(0, all - two)];
     const when = [start ? `Until ${day(one)}` : span(1, one), start ? `Until ${day(two)}` : span(one + 1, two), start ? `From ${day(two)}` : `From day ${two + 1}`];
     return (
-        <div>
+        <div className="@container">
             <div className="relative h-11">
                 <div aria-hidden className="absolute inset-x-0 top-2.5 flex h-6 gap-0.5 overflow-hidden rounded-pill">{parts.map(([name, , colour], index) => <span key={name} style={{ flexGrow: lasts[index] }} className={`grid basis-0 place-items-center overflow-hidden text-sm font-bold text-white ${colour}`}>{(lasts[index] ?? 0) > 0 ? lasts[index] : ''}</span>)}</div>
                 {!locked && <>
@@ -23,7 +23,7 @@ export function StepsSlider({ value, onChange, all, start, zone, locked = false,
                     <input type="range" aria-label="Step 2 ends after this many days" aria-valuetext={days(two)} min={0} max={all} value={two} onChange={(event) => onChange({ agents: one, members: Math.min(Math.max(one + 1, Number(event.target.value)), all - 1) - one })} className={thumb} />
                 </>}
             </div>
-            <ol className="mt-2 grid gap-2.5 sm:grid-cols-3">{parts.map(([name, who, colour], index) => <li key={name} className="flex gap-2.5"><span aria-hidden className={`mt-1 grid size-6 shrink-0 place-items-center rounded-pill text-sm font-bold text-white ${colour}`}>{index + 1}</span><span><strong className="block font-semibold">{name}{index < 2 ? `, ${days(lasts[index] ?? 0)}` : ''}</strong><span className="block text-sm text-ink-soft">{who}</span><span className="block text-sm font-medium">{when[index]}</span></span></li>)}</ol>
+            <ol className="mt-2 grid gap-2.5 @lg:grid-cols-3">{parts.map(([name, who, colour], index) => <li key={name} className="flex gap-2.5"><span aria-hidden className={`mt-1 grid size-6 shrink-0 place-items-center rounded-pill text-sm font-bold text-white ${colour}`}>{index + 1}</span><span><strong className="block font-semibold">{name}{index < 2 ? `, ${days(lasts[index] ?? 0)}` : ''}</strong><span className="block text-sm text-ink-soft">{who}</span><span className="block text-sm font-medium">{when[index]}</span></span></li>)}</ol>
         </div>
     );
 }
