@@ -25,9 +25,9 @@ final class Details
         return [
             'details' => ['nullable', 'array:type,value,when,tenure,loan,beds,people,pets'],
             'details.type' => [$isOwner ? 'required' : 'nullable', Rule::in(array_keys(self::TYPES))],
-            'details.value' => ['nullable', 'integer', 'min:1', 'max:1000000000'],
-            'details.when' => ['required', Rule::in(array_keys(self::WHEN))],
-            'details.tenure' => ['nullable', Rule::in(array_keys(self::TENURE))],
+            'details.value' => [$isOwner ? 'required' : 'nullable', 'integer', 'min:1', 'max:1000000000'],
+            'details.when' => [$isOwner ? 'required' : 'nullable', Rule::in(array_keys(self::WHEN))],
+            'details.tenure' => [$isOwner ? 'required' : 'nullable', Rule::in(array_keys(self::TENURE))],
             'details.loan' => ['nullable', Rule::in(array_keys(self::LOAN))],
             'details.beds' => ['nullable', 'integer', 'min:0', 'max:20'],
             'details.people' => ['nullable', 'integer', 'min:1', 'max:20'],
@@ -35,7 +35,7 @@ final class Details
         ];
     }
 
-    public const WORDS = ['details.type.required' => 'Choose the kind of property.', 'details.when.required' => 'Choose when.', 'details.value.min' => 'Type a number above 0.', 'details.value.integer' => 'Type only numbers.'];
+    public const WORDS = ['details.type.required' => 'Choose the kind of property.', 'details.when.required' => 'Choose when.', 'details.value.required' => 'Write about how much.', 'details.tenure.required' => 'Choose how the home is now.', 'details.value.min' => 'Type a number above 0.', 'details.value.integer' => 'Type only numbers.'];
 
     /**
      * The same answers as lines to read.

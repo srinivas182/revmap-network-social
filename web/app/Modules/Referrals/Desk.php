@@ -10,6 +10,7 @@ use App\Modules\Leads\Contracts\ReferredLeads;
 use App\Modules\Messages\Contracts\Alert;
 use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Letter;
+use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\PublicPeople;
 use App\Platform\Roles\Role;
@@ -24,7 +25,7 @@ final readonly class Desk
     /** In one day, so nobody fills the lists of others. */
     public const MOST_A_DAY = 20;
 
-    public function __construct(private PublicPeople $people, private ReferredLeads $leads, private Notifier $notifier, private MobileProof $proof, private Settings $settings) {}
+    public function __construct(private PublicPeople $people, private ReferredLeads $leads, private Notifier $notifier, private MobileProof $proof, private Settings $settings, private Messenger $messenger) {}
 
     /** The words beside the box. The person who sends it says that they may. */
     public static function agreement(string $to): string
@@ -36,6 +37,61 @@ final readonly class Desk
     public function asksCode(): bool
     {
         return $this->settings->get('referrals.code') === true && $this->proof->canAsk();
+    }
+
+    public function days(): int
+    {
+        return (int) $this->settings->get('referrals.days');
+    }
+
+    /** An agent did not answer in time. False when the answer came in the same moment. */
+    public function late(Referral $one): bool
+    {
+        return DB::transaction(function () use ($one): bool {
+            $one = Referral::query()->with('agent')->lockForUpdate()->findOrFail($one->id);
+
+            if ($one->step !== 'offered' || $one->offered_at?->gt(now()->subDays($this->days()))) {
+                return false;
+            }
+
+            $this->back($one, 'expired', "{$one->agent?->name} did not answer in {$this->days()} days", null);
+
+            return true;
+        });
+    }
+
+    /** Nobody gets lost: SRE finds another agent, and the sender knows. */
+    private function back(Referral $one, string $answer, string $words, ?int $by): void
+    {
+        $name = $one->agent->name ?? 'The agent';
+        $isTheirs = ! $one->kind->goesToSre() || $one->wish_id === $one->agent_id;
+        DB::table('referral_answers')->insert(['referral_id' => $one->id, 'agent_id' => $one->agent_id, 'answer' => $answer, 'created_at' => now()]);
+        $one->go('new', $by, $words, ['agent_id' => null, 'agency_id' => null, 'offered_at' => null]);
+        // For a seller SRE chooses the agent, so the sender only hears about the one they asked for.
+        $isTheirs && $this->news($one, $answer === 'expired' ? "{$name} did not answer about {$one->name}" : "{$name} cannot take {$one->name} now", 'SRE finds another agent. You do not have to do anything.');
+    }
+
+    /** The agent whom the sender invited is on SRE now. */
+    public function joined(Referral $one): void
+    {
+        if ($one->wish_id !== null || $one->invited === null) {
+            return;
+        }
+
+        $id = User::query()->whereRaw('lower(email) = ?', [Str::lower($one->invited['email'])])->value('id');
+        $id !== null && isset($this->people->agents([(int) $id])[(int) $id]) && $one->update(['wish_id' => (int) $id]);
+    }
+
+    private function invite(Referral $one): void
+    {
+        if ($one->invited === null || ! $one->kind->goesToSre() || ! $this->messenger->canEmail()) {
+            return;
+        }
+
+        $by = $one->user;
+        $title = 'You are recommended as an agent';
+        $link = url($by?->share_code === null ? '/join?role=agent' : "/r/{$by->share_code}?role=agent");
+        $this->messenger->email($one->invited['email'], new Letter($title, $title, Str::before($one->invited['name'], ' '), ["{$by?->firstName()} knows somebody who wants to ".($one->kind === Kind::Seller ? 'sell' : 'let').' a home, and thought of you.', 'Join Social Real Estate as an agent. SRE then sends you this lead, and you decide if you take it.'], button: 'Join as an agent', link: $link, note: 'You do not know them? Then do nothing. We do not write again.', key: 'referrals.invite'));
     }
 
     /**
@@ -78,6 +134,7 @@ final readonly class Desk
         $one->update(['step' => 'new']);
         $agent = $one->wish_id;
         $agent === null || $one->kind->goesToSre() || $this->ask($one, $agent, (int) $one->user_id);
+        $this->invite($one);
     }
 
     /**
@@ -86,7 +143,7 @@ final readonly class Desk
      */
     private static function fields(array $input): array
     {
-        return [...array_fill_keys(['name', 'phone', 'street', 'suburb', 'state', 'postcode', 'words', 'details', 'home_id', 'home_words', 'wish_id'], null), ...array_intersect_key($input, array_flip(['name', 'phone', 'street', 'suburb', 'state', 'postcode', 'words', 'details', 'home_id', 'home_words', 'wish_id'])), 'email' => isset($input['email']) ? Str::lower((string) $input['email']) : null];
+        return [...array_fill_keys(['name', 'phone', 'street', 'suburb', 'state', 'postcode', 'words', 'details', 'home_id', 'home_words', 'wish_id', 'invited'], null), ...array_intersect_key($input, array_flip(['name', 'phone', 'street', 'suburb', 'state', 'postcode', 'words', 'details', 'home_id', 'home_words', 'wish_id', 'invited'])), 'email' => isset($input['email']) ? Str::lower((string) $input['email']) : null];
     }
 
     /** @param array<string, mixed> $input checked already */
@@ -141,7 +198,7 @@ final readonly class Desk
         $one->go('offered', $by, $agent['name'], ['agent_id' => $agentId, 'agency_id' => $agent['agencyId'], 'offered_at' => now()]);
         $where = $one->suburb ?? 'your area';
         $title = $one->home_words === null ? "SRE has a {$one->kind->value} for you in {$where}" : "A {$one->kind->value} for {$one->home_words}";
-        $this->notifier->tell($user, new Alert(AlertKind::Lead, "referral.{$one->id}.offered.{$agentId}", $title, 'Say yes, and you see who it is.', '/refer', new Letter($title, $title, $user->firstName(), [$one->kind->goesToSre() ? "Somebody in {$where} wants to talk to an agent, and SRE thought of you." : "{$one->user?->firstName()} sends you a {$one->kind->value}.", 'Say yes, and you see the name and the phone number. Say no, and we ask somebody else.'], button: 'Look and decide', link: url('/refer'), key: 'referrals.offered')));
+        $this->notifier->tell($user, new Alert(AlertKind::Lead, "referral.{$one->id}.offered.{$agentId}", $title, 'Say yes, and you see who it is.', '/refer', new Letter($title, $title, $user->firstName(), [$one->kind->goesToSre() ? "Somebody in {$where} wants to talk to an agent, and SRE thought of you." : "{$one->user?->firstName()} sends you a {$one->kind->value}.", "Accept it in {$this->days()} days, and you see the name and the phone number. After that it goes to somebody else."], button: 'Look and decide', link: url('/refer'), key: 'referrals.offered')));
     }
 
     public function answer(Referral $one, User $agent, bool $yes): void
@@ -153,9 +210,8 @@ final readonly class Desk
             return;
         }
 
-        // Nobody gets lost: SRE finds another agent, and the sender knows.
-        $one->go('new', $agent->id, "{$agent->name} said no", ['agent_id' => null, 'agency_id' => null, 'offered_at' => null]);
-        $one->kind->goesToSre() || $this->news($one, "{$agent->name} cannot take {$one->name} now", 'SRE finds another agent. You do not have to do anything.');
+        $one->setRelation('agent', $agent);
+        $this->back($one, 'rejected', "{$agent->name} said no", $agent->id);
     }
 
     /** From now on it is a lead of this agent, on their own board. */

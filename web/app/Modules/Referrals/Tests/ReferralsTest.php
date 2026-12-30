@@ -37,7 +37,7 @@ beforeEach(function (): void {
     $member = app(People::class)->add($this->noah, Role::Agent, $this->agency, 'active');
     $this->noah->forceFill(['last_role' => (string) $member->id])->save();
     $this->hq = User::factory()->create(['is_staff' => true, 'staff_areas' => null]);
-    $this->send = fn (array $with = []) => $this->actingAs($this->mia)->post('/refer', ['kind' => 'seller', 'name' => 'Grace Ward', 'phone' => '0400 557 100', 'street' => '3 Bay Road', 'suburb' => 'Torquay', 'state' => 'VIC', 'postcode' => '3228', 'details' => ['type' => 'residential', 'when' => 'three', 'value' => 900000], 'agree' => true, 'agreement' => Desk::agreement('Social Real Estate'), ...$with]);
+    $this->send = fn (array $with = []) => $this->actingAs($this->mia)->post('/refer', ['kind' => 'seller', 'name' => 'Grace Ward', 'phone' => '0400 557 100', 'email' => 'grace@example.test', 'agent' => $this->noah->id, 'street' => '3 Bay Road', 'suburb' => 'Torquay', 'state' => 'VIC', 'postcode' => '3228', 'details' => ['type' => 'residential', 'when' => 'three', 'value' => 900000, 'tenure' => 'owner'], 'agree' => true, 'agreement' => Desk::agreement('Social Real Estate'), ...$with]);
     $this->alerts = fn (User $user): array => DB::table('alerts')->where('user_id', $user->id)->orderBy('id')->pluck('title')->all();
 });
 
@@ -45,8 +45,8 @@ it('sends a buyer to the chosen agent, who accepts before seeing a number', func
     expect($this->actingAs($this->mia)->getJson('/refer/agents?q=noah')->assertOk()->json('0.agreement'))->toBe(Desk::agreement('Noah Reid'));
     $home = app(Listings::class)->save(new Listing, ['kind' => 'residential', 'category' => 'House', 'status' => 'active', 'street_number' => '8', 'street' => 'Bay Rd', 'suburb' => 'Torquay', 'state' => 'VIC', 'postcode' => '3228', 'price' => 900000, 'agent_id' => $this->noah->id, 'agency_id' => $this->agency->id], $this->noah);
     expect($this->getJson("/refer/homes?agent={$this->noah->id}&kind=buyer")->json('0.id'))->toBe($home->id)->and($this->getJson("/refer/homes?agent={$this->noah->id}&kind=tenant")->json())->toBe([]);
-    ($this->send)(['kind' => 'buyer', 'suburb' => null])->assertSessionHasErrors('agent');
-    ($this->send)(['kind' => 'buyer', 'details' => [], 'agent' => $this->noah->id, 'agreement' => Desk::agreement('Noah Reid')])->assertSessionHasErrors('details.when');
+    ($this->send)(['kind' => 'buyer', 'agent' => null, 'suburb' => null])->assertSessionHasErrors('agent');
+    ($this->send)(['kind' => 'buyer', 'details' => [], 'agreement' => Desk::agreement('Noah Reid')])->assertSessionHasErrors('home_id')->assertSessionDoesntHaveErrors('details.when');
     ($this->send)(['kind' => 'buyer', 'agent' => $this->noah->id, 'home_id' => $home->id, 'agreement' => Desk::agreement('Noah Reid')])->assertSessionHasNoErrors();
 
     $one = Referral::query()->sole();
@@ -74,7 +74,7 @@ it('keeps a draft for its writer alone', function (): void {
     ($this->send)(['draft' => true, 'agree' => false, 'details' => [], 'street' => null])->assertSessionHasNoErrors();
     $one = Referral::query()->sole();
     expect($one->step)->toBe('draft');
-    $this->get('/refer')->assertInertia(fn ($page) => $page->where('drafts.0.name', 'Grace Ward')->has('sent', 0)->where('counts.total', 0));
+    $this->get('/refer')->assertInertia(fn ($page) => $page->where('drafts.0.name', 'Grace Ward')->where('sent.0.submitted', false)->where('sent.0.state', 'pending'));
     $this->actingAs($this->hq)->get("/admin/referrals?open={$one->id}")->assertInertia(fn ($page) => $page->has('rows', 0));
     $this->get('/admin/work')->assertDontSee('Grace Ward');
     $this->actingAs($this->noah)->delete("/refer/{$one->id}")->assertNotFound();
@@ -106,13 +106,13 @@ it('sends a code to the person before anybody hears of them', function (): void 
 
     // HQ can switch the code off.
     app(Settings::class)->set('referrals.code', false, 'test');
-    ($this->send)(['name' => 'Harry Moss', 'phone' => '0400 557 101'])->assertSessionHasNoErrors();
+    ($this->send)(['name' => 'Harry Moss', 'phone' => '0400 557 101', 'email' => 'harry@example.test'])->assertSessionHasNoErrors();
     expect(Referral::query()->latest('id')->first()->step)->toBe('new');
 });
 
 it('sends a seller to SRE first, then to an agent who says yes', function (): void {
     ($this->send)(['agree' => false])->assertSessionHasErrors('agree');
-    ($this->send)(['phone' => null])->assertSessionHasErrors('email');
+    ($this->send)(['phone' => null, 'email' => null])->assertSessionHasErrors(['email', 'phone']);
     ($this->send)()->assertSessionHasNoErrors();
     ($this->send)()->assertSessionHasErrors(['name' => 'You sent this person already. You find them in the list below.']);
     $one = Referral::query()->sole();
@@ -131,8 +131,8 @@ it('sends a seller to SRE first, then to an agent who says yes', function (): vo
 
     $this->actingAs($this->hq)->put("/admin/referrals/{$one->id}/offer", ['agent' => $this->noah->id]);
     $this->actingAs($this->mia)->put("/refer/{$one->id}/answer", ['yes' => true])->assertNotFound();
-    $this->actingAs($this->noah)->put("/refer/{$one->id}/answer", ['yes' => true])->assertRedirect('/leads/'.Lead::query()->sole()->id);
-    expect($one->refresh()->step)->toBe('working')->and(($this->alerts)($this->mia))->toBe(['Grace Ward has an agent now']);
+    $this->actingAs($this->noah)->put("/refer/{$one->id}/answer", ['yes' => true])->assertSessionHas('message', 'Accepted. Call Grace Ward soon: the number is here now.');
+    expect(Lead::query()->count())->toBe(1)->and($one->refresh()->step)->toBe('working')->and(($this->alerts)($this->mia))->toBe(['Noah Reid cannot take Grace Ward now', 'Grace Ward has an agent now']);
 });
 
 it('follows the home until it is sold, and opens again when the sale falls through', function (): void {
@@ -178,9 +178,11 @@ it('sends an invoice when the home of a referred seller is sold, and divides wha
     ($this->send)();
     $one = Referral::query()->sole();
     app(Desk::class)->offer($one, $this->noah->id, $this->hq);
-    $this->actingAs($this->noah)->put("/refer/{$one->id}/answer", ['yes' => true])->assertSessionHasErrors(['rate', 'agree']);
-    $this->put("/refer/{$one->id}/answer", ['yes' => true, 'agree' => true, 'rate' => 24])->assertSessionHasErrors('rate');
-    $this->put("/refer/{$one->id}/answer", ['yes' => true, 'agree' => true, 'rate' => 50])->assertSessionHasNoErrors();
+    $this->actingAs($this->noah)->put("/refer/{$one->id}/answer", ['yes' => true])->assertSessionHasErrors('agree');
+    // Lower than SRE allows is refused. What the browser sends with the answer never counts.
+    $this->put('/refer/value', ['rate' => '0.1'])->assertSessionHasErrors('rate');
+    $this->put('/refer/value', ['rate' => '0.5'])->assertSessionHasNoErrors();
+    $this->put("/refer/{$one->id}/answer", ['yes' => true, 'agree' => true, 'rate' => 1])->assertSessionHasNoErrors();
     expect($one->refresh()->rate)->toBe(50);
 
     $home = app(Listings::class)->save(new Listing, ['kind' => 'residential', 'category' => 'House', 'status' => 'active', 'street_number' => '1', 'street' => 'Bay Rd', 'suburb' => 'Torquay', 'state' => 'VIC', 'postcode' => '3228', 'price' => 900000, 'agent_id' => $this->noah->id, 'agency_id' => $this->agency->id, 'headline' => 'A', 'description' => 'B', 'beds' => 3, 'baths' => 1], $this->noah);
@@ -260,3 +262,95 @@ it('makes the listing of a referred owner with one press', function (string $kin
     $this->get("/listings/{$home->id}/edit")->assertOk();
     $this->post("/refer/{$one->id}/listing")->assertNotFound();
 })->with([['seller', false], ['investor', true]]);
+
+it('gives an agent three days, then takes the lead back', function (): void {
+    ($this->send)(['kind' => 'tenant', 'agreement' => Desk::agreement('Noah Reid')]);
+    $one = Referral::query()->sole();
+    expect($one->code())->toBe('TEN'.now()->year.str_pad((string) $one->id, 5, '0', STR_PAD_LEFT));
+    $this->travel(2)->days();
+    $this->artisan('referrals:expire')->assertSuccessful();
+    expect($one->refresh()->step)->toBe('offered');
+
+    $this->travel(25)->hours();
+    // Before the clock comes by, a late yes is refused too.
+    $this->actingAs($this->noah)->put("/refer/{$one->id}/answer", ['yes' => true])->assertSessionHasErrors('yes');
+    expect($one->refresh()->step)->toBe('new')->and(Lead::query()->count())->toBe(0);
+    $page = $this->get('/refer?kind=tenant');
+    expect($page->inertiaProps('mine.0.state'))->toBe('expired')->and(json_encode($page->inertiaProps('mine')))->not->toContain('Ward')->not->toContain('0400');
+    $this->actingAs($this->mia)->get('/refer')->assertInertia(fn ($page) => $page->where('sent.0.state', 'expired'));
+    expect(($this->alerts)($this->mia))->toBe(['Noah Reid did not answer about Grace Ward']);
+    $this->get('/refer?kind=buyer')->assertInertia(fn ($page) => $page->has('sent', 0));
+    expect($this->get('/refer/table')->streamedContent())->toContain($one->code())->toContain('expired');
+});
+
+it('finds only agents, and tells two with one name apart', function (): void {
+    $twin = User::factory()->create(['name' => 'Noah Reid', 'share_code' => 'TWIN2345']);
+    app(People::class)->add($twin, Role::Agent, Agency::query()->create(['name' => 'Bay Homes', 'owner_id' => $twin->id]), 'active');
+    $boss = User::factory()->create(['name' => 'Noah Boss']);
+    app(People::class)->add($boss, Role::Agency, $this->agency, 'active');
+    $found = $this->actingAs($this->mia)->getJson('/refer/agents?q=noah')->assertOk()->json();
+    expect($found)->toHaveCount(2)->and(array_unique(array_column($found, 'name')))->toBe(['Noah Reid'])->and(array_column($found, 'code'))->toContain('TWIN2345')->and(array_column($found, 'agency'))->toContain('Coast Realty');
+});
+
+it('invites an agent who is not here, and gives them the lead after they joined', function (): void {
+    $with = ['agent' => null, 'invites' => true, 'invite' => ['first' => 'Ruby', 'last' => 'Lane', 'phone' => '0400 557 200', 'email' => 'Ruby@Example.test']];
+    ($this->send)([...$with, 'invite' => ['first' => '', 'last' => '', 'phone' => '', 'email' => 'wrong']])->assertSessionHasErrors(['invite.first', 'invite.last', 'invite.phone', 'invite.email']);
+    ($this->send)([...$with, 'invite' => [...$with['invite'], 'email' => $this->mia->email]])->assertSessionHasErrors('invite.email');
+    ($this->send)($with)->assertSessionHasNoErrors();
+    $one = Referral::query()->sole();
+    expect($one->only(['step', 'wish_id']))->toBe(['step' => 'new', 'wish_id' => null])->and($one->invited['email'])->toBe('ruby@example.test');
+
+    $this->actingAs($this->hq)->get("/admin/referrals?open={$one->id}")->assertInertia(fn ($page) => $page->where('open.invited.name', 'Ruby Lane')->where('open.wish', null));
+    $ruby = User::factory()->create(['name' => 'Ruby Lane', 'email' => 'ruby@example.test']);
+    app(People::class)->add($ruby, Role::Agent, $this->agency, 'active');
+    $this->get("/admin/referrals?open={$one->id}")->assertInertia(fn ($page) => $page->where('open.wish.name', 'Ruby Lane'));
+});
+
+it('lets SRE set the lowest value of each agent, which the agent can only raise', function (): void {
+    app(Features::class)->change('referrals.bonus', Audience::Everyone, 'test');
+    $this->actingAs($this->noah)->get('/refer/value')->assertInertia(fn ($page) => $page->where('least', 15)->where('rate', 15));
+    $this->put("/admin/lead-values/{$this->noah->id}", ['least' => 0.3])->assertNotFound();
+    $this->put('/refer/value', ['rate' => 0.25])->assertSessionHasNoErrors();
+    $this->actingAs($this->hq)->put("/admin/lead-values/{$this->noah->id}", ['least' => 0.2])->assertSessionHasNoErrors();
+    $this->get('/admin/lead-values?search=noah')->assertInertia(fn ($page) => $page->has('agents', 1)->where('agents.0.least', 20)->where('agents.0.rate', 25)->where('agents.0.own', true));
+    $this->put("/admin/lead-values/{$this->noah->id}", ['least' => 0.4])->assertSessionHasNoErrors();
+    $this->actingAs($this->noah)->get('/refer/value')->assertInertia(fn ($page) => $page->where('least', 40)->where('rate', 40));
+    $this->put('/refer/value', ['rate' => 0.39])->assertSessionHasErrors('rate');
+    $this->put('/refer/value', ['rate' => 9])->assertSessionHasErrors('rate');
+    $this->actingAs($this->mia)->get('/refer/value')->assertNotFound();
+});
+
+it('filters the leads of SRE, and saves them as a file', function (): void {
+    ($this->send)();
+    ($this->send)(['kind' => 'tenant', 'name' => 'Ivy Cole', 'phone' => '0400 557 104', 'email' => 'ivy@example.test', 'agreement' => Desk::agreement('Noah Reid')]);
+    $grace = Referral::query()->where('name', 'Grace Ward')->sole();
+    $today = now('Australia/Melbourne')->toDateString();
+    $see = fn (string $ask): array => array_column($this->actingAs($this->hq)->get("/admin/referrals?{$ask}")->assertOk()->inertiaProps('rows'), 'name');
+    expect($see('kind=seller'))->toBe(['Grace Ward'])->and($see('given=yes'))->toBe(['Ivy Cole'])->and($see('given=no'))->toBe(['Grace Ward'])->and($see('state=pending'))->toHaveCount(2)->and($see('state=accepted'))->toBe([])
+        ->and($see("search={$grace->code()}"))->toBe(['Grace Ward'])->and($see('member=mia&agent=noah'))->toHaveCount(2)->and($see('member=nobody'))->toBe([])->and($see("from={$today}&to={$today}"))->toHaveCount(2)->and($see('to=2020-01-01'))->toBe([]);
+    $this->actingAs($this->noah)->put('/refer/'.Referral::query()->where('name', 'Ivy Cole')->value('id').'/answer', ['yes' => false]);
+    expect($see('state=rejected'))->toBe(['Ivy Cole']);
+    expect($this->get('/admin/referrals/table?kind=tenant')->streamedContent())->toContain('Ivy Cole')->not->toContain('Grace Ward');
+    $this->actingAs($this->mia)->get('/admin/referrals/table')->assertNotFound();
+});
+
+it('shows four kinds of leads in the menu, and none to an agency', function (): void {
+    $menu = fn (User $user): array => array_column($this->actingAs($user)->get('/refer')->inertiaProps('menu') ?? [], 'href');
+    expect($menu($this->mia))->toContain('/refer?kind=buyer', '/refer?kind=seller', '/refer?kind=investor', '/refer?kind=tenant')->and($menu($this->noah))->toContain('/refer?kind=tenant');
+    $boss = User::query()->where('name', 'Olivia Hart')->sole();
+    $member = app(People::class)->add($boss, Role::Agency, $this->agency, 'active');
+    $boss->forceFill(['last_role' => (string) $member->id])->save();
+    expect(implode(' ', array_column($this->actingAs($boss)->get('/dashboard')->inertiaProps('menu'), 'href')))->not->toContain('/refer');
+});
+
+it('lets the agent say that a buyer bought, and take it back', function (): void {
+    ($this->send)(['kind' => 'buyer', 'agreement' => Desk::agreement('Noah Reid')])->assertSessionHasNoErrors();
+    $one = Referral::query()->sole();
+    $this->actingAs($this->noah)->put("/refer/{$one->id}/done", ['done' => true])->assertStatus(409);
+    $this->put("/refer/{$one->id}/answer", ['yes' => true]);
+    $this->put("/refer/{$one->id}/done", ['done' => true])->assertSessionHasNoErrors();
+    expect($one->refresh()->step)->toBe('won');
+    $this->put("/refer/{$one->id}/done", ['done' => false]);
+    expect($one->refresh()->step)->toBe('working');
+    $this->actingAs($this->mia)->put("/refer/{$one->id}/done", ['done' => true])->assertNotFound();
+});
