@@ -6,6 +6,7 @@ namespace App\Modules\Billing\Tests;
 
 use App\Models\User;
 use App\Modules\Billing\Bill;
+use App\Modules\Billing\BillingSamples;
 use App\Modules\Billing\Campaign;
 use App\Modules\Billing\Checkout;
 use App\Modules\Billing\Contracts\Till;
@@ -689,4 +690,14 @@ it('asks Stripe itself when the news of a payment got lost, so nobody pays twice
     $this->stripe->pay($bill);
     $this->actingAs($this->owner)->post('/publish', ['homes' => [$home->id], 'campaign' => 'extended_sale'], ['X-Inertia' => 'true'])->assertSessionHasErrors(['order' => Checkout::PAID]);
     expect($bill->refresh()->status)->toBe('paid')->and($home->refresh()->status)->toBe(Status::Active)->and(Bill::query()->count())->toBe(1);
+});
+
+it('puts the advert places on sale on a test site, once', function (): void {
+    Product::query()->create(['kind' => 'advert', 'name' => 'End of the page', 'rule' => (new Rule(days: 30, spot: 1))->toArray()])->prices()->create(['starts_on' => '2026-01-01', 'rows' => [['amount' => 9000]]]);
+    app(BillingSamples::class)->add();
+    expect(Product::query()->where('kind', 'advert')->sole()->is_on)->toBeTrue();
+    // What HQ turns off later stays off.
+    Product::query()->where('kind', 'advert')->update(['is_on' => false]);
+    app(BillingSamples::class)->add();
+    expect(Product::query()->where('kind', 'advert')->sole()->is_on)->toBeFalse();
 });

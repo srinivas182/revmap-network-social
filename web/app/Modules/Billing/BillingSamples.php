@@ -90,9 +90,23 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
             }
         }
 
+        $this->adverts();
         $this->priceList();
         $this->founding();
         $this->lender();
+    }
+
+    /** The six spots come with a price but Off, so no tester could buy an advert. Only once: what HQ turns off later stays off. */
+    private function adverts(): void
+    {
+        $spots = Product::query()->where('kind', Kind::Advert->value);
+
+        if (! $spots->exists() || AuditEntry::query()->where('action', 'package.adverts-on')->exists()) {
+            return;
+        }
+
+        $spots->whereHas('prices')->get()->each(fn (Product $one) => $one->update(['is_on' => true]));
+        $this->audit->record('package.adverts-on', 'products');
     }
 
     /** The package price list of Wes (13 November 2026), and his offer plans, in place of the first examples. Only once, and never over a price that HQ typed. */
