@@ -47,6 +47,14 @@ final class Product extends Model
         return $this->prices->first(fn (Price $one): bool => $one->starts_on->lte(self::today()));
     }
 
+    /** A higher price that is planned already, so people read what the usual price is. */
+    public function rises(): ?Price
+    {
+        $now = $this->price()?->forPostcode();
+
+        return $now === null ? null : $this->prices->reverse()->first(fn (Price $one): bool => $one->starts_on->gt(self::today()) && (int) $one->forPostcode() > $now);
+    }
+
     /** A day in Australia, where the prices apply. */
     public static function today(): CarbonImmutable
     {

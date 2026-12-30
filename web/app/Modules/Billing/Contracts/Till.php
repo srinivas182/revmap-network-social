@@ -14,7 +14,7 @@ interface Till
     public function isOpen(?User $user = null): bool;
 
     /**
-     * @return list<array{id: int, name: string, summary: string|null, points: list<string>, words: string, rule: array<string, mixed>, from: int|null, various: bool}> what is on sale now, in cents
+     * @return list<array{id: int, name: string, summary: string|null, points: list<string>, words: string, rule: array<string, mixed>, from: int|null, various: bool, later: array{cents: int, on: string}|null}> later: a higher price that is planned. What is on sale now, in cents
      */
     public function shelf(string $kind): array;
 
@@ -29,8 +29,9 @@ interface Till
      * @param  string|null  $code  a discount code
      * @param  bool  $monthly  put it on the monthly bill, for an agency that SRE allows it
      * @param  bool  $keep  the person said yes to using the same card again, such as for an advert that goes on
+     * @param  bool  $settlement  a lender pays now, and the person pays the lender when the home settles
      */
-    public function buy(User $user, ?RoleContext $role, array $orders, string $back, ?string $code = null, bool $monthly = false, bool $keep = false): string;
+    public function buy(User $user, ?RoleContext $role, array $orders, string $back, ?string $code = null, bool $monthly = false, bool $keep = false, bool $settlement = false): string;
 
     /**
      * Buys more of the same from the card that paid for one thing before. It says "billing.paid" or "billing.dropped" later.

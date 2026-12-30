@@ -32,7 +32,7 @@ final class AdminMoneyController
 {
     private const SHOW = ['all' => 'All', 'paid' => 'Paid', 'owed' => 'To pay', 'late' => 'Overdue', 'refunded' => 'Refunded', 'refund-failed' => 'Refund failed', 'disputed' => 'Disputed'];
 
-    public function index(Request $request, AgencyDirectory $directory, DayRate $rate, HomesToPublish $homes): Response
+    public function index(Request $request, AgencyDirectory $directory, DayRate $rate, HomesToPublish $homes, Settlement $settlement): Response
     {
         $show = array_key_exists((string) $request->string('show'), self::SHOW) ? (string) $request->string('show') : 'all';
         $search = trim((string) $request->string('search')->limit(80, ''));
@@ -44,7 +44,7 @@ final class AdminMoneyController
         return Inertia::render('billing/admin-money', [
             'asks' => RefundAsk::query()->with(['bill.payer', 'bill.lines', 'bill.refunds', 'user:id,name'])->where('status', 'waiting')->orderBy('id')->limit(50)->get()->map(fn (RefundAsk $one): array => ['id' => $one->id, 'words' => $one->words, 'who' => $one->user?->name, 'at' => $one->created_at->toIso8601String(), 'bill' => [...BillingController::card($one->bill), 'payer' => $one->bill->payer->name, 'problem' => $one->bill->problem, 'xero' => null, 'mayRefund' => $one->bill->status === 'paid' && $one->bill->intent !== null && $one->bill->total > $one->bill->refunded, 'refundProblem' => null]]),
             'agencies' => $directory->approved(), 'monthly' => Payer::query()->whereNotNull('monthly_limit')->whereNotNull('agency_id')->orderBy('name')->get()->map(fn (Payer $one): array => ['id' => $one->agency_id, 'name' => $one->name, 'limit' => $one->monthly_limit, 'used' => $one->open()]),
-            'byDay' => $rate->list($homes), 'isTest' => self::isTest(),
+            'settlement' => $settlement->work(), 'byDay' => $rate->list($homes), 'isTest' => self::isTest(),
             'show' => $show, 'search' => $search, 'shows' => self::SHOW, 'months' => $months, 'owed' => (int) ($sum->owed ?? 0), 'owedCount' => (int) ($sum->owed_count ?? 0), 'late' => (int) ($sum->late ?? 0), 'lateCount' => (int) ($sum->late_count ?? 0), 'coming' => (int) $next->sum('amount'),
             'packages' => BillLine::query()->join('bills', 'bills.id', '=', 'bill_id')->join('products', 'products.id', '=', 'product_id')->where('bills.status', 'paid')->where('paid_at', '>=', now()->subDays(90))->whereNotNull('full_amount')->selectRaw('products.name as label, count(*) as value')->groupBy('products.name')->orderByDesc('value')->limit(8)->toBase()->get(),
             'bills' => array_map(fn (Bill $one): array => [...BillingController::card($one), 'payer' => $one->payer->name, 'problem' => $one->problem, 'xero' => $one->xero_problem, 'mayRefund' => $one->status === 'paid' && $one->intent !== null && $one->total > $one->refunded, 'refundProblem' => $one->refunds->firstWhere('status', 'failed')?->problem], $page->items()),

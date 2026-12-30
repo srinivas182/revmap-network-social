@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage, usePoll } from '@inertiajs/react';
-import { ArrowLeft, Download, Lock } from '@/ui/icons';
+import { ArrowLeft, Download, ExternalLink, Lock } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime, formatDay, formatMoney } from '@/lib/format';
 import { Button } from '@/ui/button';
@@ -12,7 +12,9 @@ type Full = Bill & { gst: number; problem: string | null; tryAt: string | null; 
 
 type Ask = { status: 'waiting' | 'given' | 'refused'; words: string; answer: string | null; at: string } | null;
 
-export default function Show({ bill, ask, mayAsk, mayPay }: { bill: Full; ask: Ask; mayAsk: boolean; mayPay: boolean }) {
+type Settle = { lender: string; link: string | null; status: string; reason: string | null } | null;
+
+export default function Show({ bill, ask, mayAsk, mayPay, settlement }: { bill: Full; ask: Ask; mayAsk: boolean; mayPay: boolean; settlement: Settle }) {
     const [asking, setAsking] = useState(false);
     const errors = usePage().props.errors as Record<string, string>;
     const [busy, setBusy] = useState(false);
@@ -26,6 +28,12 @@ export default function Show({ bill, ask, mayAsk, mayPay }: { bill: Full; ask: A
             {errors.order && <div className="mb-4"><Notice tone="bad">{errors.order}</Notice></div>}
             {bill.status === 'moving' && <div className="mb-4"><Notice>Your bank is sending the money. This can take some days, and we tell you when it arrives.</Notice></div>}
             {bill.status === 'cart' && <div className="mb-4"><Notice>We are waiting for your bank. This page changes by itself.</Notice></div>}
+            {settlement?.status === 'asked' && <div className="mb-4"><Card title="Pay at settlement: what is next">
+                <ol className="list-decimal space-y-1.5 pl-5"><li>Apply at {settlement.lender}. They ask for your details, not SRE.</li><li>They say yes or no, and tell SRE.</li><li>With a yes, they pay SRE {formatMoney(bill.total)}. Your package starts at once, and you hear from us.</li><li>You pay {settlement.lender} when your home settles, with their fees and interest.</li></ol>
+                {settlement.link && <a href={settlement.link} target="_blank" rel="noopener" className="mt-4 inline-flex min-h-13 w-full items-center justify-center gap-2 rounded-control bg-action px-5 font-semibold text-white hover:bg-action-dark sm:w-auto">Apply at {settlement.lender}<ExternalLink size={18} aria-hidden /></a>}
+                <p className="mt-3 text-sm text-ink-soft">Credit comes from {settlement.lender}, not from SRE. Read their terms, fees and interest first. Did you change your mind? Choose the package again and pay by card.</p>
+            </Card></div>}
+            {settlement?.status === 'no' && <div className="mb-4"><Notice tone="warn"><strong className="block">{settlement.lender} did not say yes.</strong>{settlement.reason} Nothing was paid. Choose the package again and pay by card.</Notice></div>}
             {bill.problem && <div className="mb-4"><Notice tone="warn"><strong className="block">The last payment did not work.</strong>{bill.problem}{bill.tryAt && ` We try again on ${formatDay(bill.tryAt)}.`}</Notice></div>}
             <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr] lg:items-start lg:gap-5">
                 <Card title="For">

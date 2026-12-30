@@ -53,7 +53,7 @@ final class PublishController
         $owners = $maySeller ? $sellers->sellers(array_column($homes, 'id')) : [];
 
         return Inertia::render('billing/publish', [
-            'maySeller' => $maySeller, 'usual' => app(EarlyHomes::class)->usual(), 'open' => $till->isOpen($user), 'codes' => $features->enabled('billing.codes', $user), 'mayPay' => $role?->can(Permission::Publish) ?? false, 'payer' => $payer->agency_id === null ? null : $payer->name, 'mayChoose' => $role !== null && self::mayChoose($role), 'runsTeam' => $role?->agencyId !== null && $role->can(Permission::Team), 'chosen' => $chosen, 'months' => $this->again->months(), 'backDays' => $this->again->days(), 'isOwner' => $role?->role === Role::Seller,
+            'lender' => app(Settlement::class)->choice($user), 'maySeller' => $maySeller, 'usual' => app(EarlyHomes::class)->usual(), 'open' => $till->isOpen($user), 'codes' => $features->enabled('billing.codes', $user), 'mayPay' => $role?->can(Permission::Publish) ?? false, 'payer' => $payer->agency_id === null ? null : $payer->name, 'mayChoose' => $role !== null && self::mayChoose($role), 'runsTeam' => $role?->agencyId !== null && $role->can(Permission::Team), 'chosen' => $chosen, 'months' => $this->again->months(), 'backDays' => $this->again->days(), 'isOwner' => $role?->role === Role::Seller,
             'saved' => $payer->method['label'] ?? null, 'self' => $role->paysOwn ?? false, 'monthly' => $payer->monthly_limit === null ? null : max(0, $payer->monthly_limit - $payer->open()),
             'campaigns' => array_values($products->groupBy(fn (Product $one): string => (string) $one->rules()->campaign?->value)->map(fn (Collection $some, string $key): array => [
                 'key' => $key, 'name' => $some->first()?->name, 'summary' => $some->first()?->summary, 'points' => $some->first()->points ?? [], 'words' => $some->first()?->rules()->words(), 'rental' => $some->first()?->rules()->campaign?->isRental(), 'credits' => $some->first()?->rules()->credits,
@@ -103,7 +103,7 @@ final class PublishController
             $role = new RoleContext($role->id, $role->role, $role->approved, $role->status, $role->agencyId, $role->agencyName, $role->permissions, true, $role->wasApproved);
         }
 
-        $input = $request->validate(['homes' => ['required', 'array', 'min:1', 'max:100'], 'homes.*' => ['integer', 'distinct'], 'code' => ['nullable', 'string', 'max:30'], 'monthly' => ['nullable', 'boolean'], 'campaign' => ['required', Rule::enum(Campaign::class)], 'agent_days' => ['nullable', 'integer', 'min:1', 'max:30'], 'early_days' => ['nullable', 'integer', 'min:1', 'max:30'], 'tease' => ['nullable', 'boolean'], 'soon_days' => ['nullable', 'integer', 'min:0', 'max:14']]);
+        $input = $request->validate(['homes' => ['required', 'array', 'min:1', 'max:100'], 'homes.*' => ['integer', 'distinct'], 'code' => ['nullable', 'string', 'max:30'], 'monthly' => ['nullable', 'boolean'], 'settlement' => ['nullable', 'boolean'], 'campaign' => ['required', Rule::enum(Campaign::class)], 'agent_days' => ['nullable', 'integer', 'min:1', 'max:30'], 'early_days' => ['nullable', 'integer', 'min:1', 'max:30'], 'tease' => ['nullable', 'boolean'], 'soon_days' => ['nullable', 'integer', 'min:0', 'max:14']]);
         $campaign = Campaign::from($input['campaign']);
         $values = $this->values($request);
         $homes = $this->homes->waiting($user, $role, array_values(array_map(intval(...), $input['homes'])));
@@ -136,7 +136,7 @@ final class PublishController
             $early->plan(array_column($homes, 'id'), $agents, (int) $input['early_days'], (int) ($input['soon_days'] ?? $early->usual()['soon']), (bool) ($input['tease'] ?? false));
         }
 
-        return Inertia::location($till->buy($user, $role, $orders, '/publish?homes='.implode(',', array_column($homes, 'id')), $input['code'] ?? null, (bool) ($input['monthly'] ?? false)));
+        return Inertia::location($till->buy($user, $role, $orders, '/publish?homes='.implode(',', array_column($homes, 'id')), $input['code'] ?? null, (bool) ($input['monthly'] ?? false), settlement: (bool) ($input['settlement'] ?? false)));
     }
 
     /** An agent of an agency says who pays. The owner, and who always pays alone, have nothing to choose. */

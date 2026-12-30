@@ -11,7 +11,7 @@ import { tones, type Row } from './admin';
 type Brought = { person: string; step: string; at: string; shares: { name: string; at: string; own: boolean }[] };
 type Props = { reward: Row & { reason: string | null; decider: string | null; decidedAt: string | null; why: string[]; email: string | null; since: string | null; pot: boolean; asked: string | null }; signs: { title: string; words: string }[]; source: { about: string; bill: number; paidAt: string; amount: number; back: number; net: number | null; gross: number | null; home: string | null }; rule: { id: number; name: string; version: number; words: string[] }; parts: Row[]; brought: Brought[]; more: number };
 
-const did: Record<string, string> = { opened: 'Opened the link', asked: 'Asked the agent', booked: 'Booked a visit', came: 'Came to see it', bought: 'Bought the home' };
+const did: Record<string, string> = { opened: 'Opened the link', asked: 'Asked the agent', booked: 'Booked a visit', came: 'Came to see it', offered: 'Made an offer', contract: 'Asked for the contract', bought: 'Bought the home' };
 
 export default function RewardPage({ reward, signs, source, rule, parts, brought, more }: Props) {
     const form = useForm({ ok: false, reason: '' });

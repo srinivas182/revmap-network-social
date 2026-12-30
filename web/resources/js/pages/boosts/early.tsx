@@ -2,7 +2,7 @@ import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { BellRing, CalendarClock, Lock, X } from '@/ui/icons';
 import { useState } from 'react';
 import { clockDay, clockShortDay } from '@/lib/clock';
-import { formatMoney, formatNumber } from '@/lib/format';
+import { formatDay, formatMoney, formatNumber } from '@/lib/format';
 import { HomeCard } from '@/pages/search/home-card';
 import type { Card as Home } from '@/pages/search/types';
 import { Button, ButtonLink } from '@/ui/button';
@@ -14,7 +14,7 @@ import { SiteShell, wide } from '@/ui/public/site-shell';
 type Place = { slug: string; label: string };
 type Props = {
     isMember: boolean; ends: string | null; signedIn: boolean; canPay: boolean; fits: number[]; homes: (Home & { opens: string | null; step: 'agents' | 'members'; members: string | null })[]; soon: { suburb: string; state: string; beds: number | null; opens: string }[]; isPro: boolean; areas: Area[]; isFull: boolean; seen: number; mostHomes: number; invites: Invite[]; left: number; total: number; suburbs: { name: string; count: number }[]; days: number;
-    packs: { id: number; name: string; days: number; price: number | null }[]; wants: { places: Place[]; most: number | null; beds: number | null };
+    packs: { id: number; name: string; days: number; price: number | null; later: { cents: number; on: string } | null }[]; wants: { places: Place[]; most: number | null; beds: number | null };
 };
 type Area = { suburb: string; state: string; postcode: string; agents: number; members: number; open: number; sold: number; days: number | null };
 type Invite = { id: number; email: string; home: string; link: number; state: 'sent' | 'first' | 'second'; on: string };
@@ -45,7 +45,7 @@ export default function EarlyAccess(props: Props) {
                 {!isPro && <div className="mt-8 grid gap-5 lg:grid-cols-[1.3fr_1fr] lg:items-start lg:gap-8">
                     {isMember ? <Wants {...props.wants} /> : <section className="rounded-card border border-line p-5 sm:p-6"><div className="flex items-center gap-3"><Lock size={24} aria-hidden className="shrink-0 text-action-dark" /><h2 className="text-2xl font-bold">{total === 0 ? 'No home waits today' : `${formatNumber(total)} ${total === 1 ? 'home is' : 'homes are'} open to members now`}</h2></div>{suburbs.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">{suburbs.map((one) => <li key={one.name} className="rounded-pill bg-canvas px-4 py-2">{one.name}{one.count > 1 && ` ${one.count}`}</li>)}</ul>}<ul className="mt-5 list-disc space-y-1.5 pl-5"><li>See the address, photos and price of each home.</li><li>Ask the agent, book a visit and make an offer.</li><li>Hear it at once when a home fits you.</li></ul><p className="mt-4 text-ink-soft">How many homes come differs each week. We show the number of today, so you can decide.</p></section>}
                     <section className="rounded-card border border-line p-5 sm:p-6"><h2 className="text-2xl font-bold">{isMember ? 'More time' : 'Join Early Access'}</h2>
-                        {packs.length === 0 ? <p className="mt-3 text-ink-soft">Not on sale yet.</p> : <ul className="mt-4 grid gap-2.5">{packs.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-3 rounded-card bg-canvas p-4"><div className="min-w-0 flex-1 basis-32"><p className="text-xl font-bold">{one.price === null ? 'Soon' : formatMoney(one.price)}</p><p className="text-ink-soft">{one.days} days</p></div>{signedIn ? <Button className="max-sm:w-full sm:w-28" busy={busy === one.id} disabled={!canPay || one.price === null} onClick={() => buy(one.id)}>Pay</Button> : <ButtonLink href="/join" className="max-sm:w-full sm:w-28">Join</ButtonLink>}</li>)}</ul>}
+                        {packs.length === 0 ? <p className="mt-3 text-ink-soft">Not on sale yet.</p> : <ul className="mt-4 grid gap-2.5">{packs.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-3 rounded-card bg-canvas p-4"><div className="min-w-0 flex-1 basis-32"><p className="text-xl font-bold">{one.price === null ? 'Soon' : formatMoney(one.price)}</p><p className="text-ink-soft">{one.days} days</p>{one.later && <p className="text-sm font-medium text-good">Founding price. {formatMoney(one.later.cents)} from {formatDay(one.later.on)}</p>}</div>{signedIn ? <Button className="max-sm:w-full sm:w-28" busy={busy === one.id} disabled={!canPay || one.price === null} onClick={() => buy(one.id)}>Pay</Button> : <ButtonLink href="/join" className="max-sm:w-full sm:w-28">Join</ButtonLink>}</li>)}</ul>}
                         <p className="mt-4 text-ink-soft">You pay once. It ends by itself, and nothing is charged again.{!signedIn && <> Already a member? <Link href="/login" className="font-medium text-action-dark underline">Sign in</Link></>}</p>
                     </section>
                 </div>}

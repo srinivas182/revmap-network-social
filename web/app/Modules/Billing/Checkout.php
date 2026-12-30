@@ -49,7 +49,7 @@ final class Checkout implements Packages, Till
     {
         return array_values($this->onSale(Kind::from($kind))->map(fn (Product $one): array => [
             'id' => $one->id, 'name' => $one->name, 'summary' => $one->summary, 'points' => $one->points, 'words' => $one->rules()->words(), 'rule' => $one->rules()->toArray(),
-            'from' => $one->price()?->forPostcode(), 'various' => count($one->price()->rows ?? []) > 1,
+            'from' => $one->price()?->forPostcode(), 'various' => count($one->price()->rows ?? []) > 1, 'later' => ($rises = $one->rises()) === null ? null : ['cents' => (int) $rises->forPostcode(), 'on' => $rises->starts_on->toDateString()],
         ])->all());
     }
 
@@ -63,10 +63,14 @@ final class Checkout implements Packages, Till
         };
     }
 
-    public function buy(User $user, ?RoleContext $role, array $orders, string $back, ?string $code = null, bool $monthly = false, bool $keep = false): string
+    public function buy(User $user, ?RoleContext $role, array $orders, string $back, ?string $code = null, bool $monthly = false, bool $keep = false, bool $settlement = false): string
     {
         if (! $this->isOpen($user)) {
             throw ValidationException::withMessages(['order' => 'Paying online is not open yet.']);
+        }
+
+        if ($settlement && ! app(Settlement::class)->isOpen($user)) {
+            throw ValidationException::withMessages(['order' => 'Pay at settlement is not open now. Please pay by card.']);
         }
 
         $isShared = Product::query()->whereKey($orders[0]->productId ?? 0)->value('kind') === Kind::Credits;
@@ -86,7 +90,11 @@ final class Checkout implements Packages, Till
             return url('/listings');
         }
 
-        $bill = DB::transaction(fn (): Bill => $this->write($user, $payer, $role, $orders, $code));
+        $bill = DB::transaction(fn (): Bill => $this->write($user, $payer, $role, $orders, $code, $settlement));
+
+        if ($bill->total > 0 && $settlement && $bill->kind === Kind::Listing) {
+            return app(Settlement::class)->ask($bill, $user);
+        }
 
         if ($bill->total === 0) {
             $this->book->settle($bill->id, null);
@@ -210,8 +218,11 @@ final class Checkout implements Packages, Till
         return Product::query()->with('prices')->where(['kind' => $kind->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get()->filter(fn (Product $one): bool => $one->price() !== null)->values();
     }
 
-    /** @param list<Order> $orders */
-    private function write(User $user, Payer $payer, ?RoleContext $role, array $orders, ?string $code): Bill
+    /**
+     * @param  list<Order>  $orders
+     * @param  bool  $isWhole  all of it now, because a lender pays once
+     */
+    private function write(User $user, Payer $payer, ?RoleContext $role, array $orders, ?string $code, bool $isWhole = false): Bill
     {
         $products = Product::query()->with('prices')->where('is_on', true)->whereKey(array_map(fn (Order $one): int => $one->productId, $orders))->get()->keyBy('id');
         $kind = $products->first()->kind ?? throw ValidationException::withMessages(['order' => 'This is not on sale any more.']);
@@ -233,7 +244,7 @@ final class Checkout implements Packages, Till
             }
 
             $fee = intdiv($fee * $order->times * (100 - $order->off) + 50, 100);
-            $rule = $product->rules();
+            $rule = $isWhole ? Rule::from([...$product->rules()->toArray(), 'first' => 100]) : $product->rules();
             $was += $rule->first($fee);
             $fee = $coupon?->percent !== null && in_array($coupon->product_id, [null, $product->id], true) ? intdiv($fee * (100 - $coupon->percent) + 50, 100) : $fee;
             $full = $rule->full($fee);
@@ -282,19 +293,26 @@ final class Checkout implements Packages, Till
      */
     public function clear(Kind $kind, array $subjects): void
     {
-        $this->close(Bill::query()->where('kind', $kind->value)->whereIn('status', ['cart', 'moving'])->whereHas('lines', fn ($line) => $line->whereIn('subject_id', $subjects))->get());
+        $this->close(Bill::query()->where('kind', $kind->value)->whereIn('status', ['cart', 'moving', 'lender'])->whereHas('lines', fn ($line) => $line->whereIn('subject_id', $subjects))->get());
     }
 
     /** The same for a home that is not listed yet. */
     public function clearPlace(int $userId, string $place): void
     {
-        $this->close(Bill::query()->whereIn('status', ['cart', 'moving'])->whereIn('id', Prepaid::query()->select('bill_id')->where(['user_id' => $userId, 'place' => $place]))->get());
+        $this->close(Bill::query()->whereIn('status', ['cart', 'moving', 'lender'])->whereIn('id', Prepaid::query()->select('bill_id')->where(['user_id' => $userId, 'place' => $place]))->get());
     }
 
     /** @param Collection<int, Bill> $bills */
     private function close(Collection $bills): void
     {
         foreach ($bills as $old) {
+            if ($old->status === 'lender') {
+                app(Settlement::class)->gone($old->id);
+                $old->update(['status' => 'cancelled']);
+
+                continue;
+            }
+
             $isOpen = $old->status === 'cart' && ($old->session === null || rescue(fn (): bool => $this->stripe->post("checkout/sessions/{$old->session}/expire", [], "close-{$old->session}")['status'] === 'expired', fn (): bool => rescue(fn (): bool => $this->stripe->get("checkout/sessions/{$old->session}")['status'] === 'expired', false, false), false));
 
             if (! $isOpen) {

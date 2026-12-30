@@ -55,6 +55,7 @@ final class BillingModule extends Module
             new Feature('billing.on', 'Buying and paying online', 'People can buy packages, credits and adverts. Needs Stripe in Integrations, and your business name and ABN in the settings.'),
             new Feature('billing.packages', 'A home needs a package', 'New homes, also from a CRM, wait as drafts until a package is chosen and paid. Homes that are already on the site stay.'),
             new Feature('billing.codes', 'Discount codes', 'A box for a code when paying. You make the codes in Admin, Packages.'),
+            new Feature('billing.settlement', 'Pay at settlement', 'Agents and sellers may choose a lender that pays SRE now, and pay the lender when the home settles. Needs the agreement with the lender, the yes of the lawyer, and the link where people apply.'),
         ];
     }
 
@@ -68,6 +69,8 @@ final class BillingModule extends Module
             new SettingDefinition('billing.gst', 'Prices include GST', 'On when the business is registered for GST.', 'boolean', true, isSensitive: true),
             new SettingDefinition('billing.payto', 'Pay with PayTo', 'Pay straight from a bank app. Turn it on in Stripe first.', 'boolean', false),
             new SettingDefinition('billing.debit', 'Pay with direct debit', 'For listing packages. Turn it on in Stripe first. Money takes some days.', 'boolean', false),
+            new SettingDefinition('billing.lender-name', 'Pay at settlement: name of the lender', 'As people read it when they pay.', 'text', 'Property.Credit', ['max:80']),
+            new SettingDefinition('billing.lender-link', 'Pay at settlement: where people apply', 'The page of the lender. The number of the order and the sum are added to it. Without it nobody sees this way to pay.', 'text', null, ['url:https', 'max:300']),
             new SettingDefinition('billing.refund-hours', 'Answer a refund question within this many hours', 'Also for a refund that did not go through.', 'integer', 48, ['min:1', 'max:168']),
             new SettingDefinition('billing.second-person-from', 'Refunds from this many dollars need a second person', 'Counts all refunds of one invoice together.', 'integer', 500, ['min:0', 'max:100000'], isSensitive: true),
             new SettingDefinition('billing.owner-months', 'Months that an owner may use a paid package', 'From the day the home is listed, with any agent, until the home is sold. Packages that are paid already keep their day.', 'integer', 12, ['min:1', 'max:60'], normal: [6, 24], isSensitive: true),

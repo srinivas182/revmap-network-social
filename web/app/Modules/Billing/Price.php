@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $id
  * @property int $product_id
  * @property CarbonImmutable $starts_on
+ * @property int|null $user_id who typed it; null for a sample
  * @property list<array{upto?: int|null, postcode?: string|null, amount?: int, list?: float, social?: float}> $rows
  */
 final class Price extends Model

@@ -20,7 +20,10 @@ interface PrepaidPackages
      * @param  int  $value  the price the owner hopes for, in dollars
      * @param  string  $back  where the owner returns, a path on this site
      */
-    public function buy(User $user, string $place, string $address, string $kind, int $value, string $campaign, string $back): string;
+    public function buy(User $user, string $place, string $address, string $kind, int $value, string $campaign, string $back, bool $settlement = false): string;
+
+    /** @return array{name: string}|null the lender, when this person may pay at settlement */
+    public function settlement(User $user): ?array;
 
     /**
      * @param  list<int>  $userIds
@@ -28,7 +31,7 @@ interface PrepaidPackages
      */
     public function names(array $userIds): array;
 
-    /** @return array{name: string, bill: int, on: string, paid: int, rest: int, back: int}|null a package that is paid and not used yet. back: cents that can still go back */
+    /** @return array{name: string, bill: int, on: string, paid: int, rest: int, back: int, lender: bool}|null a package that is paid and not used yet. lender: a lender paid it. back: cents that can still go back */
     public function of(int $userId, string $place): ?array;
 
     /** All the money goes back, while the home was never listed (Wes, 30 December 2026). Gives the cents. */

@@ -59,7 +59,7 @@ final class Post
 
     public function refunded(Refund $refund): void
     {
-        $this->send($refund->bill, 'We sent '.Bill::money($refund->amount).' back', 'Your money is on its way back', [Bill::money($refund->amount)." from invoice {$refund->bill->number}.", $refund->reason, 'It goes to the card or account you paid with. Banks can take up to 10 working days.'], 'See the invoice', "Refund {$refund->number}");
+        $this->send($refund->bill, 'We sent '.Bill::money($refund->amount).' back', 'Your money is on its way back', [Bill::money($refund->amount)." from invoice {$refund->bill->number}.", $refund->reason, str_starts_with((string) $refund->bill->intent, Settlement::MARK) ? 'It goes to the lender that paid for you, so you owe the lender less at settlement.' : 'It goes to the card or account you paid with. Banks can take up to 10 working days.'], 'See the invoice', "Refund {$refund->number}");
     }
 
     private function money(Bill $bill): string
