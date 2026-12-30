@@ -172,9 +172,11 @@ final class SellController
     /** The owner does not need the package any more, and the home was never listed. */
     public function giveBack(#[CurrentUser] User $user, PrepaidPackages $shelf, int $id): RedirectResponse
     {
-        $cents = $shelf->giveBack($user, $this->homes->place($this->find($user, $id)->only(Card::ADDRESS)));
+        $place = $this->homes->place($this->find($user, $id)->only(Card::ADDRESS));
+        $toLender = $shelf->of($user->id, $place)['lender'] ?? false;
+        $cents = $shelf->giveBack($user, $place);
 
-        return back()->with('message', '$'.number_format($cents / 100, 2).' goes back to the card you paid with. Your bank needs up to 10 days.');
+        return back()->with('message', '$'.number_format($cents / 100, 2).($toLender ? ' goes back to the lender that paid for you.' : ' goes back to the card you paid with. Your bank needs up to 10 days.'));
     }
 
     /** Off the market for good. */

@@ -31,7 +31,7 @@ interface PrepaidPackages
      */
     public function names(array $userIds): array;
 
-    /** @return array{name: string, bill: int, on: string, paid: int, rest: int, back: int}|null a package that is paid and not used yet. back: cents that can still go back */
+    /** @return array{name: string, bill: int, on: string, paid: int, rest: int, back: int, lender: bool}|null a package that is paid and not used yet. lender: a lender paid it. back: cents that can still go back */
     public function of(int $userId, string $place): ?array;
 
     /** All the money goes back, while the home was never listed (Wes, 30 December 2026). Gives the cents. */

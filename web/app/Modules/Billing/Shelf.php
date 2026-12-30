@@ -53,7 +53,7 @@ final readonly class Shelf implements PrepaidPackages
     {
         $one = Prepaid::ready()->with(['product', 'bill', 'line'])->where(['user_id' => $userId, 'place' => $place])->latest('id')->first();
 
-        return $one === null ? null : ['name' => $one->product->name, 'bill' => $one->bill_id, 'on' => (string) $one->paid_at?->toDateString(), 'paid' => $one->bill->total, 'rest' => max(0, (int) $one->line->full_amount - $one->line->amount), 'back' => max(0, $one->bill->total - $one->bill->refunded)];
+        return $one === null ? null : ['name' => $one->product->name, 'bill' => $one->bill_id, 'on' => (string) $one->paid_at?->toDateString(), 'paid' => $one->bill->total, 'rest' => max(0, (int) $one->line->full_amount - $one->line->amount), 'back' => max(0, $one->bill->total - $one->bill->refunded), 'lender' => str_starts_with((string) $one->bill->intent, Settlement::MARK)];
     }
 
     public function giveBack(User $user, string $place): int
