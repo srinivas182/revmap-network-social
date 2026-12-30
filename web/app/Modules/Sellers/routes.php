@@ -32,6 +32,7 @@ Route::middleware(['auth', 'module:module.sellers'])->group(function (): void {
                 Route::post('/costs', 'costs')->middleware('throttle:places');
                 Route::post('/package', 'buy')->middleware('throttle:form');
                 Route::post('/package/back', 'giveBack')->middleware('throttle:form');
+                Route::post('/package/stop', 'stop')->middleware('throttle:form');
                 Route::post('/alone', 'alone')->middleware('throttle:form');
                 Route::get('/agents', 'agents')->middleware('throttle:places');
                 Route::post('/ask', 'ask')->middleware('throttle:form');

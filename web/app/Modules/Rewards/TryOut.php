@@ -44,7 +44,7 @@ final class TryOut
                 $payments++;
                 $parts = [];
                 $home = $line['subject'] === null ? null : DB::table('reward_homes')->where('listing_id', $line['subject'])->first();
-                $due = $terms->release === 'paid' || ($home !== null && ($terms->release === 'ended' || $home->is_sold));
+                $due = $terms->release === 'paid' || ($home !== null && ($terms->release === 'ended' || $home->is_sold || ($terms->release === 'closed' && $home->is_closed)));
 
                 foreach (Cents::divide($base, $terms->shares) as $key => $cents) {
                     $who = Who::from($key);

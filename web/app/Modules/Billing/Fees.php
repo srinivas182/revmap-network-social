@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Modules\Billing;
 
+use App\Platform\Events\EventRecorder;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 /** What is still to pay for a home after its first payment, and what happens when it is sold, taken off, or its price goes up. */
 final class Fees
 {
+    public function __construct(private readonly EventRecorder $events) {}
+
     public function start(BillLine $line, Bill $bill): void
     {
         if ($line->product_id === null || $line->subject_id === null) {
@@ -20,6 +23,13 @@ final class Fees
         $plan = FeePlan::query()->create(['payer_id' => $bill->payer_id, 'product_id' => $line->product_id, 'listing_id' => $line->subject_id, 'bill_line_id' => $line->id, 'words' => mb_substr(Str::before($line->words, ' (first'), 0, 160), 'total' => $line->full_amount ?? $line->amount, 'rule' => $line->rule, 'started_on' => Product::today()]);
         // Asked for here, because Again needs the listings, and they need the till.
         app(Again::class)->bought($plan, $bill);
+
+        if ($rule->byRate()) {
+            app(DayRate::class)->start($plan);
+
+            return;
+        }
+
         $rest = $plan->total - $line->amount;
 
         if ($rest <= 0) {
@@ -56,6 +66,13 @@ final class Fees
         }
 
         $rule = Rule::from($plan->rule);
+
+        if ($rule->byRate()) {
+            app(DayRate::class)->resume($plan);
+
+            return;
+        }
+
         $rest = $plan->total - (int) BillLine::query()->whereKey($plan->bill_line_id)->value('amount');
         $used = $plan->parts()->where('status', '<>', 'dropped')->whereNotNull('to_on')->get();
         $plan->update(['status' => 'running']);
@@ -80,6 +97,13 @@ final class Fees
         foreach (FeePlan::query()->where(['listing_id' => $listingId, 'status' => 'running'])->lockForUpdate()->get() as $plan) {
             $rule = Rule::from($plan->rule);
             $today = Product::today();
+
+            if ($rule->byRate()) {
+                $isSold ? app(DayRate::class)->end($plan, true) : app(DayRate::class)->pause($plan);
+
+                continue;
+            }
+
             $byDay = (bool) $rule->campaign?->byDay();
             $stopsEarly = $isSold ? $byDay : $rule->endsFree;
 
@@ -98,16 +122,37 @@ final class Fees
             }
 
             ($isSold || $rule->endsFree) && $plan->update(['status' => $isSold ? 'done' : 'stopped', 'stopped_on' => $today]);
+            $isSold && $this->events->record(new PackageClosed($listingId, true));
         }
 
         if ($isSold) {
             // Taken off first and sold after: an Extended Sale is paid when the home sells, whoever sold it.
             foreach (FeePlan::query()->where(['listing_id' => $listingId, 'status' => 'stopped'])->lockForUpdate()->get() as $plan) {
+                if (Rule::from($plan->rule)->byRate()) {
+                    app(DayRate::class)->end($plan, true);
+
+                    continue;
+                }
+
                 $dropped = Rule::from($plan->rule)->campaign?->byDay() ? null : $plan->parts()->where('status', 'dropped')->orderByDesc('id')->first();
                 $dropped === null || $plan->parts()->create(['due_on' => Product::today(), 'amount' => $dropped->amount]);
                 $plan->update(['status' => 'done']);
             }
         }
+    }
+
+    /** Over for good without a sale: the owner stops, the time ran out, or an agent did not bring it back. */
+    public function close(FeePlan $plan): void
+    {
+        if (Rule::from($plan->rule)->byRate()) {
+            app(DayRate::class)->end($plan, false);
+
+            return;
+        }
+
+        // Sold later without a new package: the rest of an Extended Sale is still owed, as before.
+        $plan->update($plan->owner_id === null && $plan->status === 'stopped' ? ['good_until' => null] : ['status' => 'over', 'stopped_on' => Product::today()]);
+        $this->events->record(new PackageClosed($plan->listing_id, false));
     }
 
     /** A higher price can mean a higher fee, and the difference is due at once. A lower price changes nothing. */

@@ -212,7 +212,7 @@ it('takes an offer back for good', function (): void {
 it('holds an offer from the browser of the seller out of the numbers until SRE looked', function (): void {
     ($this->sells)();
     $round = ($this->open)();
-    $this->partialMock(ShareTrail::class)->shouldReceive('sharesDeviceWith')->andReturn([$this->ann->id]);
+    $this->mock(ShareTrail::class, fn ($mock) => $mock->shouldReceive('sharesDeviceWith')->andReturn([$this->ann->id])->getMock()->shouldIgnoreMissing());
     ($this->bid)($this->ben, $round, 900000)->assertSessionHasNoErrors();
     $offer = Offer::query()->sole();
     expect($offer->flag)->not->toBeNull()->and(app(HomeOffers::class)->of($this->home->id, null))->toMatchArray(['count' => 0, 'best' => null])->and(app(OffersWork::class)->waiting())->toHaveCount(1);

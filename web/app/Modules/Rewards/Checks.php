@@ -21,6 +21,8 @@ final class Checks
         'burst' => ['Many visitors at once', 'One of their links got more visitors in an hour than is normal.'],
         'suspended' => ['Account is stopped', 'SRE stopped this account.'],
         'disputed' => ['Payment is disputed', 'A bank asks for the payment back.'],
+        'known' => ['The agent knew this buyer', 'The buyer wrote to this agent before they opened the shared link.'],
+        'nobody' => ['Nobody earned it', 'Nobody did marketing that counts. Yes looks again for people who shared. No keeps it with SRE.'],
         'buyer' => ['Who bought it?', 'People came through shared links, but nobody is marked as the buyer.'],
     ];
 
@@ -30,7 +32,7 @@ final class Checks
      * @param  list<int>  $people  members who asked, came or bought through this person
      * @return list<string>
      */
-    public function look(Reward $reward, Source $source, bool $own = false, array $people = []): array
+    public function look(Reward $reward, Source $source, bool $own = false, array $people = [], bool $known = false): array
     {
         $user = $reward->user;
 
@@ -44,6 +46,7 @@ final class Checks
 
         return array_keys(array_filter([
             'own' => $own || in_array($user->id, $others, true),
+            'known' => $known,
             'device' => array_intersect($this->trail->sharesDeviceWith($user->id), $others) !== [],
             'phone' => $phones->isNotEmpty(),
             'agency' => ! $sharer && $source->agency_id !== null && array_key_exists($user->id, $this->directory->everyone($source->agency_id)),

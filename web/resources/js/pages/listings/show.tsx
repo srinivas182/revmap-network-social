@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
 import { Card, Empty, Notice, PageTitle } from '@/ui/card';
+import { DayRate, type Rate } from '@/ui/day-rate';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField, Toggle } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
@@ -95,12 +96,12 @@ function Sold({ id, asked, done }: { id: number; asked: Record<string, string>; 
     );
 }
 
-type Life = { name: string; byOwner: boolean; until: string | null; days: number; rest: number };
+type Life = { name: string; byOwner: boolean; until: string | null; days: number; rest: number; rate: Rate | null };
 
 /** Until when this home can come back without paying again. */
 function LifeLine({ life, isOff }: { life: Life; isOff: boolean }) {
     const words = life.byOwner ? `The owner paid for ${life.name}. It is good until ${life.until ? formatDate(life.until) : 'the home is sold'}, also after a pause.`
         : isOff && life.until ? `Bring it back by ${formatDate(life.until)}, or it needs a new package.`
         : `If you take it off the market, ${life.days === 0 ? 'coming back needs a new package.' : `you have ${life.days} ${life.days === 1 ? 'day' : 'days'} to bring it back. After that it needs a new package.`}`;
-    return <p className="mt-3 rounded-control bg-canvas p-3 text-sm">{words}</p>;
+    return <><p className="mt-3 rounded-control bg-canvas p-3 text-sm">{words}</p>{life.rate && <DayRate rate={life.rate} mine={!life.byOwner} />}</>;
 }

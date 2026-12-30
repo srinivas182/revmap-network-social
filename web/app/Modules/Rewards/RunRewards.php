@@ -16,6 +16,8 @@ final class RunRewards extends Command
     {
         $this->info($engine->run().' rewards were due.');
 
+        $this->option('all') && $this->info($engine->grow().' bonuses grew.');
+
         // Payments from before the ledger, and anything that was missed. Nothing is written when all is right.
         $late = 0;
 

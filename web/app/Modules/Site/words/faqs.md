@@ -34,7 +34,7 @@ It is your own link to a home. When someone opens it, we remember that you share
 
 ### What is the bonus (SNB) on some homes?
 
-SNB means Socialiser Network Bonus. It is an amount that an agent offers on a home. The rules for who can earn it, and when, are shown before rewards open.
+SNB means Socialiser Network Bonus. It is a part of the listing package, and goes to people who shared the home. For a package by the day it grows until all days are used. The rules for who can earn it, and when, stand on your rewards page. Most shared homes bring no reward, so do not count on it.
 
 ## Agents and agencies
 

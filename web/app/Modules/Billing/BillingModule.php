@@ -15,6 +15,7 @@ use App\Modules\Billing\Contracts\Receipts;
 use App\Modules\Billing\Contracts\SellingFees;
 use App\Modules\Billing\Contracts\SpotPrices;
 use App\Modules\Billing\Contracts\Till;
+use App\Modules\Billing\Contracts\UnusedDays;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
@@ -103,7 +104,7 @@ final class BillingModule extends Module
 
     public function bindings(): array
     {
-        return [PackageLife::class => Again::class, PrepaidPackages::class => Shelf::class, Receipts::class => Journal::class, Debts::class => Owed::class, SpotPrices::class => AdvertPrices::class, HomePrices::class => HomeFees::class, SellingFees::class => PublicFees::class, Till::class => Checkout::class, Invoices::class => Agreed::class, Dues::class => MemberDues::class, Packages::class => Checkout::class];
+        return [PackageLife::class => Again::class, UnusedDays::class => DayRate::class, PrepaidPackages::class => Shelf::class, Receipts::class => Journal::class, Debts::class => Owed::class, SpotPrices::class => AdvertPrices::class, HomePrices::class => HomeFees::class, SellingFees::class => PublicFees::class, Till::class => Checkout::class, Invoices::class => Agreed::class, Dues::class => MemberDues::class, Packages::class => Checkout::class];
     }
 
     public function answers(): string

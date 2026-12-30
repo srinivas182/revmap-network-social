@@ -56,14 +56,14 @@ final class AdminPackagesController
         abort_if(Product::query()->where('kind', Kind::Listing->value)->exists(), 409, 'The packages are there already.');
         $words = [
             [Campaign::ExtendedSale, 'Half now, the rest only when it counts.', ['Stays on the site until it is sold', 'Withdrawn in the first 30 days: nothing more to pay'], 0, true],
-            [Campaign::Accelerated, 'For a fast sale. Sell sooner, pay less.', ['Charged by the day, a little less each day', 'Stops the day the home is sold'], 20, false],
-            [Campaign::PhasedRelease, 'Early Access first, then everyone.', ['Agents first, then paid members, then everyone', 'Charged by the day, a little less each day'], 25, false],
+            [Campaign::Accelerated, 'For a fast sale. Sell sooner, pay less.', ['Paid once, counted by the day', 'Sold sooner: the unused days go back to you'], 20, false],
+            [Campaign::PhasedRelease, 'Early Access first, then everyone.', ['Agents first, then paid members, then everyone', 'Sold sooner: the unused days go back to you'], 25, false],
             [Campaign::ExtendedRent, 'One fee for a home to rent.', ['Paid once', 'Stays until it is let'], 0, false],
         ];
 
         DB::transaction(function () use ($words, $audit): void {
             foreach ($words as $at => [$campaign, $summary, $points, $days, $endsFree]) {
-                Product::query()->create(['kind' => Kind::Listing, 'name' => $campaign->label(), 'summary' => $summary, 'points' => $points, 'position' => ($at + 1) * 10, 'rule' => (new PackageRule($campaign, $campaign->isRental() ? 100 : 50, $days, endsFree: $endsFree))->toArray()]);
+                Product::query()->create(['kind' => Kind::Listing, 'name' => $campaign->label(), 'summary' => $summary, 'points' => $points, 'position' => ($at + 1) * 10, 'rule' => (new PackageRule($campaign, $campaign->isRental() || $campaign->byDay() ? 100 : 50, $days, endsFree: $endsFree))->toArray()]);
             }
 
             foreach ([50, 200, 500] as $at => $credits) {
@@ -192,7 +192,7 @@ final class AdminPackagesController
     {
         return $request->validate([
             'name' => ['required', 'string', 'max:60'], 'summary' => ['nullable', 'string', 'max:160'], 'points' => ['nullable', 'string', 'max:1000'], 'credits' => ['required', 'integer', 'min:0', 'max:100000'],
-            'campaign' => ['nullable', Rule::enum(Campaign::class)], 'first' => ['nullable', 'integer', 'min:1', 'max:100'], 'days' => ['nullable', 'integer', 'min:1', 'max:365'], 'kinds' => ['nullable', 'array'], 'kinds.*' => [Rule::enum(HomeKind::class)], 'endsFree' => ['nullable', 'boolean'], 'gift' => ['nullable', 'integer', 'min:0', 'max:5000'],
+            'campaign' => ['nullable', Rule::enum(Campaign::class)], 'first' => ['nullable', 'integer', 'min:1', 'max:100'], 'open' => ['nullable', 'integer', 'min:0', 'max:100'], 'days' => ['nullable', 'integer', 'min:1', 'max:365'], 'kinds' => ['nullable', 'array'], 'kinds.*' => [Rule::enum(HomeKind::class)], 'endsFree' => ['nullable', 'boolean'], 'gift' => ['nullable', 'integer', 'min:0', 'max:5000'],
         ]);
     }
 
@@ -218,7 +218,7 @@ final class AdminPackagesController
 
         return [
             'name' => $input['name'], 'summary' => $input['summary'] ?? null, 'points' => array_slice(array_values(array_filter(array_map(trim(...), preg_split('/\R/', (string) ($input['points'] ?? '')) ?: []))), 0, 8),
-            'rule' => (new PackageRule($campaign, $campaign === null ? 100 : (int) ($input['first'] ?? 50), $campaign?->byDay() || $kind->isForDays() ? (int) $input['days'] : 0, $campaign === null && $kind !== Kind::Offers ? [] : array_values($input['kinds'] ?? []), (int) $input['credits'], endsFree: $campaign !== null && ! $campaign->isRental() && ($input['endsFree'] ?? false), gift: $campaign !== null && isset($input['gift']) ? (int) $input['gift'] * 100 : null))->toArray(),
+            'rule' => (new PackageRule($campaign, $campaign === null ? 100 : (int) ($input['first'] ?? 50), $campaign?->byDay() || $kind->isForDays() ? (int) $input['days'] : 0, $campaign === null && $kind !== Kind::Offers ? [] : array_values($input['kinds'] ?? []), (int) $input['credits'], endsFree: $campaign !== null && ! $campaign->isRental() && ($input['endsFree'] ?? false), gift: $campaign !== null && isset($input['gift']) ? (int) $input['gift'] * 100 : null, open: (int) ($input['open'] ?? 50)))->toArray(),
         ];
     }
 }

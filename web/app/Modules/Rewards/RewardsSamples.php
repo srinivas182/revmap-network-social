@@ -26,6 +26,28 @@ final class RewardsSamples implements AddsSamples, ProvidesSamples
     public function add(): void
     {
         RewardRule::query()->where('name', 'Listing fee: who introduced the agent')->update(['name' => 'Seller side listing bonus: who referred the payer']);
+
+        // A new version beside the old one, so what was earned with the old one stays. Only once: what HQ changes after this stays.
+        foreach (RewardRule::query()->where(['kind' => 'listing', 'status' => 'live'])->whereIn('part', ['fee', 'social'])->get() as $old) {
+            $series = RewardRule::query()->where('series', $old->series)->get();
+
+            if ($series->contains(fn (RewardRule $one): bool => ($one->terms['release'] ?? null) === 'closed')) {
+                continue;
+            }
+
+            $old->update(['status' => 'ended', 'ended_at' => now()]);
+            RewardRule::query()->create(['series' => $old->series, 'version' => 1 + (int) $series->max('version'), 'name' => $old->part === 'social' ? 'Socialiser Network Bonus: the best five who shared' : $old->name, 'kind' => 'listing', 'part' => $old->part, 'status' => 'live', 'live_at' => now(), 'tried_at' => now(), 'terms' => self::quick($old->part)]);
+        }
+    }
+
+    /**
+     * Testers see the result at once. On the live site it waits 14 days, so money can still go back.
+     *
+     * @return array<string, mixed>
+     */
+    private static function quick(string $part): array
+    {
+        return Terms::from([...(Split::terms()[$part] ?? []), 'days' => 0])->toArray();
     }
 
     public function samples(Cast $cast): void
@@ -33,8 +55,8 @@ final class RewardsSamples implements AddsSamples, ProvidesSamples
         $this->settings->set('rewards.advice', Cast::APPROVED, 'Test server');
 
         foreach ([
-            ['Seller side listing bonus: who referred the payer', 'listing', 'fee', ['shares' => ['sre' => 8000, 'introducer' => 2000], 'release' => 'ended', 'days' => 14, 'check' => 'none']],
-            ['Social fee: people who shared the home', 'listing', 'social', ['shares' => ['sre' => 2000, 'sharer' => 8000], 'release' => 'sold', 'days' => 14, 'check' => 'over', 'over' => 20_000, 'both' => 'first']],
+            ['Seller side listing bonus: who referred the payer', 'listing', 'fee', self::quick('fee')],
+            ['Socialiser Network Bonus: the best five who shared', 'listing', 'social', self::quick('social')],
             ['Local adverts: who introduced the business', 'advert', 'whole', ['shares' => ['sre' => 8000, 'introducer' => 2000], 'months' => 12, 'release' => 'paid', 'days' => 14, 'check' => 'none']],
         ] as [$name, $kind, $part, $terms]) {
             $rule = RewardRule::query()->create(['name' => $name, 'kind' => $kind, 'part' => $part, 'status' => 'live', 'live_at' => now()->subDays(80), 'tried_at' => now()->subDays(81), 'terms' => Terms::from($terms)->toArray()]);

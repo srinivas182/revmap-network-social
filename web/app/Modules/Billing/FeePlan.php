@@ -26,6 +26,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $place
  * @property CarbonImmutable|null $good_until
  * @property int|null $told_days
+ * @property int $used_days days on the market before the last pause
+ * @property CarbonImmutable|null $counts_from
+ * @property int $back cents that go back for unused days
+ * @property CarbonImmutable|null $back_at
  * @property-read Collection<int, FeePart> $parts
  * @property-read Payer $payer
  */
@@ -33,11 +37,11 @@ final class FeePlan extends Model
 {
     protected $guarded = [];
 
-    protected $attributes = ['status' => 'running', 'stopped_on' => null, 'owner_id' => null, 'place' => null, 'good_until' => null, 'told_days' => null];
+    protected $attributes = ['status' => 'running', 'stopped_on' => null, 'owner_id' => null, 'place' => null, 'good_until' => null, 'told_days' => null, 'used_days' => 0, 'counts_from' => null, 'back' => 0, 'back_at' => null];
 
     protected function casts(): array
     {
-        return ['rule' => 'array', 'started_on' => 'immutable_date', 'stopped_on' => 'immutable_date', 'good_until' => 'immutable_date'];
+        return ['rule' => 'array', 'started_on' => 'immutable_date', 'stopped_on' => 'immutable_date', 'good_until' => 'immutable_date', 'counts_from' => 'immutable_date', 'back_at' => 'immutable_datetime'];
     }
 
     /** @return HasMany<FeePart, $this> */

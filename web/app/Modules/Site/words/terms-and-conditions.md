@@ -38,11 +38,15 @@ A share link shows who shared a home. A bonus or reward is paid only under the r
 
 A package is **Agent Paid** or **Seller Paid**. An Agent Paid package ends when the agent takes the home off the market. A Seller Paid package belongs to the seller for 12 months from the day the home is listed, or until the home is sold. In that time the seller may take the home off, list it again on Social Real Estate or change agents, at no new cost. It does not cover other websites. A Seller Paid package that was never used for a listing is paid back in full when the seller asks.
 
+**Packages by the day** (Accelerated and Phased Release) are paid in full at the start. One part is for the listing and is used on the day the home is listed. The other part is used day by day over the number of days shown before you pay, most on the first day. When the home is sold before the last day, the unused days are paid back to whoever paid, without asking. Days when the home is off the market do not count. When the home is taken off for good without a sale, unused days are paid back only if the package said so before you paid.
+
+The bonus shown on a home is the part for people who shared it. It grows while the days are used. It is divided under the reward rules when the home is sold, when it is taken off for good, or 12 months after it was paid, whichever is first.
+
 ## Early Access
 
 A home in Early Access opens in steps: first for agents and buyers agents, then for paid members and the people they invite, then for everyone. A membership is paid once and ends by itself. What you see there is for you only. Please do not copy or share the address, photos or plans before the home is open to everyone.
 
-A member may invite somebody to one home at a time. A guest sees 3 different homes at most, from all members together. When several members invite the same person to a home, only the first invitation that this person accepts counts. A reward for it is paid only after the home is sold, under the reward rules, and not when the agent of the home knew that buyer before the invitation. If people disagree, a person at Social Real Estate looks at the records and decides.
+A member may invite somebody to one home at a time. A guest sees 3 different homes at most, from all members together. When several members invite the same person to a home, only the first invitation that this person accepts counts. It counts like any other share of that home, under the reward rules. When the agent of the home knew that buyer before the invitation, or people disagree, a person at Social Real Estate looks at the records and decides.
 
 ## Paid services
 
