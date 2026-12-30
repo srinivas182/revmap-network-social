@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\Offers;
 
 use App\Models\User;
+use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 use LogicException;
 
 /**
@@ -82,7 +84,13 @@ final class Offer extends Model
     /** Counts in the numbers that other buyers see. */
     public function isSeen(): bool
     {
-        return $this->stands() && ($this->flag === null || $this->cleared_at !== null);
+        return $this->stands() && ($this->flag === null || $this->cleared_at !== null || app(Settings::class)->get('offers.hold-doubts') !== true);
+    }
+
+    /** What others see in place of a name. It says nothing about the person, and is another one for each home. */
+    public function code(): string
+    {
+        return Str::upper(substr(hash_hmac('sha256', "offer.{$this->id}", (string) config('app.key')), 0, 4));
     }
 
     public function name(): string

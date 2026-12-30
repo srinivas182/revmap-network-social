@@ -11,6 +11,7 @@ use App\Modules\Listings\Contracts\VisitHome;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Modules\Sellers\Contracts\HomeOwners;
 use App\Platform\Roles\RoleContext;
+use App\Platform\Settings\Settings;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +39,7 @@ final readonly class View
         $others = $this->others($round, $isBuyer);
 
         return [
-            'round' => ['id' => $round->id, 'stage' => $round->stage(), 'startsAt' => $round->starts_at?->toIso8601String(), 'endsAt' => $round->ends_at->toIso8601String(), 'method' => $round->method, 'methodLabel' => Round::METHODS[$round->method] ?? '', 'type' => $round->type, 'typeLabel' => Round::TYPES[$round->type] ?? '', 'clock' => $others['clock'], 'label' => $options->label, 'waits' => $options->starts, 'firm' => $options->isFirm, 'depositSum' => $options->deposit, 'isNew' => $round->options !== null, 'late' => $round->late_minutes, 'early' => $round->may_end_early, 'mayLower' => $round->may_lower, 'mayReturn' => $round->may_return, 'shows' => $round->shows, 'needsId' => $round->needs_id, 'terms' => $round->terms],
+            'round' => ['id' => $round->id, 'stage' => $round->stage(), 'startsAt' => $round->starts_at?->toIso8601String(), 'endsAt' => $round->ends_at->toIso8601String(), 'method' => $round->method, 'methodLabel' => Round::METHODS[$round->method] ?? '', 'type' => $round->type, 'typeLabel' => Round::TYPES[$round->type] ?? '', 'clock' => $others['clock'], 'label' => $options->label, 'waits' => $options->starts, 'takes' => $round->takesOffers(), 'endless' => $options->isEndless, 'watchOnly' => ! $options->takes, 'firm' => $options->isFirm, 'depositSum' => $options->deposit, 'isNew' => $round->options !== null, 'late' => $round->late_minutes, 'early' => $round->may_end_early, 'mayLower' => $round->may_lower, 'mayReturn' => $round->may_return, 'shows' => $round->shows, 'needsId' => $round->needs_id, 'terms' => $round->terms],
             'home' => ['id' => $home->id, 'address' => $home->address, 'price' => $home->price, 'link' => $home->link, 'zone' => $home->zone, 'host' => $home->host, 'phone' => $home->phone, 'photo' => $this->public->find($home->id)->card['photos'][0] ?? null],
             'now' => now()->toIso8601String(), 'rules' => Rules::of($round, $home->zone), 'conditions' => Round::CONDITIONS, 'others' => $others,
         ];
@@ -53,13 +54,36 @@ final readonly class View
     {
         $options = Options::of($round);
         $sees = array_fill_keys($isBuyer ? $options->buyers : $options->public, true);
-        $seen = array_intersect(array_keys($sees), ['count', 'best', 'firm', 'values']) === [] ? collect() : $round->offers()->with('versions')->get()->filter(fn (Offer $one): bool => $one->isSeen());
+        $seen = array_intersect(array_keys($sees), ['best', 'firm', 'values']) === [] ? collect() : $round->offers()->with('versions')->get()->filter(fn (Offer $one): bool => $one->isSeen());
         $prices = $seen->map(fn (Offer $one): int => $one->now()->price)->sortDesc()->values();
 
         return [
-            'count' => isset($sees['count']) ? $seen->count() : null, 'best' => isset($sees['best']) ? $prices->first() : null,
+            'count' => isset($sees['count']) ? max(0, $round->buyers() - $round->offers()->get()->filter(fn (Offer $one): bool => $one->stands() && ! $one->isSeen())->count()) : null, 'best' => isset($sees['best']) ? $prices->first() : null,
             'firm' => isset($sees['firm']) ? $seen->filter(fn (Offer $one): bool => $one->now()->conditions === [])->count() : null, 'values' => isset($sees['values']) ? array_values($prices->all()) : null, 'clock' => isset($sees['clock']),
         ];
+    }
+
+    /**
+     * The newest steps with codes, never names. Amounts only where the agent shows all prices, or the highest one.
+     *
+     * @return list<array{at: string, code: string, price: int|null, isBest: bool, isMine: bool}>
+     */
+    public function activity(Round $round, ?int $userId, bool $isBuyer = true): array
+    {
+        $options = Options::of($round);
+        $sees = $isBuyer ? $options->buyers : $options->public;
+
+        if (array_intersect($sees, ['rank', 'best', 'values']) === []) {
+            return [];
+        }
+
+        $seen = $round->offers()->with('versions')->get()->filter(fn (Offer $one): bool => $one->isSeen());
+        $best = $seen->max(fn (Offer $one): int => $one->now()->price);
+
+        return array_values($seen->flatMap(fn (Offer $one) => $one->versions->map(fn (Version $step): array => [
+            'at' => $step->at->toIso8601String(), 'code' => $one->code(), 'isBest' => $isBest = $step->price === $best && $step->id === $one->now()->id, 'isMine' => $isMine = $userId !== null && $one->user_id === $userId,
+            'price' => $isMine || in_array('values', $sees, true) || ($isBest && in_array('best', $sees, true)) ? $step->price : null,
+        ]))->sortByDesc('at')->take(50)->all());
     }
 
     /** @return array{place: int, of: int}|null the place of this buyer by price, where the agent shows it */
@@ -81,8 +105,8 @@ final readonly class View
 
         $draft = DB::table('offer_drafts')->where(['round_id' => $round->id, 'user_id' => $user->id])->value('data');
 
-        return [...$this->common($round, $home, $mine !== null), 'agreement' => Rules::agreement($home->host), 'draft' => is_string($draft) ? json_decode(Crypt::decryptString($draft), true) : null, 'who' => Answers::WHO, 'me' => ['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone],
-            'mine' => $mine === null ? null : ['id' => $mine->id, 'number' => $mine->number, 'status' => $mine->status, 'hasId' => $mine->id_files !== null, 'legal' => $mine->legal, 'details' => $mine->details, 'progress' => $mine->progress, 'progressWords' => $mine->progress_words, 'rank' => $this->rank($round, $mine), 'theirs' => $mine->status === 'chosen' ? $round->legal : null, 'versions' => $mine->versions->map(fn (Version $one): array => $one->toView())->reverse()->values(), 'isBest' => in_array('best', Options::of($round)->buyers, true) && $mine->isSeen() && $this->others($round)['best'] === $mine->now()->price]];
+        return [...$this->common($round, $home, $mine !== null), 'agreement' => Rules::agreement($home->host), 'activity' => $this->activity($round, $user->id, $mine !== null), 'papers' => Answers::PAPERS, 'states' => Answers::STATES, 'registered' => DB::table('offer_buyers')->where(['round_id' => $round->id, 'user_id' => $user->id])->exists(), 'draft' => is_string($draft) ? json_decode(Crypt::decryptString($draft), true) : null, 'who' => Answers::WHO, 'me' => ['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone],
+            'mine' => $mine === null ? null : ['id' => $mine->id, 'code' => $mine->code(), 'number' => $mine->number, 'status' => $mine->status, 'hasId' => $mine->id_files !== null, 'legal' => $mine->legal, 'details' => $mine->details, 'progress' => $mine->progress, 'progressWords' => $mine->progress_words, 'rank' => $this->rank($round, $mine), 'theirs' => $mine->status === 'chosen' ? $round->legal : null, 'versions' => $mine->versions->map(fn (Version $one): array => $one->toView())->reverse()->values(), 'isBest' => in_array('best', Options::of($round)->buyers, true) && $mine->isSeen() && $this->others($round)['best'] === $mine->now()->price]];
     }
 
     /** @return array<string, mixed> */
@@ -94,10 +118,23 @@ final readonly class View
         $isSeller = $this->owners->sells($user->id, $home->id);
         $marks = $this->marks($standing);
         $options = Options::of($round);
+        $codes = User::query()->whereKey($offers->pluck('user_id')->filter()->all())->pluck('share_code', 'id');
 
-        return [...$this->common($round, $home), 'fullAddress' => $home->fullAddress, 'sees' => ['buyers' => array_values(array_intersect_key(Options::SEES, array_flip($options->buyers))), 'public' => array_values(array_intersect_key(Options::SEES, array_flip($options->public)))], 'unsent' => DB::table('offer_drafts')->where('round_id', $round->id)->whereNotIn('user_id', $round->offers()->getQuery()->reorder()->whereNotNull('user_id')->select('user_id'))->count(), 'asksCode' => $this->code->isAsked(), 'progress' => Offer::PROGRESS, 'who' => Answers::WHO, 'legal' => $round->legal, 'helpers' => User::query()->whereKey($round->helpers)->orderBy('name')->pluck('name')->all(), 'isSeller' => $isSeller, 'sellers' => array_map(fn (User $one): string => $one->name, $sellers), 'proposed' => $round->proposed_id, 'chosen' => $round->chosen_id, 'how' => $round->how,
-            'offers' => $offers->sortByDesc(fn (Offer $one): array => [$one->stands() ? 1 : 0, $one->now()->price, -$one->id])->map(fn (Offer $one): array => ['id' => $one->id, 'number' => $one->number, 'name' => $one->name(), 'email' => $one->person['email'] ?? null, 'phone' => $one->person['phone'] ?? null, 'status' => $one->status, 'flag' => $one->flag !== null && $one->cleared_at === null ? $one->flag : null, 'papers' => array_column($one->id_files ?? [], 'name'), 'legal' => $one->legal, 'details' => $one->details, 'progress' => $one->progress, 'progressWords' => $one->progress_words, 'lead' => $isSeller ? null : $one->lead_id, 'marks' => $marks[$one->id] ?? [], 'versions' => $one->versions->map(fn (Version $version): array => $version->toView())->reverse()->values()])->values(),
+        return [...$this->common($round, $home), 'fullAddress' => $home->fullAddress, 'sees' => ['buyers' => array_values(array_intersect_key(Options::SEES, array_flip($options->buyers))), 'public' => array_values(array_intersect_key(Options::SEES, array_flip($options->public)))], 'unsent' => DB::table('offer_drafts')->where('round_id', $round->id)->whereNotIn('user_id', $round->offers()->getQuery()->reorder()->whereNotNull('user_id')->select('user_id'))->count(), 'asksCode' => $this->code->isAsked(), 'agentDecides' => app(Settings::class)->get('offers.agent-decides') === true, 'buyerCount' => $round->buyers(), 'watching' => max(0, $round->buyers() - $offers->count()), 'papers' => Answers::PAPERS, 'setup' => $this->setup($round, $home), 'labels' => Options::LABELS, 'allSees' => Options::SEES, 'lateMinutes' => Rules::late(), 'mayShowBest' => State::ofAddress($home->fullAddress)->may_show_best ?? false, 'progress' => Offer::PROGRESS, 'who' => Answers::WHO, 'legal' => $round->legal, 'helpers' => User::query()->whereKey($round->helpers)->orderBy('name')->pluck('name')->all(), 'isSeller' => $isSeller, 'sellers' => array_map(fn (User $one): string => $one->name, $sellers), 'proposed' => $round->proposed_id, 'chosen' => $round->chosen_id, 'how' => $round->how,
+            'offers' => $offers->sortByDesc(fn (Offer $one): array => [$one->stands() ? 1 : 0, $one->now()->price, -$one->id])->map(fn (Offer $one): array => ['id' => $one->id, 'code' => $one->code(), 'member' => $codes[$one->user_id] ?? null, 'number' => $one->number, 'name' => $one->name(), 'email' => $one->person['email'] ?? null, 'phone' => $one->person['phone'] ?? null, 'status' => $one->status, 'flag' => $one->flag !== null && $one->cleared_at === null ? $one->flag : null, 'held' => $one->stands() && ! $one->isSeen(), 'papers' => array_column($one->id_files ?? [], 'name'), 'legal' => $one->legal, 'details' => $one->details, 'progress' => $one->progress, 'progressWords' => $one->progress_words, 'lead' => $isSeller ? null : $one->lead_id, 'marks' => $marks[$one->id] ?? [], 'versions' => $one->versions->map(fn (Version $version): array => $version->toView())->reverse()->values()])->values(),
             'steps' => $round->steps()->latest('id')->limit(200)->reorder('id', 'desc')->get()->map(fn (Step $one): array => ['id' => $one->id, 'who' => Step::WHO[$one->who] ?? $one->who, 'kind' => $one->kind, 'words' => $one->words, 'at' => $one->at->toIso8601String()]),
+        ];
+    }
+
+    /** @return array<string, mixed> the choices of the agent, in the words of the set-up, so the same page can show them */
+    private function setup(Round $round, VisitHome $home): array
+    {
+        $end = $round->ends_at->setTimezone($home->zone);
+        $start = $round->starts_at?->setTimezone($home->zone);
+
+        return [
+            'method' => $round->method, 'type' => $round->type, 'helpers' => $round->helpers, 'legal' => $round->legal, 'startDay' => $start?->format('Y-m-d'), 'startTime' => $start?->format('H:i'), 'tells' => $round->tells, 'day' => $end->format('Y-m-d'), 'time' => $end->format('H:i'), 'late' => $round->late_minutes > 0, 'early' => $round->may_end_early,
+            'shows' => $round->shows, 'id' => $round->needs_id, 'deposit' => $round->terms['deposit'], 'days' => $round->terms['days'], 'conditions' => $round->terms['conditions'], 'note' => $round->terms['note'], 'options' => Options::of($round)->toArray(),
         ];
     }
 

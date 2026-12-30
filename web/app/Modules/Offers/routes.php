@@ -20,6 +20,7 @@ Route::middleware(['auth', 'module:module.offers'])->prefix('offers')->controlle
         // A buyer.
         Route::post('/offer', 'offer')->middleware('throttle:form');
         Route::put('/draft', 'draft')->middleware('throttle:60,1');
+        Route::post('/register', 'register')->middleware('throttle:form');
         Route::post('/raise', 'raise')->middleware('throttle:form');
         Route::post('/back', 'back')->middleware('throttle:form');
         // The agent or the seller.
@@ -32,6 +33,7 @@ Route::middleware(['auth', 'module:module.offers'])->prefix('offers')->controlle
             Route::post('/progress/{offer}', 'progress');
             Route::post('/code/{offer}', 'code');
             Route::post('/choose/{offer}', 'choose');
+            Route::put('/settings', 'settings');
             Route::post('/fell', 'fell');
             Route::post('/finish', 'finish');
             Route::post('/stop', 'stop');

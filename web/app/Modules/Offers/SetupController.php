@@ -19,7 +19,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
-/** Six short steps before buyers can offer. Each one is kept, so an agent can go on tomorrow or on the phone. */
+/** The campaign, step by step before buyers can offer. Each one is kept, so an agent can go on tomorrow or on the phone. */
 final readonly class SetupController
 {
     private const STATES = ['open', 'agreed'];
@@ -42,7 +42,7 @@ final readonly class SetupController
             'home' => ['id' => $one->id, 'address' => $one->fullAddress, 'price' => $one->price, 'link' => $one->link, 'zone' => $one->zone, 'host' => $one->host, 'photo' => $public->find($home)->card['photos'][0] ?? null],
             'data' => $plan?->data, 'savedAt' => $plan?->updated_at->toIso8601String(), 'now' => now()->toIso8601String(), 'mayShowBest' => $state->may_show_best ?? false, 'isClosedHere' => $state !== null && ! $state->is_open ? $state->state : null,
             'atEnd' => $request->boolean('plan'), 'plans' => $this->plans->for($home), 'pass' => $this->plans->now($home), 'sees' => Options::SEES, 'labels' => Options::LABELS,
-            'agent' => $one->agentId === null ? null : User::query()->whereKey($one->agentId)->value('name'), 'team' => (object) $this->team($one), 'conditions' => Round::CONDITIONS, 'late' => Rules::late(),
+            'agents' => $this->agents($one), 'team' => (object) $this->team($one), 'conditions' => Round::CONDITIONS, 'late' => Rules::late(),
         ]);
     }
 
@@ -86,16 +86,25 @@ final readonly class SetupController
             'helpers' => ['nullable', 'array', 'max:3'], 'helpers.*' => ['integer', 'distinct', Rule::in($team)],
             'legal' => ['nullable', 'array:firm,name,email,phone,address,reference'], 'legal.firm' => ['nullable', 'string', 'max:120'], 'legal.name' => ['nullable', 'string', 'max:80'], 'legal.email' => ['nullable', 'email:rfc,filter', 'max:190'], 'legal.phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'legal.address' => ['nullable', 'string', 'max:200'], 'legal.reference' => ['nullable', 'string', 'max:80'],
             'startDay' => ['nullable', 'date_format:Y-m-d'], 'startTime' => ['nullable', 'date_format:H:i', 'required_with:startDay'], 'clock' => ['nullable', 'boolean'], 'tells' => ['nullable', 'boolean'],
-            'day' => [$must, 'date_format:Y-m-d'], 'time' => [$must, 'date_format:H:i'], 'late' => [$must, 'boolean'], 'early' => [$must, 'boolean'], 'shows' => [$must, Rule::in(['none', 'count', 'best'])], 'id' => [$must, 'boolean'],
+            // A duration, a number of buyers, or no countdown takes the place of a day.
+            'day' => [$isWhole && blank(request()->input('options.run')) && blank(request()->input('options.starts')) && ! request()->boolean('options.endless') ? 'required' : 'nullable', 'date_format:Y-m-d'], 'time' => [$must, 'date_format:H:i'], 'late' => [$must, 'boolean'], 'early' => [$must, 'boolean'], 'shows' => [$must, Rule::in(['none', 'count', 'best'])], 'id' => [$must, 'boolean'],
             'deposit' => [$must, 'integer', 'min:0', 'max:20'], 'days' => [$must, 'integer', 'min:7', 'max:365'], 'conditions' => ['nullable', 'array'], 'conditions.*' => [Rule::in(array_keys(Round::CONDITIONS))], 'note' => ['nullable', 'string', 'max:300'],
             ...Options::rules(),
         ];
     }
 
-    /** @return array<int, string> colleagues who can help, without the agent of the home */
+    /** @return array<int, string> the office of the agency, who can help. The agents of the home look after it already. */
     public function team(VisitHome $home): array
     {
-        return $home->agencyId === null ? [] : array_diff_key($this->directory->everyone($home->agencyId), [(int) $home->agentId => true]);
+        return $home->agencyId === null ? [] : array_diff_key($this->directory->everyone($home->agencyId), $this->directory->team($home->agencyId), [(int) $home->agentId => true]);
+    }
+
+    /** @return list<string> the agents of the home, the primary one first */
+    public function agents(VisitHome $home): array
+    {
+        $names = User::query()->whereKey(array_filter([$home->agentId, ...$home->withAgents]))->pluck('name', 'id');
+
+        return array_values(array_filter(array_map(fn (?int $id): ?string => $names[(int) $id] ?? null, [$home->agentId, ...$home->withAgents])));
     }
 
     private function home(User $user, int $home): VisitHome

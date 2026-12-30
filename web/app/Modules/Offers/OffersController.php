@@ -13,7 +13,6 @@ use App\Platform\Http\Middleware\EnsureAgencyMay;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
 use App\Platform\Settings\Settings;
-use App\Platform\Support\PhoneNumber;
 use App\Platform\Support\SafeFiles;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -66,7 +65,7 @@ final class OffersController
         $home = $this->homes->home($round->listing_id) ?? abort(404);
 
         if ($this->view->isHost($user, $this->current->get(), $home->id)) {
-            return Inertia::render('offers/board', [...$this->view->host($round, $home, $user), 'mayAct' => $this->mayAct()]);
+            return Inertia::render('offers/board', [...$this->view->host($round, $home, $user), 'mayAct' => $this->mayAct(), 'team' => (object) app(SetupController::class)->team($home), 'agents' => app(SetupController::class)->agents($home)]);
         }
 
         $this->checkKey($user, $round, $home);
@@ -84,7 +83,13 @@ final class OffersController
         $this->plans->isReady($listing) || throw ValidationException::withMessages(['plan' => 'Choose a plan first.']);
         $start = isset($input['startDay']) ? CarbonImmutable::parse("{$input['startDay']} {$input['startTime']}", $home->zone)->utc() : null;
         // When the countdown waits for offers, the day follows from that.
-        $end = isset($input['options']['starts']) ? CarbonImmutable::now()->addDays(90) : $this->end($home, $input);
+        $run = (int) ($input['options']['run'] ?? 0);
+        $end = match (true) {
+            isset($input['options']['starts']), (bool) ($input['options']['endless'] ?? false) => CarbonImmutable::now()->addDays(90),
+            // "1 week" counts from the start of the campaign, not from the day the draft was written.
+            $run > 0 => CarbonImmutable::parse(($start ?? CarbonImmutable::now())->setTimezone($home->zone)->addDays($run)->format('Y-m-d')." {$input['time']}", $home->zone)->utc(),
+            default => $this->end($home, $input),
+        };
 
         if ($start !== null && ($start->isPast() || $start->addHour()->gt($end))) {
             throw ValidationException::withMessages(['startDay' => 'It opens after now, and at least one hour before it closes.']);
@@ -113,9 +118,9 @@ final class OffersController
 
         $input = $request->validate([
             'price' => ['required', 'integer', 'min:1000', 'max:1000000000'], 'deposit' => ['required', 'integer', 'min:0', 'max:100'], 'days' => ['required', 'integer', 'min:7', 'max:365'], 'conditions' => ['array'], 'conditions.*' => [Rule::in(array_keys(Round::CONDITIONS))], 'words' => ['nullable', 'string', 'max:500'],
-            'legal' => ['nullable', 'array:firm,name,email,phone'], 'legal.firm' => ['nullable', 'string', 'max:120'], 'legal.name' => ['nullable', 'string', 'max:80'], 'legal.email' => ['nullable', 'email:rfc,filter', 'max:190'], 'legal.phone' => ['nullable', 'string', 'max:20', new PhoneNumber],
+            ...Answers::legal(false),
             ...Answers::rules($round, false),
-            'agree' => ['accepted'], 'agreement' => ['required', Rule::in([$agreement])], 'papers' => ['array', 'max:2'], 'papers.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
+            'agree' => ['accepted'], 'agreement' => ['required', Rule::in([$agreement])], 'papers' => ['array', 'max:4'], 'papers.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
         ], ['price.required' => 'Type your price.', 'price.min' => 'Type the whole price, such as 640,000.', 'agree.accepted' => 'Tick the box first.', 'agreement.in' => 'Something changed on this page. Please open it again.', ...Answers::WORDS]);
         $more = $input['more'] ?? null;
         $fixed = isset($more['deposit']['sum']) ? (int) $more['deposit']['sum'] * 100 : null;
@@ -128,6 +133,28 @@ final class OffersController
         return back()->with('message', 'Sent. The seller has your offer.');
     }
 
+    /** A buyer follows the campaign without an offer. */
+    public function register(#[CurrentUser] User $user, int $id): RedirectResponse
+    {
+        abort_unless($this->page->isOpen($user), 404);
+        $round = Round::query()->findOrFail($id);
+        $this->checkKey($user, $round, $this->homes->home($round->listing_id) ?? abort(404));
+        $this->deal->register($round->id, $user);
+
+        return back()->with('message', 'You are registered. You hear the news of this property.');
+    }
+
+    /** What the agent may still change after the launch: who helps, the conveyancer, and the messages. Never the rules that buyers read. */
+    public function settings(#[CurrentUser] User $user, Request $request, SetupController $setup, int $id): RedirectResponse
+    {
+        $round = $this->hosted($user, $id);
+        $home = $this->homes->home($round->listing_id) ?? abort(404);
+        $input = $request->validate(array_intersect_key(SetupController::rules(array_keys($setup->team($home)), isWhole: false), array_flip(['helpers', 'helpers.*', 'legal', 'legal.firm', 'legal.name', 'legal.email', 'legal.phone', 'legal.address', 'legal.reference', 'tells', 'options', 'options.near', 'options.hour'])), ['legal.email.email' => 'Type a full email address, such as name@example.com.']);
+        $this->deal->settings($round, $input, $user);
+
+        return back()->with('message', 'Saved.');
+    }
+
     /** What a buyer typed, kept while they type. Only they can read it. */
     public function draft(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
@@ -135,7 +162,8 @@ final class OffersController
         $round = Round::query()->findOrFail($id);
         $this->checkKey($user, $round, $this->homes->home($round->listing_id) ?? abort(404));
         abort_unless($round->takesOffers(), 409);
-        $data = $request->validate(['price' => ['nullable', 'integer', 'min:0', 'max:1000000000'], 'deposit' => ['nullable', 'integer', 'min:0', 'max:100'], 'days' => ['nullable', 'integer', 'min:0', 'max:365'], 'conditions' => ['nullable', 'array', 'max:5'], 'conditions.*' => [Rule::in(array_keys(Round::CONDITIONS))], 'words' => ['nullable', 'string', 'max:500'], 'legal' => ['nullable', 'array:firm,name,email,phone'], 'legal.*' => ['nullable', 'string', 'max:190'], ...Answers::rules($round, true)]);
+        $data = $request->validate(['price' => ['nullable', 'integer', 'min:0', 'max:1000000000'], 'deposit' => ['nullable', 'integer', 'min:0', 'max:100'], 'days' => ['nullable', 'integer', 'min:0', 'max:365'], 'conditions' => ['nullable', 'array', 'max:5'], 'conditions.*' => [Rule::in(array_keys(Round::CONDITIONS))], 'words' => ['nullable', 'string', 'max:500'], ...Answers::legal(true), ...Answers::rules($round, true)]);
+        $this->deal->register($id, $user);
         DB::table('offer_drafts')->upsert([['round_id' => $id, 'user_id' => $user->id, 'data' => Crypt::encryptString((string) json_encode($data)), 'created_at' => now(), 'updated_at' => now()]], ['round_id', 'user_id'], ['data', 'updated_at']);
 
         return back();
@@ -187,9 +215,9 @@ final class OffersController
     public function choose(#[CurrentUser] User $user, Request $request, int $id, int $offer): RedirectResponse
     {
         [$round, $one] = $this->chosen($user, $id, $offer);
-        $input = $request->validate(['how' => ['nullable', 'string', 'max:300'], 'code' => ['nullable', 'string', 'max:10']]);
+        $input = $request->validate(['how' => ['nullable', 'string', 'max:300'], 'agrees' => ['nullable', 'boolean'], 'code' => ['nullable', 'string', 'max:10']]);
         $this->code->check($user, $one, $input['code'] ?? null);
-        $this->deal->choose($round, $one, $user, $input['how'] ?? null);
+        $this->deal->choose($round, $one, $user, $input['how'] ?? null, (bool) ($input['agrees'] ?? false));
 
         return back()->with('message', 'Saved. Every buyer hears it now.');
     }

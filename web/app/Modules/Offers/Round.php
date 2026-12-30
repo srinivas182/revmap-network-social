@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @property int $id
@@ -45,7 +46,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 final class Round extends Model
 {
-    public const CONDITIONS = ['finance' => 'My loan is approved', 'building' => 'Building and pest check', 'sale' => 'My own home sells first'];
+    public const CONDITIONS = ['finance' => 'My loan is approved', 'building' => 'Building inspection', 'pest' => 'Pest inspection', 'sale' => 'My own home sells first'];
 
     public const METHODS = ['treaty' => 'Private treaty', 'tender' => 'Tender', 'interest' => 'Expression of interest'];
 
@@ -84,7 +85,30 @@ final class Round extends Model
     /** Buyers can offer now. The clock decides, also when no task has run. */
     public function takesOffers(): bool
     {
-        return $this->status === 'open' && $this->ends_at->isFuture() && ! $this->isSoon();
+        return $this->status === 'open' && ! $this->isSoon() && ($this->options['take'] ?? true) !== false && ($this->ends_at->isFuture() || ($this->options['after'] ?? false) === true);
+    }
+
+    /** Buyers follow the campaign, and nobody can offer. */
+    public function isWatchOnly(): bool
+    {
+        return ($this->options['take'] ?? true) === false;
+    }
+
+    /** The agent ends it, not the clock. */
+    public function isEndless(): bool
+    {
+        return ($this->options['endless'] ?? false) === true;
+    }
+
+    /** How many buyers follow it, offers included. */
+    public function buyers(): int
+    {
+        return DB::table('offer_buyers')->where('round_id', $this->id)->count();
+    }
+
+    public function register(int $userId): bool
+    {
+        return DB::table('offer_buyers')->insertOrIgnore(['round_id' => $this->id, 'user_id' => $userId, 'at' => now()]) > 0;
     }
 
     /** It is announced, and opens later. */
