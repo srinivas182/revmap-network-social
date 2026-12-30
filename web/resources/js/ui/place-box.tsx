@@ -2,8 +2,12 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { Must } from './field';
 
 /** A text box that suggests while someone types. Arrow keys, Enter and Escape work as people expect. */
-export function PlaceBox<Item>({ label, hideLabel = false, small = false, value, onChange, address, words, onPick, onEnter, placeholder, className = '', children, none, must = false, disabled = false }: {
+export function PlaceBox<Item>({ label, hideLabel = false, small = false, value, onChange, address, words, onPick, onEnter, placeholder, className = '', children, none, must = false, disabled = false, eager = false, onNone }: {
     must?: boolean; disabled?: boolean;
+    /** Opens the list at once with the words that are in the box already. */
+    eager?: boolean;
+    /** Hears the words that nothing was found for. */
+    onNone?: (words: string) => void;
     /** What to say when nothing has that name. */
     none?: string;
     label: string; hideLabel?: boolean; small?: boolean; value: string; onChange: (value: string) => void; address: string; words: (item: Item) => string; onPick: (item: Item) => void; onEnter?: () => void; placeholder?: string; className?: string; children?: ReactNode;
@@ -13,14 +17,18 @@ export function PlaceBox<Item>({ label, hideLabel = false, small = false, value,
     const [at, setAt] = useState(-1);
     const [open, setOpen] = useState(false);
     const [isEmpty, setEmpty] = useState(false);
-    const typed = useRef(false);
+    const typed = useRef(eager);
+    const told = useRef('');
+    // Kept in a box of its own, so a new function of the page does not start the search again.
+    const missing = useRef(onNone);
+    useEffect(() => { missing.current = onNone; });
     useEffect(() => {
         if (!typed.current || value.trim().length < 2) return;
         const stop = new AbortController();
         const timer = setTimeout(() => {
             fetch(`${address}${address.includes('?') ? '&' : '?'}q=${encodeURIComponent(value.trim())}`, { headers: { Accept: 'application/json' }, signal: stop.signal })
                 .then((answer) => (answer.ok ? (answer.json() as Promise<Item[]>) : []))
-                .then((found) => { setItems(found); setAt(-1); setOpen(found.length > 0); setEmpty(found.length === 0); })
+                .then((found) => { setItems(found); setAt(-1); setOpen(found.length > 0); setEmpty(found.length === 0); if (found.length === 0 && told.current !== value) { told.current = value; missing.current?.(value.trim()); } })
                 .catch(() => undefined);
         }, 160);
         return () => { clearTimeout(timer); stop.abort(); };

@@ -48,7 +48,7 @@ final class FrontController
         $which = SitePage::from($page);
         $words = $pages->get($which);
 
-        return Inertia::render('site/page', ['title' => $words['title'], 'html' => $pages->html($words['body']), 'changedAt' => $which->isLegal() ? $words['changedAt'] : null])
+        return Inertia::render('site/page', ['title' => $words['title'], 'html' => $pages->html($words['body']), 'changedAt' => $which->isLegal() ? $words['changedAt'] : null, 'asks' => $which === SitePage::Contact && $this->features->enabled('support.on', auth()->user())])
             ->withViewData(Seo::view($words['title'], strip_tags($pages->html($words['body'])), "/{$page}"));
     }
 

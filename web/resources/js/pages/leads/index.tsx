@@ -14,13 +14,13 @@ import { NewLead } from './new-lead';
 import { Ago, DayDialog, dollars, EndDialog, Heat, needsDay, types, type LeadCard, type Stage } from './parts';
 
 type Props = {
-    list: 'ask' | 'own'; chats: boolean; stages: Stage[]; leads: LeadCard[]; team: Record<string, string>; mayChange: boolean; most: number; isAdvert: boolean; calls: boolean; show: 'all' | 'late'; lateHours: number;
+    list: 'ask' | 'own'; chats: boolean; stages: Stage[]; leads: LeadCard[]; team: Record<string, string>; mayChange: boolean; most: number; isAdvert: boolean; calls: boolean; mayAdd: boolean; show: 'all' | 'late'; lateHours: number;
     numbers: { late: number; waiting: number; came: number; wait: number | null; won: number; value: number }; weeks: { at: string; total: number }[];
 };
 const wait = (minutes: number) => (minutes < 60 ? `${minutes} min` : minutes < 2880 ? `${+(minutes / 60).toFixed(1)} h` : `${Math.round(minutes / 1440)} days`);
 
 /** Two boards that work the same: what people asked on SRE, and the leads that somebody brought. */
-export default function Leads({ list, chats, stages, leads, team, mayChange, most, isAdvert, calls, show, lateHours, numbers, weeks }: Props) {
+export default function Leads({ list, chats, stages, leads, team, mayChange, most, isAdvert, calls, mayAdd, show, lateHours, numbers, weeks }: Props) {
     const [filter, setFilter] = useState<'all' | 'late' | 'hot'>(show);
     const isOwn = list === 'own';
     const title = isOwn ? 'Leads' : 'Enquiries';
@@ -37,7 +37,7 @@ export default function Leads({ list, chats, stages, leads, team, mayChange, mos
     const [coming, setComing] = useState<{ lead: LeadCard; stage: Stage } | null>(null);
     const [editing, setEditing] = useState(false);
     const find = words.trim().toLowerCase();
-    const shown = leads.filter((one) => (filter === 'all' || (filter === 'late' ? one.late : one.heat === 'hot')) && (who === '' || one.agent === who) && (type === '' || one.type === type) && (find === '' || `${one.name} ${one.about} ${one.phone ?? ''}`.toLowerCase().includes(find))).sort((a, b) => Number(b.late) - Number(a.late));
+    const shown = leads.filter((one) => (filter === 'all' || (filter === 'late' ? one.late : one.heat === 'hot')) && (who === '' || one.agent === who) && (type === '' || one.type === type) && (find === '' || `${one.name} ${one.about} ${one.phone ?? ''}`.toLowerCase().includes(find)));
     const move = (lead: LeadCard, id: number) => {
         const stage = stages.find((one) => one.id === id);
         if (!stage || lead.stage === id) return;
@@ -60,7 +60,7 @@ export default function Leads({ list, chats, stages, leads, team, mayChange, mos
     return (
         <>
             <Head title={title} />
-            <PageTitle title={title} actions={<>{mayChange && <Button look="line" className="max-lg:hidden" onClick={() => setEditing(true)}><Settings2 size={18} aria-hidden />Stages</Button>}{calls && <ButtonLink href="/leads/calls"><Phone size={18} aria-hidden />Start calling</ButtonLink>}{!isOwn && chats && <ButtonLink look="line" href="/enquiries/chats"><MessageCircle size={18} aria-hidden />Chats</ButtonLink>}{isOwn && <Button onClick={() => setAdding(true)}><Plus size={18} aria-hidden />New lead</Button>}</>}>{numbers.waiting > 0 ? `${numbers.waiting} ${numbers.waiting === 1 ? 'person waits' : 'people wait'} for you.` : isAdvert ? 'From your adverts. Only you get them.' : 'From your homes and your page. Nobody else gets them.'}</PageTitle>
+            <PageTitle title={title} actions={<>{mayChange && <Button look="line" className="max-lg:hidden" onClick={() => setEditing(true)}><Settings2 size={18} aria-hidden />Stages</Button>}{calls && <ButtonLink href="/leads/calls"><Phone size={18} aria-hidden />Start calling</ButtonLink>}{!isOwn && chats && <ButtonLink look="line" href="/enquiries/chats"><MessageCircle size={18} aria-hidden />Chats</ButtonLink>}{isOwn && mayAdd && <Button onClick={() => setAdding(true)}><Plus size={18} aria-hidden />New lead</Button>}</>}>{numbers.waiting > 0 ? `${numbers.waiting} ${numbers.waiting === 1 ? 'person waits' : 'people wait'} for you.` : isAdvert ? 'From your adverts. Only you get them.' : 'From your homes and your page. Nobody else gets them.'}</PageTitle>
             {isOwn && <WaitingLeads />}
             <div className="max-lg:hidden"><KpiGrid items={kpis} /></div>
             {leads.length === 0 ? <Card><Empty title={isOwn ? 'No leads yet' : 'No enquiries yet'} icon={UsersRound}>{isOwn ? 'Press New lead for somebody you met. People that members refer to you come here too.' : isAdvert ? 'When someone asks for a quote, they show here at once, and you get an email.' : 'When someone asks about a home, they show here at once, and you get an email.'}</Empty></Card> : <>

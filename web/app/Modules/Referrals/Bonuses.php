@@ -36,6 +36,18 @@ final readonly class Bonuses
         return $this->features->enabled('referrals.bonus');
     }
 
+    /** The bonus for who sent a tenant. */
+    public function forTenants(): bool
+    {
+        return $this->features->enabled('referrals.tenant');
+    }
+
+    /** The lowest fee for a tenant, in dollars with GST. */
+    public function leastFee(): int
+    {
+        return (int) $this->settings->get('referrals.tenant-least');
+    }
+
     /** The lowest part of the sold price an agent can agree to, in hundredths of a percent. */
     public function least(): int
     {
@@ -43,9 +55,9 @@ final readonly class Bonuses
     }
 
     /** @return array<int, int> level => share */
-    public function levels(): array
+    public function levels(string $kind = 'seller'): array
     {
-        return DB::table('bonus_levels')->orderBy('level')->pluck('share', 'level')->map(fn (mixed $one): int => (int) $one)->all();
+        return DB::table('referral_levels')->where('kind', $kind)->orderBy('level')->pluck('share', 'level')->map(fn (mixed $one): int => (int) $one)->all();
     }
 
     /** The home is sold: one invoice, once. */
@@ -66,6 +78,21 @@ final readonly class Bonuses
         $this->bill($bonus);
     }
 
+    /** The tenant moved in: one invoice, once, for the sum that the agent agreed to. */
+    public function movedIn(Referral $one): void
+    {
+        if (! $this->forTenants() || $one->kind !== Kind::Tenant || $one->fee === null || $one->agent_id === null) {
+            return;
+        }
+
+        $bonus = SellerBonus::query()->firstOrNew(['referral_id' => $one->id]);
+
+        if (! in_array($bonus->status, ['billed', 'paid'], true) || ! $bonus->exists) {
+            $bonus->fill(['kind' => ($one->details['shop'] ?? false) === true ? 'tenant-commercial' : 'tenant', 'price' => $one->fee, 'rate' => self::WHOLE, 'amount' => $one->fee * 100, 'status' => 'waiting', 'bill_id' => null])->save();
+            $this->bill($bonus);
+        }
+    }
+
     /** Also tried again each night, for one that could not be written on the day. */
     public function bill(SellerBonus $bonus): bool
     {
@@ -77,7 +104,8 @@ final readonly class Bonuses
         }
 
         $name = $one->agency_id === null ? '' : ($this->agencies->names([$one->agency_id])[$one->agency_id] ?? 'Agency');
-        $id = $this->invoices->raise($agent, $one->agency_id, $name, "Referral fee for the sale of {$one->place()}: ".self::percent($bonus->rate).' of $'.number_format($bonus->price), $bonus->amount, $one->id, self::DUE_DAYS);
+        $words = $bonus->kind === 'seller' ? "Referral fee for the sale of {$one->place()}: ".self::percent($bonus->rate).' of $'.number_format($bonus->price) : "Referral fee for the tenant {$one->name}".($one->home_words === null ? '' : ": {$one->home_words}");
+        $id = $this->invoices->raise($agent, $one->agency_id, $name, $words, $bonus->amount, $one->id, self::DUE_DAYS);
 
         return $id !== null && $bonus->update(['bill_id' => $id, 'status' => 'billed']);
     }
@@ -113,7 +141,7 @@ final readonly class Bonuses
         $person = $bonus->referral->user_id;
         $seen = [];
 
-        foreach ($this->levels() as $level => $share) {
+        foreach ($this->levels($bonus->kind) as $level => $share) {
             $user = $person === null || in_array($person, $seen, true) ? null : User::query()->find($person);
             $seen[] = $person;
             // An account that is closed or stopped gets nothing, and the ones above it keep their own level.
@@ -128,6 +156,7 @@ final readonly class Bonuses
         $isReady = $bonus->ready_at !== null && $bonus->ready_at->isPast();
         $balances = [new Balance(Account::Customers, -$bonus->divided)];
         $given = 0;
+        $isSale = $bonus->kind === 'seller';
         $place = $bonus->referral->place();
 
         foreach (DB::table('seller_bonus_parts')->where('seller_bonus_id', $bonus->id)->orderBy('level')->get() as $part) {
@@ -137,12 +166,12 @@ final readonly class Bonuses
 
             if ($cents > 0) {
                 $given += $cents;
-                $balances[] = new Balance($isReady ? Account::Ready : Account::Pending, $cents, (int) $part->user_id, (int) $part->level === 1 ? "You referred the seller of {$place}" : 'Somebody in your network referred a seller');
+                $balances[] = new Balance($isReady ? Account::Ready : Account::Pending, $cents, (int) $part->user_id, (int) $part->level === 1 ? ($isSale ? "You referred the seller of {$place}" : 'You referred a tenant') : ($isSale ? 'Somebody in your network referred a seller' : 'Somebody in your network referred a tenant'));
             }
         }
 
         // Until the lawyer and Wes agree, the parts are only shown, and nothing comes into a wallet.
-        $this->features->enabled('referrals.pay') && $this->ledger->stand("seller-bonus:{$bonus->id}", [...$balances, new Balance(Account::Sre, $bonus->divided - $given)], 'referral', mb_substr("Seller bonus: {$place}", 0, 300));
+        $this->features->enabled('referrals.pay') && $this->ledger->stand("seller-bonus:{$bonus->id}", [...$balances, new Balance(Account::Sre, $bonus->divided - $given)], 'referral', mb_substr(($isSale ? 'Seller' : 'Tenant')." bonus: {$place}", 0, 300));
     }
 
     /** What had to wait is ready now, and what had no invoice gets one. */

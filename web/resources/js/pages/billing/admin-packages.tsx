@@ -7,21 +7,23 @@ import { RankBars } from '@/ui/charts';
 import { DataTable } from '@/ui/data-table';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField, Toggle } from '@/ui/field';
-import { HandCoins, BadgeCheck, Check, CircleDollarSign, Eye, Gift, House, Megaphone, PencilLine, Plus, Rocket, Sparkles, X, type LucideIcon } from '@/ui/icons';
+import { Lock, HandCoins, BadgeCheck, Check, CircleDollarSign, Eye, Gift, House, Megaphone, PencilLine, Plus, Rocket, Sparkles, X, type LucideIcon } from '@/ui/icons';
 import { KpiGrid } from '@/ui/kpi';
 import { TextArea } from '@/ui/text-area';
 import { Chips } from '../sharing/tabs';
+import { AdvertGuide } from '../adverts/guide';
 import { empty, fee, isSeen, pasted, seenNames, shape, toLines, toTable, type Campaign, type Line, type Product, type Seen } from './packages';
 
 type Code = { id: number; code: string; percent: number | null; amount: number | null; product: number | null; ends: string | null; most: number | null; used: number; on: boolean };
 type Props = { campaigns: Campaign[]; kinds: { value: string; label: string }[]; products: Product[]; codesOn: boolean; codes: Code[] };
 type Open = { what: 'edit' | 'price' | 'see'; product: Product } | { what: 'add'; kind: 'listing' | 'credits' | 'offers' | Seen } | { what: 'code' } | null;
-type Part = 'homes' | 'seen' | 'offers' | 'credits' | 'adverts' | 'codes';
+type Part = 'homes' | 'early' | 'seen' | 'offers' | 'credits' | 'adverts' | 'codes';
 
-const part = (kind: Product['kind']): Part => (kind === 'listing' ? 'homes' : isSeen(kind) ? 'seen' : kind === 'credits' ? 'credits' : kind === 'offers' ? 'offers' : 'adverts');
+const part = (kind: Product['kind']): Part => (kind === 'listing' ? 'homes' : kind === 'early' ? 'early' : isSeen(kind) ? 'seen' : kind === 'credits' ? 'credits' : kind === 'offers' ? 'offers' : 'adverts');
 const about: Record<Part, { label: string; words: string; icon: LucideIcon; colour: string }> = {
     homes: { label: 'Packages for homes', words: 'An agent or seller picks one of these for each home.', icon: House, colour: 'bg-[#e6f0ff] text-[#0b5fe0]' },
-    seen: { label: 'Be seen first', words: 'Extra for a home that is live already, and Early Access for buyers.', icon: Rocket, colour: 'bg-[#fff3dc] text-[#a86400]' },
+    early: { label: 'Early Access', words: 'What members pay to see homes before everyone. A founding price goes up by itself on the day you choose.', icon: Lock, colour: 'bg-[#e8ecff] text-[#3446b8]' },
+    seen: { label: 'Boost and Featured', words: 'Extra for a home that is live already.', icon: Rocket, colour: 'bg-[#fff3dc] text-[#a86400]' },
     offers: { label: 'Taking offers', words: 'An agent or seller picks one before a home takes offers. A price of 0 is free. With none on sale, taking offers is free for everyone.', icon: HandCoins, colour: 'bg-[#ece9fd] text-[#5b46c9]' },
     credits: { label: 'AI credits', words: 'Everyone starts each month with free credits. These are for more.', icon: Sparkles, colour: 'bg-[#e3f5ec] text-[#12805c]' },
     adverts: { label: 'Advert spots', words: 'Six places on each property page, two of them in the photo view.', icon: Megaphone, colour: 'bg-[#fdeaec] text-[#c4283a]' },
@@ -43,7 +45,11 @@ export default function Packages(props: Props) {
     const { campaigns, kinds, products, codesOn, codes } = props;
     const errors = usePage().props.errors as Record<string, string>;
     const [open, setOpen] = useState<Open>(null);
-    const [seen, setSeen] = useState<Part>('homes');
+    const { url } = usePage();
+    const asked = new URLSearchParams(url.split('?')[1] ?? '').get('show');
+    const seen: Part = asked !== null && asked in about ? (asked as Part) : 'homes';
+    const setSeen = (key: Part) => router.get('/admin/packages', { show: key }, { preserveScroll: true, preserveState: true, only: ['nothing'] });
+    const [guide, setGuide] = useState(false);
     const close = () => setOpen(null);
     const here = products.filter((one) => part(one.kind) === seen);
     const on = products.filter((one) => one.on);
@@ -56,11 +62,13 @@ export default function Packages(props: Props) {
         : seen === 'credits' ? <Button onClick={() => setOpen({ what: 'add', kind: 'credits' })}><Plus size={19} aria-hidden />Add a pack</Button>
             : seen === 'offers' ? <Button onClick={() => setOpen({ what: 'add', kind: 'offers' })}><Plus size={19} aria-hidden />Add a plan</Button>
                 : seen === 'codes' ? <Button onClick={() => setOpen({ what: 'code' })}><Plus size={19} aria-hidden />Add a code</Button>
-                : seen === 'seen' ? <Button onClick={() => setOpen({ what: 'add', kind: 'boost' })}><Plus size={19} aria-hidden />Add one</Button> : undefined;
+                : seen === 'seen' ? <Button onClick={() => setOpen({ what: 'add', kind: 'boost' })}><Plus size={19} aria-hidden />Add one</Button>
+                    : seen === 'early' ? <Button onClick={() => setOpen({ what: 'add', kind: 'early' })}><Plus size={19} aria-hidden />Add a plan</Button>
+                        : seen === 'adverts' ? <Button look="line" onClick={() => setGuide(true)}><Eye size={19} aria-hidden />Layout and sizes</Button> : undefined;
     return (
         <>
-            <Head title="Packages" />
-            <PageTitle title="Packages" actions={add}>What people can buy, and for how much. Homes already sold keep the price and rules they had.</PageTitle>
+            <Head title={about[seen].label} />
+            <PageTitle title={about[seen].label} actions={add}>What people can buy, and for how much. Homes already sold keep the price and rules they had.</PageTitle>
             <KpiGrid items={[
                 { label: 'On sale', value: `${on.length} of ${products.length}`, note: products.length === 0 ? 'Start below' : 'Customers see only these', tone: on.length > 0 ? 'good' : 'warn' },
                 { label: 'Money taken, 30 days', value: formatMoney(taken), note: 'With GST', tone: taken > 0 ? 'good' : 'plain' },
@@ -81,11 +89,12 @@ export default function Packages(props: Props) {
             </Card>}
             {sold.length > 1 && <div className="mt-4 lg:mt-5"><Card title="Sold most" note="last 30 days"><RankBars items={sold.slice(0, 8).map((one) => ({ label: one.name, value: one.sold }))} /></Card></div>}
             <Dialog title={open?.what === 'edit' ? open.product.name : open?.what === 'add' && open.kind !== 'listing' ? (open.kind === 'offers' ? 'Add a plan' : isSeen(open.kind) ? 'Add one' : 'Add a pack') : 'Add a package'} open={open?.what === 'edit' || open?.what === 'add'} onClose={close} wide={open?.what === 'edit' ? open.product.kind === 'listing' : open?.what === 'add' && open.kind === 'listing'}>
-                {open?.what === 'add' && isSeen(open.kind) && <div className="mb-4"><Chips label="What kind" items={(Object.keys(seenNames) as Seen[]).map((key) => ({ key, label: seenNames[key] }))} value={open.kind} onChange={(kind) => setOpen({ what: 'add', kind })} /></div>}
+                {open?.what === 'add' && isSeen(open.kind) && <div className="mb-4"><Chips label="What kind" items={(Object.keys(seenNames) as Seen[]).filter((key) => (key === 'early') === (open.kind === 'early')).map((key) => ({ key, label: seenNames[key] }))} value={open.kind} onChange={(kind) => setOpen({ what: 'add', kind })} /></div>}
                 {(open?.what === 'edit' || open?.what === 'add') && <Edit key={'kind' in open ? open.kind : open.product.id} campaigns={campaigns} kinds={kinds} product={'product' in open ? open.product : undefined} kind={'product' in open ? open.product.kind : open.kind} done={close} />}
             </Dialog>
             <Dialog title={open?.what === 'price' ? `Price of ${open.product.name}` : ''} open={open?.what === 'price'} onClose={close}>{open?.what === 'price' && <SetPrice product={open.product} campaign={campaigns.find((one) => one.value === open.product.rule.campaign)} done={close} />}</Dialog>
             <Dialog title="Customers see this" open={open?.what === 'see'} onClose={close}>{open?.what === 'see' && <><Sold name={open.product.name} summary={open.product.summary} points={open.product.points} credits={open.product.rule.credits} price={priceWords(open.product)} rental={campaigns.find((one) => one.value === open.product.rule.campaign)?.rental ?? false} words={open.product.words} />{!open.product.on && <p className="mt-4 text-ink-soft">It is not on sale, so nobody sees it yet.</p>}</>}</Dialog>
+            <Dialog title="Where adverts stand" open={guide} onClose={() => setGuide(false)} wide>{guide && <AdvertGuide />}</Dialog>
             <Dialog title="Add a code" open={open?.what === 'code'} onClose={close}><AddCode products={products} done={close} /></Dialog>
         </>
     );
@@ -97,6 +106,7 @@ const turn = (id: number, on: boolean) => router.put(`/admin/packages/${id}/swit
 function Start({ part: here }: { part: Exclude<Part, 'codes'> }) {
     const [title, words, button, address] = ({
         homes: ['Start with the four packages', 'Extended Sale, Accelerated, Phased Release and Extended Rent, with their usual rules. You set the prices.', 'Add the four packages', 'starter'],
+        early: ['No plan yet', 'Four plans: a month, three months, half a year and a year. You set the prices.', 'Add the usual ones', 'seen'],
         seen: ['Nothing on sale yet', 'Boost, Featured and Early Access, with the usual number of days. You set the prices.', 'Add the usual ones', 'seen'],
         offers: ['Taking offers is free now', 'Add the usual two plans: 30 days, and a year. You set the prices, and 0 is free.', 'Add the two plans', 'offers'],
         adverts: ['No spots on sale', 'Six places on each property page. Each can have its own price by postcode.', 'Add the six spots', 'spots'],
@@ -185,7 +195,8 @@ function SetPrice({ product, campaign, done }: { product: Product; campaign?: Ca
     const [percent, setPercent] = useState(() => was.some((row) => row.list !== undefined));
     const [paste, setPaste] = useState<string | null>(null);
     const [home, setHome] = useState(campaign?.rental ? '600' : '650000');
-    const form = useForm({ starts_on: today, table: '' });
+    const form = useForm({ starts_on: today, table: '', founding: '', until: '' });
+    const isEarly = product.kind === 'early';
     const set = (at: number, more: Partial<Line>) => setLines(lines.map((one, index) => (index === at ? { ...one, ...more } : one)));
     const sum = how === 'homes' ? fee(lines, Number(home.replace(/[$,\s]/g, '')), percent, campaign?.byDay ?? false) : null;
     const box = 'min-h-12 w-full min-w-0 rounded-control border border-line-strong bg-surface px-3 text-right tabular-nums';
@@ -193,7 +204,7 @@ function SetPrice({ product, campaign, done }: { product: Product; campaign?: Ca
     const wrong = form.errors.table;
     const badLine = Number(/^Line (\d+):/.exec(wrong ?? '')?.[1] ?? 0) - 1;
     return (
-        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.transform((now) => ({ ...now, table: toTable(lines, how, percent) })); form.post(`/admin/packages/${product.id}/prices`, { preserveScroll: true, onSuccess: done }); }}>
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.transform((now) => ({ ...now, founding: now.founding || null, until: now.until || null, table: toTable(lines, how, percent) }) as unknown as typeof now); form.post(`/admin/packages/${product.id}/prices`, { preserveScroll: true, onSuccess: done }); }}>
             {how === 'homes' && <Chips label="How you charge" items={[{ key: 'fee', label: 'A fee in dollars' }, { key: 'percent', label: 'Two percentages' }]} value={percent ? 'percent' : 'fee'} onChange={(key) => setPercent(key === 'percent')} />}
             {how === 'postcodes' && <p className="text-ink-soft">Leave the first postcode empty: that price is for all of Australia. Add a line for each postcode that costs more or less.</p>}
             {paste === null ? <div>
@@ -208,6 +219,7 @@ function SetPrice({ product, campaign, done }: { product: Product; campaign?: Ca
             </div> : <div><TextArea label="Copy the lines in Excel and paste them here" help="They take the place of the lines you have now" rows={7} className="font-mono" value={paste} onChange={(event) => setPaste(event.target.value)} /><div className="mt-2.5 grid grid-cols-2 gap-2.5"><Button look="line" className="px-2" onClick={() => setPaste(null)}>Back</Button><Button className="px-2" disabled={pasted(paste).length === 0} onClick={() => { const all = pasted(paste); setLines(all); if (how === 'homes') setPercent(all.some((one) => one.social !== '')); setPaste(null); }}>Use {pasted(paste).length} {pasted(paste).length === 1 ? 'line' : 'lines'}</Button></div></div>}
             {wrong && <p role="alert" className="font-medium text-bad">{wrong}</p>}
             {how === 'homes' && <div className="rounded-2xl bg-canvas p-4"><label className="flex flex-wrap items-center justify-between gap-2 font-medium">{campaign?.rental ? 'Try a weekly rent of $' : 'Try a home of $'}<input inputMode="numeric" value={home} onChange={(event) => setHome(event.target.value)} className="min-h-11 w-32 rounded-control border border-line-strong bg-surface px-3 text-right tabular-nums" /></label><p className="mt-2 flex items-baseline justify-between gap-3"><span className="text-ink-soft">The customer pays</span><strong className="text-2xl">{sum === null ? '–' : formatMoney(Math.round(sum * 100))}</strong></p>{sum !== null && !campaign?.rental && product.rule.first < 100 && <p className="flex justify-between gap-3 text-sm text-ink-soft"><span>Now {formatMoney(Math.round(sum * product.rule.first))}</span><span>Later {formatMoney(Math.round(sum * (100 - product.rule.first)))}{campaign?.byDay ? ' at most' : ''}</span></p>}</div>}
+            {isEarly && <fieldset className="rounded-2xl bg-canvas p-4"><legend className="float-left mb-3 w-full font-semibold">Founding price, if you like</legend><div className="clear-both grid gap-4 sm:grid-cols-2"><TextField label="Founding price ($)" inputMode="decimal" value={form.data.founding} onChange={(event) => form.setData('founding', event.target.value)} error={form.errors.founding} /><TextField label="Until the end of" type="date" min={form.data.starts_on} value={form.data.until} onChange={(event) => form.setData('until', event.target.value)} error={form.errors.until} /></div><p className="mt-2 text-sm text-ink-soft">People pay the founding price until that day. The day after, the price above counts by itself. The page says both.</p></fieldset>}
             <TextField label="Starts on" type="date" required min={today} value={form.data.starts_on} onChange={(event) => form.setData('starts_on', event.target.value)} error={form.errors.starts_on} help="Prices are with GST. Homes already sold keep the old price." />
             <Button type="submit" busy={form.processing} disabled={paste !== null} className="w-full">Set the price</Button>
             {product.prices.length > 1 && <details className="text-ink-soft"><summary className="min-h-11 cursor-pointer py-2.5 font-medium text-action-dark">Older and planned prices</summary><ul>{product.prices.map((one) => <li key={one.id} className="flex justify-between gap-3 border-t border-line py-2"><span>From {formatDay(one.from)}</span><span>{one.id === product.now ? 'In use now' : `${one.rows.length} ${one.rows.length === 1 ? 'line' : 'lines'}`}</span></li>)}</ul></details>}

@@ -55,6 +55,7 @@ final class LeadsModule extends Module
     {
         return [
             new SettingDefinition('leads.members-only', 'Only members can send an enquiry', 'Off: everybody can ask, because many buyers do not want an account. On: people sign in or join first. The agent then always sees a member, and gets fewer enquiries.', 'boolean', false),
+            new SettingDefinition('leads.by-agency', 'Agencies can make new leads', 'On: the owner and the office of an agency write down a lead, and refer people. Off: only the agent does. The agency still sees and gives out the leads of its agents.', 'boolean', false),
             new SettingDefinition('leads.late-hours', 'A lead is late after this many hours', 'It turns red, and we remind the agent or the business once.', 'integer', 2, ['min:1', 'max:168']),
             new SettingDefinition('leads.nudge-minutes', 'Remind the agent after this many minutes without an answer', 'One short alert, between 8 am and 8 pm. 0 means no reminder.', 'integer', 20, ['min:0', 'max:600'], normal: [10, 60]),
             new SettingDefinition('leads.keep-months', 'Keep personal details of leads for this many months', 'After that, only the numbers stay.', 'integer', 24, ['min:3', 'max:84']),

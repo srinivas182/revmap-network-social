@@ -9,10 +9,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * What an agent pays when the home of a referred seller is sold.
+ * What an agent pays when the home of a referred seller is sold, or when a referred tenant moved in.
  *
  * @property int $id
  * @property int $referral_id
+ * @property string $kind seller, tenant or tenant-commercial
  * @property int $price
  * @property int $rate
  * @property int $amount
@@ -32,7 +33,7 @@ final class SellerBonus extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['divided' => 0, 'bill_id' => null, 'status' => 'waiting', 'paid_at' => null, 'ready_at' => null];
+    protected $attributes = ['kind' => 'seller', 'divided' => 0, 'bill_id' => null, 'status' => 'waiting', 'paid_at' => null, 'ready_at' => null];
 
     protected function casts(): array
     {

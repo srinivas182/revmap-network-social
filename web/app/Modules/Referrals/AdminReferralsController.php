@@ -18,7 +18,7 @@ use stdClass;
 /** Every referred person, for SRE: who waits, who has an agent, and what became of them. */
 final readonly class AdminReferralsController
 {
-    public function __construct(private Desk $desk, private AgencyDirectory $agencies, private Audit $audit) {}
+    public function __construct(private Desk $desk, private AgencyDirectory $agencies, private Audit $audit, private Bonuses $bonuses) {}
 
     public function index(Request $request): Response
     {
@@ -58,6 +58,7 @@ final readonly class AdminReferralsController
         $one = Referral::query()->sent()->whereNull('ended_at')->findOrFail($id);
         $input = $request->validate(['won' => ['required', 'boolean'], 'why' => ['required', 'string', 'max:200']], ['why.required' => 'Say why, in a few words.']);
         $this->desk->end($one, (bool) $input['won'], $input['why'], $user);
+        (bool) $input['won'] && $this->bonuses->movedIn($one);
         $this->audit->record('referral.ended', "referral:{$one->id}", after: ['step' => $one->step]);
 
         return back()->with('message', 'Closed.');

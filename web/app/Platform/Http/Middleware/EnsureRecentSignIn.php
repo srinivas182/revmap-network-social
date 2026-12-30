@@ -22,12 +22,22 @@ final class EnsureRecentSignIn
 
     public const FIELD = 'is_it_you';
 
+    /** When this person last saw a page that asks who they are, by its address. */
+    public const SHOWN = 'auth.shown';
+
     private const SECONDS = 1800;
 
     /** @param string|null $minutes a page about money asks for a sign-in that is newer than usual */
     public function handle(Request $request, Closure $next, ?string $minutes = null): Response
     {
         if (now()->getTimestamp() - (int) $request->session()->get(self::SESSION, 0) < ($minutes === null ? self::SECONDS : (int) $minutes * 60)) {
+            $request->isMethod('GET') && $request->session()->put(self::SHOWN, [$request->path() => now()->getTimestamp()]);
+
+            return $next($request);
+        }
+
+        // Their own form comes back with a mistake. The page they already had stays, with all they typed.
+        if ($request->isMethod('GET') && $request->session()->has('errors') && now()->getTimestamp() - (int) ($request->session()->get(self::SHOWN)[$request->path()] ?? 0) < self::SECONDS * 2) {
             return $next($request);
         }
 

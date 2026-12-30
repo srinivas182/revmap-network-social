@@ -24,7 +24,7 @@ Route::middleware('module:leads.on')->group(function (): void {
     });
     Route::middleware(['auth', 'role:agent,agency,staff,property-manager,buyers-agent,advertiser,seller', 'can-do:leads'])->prefix('leads')->controller(LeadsController::class)->group(function (): void {
         Route::get('/', 'index');
-        Route::post('/', 'store')->middleware('throttle:form');
+        Route::post('/', 'store')->middleware(['agency-may:leads.by-agency', 'throttle:form']);
         Route::put('/stages', 'stages');
         Route::middleware('module:leads.calls')->controller(CallsController::class)->group(function (): void {
             Route::get('/calls', 'index');

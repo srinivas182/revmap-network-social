@@ -31,6 +31,8 @@ final class DetailsController
             'kinds' => array_map(fn (string $key, string $label): array => ['key' => $key, 'label' => $label], array_keys(Profile::KINDS), Profile::KINDS), 'states' => self::STATES, 'percent' => (int) $this->settings->get('payouts.hold-back'), 'over' => (int) $this->settings->get('payouts.hold-over'), 'days' => (int) $this->settings->get('payouts.bank-days'),
             'now' => $now === null ? null : ['kind' => $now->kind, 'tax' => $now->abn !== null ? 'abn' : ($now->statement ?? 'none'), 'abn' => $now->abn ?? '', 'name' => $now->name, ...$now->address, 'bankEnd' => $now->bank_end, 'status' => $now->status, 'reason' => $now->reason],
             'me' => $user->name,
+            // While money goes to the old account, the details stay. The page says so before anything is typed.
+            'moving' => (int) Withdrawal::query()->where('user_id', $user->id)->whereIn('status', ['asked', 'prepared'])->sum('net'),
         ]);
     }
 
@@ -52,7 +54,7 @@ final class DetailsController
             'signed' => ['required', 'string', 'min:3', 'max:120'], 'agree' => ['accepted'], 'drawn' => ['nullable', 'string', 'max:12000', 'regex:/^M\d{1,3} \d{1,3}( [ML]\d{1,3} \d{1,3})*$/'],
         ], $this->words()));
         // The next change asks again who it is, also a minute later.
-        $request->session()->forget(EnsureRecentSignIn::SESSION);
+        $request->session()->forget([EnsureRecentSignIn::SESSION, EnsureRecentSignIn::SHOWN]);
 
         return redirect('/payout')->with('message', $profile->status === 'ok' ? 'Saved. You can move your money now.' : 'Saved. A person at SRE looks at it, and you hear from us soon.');
     }

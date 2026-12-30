@@ -82,7 +82,20 @@ final class BillingModule extends Module
     public function menuFor(RoleContext $role): array
     {
         return match (true) {
-            $role->role === Role::Admin => [new MenuItem('Money', '/admin/money', 'money', 19, StaffArea::Money), new MenuItem('Packages', '/admin/packages', 'packages', 19, StaffArea::Money)],
+            $role->role === Role::Admin => [
+                new MenuItem('Money', '/admin/money', 'money', 19, StaffArea::Money),
+                new MenuItem('Listing plan', '/admin/packages?show=homes', 'packages', 19, StaffArea::Money),
+                new MenuItem('Early Access plan', '/admin/packages?show=early', 'early', 19, StaffArea::Money),
+                new MenuItem('Advertisement plan', '/admin/packages?show=adverts', 'adverts', 19, StaffArea::Money),
+                new MenuItem('Offer plan', '/admin/packages?show=offers', 'offers', 19, StaffArea::Money),
+                new MenuItem('Boost and Featured', '/admin/packages?show=seen', 'boosts', 19, StaffArea::Money),
+                new MenuItem('AI credits', '/admin/packages?show=credits', 'ai', 19, StaffArea::Money),
+                new MenuItem('All invoices', '/admin/invoices', 'reports', 19, StaffArea::Money),
+                new MenuItem('Agent subscription', '/admin/invoices?kind=subscription', 'subscriptions', 19, StaffArea::Money),
+                new MenuItem('Property invoice', '/admin/invoices?kind=property', 'listings', 19, StaffArea::Money),
+                new MenuItem('Seller Paid invoice', '/admin/invoices?kind=seller', 'sellers', 19, StaffArea::Money),
+                new MenuItem('Early Access invoice', '/admin/invoices?kind=early', 'early', 19, StaffArea::Money),
+            ],
             in_array($role->role, [Role::Agent, Role::Agency, Role::Staff, Role::PropertyManager, Role::BuyersAgent, Role::Advertiser, Role::Seller], true) && app(Features::class)->enabled('billing.on', auth()->user()) => [new MenuItem('Billing', '/billing', 'money', 58, permission: Permission::Billing)],
             default => [],
         };

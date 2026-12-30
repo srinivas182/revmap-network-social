@@ -12,7 +12,7 @@ Route::middleware('auth')->prefix('refer')->controller(ReferController::class)->
     Route::get('/agents', 'agents')->middleware('throttle:places');
     Route::get('/homes', 'homes')->middleware('throttle:places');
     Route::get('/waiting', 'waiting');
-    Route::post('/', 'store')->middleware('throttle:form');
+    Route::post('/', 'store')->middleware(['agency-may:leads.by-agency', 'throttle:form']);
     Route::post('/{id}/code', 'code')->whereNumber('id')->middleware('throttle:form');
     Route::post('/{id}/again', 'again')->whereNumber('id')->middleware('throttle:form');
     Route::delete('/{id}', 'drop')->whereNumber('id');
@@ -24,6 +24,10 @@ Route::middleware('auth')->prefix('refer')->controller(ReferController::class)->
 Route::middleware(['auth', 'staff:money'])->prefix('admin/seller-bonus')->controller(BonusController::class)->group(function (): void {
     Route::get('/', 'index');
     Route::put('/', 'save')->middleware('recent');
+});
+Route::middleware(['auth', 'staff:money'])->prefix('admin/tenant-bonus')->controller(BonusController::class)->group(function (): void {
+    Route::get('/', 'tenant');
+    Route::put('/', 'saveTenant')->middleware('recent');
 });
 
 Route::middleware(['auth', 'staff:people'])->prefix('admin/referrals')->controller(AdminReferralsController::class)->group(function (): void {

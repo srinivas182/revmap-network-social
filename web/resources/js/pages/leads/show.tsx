@@ -15,10 +15,10 @@ type Event = { id: number; kind: string; words: string | null; at: string; who: 
 type Full = LeadCard & { email: string | null; message: string | null; wants: string[]; reasons: string[]; agreed: string; remindOf: string | null; agentId: number | null; lostWhy: string | null; link: string | null; cleared: boolean; list: 'ask' | 'own'; mayList: number | null; home: number | null };
 type House = { address: string; href: string; photo: string | null; price: string; status: string; category: string; beds: number | null; baths: number | null; cars: number | null; land: number | null; since: string };
 type Person = { photo: string | null; role: string; since: string; others: { id: number; about: string; link: string; at: string }[] };
-type Props = { house: House | null; person: Person | null; lead: Full; stages: Stage[]; team: Record<string, string>; ai: AiOffer; canEmail: boolean; talk: number | null; events: Event[] };
+type Props = { broughtBy: string | null; house: House | null; person: Person | null; lead: Full; stages: Stage[]; team: Record<string, string>; ai: AiOffer; canEmail: boolean; talk: number | null; events: Event[] };
 const said: Record<string, string> = { came: 'Asked', papers: 'Asked for the documents', added: 'Written down', turned: 'Became a lead:', again: 'Asked again', note: 'Note', call: 'Call', chat: 'Answered in messages', email: 'Email sent', moved: 'Moved to', given: 'Given to', reminder: 'Reminder set', booked: 'Booked a visit', offer: 'Made an offer', visited: 'Came to see it', feedback: 'Told us after the visit', cancelled: 'Cancelled the visit' };
 
-export default function LeadPage({ house, person, lead, stages, team, ai, canEmail, talk, events }: Props) {
+export default function LeadPage({ broughtBy, house, person, lead, stages, team, ai, canEmail, talk, events }: Props) {
     const { props } = usePage<{ menu: { href: string }[] }>();
     const [open, setOpen] = useState<'email' | 'call' | 'note' | 'remind' | 'lead' | null>(null);
     const [type, setType] = useState('');
@@ -61,6 +61,7 @@ export default function LeadPage({ house, person, lead, stages, team, ai, canEma
                 </div>
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     {house && <HouseCard house={house} />}
+                    {broughtBy && <Card title="Came through a shared link"><p>A member of SRE shared this home with them: <strong className="font-semibold">member {broughtBy}</strong>.</p><p className="mt-1 text-sm text-ink-soft">You see the member code, not the name. SRE knows who it is, and the code stays the same for all your homes.</p></Card>}
                     {!lead.cleared && <WhoCard lead={lead} person={person} />}
                     <Card title="Why this one" note={`${lead.score} of 100`}>
                         <div role="meter" aria-label="Lead score" aria-valuemin={0} aria-valuemax={100} aria-valuenow={lead.score} className="h-2.5 overflow-hidden rounded-pill bg-canvas"><div className={`h-full rounded-pill ${lead.heat === 'hot' ? 'bg-bad' : lead.heat === 'warm' ? 'bg-commercial' : 'bg-action'}`} style={{ width: `${lead.score}%` }} /></div>

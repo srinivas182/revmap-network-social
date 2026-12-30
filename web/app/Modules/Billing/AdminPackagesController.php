@@ -10,6 +10,7 @@ use App\Modules\Listings\Contracts\Kind as HomeKind;
 use App\Platform\Audit\Audit;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
+use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -147,13 +148,28 @@ final class AdminPackagesController
     public function price(#[CurrentUser] User $user, Request $request, Audit $audit, int $id): RedirectResponse
     {
         $product = Product::query()->findOrFail($id);
-        $input = $request->validate(['starts_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.Product::today()->toDateString()], 'table' => ['required', 'string', 'max:20000']], ['starts_on.after_or_equal' => 'A price cannot start in the past.']);
+        $input = $request->validate([
+            'starts_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.Product::today()->toDateString()], 'table' => ['required', 'string', 'max:20000'],
+            'founding' => ['nullable', 'required_with:until', 'numeric', 'min:0.5', 'max:100000'], 'until' => ['nullable', 'required_with:founding', 'date_format:Y-m-d', 'after_or_equal:starts_on'],
+        ], ['starts_on.after_or_equal' => 'A price cannot start in the past.', 'founding.required_with' => 'Write the founding price too, or empty the day.', 'until.required_with' => 'Choose the last day of the founding price.', 'until.after_or_equal' => 'This day is before the start.']);
         $rows = PriceTable::read($input['table'], $product);
+        $founding = isset($input['founding']) && $product->kind === Kind::Early ? (int) round((float) $input['founding'] * 100) : null;
 
-        DB::transaction(function () use ($product, $input, $rows, $user, $audit): void {
+        if ($founding !== null && $founding >= (int) ($rows[0]['amount'] ?? 0)) {
+            throw ValidationException::withMessages(['founding' => 'It must be lower than the usual price.']);
+        }
+
+        DB::transaction(function () use ($product, $input, $rows, $founding, $user, $audit): void {
             // The same day again replaces a price that has not been used yet.
             $product->prices()->where('starts_on', $input['starts_on'])->delete();
-            $product->prices()->create(['starts_on' => $input['starts_on'], 'rows' => $rows, 'user_id' => $user->id]);
+            $product->prices()->create(['starts_on' => $input['starts_on'], 'rows' => $founding === null ? $rows : [['amount' => $founding]], 'user_id' => $user->id]);
+
+            if ($founding !== null) {
+                // The usual price comes by itself. Prices that were planned in between would undo this one.
+                $after = CarbonImmutable::parse($input['until'])->addDay()->toDateString();
+                $product->prices()->where('starts_on', '>', $input['starts_on'])->where('starts_on', '<=', $after)->delete();
+                $product->prices()->create(['starts_on' => $after, 'rows' => $rows, 'user_id' => $user->id]);
+            }
             $audit->record('package.priced', "package:{$product->id}", after: ['name' => $product->name, 'from' => $input['starts_on'], 'rows' => count($rows)]);
         });
 

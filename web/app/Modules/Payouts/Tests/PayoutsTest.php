@@ -179,8 +179,12 @@ it('takes the money out of the wallet at once, and never more than there is', fu
     $this->post('/payout', ['amount' => 1000])->assertSessionHasErrors(['amount' => 'The smallest payment is $20.']);
     $this->post('/payout', ['amount' => 6000])->assertSessionHasNoErrors();
     expect(($this->sums)($user))->toMatchArray(['ready' => 4000, 'leaving' => 6000]);
-    $this->post('/payout', ['amount' => 4000])->assertSessionHasErrors('amount');
-    $one = Withdrawal::query()->sole();
+    // A new reward need not wait for the first payment (Neha, 30 December 2026). The wallet still says no to more than there is.
+    $this->post('/payout', ['amount' => 4001])->assertSessionHasErrors('amount');
+    $this->post('/payout', ['amount' => 4000])->assertSessionHasNoErrors();
+    expect(($this->sums)($user))->toMatchArray(['ready' => 0, 'leaving' => 10000]);
+    [$one, $two] = Withdrawal::query()->orderBy('id')->get()->all();
+    $this->post("/payout/{$two->id}/cancel")->assertSessionHasNoErrors();
     $this->actingAs(User::factory()->create())->post("/payout/{$one->id}/cancel")->assertNotFound();
     $this->actingAs($user)->post("/payout/{$one->id}/cancel")->assertSessionHasNoErrors();
     expect(($this->sums)($user))->toMatchArray(['ready' => 10000, 'leaving' => 0])->and($one->refresh()->status)->toBe('cancelled');
@@ -368,4 +372,27 @@ it('keeps a signature by hand encrypted, and asks who it is before each change',
 
     expect(Profile::query()->sole()->signed_drawing)->toBe('M10 20 L30 40')
         ->and(DB::table('tax_profiles')->value('signed_drawing'))->not->toContain('M10');
+});
+
+it('pays a new bank account sooner after a call, and never lets someone skip the wait for themselves', function (): void {
+    $user = ($this->member)(10000);
+    $this->actingAs($user)->post('/payout/details', [...$this->form, 'number' => '77777777'])->assertSessionHasNoErrors();
+    $this->post('/payout', ['amount' => 5000])->assertSessionHasNoErrors();
+    $one = Withdrawal::query()->sole();
+    $this->post("/admin/payouts/{$one->id}/now", ['reason' => 'It is me'])->assertNotFound();
+    $this->actingAs($this->ann)->post("/admin/payouts/{$one->id}/now", ['reason' => ''])->assertSessionHasErrors('reason');
+    $this->post("/admin/payouts/{$one->id}/now", ['reason' => 'I called him on his mobile'])->assertSessionHasNoErrors();
+    $this->post('/admin/payouts/prepare', ['ids' => [$one->id]])->assertSessionHasNoErrors();
+    $one->update(['status' => 'asked', 'user_id' => $this->ann->id, 'from_at' => now()->addDay()]);
+    $this->post("/admin/payouts/{$one->id}/now", ['reason' => 'My own money'])->assertSessionHasErrors();
+});
+
+it('keeps the page with the bank details when their own form comes back with a mistake', function (): void {
+    $user = User::factory()->create(['name' => 'Daniel Price']);
+    $this->withMiddleware(EnsureRecentSignIn::class)->actingAs($user)->withSession([EnsureRecentSignIn::SESSION => now()->getTimestamp()])->get('/payout/details')->assertOk();
+    $this->travel(10)->minutes();
+    // Ten minutes later a fresh visit asks again. A mistake in the form does not.
+    $this->get('/payout/details')->assertRedirect('/account/confirm');
+    $this->from('/payout/details')->followingRedirects()->post('/payout/details', [...$this->form, 'bsb' => '1'])->assertOk()->assertInertia(fn ($page) => $page->component('payouts/details'));
+    $this->get('/payout/details')->assertRedirect('/account/confirm');
 });

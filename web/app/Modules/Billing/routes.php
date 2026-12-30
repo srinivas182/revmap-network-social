@@ -52,6 +52,10 @@ Route::middleware(['auth', 'staff:money'])->prefix('admin')->group(function (): 
         Route::post('/days/{id}', 'ahead')->whereNumber('id');
         Route::post('/asks/{id}/refuse', 'refuse')->whereNumber('id')->middleware('recent');
     });
+    Route::controller(InvoicesController::class)->prefix('invoices')->group(function (): void {
+        Route::get('/', 'index');
+        Route::get('/download', 'download')->middleware('throttle:form');
+    });
     Route::controller(AdminPackagesController::class)->prefix('packages')->group(function (): void {
         Route::get('/', 'index');
         Route::post('/', 'store')->middleware('recent');

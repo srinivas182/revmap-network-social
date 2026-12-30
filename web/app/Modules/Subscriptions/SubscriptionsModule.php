@@ -58,7 +58,7 @@ final class SubscriptionsModule extends Module
     public function menuFor(RoleContext $role): array
     {
         if ($role->role === Role::Admin) {
-            return [new MenuItem('Subscriptions', '/admin/subscriptions', 'subscriptions', 19, StaffArea::Money)];
+            return [new MenuItem('Subscription plan', '/admin/subscriptions', 'subscriptions', 19, StaffArea::Money)];
         }
 
         $has = $role->approved && app(Features::class)->enabled('module.subscriptions', auth()->user()) && ! app(Subscriptions::class)->isCovered($role) && ($role->role !== Role::Agency || $role->maySpend()) && app(Subscriptions::class)->plan($role->role) !== null;

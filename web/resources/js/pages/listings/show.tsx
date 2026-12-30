@@ -36,8 +36,9 @@ export default function Show({ listing, moves, history, needsPackage, life, pack
         <>
             <Head title={listing.address} />
             <Link href={listing.byOwner ? '/sell' : '/listings'} className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />{listing.byOwner ? 'My home' : 'My listings'}</Link>
-            <PageTitle title={listing.address || 'New listing'} actions={<>{pulse && listing.publishedAt !== null && <ButtonLink look="line" href={`/pulse/${listing.id}`}><Activity size={18} aria-hidden />Property pulse</ButtonLink>}{!listing.fromCrm && !isOff && <ButtonLink look="line" href={`/listings/${listing.id}/edit?step=details`}><Pencil size={18} aria-hidden />Edit</ButtonLink>}</>}>{listing.headline}</PageTitle>
+            <PageTitle title={listing.address || 'New listing'} actions={<>{pulse && listing.publishedAt !== null && <ButtonLink look="line" href={`/pulse/${listing.id}`}><Activity size={18} aria-hidden />Property pulse</ButtonLink>}{!listing.fromCrm && !isOff && listing.status !== 'sold' && <ButtonLink look="line" href={`/listings/${listing.id}/edit?step=details`}><Pencil size={18} aria-hidden />Edit</ButtonLink>}</>}>{listing.headline}</PageTitle>
             {isOff && <div className="mb-4"><Notice><strong className="block">{listing.statusLabel}. You can read it, not change it.</strong>{listing.fromCrm ? 'Put it back on the market in your CRM, and it arrives here by itself.' : 'To change it, press Open as a draft under Next step.'}</Notice></div>}
+            {listing.status === 'sold' && <div className="mb-4"><Notice><strong className="block">This home is sold.</strong>A sold home cannot be changed or put on the market again.</Notice></div>}
             {listing.fromCrm && !isOff && <div className="mb-4"><Notice>This listing comes from your CRM. Change it there, and it arrives here by itself.</Notice></div>}
             {listing.notes.length > 0 && <div className="mb-4"><Notice tone="warn"><strong className="block">Please look at this</strong>{listing.notes.map((note) => <p key={note}>{note}</p>)}</Notice></div>}
             {errors.status && <div className="mb-4"><Notice tone="bad">{errors.status}</Notice></div>}
@@ -52,7 +53,7 @@ export default function Show({ listing, moves, history, needsPackage, life, pack
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     {helper && <Helper key={`${listing.id}-${listing.status}`} id={listing.id} />}
                     <Card title="Photos">{listing.media.length === 0 && listing.fromCrm ? <Empty title="No photos yet">They arrive with the next update.</Empty> : <Photos listing={listing.id} media={listing.media} locked={listing.fromCrm || isOff || isOver} />}</Card>
-                    {papers && <HomePapers home={listing.id} />}
+                    {papers && <HomePapers home={listing.id} locked={listing.status === 'sold'} />}
                     <Card title="Description"><p className="whitespace-pre-line">{listing.description ?? 'Nothing written yet.'}</p>{listing.features.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">{listing.features.map((one) => <li key={one} className="rounded-pill bg-canvas px-3.5 py-1.5">{one}</li>)}</ul>}</Card>
                 </div>
                 <div className="grid gap-4 lg:gap-5">
@@ -63,6 +64,7 @@ export default function Show({ listing, moves, history, needsPackage, life, pack
                     {sellers && !listing.byOwner && !listing.is_rental && !isOff && !isOver && <Owner key={listing.id} id={listing.id} />}
                     {people && !isOff && !isOver && <Sellers key={`${people.first}-${people.with.join()}`} id={listing.id} sellers={people} isCard />}
                     {!listing.is_rental && !isOver && !isOff && <PriceGuide key={guide?.link} id={listing.id} guide={guide} isNeeded={needsGuide} />}
+                    {listing.status === 'sold' && !listing.sold_price && !listing.fromCrm && <SoldPrice id={listing.id} />}
                     {buyer && <Card title="Who bought it" note="only you see this"><p className="font-semibold">{buyer.lead ? <Link href={`/leads/${buyer.lead}`} className="text-action-dark hover:underline">{buyer.name}</Link> : buyer.name}</p>{(buyer.email ?? buyer.phone) && <p className="text-ink-soft wrap-anywhere">{[buyer.phone, buyer.email].filter(Boolean).join(', ')}</p>}</Card>}
                     {listing.visits.length > 0 && <Card title="Open times"><ul>{listing.visits.map((visit) => <li key={visit.start} className="border-t border-line py-2.5 font-medium first:border-0">{formatDateTime(visit.start)}</li>)}</ul></Card>}
                     <Card title="History"><ol>{history.map((event) => <li key={event.id} className="border-t border-line py-2.5 first:border-0 first:pt-0"><p className="font-semibold">{event.kind === 'created' ? 'Added' : event.kind === 'status' ? `Now ${(event.changes.status?.[1] ?? '').replace('_', ' ')}` : `Changed ${Object.keys(event.changes).map(name).join(', ').toLowerCase()}`}</p>{event.kind === 'changed' && Object.entries(event.changes).filter(([key]) => ['price', 'price_text', 'rent_week', 'headline'].includes(key)).map(([key, [before, after]]) => <p key={key} className="text-ink-soft wrap-anywhere">{before ?? 'Empty'} to {after ?? 'empty'}</p>)}<p className="text-sm text-ink-soft">{event.who}, {formatDateTime(event.at)}</p></li>)}</ol></Card>
@@ -104,4 +106,10 @@ function LifeLine({ life, isOff }: { life: Life; isOff: boolean }) {
         : isOff && life.until ? `Bring it back by ${formatDate(life.until)}, or it needs a new package.`
         : `If you take it off the market, ${life.days === 0 ? 'coming back needs a new package.' : `you have ${life.days} ${life.days === 1 ? 'day' : 'days'} to bring it back. After that it needs a new package.`}`;
     return <><p className="mt-3 rounded-control bg-canvas p-3 text-sm">{words}</p>{life.rate && <DayRate rate={life.rate} mine={!life.byOwner} />}</>;
+}
+
+/** Some agents mark a home as sold first, and know the price later. */
+function SoldPrice({ id }: { id: number }) {
+    const form = useForm({ status: 'sold', sold_price: '', show_sold_price: false });
+    return <Card title="What was it sold for?" note="only once"><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`/listings/${id}/status`, { preserveScroll: true }); }}><TextField label="Sold price ($)" required inputMode="numeric" value={form.data.sold_price === '' ? '' : Number(form.data.sold_price).toLocaleString('en-AU')} onChange={(event) => form.setData('sold_price', event.target.value.replace(/\D/g, ''))} error={form.errors.sold_price} /><label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={form.data.show_sold_price} onChange={(event) => form.setData('show_sold_price', event.target.checked)} className="size-6 accent-action" />Show it on the website</label><Button type="submit" busy={form.processing} disabled={form.data.sold_price === ''} className="w-full">Save</Button></form></Card>;
 }

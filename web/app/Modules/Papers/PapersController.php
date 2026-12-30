@@ -38,6 +38,7 @@ final readonly class PapersController
     public function store(#[CurrentUser] User $user, Request $request, int $home): JsonResponse
     {
         abort_unless($this->homes->mayRun($user, $this->current->get(), $home), 404);
+        $this->notSold($home);
         $input = $request->validate(['file' => self::RULES, 'kind' => ['required', Rule::in(array_keys(Paper::KINDS))], 'public' => ['required', 'boolean'], 'sent' => ['required', 'boolean']], ['file.required' => 'Choose a file.', 'file.mimes' => 'Use a PDF or a photo.', 'file.max' => 'Use a file under 15 MB.', 'kind.required' => 'Choose what it is.']);
         $paper = $this->shelf->add($home, $user, $request->file('file'), $input['kind'], (bool) $input['public'], (bool) $input['sent']);
         $this->audit->record('paper.added', "listing:{$home}", after: ['kind' => $paper->kind, 'public' => $paper->is_public, 'sent' => $paper->is_sent]);
@@ -48,6 +49,7 @@ final readonly class PapersController
     public function change(#[CurrentUser] User $user, Request $request, int $id): JsonResponse
     {
         $paper = $this->mine($user, $id);
+        $this->notSold($paper->listing_id);
         $input = $request->validate(['kind' => ['sometimes', Rule::in(array_keys(Paper::KINDS))], 'public' => ['sometimes', 'boolean'], 'sent' => ['sometimes', 'boolean']]);
         $paper->update(array_filter(['kind' => $input['kind'] ?? null, 'is_public' => isset($input['public']) ? (bool) $input['public'] : null, 'is_sent' => isset($input['sent']) ? (bool) $input['sent'] : null], fn (mixed $one): bool => $one !== null));
         $this->audit->record('paper.changed', "listing:{$paper->listing_id}", after: ['kind' => $paper->kind, 'public' => $paper->is_public, 'sent' => $paper->is_sent]);
@@ -58,6 +60,7 @@ final readonly class PapersController
     public function drop(#[CurrentUser] User $user, int $id): JsonResponse
     {
         $paper = $this->mine($user, $id);
+        $this->notSold($paper->listing_id);
         $this->shelf->drop($paper);
         $this->audit->record('paper.removed', "listing:{$paper->listing_id}", after: ['kind' => $paper->kind]);
 
@@ -126,6 +129,12 @@ final readonly class PapersController
         abort_if($this->public->find($home) === null, 404);
 
         return $this->homes->home($home) ?? abort(404);
+    }
+
+    /** A sold home stays as it was on the day of the sale, with its documents. */
+    private function notSold(int $home): void
+    {
+        abort_if($this->public->find($home)?->status === 'sold', 409, 'This home is sold. Its documents cannot be changed.');
     }
 
     private function mine(User $user, int $id): Paper

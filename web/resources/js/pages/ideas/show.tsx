@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft } from '@/ui/icons';
+import { ArrowLeft, ChevronDown, PartyPopper } from '@/ui/icons';
 import { formatDateTime, formatDate } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';
@@ -84,9 +84,9 @@ function Live({ id, ready, prize, today, others, signature }: { id: number; read
     const form = useForm({ message: ready[0] ?? '', on: today });
     const at = ready.indexOf(form.data.message);
     return (
-        <details className="rounded-card border border-line bg-surface">
-            <summary className="flex min-h-13 cursor-pointer items-center px-5 font-semibold">Thank them now, without watching</summary>
-            <form className="space-y-4 px-5 pb-5" onSubmit={(event) => { event.preventDefault(); form.post(`/admin/ideas/${id}/live`, { preserveScroll: true }); }}>
+        <details className="group overflow-hidden rounded-card border border-action bg-surface">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 bg-action-soft px-5 font-semibold text-action-dark hover:bg-action hover:text-white"><PartyPopper size={20} aria-hidden /><span className="flex-1">Thank them now, without watching</span><ChevronDown size={20} aria-hidden className="transition group-open:rotate-180" /></summary>
+            <form className="space-y-4 px-5 py-5" onSubmit={(event) => { event.preventDefault(); form.post(`/admin/ideas/${id}/live`, { preserveScroll: true }); }}>
                 <div><TextArea label="Thank-you" help="Everyone can read this on the wall. Do not say what it was about." required rows={3} maxLength={300} value={form.data.message} onChange={(event) => form.setData('message', event.target.value)} error={form.errors.message} /><button type="button" onClick={() => form.setData('message', ready[(at + 1) % ready.length] ?? '')} className="min-h-11 font-medium text-action-dark hover:underline">Other words</button></div>
                 <TextField required label="Live since" type="date" max={today} value={form.data.on} onChange={(event) => form.setData('on', event.target.value)} error={form.errors.on} />
                 <p className="rounded-control bg-canvas px-4 py-3">{prize === null ? 'Give it a score first. The score decides the credits.' : `The first person gets ${creditWords(prize)}${others > 0 ? `, and ${others === 1 ? 'the other one gets' : `the other ${others} get`} a thank-you` : ''}.`} The email is signed by: {signature}.</p>

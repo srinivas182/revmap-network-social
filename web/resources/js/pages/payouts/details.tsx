@@ -1,21 +1,22 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, Building2, Check, HeartHandshake, Scale, User, type LucideIcon } from '@/ui/icons';
 import { useRef, useState } from 'react';
-import { Button } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';
+import { formatMoney } from '@/lib/format';
 import { TextField } from '@/ui/field';
 import { SignBox } from '@/ui/sign-box';
 import { PlaceFields } from '@/ui/place-fields';
 
 type Now = { kind: string; tax: string; abn: string; name: string; street: string; suburb: string; state: string; postcode: string; bankEnd: string; status: string; reason: string | null };
-type Props = { kinds: { key: string; label: string }[]; states: string[]; percent: number; over: number; days: number; now: Now | null; me: string };
+type Props = { kinds: { key: string; label: string }[]; states: string[]; percent: number; over: number; days: number; now: Now | null; me: string; moving: number };
 type Seen = { words: string; name: string | null; gst: boolean | null };
 
 const steps = ['Who', 'Tax', 'Address', 'Bank', 'Sign'];
 const icons: Record<string, LucideIcon> = { person: User, company: Building2, trust: Scale, charity: HeartHandshake };
 const where: Record<string, number> = { kind: 0, tax: 1, abn: 1, name: 2, street: 2, suburb: 2, state: 2, postcode: 2, holder: 3, bsb: 3, number: 3, signed: 4, agree: 4 };
 
-export default function Details({ kinds, states, percent, over, days, now, me }: Props) {
+export default function Details({ kinds, states, percent, over, days, now, me, moving }: Props) {
     const form = useForm({ kind: now?.kind ?? '', tax: now?.tax ?? '', abn: now?.abn ?? '', name: now?.name ?? me, street: now?.street ?? '', suburb: now?.suburb ?? '', state: now?.state ?? '', postcode: now?.postcode ?? '', holder: '', bsb: '', number: '', signed: '', drawn: '', agree: false });
     const [step, setStep] = useState(0);
     const [seen, setSeen] = useState<Seen | null>(null);
@@ -40,6 +41,15 @@ export default function Details({ kinds, states, percent, over, days, now, me }:
     const save = () => form.post('/payout/details', { onError: (all) => { const first = Math.min(...Object.keys(all).map((key) => where[key] ?? 4)); go(first); } });
     const next = () => (step === 0 ? data.kind === '' ? form.setError('kind', 'Choose one.') : (form.clearErrors(), go(1)) : step === 1 ? void check() : step === 2 ? need('name', 'street', 'suburb', 'state', 'postcode') && go(3) : step === 3 ? (!newBank || need('holder', 'bsb', 'number')) && go(4) : save());
     const field = (name: 'name' | 'street' | 'suburb' | 'postcode' | 'holder' | 'bsb' | 'number' | 'abn' | 'signed') => ({ value: data[name], onChange: (event: { target: { value: string } }) => form.setData(name, event.target.value), error: errors[name] });
+
+    if (moving > 0) return (
+        <div className="mx-auto max-w-2xl">
+            <Head title="Tax and bank details" />
+            <Link href="/payout" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Move money to my bank</Link>
+            <PageTitle title="Tax and bank details">You cannot change them just now.</PageTitle>
+            <Card title={`${formatMoney(moving)} is on its way`}><p>This money goes to your account ending in <strong>{now?.bankEnd}</strong>. You can change your details when it has arrived.</p><p className="mt-2">Is the account wrong? Cancel the payment first. The money is back in your wallet at once, and then you change your details.</p><ButtonLink href="/payout" className="mt-4 w-full">See my payments</ButtonLink></Card>
+        </div>
+    );
 
     return (
         <div ref={top} className="mx-auto max-w-2xl scroll-mt-20">

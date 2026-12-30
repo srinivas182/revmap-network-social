@@ -39,7 +39,7 @@ use Inertia\Response;
 final class ListingsController
 {
     private const NEEDS = [
-        'category' => 'Choose the type of property.', 'beds' => 'Count the bedrooms and the bathrooms. A studio has 0 bedrooms.', 'land_m2' => 'Type the land size.', 'building_m2' => 'Type the building size.', 'headline' => 'Write a headline.',
+        'category' => 'Choose the type of property.', 'beds' => 'Count the bedrooms and the bathrooms. A house has one bedroom or more. Only a studio, a unit or a flat may have 0.', 'land_m2' => 'Type the land size.', 'building_m2' => 'Type the building size.', 'headline' => 'Write a headline.',
         'description' => 'Write 20 words or more.', 'price' => 'Type the price. You choose below if buyers see it.', 'rent_week' => 'Type the rent for a week.', 'street' => 'Fill in the street, suburb, state and postcode.',
     ];
 
@@ -97,12 +97,17 @@ final class ListingsController
         return Inertia::render('listings/edit', ['listing' => null, 'options' => $this->options(), 'same' => null, 'sellers' => null, 'zone' => null, 'ai' => null]);
     }
 
-    public function edit(#[CurrentUser] User $user, AiDesk $desk, int $id): Response
+    public function edit(#[CurrentUser] User $user, AiDesk $desk, int $id): Response|RedirectResponse
     {
         $listing = $this->find($user, $id)->load(['media', 'visits']);
+
+        if ($listing->status === Status::Sold) {
+            return redirect("/listings/{$id}")->with('message', Listing::SOLD)->with('tone', 'bad');
+        }
+
         $same = ! $listing->status->isPublic() && $listing->status !== Status::Draft ? null : $this->twin($listing, $user);
 
-        return Inertia::render('listings/edit', ['listing' => $this->full($listing), 'options' => $this->options(), 'same' => $same, 'sellers' => $this->sellers($listing), 'zone' => HomeTime::zone($listing->state), 'ai' => $desk->offer($user, $this->current->get()?->agencyId)]);
+        return Inertia::render('listings/edit', ['listing' => $this->full($listing), 'options' => $this->options(), 'same' => $same, 'sellers' => $this->sellers($listing, $user), 'zone' => HomeTime::zone($listing->state), 'ai' => $desk->offer($user, $this->current->get()?->agencyId)]);
     }
 
     public function show(#[CurrentUser] User $user, Packages $packages, int $id): Response
@@ -112,7 +117,7 @@ final class ListingsController
         return Inertia::render('listings/show', [
             'asked' => $listing->is_rental ? (object) [] : (object) app(HomeBuyers::class)->asked($listing->id), 'buyer' => app(HomeBuyers::class)->of($listing->id),
             'helper' => app(Features::class)->enabled('listings.helper', $user),
-            'sellers' => $this->sellers($listing),
+            'sellers' => $this->sellers($listing, $user),
             'guide' => $listing->guide === null ? null : ['name' => $listing->guide['name'], 'on' => $listing->guide['on'], 'link' => $this->files->url($listing->guide['place'], $listing->guide['path'])], 'needsGuide' => $listing->guide === null && $listing->state === 'VIC' && $listing->kind === Kind::Residential && ! $listing->is_rental && in_array($listing->status, [Status::Active, Status::ComingSoon, Status::Draft], true),
             'offers' => app(HomeOffers::class)->of($listing->id, null), 'zone' => HomeTime::zone($listing->state), 'listing' => $this->full($listing), 'needsPackage' => $this->listings->needsPackage($listing), 'life' => app(PackageLife::class)->of([$listing->id])[$listing->id] ?? null, 'package' => $listing->package === null ? null : ($packages->names([$listing->package])[$listing->package] ?? null),
             'moves' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label()], $this->moves($listing)),
@@ -128,6 +133,7 @@ final class ListingsController
         $listing = $this->find($user, $id);
         abort_if($listing->fromCrm(), 409, 'Change this in your CRM. It arrives here by itself.');
         abort_if($listing->isPutAway(), 409, 'This home is off the market. Open it as a draft first.');
+        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
         $input = $request->validate(ListingInput::rules(), ListingInput::WORDS);
 
         // A day that is over is no mistake when it was here before. A new one is.
@@ -166,6 +172,15 @@ final class ListingsController
         $input = $request->validate(['status' => ['required', Rule::enum(Status::class)], 'sold_price' => ['nullable', 'integer', 'min:1', 'max:2000000000'], 'show_sold_price' => ['nullable', 'boolean'], 'sold_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'buyer' => ['nullable', 'array:lead,name,email,phone'], 'buyer.lead' => ['nullable', 'integer', Rule::in(array_keys(app(HomeBuyers::class)->asked($listing->id)))], 'buyer.name' => ['nullable', 'required_with:buyer.email,buyer.phone', 'string', 'max:120'], 'buyer.email' => ['nullable', 'email:rfc,filter', 'max:190'], 'buyer.phone' => ['nullable', 'string', 'max:25', new PhoneNumber]], ['buyer.name.required_with' => 'Write the name of the buyer.']);
         $to = Status::from($input['status']);
+
+        // The one thing that may come later: what it was sold for. Fees and bonuses wait for it.
+        if ($listing->status === Status::Sold && $to === Status::Sold && $listing->sold_price === null && filled($input['sold_price'] ?? null)) {
+            $this->listings->save($listing, ['sold_price' => (int) $input['sold_price'], 'show_sold_price' => (bool) ($input['show_sold_price'] ?? false)], $user);
+
+            return back()->with('message', 'The sold price is written down.');
+        }
+
+        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
         abort_if($listing->fromCrm() && ! in_array($to, $this->moves($listing), true), 409, 'Change this in your CRM. It arrives here by itself.');
 
         if (in_array($to->value, Status::live(), true) && ! in_array($listing->status->value, Status::live(), true)) {
@@ -207,6 +222,7 @@ final class ListingsController
     public function addPhotos(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         $listing = $this->find($user, $id);
+        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
         $request->validate(['photos' => ['required', 'array', 'max:40'], 'photos.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:30720'], 'kind' => ['nullable', Rule::in(['photo', 'floorplan'])]], ['photos.*.mimes' => 'Use JPG, PNG or WebP photos.', 'photos.*.max' => 'Use photos under 30 MB.']);
         $position = (int) $listing->media()->max('position');
         $again = 0;
@@ -237,19 +253,27 @@ final class ListingsController
     {
         $listing = $this->find($user, $id);
         abort_if($listing->isPutAway(), 409, 'This home is off the market. Open it as a draft first.');
+        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
         abort_if($listing->agency_id === null || $listing->by_owner, 404);
         $input = $request->validate(['agents' => ['present', 'array', 'max:3'], 'agents.*' => ['integer', 'distinct'], 'first' => ['nullable', 'integer']], ['agents.max' => 'A home can have four agents at most.']);
         $team = array_keys($directory->team($listing->agency_id));
         $first = $listing->agent_id;
 
-        // The agency gives a home to an agent. An agent cannot give their own home away, or take one.
         if (isset($input['first']) && (int) $input['first'] !== $first) {
-            abort_unless(in_array($this->current->get()?->role, [Role::Agency, Role::Staff], true) && ! $listing->fromCrm(), 403);
+            // The agency decides, and so does the agent who stands first now. The others cannot take the first place.
+            abort_unless(self::mayLead($listing, $user, $this->current->get()?->role), 403);
             $first = in_array((int) $input['first'], $team, true) ? (int) $input['first'] : throw ValidationException::withMessages(['first' => 'Choose somebody of your team.']);
         }
 
         // The order is the order on the page of the home: second, third, fourth.
-        $this->listings->save($listing, ['agent_id' => $first, 'with_agents' => array_values(array_diff(array_intersect(array_map(intval(...), $input['agents']), $team), [$first]))], $user);
+        $others = array_values(array_diff(array_intersect(array_map(intval(...), $input['agents']), $team), [$first]));
+
+        // An agent who gives the first place away stays on the home. Only the agency takes somebody off it.
+        if ($listing->agent_id === $user->id && $first !== $user->id && ! in_array($user->id, $others, true)) {
+            $others = [...array_slice($others, 0, 2), $user->id];
+        }
+
+        $this->listings->save($listing, ['agent_id' => $first, 'with_agents' => $others], $user);
 
         return back()->with('message', 'Saved.');
     }
@@ -259,6 +283,7 @@ final class ListingsController
     {
         $listing = $this->find($user, $id);
         abort_if($listing->isPutAway(), 409, 'This home is off the market. Open it as a draft first.');
+        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
         $request->validate(['guide' => ['required', 'file', 'mimes:pdf', 'max:10240']], ['guide.required' => 'Choose the PDF.', 'guide.mimes' => 'Use a PDF.', 'guide.max' => 'Use a PDF under 10 MB.']);
         $this->listings->keepGuide($listing, (string) $request->file('guide')->get(), Str::limit($request->file('guide')->getClientOriginalName(), 100, ''), $files, $user);
 
@@ -269,6 +294,7 @@ final class ListingsController
     {
         $listing = $this->find($user, $id);
         abort_if($listing->isPutAway(), 409, 'This home is off the market. Open it as a draft first.');
+        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
         $listing->guide === null || $files->delete($listing->guide['place'], $listing->guide['path']);
         $this->listings->save($listing, ['guide' => null], $user);
 
@@ -278,6 +304,7 @@ final class ListingsController
     public function arrangePhotos(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         $listing = $this->find($user, $id);
+        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
 
         foreach ($request->validate(['order' => ['required', 'array', 'max:200'], 'order.*' => ['integer', 'distinct']])['order'] as $position => $media) {
             $listing->media()->whereKey($media)->update(['position' => $position]);
@@ -290,7 +317,9 @@ final class ListingsController
 
     public function photo(#[CurrentUser] User $user, Request $request, int $id, int $media): RedirectResponse
     {
-        $one = $this->find($user, $id)->media()->findOrFail($media);
+        $listing = $this->find($user, $id);
+        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
+        $one = $listing->media()->findOrFail($media);
 
         if ($request->boolean('again')) {
             $one->update(['status' => 'waiting', 'error' => null, 'tries' => 0]);
@@ -305,6 +334,7 @@ final class ListingsController
     public function removePhoto(#[CurrentUser] User $user, int $id, int $media): RedirectResponse
     {
         $listing = $this->find($user, $id);
+        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
         RemovePhoto::dispatchSync($listing->media()->findOrFail($media)->id);
         $this->listings->touched($listing, ['photos']);
 
@@ -374,13 +404,19 @@ final class ListingsController
     }
 
     /** @return array{first: int|null, team: array<int, string>|object, with: list<int>, mayChoose: bool}|null who sells this home; null when nobody can be chosen */
-    private function sellers(Listing $listing): ?array
+    private function sellers(Listing $listing, User $user): ?array
     {
         if ($listing->agency_id === null || $listing->by_owner) {
             return null;
         }
 
-        return ['first' => $listing->agent_id, 'team' => (object) app(AgencyDirectory::class)->team($listing->agency_id), 'with' => $listing->with_agents, 'mayChoose' => ! $listing->fromCrm() && in_array($this->current->get()?->role, [Role::Agency, Role::Staff], true)];
+        return ['first' => $listing->agent_id, 'team' => (object) app(AgencyDirectory::class)->team($listing->agency_id), 'with' => $listing->with_agents, 'mayChoose' => self::mayLead($listing, $user, $this->current->get()?->role)];
+    }
+
+    /** Who may choose the primary agent of a home. */
+    private static function mayLead(Listing $listing, User $user, ?Role $role): bool
+    {
+        return ! $listing->fromCrm() && (in_array($role, [Role::Agency, Role::Staff], true) || $listing->agent_id === $user->id);
     }
 
     /** @return array<string, mixed> */

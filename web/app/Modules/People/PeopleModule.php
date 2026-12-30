@@ -127,7 +127,7 @@ final class PeopleModule extends Module
             new SettingDefinition('people.community-alone', 'A community group has its own login', 'On: the group role cannot stand beside another role. Off: one login can have both. Who has both today keeps them.', 'boolean', true),
             new SettingDefinition('people.highest-first', 'Open the highest role after sign-in', 'Off: someone starts in the role they used last. On: they start in the first role of the list below that they have.', 'boolean', false),
             new SettingDefinition('people.group-titles', 'Titles in a community group', 'With commas between them. A person chooses one when their group asks to be checked. Taking one away changes nothing for who has it.', 'text', 'President, Chairperson, Secretary, Treasurer, Committee member, Principal, Manager, Coordinator, Volunteer', ['max:600', 'regex:/^[^\d<>]+$/']),
-            new SettingDefinition('people.role-order', 'The order of the roles, the highest first', 'It counts while “Open the highest role after sign-in” is on, and only for roles that are approved. With commas between them. A role that is not named comes last.', 'text', FirstRole::ORDER, ['regex:/^[a-z-]+( ?, ?[a-z-]+)*$/']),
+            new SettingDefinition('people.role-order', 'The order of the roles, the highest first', 'It counts while “Open the highest role after sign-in” is on, and only for roles that are approved. Move a role up or down.', 'text', FirstRole::ORDER, ['regex:/^(?:'.str_replace(',', '|', FirstRole::ORDER).')(?: ?, ?(?:'.str_replace(',', '|', FirstRole::ORDER).'))*$/']),
         ];
     }
 
