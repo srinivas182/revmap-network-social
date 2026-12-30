@@ -24,6 +24,7 @@ Route::middleware('module:inspections.on')->controller(VisitorController::class)
         Route::post('/change', 'change');
         Route::post('/cancel', 'cancel');
         Route::post('/feedback', 'feedback');
+        Route::post('/news', 'news');
     });
     Route::get('/my-visits', 'mine')->middleware('auth');
 });

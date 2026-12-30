@@ -9,7 +9,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
-/** Who introduced whom. Every question starts at one member and looks down, never up. */
+/** Who introduced whom. A member only looks down, never up. SRE looks up too. */
 final class Family
 {
     /** Deeper than this, people have nothing to do with the member any more. */
@@ -31,6 +31,21 @@ final class Family
         }
 
         return $found;
+    }
+
+    /** @return list<int> who brought this person, who brought them, and so on. The nearest comes first. Only for SRE */
+    public function above(int $personId): array
+    {
+        $all = [];
+        $now = User::query()->whereKey($personId)->value('introduced_by');
+
+        // The same person twice would be a circle.
+        while ($now !== null && count($all) < 20 && ! in_array((int) $now, [...$all, $personId], true)) {
+            $all[] = (int) $now;
+            $now = User::query()->whereKey($now)->value('introduced_by');
+        }
+
+        return $all;
     }
 
     /** How many steps this person is under the member. Null when they are not, or too far. */

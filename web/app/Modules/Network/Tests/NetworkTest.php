@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Inbox\Contracts\Conversations;
 use App\Modules\People\Contracts\Faces;
 use App\Modules\People\Contracts\Memberships;
+use App\Modules\People\People;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Roles\Role;
@@ -108,4 +109,17 @@ it('shows the photo of everyone in the tree who has one', function (): void {
         $people = collect($page->toArray()['props']['first']['people'])->pluck('photo', 'name');
         expect($people['Ben S.'])->toContain('-s.webp')->and($people['Cat M.'])->toBeNull();
     });
+});
+
+it('shows SRE who stands above and under a member, and shows it to nobody else', function (): void {
+    [$top, $mid, $low] = [User::factory()->create(['name' => 'Tina Top']), User::factory()->create(['name' => 'Mick Middle']), User::factory()->create(['name' => 'Lola Low'])];
+    $mid->forceFill(['introduced_by' => $top->id])->save();
+    $low->forceFill(['introduced_by' => $mid->id])->save();
+    $this->actingAs($top)->get('/admin/network')->assertNotFound();
+    $staff = User::factory()->create(['is_staff' => true]);
+    $staff->forceFill(['last_role' => (string) app(People::class)->add($staff, Role::Admin, null, 'active')->id])->save();
+    $this->actingAs($staff)->get('/admin/network')->assertOk()->assertInertia(fn ($page) => $page->has('most')->where('person', null));
+    $this->get('/admin/network?search=middle')->assertInertia(fn ($page) => $page->has('found', 1)->where('found.0.name', 'Mick Middle'));
+    $this->get("/admin/network?person={$low->id}")->assertInertia(fn ($page) => $page->where('above.0.name', 'Mick Middle')->where('above.1.name', 'Tina Top'));
+    $this->getJson("/admin/network/{$top->id}")->assertJsonPath('people.0.name', 'Mick Middle');
 });

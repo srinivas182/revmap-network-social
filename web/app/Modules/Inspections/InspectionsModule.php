@@ -43,6 +43,7 @@ final class InspectionsModule extends Module
     {
         return [
             new Feature('inspections.on', 'Booking and running visits', 'Buyers book open homes and ask for private visits. Agents check people in with a code on their screen. Needs email.'),
+            new Feature('inspections.weekly', 'News about a visited home, each week', 'Someone who came to see a home hears once a week what is new: the price and the next open home. It stops with one press, or when the home is sold or taken off.'),
             new Feature('inspections.texts', 'Visit reminders by text', 'A text two hours before. Each text costs SRE money. Needs Twilio.'),
         ];
     }

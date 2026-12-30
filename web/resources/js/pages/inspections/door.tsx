@@ -6,7 +6,7 @@ import { newKey } from '@/lib/waiting-list';
 import { Button } from '@/ui/button';
 import { SelectField, TextField } from '@/ui/field';
 
-type Props = { home: null } | { home: { address: string; host: string; link: string }; code: string; agreement: string; person: { name: string | null; email: string | null; phone: string | null } };
+type Props = { home: null } | { inside: boolean; home: { address: string; host: string; link: string }; code: string; agreement: string; person: { name: string | null; email: string | null; phone: string | null } };
 
 export default function Door(props: Props) {
     return (
@@ -18,7 +18,7 @@ export default function Door(props: Props) {
     );
 }
 
-function CheckIn({ home, code, agreement, person }: Extract<Props, { code: string }>) {
+function CheckIn({ inside, home, code, agreement, person }: Extract<Props, { code: string }>) {
     const [form, setForm] = useState({ name: person.name ?? '', email: person.email ?? '', phone: person.phone ?? '', people: '1', member: '', agree: false, company_url: '' });
     // Someone who is signed in is known already.
     const [isMember, setMember] = useState<boolean | null>(person.name ? false : null);
@@ -36,7 +36,9 @@ function CheckIn({ home, code, agreement, person }: Extract<Props, { code: strin
     };
     const text = (field: 'name' | 'email' | 'phone' | 'member') => ({ value: form[field], error: errors[field], onChange: (event: { target: { value: string } }) => setForm({ ...form, [field]: event.target.value }) });
     if (state === 'done' || state === 'waiting') return <div role="status" className="mt-10 text-center"><span aria-hidden className="mx-auto grid size-20 place-items-center rounded-pill bg-good-soft text-good"><Check size={44} /></span><h1 className="mt-4 text-3xl font-bold">{form.name ? `Welcome, ${form.name.split(' ')[0]}` : 'Welcome'}</h1><p className="mt-2 text-lg">{state === 'done' ? 'You are checked in. Go right in.' : 'Go right in. Your phone has a weak signal and is still sending. Keep this page open.'}</p>{state === 'done' && <Link href={home.link} className="mt-6 flex min-h-13 items-center justify-center rounded-control border border-line-strong font-semibold hover:bg-canvas">Photos and floor plan</Link>}
-        {state === 'done' && isMember === false && !person.name && <div className="mt-6 rounded-card bg-action-soft p-4"><p className="text-lg font-semibold">Not a member yet?</p><p className="mt-1">It is free. After you join, you come back to this home.</p><Link href="/join?role=buyer" className="mt-3 flex min-h-13 items-center justify-center rounded-control bg-action font-semibold text-white">Join free</Link></div>}</div>;
+        {state === 'done' && inside && <Link href="/dashboard" className="mt-3 flex min-h-13 items-center justify-center rounded-control bg-action font-semibold text-white">Open my dashboard</Link>}
+        {state === 'done' && isMember === true && !inside && <Link href="/login" className="mt-3 flex min-h-13 items-center justify-center rounded-control bg-action font-semibold text-white">Sign in</Link>}
+        {state === 'done' && isMember === false && !inside && <div className="mt-6 rounded-card bg-action-soft p-4"><p className="text-lg font-semibold">Not a member yet?</p><p className="mt-1">It is free. After you join, you come back to this home.</p><Link href="/join?role=buyer" className="mt-3 flex min-h-13 items-center justify-center rounded-control bg-action font-semibold text-white">Join free</Link><p className="mt-3 text-center">A member already? <Link href="/login" className="inline-flex min-h-11 items-center font-semibold text-action-dark underline">Sign in</Link></p></div>}</div>;
     return (
         <form className="mt-6 space-y-4" noValidate onSubmit={(event: FormEvent) => { event.preventDefault(); setState('sending'); void send(); }}>
             <div><h1 className="text-2xl font-bold">Welcome</h1><p className="mt-0.5 text-lg">{home.address}</p></div>

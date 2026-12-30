@@ -374,3 +374,37 @@ it('says so when a visitor cancelled while the list was open', function (): void
     $booking->update(['status' => 'cancelled']);
     $this->actingAs($this->mia)->post("/inspections/{$booking->id}/came", [], ['X-Inertia' => 'true'])->assertSessionHas('message', "{$booking->name} cancelled this visit. The list is up to date now.");
 });
+
+it('writes to a visitor at the door, and once a week after it until they stop or the home is gone', function (): void {
+    app(Features::class)->change('inspections.weekly', Audience::Everyone, 'test');
+    $visit = ($this->open)('2027-02-01 14:00');
+    $code = Str::afterLast((string) $this->actingAs($this->mia)->get("/inspections/open/{$visit->id}")->inertiaProps('visit.link'), '/');
+    auth()->logout();
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 14:05', 'Australia/Melbourne'));
+    $words = $this->get("/in/{$code}")->inertiaProps('agreement');
+    $come = fn (string $name, string $email) => $this->postJson("/in/{$code}", ['name' => $name, 'phone' => null, 'email' => $email, 'agree' => true, 'agreement' => $words, 'key' => (string) Str::uuid()])->assertOk();
+    $come('Ben Buyer', 'ben@example.test');
+    $come('Nora No', 'nora@example.test');
+    expect(($this->sent)('ben@example.test', 'You are checked in'))->toBeTrue()->and(($this->sent)($this->mia->email, 'Ben Buyer is at'))->toBeTrue()
+        ->and(DB::table('alerts')->where('user_id', $this->mia->id)->where('title', 'like', 'Ben Buyer is at%')->count())->toBe(1);
+    $ben = Booking::query()->where('email', 'ben@example.test')->sole();
+    $this->post('/visit/'.Booking::query()->where('email', 'nora@example.test')->value('token').'/feedback', ['like' => 'no'])->assertSessionHasNoErrors();
+
+    $round = function (string $time): int {
+        Mail::fake();
+        $this->travelTo(CarbonImmutable::parse($time, 'Australia/Melbourne'));
+        $this->artisan('inspections:rounds')->assertSuccessful();
+
+        return Mail::queued(LetterMail::class, fn (LetterMail $mail): bool => str_contains($mail->letter->subject, 'Still open'))->count();
+    };
+    expect($round('2027-02-05 10:00'))->toBe(0)
+        // At night nobody gets one. In the morning Ben does, and Nora said that it is not for her.
+        ->and($round('2027-02-08 22:00'))->toBe(0)->and($round('2027-02-09 10:00'))->toBe(1)->and($round('2027-02-09 10:05'))->toBe(0)->and($round('2027-02-16 10:30'))->toBe(1);
+    $this->get("/visit/{$ben->token}")->assertInertia(fn ($page) => $page->where('visit.news', true));
+    $this->post("/visit/{$ben->token}/news", ['on' => false])->assertSessionHasNoErrors();
+    expect($round('2027-02-24 10:30'))->toBe(0);
+    $this->post("/visit/{$ben->token}/news", ['on' => true]);
+    $this->home->update(['status' => 'sold']);
+    expect($round('2027-03-04 10:30'))->toBe(0);
+    $this->get("/visit/{$ben->token}")->assertInertia(fn ($page) => $page->where('visit.news', null));
+});

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Rewards;
 
 use App\Models\User;
+use App\Modules\Billing\Contracts\Receipts;
 use App\Modules\Sharing\Contracts\Brought;
 use App\Modules\Sharing\Contracts\ShareTrail;
 use Carbon\CarbonImmutable;
@@ -57,7 +58,6 @@ final class MyRewardsController
             $buyer = $terms->credit === 'buyer';
             $over = $terms->release === 'closed' ? 'when the home is sold, taken off for good, or after 12 months' : 'when the home is sold';
             $bought = array_filter($mine, fn (Brought $one): bool => $one->step === 'bought') !== [];
-            $counts = array_count_values(array_map(fn (Brought $one): string => $one->step, $mine));
             [$state, $words] = match (true) {
                 $pot->status === 'check' && $terms->empty === 'hold' && ! $buyer => ['SRE looks at it', 'A person at SRE looks at who shared this home.'],
                 $pot->status === 'check' => ['SRE looks at it', 'The home is sold, and nobody is marked as the buyer. SRE asks the agent who bought it.'],
@@ -67,10 +67,27 @@ final class MyRewardsController
                 $pot->ready_on->isFuture() => ['Sold', 'The bonus is divided after the waiting days. '.($buyer && ! $bought ? 'It goes to who brought the buyer. Nobody you brought is marked as the buyer now.' : 'Then your part stands here.')],
                 default => [$terms->release === 'closed' ? 'Package over' : 'Sold', 'The bonus is being divided now. Look again in a few minutes.'],
             };
-            $all[] = ['id' => $home, 'about' => Str::after($pot->source->about, ', '), 'state' => $state, 'words' => $words, 'on' => $pot->status === 'waiting' && $pot->ready_on?->isFuture() ? $pot->ready_on->toIso8601String() : null, 'steps' => array_map(fn (string $step, int $many): string => ($many === 1 ? '1 person you brought ' : "{$many} people you brought ").(self::DID[$step] ?? $step), array_keys($counts), $counts)];
+            $all[] = ['id' => $home, 'about' => Str::after($pot->source->about, ', '), 'state' => $state, 'words' => $words, 'on' => $pot->status === 'waiting' && $pot->ready_on?->isFuture() ? $pot->ready_on->toIso8601String() : null, 'steps' => $this->did($mine)];
+        }
+
+        // An agency that pays once a month: the bonus is worked out from what was paid, so the member must know why nothing is here.
+        foreach (app(Receipts::class)->notPaidYet(array_values(array_diff($shared, array_column($all, 'id')))) as $home => $words) {
+            $steps = array_filter($this->trail->forHome($home), fn (Brought $one): bool => $one->step !== 'opened' && in_array($user->id, array_column($one->shares, 'user'), true));
+            $steps === [] || $all[] = ['id' => $home, 'about' => Str::after($words, ': '), 'state' => 'Waits for the agency', 'words' => 'The agency pays this package with its monthly bill. The bonus is worked out when that bill is paid.', 'on' => null, 'steps' => $this->did($steps)];
         }
 
         return $all;
+    }
+
+    /**
+     * @param  array<int, Brought>  $steps
+     * @return list<string>
+     */
+    private function did(array $steps): array
+    {
+        $counts = array_count_values(array_map(fn (Brought $one): string => $one->step, $steps));
+
+        return array_map(fn (string $step, int $many): string => ($many === 1 ? '1 person you brought ' : "{$many} people you brought ").(self::DID[$step] ?? $step), array_keys($counts), array_values($counts));
     }
 
     public function __invoke(#[CurrentUser] User $user): Response

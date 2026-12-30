@@ -17,6 +17,14 @@ interface Receipts
     /** What came in for this home so far, without GST and refunds, in cents. */
     public function forHome(int $listingId): int;
 
+    /**
+     * Homes whose package stands on the monthly bill of an agency, and is not paid yet.
+     *
+     * @param  list<int>  $listingIds
+     * @return array<int, string> listing => the package and the home, in words
+     */
+    public function notPaidYet(array $listingIds): array;
+
     /** The first day this customer paid for this kind of thing. */
     public function firstPaid(int $payerId, string $kind): ?CarbonImmutable;
 }

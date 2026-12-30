@@ -44,6 +44,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable|null $reminded_at
  * @property CarbonImmutable|null $texted_at
  * @property CarbonImmutable|null $agent_told_at
+ * @property CarbonImmutable|null $noted_at the last weekly news about the home
+ * @property CarbonImmutable|null $quiet_at the visitor wants no more of it
  * @property CarbonImmutable|null $cleared_at
  * @property CarbonImmutable $created_at
  */
@@ -53,7 +55,7 @@ final class Booking extends Model
 
     protected $hidden = ['token'];
 
-    protected $attributes = ['key' => null, 'visit_id' => null, 'is_private' => false, 'by_video' => false, 'agency_id' => null, 'agent_id' => null, 'person_id' => null, 'lead_id' => null, 'email' => null, 'phone' => null, 'people' => 1, 'agreed' => null, 'status' => 'booked', 'sequence' => 0, 'reason' => null, 'came_at' => null, 'came_by' => null, 'feedback' => null, 'thanked_at' => null, 'reminded_at' => null, 'texted_at' => null, 'agent_told_at' => null, 'cleared_at' => null];
+    protected $attributes = ['key' => null, 'visit_id' => null, 'is_private' => false, 'by_video' => false, 'agency_id' => null, 'agent_id' => null, 'person_id' => null, 'lead_id' => null, 'email' => null, 'phone' => null, 'people' => 1, 'agreed' => null, 'status' => 'booked', 'sequence' => 0, 'reason' => null, 'came_at' => null, 'came_by' => null, 'feedback' => null, 'thanked_at' => null, 'reminded_at' => null, 'texted_at' => null, 'agent_told_at' => null, 'noted_at' => null, 'quiet_at' => null, 'cleared_at' => null];
 
     /** One person in the trail of a shared link. */
     public function mark(): string
@@ -63,7 +65,7 @@ final class Booking extends Model
 
     protected function casts(): array
     {
-        return ['is_private' => 'boolean', 'by_video' => 'boolean', 'feedback' => 'array', 'people' => 'integer', 'sequence' => 'integer', ...array_fill_keys(['starts_at', 'ends_at', 'came_at', 'thanked_at', 'reminded_at', 'texted_at', 'agent_told_at', 'cleared_at', 'created_at'], 'immutable_datetime')];
+        return ['is_private' => 'boolean', 'by_video' => 'boolean', 'feedback' => 'array', 'people' => 'integer', 'sequence' => 'integer', ...array_fill_keys(['starts_at', 'ends_at', 'came_at', 'thanked_at', 'reminded_at', 'texted_at', 'agent_told_at', 'noted_at', 'quiet_at', 'cleared_at', 'created_at'], 'immutable_datetime')];
     }
 
     /** @param Builder<self> $query */

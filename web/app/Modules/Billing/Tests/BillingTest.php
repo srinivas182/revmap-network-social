@@ -9,6 +9,7 @@ use App\Modules\Billing\Bill;
 use App\Modules\Billing\BillingSamples;
 use App\Modules\Billing\Campaign;
 use App\Modules\Billing\Checkout;
+use App\Modules\Billing\Contracts\Receipts;
 use App\Modules\Billing\Contracts\Till;
 use App\Modules\Billing\Coupon;
 use App\Modules\Billing\FeePart;
@@ -534,6 +535,9 @@ it('puts homes on one monthly bill, up to the limit', function (): void {
 
     $publish($home)->assertRedirect(url('/listings'));
     expect($home->refresh()->status)->toBe(Status::Active)->and(Bill::query()->whereNotNull('number')->count())->toBe(0);
+    // Members who shared it can read why nothing stands in their rewards yet.
+    $waits = fn (): array => app(Receipts::class)->notPaidYet([$home->id]);
+    expect($waits())->toHaveKey($home->id)->and($waits()[$home->id])->toContain('Bay');
     ($this->on)('2027-01-25');
     $publish($gone = ($this->home)(), 'extended_sale')->assertSessionHasNoErrors();
     $publish(($this->home)())->assertSessionHasErrors('order');
@@ -547,6 +551,10 @@ it('puts homes on one monthly bill, up to the limit', function (): void {
     $days = Campaign::days(40000, 20);
     expect($bill->total)->toBe(40000 + array_sum(array_slice($days, 0, 12)) + 40000 + 40000)->and($bill->lines)->toHaveCount(4)->and($bill->lines->filter(fn ($line): bool => str_contains($line->words, '(first payment)')))->toHaveCount(2);
     Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => str_contains($mail->letter->subject, 'to pay by'));
+    expect($waits())->toHaveKey($home->id);
+    Bill::query()->whereKey($bill->id)->update(['status' => 'paid']);
+    expect($waits())->toBe([]);
+    Bill::query()->whereKey($bill->id)->update(['status' => 'open']);
     ($this->on)('2027-02-10');
     expect(Bill::query()->whereNotNull('number')->count())->toBe(1);
     $this->travelTo(CarbonImmutable::parse('2027-03-02 09:00', 'Australia/Melbourne'));
