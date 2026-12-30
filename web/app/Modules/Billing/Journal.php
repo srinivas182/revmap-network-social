@@ -37,6 +37,13 @@ final class Journal implements Receipts
         });
     }
 
+    public function notPaidYet(array $listingIds): array
+    {
+        return FeePart::query()->with('plan')->where('is_first', true)->where('amount', '>', 0)->whereHas('plan', fn ($plan) => $plan->whereIn('listing_id', $listingIds))
+            ->where(fn ($any) => $any->where('status', 'waiting')->orWhere(fn ($billed) => $billed->where('status', 'billed')->whereIn('bill_id', Bill::query()->select('id')->whereIn('status', Bill::OWED))))
+            ->get()->mapWithKeys(fn (FeePart $one): array => [$one->plan->listing_id => BillLine::query()->whereKey($one->plan->bill_line_id)->value('words') ?? ''])->all();
+    }
+
     public function firstPaid(int $payerId, string $kind): ?CarbonImmutable
     {
         return Bill::query()->where(['payer_id' => $payerId, 'kind' => $kind, 'status' => 'paid'])->where('total', '>', 0)->orderBy('paid_at')->first()?->paid_at;

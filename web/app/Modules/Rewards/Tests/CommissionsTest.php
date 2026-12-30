@@ -419,3 +419,17 @@ it('divides a rental like a sale, or without a bonus when HQ sets it to 0', func
     $of = fn (int $id): float => (int) Reward::query()->where('user_id', $id)->sum(DB::raw('amount - back')) / 100;
     expect([array_map(fn (int $level): float => $of($this->line[$level]->id), range(1, 6)), $of($ana->id)])->toEqual($want);
 })->with(['price in dollars' => [null, [[13, 2.4, 1.6, 1.2, 1, 0.8], 80]], 'no bonus' => [0, [[26, 4.8, 3.2, 2.4, 2, 1.6], 0]]]);
+
+it('says why nothing is here while the agency has not paid its monthly bill', function (): void {
+    $home = ($this->home)();
+    $sam = $this->line[1];
+    $brought = [($this->did)($sam, 'lead:1', ['asked'])];
+    $this->mock(ShareTrail::class, function ($mock) use ($brought, $home): void {
+        $mock->shouldReceive('homes')->andReturn([$home->id]);
+        $mock->shouldReceive('forHome')->andReturn($brought);
+        $mock->shouldIgnoreMissing();
+    });
+    $this->mock(Receipts::class)->shouldReceive('notPaidYet')->andReturn([$home->id => 'Phased Release: 1 Bay Road, Geelong VIC 3220']);
+    app(Features::class)->change('rewards.on', Audience::Everyone, 'test');
+    $this->actingAs($sam)->get('/rewards')->assertOk()->assertInertia(fn ($page) => $page->has('coming', 1)->where('coming.0.state', 'Waits for the agency')->where('coming.0.about', '1 Bay Road, Geelong VIC 3220'));
+});

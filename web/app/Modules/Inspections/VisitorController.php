@@ -10,6 +10,7 @@ use App\Modules\Listings\Contracts\OpenTime;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\VisitHome;
 use App\Modules\Meet\Contracts\VideoRooms;
+use App\Platform\Features\Features;
 use App\Platform\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -78,7 +79,7 @@ final class VisitorController
         $home = $this->times->home($booking->listing_id) ?? abort(404);
 
         return Inertia::render('inspections/visit', [
-            'visit' => [...$this->card($booking, $home), 'token' => $booking->token, 'name' => Str::before($booking->name, ' '), 'reason' => $booking->reason, 'phone' => $home->phone, 'directions' => 'https://www.google.com/maps/dir/?api=1&destination='.rawurlencode($home->address)],
+            'visit' => [...$this->card($booking, $home), 'news' => $booking->came_at === null || $booking->email === null || ! $home->isOpen || ! app(Features::class)->enabled('inspections.weekly') ? null : $booking->quiet_at === null, 'token' => $booking->token, 'name' => Str::before($booking->name, ' '), 'reason' => $booking->reason, 'phone' => $home->phone, 'directions' => 'https://www.google.com/maps/dir/?api=1&destination='.rawurlencode($home->address)],
             'choices' => $booking->status !== 'cancelled' && $booking->starts_at->isFuture() && $home->isOpen ? $this->choices($home, $booking) : null,
         ]);
     }
@@ -119,6 +120,17 @@ final class VisitorController
         return back()->with('message', 'Thank you. The agent has your answer.');
     }
 
+    /** The weekly news about the home, on or off. */
+    public function news(Request $request, string $token): RedirectResponse
+    {
+        $booking = $this->booking($token);
+        $on = (bool) $request->validate(['on' => ['required', 'boolean']])['on'];
+        // One person may have come twice. Stop means stop.
+        Booking::query()->where(['listing_id' => $booking->listing_id, 'email' => $booking->email])->update(['quiet_at' => $on ? null : now()]);
+
+        return back()->with('message', $on ? 'You hear from us once a week.' : 'Stopped. You hear nothing more about this home.');
+    }
+
     public function entry(string $token): HttpResponse
     {
         $booking = $this->booking($token);
@@ -131,7 +143,7 @@ final class VisitorController
         $time = $door->open($code);
 
         return Inertia::render('inspections/door', $time === null ? ['home' => null] : [
-            'home' => ['address' => $time->home->address, 'host' => $time->home->host, 'link' => $time->home->link], 'code' => $code, 'agreement' => Visits::agreement($time->home), 'person' => ['name' => $user?->name, 'email' => $user?->email, 'phone' => $user?->phone],
+            'inside' => $user !== null, 'home' => ['address' => $time->home->address, 'host' => $time->home->host, 'link' => $time->home->link], 'code' => $code, 'agreement' => Visits::agreement($time->home), 'person' => ['name' => $user?->name, 'email' => $user?->email, 'phone' => $user?->phone],
         ]);
     }
 

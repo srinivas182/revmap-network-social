@@ -35,14 +35,14 @@ final readonly class InvoicesController
         return Inertia::render('billing/invoices', [
             'kind' => $kind, 'title' => self::KINDS[$kind][0], 'words' => self::KINDS[$kind][1], 'kinds' => array_map(fn (array $one): string => $one[0], self::KINDS), 'state' => $state, 'states' => self::STATES, 'search' => $search,
             'sums' => array_map(intval(...), (array) $sum), 'page' => $page->currentPage(), 'pages' => $page->lastPage(), 'found' => $page->total(), 'show' => $page->perPage(),
-            'bills' => array_map(fn (Bill $one): array => [...BillingController::card($one), 'order' => $one->id, 'who' => $one->user->name ?? $one->payer->name, 'email' => $one->user->email ?? $one->payer->email, 'payer' => $one->payer->name, 'kind' => $one->kind->label(), 'paidAt' => $one->paid_at?->toIso8601String(), 'left' => in_array($one->status, Bill::OWED, true) ? $one->total : 0], $page->items()),
+            'bills' => array_map(fn (Bill $one): array => [...BillingController::card($one), 'order' => $one->id, 'who' => $one->user->name ?? $one->payer->name, 'email' => $one->user->email ?? $one->payer->email, 'payer' => $one->payer->name, 'kind' => $one->kind->label(), 'paidAt' => $one->paid_at?->toIso8601String(), 'back' => $one->refunds->map(fn (Refund $back): array => ['id' => $back->id, 'number' => $back->number, 'cents' => $back->amount, 'at' => $back->created_at->toIso8601String(), 'why' => $back->reason, 'status' => $back->status])->all(), 'left' => in_array($one->status, Bill::OWED, true) ? $one->total : 0], $page->items()),
         ]);
     }
 
     public function download(Request $request): StreamedResponse
     {
         [$kind, $state, $search] = self::asked($request);
-        $bills = self::state(self::search(self::of($kind), $search), $state)->with(['payer', 'user:id,name,email', 'lines']);
+        $bills = self::state(self::search(self::of($kind), $search), $state)->with(['payer', 'user:id,name,email', 'lines', 'refunds']);
 
         return response()->streamDownload(function () use ($bills): void {
             $out = fopen('php://output', 'w');
@@ -57,6 +57,10 @@ final readonly class InvoicesController
 
             foreach ($bills->lazyById(200) as $one) {
                 fputcsv($out, [$one->number, $one->id, $one->issued_on?->toDateString(), $one->kind->label(), $safe($one->user->name ?? ''), $safe($one->user->email ?? $one->payer->email), $safe($one->payer->name), $safe($one->words()), $one->total / 100, $one->gst / 100, $one->refunded / 100, $one->status, $one->due_on?->toDateString(), $one->paid_at?->setTimezone('Australia/Melbourne')->toDateString(), $safe($one->paid_with)], escape: '');
+
+                foreach ($one->refunds as $back) {
+                    fputcsv($out, [$back->number ?? $one->number, $one->id, $back->created_at->setTimezone('Australia/Melbourne')->toDateString(), 'Refund', $safe($one->user->name ?? ''), $safe($one->user->email ?? $one->payer->email), $safe($one->payer->name), $safe($back->reason), -$back->amount / 100, -$back->gst / 100, '', $back->status, '', '', $safe($one->paid_with)], escape: '');
+                }
             }
 
             fclose($out);

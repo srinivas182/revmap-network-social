@@ -70,6 +70,35 @@ final class Post
         $this->messenger->email((string) $booking->email, new Letter($subject, $subject, Str::before($booking->name, ' '), ($card = $this->signatures->of($agent->id)) === null ? [...$lines, $agent->name] : $lines, button: 'Tell us what you think', link: $booking->link().'#after', note: "You visited {$home->address} and said {$home->host} may write to you.", replyTo: $agent->email, signature: $card, key: 'visits.after'));
     }
 
+    /** At the door. The visitor keeps the papers of the home, and the agent sees the name on the phone. */
+    public function arrived(Booking $booking, VisitHome $home, bool $isMember): void
+    {
+        if ($booking->email !== null && $booking->agreed !== null && $this->messenger->canEmail()) {
+            $this->messenger->email($booking->email, new Letter("You are checked in: {$home->address}", 'Thank you for coming', Str::before($booking->name, ' '), array_values(array_filter([$home->address, "Price: {$home->price}", "Your agent is {$home->host}.", 'After your visit, press the button and say what you think. It takes a few seconds.', $isMember ? null : 'Want to save this home and hear of new ones? Join free: '.url('/join?role=buyer')])), button: 'Photos, floor plan and my answer', link: $booking->link(), key: 'visits.here'));
+        }
+
+        $agent = $home->agentId === null ? null : User::query()->whereKey($home->agentId)->first();
+        // In the bell, and by email or on the phone as the agent chose for visits.
+        $agent === null || $this->notifier->tell($agent, new Alert(AlertKind::Visit, "here.{$booking->id}", "{$booking->name} is at {$home->address}", 'Checked in at the door.', $booking->lead_id === null ? '/inspections' : "/leads/{$booking->lead_id}"));
+    }
+
+    /** Once a week, until they stop it or the home is gone. */
+    public function news(Booking $booking, VisitHome $home, ?string $next): void
+    {
+        $lines = array_values(array_filter(["It is still for {$this->offer($home)}.", "Price now: {$home->price}", $next === null ? null : "Next open home: {$next}", "Questions? Ask {$home->host}."]));
+        $this->messenger->email((string) $booking->email, new Letter("Still open: {$home->address}", 'The home you visited', Str::before($booking->name, ' '), $lines, button: 'See the home', link: url($home->link), note: "You visited this home. Once a week you hear what is new, until it is {$this->end($home)}. Stop it here: {$booking->link()}#news", key: 'visits.week'));
+    }
+
+    private function offer(VisitHome $home): string
+    {
+        return $home->isRental ? 'rent' : 'sale';
+    }
+
+    private function end(VisitHome $home): string
+    {
+        return $home->isRental ? 'leased' : 'sold';
+    }
+
     public function followUp(User $agent, int $people): void
     {
         $words = $people === 1 ? '1 visitor' : "{$people} visitors";

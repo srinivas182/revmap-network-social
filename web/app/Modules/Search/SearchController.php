@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Integrations\Contracts\MapSource;
 use App\Modules\Listings\Contracts\HomeFeatures;
 use App\Modules\Listings\Contracts\Kind;
+use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Offers\Contracts\HomeOffers;
 use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Places\Contracts\Schools;
@@ -67,6 +68,8 @@ final class SearchController
         $homes = $this->wishes($homes, $filters->features);
 
         return Inertia::render('search/index', [
+            // Homes that are not in this list yet: only a number, and the way to their own page.
+            'early' => $this->features->enabled('early.on', $user) ? Cache::flexible('search:early', [300, 1800], fn (): int => count(app(PublicHomes::class)->allEarly(500))) : 0,
             'spots' => (object) $this->engine->spots($featured === null ? $ids : [...$ids, $featured]),
             'filters' => (object) $filters->toArray(), 'homes' => $homes, 'offering' => (object) app(HomeOffers::class)->among(array_column($homes, 'id')), 'featured' => $featured === null ? null : (($card = $this->lists->some([$featured])[0] ?? null) === null ? null : [...$card, 'mark' => 'Featured']), 'total' => $total, 'countTo' => SearchEngine::COUNT_TO, 'page' => $filters->page, 'perPage' => Filters::PAGE, 'unpriced' => $unpriced,
             'places' => array_map(fn (string $slug): array => ['slug' => $slug, 'label' => $names[$slug] ?? Str::upper($slug)], $filters->places),

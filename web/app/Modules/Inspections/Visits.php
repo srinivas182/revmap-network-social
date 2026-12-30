@@ -162,6 +162,7 @@ final class Visits
             return [$booking, $isNew];
         });
         $isNew && $this->tell($booking, $time->home, 'visited', null);
+        $isNew && $this->post->arrived($booking, $time->home, $user !== null);
         // Added by the agent: the browser on this page is the agent's, so only what is known already counts.
         $by === 'qr' ? $this->trail->step($booking->listing_id, 'came', $booking->mark(), $user) : $this->trail->follow($booking->listing_id, 'came', $booking->mark());
 

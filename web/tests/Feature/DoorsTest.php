@@ -163,7 +163,7 @@ const OPEN_DOORS = [
     'POST talk/{id}/{key}',
     'POST visit/{token}/cancel',
     'POST visit/{token}/change',
-    'POST visit/{token}/feedback',
+    'POST visit/{token}/feedback', 'POST visit/{token}/news',
     'POST was-this-you/{token}',
     'POST watch',
     // Documents that the agent opened for everyone, and the way to join and get the others. Opening a link gives nothing away.

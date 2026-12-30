@@ -5,12 +5,13 @@ import { clockDay, clockSpan } from '@/lib/clock';
 import { Button } from '@/ui/button';
 import { Badge, Card, Notice } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
+import { Toggle } from '@/ui/field';
 import { SiteShell } from '@/ui/public/site-shell';
 import { TextArea } from '@/ui/text-area';
 import { PickTime, type Choices, type Pick } from './pick-time';
 
 type Feedback = { like: string; price: string | null; next: string[]; words: string | null };
-type Props = { visit: { token: string; name: string; address: string; home: string; host: string; phone: string | null; start: string; end: string; zone: string; status: 'asked' | 'booked' | 'cancelled'; private: boolean; byVideo: boolean; video: string | null; came: boolean; over: boolean; reason: string | null; directions: string; feedback: Feedback | null }; choices: Choices | null };
+type Props = { visit: { token: string; name: string; address: string; home: string; host: string; phone: string | null; start: string; end: string; zone: string; status: 'asked' | 'booked' | 'cancelled'; private: boolean; byVideo: boolean; video: string | null; came: boolean; over: boolean; reason: string | null; directions: string; feedback: Feedback | null; news: boolean | null }; choices: Choices | null };
 const line = 'flex min-h-12 items-center justify-center gap-2 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas';
 
 export default function Visit({ visit, choices }: Props) {
@@ -33,6 +34,7 @@ export default function Visit({ visit, choices }: Props) {
                         {!visit.over && <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-line pt-5"><Button disabled={!choices || choices.times.length + choices.slots.length === 0} onClick={() => setChanging(true)}>Change time</Button><Button look="line" onClick={() => setStopping(true)}>Cancel</Button></div>}</>}
                 </Card>}
                 {visit.over && visit.status === 'booked' && <After visit={visit} />}
+                {visit.news !== null && <div id="news" className="mt-4"><Card><div className="flex min-h-11 items-center justify-between gap-3"><span className="font-semibold">News about this home, once a week</span><Toggle on={visit.news} label="News about this home, once a week" onChange={(on) => router.post(`/visit/${visit.token}/news`, { on }, { preserveScroll: true })} /></div><p className="text-sm text-ink-soft">The price and the next open home. It stops by itself when the home is sold or taken off.</p></Card></div>}
             </div>
             <Dialog title="Choose another time" open={changing} onClose={() => setChanging(false)}>{choices && <Change token={visit.token} choices={choices} done={() => setChanging(false)} />}</Dialog>
             <Dialog title="Cancel this visit?" open={stopping} onClose={() => setStopping(false)}><p>We tell the agent. You can book again any time.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setStopping(false)}>Keep it</Button><Button look="danger" onClick={() => router.post(`/visit/${visit.token}/cancel`, {}, { onSuccess: () => setStopping(false) })}>Cancel it</Button></div></Dialog>

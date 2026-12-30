@@ -9,8 +9,8 @@ import { Minus, Plus, UserPlus } from '@/ui/icons';
 import { ShareTabs } from '../sharing/tabs';
 import { MessageButton } from './message';
 
-type Node = Person & { level: number; at: string; brought: number; thread: number | null };
-type Branch = { people: Node[]; more: number };
+export type Node = Person & { level: number; at: string; brought: number; thread: number | null };
+export type Branch = { people: Node[]; more: number };
 type Props = { me: Person & { brought: number }; levels: number[]; first: Branch; mayWrite: boolean };
 const steps = ['You brought', 'They brought', 'Third level', 'Fourth level', 'Fifth level'];
 
@@ -39,13 +39,13 @@ export default function Tree({ me, levels, first, mayWrite }: Props) {
 }
 
 /** Asks for the people under someone, once, and for more when there are more. */
-function useBranch(first: Branch | null, parent: number) {
+function useBranch(first: Branch | null, parent: number, base: string) {
     const [branch, setBranch] = useState<Branch | null>(first);
     const [state, setState] = useState<'ready' | 'busy' | 'failed'>('ready');
     const load = async () => {
         setState('busy');
         const after = branch?.people.length ?? 0;
-        const answer = await fetch(`/network/tree/${parent}?after=${after}`, { headers: { Accept: 'application/json' } }).then((one) => (one.ok ? (one.json() as Promise<Branch>) : null)).catch(() => null);
+        const answer = await fetch(`${base}/${parent}?after=${after}`, { headers: { Accept: 'application/json' } }).then((one) => (one.ok ? (one.json() as Promise<Branch>) : null)).catch(() => null);
         if (answer === null) { setState('failed'); return; }
         setBranch((was) => ({ people: [...(was?.people ?? []), ...answer.people], more: answer.more }));
         setState('ready');
@@ -53,15 +53,15 @@ function useBranch(first: Branch | null, parent: number) {
     return { branch, state, load };
 }
 
-function Under({ branch: first, parent, mayWrite }: { branch: Branch | null; parent: number; mayWrite: boolean }) {
-    const { branch, state, load } = useBranch(first, parent);
+export function Under({ branch: first, parent, mayWrite, base = '/network/tree' }: { branch: Branch | null; parent: number; mayWrite: boolean; base?: string }) {
+    const { branch, state, load } = useBranch(first, parent, base);
     if (branch === null || branch.people.length === 0) return null;
-    return <ul>{branch.people.map((one) => <Leaf key={one.id} person={one} mayWrite={mayWrite} />)}{branch.more > 0 && <li><Button look="line" className="w-full" busy={state === 'busy'} busyText="Opening" onClick={load}>{formatNumber(branch.more)} more</Button></li>}</ul>;
+    return <ul>{branch.people.map((one) => <Leaf key={one.id} person={one} mayWrite={mayWrite} base={base} />)}{branch.more > 0 && <li><Button look="line" className="w-full" busy={state === 'busy'} busyText="Opening" onClick={load}>{formatNumber(branch.more)} more</Button></li>}</ul>;
 }
 
 /** One person on a row, with the people they brought a step further in. */
-function Leaf({ person, mayWrite }: { person: Node; mayWrite: boolean }) {
-    const { branch, state, load } = useBranch(null, person.id);
+function Leaf({ person, mayWrite, base }: { person: Node; mayWrite: boolean; base: string }) {
+    const { branch, state, load } = useBranch(null, person.id, base);
     const has = person.brought > 0;
     const [isOpen, setOpen] = useState(false);
     const asked = useRef(false);
@@ -79,7 +79,7 @@ function Leaf({ person, mayWrite }: { person: Node; mayWrite: boolean }) {
             </div>
             {isOpen && state === 'failed' && <p role="alert" className="mt-2 text-sm font-medium text-bad">That did not open. Press the button again.</p>}
             {isOpen && branch === null && state === 'busy' && <p role="status" className="mt-2 text-sm text-ink-soft">Opening</p>}
-            {isOpen && branch !== null && <div className="pl-3 sm:pl-9"><Under branch={branch} parent={person.id} mayWrite={mayWrite} /></div>}
+            {isOpen && branch !== null && <div className="pl-3 sm:pl-9"><Under branch={branch} parent={person.id} mayWrite={mayWrite} base={base} /></div>}
         </li>
     );
 }

@@ -49,6 +49,8 @@ final class Library
             'visits.booked' => ['Visit booked', 'To the visitor, also for changes', 'Your visit: 12 Example Street', 'Your visit is booked', 'Saturday 6 February, 10:00 to 10:30 am', 'Change or cancel'],
             'visits.agent' => ['Visit news', 'To the agent', 'Ben Taylor booked a visit', 'Ben Taylor booked a visit', 'Saturday 6 February, 10:00 am', 'Open the visit'],
             'visits.after' => ['Thank you after a visit', 'After the agent presses Send', 'Thank you for coming', 'Thank you for coming', 'It was good to meet you.', 'Tell us what you think'],
+            'visits.here' => ['Checked in at the door', 'To the visitor, at an open home', 'You are checked in: 12 Example Street', 'Thank you for coming', 'Price: $800,000', 'Photos, floor plan and my answer'],
+            'visits.week' => ['News about a visited home', 'Once a week, until they stop it', 'Still open: 12 Example Street', 'The home you visited', 'It is still for sale.', 'See the home'],
             'visits.thank' => ['Thank your visitors', 'To the agent, after an open home', 'Thank 6 visitors today', '6 visitors to thank', 'The words are ready.', 'Send the thank-you'],
             'offers.news' => ['News about an offer', 'To seller and buyers', 'A new offer for your home', 'A new offer', '12 Example Street, Geelong VIC 3220', 'Open it'],
             'rentals.news' => ['News about an application', 'To the renter', 'Your application is being read', 'Your application is being read', '8 Example Avenue, Belmont VIC 3216', 'See my applications'],

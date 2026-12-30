@@ -24,7 +24,7 @@ import { families, familyOf, landSize, markets, toQuery, type Card, type Feature
 const mapCode = () => import('./home-map');
 const HomeMap = lazy(mapCode);
 type Props = {
-    filters: Filters; featured: Card | null; homes: Card[]; total: number; countTo: number; page: number; perPage: number; unpriced: number; places: Place[]; name: string; types: Record<string, string[]>; groups: FeatureGroup[]; spots: Record<string, [number, number]>;
+    filters: Filters; featured: Card | null; homes: Card[]; total: number; early: number; countTo: number; page: number; perPage: number; unpriced: number; places: Place[]; name: string; types: Record<string, string[]>; groups: FeatureGroup[]; spots: Record<string, [number, number]>;
     saved: number[]; edges: number[] | null; map: MapSpec | null; plain: boolean; alerts: boolean; often: Record<string, string>; school: { name: string; slug: string; zoned: boolean } | null; heard: { typed: string; left: string[]; ai: boolean } | null; auth: { user: unknown };
 };
 
@@ -93,7 +93,7 @@ function Page(props: Props) {
         <div className="min-h-dvh bg-surface">
             <Head title={name}><meta name="robots" content="noindex" /></Head>
             <SiteHeader middle={<Kinds value={family} onPick={(kinds) => visit({ ...chosen, kinds, types: [], not: [], floor: undefined, floormax: undefined, box: undefined, ...(familyOf(kinds) === 'rural' && (chosen.market === 'rent' || chosen.market === 'let') ? { market: 'buy' } : {}), ...(familyOf(kinds) === 'commercial' ? { beds: undefined, baths: undefined, cars: undefined, exact: undefined } : {}) })} agents={hasAgents ? <Link href="/agents" className="flex min-h-11 items-center gap-2 text-[0.92rem] font-semibold text-ink-soft hover:text-ink"><Search size={18} aria-hidden />Compare Agents</Link> : null} />} />
-            <Toolbar now={now} set={set} places={places} setPlaces={setPlaces} school={school?.name ?? null} family={family} allTypes={props.types} plain={plain} typed={typed} setTyped={setTyped} changed={toQuery(chosen) !== toQuery(filters) || typed.trim() !== ''} onSearch={search} onOrder={(sort) => go({ sort: sort === 'new' ? undefined : sort })}
+            <Toolbar now={now} set={set} places={places} setPlaces={setPlaces} school={school?.name ?? null} family={family} allTypes={props.types} plain={plain} typed={typed} setTyped={setTyped} changed={toQuery(chosen) !== toQuery(filters) || typed.trim() !== ''} onSearch={search} early={props.early} onOrder={(sort) => sort === 'early' ? router.visit('/early') : go({ sort: sort === 'new' ? undefined : sort })}
                 onRank={(match) => visit({ ...chosen, sort: match ? 'match' : chosen.sort === 'match' ? undefined : chosen.sort })} onClear={() => visit({ market: filters.market, kinds: filters.kinds })} onFilters={() => setOpen(window.matchMedia('(min-width: 64rem)').matches ? 'quick' : 'filters')} onRefine={() => { setRefined(null); setOpen('refine'); }} onSnb={(snb) => visit({ ...chosen, snb: snb || undefined })} onHelp={setOpen} view={view} onView={map ? setView : null}
                 bell={alerts && <button type="button" onClick={() => (auth.user ? setOpen('save') : router.visit('/login'))} aria-label="Alert me about new homes" title="Alert me about new homes" className="grid size-9 place-items-center rounded-pill border border-[#d1d5db] bg-white hover:border-[#dc3545] hover:text-[#dc3545]"><Bell size={18} aria-hidden /></button>} />
             <main className="mx-auto max-w-[1600px] px-4 pb-8 md:px-6">
@@ -126,7 +126,7 @@ function Page(props: Props) {
             <Toast message={null} visit="search" />
             <AskSre />
             <CompareTray list={compared.list} onDrop={compared.drop} onClear={compared.clear} />
-            <Dialog title="Advanced Filters" open={open === 'filters'} onClose={closed('filters')}><FilterPanel filters={refined ?? chosen} types={props.types} onRefine={(next) => { setRefined(next); setOpen('refine'); }} onHelp={() => setOpen('snb')} onDone={(next) => { setOpen(null); visit(next); }} /></Dialog>
+            <Dialog title="Advanced Filters" open={open === 'filters'} onClose={closed('filters')}><FilterPanel early={props.early} filters={refined ?? chosen} types={props.types} onRefine={(next) => { setRefined(next); setOpen('refine'); }} onHelp={() => setOpen('snb')} onDone={(next) => { setOpen(null); visit(next); }} /></Dialog>
             <Dialog title="Tell me about new homes" open={open === 'save'} onClose={closed('save')}><SaveSearch name={name} filters={filters} often={props.often} done={() => setOpen(null)} /></Dialog>
             <Dialog title="Filters" open={open === 'quick'} onClose={closed('quick')}><QuickFilters filters={chosen} family={family} onDone={(next) => { setOpen(null); visit(next); }} /></Dialog>
             <Dialog wide title="Refine Your Search" open={open === 'refine'} onClose={closed('refine')}><Refine filters={refined ?? chosen} groups={props.groups} onDone={(features) => { setOpen(null); visit({ ...(refined ?? chosen), features, sort: chosen.sort === 'match' ? undefined : chosen.sort }); }} /></Dialog>
