@@ -9,6 +9,7 @@ use App\Modules\Billing\Contracts\Till;
 use App\Modules\Listings\Contracts\HomesToPublish;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Permission;
+use App\Platform\Roles\Role;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -95,14 +96,17 @@ final class BillingController
         }
 
         $isPaid = $bill->status === 'paid';
+        // Bought before there is a listing: back to the home of the owner.
+        $first = Prepaid::query()->where('bill_id', $bill->id)->whereNull('used_at')->first();
         $words = match (true) {
             ! $isPaid => $bill->status === 'moving' ? 'Thank you. Your bank is sending the money. We tell you when it arrives.' : 'We are waiting for your bank. This page changes by itself.',
+            $first !== null => 'Paid. Now choose an agent, and give them the home. Your months start on the day it is listed.',
             $bill->kind === Kind::Listing && $bill->lines->contains(fn (BillLine $line): bool => $line->full_amount !== null) => 'Paid. Your '.($bill->lines->count() === 1 ? 'home goes' : 'homes go').' live in a moment.',
             $bill->kind === Kind::Advert => 'Paid. We check your advert before it shows.', $bill->kind === Kind::Member => 'Paid. Thank you. Your subscription is running.', $bill->kind === Kind::Credits => 'Paid. Your credits are ready.', $bill->kind === Kind::Early => 'Paid. You see homes before everyone else now.', $bill->kind === Kind::Offers => 'Paid. Now open the offers with the last button.', $bill->kind->isForDays() => 'Paid. It starts now, and you see what it does here.', default => 'Thank you, it is paid.',
         };
 
         return redirect(match (true) {
-            ! $isPaid => "/billing/{$id}", $bill->kind === Kind::Listing => '/listings', $bill->kind === Kind::Member => '/subscription', $bill->kind === Kind::Credits => '/ai-credits', $bill->kind === Kind::Early => '/early', $bill->kind === Kind::Offers => '/offers/setup/'.$bill->lines->first()?->subject_id.'?plan=1', $bill->kind->isForDays() => '/boosts', default => '/my-adverts',
+            ! $isPaid => "/billing/{$id}", $first !== null => $first->back, $bill->kind === Kind::Listing && $this->current->get()?->role === Role::Seller => '/sell', $bill->kind === Kind::Listing => '/listings', $bill->kind === Kind::Member => '/subscription', $bill->kind === Kind::Credits => '/ai-credits', $bill->kind === Kind::Early => '/early', $bill->kind === Kind::Offers => '/offers/setup/'.$bill->lines->first()?->subject_id.'?plan=1', $bill->kind->isForDays() => '/boosts', default => '/my-adverts',
         })->with('message', $words);
     }
 

@@ -41,6 +41,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 final class Card extends Model
 {
+    public const ADDRESS = ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode'];
+
     public const HOME = ['kind', 'category', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'beds', 'baths', 'cars', 'land_m2'];
 
     protected $table = 'property_cards';

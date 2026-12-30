@@ -41,6 +41,13 @@ interface OwnerHomes
     public function package(int $id): ?string;
 
     /**
+     * An address for sale, written in one way, so the same home is known again.
+     *
+     * @param  array<string, mixed>  $address  unit, street_number, street, suburb, state, postcode
+     */
+    public function place(array $address): string;
+
+    /**
      * Another home on SRE at the same address that people can see now.
      *
      * @param  array<string, mixed>  $address

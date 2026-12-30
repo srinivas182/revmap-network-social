@@ -6,6 +6,7 @@ namespace App\Modules\Sellers;
 
 use App\Modules\Listings\Contracts\OwnerGate;
 use App\Modules\Sellers\Contracts\HomeOwners;
+use App\Modules\Sellers\Contracts\SellerPays;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
@@ -63,7 +64,7 @@ final class SellersModule extends Module
 
     public function bindings(): array
     {
-        return [HomeOwners::class => Owners::class, OwnerGate::class => Gate::class];
+        return [HomeOwners::class => Owners::class, OwnerGate::class => Gate::class, SellerPays::class => PayAsk::class];
     }
 
     public function listeners(): array

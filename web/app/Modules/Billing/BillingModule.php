@@ -10,6 +10,7 @@ use App\Modules\Billing\Contracts\HomePrices;
 use App\Modules\Billing\Contracts\Invoices;
 use App\Modules\Billing\Contracts\PackageLife;
 use App\Modules\Billing\Contracts\Packages;
+use App\Modules\Billing\Contracts\PrepaidPackages;
 use App\Modules\Billing\Contracts\Receipts;
 use App\Modules\Billing\Contracts\SellingFees;
 use App\Modules\Billing\Contracts\SpotPrices;
@@ -68,7 +69,7 @@ final class BillingModule extends Module
             new SettingDefinition('billing.debit', 'Pay with direct debit', 'For listing packages. Turn it on in Stripe first. Money takes some days.', 'boolean', false),
             new SettingDefinition('billing.refund-hours', 'Answer a refund question within this many hours', 'Also for a refund that did not go through.', 'integer', 48, ['min:1', 'max:168']),
             new SettingDefinition('billing.second-person-from', 'Refunds from this many dollars need a second person', 'Counts all refunds of one invoice together.', 'integer', 500, ['min:0', 'max:100000'], isSensitive: true),
-            new SettingDefinition('billing.owner-months', 'Months that an owner may use a paid package', 'From the day they paid, with any agent, until the home is sold. Packages that are paid already keep their day.', 'integer', 12, ['min:1', 'max:60'], normal: [6, 24], isSensitive: true),
+            new SettingDefinition('billing.owner-months', 'Months that an owner may use a paid package', 'From the day the home is listed, with any agent, until the home is sold. Packages that are paid already keep their day.', 'integer', 12, ['min:1', 'max:60'], normal: [6, 24], isSensitive: true),
             new SettingDefinition('billing.back-days', 'Days that an agent may bring back a home without a new package', 'After taking it off the market. So a mistake costs nothing. After these days a new package is needed.', 'integer', 1, ['min:0', 'max:90'], normal: [0, 14], isSensitive: true),
             new SettingDefinition('billing.pay-days', 'Days to pay an invoice', 'For someone with no saved card.', 'integer', 7, ['min:1', 'max:60']),
         ];
@@ -102,7 +103,7 @@ final class BillingModule extends Module
 
     public function bindings(): array
     {
-        return [PackageLife::class => Again::class, Receipts::class => Journal::class, Debts::class => Owed::class, SpotPrices::class => AdvertPrices::class, HomePrices::class => HomeFees::class, SellingFees::class => PublicFees::class, Till::class => Checkout::class, Invoices::class => Agreed::class, Dues::class => MemberDues::class, Packages::class => Checkout::class];
+        return [PackageLife::class => Again::class, PrepaidPackages::class => Shelf::class, Receipts::class => Journal::class, Debts::class => Owed::class, SpotPrices::class => AdvertPrices::class, HomePrices::class => HomeFees::class, SellingFees::class => PublicFees::class, Till::class => Checkout::class, Invoices::class => Agreed::class, Dues::class => MemberDues::class, Packages::class => Checkout::class];
     }
 
     public function answers(): string

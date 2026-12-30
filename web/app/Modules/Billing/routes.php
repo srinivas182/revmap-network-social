@@ -18,6 +18,7 @@ Route::middleware(['auth', 'module:billing.on', 'role:agent,agency,staff,propert
     Route::post('/publish/ask', [PublishController::class, 'ask'])->middleware(['approved', 'can-do:listings', 'throttle:form']);
 
     // Costs nothing, so whoever may change the home may press it.
+    Route::post('/publish/seller', [PublishController::class, 'seller'])->middleware(['approved', 'can-do:listings', 'throttle:form']);
     Route::post('/publish/{id}/again', [PublishController::class, 'again'])->whereNumber('id')->middleware(['approved', 'can-do:listings', 'throttle:form']);
 
     Route::prefix('billing')->controller(BillingController::class)->group(function (): void {

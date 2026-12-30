@@ -10,6 +10,7 @@ import { SelectField, TextField } from '@/ui/field';
 import { FileField } from '@/ui/file-field';
 import { StepsLine } from '@/ui/steps-line';
 import { ReasonDialog } from '@/ui/reason-dialog';
+import { WhoPays, type Payer } from '@/ui/who-pays';
 import { Agents, Face } from './agents';
 import { dollars, type SoldHome } from './parts';
 
@@ -18,7 +19,7 @@ type TheCard = { id: number; category: string; state: string; beds: number | nul
 type Package = { key: string; name: string; summary: string | null; words: string; now: number; full: number };
 type Ask = { id: number; status: string; name: string; slug: string | null; photo: string | null; agency: string | null; percent: number | null; fixed: number | null; marketing: number | null; cost: number | null; answer: string | null; days: number | null; staysUntil: string | null; isBound: boolean; asksToLeave: boolean; leaveAnswer: string | null; at: string };
 type Alone = { on: boolean; before: string[]; later: string[]; link: string | null; version: number };
-type Props = { months: number | null; life: { name: string; until: string | null; rest: number } | null; card: TheCard; proof: { status: string; reason: string | null; at: string } | null; relations: Record<string, string>; signing: string; home: SoldHome | null; packages: Package[]; alone: Alone; asks: Ask[]; most: number; me: { name: string; email: string; phone: string | null } };
+type Props = { months: number | null; life: { name: string; until: string | null; rest: number } | null; bought: { name: string; bill: number; on: string; paid: number; rest: number; back: number } | null; mayBuy: boolean; card: TheCard; proof: { status: string; reason: string | null; at: string } | null; relations: Record<string, string>; signing: string; home: SoldHome | null; packages: Package[]; alone: Alone; asks: Ask[]; most: number; me: { name: string; email: string; phone: string | null } };
 
 export default function Sell(props: Props) {
     const { card, proof, home, asks, alone, packages, most, life } = props;
@@ -42,6 +43,7 @@ export default function Sell(props: Props) {
                         {open.length === 0 ? <p>Ask up to {most} agents what they charge. You compare the whole cost here, and choose. It is free.</p> : <ul className="grid gap-3">{open.map((one) => <Offer key={one.id} ask={one} hope={card.hope} best={bestOf(open) === one.id} proved={proof?.status === 'ok'} />)}</ul>}
                         {open.length < most && <Button look={open.length === 0 ? 'action' : 'line'} className="mt-4 w-full" onClick={() => setFinding(true)}><UserRoundSearch size={18} aria-hidden />{open.length === 0 ? 'Find agents' : 'Ask another agent'}</Button>}
                     </Card>}
+                    <Pays {...props} />
                     {!chosen && <Compare card={card} packages={packages} asks={open} alone={alone.on} months={props.months} />}
                     {home && home.byOwner && !home.isLive && !home.isEnded && <Card title="Finish your home">{home.missing.length > 0 ? <><p>Still needed:</p><ul className="mt-1 list-disc pl-5">{home.missing.map((one) => <li key={one}>{one}</li>)}</ul></> : <p>Everything is ready.</p>}{!card.ticked && <Steps card={card} alone={alone} />}<div className="mt-4 grid gap-2.5 sm:grid-cols-2"><ButtonLink href={`/listings/${home.id}/edit?step=photos`} look={home.missing.length > 0 ? 'action' : 'line'}>Photos and words</ButtonLink><ButtonLink href={home.needsPackage ? `/publish?homes=${home.id}` : `/listings/${home.id}`} look={home.missing.length > 0 ? 'line' : 'action'}>{home.needsPackage ? 'Choose a package' : 'Go live'}</ButtonLink></div></Card>}
                 </div>
@@ -107,8 +109,39 @@ function Compare({ card, packages, asks, alone, months }: { card: TheCard; packa
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4"><TextField label="Sells for ($)" inputMode="numeric" value={hope === '' ? '' : Number(hope).toLocaleString('en-AU')} onChange={(event) => setHope(event.target.value.replace(/\D/g, ''))} />{box('lawyer', 'Conveyancer ($)')}{box('photos', 'Photos ($)')}{box('other', 'Other ($)')}</div>
             {one && <div className="mt-4"><SelectField label="Package at SRE" options={packages.map((some) => ({ value: some.key, label: `${some.name}, ${formatMoney(some.full)}` }))} value={one.key} onChange={(event) => setPack(event.target.value)} /><p className="mt-1.5 text-sm text-ink-soft">{formatMoney(one.now)} first. {one.words}</p>{answered.length > 0 && <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3"><input type="checkbox" checked={pays} onChange={(event) => setPays(event.target.checked)} className="size-6 accent-action" />I pay for the package, also with an agent</label>}</div>}
             {columns.length === 0 ? <p className="mt-4 rounded-control bg-canvas px-4 py-3">Ask an agent, and their cost stands here beside the others.</p> : <ul className="mt-5 grid gap-4">{columns.map((some) => <li key={some.key}><div className="flex items-baseline justify-between gap-3"><strong className="font-semibold">{some.name}</strong><strong className="text-xl">{dollars(sum(some.lines))}</strong></div><div aria-hidden className="mt-1.5 h-4 overflow-hidden rounded-pill bg-canvas"><div className="h-full rounded-pill bg-action" style={{ width: `${Math.max(2, (sum(some.lines) / most) * 100)}%` }} /></div><p className="mt-1 text-sm text-ink-soft">{some.lines.filter(([, value]) => value > 0).map(([label, value]) => `${label} ${dollars(value)}`).join(', ') || 'Nothing typed yet'}</p></li>)}</ul>}
-            {months !== null && one && <p className="mt-4 rounded-control bg-action-soft px-4 py-3"><strong>Not sold yet? You do not pay again.</strong> If you pay for the package yourself, it is good for {months} months, also with another agent.</p>}
+            {months !== null && one && <p className="mt-4 rounded-control bg-action-soft px-4 py-3"><strong>Not sold yet? You do not pay again.</strong> Choose Seller Paid, and the package is yours for {months} months from the day your home is listed, also with another agent.</p>}
             <p className="mt-4 text-sm text-ink-soft">A sum from what you and the agents typed. Not advice, and not what the home is worth.</p>
+        </Card>
+    );
+}
+
+/** Agent Paid or Seller Paid. A seller may buy the package first, and give it to an agent of their choice. */
+function Pays({ card, proof, packages, months, life, bought, mayBuy, home, asks }: Props) {
+    const errors = usePage().props.errors as Record<string, string>;
+    const [side, setSide] = useState<Payer | null>(null);
+    const [sure, setSure] = useState(false);
+    const [pack, setPack] = useState(packages[0]?.key ?? '');
+    const [busy, setBusy] = useState(false);
+    const agent = asks.find((one) => one.status === 'chosen')?.name;
+    const term = months ?? 12;
+    if (bought) return <Card title="Your package"><p className="flex items-center gap-2.5"><BadgeCheck size={24} aria-hidden className="shrink-0 text-good" /><span><strong className="font-semibold">Seller Paid: {bought.name}</strong>, {formatMoney(bought.paid)} on {formatDate(bought.on)}.</span></p><p className="mt-2">{agent ? `${agent} lists your home with it, and pays SRE nothing.` : card.way === 'alone' ? 'Finish your home, then put it on the site with this package.' : 'Now choose an agent. They list your home with it, and pay SRE nothing.'}</p><p className="mt-2 text-ink-soft">Your {term} months start on the day your home is listed.{bought.rest > 0 && ` The rest, up to ${formatMoney(bought.rest)}, is due after that day, never before.`}</p>{home?.byOwner && home.missing.length === 0 && <ButtonLink href={`/publish?homes=${home.id}`} className="mt-4 w-full">Put it on the site</ButtonLink>}<Link href={`/billing/${bought.bill}`} className="mt-2 inline-flex min-h-11 items-center font-medium text-action-dark hover:underline">See the invoice</Link><Button look="line" className="mt-2 w-full" onClick={() => setSure(true)}>I do not need it. Money back</Button>{errors.package && <div className="mt-3"><Notice tone="bad">{errors.package}</Notice></div>}<Dialog title="Take your money back?" open={sure} onClose={() => setSure(false)}><p>All of it, {formatMoney(bought.back)}, goes back to the card you paid with. Your home was never listed, so nothing is kept.</p><p className="mt-2 text-ink-soft">After your home is listed the package is used, and this is not possible any more.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setSure(false)}>Keep it</Button><Button busy={busy} onClick={() => router.post(`/sell/cards/${card.id}/package/back`, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => { setBusy(false); setSure(false); } })}>Money back</Button></div></Dialog></Card>;
+    if (!mayBuy || life?.until || home?.byOwner) return null;
+    const one = packages.find((some) => some.key === pack) ?? packages[0];
+    return (
+        <Card>
+            <WhoPays value={side} onChange={setSide} agent="Your agent pays SRE. The package ends if they take your home off." seller={`You pay SRE. It is yours for ${term} months from the day your home is listed.`} />
+            {side === 'agent' && <p className="mt-4 rounded-control bg-canvas px-4 py-3">Nothing to do here. Choose your agent, and they pay for the package when they list your home. Ask them if it is part of their marketing cost.</p>}
+            {side === 'seller' && (proof?.status !== 'ok' ? <div className="mt-4"><Notice>First, show SRE that the home is yours. Then you can buy.</Notice></div> : one === undefined ? <div className="mt-4"><Notice>Type what it sells for under “What it costs in all”, and the packages appear here.</Notice></div> : (
+                <div className="mt-4 grid gap-4">
+                    <SelectField label="Package" options={packages.map((some) => ({ value: some.key, label: `${some.name}, ${formatMoney(some.full)}` }))} value={one.key} onChange={(event) => setPack(event.target.value)} help={one.summary ?? undefined} />
+                    <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2">{one.full > one.now && <><dt className="text-ink-soft">Later, at most</dt><dd className="text-right">{formatMoney(one.full - one.now)}</dd></>}<dt className="text-lg font-bold">Now</dt><dd className="text-right text-lg font-bold">{formatMoney(one.now)}</dd></dl>
+                    <p className="text-sm text-ink-soft">GST is included. {one.words} The price goes by what the home sells for. If your agent lists it for more, the difference is added.</p>
+                    <ul className="list-disc space-y-1.5 pl-5"><li>Give it to any agent you choose.</li><li>Not happy? Change your agent and keep your package.</li><li>Off the market and on again is free in the {term} months, here on SRE.</li><li>Not listed yet? You can take all your money back.</li></ul>
+                    {errors.package && <Notice tone="bad">{errors.package}</Notice>}{errors.order && <Notice tone="bad">{errors.order}</Notice>}
+                    <Button className="min-h-13" busy={busy} busyText="Opening the payment page" onClick={() => router.post(`/sell/cards/${card.id}/package`, { campaign: one.key }, { preserveScroll: true, preserveState: true, onStart: () => setBusy(true), onError: () => setBusy(false) })}>Pay {formatMoney(one.now)}</Button>
+                    <p className="text-sm text-ink-soft">You pay on Stripe’s secure page. We never see your card.</p>
+                </div>
+            ))}
         </Card>
     );
 }

@@ -13,6 +13,7 @@ use App\Modules\Messages\Contracts\Alert;
 use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\AgencyDirectory;
+use App\Modules\Sellers\Contracts\SellerPays;
 use App\Modules\Tasks\Contracts\NewTask;
 use App\Modules\Tasks\Contracts\TaskBook;
 use App\Platform\Features\Features;
@@ -24,6 +25,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -35,26 +37,31 @@ final class PublishController
 {
     public function __construct(private readonly CurrentRole $current, private readonly HomesToPublish $homes, private readonly Again $again) {}
 
-    public function show(#[CurrentUser] User $user, Request $request, Till $till, Features $features): Response
+    public function show(#[CurrentUser] User $user, Request $request, Till $till, Features $features, SellerPays $sellers): Response
     {
         $role = $this->current->get();
         $chosen = array_values(array_filter(array_map(intval(...), explode(',', (string) $request->string('homes')->limit(2000, '')))));
         $homes = $this->homes->waiting($user, $role);
         $homes = array_values(array_column([...$homes, ...($chosen === [] ? [] : $this->homes->waiting($user, $role, $chosen))], null, 'id'));
         $ready = $this->again->ready(array_column($homes, 'id'));
+        $bought = $this->again->prepaid(array_column($homes, 'id'));
         $products = Product::query()->with('prices')->where(['kind' => Kind::Listing->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get()->filter(fn (Product $one): bool => $one->price() !== null);
         $values = $this->values($request);
         $payer = Payer::for($user, $role);
+        // "Seller Paid" is for whoever sells a home for somebody else.
+        $maySeller = in_array($role?->role, [Role::Agent, Role::Agency, Role::Staff], true) && $features->enabled('module.sellers', $user);
+        $owners = $maySeller ? $sellers->sellers(array_column($homes, 'id')) : [];
 
         return Inertia::render('billing/publish', [
-            'usual' => app(EarlyHomes::class)->usual(), 'open' => $till->isOpen($user), 'codes' => $features->enabled('billing.codes', $user), 'mayPay' => $role?->can(Permission::Publish) ?? false, 'payer' => $payer->agency_id === null ? null : $payer->name, 'mayChoose' => $role !== null && self::mayChoose($role), 'runsTeam' => $role?->agencyId !== null && $role->can(Permission::Team), 'chosen' => $chosen, 'months' => $this->again->months(), 'backDays' => $this->again->days(), 'isOwner' => $role?->role === Role::Seller,
+            'maySeller' => $maySeller, 'usual' => app(EarlyHomes::class)->usual(), 'open' => $till->isOpen($user), 'codes' => $features->enabled('billing.codes', $user), 'mayPay' => $role?->can(Permission::Publish) ?? false, 'payer' => $payer->agency_id === null ? null : $payer->name, 'mayChoose' => $role !== null && self::mayChoose($role), 'runsTeam' => $role?->agencyId !== null && $role->can(Permission::Team), 'chosen' => $chosen, 'months' => $this->again->months(), 'backDays' => $this->again->days(), 'isOwner' => $role?->role === Role::Seller,
             'saved' => $payer->method['label'] ?? null, 'self' => $role->paysOwn ?? false, 'monthly' => $payer->monthly_limit === null ? null : max(0, $payer->monthly_limit - $payer->open()),
             'campaigns' => array_values($products->groupBy(fn (Product $one): string => (string) $one->rules()->campaign?->value)->map(fn (Collection $some, string $key): array => [
                 'key' => $key, 'name' => $some->first()?->name, 'summary' => $some->first()?->summary, 'points' => $some->first()->points ?? [], 'words' => $some->first()?->rules()->words(), 'rental' => $some->first()?->rules()->campaign?->isRental(), 'credits' => $some->first()?->rules()->credits,
             ])->all()),
-            'homes' => array_map(function (array $home) use ($products, $values, $ready, $user): array {
+            'homes' => array_map(function (array $home) use ($products, $values, $ready, $bought, $owners, $user): array {
                 $value = $home['value'] ?? $values[$home['id']] ?? null;
                 $paid = $ready[$home['id']] ?? null;
+                $new = $bought[$home['id']] ?? null;
                 $fees = [];
 
                 foreach (Campaign::cases() as $campaign) {
@@ -66,7 +73,7 @@ final class PublishController
                     }
                 }
 
-                return [...$home, 'paid' => $paid === null ? null : ['name' => (string) Product::query()->whereKey($paid->product_id)->value('name'), 'until' => $paid->good_until?->toDateString(), 'rest' => $this->again->rest($paid), 'mine' => $paid->owner_id === $user->id], 'value' => $value, 'needsValue' => $home['value'] === null, 'fees' => (object) $fees, 'ready' => $home['missing'] === []];
+                return [...$home, 'seller' => $owners[$home['id']] ?? null, 'paid' => $new !== null ? ['name' => $new->product->name, 'until' => null, 'rest' => 0, 'mine' => $new->user_id === $user->id] : ($paid === null ? null : ['name' => (string) Product::query()->whereKey($paid->product_id)->value('name'), 'until' => $paid->good_until?->toDateString(), 'rest' => $this->again->rest($paid), 'mine' => $paid->owner_id === $user->id]), 'value' => $value, 'needsValue' => $home['value'] === null, 'fees' => (object) $fees, 'ready' => $home['missing'] === []];
             }, $homes),
         ]);
     }
@@ -106,7 +113,7 @@ final class PublishController
         }
 
         $products = Product::query()->with('prices')->where(['kind' => Kind::Listing->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get();
-        $ready = $this->again->ready(array_column($homes, 'id'));
+        $ready = $this->again->ready(array_column($homes, 'id')) + $this->again->prepaid(array_column($homes, 'id'));
         $orders = array_map(function (array $home) use ($products, $campaign, $values, $ready): Order {
             $product = self::pick($products, $campaign, $home['rental'], $home['kind']);
             $value = $home['value'] ?? $values[$home['id']] ?? null;
@@ -155,6 +162,23 @@ final class PublishController
         $given !== null || $notifier->tell($owner, new Alert(AlertKind::Home, $key, "{$user->firstName()} asks you to publish {$what}", "Everything is filled in. Choose the package and pay, and it is live.{$wish}", $link));
 
         return back()->with('message', "{$owner->name} has it now. You hear when the home is live.");
+    }
+
+    /** Seller Paid: the seller of each home chooses the package and pays. It is theirs from the day the home is listed. */
+    public function seller(#[CurrentUser] User $user, Request $request, Features $features, SellerPays $sellers): RedirectResponse
+    {
+        abort_unless($features->enabled('module.sellers', $user), 404);
+        $input = $request->validate(['homes' => ['required', 'array', 'min:1', 'max:20'], 'homes.*' => ['integer', 'distinct'], 'seller' => ['array'], 'seller.*' => ['nullable', 'email:rfc,filter', 'max:190']], ['seller.*.email' => 'Type a full email address.']);
+        $homes = array_values(array_filter($this->homes->waiting($user, $this->current->get(), array_values(array_map(intval(...), $input['homes']))), fn (array $one): bool => $one['missing'] === [] && ! $one['rental']));
+
+        if (count($homes) !== count($input['homes'])) {
+            throw ValidationException::withMessages(['order' => 'One of these homes is not waiting any more. Please choose again.']);
+        }
+
+        // All or nothing, so nobody has to find out which seller was asked.
+        $asked = DB::transaction(fn (): array => array_map(fn (array $one): string => $sellers->ask($user, $one['id'], $one['address'], $input['seller'][$one['id']] ?? null), $homes));
+
+        return back()->with('message', implode(', ', array_unique($asked)).' has it now. You hear when the home is live.');
     }
 
     /**

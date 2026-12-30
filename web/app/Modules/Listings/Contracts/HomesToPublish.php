@@ -42,7 +42,7 @@ interface HomesToPublish
     public function isUnderOffer(int $id): bool;
 
     /** The home goes on with a package that was paid before. */
-    public function relist(int $id, string $package, User $by): void;
+    public function relist(int $id, string $package, User $by, bool $early = false): void;
 
     /** The home has no package any more. With $takeOff it also leaves the site. */
     public function letGo(int $id, bool $takeOff): void;

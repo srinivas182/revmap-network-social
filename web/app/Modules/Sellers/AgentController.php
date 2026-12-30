@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Sellers;
 
 use App\Models\User;
+use App\Modules\Billing\Contracts\PrepaidPackages;
 use App\Modules\Inbox\Contracts\Conversations;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\OwnerHomes;
 use App\Modules\Listings\Contracts\SoldHome;
-use App\Modules\Messages\Contracts\Letter;
-use App\Modules\Messages\Contracts\Messenger;
-use App\Platform\Audit\Audit;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -31,14 +29,17 @@ final class AgentController
 {
     public function __construct(private readonly Desk $desk, private readonly OwnerHomes $homes, private readonly CurrentRole $current) {}
 
-    public function index(#[CurrentUser] User $user, Request $request): Response
+    public function index(#[CurrentUser] User $user, Request $request, PrepaidPackages $packages): Response
     {
         $all = $this->mine($user)->with(['card', 'agent:id,name'])->orderByRaw("status in ('asked') desc, leave_asked_at is not null desc")->orderByDesc('id')->limit(100)->get();
         $year = $this->mine($user)->where('created_at', '>=', now()->subYear());
 
+        $paid = $packages->names(array_values($all->pluck('user_id')->unique()->all()));
+
         return Inertia::render('sellers/asks', [
             'chosen' => $request->integer('ask') ?: null, 'numbers' => ['waiting' => $all->where('status', 'asked')->count(), 'answered' => $all->where('status', 'answered')->count(), 'asked' => $year->clone()->count(), 'won' => $year->clone()->whereNotNull('chosen_at')->count()],
             'asks' => $all->map(fn (Ask $one): array => [
+                'paid' => in_array($one->status, ['asked', 'answered', 'chosen'], true) ? ($paid[$one->user_id.'#'.$this->homes->place($one->card->only(Card::ADDRESS))] ?? null) : null,
                 'id' => $one->id, 'status' => $one->status, 'agent' => $one->agent_id === $user->id ? null : $one->agent->name, 'address' => $one->card->address(), 'category' => $one->card->category, 'beds' => $one->card->beds, 'baths' => $one->card->baths, 'cars' => $one->card->cars, 'land' => $one->card->land_m2, 'when' => $one->card->sell_when,
                 // Once it is closed, the details of someone who chose another agent are not needed.
                 'contact' => in_array($one->status, ['closed', 'no'], true) ? null : $one->contact, 'message' => $one->message, 'percent' => $one->percent, 'fixed' => $one->fixed, 'marketing' => $one->marketing, 'answer' => $one->answer, 'days' => $one->days, 'staysUntil' => $one->stays_until?->toDateString(), 'leave' => $one->leave_asked_at === null ? null : $one->leave_reason, 'reason' => $one->status === 'ended' ? $one->leave_reason : null, 'home' => $one->status === 'chosen' ? $one->listing_id : null, 'at' => $one->created_at->toIso8601String(),
@@ -86,20 +87,11 @@ final class AgentController
         ]);
     }
 
-    public function invite(#[CurrentUser] User $user, OpenTimes $times, Request $request, Messenger $messenger, Audit $audit, int $id): JsonResponse
+    public function invite(#[CurrentUser] User $user, OpenTimes $times, Request $request, PayAsk $asks, int $id): JsonResponse
     {
         $home = $this->home($user, $times, $id);
         $email = Str::lower((string) $request->validate(['email' => ['required', 'email:rfc,filter', 'max:190']], ['email.required' => 'Type their email.', 'email.email' => 'Type a full email address.'])['email']);
-        $here = Seller::query()->with('user:id,email')->where('listing_id', $id)->whereIn('status', ['invited', 'active'])->get();
-        $wrong = match (true) {
-            $email === Str::lower($user->email) => 'This is you.', $here->contains(fn (Seller $one): bool => $one->status === 'active' && $one->user?->email === $email) => 'They follow this home already.', $here->where('email', '<>', $email)->count() >= 6 => 'A home can have 6 sellers.', default => null,
-        };
-        $wrong === null || throw ValidationException::withMessages(['email' => $wrong]);
-        $token = Str::random(40);
-        $one = $here->first(fn (Seller $some): bool => $some->status === 'invited' && $some->email === $email) ?? new Seller(['listing_id' => $id, 'email' => $email, 'status' => 'invited']);
-        $one->forceFill(['token' => $token, 'invited_by' => $user->id, 'created_at' => now()])->save();
-        $messenger->email($email, new Letter("Follow the sale of {$home->address}", 'Follow your home, live', 'there', ["{$user->name} sells {$home->address} and invites you to follow it on Social Real Estate.", 'You see how many people look, ask and visit, and you get a short report each Monday. It is free.'], button: 'See my home', link: url("/sell/join/{$token}"), note: "Do you not know {$user->name}? Then do nothing. The invitation ends after 30 days.", key: 'sellers.invite'));
-        $audit->record('seller.invited', "listing:{$id}");
+        $asks->invite($user, $id, $home->address, $email);
 
         return $this->owner($user, $times, $id);
     }
@@ -127,8 +119,8 @@ final class AgentController
         return $this->owner($user, $times, $id);
     }
 
-    /** A coupon in one sentence: the seller pays for the package, and the home goes live. */
-    public function pay(#[CurrentUser] User $user, OpenTimes $times, Request $request, int $id): JsonResponse
+    /** Seller Paid, from the page of the home: the seller chooses the package and pays, and the home goes live. */
+    public function pay(#[CurrentUser] User $user, OpenTimes $times, Request $request, PayAsk $asks, int $id): JsonResponse
     {
         $home = $this->home($user, $times, $id);
         $on = (bool) $request->validate(['on' => ['required', 'boolean']])['on'];
@@ -142,8 +134,7 @@ final class AgentController
         }
 
         $payer = $on ? Seller::query()->where(['listing_id' => $id, 'status' => 'active'])->whereNotNull('user_id')->orderBy('id')->value('user_id') : null;
-        $this->homes->askToPay($id, $payer);
-        $payer === null || $this->desk->tell($payer, "seller-pay.{$id}.".now()->getTimestamp(), 'Your home is ready to go live', $home->address, "/publish?homes={$id}", ["{$user->name} has {$home->address} ready.", 'Choose a package and pay for it, and the home goes live at once. You see the whole price first.'], 'Choose a package');
+        $payer === null ? $this->homes->askToPay($id, null) : $asks->now($user->name, $id, $home->address, (int) $payer);
 
         return $this->owner($user, $times, $id);
     }

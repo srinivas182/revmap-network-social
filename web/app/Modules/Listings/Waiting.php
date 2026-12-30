@@ -10,6 +10,7 @@ use App\Modules\Listings\Contracts\HomesToPublish;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 final class Waiting implements HomesToPublish
@@ -51,7 +52,13 @@ final class Waiting implements HomesToPublish
 
     public function places(array $ids): array
     {
-        return Listing::query()->whereKey($ids)->get()->mapWithKeys(fn (Listing $one): array => [$one->id => blank($one->street) || blank($one->suburb) ? null : mb_substr(Str::lower("{$one->state}|{$one->postcode}|".trim((string) $one->suburb)).'|'.Listings::place($one->only(['unit', 'street_number', 'street'])).'|'.($one->is_rental ? 'rent' : 'sale'), 0, 250)])->all();
+        return Listing::query()->whereKey($ids)->get()->mapWithKeys(fn (Listing $one): array => [$one->id => blank($one->street) || blank($one->suburb) ? null : self::placeOf($one->only(['unit', 'street_number', 'street', 'suburb', 'state', 'postcode']), $one->is_rental)])->all();
+    }
+
+    /** @param array<string, mixed> $address */
+    public static function placeOf(array $address, bool $rental): string
+    {
+        return mb_substr(Str::lower("{$address['state']}|{$address['postcode']}|".trim((string) $address['suburb'])).'|'.Listings::place(Arr::only($address, ['unit', 'street_number', 'street'])).'|'.($rental ? 'rent' : 'sale'), 0, 250);
     }
 
     public function isLive(int $id): bool
@@ -64,9 +71,9 @@ final class Waiting implements HomesToPublish
         return Listing::query()->find($id)?->status === Status::UnderOffer;
     }
 
-    public function relist(int $id, string $package, User $by): void
+    public function relist(int $id, string $package, User $by, bool $early = false): void
     {
-        $this->listings->publish(Listing::query()->lockForUpdate()->findOrFail($id), $package, false, $by);
+        $this->listings->publish(Listing::query()->lockForUpdate()->findOrFail($id), $package, $early, $by);
     }
 
     public function letGo(int $id, bool $takeOff): void
