@@ -54,7 +54,11 @@ final class BoostsModule extends Module
     public function settings(): array
     {
         return [
-            new SettingDefinition('boosts.top', 'Boosted homes on top of the first page', 'More homes on top hides more new homes from buyers.', 'integer', 3, ['min:1', 'max:8'], normal: [2, 4]),
+            new SettingDefinition('boosts.by-snb', 'An agent boosts a home by raising its SNB', 'On: the highest raise stands first, all others from new to old. A big raise makes the home Featured. It stays until the home is sold or withdrawn. Off: boosts and featured places by the day, at the prices under Packages.', 'boolean', true),
+            new SettingDefinition('boosts.least', 'Smallest raise of an SNB, in dollars', 'The agent types any amount from here.', 'integer', 25, ['min:1', 'max:10000'], normal: [10, 100]),
+            new SettingDefinition('boosts.featured-from', 'Featured when the SNB goes up by more than this, in %', 'All raises of the home together, counted from the SNB it had before the first one.', 'integer', 30, ['min:1', 'max:1000'], normal: [20, 100]),
+            new SettingDefinition('boosts.days', 'Days that a raise keeps its place', '0 means until the home is sold or withdrawn. The SNB itself stays.', 'integer', 0, ['min:0', 'max:365']),
+            new SettingDefinition('boosts.top', 'Boosted homes on top of the first page', 'Only for boosts by the day. More homes on top hides more new homes from buyers.', 'integer', 3, ['min:1', 'max:8'], normal: [2, 4]),
             new SettingDefinition('boosts.featured-most', 'Featured homes in one postcode at the same time', 'They share the place equally, so 6 homes get a sixth each.', 'integer', 6, ['min:1', 'max:30'], normal: [3, 8]),
             new SettingDefinition('boosts.helped', 'How many more people count as help, in %', 'Below this we say plainly that it did not help.', 'integer', 10, ['min:1', 'max:100'], normal: [5, 25]),
             new SettingDefinition('boosts.again', 'Same days again for free when it did not bring more people', 'Once for each purchase.', 'boolean', true),

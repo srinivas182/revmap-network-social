@@ -9,7 +9,7 @@ use Carbon\CarbonImmutable;
 
 interface Viewing
 {
-    /** @return array{open: bool, private: bool} what the page of a home may offer a visitor */
+    /** @return array{open: bool, private: bool, hidden: bool} what the page of a home may offer a visitor. Hidden: the times come after signing in and a press */
     public function offers(?User $user, int $homeId): array;
 
     /** @return list<array{CarbonImmutable, CarbonImmutable}> private visits and open homes this agent runs from now on */

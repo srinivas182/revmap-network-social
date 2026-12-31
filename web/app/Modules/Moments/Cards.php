@@ -10,6 +10,7 @@ use App\Modules\People\Contracts\PublicPeople;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Modules\Sellers\Contracts\HomeOwners;
 use App\Modules\Sharing\Contracts\Post;
+use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -48,6 +49,8 @@ final readonly class Cards implements SoldAddress
         $isSeller = $one->part === 'seller';
         $visit = $home->nextVisit === null ? null : 'Open '.CarbonImmutable::parse($home->nextVisit)->setTimezone($this->zone($home->state))->format('l g:i a');
 
+        // The agent reads the time. The post, which everyone can see, sends people to the page.
+        $told = app(Settings::class)->get('inspections.sign-in') ? null : $visit;
         $for = $home->market === 'sold' && $home->price !== null ? ' for $'.number_format($home->price) : '';
 
         [$title, $words, $head, $long, $short] = match ($kind) {
@@ -56,14 +59,14 @@ final readonly class Cards implements SoldAddress
             Kind::Bought => ['You found your home', 'Congratulations, and welcome home.', 'We found our home', "We found our new home in {$suburb}. Thank you to everyone who helped us look.", "We found our new home in {$suburb}!"],
             Kind::Brought => ['Your share brought the buyer', 'Someone opened your link, and that home is now theirs.', 'Found a new owner', "I shared this home in {$suburb}, and it found its new owner. Who is looking next?", "I shared this home in {$suburb}, and it found its new owner."],
             Kind::Listed => [$isSeller ? 'Your home is live' : 'Your listing is live', 'Everyone can see it now. The first days bring the most people.', $price, ($isSeller ? 'Our home is' : 'Just listed:')." {$where}.\n\n".($rooms === '' ? '' : "{$rooms}. ")."{$price}. Do you know someone who is looking?", "Just listed: {$where}, {$price}."],
-            Kind::Open => ['First open home today', $visit === null ? 'Good luck today.' : "{$visit}. Good luck.", $price, "Our first open home is today: {$where}.".($visit === null ? '' : "\n\n{$visit}. Come and have a look."), "First open home today: {$where}."],
+            Kind::Open => ['First open home today', $visit === null ? 'Good luck today.' : "{$visit}. Good luck.", $price, "Our first open home is today: {$where}.".($told === null ? "\n\nSee the time on the page of the home." : "\n\n{$told}. Come and have a look."), "First open home today: {$where}."],
             Kind::Auction => ['Auction today', 'Good luck today.', 'Auction today', "Auction today: {$where}. Come and watch, or tell someone who is looking.", "Auction today: {$where}."],
             default => ["{$saves} people saved ".($isSeller ? 'your home' : 'this home'), 'That is a good moment to share it again.', $price, "{$saves} people saved this home: {$where}.\n\n".($rooms === '' ? '' : "{$rooms}. ")."{$price}. Have you seen it?", "{$saves} people saved this home: {$where}."],
         };
 
         return [
             'title' => $title, 'words' => $words, 'path' => "/property/{$card['slug']}", 'name' => $kind->isEnd() ? "{$price}, {$where}" : $where,
-            'post' => new Post(array_values($card['photos']), $head, $where, array_values(array_filter([$rooms === '' ? null : $rooms, $kind === Kind::Open ? $visit : null, $kind === Kind::Saves ? "{$saves} people saved it" : null])), $kind->tag(), $isAd, $kind->tune()),
+            'post' => new Post(array_values($card['photos']), $head, $where, array_values(array_filter([$rooms === '' ? null : $rooms, $kind === Kind::Open ? $told : null, $kind === Kind::Saves ? "{$saves} people saved it" : null])), $kind->tag(), $isAd, $kind->tune()),
             'texts' => ['facebook' => $long, 'instagram' => $short, 'text' => $short],
             'address' => $kind->isEnd() ? ['may' => $may, 'asks' => $this->mayAsk($one) ? $one->part : null] : null,
         ];

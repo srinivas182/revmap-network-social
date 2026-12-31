@@ -10,7 +10,7 @@ export type Time = { id: number; start: string; end: string };
 export type Home = {
     gone: false; home: Card; market: 'buy' | 'rent' | 'sold' | 'let'; byOwner: boolean; offers: { round: number; endsAt: string; now: string; takes: boolean; count: number | null; best: number | null; mine: string | null; isMine: boolean } | null; gift: { name: string; slug: string; raised: number | null; cents: number; status: string } | null; early: string | null; ended: boolean; description: string | null; features: string[]; building: number | null; photos: { small: string; large: string; caption: string | null }[]; plans: { small: string; large: string; caption: string | null }[];
     video: string | null; tour: string | null; times: Time[]; zone: string; auction: string | null; bond: number | null; available: string | null; soldOn: string | null; phone: string | null;
-    agent: { id: number; name: string; photo: string | null } | null; agency: { name: string; logo: string | null; colour: string | null } | null; place: { lat: number; lng: number } | null; visits: { open: boolean; private: boolean };
+    agent: { id: number; name: string; photo: string | null } | null; agency: { name: string; logo: string | null; colour: string | null } | null; place: { lat: number; lng: number } | null; visits: { open: boolean; planned?: number; private: boolean };
     schools: { zoned: { name: string; about: string }[]; near: { name: string; about: string; km: number }[] }; link: string; similar: Card[]; saved: number[];
 };
 export type Gone = { gone: true; early: string | null; name: string; homes: Card[] };

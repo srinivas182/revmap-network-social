@@ -28,7 +28,7 @@ final class Listings implements ListingIntake
     private const QUIET = ['updated_at', 'created_at', 'source_modified_at', 'source_hash', 'source', 'crm_status', 'id'];
 
     /** Written both ways by different CRMs. */
-    private const STREETS = ['rd' => 'road', 'st' => 'street', 'ave' => 'avenue', 'av' => 'avenue', 'dr' => 'drive', 'drv' => 'drive', 'ct' => 'court', 'crt' => 'court', 'pl' => 'place', 'cres' => 'crescent', 'cr' => 'crescent', 'cl' => 'close', 'tce' => 'terrace', 'ter' => 'terrace', 'pde' => 'parade', 'hwy' => 'highway', 'bvd' => 'boulevard', 'blvd' => 'boulevard', 'cct' => 'circuit', 'gr' => 'grove', 'gve' => 'grove', 'ln' => 'lane', 'wy' => 'way', 'esp' => 'esplanade', 'sq' => 'square'];
+    public const STREETS = ['rd' => 'road', 'st' => 'street', 'ave' => 'avenue', 'av' => 'avenue', 'dr' => 'drive', 'drv' => 'drive', 'ct' => 'court', 'crt' => 'court', 'pl' => 'place', 'cres' => 'crescent', 'cr' => 'crescent', 'cl' => 'close', 'tce' => 'terrace', 'ter' => 'terrace', 'pde' => 'parade', 'hwy' => 'highway', 'bvd' => 'boulevard', 'blvd' => 'boulevard', 'cct' => 'circuit', 'gr' => 'grove', 'gve' => 'grove', 'ln' => 'lane', 'wy' => 'way', 'esp' => 'esplanade', 'sq' => 'square'];
 
     public function __construct(private readonly EventRecorder $events, private readonly AgencyDirectory $directory, private readonly Packages $packages) {}
 

@@ -5,7 +5,7 @@ import { formatDay } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Card } from '@/ui/card';
 import { SelectField, TextField } from '@/ui/field';
-import { FileField } from '@/ui/file-field';
+import { FileField, sending } from '@/ui/file-field';
 import { ChevronDown, FileText, Pencil, QrCode, Trash2 } from '@/ui/icons';
 import type { Listing } from './types';
 
@@ -83,7 +83,7 @@ export function PriceGuide({ id, guide, isNeeded }: { id: number; guide: { name:
             {guide ? <div className="flex items-center gap-3 rounded-control border border-line px-3.5 py-2"><FileText size={20} aria-hidden className="text-bad" /><a href={guide.link} target="_blank" rel="noopener" className="flex min-h-11 min-w-0 flex-1 flex-col justify-center hover:underline"><span className="truncate font-medium">{guide.name}</span><span className="text-sm text-ink-soft">Since {formatDay(guide.on)}</span></a><button type="button" aria-label="Take the price guide off" onClick={() => router.delete(`/listings/${id}/guide`, { preserveScroll: true })} className="grid size-11 place-items-center rounded-control text-ink-soft hover:bg-canvas"><Trash2 size={18} aria-hidden /></button></div> : <p className="text-ink-soft">Buyers see it on the page of the home.</p>}
             <form className="mt-3 space-y-3" onSubmit={(event) => { event.preventDefault(); form.post(`/listings/${id}/guide`, { preserveScroll: true, forceFormData: true, onSuccess: () => form.reset() }); }}>
                 <FileField label={guide ? 'Put a new one in its place' : 'Add the PDF'} help="Up to 10 MB." accept="application/pdf" file={form.data.guide} onChange={(file) => form.setData('guide', file)} error={form.errors.guide} />
-                {form.data.guide && <Button type="submit" busy={form.processing} busyText="Sending" className="w-full">Save</Button>}
+                {form.data.guide && <Button type="submit" busy={form.processing} busyText={sending(form.progress)} className="w-full">Save</Button>}
             </form>
         </Card>
     );

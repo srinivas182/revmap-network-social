@@ -138,7 +138,7 @@ function Edit({ one, done }: { one: Row; done: () => void }) {
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.transform((now) => ({ ...now, offer: now.offer || null, offer_until: now.offer ? now.offer_until : null }) as unknown as typeof now); form.post(`/my-adverts/${one.id}/change`, { preserveScroll: true, onSuccess: done }); }}>
             {one.campaign !== null && <p className="text-ink-soft">This changes it in every postcode of this advert.</p>}<TextField label="Headline" required maxLength={80} {...text('title')} />
             <TextArea label="One line about you" rows={3} maxLength={160} {...text('words')} />
-            <TextField label="Phone" type="tel" {...text('phone')} /><TextField label="Website" type="url" placeholder="https://" {...text('website')} />
+            <TextField label="Phone" type="tel" required {...text('phone')} /><TextField label="Website" type="url" placeholder="https://" {...text('website')} />
             {one.needsLicence && <TextField label="Licence number" required maxLength={40} {...text('licence')} />}
             <TextField label="An offer" maxLength={80} {...text('offer')} />{form.data.offer.trim() !== '' && <TextField future label="Good until" type="date" required {...text('offer_until')} />}
             <FileField label="New picture" help="Leave it empty to keep the one you have." accept="image/jpeg,image/png,image/webp" file={form.data.picture} onChange={(file) => form.setData('picture', file)} error={form.errors.picture} />

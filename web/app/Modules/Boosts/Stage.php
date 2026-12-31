@@ -13,11 +13,11 @@ use Illuminate\Support\Facades\DB;
 /** The paid places in search. */
 final readonly class Stage implements TopPlaces
 {
-    public function __construct(private Features $features, private Settings $settings) {}
+    public function __construct(private Features $features, private Settings $settings, private Raises $raises) {}
 
     public function most(): int
     {
-        return (int) $this->settings->get('boosts.top');
+        return $this->raises->isOn() ? PHP_INT_MAX : (int) $this->settings->get('boosts.top');
     }
 
     public function boosted(): array
@@ -26,10 +26,18 @@ final readonly class Stage implements TopPlaces
             return [];
         }
 
+        // What was bought by the day before runs to its end, below the homes with a raise.
+        $raised = $this->raises->isOn() ? $this->raises->order() : [];
+
         // Who paid more stands first. The same price takes turns, by the hour.
         $hour = now()->format('YmdH');
 
-        return array_values(Boost::live()->where('kind', 'boost')->limit(5000)->get(['listing_id', 'paid'])->sortBy(fn (Boost $one): array => [-$one->paid, crc32("{$one->listing_id}.{$hour}")])->pluck('listing_id')->unique()->all());
+        return array_values(array_unique([...$raised, ...Boost::live()->where('kind', 'boost')->when($this->raises->isOn(), fn ($query) => $query->whereNull('raise'))->limit(5000)->get(['listing_id', 'paid'])->sortBy(fn (Boost $one): array => [-$one->paid, crc32("{$one->listing_id}.{$hour}")])->pluck('listing_id')->unique()->all()]));
+    }
+
+    public function risen(array $ids): array
+    {
+        return $this->features->enabled('boosts.on') && $this->raises->isOn() ? $this->raises->featured($ids) : [];
     }
 
     public function featured(): array

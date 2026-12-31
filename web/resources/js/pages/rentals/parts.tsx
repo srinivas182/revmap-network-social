@@ -5,7 +5,7 @@ import { Button, ButtonLink } from '@/ui/button';
 import { Card, Notice } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField } from '@/ui/field';
-import { FileField } from '@/ui/file-field';
+import { FileField, sending } from '@/ui/file-field';
 import { TextArea } from '@/ui/text-area';
 import type { Tone } from '@/ui/tone';
 
@@ -79,7 +79,7 @@ function AddPaper({ kind, labels, done }: { kind: PaperKind; labels: string[]; d
             <SelectField label="What is it?" options={labels.map((one) => ({ value: one, label: one }))} value={form.data.label} onChange={(event) => form.setData('label', event.target.value)} error={form.errors.label} />
             {kind === 'income' && <Notice>Cover what you spend. The agent only needs to see what comes in.</Notice>}
             <FileField label="File" help="PDF or photo, up to 10 MB" file={form.data.file} onChange={(file) => form.setData('file', file)} error={form.errors.file} />
-            <Button type="submit" busy={form.processing} disabled={!form.data.file}>Add</Button>
+            <Button type="submit" busy={form.processing} busyText={sending(form.progress)} disabled={!form.data.file}>Add</Button>
         </form>
     );
 }

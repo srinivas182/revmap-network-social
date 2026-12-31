@@ -50,7 +50,7 @@ final class InspectionsModule extends Module
 
     public function settings(): array
     {
-        return [new SettingDefinition('inspections.keep-months', 'Keep personal details of visitors for this many months', 'After that, only the numbers stay.', 'integer', 24, ['min:3', 'max:84'])];
+        return [new SettingDefinition('inspections.sign-in', 'Inspection times only after signing in', 'On: the page of a home says that an inspection is planned. Someone signs in and presses it, and then sees the times. Off: everyone reads the times, and books without an account.', 'boolean', true), new SettingDefinition('inspections.keep-months', 'Keep personal details of visitors for this many months', 'After that, only the numbers stay.', 'integer', 24, ['min:3', 'max:84'])];
     }
 
     public function skills(): string

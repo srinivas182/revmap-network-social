@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $bill_id
  * @property string $name
  * @property int $paid
+ * @property int|null $raise whole dollars on top of the SNB; null for a boost by the day
+ * @property int|null $base the SNB before the first raise, in whole dollars
  * @property string $postcode
  * @property CarbonImmutable $starts_at
  * @property CarbonImmutable $ends_at
@@ -33,7 +35,7 @@ final class Boost extends Model
 {
     protected $guarded = [];
 
-    protected $attributes = ['user_id' => null, 'bill_id' => null, 'paid' => 0, 'again_of' => null, 'told_at' => null, 'ended_why' => null, 'is_owed' => false];
+    protected $attributes = ['user_id' => null, 'bill_id' => null, 'paid' => 0, 'again_of' => null, 'told_at' => null, 'ended_why' => null, 'is_owed' => false, 'raise' => null, 'base' => null];
 
     protected function casts(): array
     {
@@ -50,6 +52,17 @@ final class Boost extends Model
     public static function live(): Builder
     {
         return self::query()->where('starts_at', '<=', now())->where('ends_at', '>', now());
+    }
+
+    /** A raise stays until the home is sold or withdrawn, unless HQ set a number of days. */
+    public static function always(): CarbonImmutable
+    {
+        return CarbonImmutable::parse('2999-12-31', 'UTC');
+    }
+
+    public function hasEnd(): bool
+    {
+        return $this->ends_at->year < 2900;
     }
 
     public function isLive(): bool

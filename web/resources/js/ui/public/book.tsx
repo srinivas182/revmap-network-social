@@ -4,12 +4,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { count } from '@/lib/measure';
 import { sendForm } from '@/lib/post-json';
 import { PickTime, type Choices, type Pick } from '@/pages/inspections/pick-time';
-import { Button } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField } from '@/ui/field';
 import { ByVideo } from './by-video';
 
-type Offer = Choices & { to: string; video?: boolean; agreement: string; name: string | null; email: string | null; phone: string | null };
+type Offer = Choices & { members?: true; to: string; video?: boolean; agreement: string; name: string | null; email: string | null; phone: string | null };
 
 export function BookDialog({ home, address, first, open, onClose }: { home: number; address: string; first: number | null; open: boolean; onClose: () => void }) {
     return <Dialog title="Book a visit" open={open} onClose={onClose}><Book home={home} address={address} first={first} done={onClose} /></Dialog>;
@@ -34,6 +34,7 @@ function Book({ home, address, first, done }: { home: number; address: string; f
         return () => stop.abort();
     }, [home]);
     if (offer === null) return <p role="status" className="py-8 text-center text-ink-soft">One moment</p>;
+    if (offer !== false && offer.members) return <div className="py-3 text-center"><p className="text-lg font-semibold">Sign in to see the inspection times</p><p className="mt-1 text-ink-soft">It is free. Then you come back here, choose a time and book.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><ButtonLink look="line" href="/login">Sign in</ButtonLink><ButtonLink href="/join?role=buyer">Join free</ButtonLink></div></div>;
     if (offer === false || offer.times.length + offer.slots.length === 0) return <p role="alert" className="py-6 text-center">There is no time to book now. Please call the agent.</p>;
     if (sent) return <div role="status" className="py-4 text-center"><span aria-hidden className="mx-auto grid size-14 place-items-center rounded-pill bg-good-soft text-good"><Check size={30} /></span><p className="mt-3 text-xl font-bold">{sent.asked ? 'We asked the agent' : 'You are booked'}</p><p className="mt-1 text-ink-soft">{sent.asked ? 'You get an email when they say yes.' : 'The time is in your email, ready for your calendar. You can change or cancel there.'}</p><div className="mt-5 grid gap-2.5">{sent.mine && <Link href="/my-visits" className="flex min-h-12 items-center justify-center rounded-control border border-line-strong font-semibold hover:bg-canvas">See my visits</Link>}<Button onClick={done}>Done</Button></div></div>;
     const isPrivate = pick !== null && 'at' in pick;

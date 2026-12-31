@@ -13,12 +13,13 @@ export default function Book() {
     const { id, time } = useLocalSearchParams<{ id: string; time?: string }>();
     const router = useRouter();
     const cache = useQueryClient();
-    const form = useQuery({ queryKey: ['book', id], queryFn: () => call<Form & Choices>(`/homes/${id}/book`), staleTime: 0 });
+    const form = useQuery({ queryKey: ['book', id], queryFn: () => call<Form & Choices & { members?: true }>(`/homes/${id}/book`), staleTime: 0 });
     const { person, set, body } = usePerson(form.data);
     const [pick, setPick] = useState<Pick>(time ? { visit: Number(time) } : null);
     const send = useMutation({ mutationFn: () => call<{ asked: boolean; mine: boolean }>(`/homes/${id}/book`, { method: 'POST', body: { ...body, ...(pick ?? {}), agreement: form.data?.agreement } }), onSuccess: () => void cache.invalidateQueries({ queryKey: ['visits'] }) });
     if (form.isPending) return <Loading />;
     if (form.isError) return <Failed words={form.error.message} again={() => void form.refetch()} />;
+    if (form.data?.members) return <Empty icon={CalendarCheck} title="Sign in to see the times" text="It is free. Then you choose a time and book." action={{ label: 'Sign in', onPress: () => router.push('/sign-in') }} />;
     if (send.data) return <Empty icon={CalendarCheck} title={send.data.asked ? 'We asked the agent' : 'You are booked'} text={send.data.asked ? 'You hear from us when they say yes.' : 'The time is in your email too, ready for your calendar.'} action={send.data.mine ? { label: 'See my visits', onPress: () => router.dismissTo('/visits') } : { label: 'Done', onPress: () => router.back() }} />;
     const errors = errorsOf(send.error);
     return (

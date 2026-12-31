@@ -45,6 +45,8 @@ beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2027-04-26 10:00', 'Australia/Melbourne'));
     Mail::fake();
     Http::preventStrayRequests();
+    // The way by the day, which HQ can still choose. RaisesTest has the way of Wes.
+    app(Settings::class)->set('boosts.by-snb', false, 'test');
     $this->withoutMiddleware(EnsureRecentSignIn::class);
 
     foreach (['boosts.on', 'early.on', 'search.site', 'site.public', 'leads.on', 'inspections.on'] as $switch) {

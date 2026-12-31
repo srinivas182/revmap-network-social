@@ -14,6 +14,7 @@ Route::get('/prices', PricesController::class)->middleware(['module:site.public'
 
 Route::middleware(['auth', 'module:billing.on', 'role:agent,agency,staff,property-manager,buyers-agent,advertiser,seller,early'])->group(function (): void {
     Route::get('/publish', [PublishController::class, 'show'])->middleware('can-do:listings');
+    Route::get('/publish/cost', EstimateController::class)->middleware(['role:agent,agency,staff,property-manager', 'can-do:listings', 'throttle:places']);
     Route::post('/publish', [PublishController::class, 'store'])->middleware(['approved', 'can-do:publish', 'throttle:form']);
     Route::post('/publish/ask', [PublishController::class, 'ask'])->middleware(['approved', 'can-do:listings', 'throttle:form']);
 

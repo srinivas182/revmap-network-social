@@ -13,6 +13,14 @@ interface TopPlaces
     /** @return list<int> homes with a boost, the first one first */
     public function boosted(): array;
 
+    /**
+     * Homes that show as Featured in every list, with three more photos.
+     *
+     * @param  list<int>  $ids
+     * @return list<int>
+     */
+    public function risen(array $ids): array;
+
     /** @return list<int> featured homes, the one that was shown least today first */
     public function featured(): array;
 

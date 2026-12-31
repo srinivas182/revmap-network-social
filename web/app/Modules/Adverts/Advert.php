@@ -71,11 +71,11 @@ final class Advert extends Model
     {
         return [
             'spot' => ['required', Rule::enum(Spot::class)], 'postcode' => ['required', 'digits:4'], 'category' => ['required', Rule::in(self::CATEGORIES)], 'business' => ['required', 'string', 'max:80'], 'title' => ['required', 'string', 'max:80'], 'words' => ['nullable', 'string', 'max:160'],
-            'website' => ['nullable', 'url:https', 'max:300', 'required_without:phone', new PublicWebsite], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], 'licence' => ['nullable', 'string', 'max:40', Rule::requiredIf(in_array($category, self::LICENSED, true))], 'offer' => ['nullable', 'string', 'max:80'], 'offer_until' => ['nullable', 'required_with:offer', 'date_format:Y-m-d', 'after:today', 'before:'.today()->addYear()->toDateString()], 'picture' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+            'website' => ['nullable', 'url:https', 'max:300', new PublicWebsite], 'phone' => ['required', 'string', 'max:20', new PhoneNumber], 'licence' => ['nullable', 'string', 'max:40', Rule::requiredIf(in_array($category, self::LICENSED, true))], 'offer' => ['nullable', 'string', 'max:80'], 'offer_until' => ['nullable', 'required_with:offer', 'date_format:Y-m-d', 'after:today', 'before:'.today()->addYear()->toDateString()], 'picture' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
         ];
     }
 
-    public const SAY = ['website.required_without' => 'Give a website or a phone number.', 'website.url' => 'The website must start with https://', 'offer_until.required_with' => 'Say until which day the offer is good.', 'licence.required' => 'This trade must show its licence number.'];
+    public const SAY = ['phone.required' => 'Type a phone number. People call a local business.', 'website.url' => 'The website must start with https://', 'offer_until.required_with' => 'Say until which day the offer is good.', 'licence.required' => 'This trade must show its licence number.'];
 
     /** An offer that is over never shows. */
     public function offer(): ?string

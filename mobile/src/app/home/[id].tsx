@@ -49,7 +49,7 @@ function Found({ page }: { page: Home }) {
     const [all, setAll] = useState(false);
     const [past, setPast] = useState(false);
     const mayAsk = (start?.on.ask ?? false) && (page.agent !== null || page.agency !== null || page.byOwner) && !page.ended;
-    const mayBook = !page.ended && (page.visits.private || (page.visits.open && page.times.length > 0));
+    const mayBook = !page.ended && (page.visits.private || (page.visits.open && (page.times.length > 0 || (page.visits.planned ?? 0) > 0)));
     const long = (page.description?.length ?? 0) > 500;
     // A member shares their own link, so SRE knows who brought the visitor.
     const share = async () => {

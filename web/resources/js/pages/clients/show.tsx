@@ -7,7 +7,7 @@ import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
-import { FileField } from '@/ui/file-field';
+import { FileField, sending } from '@/ui/file-field';
 import { KpiGrid } from '@/ui/kpi';
 import { TextArea } from '@/ui/text-area';
 import { answers, HomeLine, wishData, wishSend, WishFields, type Brief, type Pick } from './parts';
@@ -113,7 +113,7 @@ function AddPaper({ client, name, done }: { client: number; name: string; done: 
             <p className="text-ink-soft">Use the agreement your state asks for. We show it to {name} and keep the yes. We do not write or check it.</p>
             <FileField label="Agreement" help="PDF, up to 10 MB" accept="application/pdf" file={form.data.paper} onChange={(file) => form.setData('paper', file)} error={form.errors.paper} />
             <TextField future label="Good until" type="date" value={form.data.until} onChange={(event) => form.setData('until', event.target.value)} error={form.errors.until} />
-            <Button type="submit" busy={form.processing} disabled={!form.data.paper}>Send to {name}</Button>
+            <Button type="submit" busy={form.processing} busyText={sending(form.progress)} disabled={!form.data.paper}>Send to {name}</Button>
         </form>
     );
 }

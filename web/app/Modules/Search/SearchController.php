@@ -60,11 +60,15 @@ final class SearchController
             }
         }
         $featured = null;
+        $here = PostgresEngine::onPage($filters, $tops);
+        $homes = [...array_map(fn (array $one): array => [...$one, 'mark' => 'Boosted'], $this->lists->some($here)), ...$homes];
+        // Featured stays with a home in every order, so it is said there too.
+        $risen = $this->paid->risen(array_column($homes, 'id'));
+        $homes = $risen === [] ? $homes : array_map(fn (array $one): array => in_array($one['id'], $risen, true) ? [...$one, 'mark' => 'Featured', 'large' => true] : $one, $homes);
 
         if ($filters->page === 1) {
-            $homes = [...array_map(fn (array $one): array => [...$one, 'mark' => 'Boosted'], $this->lists->some($tops)), ...$homes];
             $featured = $this->engine->among($filters, $this->paid->featured())[0] ?? null;
-            preg_match('/bot|crawl|spider|slurp|preview|curl|wget|python|monitor/i', (string) $request->userAgent()) === 1 || $this->paid->shown($tops, $featured);
+            preg_match('/bot|crawl|spider|slurp|preview|curl|wget|python|monitor/i', (string) $request->userAgent()) === 1 || $this->paid->shown($here, $featured);
         }
 
         $ids = array_column($homes, 'id');

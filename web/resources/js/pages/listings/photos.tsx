@@ -44,7 +44,7 @@ function Some({ listing, media, all, kind, locked, needed }: { listing: number; 
         <div>
             {!locked && (
                 <label className="relative flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-line-strong bg-canvas p-5 text-center focus-within:border-action hover:border-action">
-                    <ImagePlus size={30} aria-hidden className="text-action" /><span className="text-lg font-semibold">{progress === null ? (kind === 'photo' ? 'Add photos' : 'Add a floor plan') : `Sending ${Math.round(progress)}%`}</span><span className="text-ink-soft">{kind === 'photo' ? `Choose many at once, or drop them here. The first one is the main photo.${needed > 1 ? ` This home needs ${needed} or more.` : ''}` : 'A picture of the plan: JPG, PNG or WebP.'}</span>
+                    <ImagePlus size={30} aria-hidden className="text-action" /><span className="text-lg font-semibold">{progress === null ? (kind === 'photo' ? 'Add photos' : 'Add a floor plan') : `Sending ${Math.round(progress)}%`}</span><span className="text-ink-soft">{kind === 'photo' ? `Choose many at once, or drop them here. The first one is the main photo.${needed > 1 ? ` Add ${needed} or more: one large photo, and three beside it.` : ''}` : 'A picture of the plan: JPG, PNG or WebP.'}</span>
                     <input ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp" className="absolute inset-0 cursor-pointer opacity-0" onChange={(event) => add(event.target.files)} />
                 </label>
             )}

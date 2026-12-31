@@ -250,6 +250,8 @@ it('tells an old app to update, and closes the door when it is off', function ()
 
 /* An app on a phone may be a year old. Fields may be added to version 1, and never taken away. */
 it('never loses a field that an app in the shops may use', function (): void {
+    // The fields of a time are there when SRE shows times to everyone.
+    app(Settings::class)->set('inspections.sign-in', false, 'test');
     $form = $this->getJson("/api/v1/ask/home/{$this->home->id}")->json();
     $token = ($this->phone)('daniel@example.com');
     $me = fn () => ($this->as)($token);

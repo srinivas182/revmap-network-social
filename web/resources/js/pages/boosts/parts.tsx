@@ -3,7 +3,7 @@ import { formatNumber } from '@/lib/format';
 
 export type Before = { place: number | null; of: number | null; people: number; asks: number; days: number };
 export type Effect = { people: number | null; asks: number | null; days: number; place: number | null; of: number | null; shown: number; verdict: 'wait' | 'more' | 'less'; words: string };
-export type Row = { id: number; kind: 'boost' | 'featured'; name: string; paid: number; live: boolean; starts: string; ends: string; was: Before; effect: Effect; address: string };
+export type Row = { id: number; kind: 'boost' | 'featured'; name: string; paid: number; raise: number | null; hasEnd: boolean; live: boolean; starts: string; ends: string; was: Before; effect: Effect; address: string };
 
 /** People for each day may be a part, such as 2.4. */
 export const part = (value: number) => (value >= 100 || Number.isInteger(value) ? formatNumber(Math.round(value)) : value.toFixed(1));

@@ -68,6 +68,9 @@ it('answers about the home on the screen from its public page only', function ()
     $home = ($this->home)(['show_address' => false]);
     DB::table('listing_visits')->insert(['listing_id' => $home->id, 'starts_at' => '2030-01-05 00:00:00+00', 'ends_at' => '2030-01-05 00:30:00+00']);
     $here = ['home' => $home->id];
+    // The times are for people who sign in and press.
+    expect(($this->ask)('When can I see it?', $here))->points->toBe([])->text->toContain('an inspection is planned');
+    app(Settings::class)->set('inspections.sign-in', false, 'test');
     $times = ($this->ask)('When can I see it?', $here);
     expect($times['points'])->toBe(['Saturday 5 January, 11:00 am to 11:30 am'])->and(array_column($times['steps'], 'kind'))->toBe(['book', 'ask']);
     expect(($this->ask)('Is there a shed?', $here)['text'])->toBe('Yes, the listing says: Shed.')->and(($this->ask)('Does it have a pool?', $here)['text'])->toContain('does not mention it');

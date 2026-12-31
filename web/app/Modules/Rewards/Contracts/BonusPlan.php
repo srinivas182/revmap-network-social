@@ -15,4 +15,7 @@ interface BonusPlan
      * @param  int|null  $home  the home it is for, because its package may have its own percentage
      */
     public function raise(int $net, int $gross, ?string $address, bool $isExtra = false, ?int $home = null): ?int;
+
+    /** The whole SNB of a home in cents, as if every day of its package were used. A card shows it growing by the day. */
+    public function whole(int $home): int;
 }

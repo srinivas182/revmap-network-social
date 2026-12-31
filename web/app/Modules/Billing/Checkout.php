@@ -85,7 +85,7 @@ final class Checkout implements Packages, Till
         $kind === null || $this->clear($kind, array_values(array_filter(array_map(fn (Order $one): ?int => $one->subjectId, $orders))));
 
         if ($monthly) {
-            DB::transaction(fn () => $this->book->account($this->write($user, $payer, $role, $orders, $code), Payer::query()->lockForUpdate()->findOrFail($payer->id)));
+            DB::transaction(fn () => $this->book->account($this->write($user, $payer, $role, $orders, $code, later: true), Payer::query()->lockForUpdate()->findOrFail($payer->id)));
 
             return url('/listings');
         }
@@ -103,6 +103,14 @@ final class Checkout implements Packages, Till
         }
 
         return $this->pay($bill, $back, $keep);
+    }
+
+    public function raise(User $user, ?RoleContext $role, int $home, string $address, int $cents, int $raise, ?int $base, string $back): string
+    {
+        // It has no price of its own, so it never stands on a shelf. The days are 0: that is how it is found.
+        $product = Product::query()->where('kind', Kind::Boost->value)->whereRaw("(rule->>'days')::int = 0")->first() ?? Product::query()->create(['kind' => Kind::Boost, 'name' => 'SNB raise', 'is_on' => true, 'position' => 900, 'rule' => (new Rule(days: 0))->toArray()]);
+
+        return $this->buy($user, $role, [new Order($product->id, $home, $address, cents: $cents, raise: $raise, base: $base)], $back);
     }
 
     public function again(string $kind, int $subjectId, array $orders, int $most): bool
@@ -221,8 +229,9 @@ final class Checkout implements Packages, Till
     /**
      * @param  list<Order>  $orders
      * @param  bool  $isWhole  all of it now, because a lender pays once
+     * @param  bool  $later  on the monthly bill, which costs a little more
      */
-    private function write(User $user, Payer $payer, ?RoleContext $role, array $orders, ?string $code, bool $isWhole = false): Bill
+    private function write(User $user, Payer $payer, ?RoleContext $role, array $orders, ?string $code, bool $isWhole = false, bool $later = false): Bill
     {
         $products = Product::query()->with('prices')->where('is_on', true)->whereKey(array_map(fn (Order $one): int => $one->productId, $orders))->get()->keyBy('id');
         $kind = $products->first()->kind ?? throw ValidationException::withMessages(['order' => 'This is not on sale any more.']);
@@ -237,19 +246,20 @@ final class Checkout implements Packages, Till
 
         foreach ($orders as $order) {
             $product = $products[$order->productId] ?? null;
-            $fee = $product === null || $product->kind !== $kind ? null : ($kind === Kind::Listing ? ($order->value === null ? null : $product->price()?->forHome($order->value, $product->rules()->campaign)) : $product->price()?->forPostcode($order->postcode));
+            $fee = $product === null || $product->kind !== $kind ? null : ($order->cents !== null && $kind === Kind::Boost && $product->rules()->days === 0 ? $order->cents : ($kind === Kind::Listing ? ($order->value === null ? null : $product->price()?->forHome($order->value, $product->rules()->campaign)) : $product->price()?->forPostcode($order->postcode)));
 
             if ($product === null || $fee === null) {
                 throw ValidationException::withMessages(['order' => "There is no price for {$order->words} yet."]);
             }
 
             $fee = intdiv($fee * $order->times * (100 - $order->off) + 50, 100);
+            $fee = $later ? self::later($fee, (int) $this->settings->get('billing.later-extra')) : $fee;
             $rule = $isWhole ? Rule::from([...$product->rules()->toArray(), 'first' => 100]) : $product->rules();
             $was += $rule->first($fee);
             $fee = $coupon?->percent !== null && in_array($coupon->product_id, [null, $product->id], true) ? intdiv($fee * (100 - $coupon->percent) + 50, 100) : $fee;
             $full = $rule->full($fee);
             $first = $rule->first($fee);
-            $lines[] = ['product_id' => $product->id, 'subject_id' => $order->subjectId, 'words' => mb_substr("{$product->name}: {$order->words}".($first < $full ? ' (first payment)' : ''), 0, 250), 'amount' => $first, 'full_amount' => $full, 'rule' => [...$rule->toArray(), 'most' => $rule->full((int) ($product->kind === Kind::Listing ? $product->price()?->forHome((int) $order->value, $rule->campaign) : $fee)), ...($product->kind === Kind::Listing ? ['social' => $product->price()?->social((int) $order->value)] : [])]];
+            $lines[] = ['product_id' => $product->id, 'subject_id' => $order->subjectId, 'words' => mb_substr("{$product->name}: {$order->words}".($first < $full ? ' (first payment)' : ''), 0, 250), 'amount' => $first, 'full_amount' => $full, 'rule' => [...$rule->toArray(), ...($order->raise === null ? [] : ['raise' => $order->raise, 'base' => $order->base]), 'most' => $rule->full((int) ($product->kind === Kind::Listing ? $product->price()?->forHome((int) $order->value, $rule->campaign) : $fee)), ...($product->kind === Kind::Listing ? ['social' => $product->price()?->social((int) $order->value)] : [])]];
         }
 
         // A fixed amount comes off what is paid now.
@@ -271,6 +281,12 @@ final class Checkout implements Packages, Till
         }
 
         return $bill->load('lines');
+    }
+
+    /** What it costs when somebody pays later, in cents. Whoever pays now pays less (Wes, 31 December 2026). */
+    public static function later(int $cents, int $extra): int
+    {
+        return intdiv($cents * (100 + $extra) + 50, 100);
     }
 
     /** @param Collection<int, Product> $products */

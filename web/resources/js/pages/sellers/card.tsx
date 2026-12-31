@@ -16,7 +16,7 @@ const text = (value: string | number | null | undefined) => (value === null || v
 
 export default function HomeCard({ card, options }: { card: Saved | null; options: Options }) {
     const form = useForm({ kind: card?.kind ?? 'residential', category: card?.category ?? 'House', unit: text(card?.unit), street_number: text(card?.street_number), street: text(card?.street), suburb: text(card?.suburb), state: card?.state ?? '', postcode: text(card?.postcode), beds: text(card?.beds), baths: text(card?.baths), cars: text(card?.cars), land_m2: text(card?.land_m2), hope: text(card?.hope), sell_when: card?.sell_when ?? 'unsure' });
-    const [find, setFind] = useState('');
+    const [find, setFind] = useState(card?.street ? `${card.unit ? `${card.unit}/` : ''}${text(card.street_number)} ${card.street}, ${text(card.suburb)} ${card.state ?? ''} ${text(card.postcode)}` : '');
     const [going, setGoing] = useState(false);
     const { data, errors } = form;
     const kind = options.kinds.find((one) => one.key === data.kind) ?? options.kinds[0];
@@ -24,14 +24,14 @@ export default function HomeCard({ card, options }: { card: Saved | null; option
     const field = (key: 'unit' | 'street_number' | 'street' | 'suburb' | 'postcode' | 'beds' | 'baths' | 'cars' | 'land_m2', label: string, extra = {}) => <TextField label={label} value={data[key]} onChange={(event) => form.setData(key, event.target.value)} error={errors[key]} {...extra} />;
     const count = { inputMode: 'numeric' as const, maxLength: 2 };
     return (
-        <div className="mx-auto max-w-2xl">
+        <div className="mx-auto max-w-4xl">
             <Head title={card ? 'Change the card' : 'Add my home'} />
             <Link href={card ? `/sell/cards/${card.id}` : '/sell'} className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Back</Link>
             <PageTitle title={card ? 'Change the card' : 'Add my home'}><span className="inline-flex items-center gap-2"><Lock size={17} aria-hidden />Private. Only you see it.</span></PageTitle>
             <Card><form noValidate className="grid grid-cols-1 gap-5" onSubmit={(event) => { event.preventDefault(); if (card) form.put(`/sell/cards/${card.id}`); else form.post('/sell/cards'); }}>
                 <div className="grid gap-4 sm:grid-cols-2"><SelectField label="What is it?" options={options.kinds.map((one) => ({ value: one.key, label: one.label }))} value={data.kind} onChange={(event) => form.setData({ ...data, kind: event.target.value, category: options.kinds.find((one) => one.key === event.target.value)?.categories[0] ?? '' })} /><SelectField label="Type" options={(kind?.categories ?? []).map((one) => ({ value: one, label: one }))} value={data.category} onChange={(event) => form.setData('category', event.target.value)} error={errors.category} /></div>
                 {fixed ? <div><p className="font-medium">Address</p><p className="text-lg">{data.unit && `${data.unit}/`}{data.street_number} {data.street}, {data.suburb} {data.state} {data.postcode}</p><p className="text-sm text-ink-soft">It stays, because your papers are for this address.</p></div> : <>
-                    <PlaceBox<Address & { id: string }> label="Find the address" placeholder="Start with the number, such as 12 Sample" value={find} onChange={setFind} address="/places/addresses" words={(one) => `${one.unit ? `${one.unit}/` : ''}${one.street_number} ${one.street}, ${one.suburb} ${one.state} ${one.postcode}`} onPick={(one) => { setFind(''); form.setData({ ...data, unit: one.unit ?? '', street_number: one.street_number, street: one.street, suburb: one.suburb, state: one.state, postcode: one.postcode }); }} />
+                    <PlaceBox<Address & { id: string }> label="Find the address" placeholder="Start with the number, such as 12 Sample" value={find} onChange={setFind} address="/places/addresses" words={(one) => `${one.unit ? `${one.unit}/` : ''}${one.street_number} ${one.street}, ${one.suburb} ${one.state} ${one.postcode}`} onPick={(one) => { setFind(`${one.unit ? `${one.unit}/` : ''}${one.street_number} ${one.street}, ${one.suburb} ${one.state} ${one.postcode}`); form.setData({ ...data, unit: one.unit ?? '', street_number: one.street_number, street: one.street, suburb: one.suburb, state: one.state, postcode: one.postcode }); }} />
                     <div className="grid grid-cols-2 gap-4 sm:grid-cols-[110px_110px_1fr]">{field('unit', 'Unit')}{field('street_number', 'Number', { required: true })}<div className="col-span-2 sm:col-span-1">{field('street', 'Street', { autoComplete: 'off', required: true })}</div></div>
                     <PlaceFields required states={options.states} value={data} errors={errors} onChange={(place) => form.setData((was) => ({ ...was, ...place }))} />
                 </>}

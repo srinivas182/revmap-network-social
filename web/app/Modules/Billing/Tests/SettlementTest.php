@@ -100,6 +100,8 @@ it('lets them pay by card after a no', function (): void {
     expect(Bill::query()->sole()->total)->toBe(100000);
     $this->actingAs($this->hq)->post('/admin/money/settlement/'.SettlementAsk::query()->sole()->id.'/no', ['reason' => 'They did not say why.'])->assertSessionHasNoErrors();
     expect(Bill::query()->sole()->status)->toBe('cancelled')->and(SettlementAsk::query()->sole()->status)->toBe('no')->and(FeePlan::query()->count())->toBe(0);
+    // The reason stands on the page of invoices, where they look first.
+    $this->actingAs($this->owner)->get('/billing')->assertInertia(fn ($page) => $page->has('refused', 1)->where('refused.0.reason', 'They did not say why.'));
     $till->buy($this->owner, null, $order, '/publish', settlement: true);
     $till->buy($this->owner, null, $order, '/publish', settlement: true);
     // Asked again: the older order is closed, so nobody pays twice.

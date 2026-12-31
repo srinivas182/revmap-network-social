@@ -50,7 +50,7 @@ beforeEach(function (): void {
         return $home;
     };
     $this->start = function (): Brief {
-        $this->actingAs($this->omar)->post('/clients', ['name' => 'Lena Lane', 'email' => strtoupper($this->lena->email), 'types' => ['House'], 'max' => 700000, 'beds' => 3, 'words' => 'A quiet street'])->assertSessionHasNoErrors();
+        $this->actingAs($this->omar)->post('/clients', ['name' => 'Lena Lane', 'email' => strtoupper($this->lena->email), 'phone' => '0400 111 222', 'types' => ['House'], 'max' => 700000, 'beds' => 3, 'words' => 'A quiet street'])->assertSessionHasNoErrors();
 
         return Brief::query()->sole();
     };
@@ -75,6 +75,8 @@ it('shares homes only after the client said yes, and brings the answer back', fu
     $this->actingAs($this->omar)->post("/clients/{$brief->id}/homes", ['home' => $home->id, 'note' => 'Close to the train'])->assertSessionHasNoErrors();
     $this->post("/clients/{$brief->id}/homes", ['address' => '4 Other Road, Belmont', 'price' => '$610,000', 'link' => 'https://example.test/4'])->assertSessionHasNoErrors();
     // The link of a home on this site is that home, so it is there only once.
+    // The same address again, written another way, is one line. An address that is on SRE is that home.
+    $this->post("/clients/{$brief->id}/homes", ['address' => '4 Other Rd Belmont VIC'])->assertSessionHasErrors('address');
     $this->post("/clients/{$brief->id}/homes", ['link' => url("/property/12-bay-road-{$home->id}")])->assertSessionHasNoErrors();
     expect(Pick::query()->count())->toBe(2);
     $this->post("/clients/{$brief->id}/homes", ['home' => 999999])->assertSessionHasErrors('home');

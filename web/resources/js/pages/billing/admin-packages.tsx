@@ -10,12 +10,13 @@ import { SelectField, TextField, Toggle } from '@/ui/field';
 import { Lock, HandCoins, BadgeCheck, Check, CircleDollarSign, Eye, Gift, House, Megaphone, PencilLine, Plus, Rocket, Sparkles, X, type LucideIcon } from '@/ui/icons';
 import { KpiGrid } from '@/ui/kpi';
 import { TextArea } from '@/ui/text-area';
+import { SettingRows, type SettingRow } from '@/ui/setting-rows';
 import { Chips } from '../sharing/tabs';
 import { AdvertGuide } from '../adverts/guide';
 import { empty, fee, isSeen, pasted, seenNames, shape, toLines, toTable, type Campaign, type Line, type Product, type Seen } from './packages';
 
 type Code = { id: number; code: string; percent: number | null; amount: number | null; product: number | null; ends: string | null; most: number | null; used: number; on: boolean };
-type Props = { campaigns: Campaign[]; kinds: { value: string; label: string }[]; products: Product[]; codesOn: boolean; codes: Code[] };
+type Props = { numbers: { homes: SettingRow[]; seen: SettingRow[] }; campaigns: Campaign[]; kinds: { value: string; label: string }[]; products: Product[]; codesOn: boolean; codes: Code[] };
 type Open = { what: 'edit' | 'price' | 'see'; product: Product } | { what: 'add'; kind: 'listing' | 'credits' | 'offers' | Seen } | { what: 'code' } | null;
 type Part = 'homes' | 'early' | 'seen' | 'offers' | 'credits' | 'adverts' | 'codes';
 
@@ -42,7 +43,7 @@ function priceWords(one: Product): string | null {
 }
 
 export default function Packages(props: Props) {
-    const { campaigns, kinds, products, codesOn, codes } = props;
+    const { numbers, campaigns, kinds, products, codesOn, codes } = props;
     const errors = usePage().props.errors as Record<string, string>;
     const [open, setOpen] = useState<Open>(null);
     const { url } = usePage();
@@ -51,18 +52,20 @@ export default function Packages(props: Props) {
     const setSeen = (key: Part) => router.get('/admin/packages', { show: key }, { preserveScroll: true, preserveState: true, only: ['nothing'] });
     const [guide, setGuide] = useState(false);
     const close = () => setOpen(null);
-    const here = products.filter((one) => part(one.kind) === seen);
+    /** Agents raise the SNB by a sum they type, so the products with a fixed price are not for sale and do not stand here. */
+    const bySnb = numbers.seen.length > 0;
+    const here = products.filter((one) => part(one.kind) === seen && !(bySnb && seen === 'seen'));
     const on = products.filter((one) => one.on);
     const bare = products.filter((one) => one.now === null);
     const sold = products.filter((one) => one.sold > 0).sort((one, two) => two.sold - one.sold);
     const taken = products.reduce((sum, one) => sum + one.taken, 0);
     const { words, icon, colour } = about[seen];
-    const count = (key: Part) => products.filter((one) => part(one.kind) === key).length;
+    const count = (key: Part) => (key === 'seen' && bySnb ? numbers.seen.length : products.filter((one) => part(one.kind) === key).length);
     const add: ReactNode = seen === 'homes' ? <ButtonLink href="/admin/packages/home/new"><Plus size={19} aria-hidden />Add a package</ButtonLink>
         : seen === 'credits' ? <Button onClick={() => setOpen({ what: 'add', kind: 'credits' })}><Plus size={19} aria-hidden />Add a pack</Button>
             : seen === 'offers' ? <ButtonLink href="/admin/packages/plan/offers/new"><Plus size={19} aria-hidden />Add a plan</ButtonLink>
                 : seen === 'codes' ? <Button onClick={() => setOpen({ what: 'code' })}><Plus size={19} aria-hidden />Add a code</Button>
-                : seen === 'seen' ? <Button onClick={() => setOpen({ what: 'add', kind: 'boost' })}><Plus size={19} aria-hidden />Add one</Button>
+                : seen === 'seen' && bySnb ? undefined : seen === 'seen' ? <Button onClick={() => setOpen({ what: 'add', kind: 'boost' })}><Plus size={19} aria-hidden />Add one</Button>
                     : seen === 'early' ? <ButtonLink href="/admin/packages/plan/early/new"><Plus size={19} aria-hidden />Add a plan</ButtonLink>
                         : seen === 'adverts' ? <Button look="line" onClick={() => setGuide(true)}><Eye size={19} aria-hidden />Layout and sizes</Button> : undefined;
     return (
@@ -78,7 +81,9 @@ export default function Packages(props: Props) {
             {errors.on && <div className="mb-4"><Notice tone="bad">{errors.on}</Notice></div>}
             <div className="mb-4"><Chips label="What to see" items={(Object.keys(about) as Part[]).map((key) => ({ key, label: about[key].label, total: key === 'codes' ? codes.filter((one) => one.on).length : count(key) }))} value={seen} onChange={setSeen} /></div>
             <p className="mb-4 text-ink-soft">{words}</p>
-            {seen !== 'codes' && (here.length === 0 ? <Card><Start part={seen} /></Card> : <ul className={`grid gap-4 md:grid-cols-2 lg:gap-5 ${here.length > 4 || here.length === 3 ? 'xl:grid-cols-3' : here.length === 4 ? '2xl:grid-cols-4' : ''}`}>{here.map((one) => <Box key={one.id} one={one} campaigns={campaigns} kinds={kinds} icon={icon} colour={colour} open={setOpen} />)}</ul>)}
+            {seen === 'homes' && <div className="mb-4 lg:mb-5"><SettingRows title="Paying later" rows={numbers.homes} /></div>}
+            {seen === 'seen' && numbers.seen.length > 0 && <div className="mb-4 grid gap-4 lg:mb-5"><SettingRows title="Boost by raising the SNB" rows={numbers.seen} /><Notice>Agents type how much the SNB goes up, on the page Boost property ranking. Boosts with a fixed price and days are not sold any more. What was bought runs to its end.</Notice></div>}
+            {seen !== 'codes' && !(bySnb && seen === 'seen') && (here.length === 0 ? <Card><Start part={seen} /></Card> : <ul className={`grid gap-4 md:grid-cols-2 lg:gap-5 ${here.length > 4 || here.length === 3 ? 'xl:grid-cols-3' : here.length === 4 ? '2xl:grid-cols-4' : ''}`}>{here.map((one) => <Box key={one.id} one={one} campaigns={campaigns} kinds={kinds} icon={icon} colour={colour} open={setOpen} />)}</ul>)}
             {seen === 'codes' && <Card>
                 {!codesOn && <div className="mb-3"><Notice>The box for a code is Off. Turn it on in Switches and settings.</Notice></div>}
                 <DataTable caption="Discount codes" rows={codes} rowKey={(one) => one.id} empty={<Empty title="No codes yet" icon={Gift}>Press Add a code. You choose how much, for what, and until when.</Empty>} columns={[
