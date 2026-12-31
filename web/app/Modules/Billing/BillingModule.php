@@ -85,7 +85,7 @@ final class BillingModule extends Module
             $role->role === Role::Admin => [
                 new MenuItem('Money', '/admin/money', 'money', 19, StaffArea::Money),
                 new MenuItem('Listing plan', '/admin/packages?show=homes', 'packages', 19, StaffArea::Money),
-                new MenuItem('Early Access plan', '/admin/packages?show=early', 'early', 19, StaffArea::Money),
+                new MenuItem('Early Access plan', '/admin/packages/plan/early', 'early', 19, StaffArea::Money),
                 new MenuItem('Advertisement plan', '/admin/packages?show=adverts', 'adverts', 19, StaffArea::Money),
                 new MenuItem('Offer plan', '/admin/packages?show=offers', 'offers', 19, StaffArea::Money),
                 new MenuItem('Boost and Featured', '/admin/packages?show=seen', 'boosts', 19, StaffArea::Money),

@@ -49,7 +49,7 @@ final class ResultsController
             'days' => $days, 'periods' => self::DAYS, 'offices' => $this->seesAll() ? $this->directory->offices($agency) : [], 'office' => $office, 'seesAll' => $this->seesAll(),
             'now' => $this->numbers->sum($rows['people'], $rows['wait']), 'before' => $this->numbers->sum(...array_values(Arr::only($this->numbers->rows($agency, $from->subDays($days), $from, $only), ['people', 'wait']))),
             'people' => $rows['people'], 'months' => array_map(fn (string $month): array => ['at' => $month, 'sold' => $sold[$month] ?? 0, 'leads' => $asked[$month] ?? 0], $months),
-            'status' => $this->homes->byStatus($agency, $only), 'types' => $this->leads->byType($agency, $from, $to, $only),
+            'status' => $this->homes->byStatus($agency, $only), 'shared' => $this->seesAll() ? 0 : count($this->homes->besides($user->id)), 'types' => $this->leads->byType($agency, $from, $to, $only),
             'quiet' => $this->numbers->quiet($agency, $only), 'ai' => $desk->offer($user, $agency),
         ]);
     }
