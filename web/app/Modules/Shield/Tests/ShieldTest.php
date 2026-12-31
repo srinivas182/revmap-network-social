@@ -22,13 +22,16 @@ use Illuminate\Support\Facades\Process;
 /** Speaks as ClamAV does: finds the harmless sample, refuses what is too big, and answers PING. */
 function virusCheck(): string
 {
+    // Without this, PHP forgets the process, and stops it in the middle of a test.
+    static $kept = [];
+
     // Tests run side by side, and another one can take the free port first. Then we ask for a new one.
     foreach (range(1, 5) as $try) {
         $free = stream_socket_server('tcp://127.0.0.1:0') ?: throw new RuntimeException('No free port.');
         $port = (int) substr((string) strrchr((string) stream_socket_get_name($free, false), ':'), 1);
         fclose($free);
         $line = "tcp://127.0.0.1:{$port}";
-        $scanner = Process::path(__DIR__)->start(['php', 'fake-clamd.php', $line]);
+        $kept[] = $scanner = Process::path(__DIR__)->start(['php', 'fake-clamd.php', $line]);
 
         foreach (range(1, 200) as $ignored) {
             if (! $scanner->running()) {
