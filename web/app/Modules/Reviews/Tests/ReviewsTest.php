@@ -111,16 +111,25 @@ it('lets someone who came to an open home write, and not someone who only booked
     $this->get('/reviews')->assertOk()->assertInertia(fn ($page) => $page->has('write', 1)->where('agent', null));
 });
 
-it('holds words that show details, whatever the stars, and SRE decides', function (): void {
-    ($this->say)(['stars' => 5, 'words' => 'Call me on 0412 345 678'])->assertRedirect();
+it('says under the field that contact details come out, and saves nothing', function (string $words, string $says): void {
+    ($this->say)(['words' => $words])->assertSessionHasErrors(['words' => $says]);
+    expect(Review::query()->count())->toBe(0);
+    ($this->say)(['words' => 'He sold it in 19 days.'])->assertSessionHasNoErrors();
+    $review = Review::query()->sole();
+    $this->actingAs($this->agent)->post("/reviews/{$review->id}/reply", ['reply' => "Thank you. {$words}"])->assertSessionHasErrors(['reply' => $says]);
+    expect($review->refresh()->reply)->toBeNull();
+})->with([['Call me on 0412 345 678', 'Take the phone number out. Everyone can read this.'], ['me@home.com', 'Take the email address out. Everyone can read this.'], ['Look at www.rival.com', 'Take the web address out. Everyone can read this.']]);
+
+it('holds rude words, whatever the stars, and SRE decides', function (): void {
+    ($this->say)(['stars' => 5, 'words' => 'What a shit agent'])->assertRedirect();
     $review = Review::query()->sole();
     expect($review->status)->toBe('waiting');
     ($this->page)()->assertInertia(fn ($page) => $page->where('reviews.count', 0));
     $staff = staff();
     $this->actingAs($staff)->get('/admin/reviews')->assertInertia(fn ($page) => $page->has('reviews', 1)->where('numbers.todo', 1));
-    $this->post("/admin/reviews/{$review->id}", ['live' => false, 'reason' => 'It shows a phone number.'])->assertRedirect();
+    $this->post("/admin/reviews/{$review->id}", ['live' => false, 'reason' => 'There is a swear word in it.'])->assertRedirect();
     expect($review->refresh()->status)->toBe('off');
-    // They write it again, without the number. A person looks once more.
+    // They write it again, without that word. A person looks once more.
     ($this->say)(['words' => 'She was great.']);
     expect($review->refresh()->status)->toBe('waiting');
     $this->post("/admin/reviews/{$review->id}", ['live' => true, 'reason' => 'It is fine now.']);
