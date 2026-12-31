@@ -23,6 +23,8 @@ use App\Modules\Offers\Rules;
 use App\Modules\Offers\Step;
 use App\Modules\Offers\Version;
 use App\Modules\People\Agency;
+use App\Modules\People\AgentProfile;
+use App\Modules\People\Contracts\Signatures;
 use App\Modules\People\People;
 use App\Modules\Sellers\Seller;
 use App\Modules\Sharing\Contracts\ShareTrail;
@@ -501,4 +503,19 @@ it('shows an agent every campaign with its shares and offers, and finds one', fu
     // Another agent sees none of it, and a buyer has no such page.
     $this->actingAs($this->tom)->get('/offers/campaigns')->assertInertia(fn ($page) => $page->where('all', 0));
     $this->actingAs($this->ben)->get('/offers/campaigns')->assertNotFound();
+});
+
+it('fills in the address from the profile, and keeps the first one that a buyer types', function (): void {
+    $round = ($this->open)();
+    $me = fn (User $who) => $this->actingAs($who)->get("/offers/{$round->id}")->assertOk()->inertiaProps('me.lives');
+    expect($me($this->ben))->toBeNull();
+    $lives = ['address' => '7 Hill Street', 'suburb' => 'Lara', 'state' => 'VIC', 'postcode' => '3212'];
+    $buyer = fn (User $who, array $where): array => ['for' => 'me', 'first' => 'Ben', 'last' => 'Buyer', 'email' => $who->email, 'phone' => '0412 345 678', ...$where];
+    ($this->full)($this->ben, $round, 650000, ['buyers' => [$buyer($this->ben, $lives)]])->assertSessionHasNoErrors();
+    expect($me($this->ben))->toBe($lives)->and(AgentProfile::query()->find($this->ben->id)->address)->toBe('7 Hill Street, Lara VIC 3212');
+    // The next address does not change the profile, and where a buyer lives never stands under an email.
+    ($this->full)($this->ben, $round, 660000, ['buyers' => [$buyer($this->ben, [...$lives, 'address' => '9 Other Street'])]])->assertSessionHasNoErrors();
+    expect($me($this->ben)['address'])->toBe('7 Hill Street')->and(app(Signatures::class)->of($this->ben->id)['address'])->toBeNull();
+    AgentProfile::query()->updateOrCreate(['user_id' => $this->mia->id], ['address' => '1 Bay Road, Geelong VIC 3220']);
+    expect(app(Signatures::class)->of($this->mia->id)['address'])->toBe('1 Bay Road, Geelong VIC 3220');
 });

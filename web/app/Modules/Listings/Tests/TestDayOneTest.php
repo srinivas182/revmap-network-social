@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Modules\Leads\Board;
 use App\Modules\Leads\Contracts\HomeBuyers;
+use App\Modules\Leads\Lead;
 use App\Modules\Listings\Listing;
 use App\Modules\Listings\Status;
 use App\Modules\People\Agency;
@@ -63,3 +65,13 @@ it('writes down who bought the home, only for the agent', function (): void {
     $page = $this->get("/listings/{$home->id}")->assertInertia(fn ($page) => $page->where('buyer.name', 'Ben Buyer'));
     expect(json_encode($page->inertiaProps('history')))->not->toContain('Ben Buyer');
 });
+
+it('finds the enquiry of a buyer whom the agent typed by hand', function (array $typed, bool $isFound): void {
+    $home = ($this->home)();
+    $lead = Lead::query()->create(['board' => "a:{$this->agency->id}", 'list' => 'ask', 'kind' => 'home', 'subject_id' => $home->id, 'agent_id' => $this->owner->id, 'stage_id' => Board::stages("a:{$this->agency->id}")->firstOrFail()->id, 'name' => 'Anna Field', 'email' => 'anna@example.test', 'phone' => '+61412345678', 'about' => 'Bay Road', 'agreed' => 'yes', 'moved_at' => now()]);
+    $this->actingAs($this->owner)->post("/listings/{$home->id}/status", ['status' => 'sold', 'sold_price' => 830000, 'buyer' => $typed])->assertSessionHasNoErrors();
+    expect(app(HomeBuyers::class)->of($home->id)['lead'])->toBe($isFound ? $lead->id : null)->and($lead->refresh()->stage->kind)->toBe($isFound ? 'won' : 'open');
+})->with([
+    'email' => [['name' => 'A. Field', 'email' => 'Anna@Example.test'], true], 'mobile' => [['name' => 'Anna', 'phone' => '0412 345 678'], true], 'the whole name' => [['name' => 'anna  field'], true],
+    'only a first name' => [['name' => 'Anna'], false], 'somebody else' => [['name' => 'Ben Buyer', 'phone' => '0412 999 888'], false],
+]);

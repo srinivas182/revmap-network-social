@@ -45,6 +45,7 @@ export default function Show({ listing, moves, history, needsPackage, life, pack
             <KpiGrid items={[
                 { label: 'Status', value: listing.statusLabel, note: since ? `Since ${formatDateTime(since).split(',')[0]}` : 'Not published', tone: listing.status === 'active' ? 'good' : 'plain' },
                 { label: 'Price', value: listing.priceLabel, note: listing.sold_price ? `Sold for $${formatNumber(listing.sold_price)}` : listing.is_rental ? 'Rent' : 'Sale', tone: 'plain' },
+                ...(listing.bonus ? [{ label: 'SNB', value: `$${formatNumber(listing.bonus)}`, note: 'Bonus for people who share it', tone: 'good' as const }] : []),
                 { label: 'Package', value: chosen ?? 'None', note: chosen ? 'Chosen' : needsPackage && !isOver && !isOff ? 'Choose one to publish' : 'Not needed', tone: chosen ? 'good' as const : needsPackage && !isOver && !isOff ? 'warn' as const : 'plain' as const },
                 { label: 'Photos', value: String(photos), note: photos === listing.media.length ? 'All ready' : `${listing.media.length - photos} not ready`, tone: photos === listing.media.length ? 'good' : 'warn' },
                 { label: 'Last change', value: formatDateTime(listing.changedAt), note: listing.fromCrm ? 'From your CRM' : 'Here', tone: 'plain' },

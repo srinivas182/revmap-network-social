@@ -9,7 +9,7 @@ import { Badge, Card, Notice } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
 import { TextArea } from '@/ui/text-area';
-import { Ago, DayDialog, dollars, EndDialog, Heat, needsDay, TypePicker, type LeadCard, type Stage } from './parts';
+import { Ago, DayDialog, dollars, BackDialog, EndDialog, Heat, needsDay, TypePicker, type LeadCard, type Stage } from './parts';
 
 type Event = { id: number; kind: string; words: string | null; at: string; who: string | null };
 type Full = LeadCard & { email: string | null; message: string | null; wants: string[]; reasons: string[]; agreed: string; remindOf: string | null; agentId: number | null; lostWhy: string | null; link: string | null; cleared: boolean; list: 'ask' | 'own'; mayList: number | null; home: number | null };
@@ -24,13 +24,15 @@ export default function LeadPage({ broughtBy, house, person, lead, stages, team,
     const [type, setType] = useState('');
     const isOwn = lead.list === 'own';
     const [ending, setEnding] = useState<Stage | null>(null);
+    const [back, setBack] = useState<Stage | null>(null);
+    const now = stages.find((one) => one.id === lead.stage);
     const [coming, setComing] = useState<Stage | null>(null);
     const [left, setLeft] = useState(ai.left);
     const [sum, setSum] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const close = () => setOpen(null);
     const first = lead.name.split(' ')[0];
-    const move = (stage: Stage) => { if (stage.kind !== 'open') setEnding(stage); else if (needsDay(stage)) setComing(stage); else router.put(`/leads/${lead.id}/stage`, { stage: stage.id }, { preserveScroll: true }); };
+    const move = (stage: Stage) => { if (stage.kind !== 'open') setEnding(stage); else if (now && now.kind !== 'open') setBack(stage); else if (needsDay(stage)) setComing(stage); else router.put(`/leads/${lead.id}/stage`, { stage: stage.id }, { preserveScroll: true }); };
     const sumUp = async () => { setBusy(true); const answer = await postJson<{ text: string | null; left: number | null; problem: string | null }>(`/leads/${lead.id}/ai`, { how: 'summary' }); setBusy(false); if (answer?.left != null) setLeft(answer.left); setSum(answer?.text ?? answer?.problem ?? 'That did not work. Please try again.'); };
     return (
         <>
@@ -78,6 +80,7 @@ export default function LeadPage({ broughtBy, house, person, lead, stages, team,
             <Dialog title="Add a note" open={open === 'note'} onClose={close}><Note id={lead.id} kind="note" label="Note" done={close} /></Dialog>
             <Dialog title="Remind me" open={open === 'remind'} onClose={close}><Remind lead={lead} done={close} /></Dialog>
             <EndDialog lead={lead} stage={ending} close={() => setEnding(null)} />
+            <BackDialog lead={lead} from={now ?? null} to={back} close={() => setBack(null)} />
             <DayDialog lead={lead} stage={coming} close={() => setComing(null)} />
         </>
     );

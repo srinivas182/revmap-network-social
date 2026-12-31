@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Listings\Contracts\EarlyDoor;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\VisitHome;
+use App\Modules\People\Contracts\HomeAddress;
 use App\Modules\Sellers\Contracts\HomeOwners;
 use App\Platform\Http\Middleware\EnsureAgencyMay;
 use App\Platform\Roles\CurrentRole;
@@ -103,7 +104,7 @@ final class OffersController
     }
 
     /** A buyer sends an offer, or a better one. */
-    public function offer(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    public function offer(#[CurrentUser] User $user, Request $request, HomeAddress $address, int $id): RedirectResponse
     {
         abort_unless($this->page->isOpen($user), 404);
         $round = Round::query()->findOrFail($id);
@@ -129,6 +130,13 @@ final class OffersController
         $said = $needs === null ? $input['conditions'] ?? [] : [...array_diff($input['conditions'] ?? [], ['finance']), ...((bool) $needs ? ['finance'] : [])];
         $conditions = array_values(array_intersect(array_keys(Round::CONDITIONS), $said));
         $this->deal->offer($round->id, $user, ['price' => (int) $input['price'] * 100, 'deposit' => (int) $input['deposit'], 'days' => (int) $input['days'], 'conditions' => $conditions, 'words' => $input['words'] ?? null, 'fixed' => $fixed], $agreement, array_values(array_filter((array) $request->file('papers', []), fn (mixed $one): bool => $one instanceof UploadedFile)), $input['legal'] ?? null, $more);
+        // Their own address goes to My profile when nothing stands there, so the next offer has it already.
+        foreach (is_array($more['buyers'] ?? null) ? $more['buyers'] : [] as $one) {
+            if (is_array($one) && ($one['for'] ?? null) === 'me') {
+                $address->learn($user->id, (string) ($one['address'] ?? ''), (string) ($one['suburb'] ?? ''), (string) ($one['state'] ?? ''), (string) ($one['postcode'] ?? ''));
+                break;
+            }
+        }
 
         return back()->with('message', 'Sent. The seller has your offer.');
     }

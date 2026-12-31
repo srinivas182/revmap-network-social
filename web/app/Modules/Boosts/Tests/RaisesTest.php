@@ -170,3 +170,22 @@ it('keeps a home that was boosted by the day on top until its last day, below th
     $this->travel(15)->days();
     expect(($this->ids)())->toBe([$snb->id, $new->id, $day->id]);
 });
+
+it('goes on when the agent brings the home back within the days for a mistake, and not later', function (): void {
+    [$home, $late] = [($this->home)(), ($this->home)()];
+    ($this->raise)($home, 25, 500, 1);
+    ($this->raise)($late, 25, 500, 2);
+    ($this->to)($home, Status::Withdrawn);
+    ($this->to)($late, Status::Withdrawn);
+    expect(Boost::live()->count())->toBe(0);
+    ($this->to)($home, Status::Draft);
+    ($this->to)($home, Status::Active);
+    expect(Boost::live()->pluck('listing_id')->all())->toBe([$home->id])->and(Boost::live()->sole()->hasEnd())->toBeFalse()->and(Boost::live()->sole()->ended_why)->toBeNull();
+    $this->travel(2)->days();
+    ($this->to)($late, Status::Active);
+    expect(Boost::live()->count())->toBe(1);
+    // Sold is the end.
+    ($this->to)($home, Status::Sold);
+    ($this->to)($home, Status::Active);
+    expect(Boost::live()->count())->toBe(0);
+});

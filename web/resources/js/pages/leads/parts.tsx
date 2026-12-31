@@ -1,4 +1,4 @@
-import { useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { Flame, House, KeyRound, Search, TrendingUp, type LucideIcon } from '@/ui/icons';
 import { formatNumber } from '@/lib/format';
 import { Button } from '@/ui/button';
@@ -42,6 +42,12 @@ export function EndDialog({ lead, stage, close }: { lead: { id: number; name: st
 }
 
 /** A visit needs a day. "Not yet" moves the lead and leaves the day for later. */
+/** A lead that is over goes back only after a question, because the sold numbers change with it. */
+export function BackDialog({ lead, from, to, close }: { lead: { id: number; name: string } | null; from: Stage | null; to: Stage | null; close: () => void }) {
+    const go = () => { if (lead && to) router.put(`/leads/${lead.id}/stage`, { stage: to.id }, { preserveScroll: true, preserveState: true, onSuccess: close }); };
+    return <Dialog title={lead ? `Move ${lead.name} back?` : ''} open={to !== null} onClose={close}>{from && to && <><p>This lead is under <strong>{from.name}</strong>{from.kind === 'won' ? ', so it is counted as sold. Moving it back takes it out of your sold numbers.' : '.'} The history of the lead keeps both steps.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={close}>Leave it</Button><Button onClick={go}>Move to {to.name}</Button></div></>}</Dialog>;
+}
+
 export function DayDialog({ lead, stage, close }: { lead: { id: number; name: string } | null; stage: Stage | null; close: () => void }) {
     return <Dialog title={lead ? `When does ${lead.name.split(' ')[0]} come?` : ''} open={lead !== null && stage !== null} onClose={close}>{lead && stage && <DayForm key={lead.id} lead={lead} stage={stage} close={close} />}</Dialog>;
 }

@@ -25,6 +25,8 @@ use Illuminate\Validation\ValidationException;
 /** What can be bought for a home, what it does, and what happens when it is paid. */
 final readonly class Shop
 {
+    public const OFF = 'The home is off the market.';
+
     public function __construct(private Till $till, private BonusPlan $plan, private PublicHomes $homes, private Effect $effect, private Notifier $notifier, private OpenTimes $times, private Settings $settings, private Raises $raises) {}
 
     /** Something is on sale. Without it nobody is sent to an empty page. */
@@ -107,6 +109,17 @@ final readonly class Shop
         $start = $from === null ? now()->toImmutable() : CarbonImmutable::parse($from);
         Boost::query()->create(['listing_id' => $home->id, 'kind' => $kind, 'user_id' => $userId, 'bill_id' => $billId, 'name' => $line['name'], 'paid' => $line['amount'], 'postcode' => $home->postcode, 'starts_at' => $start, 'ends_at' => $start->addDays(max(1, $line['days'])), 'before' => $this->effect->before($home->id, CarbonImmutable::parse($home->since))]);
         $this->effect->mark($home->id);
+    }
+
+    /** An agent took the home off by mistake and brought it back within the days for that: a paid raise goes on. */
+    public function goOn(int $listingId): void
+    {
+        $keeps = (int) $this->settings->get('boosts.days');
+        $some = Boost::query()->where(['listing_id' => $listingId, 'ended_why' => self::OFF])->whereNotNull('raise')->where('ends_at', '>=', now()->subDays((int) $this->settings->get('billing.back-days')))->get();
+
+        foreach ($some as $one) {
+            $one->update(['ends_at' => $keeps === 0 ? Boost::always() : $one->starts_at->addDays($keeps), 'ended_why' => null, 'told_at' => null]);
+        }
     }
 
     /**
