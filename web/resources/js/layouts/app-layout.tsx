@@ -1,3 +1,4 @@
+import { yearNow } from '@/lib/clock';
 import { IsItYou } from './is-it-you';
 import { MyMenu } from './my-menu';
 import { formatMoney, formatNumber } from '@/lib/format';
@@ -80,7 +81,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 {props.trial.length > 0 && <Trial labels={props.trial} />}
                 <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1760px] flex-1 px-4 pt-5 pb-40 outline-none lg:px-7 lg:pb-24">{children}</main>
                 {/* On a computer always in sight. On a phone the short menu has that place, so the line ends the page. */}
-                <footer className="page-line border-t border-line bg-surface px-4 py-2 text-sm text-ink-soft max-lg:-mt-36 max-lg:pr-24 lg:text-center max-lg:mb-26 lg:sticky lg:bottom-0 lg:z-10">© {new Date().getFullYear()} All rights reserved. Powered by <strong className="font-semibold text-ink">{props.poweredBy}</strong></footer>
+                <footer className="page-line border-t border-line bg-surface px-4 py-2 text-sm text-ink-soft max-lg:-mt-36 max-lg:pr-24 lg:text-center max-lg:mb-26 lg:sticky lg:bottom-0 lg:z-10">© {yearNow()} All rights reserved. Powered by <strong className="font-semibold text-ink">{props.poweredBy}</strong></footer>
             </div>
 
             <nav aria-label="Short menu" className="fixed inset-x-0 bottom-0 z-20 flex border-t *:flex-1 border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">

@@ -1,3 +1,4 @@
+import { yearNow } from '@/lib/clock';
 import { Link, usePage } from '@inertiajs/react';
 import { askAgain } from './cookie-choice';
 
@@ -26,7 +27,7 @@ export function SiteFooter() {
                     </nav>
                 ))}
             </div>
-            <p className="mx-auto mt-7 max-w-[1500px] border-t border-white/50 pt-4">© 2026 Social Real Estate Pty Ltd{on.measure && <button type="button" onClick={askAgain} className="ml-4 min-h-11 hover:underline">Cookie choices</button>}</p>
+            <p className="mx-auto mt-7 max-w-[1500px] border-t border-white/50 pt-4">© {yearNow()} Social Real Estate Pty Ltd{on.measure && <button type="button" onClick={askAgain} className="ml-4 min-h-11 hover:underline">Cookie choices</button>}</p>
         </footer>
     );
 }
