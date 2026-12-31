@@ -64,7 +64,7 @@ it('adds a home from address to live', function (): void {
     $this->put("/listings/{$home->id}", ['category' => 'House', 'beds' => 3, 'baths' => 1, 'land_m2' => 450, 'price' => 700000]);
     $this->post("/listings/{$home->id}/photos", ['photos' => [UploadedFile::fake()->image('front.jpg', 2400, 1600)]])->assertSessionHasNoErrors();
     expect($home->refresh()->load('media')->missing())->toContain('4 photos or more');
-    $this->post("/listings/{$home->id}/photos", ['photos' => [UploadedFile::fake()->image('kitchen.jpg', 2000, 1500), UploadedFile::fake()->image('garden.jpg', 1900, 1400), UploadedFile::fake()->image('bath.jpg', 1900, 1400)]])->assertSessionHasNoErrors();
+    $this->post("/listings/{$home->id}/photos", ['photos' => [UploadedFile::fake()->image('kitchen.jpg', 2000, 1500), UploadedFile::fake()->image('garden.jpg', 1900, 1400), UploadedFile::fake()->image('bath.jpg', 1800, 1300)]])->assertSessionHasNoErrors();
     $draft = $this->postJson("/listings/{$home->id}/draft")->assertOk()->json();
     expect($draft['byAi'])->toBeFalse();
     $this->put("/listings/{$home->id}", ['headline' => $draft['headline'], 'description' => $draft['description']]);
