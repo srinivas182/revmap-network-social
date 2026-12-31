@@ -23,7 +23,7 @@ export default function Listings({ search, show, listings, older, newer, statuse
     return (
         <>
             <Head title="My listings" />
-            <PageTitle title="My listings" actions={mayAdd ? <ButtonLink href="/listings/new"><Plus size={19} aria-hidden />Add a listing</ButtonLink> : waits ? <ButtonLink href={`/checks/${waits.id}`}>{waits.status === 'waiting' ? 'See what I sent' : 'Get approved'}</ButtonLink> : undefined}>Homes from your CRM refresh by themselves. Add others here.</PageTitle>
+            <PageTitle title="My listings" actions={mayAdd ? <><ButtonLink look="line" href="/publish/cost">Package cost</ButtonLink><ButtonLink href="/listings/new"><Plus size={19} aria-hidden />Add a listing</ButtonLink></> : waits ? <ButtonLink href={`/checks/${waits.id}`}>{waits.status === 'waiting' ? 'See what I sent' : 'Get approved'}</ButtonLink> : undefined}>Homes from your CRM refresh by themselves. Add others here.</PageTitle>
             {waits && <div className="mb-4"><Notice><strong className="block">{waits.status === 'waiting' ? 'We are checking your details' : 'Get approved to add a listing'}</strong>{waits.status === 'waiting' ? 'You can add a listing as soon as SRE says yes. You get an email.' : 'Send your ABN and licence. It takes about two minutes. After SRE says yes, Add a listing stands here.'}</Notice></div>}
             <KpiGrid items={[
                 { label: 'Live now', value: formatNumber(count('active', 'under_offer', 'coming_soon', 'early_access')), note: `${formatNumber(count('under_offer'))} under offer`, tone: 'good' },

@@ -43,7 +43,7 @@ export default function Edit({ listing, options, same, ai, sellers, zone }: { ai
             </nav>
             {same && <div className="mb-4"><Notice tone="warn">You already have a live listing at this address. <Link href={`/listings/${same}`} className="font-semibold underline">Open it</Link></Notice></div>}
             {status && step !== 'check' && <div role="alert" className="mb-4"><Notice tone="warn">{status}</Notice></div>}
-            <div className="mx-auto max-w-3xl"><Card key={step} title={steps[now]?.[1]}>
+            <div className="mx-auto max-w-5xl"><Card key={step} title={steps[now]?.[1]}>
                 {!listing ? <NewHome options={options} /> : step === 'address' && listing.byOwner ? <><p className="text-lg font-semibold">{listing.address}</p><p className="mt-1">SRE checked this address with your papers, so it stays as it is.</p><Button className="mt-5 min-h-13 w-full text-lg" onClick={() => router.visit(`/listings/${listing.id}/edit?step=details`)}>Continue</Button></> : step === 'address' ? <Address listing={listing} options={options} /> : step === 'details' ? <Details listing={listing} options={options} /> : step === 'photos' ? <PhotoStep listing={listing} /> : step === 'words' ? <Words listing={listing} ai={ai ?? { on: false, left: 0, costs: {} }} /> : step === 'price' ? <Price listing={listing} options={options} zone={zone} /> : <Review listing={listing} sellers={sellers} zone={zone} />}
             </Card>{listing && step === 'photos' && papers && <div className="mt-4"><HomePapers home={listing.id} /></div>}{listing && step === 'check' && sellers && !listing.byOwner && !listing.is_rental && <div className="mt-4"><Owner id={listing.id} note="if you like, also later" /></div>}</div>
         </>
@@ -120,11 +120,13 @@ const text = (value: string | number | null | undefined) => (value === null || v
 function NewHome({ options }: { options: Options }) {
     const form = useForm({ kind: 'residential', is_rental: false, unit: '', street_number: '', street: '', suburb: '', state: '', postcode: '' });
     const twin = (form.errors as Record<string, string>).same;
+    /** The warning was about the address before. */
+    const quiet = () => { if (Object.keys(form.errors).length > 0) form.clearErrors(); };
     return (
         <form onSubmit={(event) => { event.preventDefault(); form.post('/listings'); }} className="space-y-5">
             <Choice label="What is it?" value={form.data.kind} onChange={(kind) => form.setData('kind', kind)} options={options.kinds.map((kind) => [kind.key, kind.label])} />
             <Choice label="For sale or rent?" value={form.data.is_rental ? 'rent' : 'sale'} onChange={(value) => form.setData('is_rental', value === 'rent')} options={[['sale', 'Sale'], ['rent', 'Rent']]} />
-            <AddressFields data={form.data} set={(key, value) => form.setData(key, value)} fill={(address) => form.setData({ ...form.data, ...address })} errors={form.errors} states={options.states} />
+            <AddressFields data={form.data} set={(key, value) => { quiet(); form.setData(key, value); }} fill={(address) => { quiet(); form.setData({ ...form.data, ...address }); }} errors={form.errors} states={options.states} />
             {twin && <Notice tone="warn">You already have a live listing at this address. <Link href={`/listings/${twin}`} className="font-semibold underline">Open it</Link></Notice>}
             <Save busy={form.processing} />
         </form>
@@ -156,7 +158,8 @@ function apart(typed: string): AddressData | null {
 
 function AddressFields({ data, set, fill, errors, states }: { fill: (address: AddressData) => void; data: AddressData; set: (key: keyof AddressData, value: string) => void; errors: Partial<Record<keyof AddressData, string>>; states: string[] }) {
     const line = (one: AddressData) => `${one.unit ? `${one.unit}/` : ''}${one.street_number} ${one.street}, ${one.suburb} ${one.state} ${one.postcode}`;
-    const [find, setFind] = useState('');
+    // Someone who comes back reads here what they chose.
+    const [find, setFind] = useState(() => (data.street && data.suburb ? line(data) : ''));
     // An address from the list is right, so it is locked until someone asks to change it.
     const [locked, setLocked] = useState(false);
     const lock = locked ? { readOnly: true, className: 'bg-canvas' } : {};
@@ -201,19 +204,20 @@ function Counter({ label, value, onChange, must = false }: { must?: boolean; lab
     return <div role="group" aria-label={label}><p className="mb-1.5 font-medium">{label}{must && <Must />}</p><div className="flex items-center gap-3"><button type="button" className={button} disabled={now === 0 || (now === null && !must)} aria-label={`Fewer ${label.toLowerCase()}`} onClick={() => onChange(String((now ?? 1) - 1))}>−</button><output className="min-w-7 text-center text-xl font-bold">{now ?? '–'}</output><button type="button" className={button} aria-label={`More ${label.toLowerCase()}`} onClick={() => onChange(String((now ?? 0) + 1))}>+</button></div></div>;
 }
 
-const units: Record<string, [string, number]> = { m2: ['m²', 1], ha: ['Hectares', 10000], acre: ['Acres', 4046.8564224], sqft: ['Square feet', 0.09290304] };
+/** Land in three units. A building only in square metres (Wes, 31 December 2026). */
+const units: Record<string, [string, number]> = { m2: ['Square metres', 1], ha: ['Hectares', 10000], acre: ['Acres', 4046.8564224] };
 
 const UNIT = 'sre-area-unit';
 const lastUnit = (kind: string) => { try { return localStorage.getItem(`${UNIT}-${kind}`) ?? ''; } catch { return ''; } };
 
 /** People think in different sizes. SRE keeps square metres, so search and every page agree. The unit is chosen once, and this device remembers it. */
 function Area({ label, value, onChange, error, kind, example, required }: { label: string; value: string; onChange: (value: string) => void; error?: string; kind: string; example: string; required?: boolean }) {
-    const [unit, setUnit] = useState(() => lastUnit(kind) || (value === '' ? '' : 'm2'));
-    const size = (metres: string, key: string) => (metres === '' ? '' : String(+(Number(metres) / (units[key]?.[1] ?? 1)).toFixed(key === 'm2' || key === 'sqft' ? 0 : 3)));
+    const [unit, setUnit] = useState(() => (kind === 'building' ? 'm2' : lastUnit(kind) in units ? lastUnit(kind) : value === '' ? '' : 'm2'));
+    const size = (metres: string, key: string) => (metres === '' ? '' : String(+(Number(metres) / (units[key]?.[1] ?? 1)).toFixed(key === 'm2' ? 0 : 3)));
     const [typed, setTyped] = useState(() => size(value, unit));
     const put = (words: string, key: string) => { const number = Number(words.replace(/,/g, '')); onChange(words.trim() === '' ? '' : Number.isFinite(number) ? String(Math.round(number * (units[key]?.[1] ?? 1))) : words); };
     const choose = (key: string) => { try { localStorage.setItem(`${UNIT}-${kind}`, key); } catch { /* A private window forgets it. */ } if (unit === '') put(typed, key); else setTyped(size(value, key)); setUnit(key); };
-    return <div className="grid grid-cols-[1fr_8.5rem] items-start gap-2.5"><TextField label={label} aria-required={required} placeholder={example} inputMode="decimal" value={typed} onChange={(event) => { setTyped(event.target.value); put(event.target.value, unit); }} error={error} /><SelectField label="Unit" aria-label={`Unit of the ${label.toLowerCase()}`} required={typed.trim() !== ''} options={[...(unit === '' ? [{ value: '', label: 'Select unit' }] : []), ...Object.entries(units).map(([key, [word]]) => ({ value: key, label: word }))]} value={unit} onChange={(event) => choose(event.target.value)} /></div>;
+    return <div className="grid grid-cols-[1fr_8.5rem] items-start gap-2.5"><TextField label={label} aria-required={required} placeholder={example} inputMode="decimal" value={typed} onChange={(event) => { setTyped(event.target.value); put(event.target.value, unit); }} error={error} /><SelectField label="Unit" aria-label={`Unit of the ${label.toLowerCase()}`} required={typed.trim() !== ''} options={[...(unit === '' ? [{ value: '', label: 'Select unit' }] : []), ...Object.entries(units).filter(([key]) => kind !== 'building' || key === 'm2').map(([key, [word]]) => ({ value: key, label: word }))]} value={unit} onChange={(event) => choose(event.target.value)} /></div>;
 }
 
 /** From 0 to 10, in half steps, as the energy label has them. */

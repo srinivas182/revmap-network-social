@@ -727,3 +727,14 @@ it('opens the page after paying for every role, and what was bought is there', f
         $this->actingAs(User::factory()->create())->get("/billing/{$bill->id}")->assertNotFound();
     }
 });
+
+it('says what a package costs before there is a listing', function (): void {
+    ($this->sell)('extended_sale');
+    $this->get('/publish/cost')->assertRedirect('/login');
+    $this->actingAs($this->owner)->get('/publish/cost')->assertInertia(fn ($page) => $page->component('billing/estimate')->where('asked.value', null)->where('sides.agent.0.full', null));
+    // The same sum that the page to publish asks for.
+    $this->get('/publish/cost?kind=residential&for=sale&value=450,000')->assertInertia(fn ($page) => $page->has('sides.agent', 1)->where('sides.agent.0.full', 80000)->where('sides.agent.0.now', 40000));
+    $this->get('/publish/cost?value=750000')->assertInertia(fn ($page) => $page->where('sides.agent.0.full', 120000));
+    $this->get('/publish/cost?for=rent&value=500')->assertInertia(fn ($page) => $page->has('sides.agent', 0)->missing('sides.seller'));
+    $this->get('/publish/cost?kind=nothing&value=-5')->assertInertia(fn ($page) => $page->where('asked.kind', 'residential'));
+});

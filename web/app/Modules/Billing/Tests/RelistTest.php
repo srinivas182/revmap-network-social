@@ -275,7 +275,7 @@ it('opens the packages when a ready home has none, in place of saying no', funct
 
     // Not ready yet: it says what is missing.
     $this->actingAs($this->ida)->post("/listings/{$home->id}/status", ['status' => 'active'])->assertSessionHasErrors('status');
-    $home->media()->createMany(array_map(fn (string $key): array => ['kind' => 'photo', 'source' => 'x', 'source_key' => str_repeat($key, 64), 'status' => 'ready'], ['a', 'b', 'c']));
+    $home->media()->createMany(array_map(fn (string $key): array => ['kind' => 'photo', 'source' => 'x', 'source_key' => str_repeat($key, 64), 'status' => 'ready'], ['a', 'b', 'c', 'd']));
     $this->post("/listings/{$home->id}/status", ['status' => 'active'])->assertSessionHasNoErrors()->assertRedirect("/publish?homes={$home->id}");
 
     expect($home->refresh()->status)->toBe(Status::Draft);

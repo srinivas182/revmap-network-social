@@ -44,7 +44,7 @@ function Add() {
     return (
         <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); form.transform((now) => ({ ...wishSend(now), name: now.name, email: now.email, phone: now.phone || null }) as unknown as typeof now); form.post('/clients', { preserveScroll: true }); }}>
             <TextField label="Name" required maxLength={80} {...text('name')} />
-            <div className="grid gap-4 sm:grid-cols-2"><TextField label="Email" type="email" required {...text('email')} /><TextField label="Phone" type="tel" {...text('phone')} /></div>
+            <div className="grid gap-4 sm:grid-cols-2"><TextField label="Email" type="email" required {...text('email')} /><TextField label="Phone" type="tel" required {...text('phone')} /></div>
             <WishFields data={form.data} places={[]} errors={form.errors} set={(change) => form.setData((now) => ({ ...now, ...change }))} />
             <Button type="submit" busy={form.processing} busyText="Sending">Save and invite</Button>
         </form>

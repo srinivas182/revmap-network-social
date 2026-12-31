@@ -9,7 +9,7 @@ import { Badge, Card, Notice, PageTitle } from '@/ui/card';
 import { DayRate, type Rate } from '@/ui/day-rate';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField } from '@/ui/field';
-import { FileField } from '@/ui/file-field';
+import { FileField, sending } from '@/ui/file-field';
 import { StepsLine } from '@/ui/steps-line';
 import { ReasonDialog } from '@/ui/reason-dialog';
 import { WhoPays, type Payer } from '@/ui/who-pays';
@@ -185,7 +185,7 @@ function Paper({ card, proof, relations, signing }: Props) {
                 <TextField required label="Type your full name to sign" autoComplete="off" value={form.data.signed} onChange={(event) => form.setData('signed', event.target.value)} error={errors.signed} />
                 <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1"><input type="checkbox" checked={form.data.agree} onChange={(event) => form.setData('agree', event.target.checked)} className="mt-0.5 size-6 shrink-0 accent-action" /><span>{signing}</span></label>
                 {errors.agree && <p role="alert" className="text-sm font-medium text-bad">{errors.agree}</p>}
-                <Button type="submit" busy={form.processing}>Send to SRE</Button>
+                <Button type="submit" busy={form.processing} busyText={sending(form.progress)}>Send to SRE</Button>
                 <p className="text-sm text-ink-soft">Locked, seen only by the person who checks, and gone after 30 days.</p>
             </form>
         </Card>

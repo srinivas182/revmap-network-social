@@ -11,6 +11,7 @@ use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\VisitHome;
 use App\Modules\Meet\Contracts\VideoRooms;
 use App\Platform\Features\Features;
+use App\Platform\Settings\Settings;
 use App\Platform\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -38,6 +39,10 @@ final class VisitorController
         $home = $this->home($id);
         abort_if($home->isEarly && ! app(EarlyDoor::class)->mayOpen($id, $user?->id), 404);
 
+        if ($user === null && $this->needsAccount()) {
+            return response()->json(['members' => true]);
+        }
+
         return response()->json([...$this->choices($home), 'to' => $home->host, 'agreement' => Visits::agreement($home), 'video' => $this->rooms->offers($home->agentId), 'name' => $user?->name, 'email' => $user?->email, 'phone' => $user?->phone]);
     }
 
@@ -45,6 +50,7 @@ final class VisitorController
     {
         $home = $this->home($id);
         abort_if($home->isEarly && ! app(EarlyDoor::class)->mayOpen($id, $user?->id), 404);
+        abort_if($user === null && $this->needsAccount(), 409, 'Sign in to book a visit.');
         $input = $request->validate(['visit' => ['nullable', 'required_without:at', 'integer'], 'at' => ['nullable', 'date'], ...self::person($home), 'email' => ['required', 'email:rfc,filter', 'max:190'], 'people' => ['nullable', 'integer', 'min:1', 'max:20'], 'video' => ['nullable', 'boolean']], self::SAY);
 
         // People never see this box. A program that fills in every box does.
@@ -57,6 +63,11 @@ final class VisitorController
 
         // The link itself goes only to the email, so nobody can open another person's visit by typing their address.
         return response()->json(['ok' => true, 'asked' => $booking->status === 'asked', 'mine' => $user !== null]);
+    }
+
+    private function needsAccount(): bool
+    {
+        return (bool) app(Settings::class)->get('inspections.sign-in');
     }
 
     public function mine(#[CurrentUser] User $user, Calendar $calendar): Response

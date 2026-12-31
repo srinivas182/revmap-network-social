@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Clients;
 
 use App\Models\User;
+use App\Modules\Listings\Contracts\PublicHomes;
+use App\Modules\Listings\Contracts\TypedAddress;
 use App\Modules\Messages\Contracts\Alert;
 use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Letter;
@@ -29,7 +31,7 @@ use Inertia\Response;
 /** For a buyers agent: clients, what they look for, and the homes chosen for them. */
 final class AgentController
 {
-    public function __construct(private readonly Show $show, private readonly HomeMatcher $matcher, private readonly Notifier $notifier, private readonly Messenger $messenger, private readonly SafeFiles $files, private readonly Settings $settings) {}
+    public function __construct(private readonly Show $show, private readonly HomeMatcher $matcher, private readonly Notifier $notifier, private readonly Messenger $messenger, private readonly SafeFiles $files, private readonly Settings $settings, private readonly PublicHomes $homes) {}
 
     public function index(#[CurrentUser] User $user): Response
     {
@@ -58,7 +60,7 @@ final class AgentController
 
     public function store(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
-        $input = $request->validate(['name' => ['required', 'string', 'max:80'], 'email' => ['required', 'email:rfc,filter', 'max:190'], 'phone' => ['nullable', 'string', 'max:20', new PhoneNumber], ...self::wishRules()]);
+        $input = $request->validate(['name' => ['required', 'string', 'max:80'], 'email' => ['required', 'email:rfc,filter', 'max:190'], 'phone' => ['required', 'string', 'max:20', new PhoneNumber], ...self::wishRules()], ['phone.required' => 'Type a phone number, so you can call them.']);
         $email = Str::lower($input['email']);
 
         if ($email === Str::lower($user->email) || Brief::query()->where(['agent_id' => $user->id, 'email' => $email])->whereIn('status', ['new', 'open'])->exists()) {
@@ -94,10 +96,16 @@ final class AgentController
         }
 
         $home = isset($input['home']) ? (int) $input['home'] : null;
+        $isKnown = $home === null && filled($input['address'] ?? null) && ($home = $this->homes->at($input['address'])) !== null;
         $home === null && blank($input['address'] ?? null) && throw ValidationException::withMessages(['link' => 'We do not know this home.']);
 
         if ($home !== null && ! $this->isPublic($home)) {
             throw ValidationException::withMessages(['link' => 'This home is not on the site any more.', 'home' => 'This home is not on the site any more.']);
+        }
+
+        // Typed twice: one line is enough.
+        if ($home === null && $brief->picks()->whereNull('listing_id')->get()->contains(fn (Pick $one): bool => TypedAddress::same((string) ($one->other['address'] ?? ''), (string) $input['address']))) {
+            throw ValidationException::withMessages(['address' => 'This address is on the list already.']);
         }
 
         abort_if($brief->picks()->count() >= 200, 422, 'A list of 200 homes helps nobody. Take some away first.');
@@ -106,7 +114,7 @@ final class AgentController
         // Ten homes in one hour are one alert.
         $pick->wasRecentlyCreated && $brief->user_id !== null && ($client = User::query()->whereKey($brief->user_id)->first()) !== null && $this->notifier->tell($client, new Alert(AlertKind::Client, "client.{$brief->id}.new.".now()->format('YmdH'), "{$user->name} chose a home for you", 'Say if you like it.', "/my-search/{$brief->id}"));
 
-        return back()->with('message', $pick->wasRecentlyCreated ? "{$brief->name} can see it now." : 'It is on the list already.');
+        return back()->with('message', $pick->wasRecentlyCreated ? ($isKnown ? "This home is on SRE, so we took it from here. {$brief->name} can see it now." : "{$brief->name} can see it now.") : 'It is on the list already.');
     }
 
     public function note(#[CurrentUser] User $user, Request $request, int $id, int $pick): RedirectResponse

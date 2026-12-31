@@ -235,10 +235,10 @@ final class Listing extends Model
         return ! $this->fromCrm() && $this->kind === Kind::Commercial && ! in_array($this->category, ['Land / Development', 'Commercial farming'], true);
     }
 
-    /** A residential home needs some photos, everything else one. A CRM decides for itself. */
+    /** One large photo and three beside it. A CRM decides for itself. */
     public function photosNeeded(): int
     {
-        return $this->kind === Kind::Residential && ! $this->fromCrm() ? max(1, (int) app(Settings::class)->get('listings.photos')) : 1;
+        return $this->fromCrm() ? 1 : max(1, (int) app(Settings::class)->get('listings.photos'));
     }
 
     /** Sold is final. The page stays as it was on the day of the sale. */

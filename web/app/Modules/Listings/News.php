@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Listings;
 
 use App\Modules\Listings\Contracts\HomeNews;
+use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -65,7 +66,8 @@ final class News implements HomeNews
         $visit = $home->visits->first(fn (Visit $one): bool => $one->starts_at->betweenIncluded($from, $to) && $one->ends_at->isFuture());
 
         if ($visit !== null) {
-            $words['open'] = 'Open Saturday, '.$visit->starts_at->setTimezone($zone)->format('g:i a').' to '.$visit->ends_at->setTimezone($zone)->format('g:i a');
+            // A post is read by everyone, and the times are for people who sign in.
+            $words['open'] = app(Settings::class)->get('inspections.sign-in') ? 'Open Saturday' : 'Open Saturday, '.$visit->starts_at->setTimezone($zone)->format('g:i a').' to '.$visit->ends_at->setTimezone($zone)->format('g:i a');
         }
 
         if ($home->show_price && in_array($home->id, $this->cheaper($home->id), true)) {

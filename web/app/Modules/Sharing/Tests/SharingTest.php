@@ -65,7 +65,7 @@ it('says why today is a good day, and only what is true', function (): void {
     $sold = ($this->home)(['status' => 'sold', 'sold_on' => '2027-06-01', 'sold_price' => 655000, 'show_sold_price' => false]);
     ($this->home)(['held_at' => now(), 'published_at' => now()]);
 
-    expect(($this->today)())->toEqualCanonicalizing(['new' => 'New on the market', 'open' => 'Open Saturday, 10:00 am to 10:30 am', 'price' => 'New price: $610,000', 'auction' => 'Auction today, 2:00 pm', 'sold' => 'Sold'])
+    expect(($this->today)())->toEqualCanonicalizing(['new' => 'New on the market', 'open' => 'Open Saturday', 'price' => 'New price: $610,000', 'auction' => 'Auction today, 2:00 pm', 'sold' => 'Sold'])
         ->and($this->get('/share/homes')->content())->not->toContain('655,000');
 
     // The reason is on the post while it is true, and falls away by itself.

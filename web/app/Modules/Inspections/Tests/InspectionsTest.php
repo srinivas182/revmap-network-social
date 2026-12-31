@@ -22,6 +22,7 @@ use App\Modules\People\People;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Roles\Role;
+use App\Platform\Settings\Settings;
 use App\Platform\Support\CalendarFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Bus;
@@ -34,6 +35,7 @@ beforeEach(function (): void {
     // Monday 1 February 2027, ten in the morning in Melbourne.
     $this->travelTo(CarbonImmutable::parse('2027-02-01 10:00', 'Australia/Melbourne'));
     Mail::fake();
+    app(Settings::class)->set('inspections.sign-in', false, 'test');
     Bus::fake([MakePhoto::class]);
     foreach (['inspections.on', 'leads.on', 'site.public', 'assistant.tools'] as $switch) {
         app(Features::class)->change($switch, Audience::Everyone, 'test');
@@ -407,4 +409,22 @@ it('writes to a visitor at the door, and once a week after it until they stop or
     $this->home->update(['status' => 'sold']);
     expect($round('2027-03-04 10:30'))->toBe(0);
     $this->get("/visit/{$ben->token}")->assertInertia(fn ($page) => $page->where('visit.news', null));
+});
+
+it('shows the times only to someone who signed in and pressed', function (): void {
+    app(Settings::class)->set('inspections.sign-in', true, 'test');
+    app(Features::class)->change('site.public', Audience::Everyone, 'test');
+    $visit = ($this->open)();
+    $page = "/property/1-bay-road-geelong-vic-3220-{$this->home->id}";
+    $guest = $this->followingRedirects()->get($page)->assertInertia(fn ($page) => $page->has('page.visits', 0)->where('viewing.planned', 1)->where('viewing.hidden', true));
+    expect($guest->content())->not->toContain($visit->starts_at->toIso8601String());
+    $this->getJson("/book/{$this->home->id}")->assertExactJson(['members' => true]);
+    $this->postJson("/book/{$this->home->id}", ['visit' => $visit->id, 'name' => 'Ben Buyer', 'email' => 'ben@example.test', 'agree' => true])->assertStatus(409);
+    expect(Booking::query()->count())->toBe(0);
+
+    $this->actingAs(User::factory()->create(['name' => 'Ann Archer', 'email' => 'ann@example.test']));
+    $this->followingRedirects()->get($page)->assertInertia(fn ($page) => $page->has('page.visits', 0)->where('viewing.planned', 1));
+    $this->getJson("/book/{$this->home->id}")->assertJsonPath('times.0.id', $visit->id);
+    ($this->book)(['visit' => $visit->id])->assertOk();
+    expect(Booking::query()->count())->toBe(1);
 });

@@ -72,13 +72,17 @@ final class PropertyController
         $similar = array_slice($similar, 0, 4);
         $user = $request->user();
         $theirs = $stars->of($home->withAgents);
+        $may = $viewing->offers($user, $id);
+        $planned = count($page['visits']);
+        // The times are asked for with a press, by someone who is signed in.
+        $page['visits'] = $may['hidden'] ? [] : $page['visits'];
 
         return Inertia::render('site/property', [
             'home' => $home->card, 'market' => $home->market, 'costs' => $home->market === 'buy' && in_array($home->kind, ['residential', 'rural'], true), 'page' => [...$page, 'video' => $video, 'tour' => $tour, 'phone' => $agent['phone'] ?? $page['phone'] ?? $agency['phone'] ?? null],
             'agent' => $agent, 'agency' => $agency, 'place' => $place, 'area' => $area, 'map' => $map, 'schools' => $place === null ? ['zoned' => [], 'near' => []] : ['zoned' => $schools->zonedFor($place['lat'], $place['lng']), 'near' => $schools->near($place['lat'], $place['lng'])],
             'suburb' => ['slug' => $places->slug($home->suburb, $home->state, $home->postcode), 'name' => $home->suburb, 'state' => $home->state],
             'others' => array_values(array_map(fn (array $one): array => ['name' => $one['name'], 'slug' => $one['slug'], 'photo' => $one['photo'], 'stars' => $theirs[$one['id']] ?? null], $this->people->agents($home->withAgents))),
-            'stars' => $home->agentId !== null && $this->features->enabled('module.reviews', $user) ? ['of' => $stars->of([$home->agentId])[$home->agentId] ?? null] : null, 'early' => $isEarly ? $early->opens($id) : null, 'guest' => $isEarly ? $early->guest($id, $user) : null, 'gift' => $gifts->of($id), 'offers' => $offers->of($id, $user?->id), 'rent' => $renting->takes($id, $user), 'viewing' => $viewing->offers($user, $id), 'adverts' => (object) $adverts->forPage($home->postcode), 'more' => $more, 'similar' => $similar, 'alerts' => $this->features->enabled('search.alerts', $user),
+            'stars' => $home->agentId !== null && $this->features->enabled('module.reviews', $user) ? ['of' => $stars->of([$home->agentId])[$home->agentId] ?? null] : null, 'early' => $isEarly ? $early->opens($id) : null, 'guest' => $isEarly ? $early->guest($id, $user) : null, 'gift' => $gifts->of($id), 'offers' => $offers->of($id, $user?->id), 'rent' => $renting->takes($id, $user), 'viewing' => [...$may, 'planned' => $planned], 'adverts' => (object) $adverts->forPage($home->postcode), 'more' => $more, 'similar' => $similar, 'alerts' => $this->features->enabled('search.alerts', $user),
             'saved' => $user === null ? [] : $this->lists->savedBy((int) $user->getAuthIdentifier(), [$id, ...array_column($more, 'id'), ...array_column($similar, 'id')]),
         ])->withViewData($isEarly ? Seo::view('A home in Early Access', 'Members see it now. It opens for everyone soon.', '/early', list: false) : $this->seo($home, $page, $agent, $agency, $place));
     }

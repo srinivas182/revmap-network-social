@@ -44,7 +44,7 @@ final readonly class HomeAnswers implements ProvidesAnswers
         $ask = $page['ended'] || ! $this->features->enabled('leads.on', $asker->user) || ($home->agentId === null && $home->agencyId === null) ? [] : [['kind' => 'ask', 'label' => 'Ask the agent']];
         $book = $offers['private'] || ($offers['open'] && $page['visits'] !== []) ? [['kind' => 'book', 'label' => 'Book a visit']] : [];
         $zone = HomeTime::zone($home->state);
-        $times = array_values(array_map(fn (array $one): string => CarbonImmutable::parse($one['start'])->setTimezone($zone)->format('l j F, g:i a').' to '.CarbonImmutable::parse($one['end'])->setTimezone($zone)->format('g:i a'), array_slice($page['visits'], 0, 4)));
+        $times = $offers['hidden'] ? [] : array_values(array_map(fn (array $one): string => CarbonImmutable::parse($one['start'])->setTimezone($zone)->format('l j F, g:i a').' to '.CarbonImmutable::parse($one['end'])->setTimezone($zone)->format('g:i a'), array_slice($page['visits'], 0, 4)));
         $fact = new Fact((string) $home->card['address'], $this->words($home, $page, $times), "/property/{$page['slug']}");
         $has = fn (string $pattern): bool => preg_match("/\b({$pattern})\b/", $text) === 1;
         // The first that fits wins. Two topics in one question go to AI, which can take both.
@@ -55,7 +55,7 @@ final readonly class HomeAnswers implements ProvidesAnswers
         }
 
         return match (true) {
-            $has('open|inspect\w*|visit|viewing|see (it|this|the (home|house|place|property|unit))|look at (it|this)|come and see') => new Found($times === [] ? 'The listing gives no open time now.'.($book === [] ? '' : ' You can ask for a time that suits you.') : 'You can see it at '.(count($times) === 1 ? 'this time.' : 'these times.'), 60, [$fact], $times, steps: [...$book, ...$ask]),
+            $has('open|inspect\w*|visit|viewing|see (it|this|the (home|house|place|property|unit))|look at (it|this)|come and see') => new Found($offers['hidden'] && $offers['open'] && $page['visits'] !== [] ? 'Yes, an inspection is planned. Press “Book a visit” to see the times. You sign in first, and that is free.' : ($times === [] ? 'The listing gives no open time now.'.($book === [] ? '' : ' You can ask for a time that suits you.') : 'You can see it at '.(count($times) === 1 ? 'this time.' : 'these times.')), 60, [$fact], $times, steps: [...$book, ...$ask]),
             $has('auction') => $say($page['auction'] === null ? 'The listing names no auction.' : 'The auction is '.CarbonImmutable::parse($page['auction'])->setTimezone($zone)->format('l j F, g:i a').'.'),
             $has('bond') => $say($page['bond'] === null ? 'The listing does not name the bond.' : 'The bond is $'.number_format((int) $page['bond']).'.'),
             $has('council|rates|strata|body corporate|water bill') => new Found(facts: [$fact], steps: $ask),

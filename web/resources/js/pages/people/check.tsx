@@ -5,7 +5,7 @@ import { formatDateTime } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';
 import { SelectField, TextField } from '@/ui/field';
-import { FileField } from '@/ui/file-field';
+import { FileField, sending } from '@/ui/file-field';
 import { PlaceBox } from '@/ui/place-box';
 import { Status } from '@/ui/status';
 
@@ -121,7 +121,7 @@ function Details({ membership, last, before, states, titles }: Pick<Props, 'memb
                 )}
                 {membership.needsProof && <FileField label="Something that shows you act for the group" required={!kept('proof')} help={kept('proof') ? `We have ${kept('proof')}. Add a file only when it changed.` : 'Such as a letter or the minutes, up to 10 MB'} file={form.data.proof} onChange={(file) => form.setData('proof', file)} error={form.errors.proof} />}
                 <FileField label="Photo ID (if we asked for it)" help="Deleted 30 days after we decide" file={form.data.id} onChange={(file) => form.setData('id', file)} error={form.errors.id} />
-                <Button type="submit" busy={form.processing} busyText="Sending" className="min-h-13 w-full text-lg">Send for approval</Button>
+                <Button type="submit" busy={form.processing} busyText={sending(form.progress)} className="min-h-13 w-full text-lg">Send for approval</Button>
             </form>
         </Card>
     );

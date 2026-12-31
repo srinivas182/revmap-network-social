@@ -67,7 +67,7 @@ it('counts what people do, and opens only the address we hold', function (): voi
 it('checks a new advert, and lets three share a spot', function (): void {
     $this->actingAs(staff());
     $good = ['spot' => 1, 'postcode' => '3220', 'category' => 'Moving', 'business' => 'Sample Movers', 'title' => 'We carry it all', 'phone' => '03 5200 0000', 'starts_on' => today()->addDay()->toDateString(), 'ends_on' => today()->addDays(30)->toDateString()];
-    $this->post('/admin/adverts', [...$good, 'phone' => ''])->assertSessionHasErrors('website');
+    $this->post('/admin/adverts', [...$good, 'phone' => ''])->assertSessionHasErrors('phone');
     $this->post('/admin/adverts', [...$good, 'category' => 'Plumbing'])->assertSessionHasErrors('licence');
     $this->post('/admin/adverts', [...$good, 'category' => 'Real estate'])->assertSessionHasErrors('category');
     // A list where a word belongs is refused like any other wrong answer, and never an error page.

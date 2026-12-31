@@ -454,7 +454,7 @@ final class ListingsController
             'terms' => (object) ($listing->terms ?? []), 'authority' => $listing->authority, 'auction_on' => $listing->auction_at?->setTimezone(HomeTime::zone($listing->state))->format('Y-m-d\TH:i'), 'available_on' => $listing->available_on?->toDateString(), 'kind' => $listing->kind->value, 'status' => $listing->status->value, 'statusLabel' => $listing->status->label(), 'address' => $listing->address(), 'priceLabel' => $listing->priceLabel(),
             'fromCrm' => $listing->fromCrm(), 'byOwner' => $listing->by_owner, 'missing' => $listing->missing(), 'gaps' => $listing->fromCrm() ? [] : $listing->gaps(), 'photosNeeded' => $listing->photosNeeded(), 'agent' => $listing->agent->name ?? $listing->crm_agent['name'] ?? null,
             'media' => $listing->media->map(fn (Media $one): array => $one->toView($this->files))->values(),
-            'visits' => $listing->visits->map(fn (Visit $one): array => ['id' => $one->id, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String()]),
+            'visits' => $listing->visits->filter(fn (Visit $one): bool => $one->ends_at->isFuture())->values()->map(fn (Visit $one): array => ['id' => $one->id, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String()]),
             'publishedAt' => $listing->published_at?->toIso8601String(), 'soldOn' => $listing->status === Status::Sold ? $listing->sold_on?->toIso8601String() : null, 'changedAt' => $listing->updated_at->toIso8601String(),
         ];
     }

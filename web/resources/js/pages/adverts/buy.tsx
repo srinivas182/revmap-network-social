@@ -167,7 +167,7 @@ function Words({ form, ai, categories, licensed, text, errors }: { form: ReturnT
             {ai.on && <><TextField label="What should people know?" help="For the AI. Such as: family business, same-day visits, free quotes" maxLength={500} value={about} onChange={(event) => setAbout(event.target.value)} /><AiTools offer={ai} task="advert" hasText={form.data.title.trim() !== ''} busy={busy} left={left} draft={() => void run(null)} improve={(way) => void run(way)} undo={before && (() => { form.setData((now) => ({ ...now, ...before })); setBefore(null); setSaid(null); })} />{said && <Notice>{said}</Notice>}</>}
             <TextField label="Headline" required maxLength={80} placeholder="Such as: Know the house before you buy" {...text('title')} />
             <TextField label="One more line" maxLength={160} {...text('words')} />
-            <div className="grid gap-4 sm:grid-cols-2"><TextField label="Website" type="url" placeholder="https://" aria-required={form.data.phone.trim() === ''} help={form.data.phone.trim() === '' ? 'A website or a phone number: one of them is needed' : undefined} {...text('website')} /><TextField label="Phone" type="tel" aria-required={form.data.website.trim() === ''} {...text('phone')} /></div>
+            <div className="grid gap-4 sm:grid-cols-2"><TextField label="Website" type="url" placeholder="https://" {...text('website')} /><TextField label="Phone" type="tel" required {...text('phone')} /></div>
         </div>
     );
 }

@@ -10,6 +10,9 @@ export function fileProblem(file: File, accept: string, most: number): string | 
     return file.size > most * 1048576 ? `This file has ${Math.ceil(file.size / 1048576)} MB. Choose one under ${most} MB.` : undefined;
 }
 
+/** For the button of a form with a file: how much has gone. */
+export const sending = (progress: { percentage?: number } | null) => (progress?.percentage === undefined ? 'Please wait' : progress.percentage < 100 ? `Sending ${Math.round(progress.percentage)}%` : 'Almost done');
+
 export function FileField({ label, help, error: said, most = Number(/(\d+) MB/.exec(help)?.[1] ?? 15), file, required = false, onChange, onMany, count = 1, accept = '.pdf,image/*' }: { label: string; help: string; accept?: string; /** The biggest file, in MB. Without it, the number in the help counts. */ most?: number; error?: string; required?: boolean; file: File | null; onChange: (file: File | null) => void; onMany?: (files: File[]) => void; count?: number }) {
     const id = useId();
     const [wrong, setWrong] = useState<string>();

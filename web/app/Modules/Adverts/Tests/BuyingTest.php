@@ -127,7 +127,7 @@ it('asks for what the law and the page need', function (array $with, string $fie
     Product::query()->create(['kind' => 'advert', 'name' => 'Right side, top', 'is_on' => true, 'rule' => (new Rule(days: 30, spot: 3))->toArray()])->prices()->create(['starts_on' => '2027-01-01', 'rows' => [['amount' => 9000]]]);
     ($this->order)(null, $with)->assertSessionHasErrors($field);
     expect(Advert::query()->count())->toBe(0);
-})->with([[['category' => 'Plumbing'], 'licence'], [['phone' => null], 'website'], [['website' => 'http://x.test'], 'website'], [['spot' => 3], 'picture'], [['starts_on' => '2027-02-01'], 'starts_on'], [['months' => 2], 'months'], [['spot' => 2], 'spot']]);
+})->with([[['category' => 'Plumbing'], 'licence'], [['phone' => null], 'phone'], [['website' => 'http://x.test'], 'website'], [['spot' => 3], 'picture'], [['starts_on' => '2027-02-01'], 'starts_on'], [['months' => 2], 'months'], [['spot' => 2], 'spot']]);
 
 it('tells the next in line about a free place, and reminds before the end', function (): void {
     foreach (range(1, 3) as $ignored) {
@@ -184,7 +184,7 @@ it('lets the owner change an advert, and shows the old one until SRE says yes', 
     $new = ['title' => 'Moving on Sundays too', 'phone' => '03 5200 0001'];
 
     $this->actingAs(($this->shop)())->post("/my-adverts/{$advert->id}/change", $new)->assertNotFound();
-    $this->actingAs($this->me)->post("/my-adverts/{$advert->id}/change", ['title' => 'No way to reach me'])->assertSessionHasErrors('website');
+    $this->actingAs($this->me)->post("/my-adverts/{$advert->id}/change", ['title' => 'No way to reach me'])->assertSessionHasErrors('phone');
     $this->post("/my-adverts/{$advert->id}/change", $new)->assertSessionHasNoErrors();
     expect($title())->toBe('Moving made easy');
     $this->actingAs($admin)->post("/admin/adverts/{$advert->id}/change", ['ok' => '0'])->assertSessionHasErrors('reason');

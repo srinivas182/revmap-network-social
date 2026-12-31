@@ -12,7 +12,7 @@ import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { ColumnChart, RankBars } from '@/ui/charts';
 import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
-import { FileField } from '@/ui/file-field';
+import { FileField, sending } from '@/ui/file-field';
 import { KpiGrid } from '@/ui/kpi';
 import { ShareDialog } from '@/ui/public/share-dialog';
 import { TextArea } from '@/ui/text-area';
@@ -140,7 +140,7 @@ function PageForm({ group, ai, done }: { group: Group; ai: AiOffer; done: () => 
                 {note && <Notice>{note}</Notice>}
                 {now.picture && !data.picture && <img src={now.picture} alt="On the page now" className="h-36 w-auto justify-self-start rounded-control" />}
                 <FileField label={now.picture ? 'Another photo' : 'A photo'} help="Ask everyone in it first, and parents of children" accept="image/*" file={data.picture} onChange={(file) => form.setData('picture', file)} error={errors.picture} />
-                <div className="grid grid-cols-2 gap-2.5"><Button look="line" onClick={done}>Close</Button><Button type="submit" busy={form.processing}>Send to SRE</Button></div>
+                <div className="grid grid-cols-2 gap-2.5"><Button look="line" onClick={done}>Close</Button><Button type="submit" busy={form.processing} busyText={sending(form.progress)}>Send to SRE</Button></div>
             </form>
         </Card>
     );

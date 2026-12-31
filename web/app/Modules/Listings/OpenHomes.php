@@ -10,6 +10,7 @@ use App\Modules\Listings\Contracts\HomeFeatures;
 use App\Modules\Listings\Contracts\PublicHome;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Listings\Contracts\Rooms;
+use App\Modules\Listings\Contracts\TypedAddress;
 use App\Modules\People\Contracts\PublicPeople;
 use Illuminate\Support\Str;
 
@@ -30,6 +31,19 @@ final class OpenHomes implements PublicHomes
         $home = Listing::query()->with(['media' => fn ($media) => $media->where('kind', 'photo')->where('status', 'ready'), 'agent:id,name'])->find($id);
 
         return $home === null || ! $this->mayShow($home) ? null : $this->describe($home);
+    }
+
+    public function at(string $address): ?int
+    {
+        $words = TypedAddress::words($address);
+        $code = preg_match('/\b(\d{4})\W*$/', $address, $found) === 1 ? $found[1] : null;
+
+        if (preg_match('/\d/', $words) !== 1) {
+            return null;
+        }
+
+        return Listing::query()->where('show_address', true)->whereNotNull(['street', 'suburb'])->whereRaw("? like '% ' || lower(suburb)", [$words])->when($code !== null, fn ($query) => $query->where('postcode', $code))
+            ->orderByDesc('id')->limit(3000)->get()->first(fn (Listing $one): bool => $one->isShown() && TypedAddress::same("{$one->unit} {$one->street_number} {$one->street} {$one->suburb}", $words))?->id;
     }
 
     public function early(int $id): ?PublicHome
