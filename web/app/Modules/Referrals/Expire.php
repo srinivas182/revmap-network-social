@@ -20,7 +20,10 @@ final class Expire extends Command
             $total += $desk->late($one) ? 1 : 0;
         }
 
-        $this->info("{$total} leads went back to SRE.");
+        // An agent whom a member invited has joined with the same email.
+        Referral::query()->where('step', 'new')->whereNull('wish_id')->whereNotNull('invited')->limit(500)->get()->each($desk->joined(...));
+
+        $this->info("{$total} leads went back.");
 
         return self::SUCCESS;
     }

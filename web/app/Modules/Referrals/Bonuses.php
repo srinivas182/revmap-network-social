@@ -36,16 +36,10 @@ final readonly class Bonuses
         return $this->features->enabled('referrals.bonus');
     }
 
-    /** The bonus for who sent a tenant. */
+    /** The bonus for a commercial property that came from a lead, and is let. */
     public function forTenants(): bool
     {
         return $this->features->enabled('referrals.tenant');
-    }
-
-    /** The lowest fee for a tenant, in dollars with GST. */
-    public function leastFee(): int
-    {
-        return (int) $this->settings->get('referrals.tenant-least');
     }
 
     /** The lowest part of the sold price an agent can agree to, in hundredths of a percent. */
@@ -63,7 +57,7 @@ final readonly class Bonuses
     /** The home is sold: one invoice, once. */
     public function sold(Referral $one, int $price): void
     {
-        if (! $this->isOn() || ! $one->kind->goesToSre() || $one->rate === null || $one->agent_id === null) {
+        if (! $this->isOn() || $one->kind !== Kind::Seller || $one->rate === null || $one->agent_id === null) {
             return;
         }
 
@@ -78,19 +72,30 @@ final readonly class Bonuses
         $this->bill($bonus);
     }
 
-    /** The tenant moved in: one invoice, once, for the sum that the agent agreed to. */
-    public function movedIn(Referral $one): void
+    /**
+     * A commercial property that came from a lead is let: one invoice, once, of one week of rent. A home for rent has none, as on the old site.
+     *
+     * @param  int  $rent  dollars for a year
+     */
+    public function let(Referral $one, int $rent): void
     {
-        if (! $this->forTenants() || $one->kind !== Kind::Tenant || $one->fee === null || $one->agent_id === null) {
+        if (! $this->forTenants() || ! $one->kind->goesToSre() || $one->agent_id === null) {
             return;
         }
 
         $bonus = SellerBonus::query()->firstOrNew(['referral_id' => $one->id]);
 
         if (! in_array($bonus->status, ['billed', 'paid'], true) || ! $bonus->exists) {
-            $bonus->fill(['kind' => ($one->details['shop'] ?? false) === true ? 'tenant-commercial' : 'tenant', 'price' => $one->fee, 'rate' => self::WHOLE, 'amount' => $one->fee * 100, 'status' => 'waiting', 'bill_id' => null])->save();
+            // The rent for a year in dollars, and one of its 52 weeks in cents.
+            $bonus->fill(['kind' => 'tenant-commercial', 'price' => $rent, 'rate' => self::WHOLE, 'amount' => self::week($rent), 'status' => 'waiting', 'bill_id' => null])->save();
             $this->bill($bonus);
         }
+    }
+
+    /** One week of a rent for a year, in cents. */
+    public static function week(int $rent): int
+    {
+        return (int) round($rent * 100 / 52);
     }
 
     /** Also tried again each night, for one that could not be written on the day. */
@@ -104,7 +109,7 @@ final readonly class Bonuses
         }
 
         $name = $one->agency_id === null ? '' : ($this->agencies->names([$one->agency_id])[$one->agency_id] ?? 'Agency');
-        $words = $bonus->kind === 'seller' ? "Referral fee for the sale of {$one->place()}: ".self::percent($bonus->rate).' of $'.number_format($bonus->price) : "Referral fee for the tenant {$one->name}".($one->home_words === null ? '' : ": {$one->home_words}");
+        $words = $bonus->kind === 'seller' ? "Referral fee for the sale of {$one->place()}: ".self::percent($bonus->rate).' of $'.number_format($bonus->price) : ($one->kind === Kind::Tenant ? "Referral fee for the tenant {$one->name}".($one->home_words === null ? '' : ": {$one->home_words}") : "Referral fee for the letting of {$one->place()}: one week of $".number_format($bonus->price).' a year');
         $id = $this->invoices->raise($agent, $one->agency_id, $name, $words, $bonus->amount, $one->id, self::DUE_DAYS);
 
         return $id !== null && $bonus->update(['bill_id' => $id, 'status' => 'billed']);
@@ -158,6 +163,12 @@ final readonly class Bonuses
         $given = 0;
         $isSale = $bonus->kind === 'seller';
         $place = $bonus->referral->place();
+        // Before January 2027 a tenant had a bonus too, and what was paid then keeps its words.
+        [$yours, $theirs] = match (true) {
+            $isSale => ["You referred the seller of {$place}", 'Somebody in your network referred a seller'],
+            $bonus->referral->kind === Kind::Tenant => ['You referred a tenant', 'Somebody in your network referred a tenant'],
+            default => ["You referred the owner of {$place}", 'Somebody in your network referred the owner of a commercial property'],
+        };
 
         foreach (DB::table('seller_bonus_parts')->where('seller_bonus_id', $bonus->id)->orderBy('level')->get() as $part) {
             // Always down, so the parts can never be more than what came in.
@@ -166,7 +177,7 @@ final readonly class Bonuses
 
             if ($cents > 0) {
                 $given += $cents;
-                $balances[] = new Balance($isReady ? Account::Ready : Account::Pending, $cents, (int) $part->user_id, (int) $part->level === 1 ? ($isSale ? "You referred the seller of {$place}" : 'You referred a tenant') : ($isSale ? 'Somebody in your network referred a seller' : 'Somebody in your network referred a tenant'));
+                $balances[] = new Balance($isReady ? Account::Ready : Account::Pending, $cents, (int) $part->user_id, (int) $part->level === 1 ? $yours : $theirs);
             }
         }
 

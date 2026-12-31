@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Modules\Integrations\Contracts\Credentials;
 use App\Modules\Leads\Lead;
 use App\Modules\Leads\LeadWork;
+use App\Modules\Listings\Listing;
+use App\Modules\Listings\Listings;
 use App\Modules\People\Agency;
 use App\Modules\People\People;
 use App\Modules\Referrals\Bonuses;
@@ -41,52 +43,77 @@ beforeEach(function (): void {
     $this->noah = User::factory()->create(['name' => 'Noah']);
     app(People::class)->add($this->noah, Role::Agent, $this->agency, 'active');
     $this->one = app(Desk::class)->send($this->mia, Role::Socialiser, Kind::Tenant, ['name' => 'Tim Tenant', 'phone' => '0491 570 156', 'email' => 'tim@example.test', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'agreement' => 'yes', 'details' => ['when' => 'now']], $this->noah->id);
-    $this->levels = [3250, 600, 400, 300, 250, 200];
+    // An investor lead of a commercial property, accepted and listed.
+    $this->shop = function (array $with): array {
+        $one = app(Desk::class)->send($this->mia, Role::Socialiser, Kind::Investor, ['name' => 'Sam Shop', 'phone' => '0491 570 157', 'email' => 'sam@example.test', 'street' => '9 Market Street', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'agreement' => 'yes', 'details' => ['type' => 'commercial', 'value' => 96, 'when' => 'now']], $this->noah->id);
+        app(Desk::class)->offer($one, $this->noah->id, $this->hq);
+        app(Desk::class)->answer($one, $this->noah, true);
+        $home = app(Listings::class)->save(new Listing, ['kind' => 'commercial', 'status' => 'active', 'is_rental' => true, 'street_number' => '9', 'street' => 'Market Street', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'agent_id' => $this->noah->id, 'agency_id' => $this->agency->id, ...$with], $this->noah);
+        app(Desk::class)->listed($one, $home->id, $this->noah);
+
+        return [$one, $home];
+    };
 });
 
-it('asks the agent for a fee, writes the invoice when the tenant moves in, and divides what was paid', function (): void {
-    $this->actingAs($this->noah)->put("/refer/{$this->one->id}/answer", ['yes' => true])->assertSessionHasErrors(['fee', 'agree']);
-    $this->put("/refer/{$this->one->id}/answer", ['yes' => true, 'agree' => true, 'fee' => '99'])->assertSessionHasErrors(['fee' => 'At least $100.']);
-    $this->put("/refer/{$this->one->id}/answer", ['yes' => true, 'agree' => true, 'fee' => '220'])->assertSessionHasNoErrors();
-    $lead = Lead::query()->findOrFail($this->one->refresh()->lead_id);
-    expect($this->one->fee)->toBe(220)->and(SellerBonus::query()->exists())->toBeFalse();
-
-    $won = $lead->stages()->firstWhere('kind', 'won');
-    app(LeadWork::class)->move($lead, $won, $this->noah, null, null);
+it('writes an invoice of one week of rent when a commercial property from a lead is let, and divides what was paid', function (): void {
+    [$one, $home] = ($this->shop)(['terms' => ['rent_year' => 5000], 'rent_week' => 96]);
+    expect(SellerBonus::query()->exists())->toBeFalse();
+    app(Listings::class)->save($home, ['status' => 'let'], $this->noah);
     $bonus = SellerBonus::query()->sole();
     $bill = DB::table('bills')->find($bonus->bill_id);
-    expect($bonus->kind)->toBe('tenant')->and($bonus->status)->toBe('billed')->and((int) $bill->total)->toBe(22000)->and($this->one->refresh()->step)->toBe('won')->and((string) DB::table('bill_lines')->where('bill_id', $bill->id)->value('words'))->toContain('Tim Tenant');
+    // $5,000 divided by 52 is $96.15.
+    expect($bonus->only(['kind', 'status', 'price', 'amount']))->toBe(['kind' => 'tenant-commercial', 'status' => 'billed', 'price' => 5000, 'amount' => 9615])->and((int) $bill->total)->toBe(9615)->and($one->refresh()->step)->toBe('won')->and((string) DB::table('bill_lines')->where('bill_id', $bill->id)->value('words'))->toContain('one week of $5,000 a year');
+
+    // Saved once more: still one invoice.
+    app(Listings::class)->save($home, ['headline' => 'New words'], $this->noah);
+    expect(DB::table('bills')->count())->toBe(1);
 
     DB::table('bills')->where('id', $bill->id)->update(['status' => 'paid', 'paid_at' => now()]);
     app(Bonuses::class)->look((int) $bill->id);
-    // $220 is $200 without GST: 32.5% for who sent the tenant, 6% for who invited them, and the rest for SRE.
-    expect(DB::table('seller_bonus_parts')->orderBy('level')->pluck('cents')->map(intval(...))->all())->toBe([6500, 1200, 0, 0, 0, 0])->and((int) DB::table('ledger_lines')->sum('cents'))->toBe(0);
-    $this->actingAs($this->mia)->get('/refer')->assertInertia(fn ($page) => $page->where('bonuses.0.tenant', true)->where('bonuses.0.cents', 6500));
-    $this->actingAs($this->hq)->get('/admin/tenant-bonus')->assertOk()->assertInertia(fn ($page) => $page->where('kind', 'tenant')->where('sums.given', 7700)->has('bonuses', 1));
-    $this->get('/admin/tenant-bonus?for=commercial')->assertInertia(fn ($page) => $page->where('kind', 'tenant-commercial')->has('bonuses', 0));
+    // $96.15 is $87.41 without GST: 32.5% for who sent the owner, 6% for who invited them, and the rest for SRE.
+    expect($bonus->refresh()->divided)->toBe(8741)->and(DB::table('seller_bonus_parts')->orderBy('level')->pluck('cents')->map(intval(...))->all())->toBe([2840, 524, 0, 0, 0, 0])->and((int) DB::table('ledger_lines')->sum('cents'))->toBe(0);
+    $this->actingAs($this->mia)->get('/refer')->assertInertia(fn ($page) => $page->where('bonuses.0.of', 'owner')->where('bonuses.0.cents', 2840));
+    $this->actingAs($this->hq)->get('/admin/tenant-bonus')->assertOk()->assertInertia(fn ($page) => $page->where('kind', 'tenant-commercial')->where('sums.given', 3364)->has('bonuses', 1));
     $this->get('/admin/seller-bonus')->assertInertia(fn ($page) => $page->has('bonuses', 0));
 });
 
-it('takes the invoice back when the agent takes the stage back', function (): void {
-    $this->actingAs($this->noah)->put("/refer/{$this->one->id}/answer", ['yes' => true, 'agree' => true, 'fee' => 150])->assertSessionHasNoErrors();
-    $lead = Lead::query()->findOrFail($this->one->refresh()->lead_id);
-    app(LeadWork::class)->move($lead, $lead->stages()->firstWhere('kind', 'won'), $this->noah, null, null);
-    app(LeadWork::class)->move($lead->refresh(), $lead->stages()->firstWhere('kind', 'open'), $this->noah, null, null);
-    expect(SellerBonus::query()->sole()->status)->toBe('cancelled')->and(DB::table('bills')->value('status'))->toBe('cancelled')->and($this->one->refresh()->step)->toBe('working');
+it('counts one week of the rent', function (int $year, int $cents): void {
+    expect(Bonuses::week($year))->toBe($cents);
+})->with([[5000, 9615], [52000, 100000], [100000, 192308], [1, 2]]);
+
+it('writes no invoice for a home, without a lead, or while the switch is off', function (array $with, bool $isOn): void {
+    app(Features::class)->change('referrals.tenant', $isOn ? Audience::Everyone : Audience::Off, 'test');
+    [$one, $home] = ($this->shop)($with);
+    app(Listings::class)->save($home, ['status' => 'let'], $this->noah);
+    expect($one->refresh()->step)->toBe('won')->and(SellerBonus::query()->exists())->toBeFalse()->and(DB::table('bills')->exists())->toBeFalse();
+})->with([[['kind' => 'residential', 'rent_week' => 600], true], [['terms' => ['rent_year' => 5000], 'rent_week' => 96], false]]);
+
+it('writes no invoice for a commercial property that came from nobody', function (): void {
+    [$one, $home] = ($this->shop)(['terms' => ['rent_year' => 5000], 'rent_week' => 96]);
+    $one->update(['listing_id' => null, 'step' => 'working']);
+    app(Listings::class)->save($home, ['status' => 'let'], $this->noah);
+    expect(SellerBonus::query()->exists())->toBeFalse();
 });
 
-it('asks for no fee while the switch is off', function (): void {
-    app(Features::class)->change('referrals.tenant', Audience::Off, 'test');
+it('uses the weekly rent when nobody wrote the one for a year', function (): void {
+    [, $home] = ($this->shop)(['rent_week' => 250]);
+    app(Listings::class)->save($home, ['status' => 'let'], $this->noah);
+    expect(SellerBonus::query()->sole()->amount)->toBe(25000);
+});
+
+it('asks nothing for a tenant, and sends no invoice when they move in', function (): void {
     $this->actingAs($this->noah)->put("/refer/{$this->one->id}/answer", ['yes' => true])->assertSessionHasNoErrors();
     $lead = Lead::query()->findOrFail($this->one->refresh()->lead_id);
     app(LeadWork::class)->move($lead, $lead->stages()->firstWhere('kind', 'won'), $this->noah, null, null);
     expect(SellerBonus::query()->exists())->toBeFalse()->and($this->one->refresh()->step)->toBe('won');
+    app(LeadWork::class)->move($lead->refresh(), $lead->stages()->firstWhere('kind', 'open'), $this->noah, null, null);
+    expect($this->one->refresh()->step)->toBe('working');
 });
 
-it('keeps the levels for homes and for shops apart', function (): void {
-    $this->withoutMiddleware(EnsureRecentSignIn::class)->actingAs($this->hq)->put('/admin/tenant-bonus?for=commercial', ['levels' => [5000, 1000, 0, 0, 0, 0], 'least' => 200])->assertSessionHasNoErrors();
-    expect(array_values(app(Bonuses::class)->levels('tenant-commercial')))->toBe([5000, 1000, 0, 0, 0, 0])->and(array_values(app(Bonuses::class)->levels('tenant')))->toBe($this->levels)->and(app(Bonuses::class)->leastFee())->toBe(200);
-    $this->put('/admin/tenant-bonus', ['levels' => [9000, 2000, 0, 0, 0, 0], 'least' => 200])->assertSessionHasErrors('levels');
+it('saves the levels of the tenant bonus', function (): void {
+    $this->withoutMiddleware(EnsureRecentSignIn::class)->actingAs($this->hq)->put('/admin/tenant-bonus', ['levels' => [5000, 1000, 0, 0, 0, 0], 'least' => null])->assertSessionHasNoErrors();
+    expect(array_values(app(Bonuses::class)->levels('tenant-commercial')))->toBe([5000, 1000, 0, 0, 0, 0]);
+    $this->put('/admin/tenant-bonus', ['levels' => [9000, 2000, 0, 0, 0, 0], 'least' => null])->assertSessionHasErrors('levels');
     $this->actingAs($this->noah)->get('/admin/tenant-bonus')->assertNotFound();
 });
 
@@ -98,3 +125,10 @@ it('lets the agency make no new lead until HQ allows it', function (): void {
     $this->get('/leads')->assertInertia(fn ($page) => $page->where('mayAdd', true));
     $this->post('/refer', ['kind' => 'buyer'])->assertSessionHasErrors('name');
 });
+
+it('counts the seller bonus from the sold price', function (int $price, int $rate, int $cents): void {
+    app(Features::class)->change('referrals.bonus', Audience::Everyone, 'test');
+    $this->one->update(['kind' => Kind::Seller, 'rate' => $rate, 'agent_id' => $this->noah->id, 'agency_id' => $this->agency->id]);
+    app(Bonuses::class)->sold($this->one->refresh(), $price);
+    expect(SellerBonus::query()->sole()->amount)->toBe($cents)->and((int) DB::table('bills')->value('total'))->toBe($cents);
+})->with([[500000, 15, 75000], [900000, 25, 225000], [735500, 15, 110325]]);

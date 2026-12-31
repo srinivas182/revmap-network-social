@@ -12,7 +12,7 @@ export default function HelpArticle({ article, more }: { article: { slug: string
     const vote = (good: boolean) => { setVoted(good); void postJson(`/help/${article.slug}/vote`, { good }); };
     return (
         <SiteShell title={article.title}>
-            <div className="mx-auto max-w-3xl px-4 py-7 text-lg md:py-12">
+            <div className="mx-auto max-w-3xl px-4 py-7 text-base md:py-12 lg:text-lg">
                 <Link href="/help" className="inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />All help</Link>
                 <h1 className="mt-1 text-3xl font-bold sm:text-4xl">{article.title}</h1>
                 <Words html={article.html} />

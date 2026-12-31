@@ -19,6 +19,7 @@ Route::middleware('auth')->prefix('refer')->controller(ReferController::class)->
     Route::post('/', 'store')->middleware(['agency-may:leads.by-agency', 'throttle:form']);
     Route::post('/{id}/code', 'code')->whereNumber('id')->middleware('throttle:form');
     Route::post('/{id}/again', 'again')->whereNumber('id')->middleware('throttle:form');
+    Route::put('/{id}/agent', 'choose')->whereNumber('id')->middleware('throttle:form');
     Route::delete('/{id}', 'drop')->whereNumber('id');
     Route::put('/{id}/answer', 'answer')->whereNumber('id');
     Route::put('/{id}/done', 'done')->whereNumber('id');

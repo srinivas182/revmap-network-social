@@ -9,7 +9,6 @@ use App\Modules\Access\Contracts\MobileProof;
 use App\Modules\Listings\Contracts\AgentHomes;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\OwnerHomes;
-use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\People\Contracts\Memberships;
 use App\Modules\People\Contracts\PublicPeople;
 use App\Modules\Places\Contracts\PostcodeInState;
@@ -36,7 +35,7 @@ final readonly class ReferController
 {
     private const SRE = 'Social Real Estate';
 
-    public function __construct(private Desk $desk, private PublicPeople $people, private CurrentRole $current, private OpenTimes $homes, private Bonuses $bonuses, private AgentHomes $homesOf, private MobileProof $proof, private PublicHomes $public, private Memberships $members) {}
+    public function __construct(private Desk $desk, private PublicPeople $people, private CurrentRole $current, private OpenTimes $homes, private Bonuses $bonuses, private AgentHomes $homesOf, private MobileProof $proof, private Memberships $members) {}
 
     public function index(#[CurrentUser] User $user, Request $request, Rows $rows): Response
     {
@@ -44,18 +43,19 @@ final readonly class ReferController
         $kind = Kind::tryFrom((string) $request->query('kind'));
         $isAgent = $role?->role === Role::Agent || Referral::query()->where('agent_id', $user->id)->exists();
         $mine = $isAgent ? $rows->mine($user, $kind) : [];
-        $homes = array_filter($mine, fn (array $one): bool => $one['step'] === 'working' && $one['toSre']) !== [] ? $this->homes->sales($user, $role) : [];
+        $has = fn (Kind $of): bool => array_filter($mine, fn (array $one): bool => $one['step'] === 'working' && $one['type'] === $of->value) !== [];
+        $homes = ['seller' => (object) ($has(Kind::Seller) ? $this->homes->sales($user, $role) : []), 'investor' => (object) ($has(Kind::Investor) ? $this->homes->sales($user, $role, true) : [])];
 
         return Inertia::render('referrals/index', [
             'kind' => $kind?->value, 'isAgent' => $isAgent, 'days' => $this->desk->days(), 'costs' => $isAgent ? $rows->costs($user) : null, 'mayAdd' => $role !== null && EnsureAgencyMay::isRole($role->role, app(Settings::class), 'leads.by-agency'),
             'kinds' => array_map(fn (Kind $one): array => ['key' => $one->value, 'label' => $one->label(), 'help' => $one->help(), 'toSre' => $one->goesToSre()], Kind::cases()), 'steps' => Referral::STEPS, 'toSre' => Desk::agreement(self::SRE),
-            'asksCode' => $this->desk->asksCode(), 'choices' => ['types' => Details::TYPES, 'when' => Details::WHEN, 'tenure' => Details::TENURE], 'homes' => (object) $homes, 'sent' => $rows->sent($user, $kind), 'mine' => $mine,
+            'asksCode' => $this->desk->asksCode(), 'choices' => ['types' => Details::TYPES, 'when' => Details::WHEN, 'tenure' => Details::TENURE], 'homes' => $homes, 'sent' => $rows->sent($user, $kind), 'mine' => $mine,
             // Only what can still be changed, so the form opens with it.
             'drafts' => Referral::query()->whereIn('step', array_keys(Referral::UNSENT))->where('user_id', $user->id)->with('wish:id,name')->latest('id')->limit(50)->get()->map(fn (Referral $one): array => [
                 ...$one->only(['id', 'step', 'name', 'phone', 'email', 'street', 'suburb', 'state', 'postcode', 'words', 'details', 'home_id', 'home_words', 'invited']), 'kind' => $one->kind->value, 'agent' => $one->wish === null ? null : $this->choice($one->wish->id),
             ]),
-            'bonuses' => ! $this->bonuses->isOn() && ! $this->bonuses->forTenants() ? [] : DB::table('seller_bonus_parts as part')->join('seller_bonuses as bonus', 'bonus.id', '=', 'seller_bonus_id')->join('referrals', 'referrals.id', '=', 'bonus.referral_id')->where('part.user_id', $user->id)->orderByDesc('part.id')->limit(50)->get(['part.id', 'part.level', 'part.share', 'part.cents', 'bonus.ready_at', 'bonus.paid_at', 'bonus.kind', 'referrals.suburb'])
-                ->map(fn (stdClass $one): array => ['id' => $one->id, 'level' => (int) $one->level, 'share' => Bonuses::percent((int) $one->share), 'cents' => (int) $one->cents, 'suburb' => $one->suburb, 'tenant' => $one->kind !== 'seller', 'readyAt' => $one->ready_at, 'paidAt' => $one->paid_at]),
+            'bonuses' => ! $this->bonuses->isOn() && ! $this->bonuses->forTenants() ? [] : DB::table('seller_bonus_parts as part')->join('seller_bonuses as bonus', 'bonus.id', '=', 'seller_bonus_id')->join('referrals', 'referrals.id', '=', 'bonus.referral_id')->where('part.user_id', $user->id)->orderByDesc('part.id')->limit(50)->get(['part.id', 'part.level', 'part.share', 'part.cents', 'bonus.ready_at', 'bonus.paid_at', 'bonus.kind', 'referrals.suburb', 'referrals.kind as lead'])
+                ->map(fn (stdClass $one): array => ['id' => $one->id, 'level' => (int) $one->level, 'share' => Bonuses::percent((int) $one->share), 'cents' => (int) $one->cents, 'suburb' => $one->suburb, 'of' => $one->kind === 'seller' ? 'seller' : ($one->lead === 'tenant' ? 'tenant' : 'owner'), 'readyAt' => $one->ready_at, 'paidAt' => $one->paid_at]),
         ]);
     }
 
@@ -66,7 +66,7 @@ final readonly class ReferController
         $isMine = $request->query('side') === 'mine';
         $all = $isMine ? $rows->mine($user, $kind) : $rows->sent($user, $kind);
 
-        return Sheet::download('sre-leads.csv', ['Deal code', 'Type', 'Date', 'Name', 'Phone', 'Email', 'Place', 'Property', $isMine ? 'From' : 'Agent', 'Status', 'Notes'], array_map(fn (array $one): array => [$one['code'], $one['kind'], substr((string) $one['at'], 0, 10), $one['name'], $one['phone'], $one['email'], $one['place'], $one['home'], $isMine ? $one['from'] : $one['agent'], $one['state'], $one['words']], $all));
+        return Sheet::download('sre-leads.csv', ['Deal code', 'Type', 'Date', 'Name', 'Phone', 'Email', 'Place', 'Property', ...($isMine ? ['Created by', 'Role', 'Member code'] : ['Agent']), 'Status', 'Notes'], array_map(fn (array $one): array => [$one['code'], $one['kind'], substr((string) $one['at'], 0, 10), $one['name'], $one['phone'], $one['email'], $one['place'], $one['home'], ...($isMine ? [$one['from']['name'], $one['from']['role'], $one['from']['code']] : [$one['agent']]), $one['state'], $one['words']], $all));
     }
 
     /** The percentage of this agent for every seller who is sent to them. */
@@ -80,11 +80,16 @@ final readonly class ReferController
     public function keep(#[CurrentUser] User $user, Request $request, Values $values): RedirectResponse
     {
         abort_unless($this->bonuses->isOn(), 404);
+        $this->save($request, $user, $values);
+
+        return back()->with('message', 'Saved. It counts for each seller you accept from now on. We do not ask again.');
+    }
+
+    private function save(Request $request, User $user, Values $values): void
+    {
         $least = $values->of($user->id)['least'];
         $rate = (float) $request->validate(['rate' => ['required', 'numeric', 'decimal:0,2', 'min:'.($least / 100), 'max:'.(Values::MOST / 100)]], ['rate.required' => 'Write a percentage, such as 0.2.', 'rate.numeric' => 'Write a number, such as 0.2.', 'rate.decimal' => 'At most 2 numbers after the point.', 'rate.min' => 'At least '.Bonuses::percent($least).'. SRE set this for you.', 'rate.max' => 'At most '.Bonuses::percent(Values::MOST).'.'])['rate'];
         $values->rate($user->id, (int) round($rate * 100));
-
-        return back()->with('message', 'Saved. It counts for each seller you accept from now on.');
     }
 
     /** Agents to choose from, and the words that belong to each of them. */
@@ -118,9 +123,9 @@ final readonly class ReferController
     }
 
     /** What waits for a yes, for the page Leads of an agent. */
-    public function waiting(#[CurrentUser] User $user): JsonResponse
+    public function waiting(#[CurrentUser] User $user, Values $values): JsonResponse
     {
-        return response()->json(['days' => $this->desk->days(), 'least' => $this->bonuses->isOn() ? $this->bonuses->least() : null, 'leastFee' => $this->bonuses->forTenants() ? $this->bonuses->leastFee() : null, 'all' => Referral::query()->where(['agent_id' => $user->id, 'step' => 'offered'])->latest('id')->limit(20)->get()->map($this->offered(...))]);
+        return response()->json(['days' => $this->desk->days(), 'asksValue' => $this->bonuses->isOn() && ! $values->of($user->id)['agreed'], 'all' => Referral::query()->where(['agent_id' => $user->id, 'step' => 'offered'])->latest('id')->limit(20)->get()->map($this->offered(...))]);
     }
 
     /** The homes of this agent that a buyer or a tenant can want. */
@@ -171,7 +176,7 @@ final readonly class ReferController
 
     private static function sent(Kind $kind, ?string $agent): string
     {
-        return $kind->goesToSre() ? 'Thank you. SRE looks at it, and asks the right agent.' : "Thank you. We sent it to {$agent}. You see here when they say yes.";
+        return $kind->goesToSre() ? 'Thank you. SRE looks at it, and passes it on to the agent you chose.' : "Thank you. We sent it to {$agent}. You see here when they say yes.";
     }
 
     public function code(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
@@ -189,6 +194,18 @@ final readonly class ReferController
         return back()->with('message', 'A new code is on its way. The old one does not work any more.');
     }
 
+    /** Another agent, as long as nobody has the lead. For a buyer and a tenant the words of the agreement name the agent, so they are asked again. */
+    public function choose(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $one = Referral::query()->where(['user_id' => $user->id, 'step' => 'new'])->findOrFail($id);
+        $agentId = (int) $request->validate(['agent' => ['required', 'integer']], ['agent.required' => 'Choose an agent from the list.'])['agent'];
+        $name = $this->people->agents([$agentId])[$agentId]['name'] ?? '';
+        $one->kind->goesToSre() || $request->validate(['agree' => ['accepted'], 'agreement' => ['required', Rule::in([Desk::agreement($name)])]], ['agree.accepted' => 'Ask them first, then tick the box.', 'agreement.in' => 'Something changed on this page. Please open it again.']);
+        DB::transaction(fn () => $this->desk->choose($one, $agentId, Desk::agreement($name)));
+
+        return back()->with('message', self::sent($one->kind, $name));
+    }
+
     public function drop(#[CurrentUser] User $user, int $id): RedirectResponse
     {
         Referral::query()->where('user_id', $user->id)->whereIn('step', array_keys(Referral::UNSENT))->findOrFail($id)->delete();
@@ -202,24 +219,21 @@ final readonly class ReferController
         $yes = (bool) $request->validate(['yes' => ['required', 'boolean']])['yes'];
 
         if ($this->desk->late($one)) {
-            throw ValidationException::withMessages(['yes' => "The {$this->desk->days()} days are over. This lead went to somebody else."]);
+            throw ValidationException::withMessages(['yes' => "The {$this->desk->days()} days are over. This lead went back to the person who sent it."]);
         }
 
-        $isTenant = $this->bonuses->forTenants() && $one->kind === Kind::Tenant;
-
-        if ($yes && ($isTenant || ($this->bonuses->isOn() && $one->kind->goesToSre()))) {
-            $least = $this->bonuses->leastFee();
-            $input = $request->validate(['agree' => ['accepted'], ...($isTenant ? ['fee' => ['required', 'integer', "min:{$least}", 'max:20000']] : [])], ['agree.accepted' => 'Tick the box to agree to the fee.', 'fee.required' => 'Write a sum in dollars.', 'fee.min' => "At least \${$least}.", 'fee.max' => 'At most $20,000.']);
-            // A shop has another tax than a home, so it is kept from now on.
-            $one->update($isTenant ? ['fee' => (int) $input['fee'], 'details' => [...$one->details ?? [], 'shop' => $one->home_id !== null && $this->public->find($one->home_id)?->kind === 'commercial']] : ['rate' => $values->of($user->id)['rate']]);
+        // Set once for all sellers. Only an agent who never saved a percentage, or whose lowest went up, is asked here.
+        if ($yes && $one->kind === Kind::Seller && $this->bonuses->isOn()) {
+            $values->of($user->id)['agreed'] || $this->save($request, $user, $values);
+            $one->update(['rate' => $values->of($user->id)['rate']]);
         }
 
         $this->desk->answer($one, $user, $yes);
 
-        return back()->with('message', $yes ? "Accepted. Call {$one->name} soon: the number is here now." : 'All right. We ask somebody else.');
+        return back()->with('message', $yes ? "Accepted. Call {$one->name} soon: the number is here now.".($one->rate === null ? '' : ' You pay '.Bonuses::percent($one->rate).' of the price when it is sold.') : 'All right. The person who sent it chooses another agent.');
     }
 
-    /** They bought, or they moved in. For a tenant this sends the invoice, when an agent agreed to one. */
+    /** They bought, or they moved in. Nobody pays for that. */
     public function done(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         $one = Referral::query()->where('agent_id', $user->id)->whereIn('kind', [Kind::Buyer->value, Kind::Tenant->value])->findOrFail($id);
@@ -229,7 +243,6 @@ final readonly class ReferController
 
         if ($isDone) {
             $this->desk->end($one, true, $isTenant ? 'They moved in' : 'They bought a home', $user);
-            $isTenant && $this->bonuses->movedIn($one);
         } else {
             $one->go('working', $user->id, 'The agent took it back', ['ended_why' => null]);
             $isTenant && $this->bonuses->fellThrough($one);
@@ -238,7 +251,6 @@ final readonly class ReferController
         return back()->with('message', $isDone ? 'Well done. The person who sent them hears it.' : 'It is open again.');
     }
 
-    /** Which of the agent's homes came from this person. */
     /** One press: the lead becomes a draft listing with the address that is known already. */
     public function listing(#[CurrentUser] User $user, OwnerHomes $owners, int $id): RedirectResponse
     {
@@ -257,6 +269,7 @@ final readonly class ReferController
         return redirect("/listings/{$home}/edit")->with('message', 'The listing is started with what we know. Fill in the rest.');
     }
 
+    /** Which of the agent's homes came from this person. */
     public function home(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         $one = Referral::query()->where(['agent_id' => $user->id, 'step' => 'working'])->findOrFail($id);

@@ -7,6 +7,7 @@ namespace App\Modules\Listings;
 use App\Models\User;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Listings\Contracts\HomesToPublish;
+use App\Modules\Listings\Contracts\Kind;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use Illuminate\Database\Eloquent\Builder;
@@ -35,6 +36,14 @@ final class Waiting implements HomesToPublish
     public function soldFor(int $id): ?int
     {
         return Listing::query()->find($id)?->sold_price;
+    }
+
+    public function shopRent(int $id): ?int
+    {
+        $home = Listing::query()->find($id);
+
+        // Most write the rent for a year. When only the weekly one is there, it counts 52 times.
+        return $home === null || ! $home->is_rental || $home->kind !== Kind::Commercial ? null : (int) ($home->terms['rent_year'] ?? $home->rent_week * 52);
     }
 
     public function value(int $id): ?int

@@ -15,7 +15,7 @@ final readonly class Values
 
     public function __construct(private Settings $settings) {}
 
-    /** @return array{least: int, rate: int, own: bool} own: SRE set a lowest for this agent alone */
+    /** @return array{least: int, rate: int, own: bool, agreed: bool} own: SRE set a lowest for this agent alone. agreed: the agent saved it once, so nobody asks again */
     public function of(int $agentId): array
     {
         return $this->all([$agentId])[$agentId];
@@ -23,7 +23,7 @@ final readonly class Values
 
     /**
      * @param  list<int>  $agentIds
-     * @return array<int, array{least: int, rate: int, own: bool}>
+     * @return array<int, array{least: int, rate: int, own: bool, agreed: bool}>
      */
     public function all(array $agentIds): array
     {
@@ -34,7 +34,7 @@ final readonly class Values
             $least = (int) ($found[$id]->least ?? $usual);
 
             // A higher lowest lifts an agent who was below it.
-            return ['least' => $least, 'rate' => max($least, (int) ($found[$id]->rate ?? 0)), 'own' => ($found[$id]->least ?? null) !== null];
+            return ['least' => $least, 'rate' => max($least, (int) ($found[$id]->rate ?? 0)), 'own' => ($found[$id]->least ?? null) !== null, 'agreed' => ($found[$id]->rate ?? null) !== null && (int) $found[$id]->rate >= $least];
         }, $agentIds));
     }
 
