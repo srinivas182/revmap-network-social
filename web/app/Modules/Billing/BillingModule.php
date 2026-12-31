@@ -124,6 +124,7 @@ final class BillingModule extends Module
 
     public function schedule(Schedule $schedule): void
     {
+        $schedule->command('events:try-again')->hourlyAt(7)->withoutOverlapping(30)->onOneServer();
         $schedule->command('billing:run')->everyTenMinutes()->withoutOverlapping(9)->onOneServer();
         $schedule->command('billing:packages')->dailyAt('06:20')->timezone('Australia/Melbourne')->onOneServer();
         $schedule->command('billing:xero')->everyFifteenMinutes()->withoutOverlapping(14)->onOneServer();

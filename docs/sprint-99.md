@@ -38,3 +38,10 @@ Adds `banners` and `banner_days`. Nothing is removed. Going live keeps the banne
 
 ## Not changed, on purpose
 - A script typed into chat or mail shows as words and never runs. Refusing such words would also refuse honest text with < and >.
+
+## The SNB did not go up after a raise (Sudhir, story 36-2)
+A home whose second half of the package still had to come could be raised and paid, but the rewards stopped with a
+fault on test servers (`Reward::source` was read one by one). The raise was paid and nothing was added.
+- Repaired in `Engine::bonusNow`, with a test that fails without the repair.
+- `events:try-again` sends failed news about money once more, every hour, for three days. So the raises that were paid
+  before the repair are counted by themselves.

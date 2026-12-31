@@ -435,7 +435,7 @@ final class Engine
     /** What the best five would share if the home were sold today, in cents. */
     public function bonusNow(int $listingId, bool $isWhole = false): int
     {
-        $pots = Reward::query()->select('rewards.*')->join('reward_sources', 'reward_sources.id', '=', 'source_id')->where(['reward_sources.kind' => 'listing', 'subject_id' => $listingId, 'who' => Who::Sharer->value, 'status' => 'waiting'])->whereNull('parent_id')->get();
+        $pots = Reward::query()->with('source.rule')->select('rewards.*')->orderBy('rewards.id')->join('reward_sources', 'reward_sources.id', '=', 'source_id')->where(['reward_sources.kind' => 'listing', 'subject_id' => $listingId, 'who' => Who::Sharer->value, 'status' => 'waiting'])->whereNull('parent_id')->get();
         // Days that are not used yet can still go back. So the bonus on the card grows every day.
         $left = ! $isWhole && $pots->contains(fn (Reward $one): bool => (int) $one->rest > 0) ? $this->days->left($listingId) : null;
         $cents = (int) $pots->sum(fn (Reward $one): int => $one->left() - (int) round(max(0, (int) $one->rest - $one->back) * ($left ?? 0)));

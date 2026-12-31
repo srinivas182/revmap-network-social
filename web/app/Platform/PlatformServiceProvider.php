@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Platform;
 
 use App\Platform\Console\MakeModule;
+use App\Platform\Events\TryAgain;
 use App\Platform\Features\Features;
 use App\Platform\Modules\ModuleRegistry;
 use App\Platform\Roles\CurrentRole;
@@ -66,7 +67,7 @@ final class PlatformServiceProvider extends ServiceProvider
         // One phone, or one address for people who have not signed in.
         RateLimiter::for('app', fn (Request $request): Limit => Limit::perMinute(400)->by('app|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
-        $this->commands([MakeModule::class, MakeSamples::class]);
+        $this->commands([MakeModule::class, MakeSamples::class, TryAgain::class]);
 
         foreach ($modules->all() as $module) {
             $module->boot();
