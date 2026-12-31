@@ -17,3 +17,7 @@ Openn and Realtair lock the rules of a campaign when it is published, so an agen
 ## Checks
 
 A tender after a private treaty, serious buyers, a paused countdown, a buyer who registers in the same moment, another person's campaign, GST that comes later, an account that Stripe does not open.
+
+## Also: "I cannot see the invoice" (Srajana)
+
+The home was on the monthly bill of the agency. Such a home has no invoice of its own until the first of the next month, and nothing said so. Now the page Invoices has a list "Waits for the monthly bill", with each payment, why it is due, who pays and on which day. The agent of the home reads it, the owner of the agency reads all of it, and HQ has the same list in All invoices.

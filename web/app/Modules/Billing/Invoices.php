@@ -38,8 +38,7 @@ final readonly class Invoices
             $bill = Bill::query()->create(['payer_id' => $payerId, 'kind' => Kind::Listing, 'status' => 'open', 'total' => $total, 'gst' => $this->book->gst($total), 'due_on' => $payer->method === null ? Product::today()->addDays((int) $this->settings->get('billing.pay-days')) : Product::today(), 'try_at' => $payer->method === null ? null : now()]);
 
             foreach ($parts as $part) {
-                $when = $part->is_first ? 'first payment' : ($part->from_on === null ? ($part->why ?? 'the rest, after '.Campaign::REST_AFTER.' days') : "{$part->from_on->format('j M')} to {$part->to_on?->format('j M')}");
-                $bill->lines()->create(['product_id' => $part->plan->product_id, 'subject_id' => $part->plan->listing_id, 'words' => mb_substr("{$part->plan->words} ({$when})", 0, 250), 'amount' => $part->amount]);
+                $bill->lines()->create(['product_id' => $part->plan->product_id, 'subject_id' => $part->plan->listing_id, 'words' => mb_substr("{$part->plan->words} ({$part->words()})", 0, 250), 'amount' => $part->amount]);
                 $part->update(['status' => 'billed', 'bill_id' => $bill->id]);
             }
 

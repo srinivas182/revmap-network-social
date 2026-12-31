@@ -26,14 +26,14 @@ final readonly class InvoicesController
 
     private const STATES = ['all' => 'All', 'paid' => 'Paid', 'pending' => 'Pending', 'late' => 'Overdue', 'cancelled' => 'Cancelled', 'refunded' => 'Refunded'];
 
-    public function index(Request $request): Response
+    public function index(Request $request, Coming $coming): Response
     {
         [$kind, $state, $search] = self::asked($request);
         $page = self::state(self::search(self::of($kind), $search), $state)->with(['payer', 'user:id,name,email', 'lines', 'refunds'])->latest('id')->paginate(in_array($request->integer('show'), [10, 25, 100], true) ? $request->integer('show') : 25)->withQueryString();
         $sum = self::of($kind)->toBase()->selectRaw("count(*) as total, coalesce(sum(total) filter (where status = 'paid'), 0) - coalesce(sum(refunded), 0) as paid, coalesce(sum(total) filter (where status in ('open', 'moving')), 0) as open, count(*) filter (where status in ('open', 'moving')) as open_count, coalesce(sum(total) filter (where status = 'late'), 0) as late, count(*) filter (where status = 'late') as late_count")->first();
 
         return Inertia::render('billing/invoices', [
-            'kind' => $kind, 'title' => self::KINDS[$kind][0], 'words' => self::KINDS[$kind][1], 'kinds' => array_map(fn (array $one): string => $one[0], self::KINDS), 'state' => $state, 'states' => self::STATES, 'search' => $search,
+            'coming' => in_array($kind, ['all', 'property'], true) && in_array($state, ['all', 'pending'], true) ? $coming->all($search) : [], 'kind' => $kind, 'title' => self::KINDS[$kind][0], 'words' => self::KINDS[$kind][1], 'kinds' => array_map(fn (array $one): string => $one[0], self::KINDS), 'state' => $state, 'states' => self::STATES, 'search' => $search,
             'sums' => array_map(intval(...), (array) $sum), 'page' => $page->currentPage(), 'pages' => $page->lastPage(), 'found' => $page->total(), 'show' => $page->perPage(),
             'bills' => array_map(fn (Bill $one): array => [...BillingController::card($one), 'order' => $one->id, 'who' => $one->user->name ?? $one->payer->name, 'email' => $one->user->email ?? $one->payer->email, 'payer' => $one->payer->name, 'kind' => $one->kind->label(), 'paidAt' => $one->paid_at?->toIso8601String(), 'back' => $one->refunds->map(fn (Refund $back): array => ['id' => $back->id, 'number' => $back->number, 'cents' => $back->amount, 'at' => $back->created_at->toIso8601String(), 'why' => $back->reason, 'status' => $back->status])->all(), 'left' => in_array($one->status, Bill::OWED, true) ? $one->total : 0], $page->items()),
         ]);

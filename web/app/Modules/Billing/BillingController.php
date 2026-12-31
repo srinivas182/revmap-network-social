@@ -29,7 +29,7 @@ final class BillingController
 
     private const SHOW = ['homes' => [Kind::Listing, Kind::Offers, Kind::Boost, Kind::Featured], 'early' => [Kind::Early], 'subscription' => [Kind::Member], 'other' => [Kind::Advert, Kind::Credits, Kind::Referral]];
 
-    public function index(#[CurrentUser] User $user, Request $request, HomesToPublish $homes): Response
+    public function index(#[CurrentUser] User $user, Request $request, HomesToPublish $homes, Coming $coming): Response
     {
         $show = array_key_exists((string) $request->string('show'), self::SHOW) ? (string) $request->string('show') : 'all';
         $role = $this->current->get();
@@ -40,17 +40,18 @@ final class BillingController
         $seen = $this->seen($user, $mine);
         $bills = Bill::query()->with(['lines', 'payer', 'refunds'])->where($seen)->whereNotNull('number')->when($show !== 'all', fn (Builder $query) => $query->whereIn('kind', array_column(self::SHOW[$show] ?? [], 'value')))->latest('id')->cursorPaginate(25)->withQueryString();
         $kinds = Bill::query()->where($seen)->whereNotNull('number')->toBase()->selectRaw('kind, count(*) as total')->groupBy('kind')->pluck('total', 'kind')->all();
-        $parts = FeePart::query()->with('plan')->where('status', 'waiting')->whereHas('plan', fn ($plan) => $plan->whereIn('payer_id', $mine))->orderBy('due_on')->limit(50)->get();
+        // What stands on a monthly bill has its own list.
+        $parts = FeePart::query()->with('plan')->where('status', 'waiting')->whereHas('plan', fn ($plan) => $plan->whereIn('payer_id', $mine)->whereHas('payer', fn ($one) => $one->whereNull('monthly_limit')))->orderBy('due_on')->limit(50)->get();
         $owed = Bill::query()->toBase()->whereIn('payer_id', $mine)->whereIn('status', Bill::OWED)->selectRaw("coalesce(sum(total), 0) as total, count(*) as count, count(*) filter (where status = 'late') as late")->first();
         $year = Bill::query()->toBase()->whereIn('payer_id', $mine)->where('status', 'paid')->where('paid_at', '>=', now()->subYear())->selectRaw("to_char(paid_at at time zone 'Australia/Melbourne', 'YYYY-MM') as month, sum(total - refunded) as total")->groupBy('month')->pluck('total', 'month');
         $addresses = $homes->addresses(array_values($parts->pluck('plan.listing_id')->all()));
 
         return Inertia::render('billing/index', [
             'refused' => SettlementAsk::query()->with('bill.lines')->where('status', 'no')->where('decided_at', '>=', now()->subDays(30))->whereHas('bill', fn (Builder $bill) => $bill->whereIn('payer_id', $mine)->where('status', 'cancelled'))->latest('decided_at')->limit(3)->get()->map(fn (SettlementAsk $one): array => ['id' => $one->bill_id, 'lender' => $one->lender, 'words' => $one->bill->words(), 'reason' => $one->reason, 'on' => $one->decided_at?->toDateString()])->all(),
-            'show' => $show, 'kinds' => ['all' => array_sum($kinds), ...array_map(fn (array $some): int => (int) array_sum(array_intersect_key($kinds, array_flip(array_column($some, 'value')))), self::SHOW)],
+            'coming' => in_array($show, ['all', 'homes'], true) ? $coming->of($mine, $this->agency(), $user->id) : [], 'show' => $show, 'kinds' => ['all' => array_sum($kinds), ...array_map(fn (array $some): int => (int) array_sum(array_intersect_key($kinds, array_flip(array_column($some, 'value')))), self::SHOW)],
             'payer' => $payer->only(['name', 'email', 'abn']), 'method' => $payer->method['label'] ?? null, 'self' => $role?->agencyId !== null && $isOwn, 'monthly' => $payer->monthly_limit === null ? null : ['limit' => $payer->monthly_limit, 'used' => $payer->open(), 'on' => Product::today()->addMonthNoOverflow()->startOfMonth()->toDateString(), 'next' => (int) FeePart::query()->where('status', 'waiting')->where('due_on', '<=', Product::today()->addMonthNoOverflow()->startOfMonth())->whereHas('plan', fn ($plan) => $plan->where('payer_id', $payer->id))->sum('amount')], 'owed' => (int) ($owed->total ?? 0), 'owedCount' => (int) ($owed->count ?? 0), 'late' => (int) ($owed->late ?? 0),
             'months' => array_map(fn (int $ago): array => ['at' => $at = Product::today()->startOfMonth()->subMonths($ago)->format('Y-m'), 'total' => (int) ($year[$at] ?? 0)], range(11, 0)),
-            'next' => $parts->map(fn (FeePart $one): array => ['id' => $one->id, 'on' => ($payer->monthly_limit === null || $one->due_on->day === 1 ? $one->due_on : $one->due_on->addMonthNoOverflow()->startOfMonth())->toDateString(), 'amount' => $one->amount, 'words' => $one->plan->words, 'home' => $addresses[$one->plan->listing_id] ?? null, 'mayChange' => $one->from_on !== null]),
+            'next' => $parts->map(fn (FeePart $one): array => ['id' => $one->id, 'on' => $one->due_on->toDateString(), 'amount' => $one->amount, 'words' => $one->plan->words, 'home' => $addresses[$one->plan->listing_id] ?? null, 'mayChange' => $one->from_on !== null]),
             'bills' => array_map(fn (Bill $one): array => [...self::card($one), 'payer' => in_array($one->payer_id, $mine, true) ? null : $one->payer->name, 'back' => $one->refunds->where('status', '<>', 'failed')->map(fn (Refund $back): array => ['number' => $back->number, 'amount' => $back->amount])->values()->all()], $bills->items()), 'older' => $bills->nextPageUrl(), 'newer' => $bills->previousPageUrl(),
         ]);
     }
@@ -196,6 +197,14 @@ final class BillingController
         return Payer::for($user, $role?->can(Permission::Billing) ? $role : null);
     }
 
+    /** The agency of an agent, who may read what it pays for their homes. */
+    private function agency(): ?int
+    {
+        $role = $this->current->get();
+
+        return $role?->agencyId !== null && in_array($role->role, [Role::Agent, Role::PropertyManager], true) ? $role->agencyId : null;
+    }
+
     /**
      * An agent also sees the invoices of their own homes that the agency pays, to look at and not to pay.
      *
@@ -204,8 +213,7 @@ final class BillingController
      */
     private function seen(User $user, array $mine): Closure
     {
-        $role = $this->current->get();
-        $agency = $role?->agencyId !== null && in_array($role->role, [Role::Agent, Role::PropertyManager], true) ? $role->agencyId : null;
+        $agency = $this->agency();
 
         return fn (Builder $any): Builder => $any->whereIn('payer_id', $mine)->when($agency !== null, fn (Builder $query) => $query->orWhere(fn (Builder $own) => $own->where('kind', Kind::Listing)
             ->whereIn('payer_id', Payer::query()->where('agency_id', $agency)->select('id'))->whereHas('lines', fn (Builder $line) => $line->whereIn('subject_id', DB::table('listings')->where('agent_id', $user->id)->select('id')))));
