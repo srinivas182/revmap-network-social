@@ -6,8 +6,10 @@ namespace App\Modules\Boosts;
 
 use App\Models\User;
 use App\Modules\Billing\Contracts\Till;
+use App\Modules\Boosts\Contracts\BoostPrice;
 use App\Modules\Listings\Contracts\PublicHome;
 use App\Modules\Rewards\Contracts\BonusPlan;
+use App\Platform\Features\Features;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Settings\Settings;
 use Illuminate\Support\Collection;
@@ -17,16 +19,23 @@ use Illuminate\Validation\ValidationException;
  * The rule of Wes (31 December 2026): the highest raise of an SNB stands first, the others from new to old. A raise of
  * more than 30% makes a home Featured, with three more photos. It stays until the home is sold or withdrawn.
  */
-final readonly class Raises
+final readonly class Raises implements BoostPrice
 {
     /** The share is asked for with a big sum, so rounding does not matter. */
     private const PROBE = 100_000_000;
 
-    public function __construct(private Settings $settings, private BonusPlan $plan, private Till $till) {}
+    public function __construct(private Settings $settings, private BonusPlan $plan, private Till $till, private Features $features) {}
 
     public function isOn(): bool
     {
         return (bool) $this->settings->get('boosts.by-snb');
+    }
+
+    public function now(): ?array
+    {
+        $share = $this->isOn() && $this->features->enabled('boosts.on', auth()->user()) ? $this->plan->raise(self::PROBE - (int) round(self::PROBE / 11), self::PROBE, null, true) : null;
+
+        return $share === null || $share < 1 ? null : ['share' => $share, 'least' => (int) $this->settings->get('boosts.least'), 'percent' => (int) $this->settings->get('boosts.featured-from')];
     }
 
     /**

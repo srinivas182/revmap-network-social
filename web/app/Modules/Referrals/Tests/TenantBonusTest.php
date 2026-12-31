@@ -64,6 +64,10 @@ it('writes an invoice of one week of rent when a commercial property from a lead
     // $5,000 divided by 52 is $96.15.
     expect($bonus->only(['kind', 'status', 'price', 'amount']))->toBe(['kind' => 'tenant-commercial', 'status' => 'billed', 'price' => 5000, 'amount' => 9615])->and((int) $bill->total)->toBe(9615)->and($one->refresh()->step)->toBe('won')->and((string) DB::table('bill_lines')->where('bill_id', $bill->id)->value('words'))->toContain('one week of $5,000 a year');
 
+    // The agency pays, so the agent reads who has the invoice.
+    $this->actingAs($this->noah)->get('/refer')->assertInertia(fn ($page) => $page->where('mine.0.bill', ['cents' => 9615, 'isPaid' => false])->where('mine.0.payer', $this->agency->name));
+    expect(DB::table('alerts')->where('user_id', $this->noah->id)->pluck('title')->all())->toContain('The invoice for your lead went to '.$this->agency->name);
+
     // Saved once more: still one invoice.
     app(Listings::class)->save($home, ['headline' => 'New words'], $this->noah);
     expect(DB::table('bills')->count())->toBe(1);

@@ -43,8 +43,8 @@ export default function Edit({ listing, options, same, ai, sellers, zone }: { ai
             </nav>
             {same && <div className="mb-4"><Notice tone="warn">You already have a live listing at this address. <Link href={`/listings/${same}`} className="font-semibold underline">Open it</Link></Notice></div>}
             {status && step !== 'check' && <div role="alert" className="mb-4"><Notice tone="warn">{status}</Notice></div>}
-            <div className="mx-auto max-w-5xl"><Card key={step} title={steps[now]?.[1]}>
-                {!listing ? <NewHome options={options} /> : step === 'address' && listing.byOwner ? <><p className="text-lg font-semibold">{listing.address}</p><p className="mt-1">SRE checked this address with your papers, so it stays as it is.</p><Button className="mt-5 min-h-13 w-full text-lg" onClick={() => router.visit(`/listings/${listing.id}/edit?step=details`)}>Continue</Button></> : step === 'address' ? <Address listing={listing} options={options} /> : step === 'details' ? <Details listing={listing} options={options} zone={zone} /> : step === 'photos' ? <PhotoStep listing={listing} /> : step === 'words' ? <Words listing={listing} ai={ai ?? { on: false, left: 0, costs: {} }} /> : step === 'price' ? <Price listing={listing} options={options} zone={zone} /> : <Review listing={listing} sellers={sellers} zone={zone} />}
+            <div className="mx-auto max-w-[96rem]"><Card key={step} title={steps[now]?.[1]}>
+                {!listing ? <NewHome options={options} /> : step === 'address' && listing.byOwner ? <><p className="text-lg font-semibold">{listing.address}</p><p className="mt-1">SRE checked this address with your papers, so it stays as it is.</p><Button className="mt-5 min-h-13 w-full text-lg" onClick={() => router.visit(`/listings/${listing.id}/edit?step=details`)}>Continue</Button></> : step === 'address' ? <Address listing={listing} options={options} /> : step === 'details' ? <Details listing={listing} options={options} zone={zone} /> : step === 'photos' ? <PhotoStep listing={listing} /> : step === 'words' ? <Words listing={listing} ai={ai ?? { on: false, left: 0, costs: {} }} /> : step === 'price' ? <Price key={String(listing.is_rental)} listing={listing} options={options} zone={zone} /> : <Review listing={listing} sellers={sellers} zone={zone} />}
             </Card>{listing && step === 'photos' && papers && <div className="mt-4"><HomePapers home={listing.id} /></div>}{listing && step === 'check' && sellers && !listing.byOwner && !listing.is_rental && <div className="mt-4"><Owner id={listing.id} note="if you like, also later" /></div>}</div>
         </>
     );
@@ -118,18 +118,35 @@ function PhotoStep({ listing }: { listing: Listing }) {
 const text = (value: string | number | null | undefined) => (value === null || value === undefined ? '' : String(value));
 
 function NewHome({ options }: { options: Options }) {
-    const form = useForm({ kind: 'residential', is_rental: false, unit: '', street_number: '', street: '', suburb: '', state: '', postcode: '' });
+    const form = useForm<{ kind: string; is_rental: boolean | null } & AddressData>({ kind: 'residential', is_rental: null, unit: '', street_number: '', street: '', suburb: '', state: '', postcode: '' });
+    const [lacks, setLacks] = useState(false);
     const twin = (form.errors as Record<string, string>).same;
     /** The warning was about the address before. */
     const quiet = () => { if (Object.keys(form.errors).length > 0) form.clearErrors(); };
     return (
-        <form onSubmit={(event) => { event.preventDefault(); form.post('/listings'); }} className="space-y-5">
+        <form onSubmit={(event) => { event.preventDefault(); if (form.data.is_rental === null) { setLacks(true); return; } form.post('/listings'); }} className="space-y-5">
             <Choice label="What is it?" value={form.data.kind} onChange={(kind) => form.setData('kind', kind)} options={options.kinds.map((kind) => [kind.key, kind.label])} />
-            <Choice label="For sale or rent?" value={form.data.is_rental ? 'rent' : 'sale'} onChange={(value) => form.setData('is_rental', value === 'rent')} options={[['sale', 'Sale'], ['rent', 'Rent']]} />
+            <div><Choice label="For sale or rent?" value={form.data.is_rental === null ? '' : form.data.is_rental ? 'rent' : 'sale'} onChange={(value) => { form.setData('is_rental', value === 'rent'); setLacks(false); }} options={[['sale', 'Sale'], ['rent', 'Rent']]} />{lacks && <p role="alert" className="mt-1.5 font-medium text-bad">Choose Sale or Rent first. The packages are different.</p>}</div>
             <AddressFields data={form.data} set={(key, value) => { quiet(); form.setData(key, value); }} fill={(address) => { quiet(); form.setData({ ...form.data, ...address }); }} errors={form.errors} states={options.states} />
             {twin && <Notice tone="warn">You already have a live listing at this address. <Link href={`/listings/${twin}`} className="font-semibold underline">Open it</Link></Notice>}
             <Save busy={form.processing} />
         </form>
+    );
+}
+
+/** Under this a price for sale is most likely the rent for a week. */
+const LOW = 5000;
+
+/** A draft made as Sale by mistake can become a rental here, and the other way. After it is live, this is fixed. */
+function SaleOrRent({ listing, price }: { listing: Listing; price: number }) {
+    const isLow = !listing.is_rental && price > 0 && price < LOW;
+    const isShop = listing.kind === 'commercial';
+    const change = () => router.put(`/listings/${listing.id}`, { is_rental: !listing.is_rental, go: 'price', ...(isLow && !isShop ? { rent_week: price } : {}), ...(listing.is_rental ? {} : { price: null, price_text: '' }) });
+    return (
+        <div role={isLow ? 'alert' : undefined} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-control px-4 py-2.5 ${isLow ? 'bg-warn-soft' : 'bg-canvas'}`}>
+            <p>This listing is <strong>{listing.is_rental ? 'for rent' : 'for sale'}</strong>.{isLow && ` Is $${price.toLocaleString('en-AU')} the ${isShop ? 'rent' : 'rent for a week'}?`}</p>
+            <button type="button" onClick={change} className="min-h-11 font-semibold text-action-dark underline">Change it to {listing.is_rental ? 'a sale' : 'a rental'}</button>
+        </div>
     );
 }
 
@@ -314,6 +331,7 @@ function Price({ listing, options, zone }: { listing: Listing; options: Options;
     const seen = form.data.says === 'contact' ? (listing.byOwner ? 'Contact owner' : 'Contact agent') : words ? form.data.price_text : form.data.price && `$${Number(form.data.price).toLocaleString('en-AU')}`;
     return (
         <form ref={ref} onSubmit={(event) => { if (words && !listing.is_rental && form.data.price_text.trim() === '') { event.preventDefault(); setLacks(true); return; } onSubmit(event); }} className="space-y-5">
+            {listing.status === 'draft' && !listing.byOwner && <SaleOrRent listing={listing} price={Number(form.data.price)} />}
             {listing.is_rental && isShop ? <div className="grid gap-4 sm:grid-cols-2">
                 {sum('rent_year', 'Rent a year ($)', 'Such as 65,000', true)}{money('bond', 'Bond ($)', 'Such as 16,250')}
                 {sum('psm_from', 'Per square metre a year, from ($)', 'Such as 250')}{sum('psm_to', 'Per square metre a year, to ($)', 'Such as 320')}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Boosts;
 
+use App\Modules\Boosts\Contracts\BoostPrice;
 use App\Modules\Boosts\Contracts\EarlyHomes;
 use App\Modules\Listings\Contracts\EarlyDoor;
 use App\Modules\Search\Contracts\TopPlaces;
@@ -82,7 +83,7 @@ final class BoostsModule extends Module
 
     public function bindings(): array
     {
-        return [EarlyDoor::class => Door::class, TopPlaces::class => Stage::class, EarlyHomes::class => Window::class];
+        return [BoostPrice::class => Raises::class, EarlyDoor::class => Door::class, TopPlaces::class => Stage::class, EarlyHomes::class => Window::class];
     }
 
     public function listeners(): array

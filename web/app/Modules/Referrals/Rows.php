@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Referrals;
 
 use App\Models\User;
+use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Roles\Role;
 use Illuminate\Support\Facades\DB;
 
@@ -13,7 +14,7 @@ final readonly class Rows
 {
     private const MOST = 300;
 
-    public function __construct(private Values $values, private Bonuses $bonuses) {}
+    public function __construct(private Values $values, private Bonuses $bonuses, private AgencyDirectory $agencies) {}
 
     /** @return list<array<string, mixed>> what this member sent, with drafts, the newest first */
     public function sent(User $user, ?Kind $kind): array
@@ -40,15 +41,18 @@ final readonly class Rows
     public function mine(User $agent, ?Kind $kind): array
     {
         $of = fn () => Referral::query()->when($kind !== null, fn ($query) => $query->where('kind', $kind?->value))->with('user:id,name,share_code');
-        $now = $of()->where('agent_id', $agent->id)->latest('id')->limit(self::MOST)->get()->map(function (Referral $one): array {
+        $all = $of()->where('agent_id', $agent->id)->latest('id')->limit(self::MOST)->get();
+        $bills = DB::table('seller_bonuses')->whereIn('referral_id', $all->modelKeys())->whereIn('status', ['billed', 'paid'])->get(['referral_id', 'status', 'amount'])->keyBy('referral_id');
+        $names = $this->agencies->names(array_values(array_unique(array_filter($all->pluck('agency_id')->all()))));
+        $now = $all->map(function (Referral $one) use ($bills, $names): array {
             $isOpen = $one->step !== 'offered';
 
             return [...$this->facts($one), 'name' => $isOpen ? $one->name : self::first($one), 'place' => $isOpen ? $one->place() : self::suburb($one), 'phone' => $isOpen ? $one->phone : null, 'email' => $isOpen ? $one->email : null, 'words' => $isOpen ? $one->words : null, 'state' => $one->state(), 'step' => $one->step, 'from' => self::from($one),
-                'until' => $isOpen ? null : $one->offered_at?->addDays(app(Desk::class)->days())->toIso8601String(), 'lead' => $one->lead_id, 'rate' => $one->rate === null ? null : Bonuses::percent($one->rate), 'fee' => $one->fee, 'at' => ($one->offered_at ?? $one->created_at)->toIso8601String()];
+                'until' => $isOpen ? null : $one->offered_at?->addDays(app(Desk::class)->days())->toIso8601String(), 'lead' => $one->lead_id, 'rate' => $one->rate === null ? null : Bonuses::percent($one->rate), 'fee' => $one->fee, 'payer' => $one->agency_id === null ? null : ($names[$one->agency_id] ?? null), 'bill' => isset($bills[$one->id]) ? ['cents' => (int) $bills[$one->id]->amount, 'isPaid' => $bills[$one->id]->status === 'paid'] : null, 'at' => ($one->offered_at ?? $one->created_at)->toIso8601String()];
         });
         $gone = DB::table('referral_answers')->where('agent_id', $agent->id)->orderByDesc('id')->limit(100)->get()->keyBy('referral_id');
         $was = $of()->whereKey($gone->keys())->where(fn ($any) => $any->whereNull('agent_id')->orWhere('agent_id', '<>', $agent->id))->get()->map(fn (Referral $one): array => [
-            ...$this->facts($one), 'lines' => [], 'home' => null, 'name' => self::first($one), 'place' => self::suburb($one), 'phone' => null, 'email' => null, 'words' => null, 'state' => $gone[$one->id]->answer, 'step' => 'gone', 'from' => self::from($one), 'until' => null, 'lead' => null, 'rate' => null, 'fee' => null, 'at' => $gone[$one->id]->created_at,
+            ...$this->facts($one), 'lines' => [], 'home' => null, 'name' => self::first($one), 'place' => self::suburb($one), 'phone' => null, 'email' => null, 'words' => null, 'state' => $gone[$one->id]->answer, 'step' => 'gone', 'from' => self::from($one), 'until' => null, 'lead' => null, 'rate' => null, 'fee' => null, 'payer' => null, 'bill' => null, 'at' => $gone[$one->id]->created_at,
         ]);
 
         return [...$now->values()->all(), ...$was->values()->all()];

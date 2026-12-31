@@ -12,6 +12,7 @@ import { SiteFooter } from '@/ui/public/site-footer';
 import { AskSre } from '@/ui/public/ask-sre';
 import { SiteHeader } from '@/ui/public/site-header';
 import { OpensOn } from '@/pages/boosts/early-homes';
+import { ComingSoon } from './coming-soon';
 import { FilterPanel } from './filter-panel';
 import { FeaturedHome } from './featured';
 import { CompareTray } from './compare-tray';
@@ -26,7 +27,7 @@ import { families, familyOf, landSize, markets, toQuery, type Card, type Feature
 const mapCode = () => import('./home-map');
 const HomeMap = lazy(mapCode);
 type Props = {
-    filters: Filters; featured: Card | null; homes: Card[]; total: number; early: number; keys: number; days: Record<string, { opens: string; members: string | null }>; countTo: number; page: number; perPage: number; unpriced: number; places: Place[]; name: string; types: Record<string, string[]>; groups: FeatureGroup[]; spots: Record<string, [number, number]>;
+    filters: Filters; featured: Card | null; homes: Card[]; total: number; early: number; soon: { id: number | null; suburb: string; state: string; beds: number | null; opens: string }[]; keys: number; days: Record<string, { opens: string; members: string | null }>; countTo: number; page: number; perPage: number; unpriced: number; places: Place[]; name: string; types: Record<string, string[]>; groups: FeatureGroup[]; spots: Record<string, [number, number]>;
     banners: SiteBanner[]; saved: number[]; edges: number[] | null; map: MapSpec | null; plain: boolean; alerts: boolean; often: Record<string, string>; school: { name: string; slug: string; zoned: boolean } | null; heard: { typed: string; left: string[]; ai: boolean } | null; auth: { user: unknown };
 };
 
@@ -114,6 +115,7 @@ function Page(props: Props) {
                         <div className={view === 'map' ? 'max-lg:hidden' : ''}>
                             {filters.some && homes.length > 0 && <div className="mb-4"><Notice><strong className="block">No home has all {filters.features?.length} features.</strong>These have some of them, the ones with most first. The green signs show which. <button type="button" onClick={() => setOpen('refine')} className="min-h-11 font-semibold underline">Change the features</button></Notice></div>}
                             {homes.length === 0 && <Nothing chips={[...bar, ...chips]} alerts={alerts && !filters.early} all={() => visit({ market: filters.market, early: filters.early })} />}
+                            <ComingSoon homes={props.soon} />
                             {featured && <section aria-label="Featured" className="mb-4"><FeaturedHome home={featured} /></section>}
                             <ul className={`grid gap-4 *:min-w-0 sm:grid-cols-2 ${isSplit ? '' : isSingle ? 'lg:grid-cols-1' : 'lg:grid-cols-3'}`}>{homes.map((home, at) => <Fragment key={home.id}><li className="flex flex-col"><div className="flex-1"><HomeCard home={home} secret={!!filters.early} snb={!!chosen.snb} saved={props.saved.includes(home.id)} picked={picked?.id === home.id} onPick={isWide && map && props.spots[home.id] ? () => setPicked({ id: home.id, at: props.spots[home.id] as [number, number] }) : undefined} /></div>{props.days[home.id] && <OpensOn opens={props.days[home.id]?.opens ?? null} members={props.days[home.id]?.members ?? null} />}</li>{bannerAfter(at) && <li className="col-span-full"><Banner banner={bannerAfter(at)} /></li>}</Fragment>)}</ul>
                             {unpriced > 0 && <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 sm:p-5"><p><strong className="block text-lg">{unpriced > countTo ? `${formatNumber(countTo)}+` : unpriced} more {unpriced === 1 ? 'home gives' : 'homes give'} no price</strong><span className="text-ink-soft">They fit everything else. We keep them apart, so your price always holds.</span></p><ButtonLink look="line" href={`/search?${toQuery({ ...filters, unpriced: true })}`}>See them</ButtonLink></div>}

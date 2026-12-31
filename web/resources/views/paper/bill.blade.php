@@ -5,6 +5,7 @@
     $seller = $bill->seller ?? [];
     $isTax = ($seller['gst'] ?? false) && $bill->gst > 0;
     $given = $bill->refunds->where('status', '<>', 'failed');
+    $gone = (int) $given->sum('amount');
 @endphp
 <!doctype html>
 <html lang="en-AU">
@@ -43,7 +44,7 @@
     @if($back !== null)<td class="right"><span class="soft">Date</span> {{ $day($back->created_at->setTimezone('Australia/Melbourne')) }}<br><span class="soft">For invoice</span> {{ $bill->number }} of {{ $day($bill->issued_on) }}<br>@if($bill->paid_with)<span class="soft">Back to</span> {{ $bill->paid_with }}<br>@endif<span class="state" style="background: #dff3e8; color: #0b5c3b">{{ $back->status === 'done' ? 'Given back' : 'On its way' }}</span></td>
     @else
     <td class="right"><span class="soft">Date</span> {{ $day($bill->issued_on) }}<br>
-        @if($bill->status === 'paid')<span class="soft">Paid on</span> {{ $day($bill->paid_at?->setTimezone('Australia/Melbourne')) }}<br>@if($bill->paid_with)<span class="soft">With</span> {{ $bill->paid_with }}<br>@endif<span class="state" style="background: #dff3e8; color: #0b5c3b">Paid</span>
+        @if($bill->status === 'paid')<span class="soft">Paid on</span> {{ $day($bill->paid_at?->setTimezone('Australia/Melbourne')) }}<br>@if($bill->paid_with)<span class="soft">With</span> {{ $bill->paid_with }}<br>@endif<span class="state" style="background: #dff3e8; color: #0b5c3b">{{ $gone === 0 ? 'Paid' : ($gone >= $bill->total ? 'Refunded' : 'Paid, part refunded') }}</span>
         @else<span class="soft">Pay by</span> {{ $day($bill->due_on) }}<br><span class="state" style="background: #fdf0d5; color: #7a4b00">To pay</span>@endif</td>
     @endif
 </tr></table>
@@ -66,7 +67,12 @@
     <tr class="big"><td>Total</td><td class="right">{{ $money($bill->total) }}</td></tr>
 </table>
 @if($given->isNotEmpty())
-<p class="soft" style="margin-top: 22px">Money went back later. It has a paper of its own: {{ $given->pluck('number')->filter()->join(', ') }}.</p>
+<table class="lines">
+    <tr><th>Refunds</th><th>Date</th><th>Why</th><th class="right">Amount</th></tr>
+    @foreach($given as $one)<tr><td>{{ $one->number ?? 'On its way' }}</td><td>{{ $day($one->created_at->setTimezone('Australia/Melbourne')) }}</td><td>{{ $one->reason }}</td><td class="right">-{{ $money($one->amount) }}</td></tr>@endforeach
+</table>
+<table class="sum"><tr class="big"><td>Paid after refunds</td><td class="right">{{ $money($bill->total - $gone) }}</td></tr></table>
+<p class="soft" style="margin-top: 16px">Each refund has {{ $isTax ? 'an adjustment note' : 'a paper' }} of its own, with its own number.</p>
 @endif
 @endif
 <div class="foot soft">{{ $isTax ? 'All amounts are in Australian dollars and include GST.' : 'All amounts are in Australian dollars.' }} Questions? {{ $seller['email'] ?? '' }}</div>

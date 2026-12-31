@@ -8,28 +8,33 @@ import { SelectField, TextField } from '@/ui/field';
 import { Check, Printer } from '@/ui/icons';
 
 type Fee = { key: string; name: string; summary: string | null; points: string[]; words: string; now: number | null; full: number | null };
-type Props = { kinds: { value: string; label: string }[]; asked: { kind: string; for: 'sale' | 'rent'; value: number | null }; sides: { agent: Fee[]; seller?: Fee[] }; agent: string };
+type Props = { kinds: { value: string; label: string }[]; asked: { kind: string; for: 'sale' | 'rent'; value: number | null }; sides: { agent: Fee[]; seller?: Fee[] }; agent: string; boost: { share: number; least: number; percent: number } | null };
 
 /** The price of each package for one property, before there is a listing. */
-export default function Estimate({ kinds, asked, sides, agent }: Props) {
+export default function Estimate({ kinds, asked, sides, agent, boost }: Props) {
     const [address, setAddress] = useState('');
     const [typed, setTyped] = useState(asked.value === null ? '' : String(asked.value));
     const [side, setSide] = useState<'agent' | 'seller'>('agent');
+    const [raise, setRaise] = useState('');
     const [picked, setPicked] = useState<string | null>(null);
     const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
     useEffect(() => () => clearTimeout(soon.current), []);
     const ask = (change: Partial<{ kind: string; for: string; value: string }>, wait = 0) => {
         clearTimeout(soon.current);
-        soon.current = setTimeout(() => router.get('/publish/cost', { kind: asked.kind, for: asked.for, value: typed, ...change }, { preserveState: true, preserveScroll: true, replace: true, only: ['asked', 'sides'] }), wait);
+        soon.current = setTimeout(() => router.get('/publish/cost', { kind: asked.kind, for: asked.for, value: typed, ...change }, { preserveState: true, preserveScroll: true, replace: true, only: ['asked', 'sides', 'boost'] }), wait);
     };
     const isRent = asked.for === 'rent';
     const fees = (side === 'seller' ? sides.seller : undefined) ?? sides.agent;
     const chosen = fees.find((one) => one.key === picked) ?? null;
     const word = kinds.find((one) => one.value === asked.kind)?.label ?? '';
     const value = asked.value === null ? '' : `${formatMoney(asked.value * 100)}${isRent ? ' a week' : ''}`;
+    // Whole dollars, always rounded up, the same count as on the Boost page.
+    const cost = (dollars: number) => (boost ? Math.ceil((dollars * 100_000_000) / boost.share) * 100 : 0);
+    const up = boost && Number(raise) >= boost.least ? Number(raise) : 0;
+    const total = chosen?.full != null && up > 0 ? chosen.full + cost(up) : null;
     const line = (one: Fee) => `${one.name}: ${one.full === null ? '' : formatMoney(one.full)}${one.now !== null && one.full !== null && one.now < one.full ? ` (${formatMoney(one.now)} at the start)` : ''}, GST included`;
     const today = formatDate(new Date().toISOString());
-    const words = ['Estimated advertising cost on Social Real Estate', address.trim() || null, `${word}, ${isRent ? 'for rent' : 'for sale'}, ${value}`, '', ...(chosen ? [line(chosen), chosen.words] : fees.map(line)), '', `Prices of ${today}. The price is counted again from the final ${isRent ? 'rent' : 'price'} of the listing.`, 'Please answer with a yes, and I will prepare the listing.', agent].filter((one) => one !== null).join('\n');
+    const words = ['Estimated advertising cost on Social Real Estate', address.trim() || null, `${word}, ${isRent ? 'for rent' : 'for sale'}, ${value}`, '', ...(chosen ? [line(chosen), chosen.words] : fees.map(line)), ...(up > 0 ? [`Boost, the bonus for sharing goes up by $${formatNumber(up)}: ${formatMoney(cost(up))}, GST included`, ...(total === null ? [] : [`Together: ${formatMoney(total)}`])] : []), '', `Prices of ${today}. The price is counted again from the final ${isRent ? 'rent' : 'price'} of the listing.`, 'Please answer with a yes, and I will prepare the listing.', agent].filter((one) => one !== null).join('\n');
     return (
         <>
             <Head title="Package cost" />
@@ -53,6 +58,11 @@ export default function Estimate({ kinds, asked, sides, agent }: Props) {
                             </button>
                         ); })}</div>
                         <p className="text-sm text-ink-soft">GST is included. This is an estimate for {value}, from the prices of {today}. The price is counted again from the final {isRent ? 'rent' : 'price'} of the listing.</p>
+                        {boost && <Card title="Boost, if you want it"><p>A boost raises the bonus for people who share the home. The highest raise stands first in search. Above {boost.percent}% more, the home is Featured, with a large card and more photos. It stays until the home is sold or withdrawn.</p>
+                            <div className="mt-4 grid gap-4 sm:grid-cols-2 sm:items-end"><TextField label="Raise the bonus by ($)" inputMode="numeric" placeholder={`From ${boost.least}`} error={raise !== '' && up === 0 ? `The smallest raise is $${boost.least}.` : undefined} value={raise} onChange={(event) => setRaise(event.target.value.replace(/\D/g, '').slice(0, 5))} />
+                                <div className="flex flex-wrap gap-2 print:hidden">{[boost.least, boost.least * 2, boost.least * 4].map((sum) => <button key={sum} type="button" aria-pressed={up === sum} onClick={() => setRaise(up === sum ? '' : String(sum))} className={`min-h-12 flex-1 rounded-control border px-3 ${up === sum ? 'border-action bg-action-soft' : 'border-line-strong hover:bg-canvas'}`}><strong className="block">+${sum}</strong><span className="text-sm text-ink-soft">{formatMoney(cost(sum))}</span></button>)}</div></div>
+                            {up > 0 && <dl className="mt-4 grid gap-1.5 border-t border-line pt-4">{chosen?.full != null && <div className="flex justify-between gap-4"><dt>{chosen.name}</dt><dd>{formatMoney(chosen.full)}</dd></div>}<div className="flex justify-between gap-4"><dt>Boost, +${formatNumber(up)}</dt><dd>{formatMoney(cost(up))}</dd></div>{total !== null ? <div className="flex justify-between gap-4 text-lg font-bold"><dt>Together</dt><dd>{formatMoney(total)}</dd></div> : <p className="text-sm text-ink-soft">Press a package above to see both together.</p>}</dl>}
+                            <p className="mt-3 text-sm text-ink-soft">You add it after the listing is live, under Boost property ranking. GST is included.</p></Card>}
                         <div className="print:hidden"><Card title="Send it to the owner"><p className="text-ink-soft">{chosen ? `Only ${chosen.name} is in the words.` : 'All packages are in the words. Press one above to send only that.'}</p><p className="mt-3 rounded-control bg-canvas p-4 whitespace-pre-line">{words}</p><div className="mt-4 grid gap-2.5 sm:grid-cols-3"><CopyButton text={words} name="the words" className="w-full" /><ButtonLink plain look="line" href={`mailto:?subject=${encodeURIComponent(`Estimated advertising cost${address.trim() ? `, ${address.trim()}` : ''}`)}&body=${encodeURIComponent(words)}`}>Open in email</ButtonLink><Button look="line" onClick={() => window.print()}><Printer size={18} aria-hidden />Print or PDF</Button></div></Card></div>
                     </>}
                 </div>
