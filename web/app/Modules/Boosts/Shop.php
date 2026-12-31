@@ -25,12 +25,12 @@ use Illuminate\Validation\ValidationException;
 /** What can be bought for a home, what it does, and what happens when it is paid. */
 final readonly class Shop
 {
-    public function __construct(private Till $till, private BonusPlan $plan, private PublicHomes $homes, private Effect $effect, private Notifier $notifier, private OpenTimes $times, private Settings $settings) {}
+    public function __construct(private Till $till, private BonusPlan $plan, private PublicHomes $homes, private Effect $effect, private Notifier $notifier, private OpenTimes $times, private Settings $settings, private Raises $raises) {}
 
     /** Something is on sale. Without it nobody is sent to an empty page. */
     public function isOpen(): bool
     {
-        return $this->till->shelf('boost') !== [] || $this->till->shelf('featured') !== [];
+        return $this->raises->isOn() || $this->till->shelf('boost') !== [] || $this->till->shelf('featured') !== [];
     }
 
     /**
@@ -76,7 +76,7 @@ final readonly class Shop
         return $this->till->buy($user, $role, [new Order($productId, $home->id, (string) $home->card['address'], postcode: $home->postcode)], "/boosts?home={$home->id}");
     }
 
-    /** @param array{product: int|null, name: string, subject: int|null, amount: int, days: int} $line */
+    /** @param array{product: int|null, name: string, subject: int|null, amount: int, days: int, raise?: int, base?: int|null} $line */
     public function start(string $kind, array $line, int $billId, ?int $userId): void
     {
         $home = $line['subject'] === null ? null : $this->homes->find($line['subject']);
@@ -88,6 +88,16 @@ final readonly class Shop
         // Someone paid while the home went off the site. Nothing runs, and SRE hears that it owes the money.
         if ($home === null) {
             Boost::query()->create(['listing_id' => $line['subject'], 'kind' => $kind, 'user_id' => $userId, 'bill_id' => $billId, 'name' => $line['name'], 'paid' => $line['amount'], 'postcode' => '', 'starts_at' => now(), 'ends_at' => now(), 'ended_why' => 'The home was not on the site any more, so SRE gives the money back.', 'told_at' => now(), 'is_owed' => true, 'before' => ['place' => null, 'of' => null, 'people' => 0.0, 'asks' => 0.0, 'days' => 1]]);
+
+            return;
+        }
+
+        $raise = $line['raise'] ?? null;
+
+        if ($raise !== null) {
+            $days = (int) $this->settings->get('boosts.days');
+            Boost::query()->create(['listing_id' => $home->id, 'kind' => $kind, 'user_id' => $userId, 'bill_id' => $billId, 'name' => 'SNB up by $'.number_format($raise), 'paid' => $line['amount'], 'raise' => $raise, 'base' => $line['base'] ?? null, 'postcode' => $home->postcode, 'starts_at' => now(), 'ends_at' => $days === 0 ? Boost::always() : now()->addDays($days), 'before' => $this->effect->before($home->id, CarbonImmutable::parse($home->since))]);
+            $this->effect->mark($home->id);
 
             return;
         }
@@ -133,7 +143,7 @@ final readonly class Shop
     /** Once, and only for a home that people can still see. */
     private function again(Boost $boost, string $verdict): bool
     {
-        if ($verdict !== 'less' || $boost->again_of !== null || $boost->paid === 0 || ! $this->settings->get('boosts.again') || ! in_array($this->homes->find($boost->listing_id)?->market, ['buy', 'rent'], true)) {
+        if ($verdict !== 'less' || $boost->again_of !== null || $boost->paid === 0 || $boost->raise !== null || ! $this->settings->get('boosts.again') || ! in_array($this->homes->find($boost->listing_id)?->market, ['buy', 'rent'], true)) {
             return false;
         }
 

@@ -10,6 +10,7 @@ use App\Modules\Listings\Contracts\Kind as HomeKind;
 use App\Platform\Audit\Audit;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
+use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -24,7 +25,7 @@ use Inertia\Response;
 /** Admin: the packages, credit packs and advert spots, and their prices. */
 final class AdminPackagesController
 {
-    public function index(Features $features): Response
+    public function index(Features $features, Settings $settings): Response
     {
         $paid = BillLine::query()->join('bills', 'bills.id', '=', 'bill_id')->where('bills.status', 'paid')->where('paid_at', '>=', now()->subDays(30))->whereNotNull('product_id')->selectRaw('product_id, sum(bill_lines.amount) as total')->groupBy('product_id')->pluck('total', 'product_id');
         $sold = BillLine::query()->join('bills', 'bills.id', '=', 'bill_id')->where('bills.status', 'paid')->whereNotNull('full_amount')->where('paid_at', '>=', now()->subDays(30))->selectRaw('product_id, count(*) as total')->groupBy('product_id')->pluck('total', 'product_id');
@@ -32,13 +33,27 @@ final class AdminPackagesController
         return Inertia::render('billing/admin-packages', [
             'campaigns' => array_map(fn (Campaign $one): array => ['value' => $one->value, 'label' => $one->label(), 'rental' => $one->isRental(), 'byDay' => $one->byDay()], Campaign::cases()),
             'kinds' => array_map(fn (HomeKind $one): array => ['value' => $one->value, 'label' => $one->label()], HomeKind::cases()),
+            'numbers' => ['homes' => self::numbers($settings, ['billing.later-extra' => '%']), 'seen' => $settings->get('boosts.by-snb') ? self::numbers($settings, ['boosts.least' => '$', 'boosts.featured-from' => '%', 'boosts.days' => 'days']) : []],
             'codesOn' => $features->audience('billing.codes') !== Audience::Off,
             'codes' => Coupon::query()->latest('id')->limit(50)->get()->map(fn (Coupon $one): array => ['id' => $one->id, 'code' => $one->code, 'percent' => $one->percent, 'amount' => $one->amount, 'product' => $one->product_id, 'ends' => $one->ends_on?->toDateString(), 'most' => $one->most, 'used' => $one->used(), 'on' => $one->is_on && $one->problem() === null]),
-            'products' => Product::query()->with('prices')->orderBy('kind')->orderBy('position')->orderBy('id')->get()->map(fn (Product $one): array => [
+            'products' => Product::query()->with('prices')->whereRaw("not (kind = 'boost' and (rule->>'days')::int = 0)")->orderBy('kind')->orderBy('position')->orderBy('id')->get()->map(fn (Product $one): array => [
                 'id' => $one->id, 'kind' => $one->kind->value, 'name' => $one->name, 'summary' => $one->summary, 'points' => $one->points, 'rule' => $one->rules()->toArray(), 'words' => $one->rules()->words(), 'on' => $one->is_on, 'sold' => (int) ($sold[$one->id] ?? 0), 'taken' => (int) ($paid[$one->id] ?? 0),
                 'now' => $one->price()?->id, 'prices' => $one->prices->take(6)->map(fn (Price $price): array => ['id' => $price->id, 'from' => $price->starts_on->toDateString(), 'rows' => $price->rows])->values(),
             ]),
         ]);
+    }
+
+    /**
+     * @param  array<string, string>  $keys  setting => unit
+     * @return list<array{key: string, label: string, help: string, value: int, unit: string, normal: array{int, int}|null}>
+     */
+    private static function numbers(Settings $settings, array $keys): array
+    {
+        return array_map(function (string $key, string $unit) use ($settings): array {
+            $one = $settings->definition($key);
+
+            return ['key' => $key, 'label' => $one->label, 'help' => $one->help, 'value' => (int) $settings->real($key), 'unit' => $unit, 'normal' => $one->normal];
+        }, array_keys($keys), $keys);
     }
 
     public function store(Request $request, Audit $audit): RedirectResponse

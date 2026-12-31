@@ -34,6 +34,15 @@ interface Till
     public function buy(User $user, ?RoleContext $role, array $orders, string $back, ?string $code = null, bool $monthly = false, bool $keep = false, bool $settlement = false): string;
 
     /**
+     * An agent raises the SNB of a home by a sum they choose. It gives the address of the page to pay.
+     *
+     * @param  int  $cents  what they pay, with GST
+     * @param  int  $raise  whole dollars on top of the SNB
+     * @param  int|null  $base  the SNB before the first raise
+     */
+    public function raise(User $user, ?RoleContext $role, int $home, string $address, int $cents, int $raise, ?int $base, string $back): string;
+
+    /**
      * Buys more of the same from the card that paid for one thing before. It says "billing.paid" or "billing.dropped" later.
      *
      * @param  int  $subjectId  what the card paid for the last time

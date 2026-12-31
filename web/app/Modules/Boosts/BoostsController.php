@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
 /** For agents and owners: be seen first, and see what it did. */
 final class BoostsController
 {
-    public function __construct(private readonly Shop $shop, private readonly Effect $effect, private readonly OpenTimes $times, private readonly PublicHomes $homes, private readonly CurrentRole $current, private readonly Door $door, private readonly Till $till) {}
+    public function __construct(private readonly Shop $shop, private readonly Effect $effect, private readonly OpenTimes $times, private readonly PublicHomes $homes, private readonly CurrentRole $current, private readonly Door $door, private readonly Till $till, private readonly Raises $raises) {}
 
     public function index(#[CurrentUser] User $user, Request $request): Response
     {
@@ -31,17 +31,21 @@ final class BoostsController
 
         return Inertia::render('boosts/index', [
             'homes' => $all, 'home' => $home === null ? null : ['id' => $home->id, 'address' => $all[$id], 'photo' => $home->card['photos'][0] ?? null, 'price' => $home->card['price'], 'suburb' => $home->suburb, 'postcode' => $home->postcode, 'bonus' => $home->card['bonus'], 'early' => $home->status === 'early_access'],
-            'shelf' => $home === null ? null : $this->shop->shelf($home), 'canPay' => $this->till->isOpen($user), 'again' => (bool) app(Settings::class)->get('boosts.again') ? (int) app(Settings::class)->get('boosts.helped') : null,
+            'shelf' => $home === null ? null : $this->shop->shelf($home), 'raise' => $home === null || ! $this->raises->isOn() ? null : $this->raises->quote($home), 'canPay' => $this->till->isOpen($user), 'again' => (bool) app(Settings::class)->get('boosts.again') ? (int) app(Settings::class)->get('boosts.helped') : null,
             'boosts' => $rows->map(fn (Boost $one): array => [...$this->row($one), 'address' => $all[$one->listing_id] ?? $this->times->home($one->listing_id)->fullAddress ?? 'A home']),
         ]);
     }
 
     public function buy(#[CurrentUser] User $user, Request $request): HttpResponse
     {
-        $input = $request->validate(['home' => ['required', 'integer'], 'product' => ['required', 'integer']]);
+        $input = $request->validate(['home' => ['required', 'integer'], 'product' => ['nullable', 'integer', 'required_without:raise'], 'raise' => ['nullable', 'integer', 'min:1', 'max:100000']], ['raise.max' => 'That is too much for one raise.', 'raise.integer' => 'Type whole dollars.']);
         abort_unless($this->door->sells($user, (int) $input['home']), 404);
 
-        return Inertia::location($this->shop->buy($user, $this->current->get(), $this->homes->find((int) $input['home']) ?? abort(404), (int) $input['product']));
+        if ($this->raises->isOn()) {
+            return Inertia::location($this->raises->buy($user, $this->current->get(), $this->homes->find((int) $input['home']) ?? abort(404), (int) ($input['raise'] ?? 0)));
+        }
+
+        return Inertia::location($this->shop->buy($user, $this->current->get(), $this->homes->find((int) $input['home']) ?? abort(404), (int) ($input['product'] ?? 0)));
     }
 
     public function show(#[CurrentUser] User $user, int $id): Response
@@ -55,6 +59,6 @@ final class BoostsController
     /** @return array<string, mixed> */
     private function row(Boost $one): array
     {
-        return ['id' => $one->id, 'kind' => $one->kind, 'name' => $one->name, 'paid' => $one->again_of === null ? $one->paid : 0, 'live' => $one->isLive(), 'starts' => $one->starts_at->toIso8601String(), 'ends' => $one->ends_at->toIso8601String(), 'was' => $one->before, 'effect' => $this->effect->of($one)];
+        return ['id' => $one->id, 'kind' => $one->kind, 'name' => $one->name, 'raise' => $one->raise, 'hasEnd' => $one->hasEnd(), 'paid' => $one->again_of === null ? $one->paid : 0, 'live' => $one->isLive(), 'starts' => $one->starts_at->toIso8601String(), 'ends' => $one->ends_at->toIso8601String(), 'was' => $one->before, 'effect' => $this->effect->of($one)];
     }
 }

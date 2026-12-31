@@ -90,7 +90,7 @@ final class PostgresEngine implements SearchEngine
             default => $query->orderByDesc('since')->orderByDesc('listing_id'),
         };
 
-        $ids = $query->offset($filters->page === 1 ? 0 : ($filters->page - 1) * Filters::PAGE - count($tops))->limit($filters->page === 1 ? Filters::PAGE - count($tops) : Filters::PAGE)->pluck('listing_id')->all();
+        $ids = $query->offset(max(0, ($filters->page - 1) * Filters::PAGE - count($tops)))->limit(max(0, Filters::PAGE - count(self::onPage($filters, $tops))))->pluck('listing_id')->all();
         // The cards are read last, and only for this page. The rest of the work stays inside the indexes.
         $cards = DB::table('search_homes')->whereIn('listing_id', $ids)->get(['listing_id', 'card', 'next_visit'])->keyBy('listing_id');
         $page = [];
@@ -102,6 +102,17 @@ final class PostgresEngine implements SearchEngine
 
         // The search above already counted as far as we count.
         return ['homes' => $page, 'total' => count($few)];
+    }
+
+    /**
+     * The homes on top that belong on this page. There can be more of them than fit on the first.
+     *
+     * @param  list<int>  $tops
+     * @return list<int>
+     */
+    public static function onPage(Filters $filters, array $tops): array
+    {
+        return array_slice($tops, ($filters->page - 1) * Filters::PAGE, Filters::PAGE);
     }
 
     public function count(Filters $filters): int

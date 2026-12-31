@@ -161,7 +161,7 @@ it('holds a CRM home as a draft, keeps it fresh, and publishes it when the packa
     expect($home->refresh()->price)->toBe(490000)->and($home->status)->toBe(Status::Draft);
 
     $this->actingAs($this->owner)->get('/listings')->assertInertia(fn ($page) => $page->where('forPackage', 1));
-    $this->get('/publish')->assertInertia(fn ($page) => $page->where('homes.0.fees.extended_sale', ['now' => 40000, 'full' => 80000])->where('homes.0.ready', true));
+    $this->get('/publish')->assertInertia(fn ($page) => $page->where('homes.0.fees.extended_sale.now', 40000)->where('homes.0.fees.extended_sale.full', 80000)->where('homes.0.ready', true));
     $bill = ($this->buy)($home, 'extended_sale');
     expect($bill->status)->toBe('cart')->and($bill->number)->toBeNull()->and($home->refresh()->status)->toBe(Status::Draft)
         ->and($this->stripe->to('checkout/sessions')[0]['with'])->toMatchArray(['mode' => 'payment', 'customer' => 'cus_1', 'allowed_payment_method_types' => ['card']])
@@ -530,6 +530,7 @@ it('sends the bill to the agent who pays for themselves, and a change in the mid
 });
 
 it('puts homes on one monthly bill, up to the limit', function (): void {
+    app(Settings::class)->set('billing.later-extra', 0, 'test');
     ($this->sell)('accelerated');
     ($this->sell)('extended_sale');
     $publish = fn (Listing $home, string $campaign = 'accelerated') => $this->actingAs($this->owner)->from('/publish')->post('/publish', ['homes' => [$home->id], 'campaign' => $campaign, 'monthly' => true]);
@@ -737,4 +738,22 @@ it('says what a package costs before there is a listing', function (): void {
     $this->get('/publish/cost?value=750000')->assertInertia(fn ($page) => $page->where('sides.agent.0.full', 120000));
     $this->get('/publish/cost?for=rent&value=500')->assertInertia(fn ($page) => $page->has('sides.agent', 0)->missing('sides.seller'));
     $this->get('/publish/cost?kind=nothing&value=-5')->assertInertia(fn ($page) => $page->where('asked.kind', 'residential'));
+});
+
+it('costs more to pay later, as HQ says, and never more to pay now', function (): void {
+    ($this->sell)('extended_sale');
+    $this->withoutMiddleware(EnsureRecentSignIn::class)->actingAs($this->admin)->put('/admin/money/monthly', ['agency' => $this->agency->id, 'limit' => 2000])->assertSessionHasNoErrors();
+    $home = ($this->home)();
+    // 10% is where it starts. The page says both prices before anyone presses.
+    $this->actingAs($this->owner)->get("/publish?homes={$home->id}")->assertInertia(fn ($page) => $page->where('extra', 10)->where('homes.0.fees.extended_sale', ['now' => 40000, 'full' => 80000, 'later' => ['now' => 44000, 'full' => 88000]]));
+    $this->from('/publish')->post('/publish', ['homes' => [$home->id], 'campaign' => 'extended_sale', 'monthly' => true])->assertSessionHasNoErrors();
+    expect(Bill::query()->latest('id')->first()->lines->sole()->only(['amount', 'full_amount']))->toBe(['amount' => 44000, 'full_amount' => 88000]);
+    expect((int) FeePart::query()->sum('amount'))->toBe(88000);
+    expect(($this->buy)(($this->home)(), 'extended_sale')->total)->toBe(40000);
+    // HQ changes it, with a reason, on the page of the packages.
+    $this->actingAs($this->admin)->get('/admin/packages')->assertInertia(fn ($page) => $page->where('numbers.homes.0.value', 10));
+    $this->put('/admin/settings/billing.later-extra', ['value' => 25, 'reason' => 'Wes said so'])->assertSessionHasNoErrors();
+    $this->put('/admin/settings/billing.later-extra', ['value' => 101, 'reason' => 'Too much'])->assertSessionHasErrors('value');
+    $other = ($this->home)();
+    $this->actingAs($this->owner)->get("/publish?homes={$other->id}")->assertInertia(fn ($page) => $page->where('extra', 25));
 });

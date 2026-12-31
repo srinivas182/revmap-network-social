@@ -31,4 +31,9 @@ final readonly class Raise implements BonusPlan
 
         return $terms->parts($net, (bool) $this->settings->get('rewards.with-gst') ? $gross : $net)[Who::Sharer->value] ?? 0;
     }
+
+    public function whole(int $home): int
+    {
+        return $this->features->audience('rewards.on') === Audience::Off ? 0 : app(Engine::class)->bonusNow($home, true);
+    }
 }

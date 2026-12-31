@@ -21,6 +21,7 @@ use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Permission;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
+use App\Platform\Settings\Settings;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -48,17 +49,18 @@ final class PublishController
         $products = Product::query()->with('prices')->where(['kind' => Kind::Listing->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get()->filter(fn (Product $one): bool => $one->price() !== null && $one->rules()->sells(self::buyer($role)));
         $values = $this->values($request);
         $payer = Payer::for($user, $role);
+        $extra = (int) app(Settings::class)->get('billing.later-extra');
         // "Seller Paid" is for whoever sells a home for somebody else.
         $maySeller = in_array($role?->role, [Role::Agent, Role::Agency, Role::Staff], true) && $features->enabled('module.sellers', $user);
         $owners = $maySeller ? $sellers->sellers(array_column($homes, 'id')) : [];
 
         return Inertia::render('billing/publish', [
             'lender' => app(Settlement::class)->choice($user), 'maySeller' => $maySeller, 'usual' => app(EarlyHomes::class)->usual(), 'open' => $till->isOpen($user), 'codes' => $features->enabled('billing.codes', $user), 'mayPay' => $role?->can(Permission::Publish) ?? false, 'payer' => $payer->agency_id === null ? null : $payer->name, 'mayChoose' => $role !== null && self::mayChoose($role), 'runsTeam' => $role?->agencyId !== null && $role->can(Permission::Team), 'chosen' => $chosen, 'months' => $this->again->months(), 'backDays' => $this->again->days(), 'isOwner' => $role?->role === Role::Seller,
-            'saved' => $payer->method['label'] ?? null, 'self' => $role->paysOwn ?? false, 'monthly' => $payer->monthly_limit === null ? null : max(0, $payer->monthly_limit - $payer->open()),
+            'extra' => $extra, 'saved' => $payer->method['label'] ?? null, 'self' => $role->paysOwn ?? false, 'monthly' => $payer->monthly_limit === null ? null : max(0, $payer->monthly_limit - $payer->open()),
             'campaigns' => array_values($products->groupBy(fn (Product $one): string => (string) $one->rules()->campaign?->value)->map(fn (Collection $some, string $key): array => [
                 'key' => $key, 'name' => $some->first()?->name, 'summary' => $some->first()?->summary, 'points' => $some->first()->points ?? [], 'words' => $some->first()?->rules()->words(), 'rental' => $some->first()?->rules()->campaign?->isRental(), 'credits' => $some->first()?->rules()->credits,
             ])->all()),
-            'homes' => array_map(function (array $home) use ($products, $values, $ready, $bought, $owners, $user): array {
+            'homes' => array_map(function (array $home) use ($products, $values, $ready, $bought, $owners, $user, $extra): array {
                 $value = $home['value'] ?? $values[$home['id']] ?? null;
                 $paid = $ready[$home['id']] ?? null;
                 $new = $bought[$home['id']] ?? null;
@@ -69,7 +71,7 @@ final class PublishController
                     $fee = $product === null || $value === null ? null : $product->price()?->forHome($value, $campaign);
 
                     if ($product !== null) {
-                        $fees[$campaign->value] = $fee === null ? null : ['now' => $product->rules()->first($fee), 'full' => $product->rules()->full($fee)];
+                        $fees[$campaign->value] = $fee === null ? null : ['now' => $product->rules()->first($fee), 'full' => $product->rules()->full($fee), 'later' => ['now' => $product->rules()->first($more = Checkout::later($fee, $extra)), 'full' => $product->rules()->full($more)]];
                     }
                 }
 
