@@ -152,12 +152,13 @@ final class OffersController
         return back()->with('message', 'You are registered. You hear the news of this property.');
     }
 
-    /** What the agent may still change after the launch: who helps, the conveyancer, and the messages. Never the rules that buyers read. */
+    /** What the agent may still change after the launch: who helps, the conveyancer, and the messages. The rules only until the first buyer registers. */
     public function settings(#[CurrentUser] User $user, Request $request, SetupController $setup, int $id): RedirectResponse
     {
         $round = $this->hosted($user, $id);
         $home = $this->homes->home($round->listing_id) ?? abort(404);
-        $input = $request->validate(array_intersect_key(SetupController::rules(array_keys($setup->team($home)), isWhole: false), array_flip(['helpers', 'helpers.*', 'legal', 'legal.firm', 'legal.name', 'legal.email', 'legal.phone', 'legal.address', 'legal.reference', 'tells', 'options', 'options.near', 'options.hour'])), ['legal.email.email' => 'Type a full email address, such as name@example.com.']);
+        $rules = $request->has('method') ? ['method', 'type', 'id', 'deposit', 'days', 'note', 'options.buyers', 'options.buyers.*', 'options.public', 'options.public.*', 'options.firm', 'options.deposit'] : [];
+        $input = $request->validate(array_intersect_key(SetupController::rules(array_keys($setup->team($home)), isWhole: false), array_flip([...$rules, 'helpers', 'helpers.*', 'legal', 'legal.firm', 'legal.name', 'legal.email', 'legal.phone', 'legal.address', 'legal.reference', 'tells', 'options', 'options.near', 'options.hour'])), ['legal.email.email' => 'Type a full email address, such as name@example.com.']);
         $this->deal->settings($round, $input, $user);
 
         return back()->with('message', 'Saved.');

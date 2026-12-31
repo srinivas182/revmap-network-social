@@ -25,7 +25,7 @@ const states: Record<State, { label: string; tone: Tone }> = { pending: { label:
 /** Where an offer stands, in one word. */
 const stateOf = (one: Offer): State => (one.status === 'back' ? 'back' : one.status === 'chosen' ? 'chosen' : one.progress === 'declined' ? 'declined' : one.status === 'out' ? 'out' : one.held ? 'hidden' : one.progress === 'received' ? (one.versions.length > 1 ? 'resubmitted' : 'pending') : one.progress === 'progressed' ? 'progressed' : 'incomplete');
 
-const leads = ['How the property is sold. Every buyer read this, so it stays as it is.', 'Who looks after the offers of this property.', 'The legal representatives for contracts and settlement.', 'What buyers read, see and must give.', 'Track, compare and answer the offers of buyers, and select the winner.', 'The key steps of offers and buyers in this campaign.', 'This is what buyers see on the page of the property.'];
+const leads = ['How the property is sold.', 'Who looks after the offers of this property.', 'The legal representatives for contracts and settlement.', 'What buyers read, see and must give.', 'Track, compare and answer the offers of buyers, and select the winner.', 'The key steps of offers and buyers in this campaign.', 'This is what buyers see on the page of the property.'];
 const [TEAM, LEGAL, DETAILS, OFFERS, TIMELINE, VIEW] = [1, 2, 3, 4, 5, 6];
 
 export default function OfferBoard(props: Props) {
@@ -150,8 +150,8 @@ function Timeline({ offers, home, round, steps, sign }: Props & { sign: Paramete
     );
 }
 
-/** The first four steps after the launch. The team, the legal contacts and the messages can change. The rules that buyers read cannot. */
-function AfterLaunch({ step, round, home, now, setup, labels, allSees, lateMinutes, mayShowBest, team, agents, conditions, rules, winner, isLive, more, fullAddress }: Props & { step: number; winner: Legal | null; isLive: boolean; more: () => void }) {
+/** The first four steps after the launch. The team, the legal contacts and the messages can always change. The rules that buyers read can change until the first buyer registers. */
+function AfterLaunch({ step, round, home, now, setup, labels, allSees, lateMinutes, mayShowBest, team, agents, conditions, rules, winner, isLive, more, fullAddress, buyerCount }: Props & { step: number; winner: Legal | null; isLive: boolean; more: () => void }) {
     const [data, setData] = useState<Data>(() => startData(setup, now, home.zone, Object.keys(team)));
     const [errors, setErrors] = useState<Errors>({});
     const [state, setState] = useState<'' | 'Saving' | 'Saved'>('');
@@ -159,24 +159,26 @@ function AfterLaunch({ step, round, home, now, setup, labels, allSees, lateMinut
     const [open, setOpen] = useState(false);
     const set: SetData = (key, value) => { setData((all) => ({ ...all, [key]: value })); setState(''); setOpen(true); };
     const shared = { data, set, errors };
-    const isFree = step === TEAM || step === LEGAL || (step === DETAILS && tab === 'Notifications');
+    const isRule = step === 0 || (step === DETAILS && tab !== 'Notifications' && tab !== 'Countdown');
+    const isFree = step === TEAM || step === LEGAL || (step === DETAILS && tab === 'Notifications') || (isRule && buyerCount === 0);
     const save = () => {
         const gaps = step === LEGAL ? legalGaps(data.legal) : {};
         if (Object.keys(gaps).length > 0) { setErrors(gaps); return; }
         const all = toSend(data);
-        const some = step === TEAM ? { helpers: all.helpers } : step === LEGAL ? { legal: all.legal } : { tells: all.tells, options: { near: data.options.near, hour: data.options.hour } };
+        const some = isRule ? { method: data.method, type: data.type, id: data.id, deposit: all.deposit, days: all.days, note: all.note, options: { buyers: data.options.buyers, public: data.options.public, firm: data.options.firm, deposit: data.options.deposit } } : step === TEAM ? { helpers: all.helpers } : step === LEGAL ? { legal: all.legal } : { tells: all.tells, options: { near: data.options.near, hour: data.options.hour } };
         router.put(`/offers/${round.id}/settings`, some, { preserveScroll: true, preserveState: true, onStart: () => setState('Saving'), onSuccess: () => { setErrors({}); setState('Saved'); setOpen(false); }, onError: (wrong) => { setErrors(wrong as Errors); setState(''); } });
     };
     return (
         <>
             {step === DETAILS && <TabRow value={tab} onChange={setTab} />}
-            {!isFree && !(step === DETAILS && tab === 'Countdown') && <div className="mb-5"><Notice>Every buyer read this at the start, so it stays the same for all of them.</Notice></div>}
+            {isRule && isLive && <div className="mb-5"><Notice>{isFree ? 'No buyer has registered yet, so you can still change this. From the first buyer on it stays the same for everyone.' : `${buyerCount === 1 ? '1 buyer has' : `${buyerCount} buyers have`} read these rules already, so they stay the same for all of them. The team, the legal contacts, the messages and more time can still change.`}</Notice></div>}
+            {isRule && errors.method && <p role="alert" className="mb-4 font-medium text-bad">{errors.method}</p>}
             {step === DETAILS && tab === 'Countdown' ? <Clock round={round} zone={home.zone} now={now} isLive={isLive} more={more} rules={rules} toMessages={() => setTab('Notifications')} /> : <>
             <fieldset disabled={!isFree || !isLive} className="min-w-0 disabled:opacity-80"><legend className="sr-only">{campaignSteps[step]?.label}</legend>
                 {step === 0 && <SaleMethod {...shared} />}{step === TEAM && <SalesTeam {...shared} agents={agents} team={team} />}{step === LEGAL && <LegalContacts {...shared} buyer={winner} />}
                 {step === DETAILS && (tab === 'Notifications' ? <div className="grid gap-4"><Notifications data={data} set={set} address={fullAddress} agency={agents[0] ?? home.host} />{!round.endless && <><Switch on={data.options.near} set={(on) => set('options', { ...data.options, near: on })} title="Send SMS to buyers when timer hits 70%" words="Also buyers who started an offer and did not send it." /><Switch on={data.options.hour} set={(on) => set('options', { ...data.options, hour: on })} title="Send SMS 1h before deadline" words="The last call, to every registered buyer." /></>}</div> : <OfferDetails {...shared} tab={tab} now={now} zone={home.zone} address={fullAddress} agency={agents[0] ?? home.host} late={lateMinutes} labels={labels} conditions={conditions} mayShowBest={mayShowBest} sees={allSees} />)}
             </fieldset></>}
-            {step === 0 && <div className="mt-6 grid gap-3"><SmallTitle>The rules every buyer read</SmallTitle><RuleList rules={rules} /></div>}
+            {step === 0 && <div className="mt-6 grid gap-3"><SmallTitle>{buyerCount === 0 ? 'The rules that buyers read' : 'The rules every buyer read'}</SmallTitle><RuleList rules={rules} /></div>}
             {isFree && isLive && <StepFoot left={<span />} state={state}><Button className="min-h-12 max-sm:w-full" disabled={!open} busy={state === 'Saving'} onClick={save}>Save changes</Button></StepFoot>}
         </>
     );

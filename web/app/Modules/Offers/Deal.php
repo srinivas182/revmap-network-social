@@ -33,18 +33,8 @@ final readonly class Deal
     public function open(VisitHome $home, User $by, array $with): Round
     {
         self::refuseIf($home->isRental || ! $home->isOpen, 'Offers are for homes that are for sale, and that people can see.', 'home');
-        $method = $with['method'] ?? 'treaty';
-        $type = $with['type'] ?? 'intent';
-        // A tender is sealed, so nobody sees the others, and nobody is chosen before it closes.
-        $with = [...$with, ...$method === 'tender' ? ['shows' => 'none', 'early' => false, 'late' => false] : [], 'id' => $type === 'serious' || $type !== 'interest' && $with['id']];
-        $state = State::ofAddress($home->fullAddress);
-        $options = isset($with['options']) ? Options::read((array) $with['options'], $method, (bool) ($state->may_show_best ?? false)) : null;
-        $with = $options === null ? $with : [...$with, 'shows' => $options->shows(), 'clock' => in_array('clock', $options->buyers, true), 'ends' => $options->starts === null ? $with['ends'] : CarbonImmutable::now()->addDays(180)];
-        $with['terms']['conditions'] = $options === null ? $with['terms']['conditions'] : ($options->isFirm ? [] : array_keys(Round::CONDITIONS));
-        // Without a countdown nobody can win time, and the seller chooses when they like.
-        $with = $options?->isEndless ? [...$with, 'late' => false, 'early' => true, 'clock' => false] : $with;
-        self::refuseIf($state !== null && ! $state->is_open, "Offers are not open in {$state?->state}.", 'home');
-        self::refuseIf($with['shows'] === 'best' && ! ($state->may_show_best ?? false), 'In this state buyers cannot see the highest price. Choose another option.', 'shows');
+        [$with, $options] = self::arrange($home, $with);
+        [$method, $type] = [$with['method'], $with['type']];
         self::refuseIf(Round::query()->where('listing_id', $home->id)->whereIn('status', ['open', 'agreed'])->exists(), 'This home takes offers already.', 'home');
 
         return DB::transaction(function () use ($home, $by, $with, $method, $type, $options): Round {
@@ -61,6 +51,30 @@ final readonly class Deal
 
             return $round;
         });
+    }
+
+    /**
+     * The rules that belong together, for a new campaign and for one that nobody joined yet.
+     *
+     * @param  array<string, mixed>  $with
+     * @return array{array<string, mixed>, Options|null}
+     */
+    private static function arrange(VisitHome $home, array $with): array
+    {
+        $method = $with['method'] ?? 'treaty';
+        $type = $with['type'] ?? 'intent';
+        // A tender is sealed, so nobody sees the others, and nobody is chosen before it closes.
+        $with = [...$with, ...$method === 'tender' ? ['shows' => 'none', 'early' => false, 'late' => false] : [], 'id' => $type === 'serious' || $type !== 'interest' && $with['id']];
+        $state = State::ofAddress($home->fullAddress);
+        $options = isset($with['options']) ? Options::read((array) $with['options'], $method, (bool) ($state->may_show_best ?? false)) : null;
+        $with = $options === null ? $with : [...$with, 'shows' => $options->shows(), 'clock' => in_array('clock', $options->buyers, true), 'ends' => $options->starts === null ? $with['ends'] : CarbonImmutable::now()->addDays(180)];
+        $with['terms']['conditions'] = $options === null ? $with['terms']['conditions'] : ($options->isFirm ? [] : array_keys(Round::CONDITIONS));
+        // Without a countdown nobody can win time, and the seller chooses when they like.
+        $with = $options?->isEndless ? [...$with, 'late' => false, 'early' => true, 'clock' => false] : $with;
+        self::refuseIf($state !== null && ! $state->is_open, "Offers are not open in {$state?->state}.", 'home');
+        self::refuseIf($with['shows'] === 'best' && ! ($state->may_show_best ?? false), 'In this state buyers cannot see the highest price. Choose another option.', 'shows');
+
+        return [[...$with, 'method' => $method, 'type' => $type], $options];
     }
 
     /**
@@ -150,16 +164,40 @@ final readonly class Deal
     public function settings(Round $round, array $input, User $by): void
     {
         $home = $this->home($round);
+        array_key_exists('method', $input) && $this->change($round, $home, $input, $by);
         $new = array_values(array_diff(array_map(intval(...), $input['helpers'] ?? $round->helpers), $round->helpers));
         $round->update([
             ...(array_key_exists('helpers', $input) ? ['helpers' => array_values(array_map(intval(...), $input['helpers'] ?? []))] : []), ...(array_key_exists('legal', $input) ? ['legal' => array_filter($input['legal'] ?? []) ?: null] : []), ...(isset($input['tells']) ? ['tells' => (bool) $input['tells']] : []),
             ...(isset($input['options']) && $round->options !== null ? ['options' => [...$round->options, ...array_map(boolval(...), array_intersect_key($input['options'], ['near' => true, 'hour' => true]))]] : []),
         ]);
-        $round->step('settings', 'Changed: '.implode(', ', array_keys(array_intersect_key(['helpers' => 1, 'legal' => 1, 'tells' => 1, 'options' => 1], $input)) === [] ? ['nothing'] : array_values(array_intersect_key(['helpers' => 'the sales team', 'legal' => 'the legal contacts', 'tells' => 'the notifications', 'options' => 'the reminders'], $input))).'.', $this->whoIs($by, $home), $by->id);
+        array_intersect_key(['helpers' => 1, 'legal' => 1, 'tells' => 1], $input) === [] && array_key_exists('method', $input) || $round->step('settings', 'Changed: '.implode(', ', array_keys(array_intersect_key(['helpers' => 1, 'legal' => 1, 'tells' => 1, 'options' => 1], $input)) === [] ? ['nothing'] : array_values(array_intersect_key(['helpers' => 'the sales team', 'legal' => 'the legal contacts', 'tells' => 'the notifications', 'options' => 'the reminders'], $input))).'.', $this->whoIs($by, $home), $by->id);
 
         foreach (User::query()->whereKey($new)->get() as $helper) {
             $this->tell($helper, $round, 'helper', 'You look after the offers of a home', "{$home->fullAddress}. {$by->name} chose you. You hear of each offer.", "/offers/{$round->id}");
         }
+    }
+
+    /**
+     * The rules that buyers read. They can change until the first buyer registers, and then they are the same for everyone.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function change(Round $round, VisitHome $home, array $input, User $by): void
+    {
+        DB::transaction(function () use ($round, $home, $input, $by): void {
+            $now = Round::query()->lockForUpdate()->findOrFail($round->id);
+            self::refuseIf($now->status !== 'open', 'This campaign has ended.', 'method');
+            self::refuseIf($now->buyers() > 0, 'A buyer registered in the meantime and read these rules, so they stay as they are.', 'method');
+            $before = Rules::of($now, $home->zone);
+            // The countdown has its own page, so it stays as it runs.
+            $kept = Options::of($now)->toArray();
+            $picked = array_intersect_key((array) ($input['options'] ?? []), ['buyers' => 1, 'public' => 1, 'firm' => 1, 'deposit' => 1]);
+            [$with, $options] = self::arrange($home, ['method' => $input['method'] ?? $now->method, 'type' => $input['type'] ?? $now->type, 'ends' => $now->ends_at, 'late' => $now->late_minutes > 0, 'early' => $now->may_end_early, 'shows' => $now->shows, 'id' => (bool) ($input['id'] ?? $now->needs_id), 'terms' => ['deposit' => (int) ($input['deposit'] ?? $now->terms['deposit']), 'days' => (int) ($input['days'] ?? $now->terms['days']), 'conditions' => $now->terms['conditions'], 'note' => array_key_exists('note', $input) ? $input['note'] : $now->terms['note']], 'options' => [...$kept, ...$picked]]);
+            $now->update(['method' => $with['method'], 'type' => $with['type'], 'options' => [...$now->options ?? [], ...($options?->toArray() ?? [])], 'shows' => $with['shows'], 'has_clock' => $with['clock'], 'needs_id' => $with['id'], 'terms' => $with['terms'], 'late_minutes' => $with['late'] ? $now->late_minutes : 0, 'may_end_early' => $with['early']]);
+            $new = array_values(array_diff(Rules::of($now, $home->zone), $before));
+            $now->step('settings', 'The rules changed before the first buyer. '.($new === [] ? '' : 'Now: '.implode(' ', $new)), $this->whoIs($by, $home), $by->id);
+        });
+        $round->refresh();
     }
 
     /** A little more, with all the same terms. */

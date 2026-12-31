@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Payouts;
 
 use App\Models\User;
+use App\Modules\Integrations\Contracts\ServiceNotes;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,7 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
 /** A member chooses how the money comes, and connects with Stripe on the pages of Stripe. */
 final class StripeController
 {
-    public function __construct(private readonly StripeWay $stripe, private readonly Ways $ways) {}
+    public function __construct(private readonly StripeWay $stripe, private readonly Ways $ways, private readonly ServiceNotes $notes) {}
 
     public function way(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
@@ -44,8 +45,10 @@ final class StripeController
             return Inertia::location($this->stripe->join($profile, $user));
         } catch (Refused $no) {
             report($no);
+            // HQ reads the words of Stripe on the page of this connection. The member only hears what they can do.
+            $this->notes->write('stripe-connect', 'A member could not open Stripe. Stripe says: '.mb_substr($no->getMessage(), 0, 240));
 
-            throw ValidationException::withMessages(['way' => 'Stripe did not open. SRE looks at it. Your bank transfer still works.']);
+            throw ValidationException::withMessages(['way' => 'Stripe is not ready yet, and SRE knows it. Your bank transfer works.']);
         }
     }
 

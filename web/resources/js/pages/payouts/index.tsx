@@ -32,7 +32,7 @@ export default function Payout({ way, stripe, available, leaving, least, most, d
                 </div>
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     {details && <Card title="My details"><div className="flex gap-3"><Landmark size={22} aria-hidden className="mt-0.5 shrink-0 text-ink-soft" /><p><strong className="block font-semibold">Account ending in {details.bankEnd}</strong><span className="block">{details.name}</span><span className="block text-ink-soft">{details.kind}</span><span className="block text-ink-soft">{details.abn ? `ABN ${details.abn}${details.gst ? ', registered for GST' : ''}` : 'No ABN'}</span></p></div>{details.status !== 'refused' && <ButtonLink href="/payout/details" look="line" className="mt-4 w-full">Change</ButtonLink>}</Card>}
-                    {stripe && details?.status === 'ok' && <HowPaid way={way} stripe={stripe} />}
+                    {stripe && details !== null && details.status !== 'refused' && <HowPaid way={way} stripe={stripe} waits={details.status === 'waiting'} />}
                     <Card title="How it works"><ol className="list-decimal space-y-2 pl-5"><li>You choose an amount.</li><li>One person at SRE prepares the payment, and another agrees.</li><li>It goes to your bank, and you get an email.</li></ol><p className="mt-3 text-sm text-ink-soft">This is not tax advice. An accountant can tell you what is right for you.</p></Card>
                 </div>
             </div>
@@ -84,7 +84,7 @@ function PaymentRow({ one }: { one: Payment }) {
 }
 
 /** Bank transfer works for everyone. Stripe is faster for those who want it. */
-function HowPaid({ way, stripe }: { way: string; stripe: Stripe }) {
+function HowPaid({ way, stripe, waits }: { way: string; stripe: Stripe; waits: boolean }) {
     const [busy, setBusy] = useState(false);
     const wrong = (usePage().props.errors as Record<string, string>).way;
     const send = (path: string, data: Record<string, string> = {}) => router.post(path, data, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
@@ -93,9 +93,9 @@ function HowPaid({ way, stripe }: { way: string; stripe: Stripe }) {
         <Card title="How do you want your money?">
             <div role="radiogroup" aria-label="How do you want your money?" className="grid gap-2.5">
                 <button type="button" role="radio" aria-checked={way === 'bank'} disabled={busy} onClick={() => way !== 'bank' && send('/payout/way', { way: 'bank' })} className={row(way === 'bank')}><Landmark size={22} aria-hidden className="shrink-0" /><span className="flex-1"><strong className="block font-semibold">Bank transfer</strong><span className="block text-sm text-ink-soft">SRE pays your account. Nothing more to do.</span></span>{way === 'bank' && <Check size={20} aria-hidden />}</button>
-                <button type="button" role="radio" aria-checked={way === 'stripe'} disabled={busy} onClick={() => stripe.isReady ? way !== 'stripe' && send('/payout/way', { way: 'stripe' }) : send('/payout/stripe')} className={row(way === 'stripe')}><CreditCard size={22} aria-hidden className="shrink-0" /><span className="flex-1"><strong className="block font-semibold">Stripe</strong><span className="block text-sm text-ink-soft">{stripe.isReady ? 'Stripe knows you, and pays the account you gave there.' : stripe.isStarted ? `${stripe.note ?? 'You are not finished at Stripe.'} Press to go on.` : 'You show your ID at Stripe once. Then it pays by itself.'}</span></span>{way === 'stripe' && <Check size={20} aria-hidden />}</button>
+                <button type="button" role="radio" aria-checked={way === 'stripe'} disabled={busy || waits} onClick={() => stripe.isReady ? way !== 'stripe' && send('/payout/way', { way: 'stripe' }) : send('/payout/stripe')} className={`${row(way === 'stripe')} disabled:opacity-60`}><CreditCard size={22} aria-hidden className="shrink-0" /><span className="flex-1"><strong className="block font-semibold">Stripe</strong><span className="block text-sm text-ink-soft">{waits ? 'Opens as soon as SRE has checked your details. You get an email.' : stripe.isReady ? 'Stripe knows you, and pays the account you gave there.' : stripe.isStarted ? `${stripe.note ?? 'You are not finished at Stripe.'} Press to go on.` : 'You show your ID at Stripe once. Then it pays by itself.'}</span></span>{way === 'stripe' && <Check size={20} aria-hidden />}</button>
             </div>
-            {stripe.isReady && <button type="button" disabled={busy} onClick={() => send('/payout/stripe')} className="mt-2 min-h-11 font-medium text-action-dark hover:underline">Change my bank account at Stripe</button>}
+            {stripe.isReady && !waits && <button type="button" disabled={busy} onClick={() => send('/payout/stripe')} className="mt-2 min-h-11 font-medium text-action-dark hover:underline">Change my bank account at Stripe</button>}
             {wrong && <p role="alert" className="mt-2 font-medium text-bad">{wrong}</p>}
         </Card>
     );

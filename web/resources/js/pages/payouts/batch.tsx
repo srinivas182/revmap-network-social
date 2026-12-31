@@ -39,6 +39,7 @@ export default function BatchPage({ batch, payments, missing, why }: Props) {
                             {wrong && <div className="mt-3"><Notice tone="bad">{wrong}</Notice></div>}
                             <div className="mt-4 grid grid-cols-2 gap-2.5"><Button look="line" className="px-3" onClick={() => setAsk('back')}>Send back</Button><Button className="px-3" busy={busy} disabled={why !== null || missing.length > 0} onClick={() => send('agree')}>Agree and pay</Button></div>
                         </>}
+                        {batch.status === 'prepared' && batch.way !== 'stripe' && <div className="mt-4 border-t border-line pt-4"><h3 className="mb-2 font-semibold">What comes next</h3><ol className="list-decimal space-y-1.5 pl-5"><li>Another person of HQ signs in, opens this page and presses Agree and pay.</li><li>Then the bank file is here, to download.</li><li>SRE pays it at its bank, and types the receipt number here.</li></ol></div>}
                         {batch.atDesk && <AtDesk batch={batch} onStop={() => setAsk('stop')} />}
                         {batch.status === 'stuck' && <><p className="mt-3">Trying again is safe. Nobody is paid twice.</p><div className="mt-4 grid grid-cols-2 gap-2.5"><Button look="line" className="px-3" onClick={() => setAsk('stop')}>Take it back</Button><Button className="px-3" busy={busy} onClick={() => send('again')}>Try again</Button></div></>}
                     </Card>

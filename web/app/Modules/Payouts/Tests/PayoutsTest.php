@@ -6,6 +6,7 @@ namespace App\Modules\Payouts\Tests;
 
 use App\Models\User;
 use App\Modules\Integrations\Contracts\Credentials;
+use App\Modules\Integrations\Contracts\ServiceNotes;
 use App\Modules\Ledger\Books;
 use App\Modules\Ledger\Contracts\Account;
 use App\Modules\Ledger\Contracts\Balance;
@@ -54,6 +55,9 @@ beforeEach(function (): void {
                 return [200, ['id' => 'acct_sre', 'country' => $bank->country]];
             }
             if ($path === 'accounts' && $isPost) {
+                if ($bank->closed ?? false) {
+                    return $no('', 'You can only create new accounts if you have signed up for Connect.');
+                }
                 expect($request['country'])->toBe('AU');
                 $id = 'acct_'.(count($bank->accounts) + 1);
 
@@ -566,4 +570,28 @@ it('says at once that a bank number cannot be right', function (): void {
     $this->postJson('/payout/details/bank', ['holder' => '12', 'bsb' => '111-111', 'number' => '00000000'])->assertJsonValidationErrors(['holder', 'bsb', 'number']);
     $this->postJson('/payout/details/bank', ['holder' => 'Jack Doyle', 'bsb' => '063 000', 'number' => '1234 5678'])->assertOk();
     expect(Profile::query()->count())->toBe(0);
+});
+
+it('says that the GST does not fit before a request goes to SRE, and not at the payment', function (): void {
+    // Signed without GST. Later the register says something else.
+    $user = ($this->member)(10000, ['tax' => 'abn', 'abn' => '51824753556']);
+    $this->travel(2)->days();
+    $this->bank->register['Gst'] = '2020-01-01';
+    $this->actingAs($user)->post('/payout', ['amount' => 5000])->assertSessionHasErrors('amount');
+    expect(Withdrawal::query()->exists())->toBeFalse()->and(($this->sums)($user)['ready'])->toBe(10000)->and(Profile::query()->sole()->reason)->toContain('registered for GST');
+    // Signed once more, with GST. Now it goes through to the bank file.
+    $this->post('/payout/details', [...$this->form, 'tax' => 'abn', 'abn' => '51824753556'])->assertSessionHasNoErrors();
+    Profile::query()->update(['bank_at' => now()->subDays(10)]);
+    $this->post('/payout', ['amount' => 5000])->assertSessionHasNoErrors();
+    expect(Profile::query()->sole()->gst)->toBeTrue()->and(($this->pay)()->status)->toBe('sent');
+});
+
+it('tells HQ what Stripe says when a member cannot connect', function (): void {
+    $user = ($this->member)(10000);
+    $this->keys += ['stripe' => ['secret_key' => 'sk_test_1'], 'stripe-connect' => []];
+    $notes = $this->mock(ServiceNotes::class);
+    $notes->shouldReceive('write')->once()->withArgs(fn (string $service, string $note): bool => $service === 'stripe-connect' && str_contains($note, 'Stripe says: '));
+    $this->bank->closed = true;
+    $this->actingAs($user)->post('/payout/stripe')->assertSessionHasErrors(['way' => 'Stripe is not ready yet, and SRE knows it. Your bank transfer works.']);
+    expect(Profile::query()->sole()->way)->toBe('bank');
 });

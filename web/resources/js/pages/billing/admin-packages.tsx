@@ -81,7 +81,7 @@ export default function Packages(props: Props) {
             {errors.on && <div className="mb-4"><Notice tone="bad">{errors.on}</Notice></div>}
             <div className="mb-4"><Chips label="What to see" items={(Object.keys(about) as Part[]).map((key) => ({ key, label: about[key].label, total: key === 'codes' ? codes.filter((one) => one.on).length : count(key) }))} value={seen} onChange={setSeen} /></div>
             <p className="mb-4 text-ink-soft">{words}</p>
-            {seen === 'homes' && <div className="mb-4 lg:mb-5"><SettingRows title="Paying later" rows={numbers.homes} /></div>}
+            {seen === 'homes' && <div className="mb-4 lg:mb-5"><SettingRows title="Rules for all listing packages" rows={numbers.homes} /></div>}
             {seen === 'seen' && numbers.seen.length > 0 && <div className="mb-4 grid gap-4 lg:mb-5"><SettingRows title="Boost by raising the SNB" rows={numbers.seen} /><Notice>Agents type how much the SNB goes up, on the page Boost property ranking. Boosts with a fixed price and days are not sold any more. What was bought runs to its end.</Notice></div>}
             {seen !== 'codes' && !(bySnb && seen === 'seen') && (here.length === 0 ? <Card><Start part={seen} /></Card> : <ul className={`grid gap-4 md:grid-cols-2 lg:gap-5 ${here.length > 4 || here.length === 3 ? 'xl:grid-cols-3' : here.length === 4 ? '2xl:grid-cols-4' : ''}`}>{here.map((one) => <Box key={one.id} one={one} campaigns={campaigns} kinds={kinds} icon={icon} colour={colour} open={setOpen} />)}</ul>)}
             {seen === 'codes' && <Card>
