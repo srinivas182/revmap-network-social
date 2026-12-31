@@ -25,6 +25,14 @@ final readonly class Cashier
 
     public function ask(User $user, int $gross): Withdrawal
     {
+        // First the register, then the request. So a payment is not sent back later for something that we could have said now.
+        $known = Profile::query()->where('user_id', $user->id)->where('status', '<>', 'refused')->first();
+        $wrong = $known === null ? null : $this->changed($user->id, $known->abn, $known->gst);
+
+        if ($wrong !== null) {
+            throw ValidationException::withMessages(['amount' => $wrong]);
+        }
+
         $made = DB::transaction(function () use ($user, $gross): Withdrawal {
             // Two presses at once wait for each other here, so the same money cannot leave twice.
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
@@ -304,14 +312,27 @@ final readonly class Cashier
     /** The register is asked again just before paying, because an ABN can end and GST can stop. */
     private function stillTrue(Withdrawal $one): void
     {
-        $found = $one->to['abn'] === null ? null : $this->register->look($one->to['abn']);
+        $wrong = $this->changed($one->user_id, $one->to['abn'], $one->to['gst']);
+        $wrong === null || $this->fail($one, $wrong, ['asked']);
+    }
 
-        if ($found === null || ($found['active'] && $found['gst'] === $one->to['gst'])) {
-            return;
+    /** Asks the register, and closes the details when they do not fit any more. Null when all is well, or when the register does not answer. */
+    private function changed(int $userId, ?string $abn, bool $gst): ?string
+    {
+        $found = $abn === null ? null : $this->register->look($abn);
+
+        if ($found === null || ($found['active'] && $found['gst'] === $gst)) {
+            return null;
         }
 
-        Profile::query()->where('user_id', $one->user_id)->update(['status' => 'refused', 'reason' => $found['active'] ? 'Your GST registration changed. Please go through your details again.' : 'The register says that your ABN is not active. Please go through your details again.']);
-        $this->fail($one, $found['active'] ? 'Your GST registration changed. Please go through your tax details again.' : 'Your ABN is not active any more. Please go through your tax details again.', ['asked']);
+        $words = match (true) {
+            ! $found['active'] => 'The register says that your ABN is not active. Please go through your tax details again.',
+            $found['gst'] => 'The register says that you are registered for GST, and your details here say no. Please go through them once more. The page fills it in for you.',
+            default => 'The register says that you are not registered for GST any more. Please go through your tax details again.',
+        };
+        Profile::query()->where('user_id', $userId)->update(['status' => 'refused', 'reason' => $words]);
+
+        return $words;
     }
 
     private function stand(Withdrawal $one, string $code, string $words): void

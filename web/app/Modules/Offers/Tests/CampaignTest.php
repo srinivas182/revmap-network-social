@@ -146,7 +146,7 @@ it('changes who helps, the legal contacts and the messages after the launch, and
     $round = ($this->open)(['options' => ['buyers' => ['count'], 'public' => []]]);
     $leo = User::factory()->create(['name' => 'Leo Office']);
     app(People::class)->add($leo, Role::Staff, Agency::query()->where('name', 'Bay Realty')->sole(), 'active');
-    $this->put("/offers/{$round->id}/settings", ['helpers' => [$leo->id], 'legal' => ['firm' => 'Bay Law', 'name' => 'Lee', 'email' => 'lee@example.test', 'phone' => '0412 345 678'], 'tells' => false, 'options' => ['near' => false, 'hour' => true], 'deposit' => 50])->assertSessionHasNoErrors();
+    $this->put("/offers/{$round->id}/settings", ['helpers' => [$leo->id], 'legal' => ['firm' => 'Bay Law', 'name' => 'Lee', 'email' => 'lee@example.test', 'phone' => '0412 345 678'], 'tells' => false, 'options' => ['near' => false, 'hour' => true], 'deposit' => 15])->assertSessionHasNoErrors();
     expect($round->refresh())->helpers->toBe([$leo->id])->tells->toBeFalse()->and($round->legal['firm'])->toBe('Bay Law')->and($round->options['near'])->toBeFalse()->and($round->terms['deposit'])->toBe(10)->and(($this->alerts)($leo))->toBe(['You look after the offers of a home']);
     $this->put("/offers/{$round->id}/settings", ['helpers' => [$this->tom->id]])->assertSessionHasErrors('helpers.0');
     $this->actingAs($this->ben)->put("/offers/{$round->id}/settings", ['tells' => true])->assertNotFound();
@@ -161,4 +161,35 @@ it('keeps the whole form of the old site: middle name, address, document, a bank
     $send(['firm' => 'Kim Law', 'email' => 'kim@example.test', 'phone' => '0412 345 678', 'street' => '1 Law Street', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220', 'reference' => 'K-1'], ['date' => '2027-05-20'])->assertSessionHasNoErrors();
     $offer = $round->offers()->sole();
     expect($offer->details['buyers'][0]['suburb'])->toBe('Lara')->and($offer->legal['street'])->toBe('1 Law Street')->and(DB::table('offers')->value('details'))->not->toContain('X1');
+});
+
+it('changes the rules until the first buyer registers, and never after that', function (): void {
+    $round = ($this->open)(['options' => ['buyers' => ['count', 'clock'], 'public' => []]]);
+    $ends = $round->ends_at;
+    $rules = ['method' => 'treaty', 'type' => 'serious', 'id' => false, 'deposit' => 5, 'days' => 45, 'note' => 'The shed goes', 'options' => ['buyers' => ['count', 'firm'], 'public' => ['count', 'clock'], 'firm' => true, 'deposit' => 20000]];
+    $this->actingAs($this->ben)->put("/offers/{$round->id}/settings", $rules)->assertNotFound();
+    $this->actingAs($this->mia)->put("/offers/{$round->id}/settings", [...$rules, 'deposit' => 50])->assertSessionHasErrors('deposit');
+    $this->put("/offers/{$round->id}/settings", $rules)->assertSessionHasNoErrors();
+    $round->refresh();
+    // Serious buyers always show who they are. The countdown is not touched.
+    expect($round->type)->toBe('serious')->and($round->needs_id)->toBeTrue()->and($round->has_clock)->toBeFalse()->and($round->ends_at->equalTo($ends))->toBeTrue()
+        ->and($round->terms)->toMatchArray(['deposit' => 5, 'days' => 45, 'conditions' => [], 'note' => 'The shed goes'])->and($round->options)->toMatchArray(['buyers' => ['count', 'firm'], 'public' => ['count', 'clock'], 'firm' => true, 'deposit' => 20000, 'near' => true])
+        ->and((string) $round->steps()->latest('id')->reorder('id', 'desc')->first()?->words)->toContain('The rules changed before the first buyer')->toContain('no conditions');
+    // A tender is sealed, whatever was ticked.
+    $this->put("/offers/{$round->id}/settings", [...$rules, 'method' => 'tender', 'options' => ['buyers' => ['count', 'best'], 'public' => ['best'], 'firm' => false]])->assertSessionHasNoErrors();
+    expect($round->refresh()->options)->toMatchArray(['buyers' => [], 'public' => []])->and($round->shows)->toBe('none')->and($round->may_end_early)->toBeFalse()->and($round->late_minutes)->toBe(0);
+
+    $this->actingAs($this->ben)->post("/offers/{$round->id}/register")->assertSessionHasNoErrors();
+    $this->actingAs($this->mia)->put("/offers/{$round->id}/settings", $rules)->assertSessionHasErrors('method');
+    expect($round->refresh()->method)->toBe('tender');
+    // The team and the messages still change.
+    $this->put("/offers/{$round->id}/settings", ['tells' => false])->assertSessionHasNoErrors();
+    expect($round->refresh()->tells)->toBeFalse();
+});
+
+it('keeps a paused countdown paused when the rules change', function (): void {
+    $round = ($this->open)(['options' => ['buyers' => ['count', 'clock'], 'public' => []]]);
+    $round->update(['options' => [...$round->options, 'paused' => 3600]]);
+    $this->put("/offers/{$round->id}/settings", ['method' => 'treaty', 'type' => 'intent', 'id' => false, 'deposit' => 10, 'days' => 60, 'options' => ['buyers' => ['count'], 'public' => [], 'firm' => false]])->assertSessionHasNoErrors();
+    expect($round->refresh()->pausedFor())->toBe(3600);
 });

@@ -35,6 +35,12 @@ final class FeePart extends Model
         return ['from_on' => 'immutable_date', 'to_on' => 'immutable_date', 'due_on' => 'immutable_date', 'is_first' => 'boolean', 'told_at' => 'immutable_datetime'];
     }
 
+    /** Which payment this is, for the invoice and for the list of what comes. */
+    public function words(): string
+    {
+        return $this->is_first ? 'first payment' : ($this->from_on === null ? ($this->why ?? 'the rest, after '.Campaign::REST_AFTER.' days') : "{$this->from_on->format('j M')} to {$this->to_on?->format('j M')}");
+    }
+
     /** @return BelongsTo<FeePlan, $this> */
     public function plan(): BelongsTo
     {

@@ -10,6 +10,7 @@ import { KpiGrid } from '@/ui/kpi';
 import { PageNumbers } from '@/ui/page-numbers';
 import { Chips } from '../sharing/tabs';
 import { BillStatus, type Bill } from './bill-status';
+import { ComingBill, type Coming } from './coming';
 
 type Row = Bill & { order: number; who: string; email: string; payer: string; kind: string; paidAt: string | null; left: number; back: Back[] };
 /** Money that went back. It stands on a line of its own, under the payment. */
@@ -17,12 +18,12 @@ type Back = { id: number; number: string | null; cents: number; at: string; why:
 type Line = Row & { refund?: Back };
 const sent: Record<string, string> = { done: 'Given back', failed: 'Not sent' };
 type Props = {
-    kind: string; title: string; words: string; kinds: Record<string, string>; state: string; states: Record<string, string>; search: string; page: number; pages: number; found: number; show: number;
+    coming: Coming[]; kind: string; title: string; words: string; kinds: Record<string, string>; state: string; states: Record<string, string>; search: string; page: number; pages: number; found: number; show: number;
     sums: { total: number; paid: number; open: number; open_count: number; late: number; late_count: number }; bills: Row[];
 };
 
 /** One page for every kind of invoice. The kind stands in the address, so each has its own line in the menu. */
-export default function Invoices({ kind, title, words, kinds, state, states, search, page, pages, found, show, sums, bills }: Props) {
+export default function Invoices({ coming, kind, title, words, kinds, state, states, search, page, pages, found, show, sums, bills }: Props) {
     const [text, setText] = useState(search);
     const asked = (more: Record<string, string | number>) => Object.fromEntries(Object.entries({ kind, state, search: text.trim(), show, ...more }).filter(([key, value]) => value !== '' && value !== 'all' && !(key === 'show' && value === 25) && !(key === 'page' && value === 1)));
     const go = (more: Record<string, string | number>) => router.get('/admin/invoices', asked(more), { preserveState: true, preserveScroll: true });
@@ -38,6 +39,7 @@ export default function Invoices({ kind, title, words, kinds, state, states, sea
             ]} />
             {/* On a phone the menu is closed, so the kinds stand here too. */}
             <nav aria-label="Kind of invoice" className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:hidden">{Object.entries(kinds).map(([key, label]) => <Link key={key} href={key === 'all' ? '/admin/invoices' : `/admin/invoices?kind=${key}`} aria-current={key === kind ? 'page' : undefined} className="flex min-h-11 items-center rounded-pill border border-line-strong bg-surface px-4 font-medium whitespace-nowrap aria-[current]:border-action aria-[current]:bg-action aria-[current]:text-white">{label.replace(' invoices', '')}</Link>)}</nav>
+            {coming.length > 0 && <div className="mb-4 xl:mb-5"><ComingBill isHq rows={coming} /></div>}
             <Card>
                 <form role="search" onSubmit={(event) => { event.preventDefault(); go({ page: 1 }); }} className="mb-4 flex items-end gap-2.5"><div className="min-w-0 flex-1"><TextField label="Invoice number, order ID, name, email or home" type="search" value={text} onChange={(event) => setText(event.target.value)} /></div><Button type="submit" className="min-h-12"><Search size={18} aria-hidden />Search</Button></form>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><Chips label="Status" items={Object.entries(states).map(([key, label]) => ({ key, label }))} value={state} onChange={(key) => go({ state: key, page: 1 })} />

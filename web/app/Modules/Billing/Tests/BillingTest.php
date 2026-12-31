@@ -813,3 +813,33 @@ it('costs more to pay later, as HQ says, and never more to pay now', function ()
     $other = ($this->home)();
     $this->actingAs($this->owner)->get("/publish?homes={$other->id}")->assertInertia(fn ($page) => $page->where('extra', 25));
 });
+
+it('shows an agent and HQ what waits for the monthly bill of the agency, since no invoice is there yet', function (): void {
+    ($this->sell)('extended_sale', "300000\t600\n400000\t700\n1000000\t1200");
+    app(Settings::class)->set('billing.later-extra', 10, 'test');
+    $this->withoutMiddleware(EnsureRecentSignIn::class)->actingAs($this->admin)->put('/admin/money/monthly', ['agency' => $this->agency->id, 'limit' => 5000])->assertSessionHasNoErrors();
+    $agents = array_map(function (string $name): User {
+        $user = User::factory()->create(['name' => $name]);
+        $member = app(People::class)->add($user, Role::Agent, $this->agency, 'active');
+        // They may not see the money of the agency.
+        $member->update(['permissions' => ['listings']]);
+        $user->forceFill(['last_role' => (string) $member->id])->save();
+
+        return $user;
+    }, ['Priya Agent', 'Noah Agent']);
+    ($this->on)('2027-02-02');
+    $home = ($this->home)(['agent_id' => $agents[0]->id, 'price' => 300000]);
+    $this->actingAs($this->owner)->from('/publish')->post('/publish', ['homes' => [$home->id], 'campaign' => 'extended_sale', 'monthly' => true])->assertSessionHasNoErrors();
+    app(Listings::class)->save($home->refresh(), ['price' => 400000], null);
+    $this->artisan('billing:run');
+    ($this->move)($home, Status::Sold);
+    $this->artisan('billing:run');
+    $rows = $this->actingAs($agents[0])->get('/billing')->assertOk()->inertiaProps('coming');
+    $why = implode(' | ', array_column($rows, 'why'));
+    expect(collect($rows)->pluck('amount')->sort()->values()->all())->toBe([10000, 33000, 33000])->and(array_unique(array_column($rows, 'on')))->toBe(['2027-03-01'])->and($rows[0]['payer'])->toBe('Bay Realty')->and($why)->toContain('first payment')->toContain('the difference')->toContain('the rest');
+    // Another agent of the same office does not read it, and the owner does.
+    expect($this->actingAs($agents[1])->get('/billing')->inertiaProps('coming'))->toBe([])->and($this->actingAs($this->owner)->get('/billing')->inertiaProps('coming'))->toHaveCount(3);
+    expect($this->actingAs($this->admin)->get('/admin/invoices')->inertiaProps('coming'))->toHaveCount(3)->and($this->get('/admin/invoices?search=nobody')->inertiaProps('coming'))->toBe([])->and($this->get('/admin/invoices?kind=early')->inertiaProps('coming'))->toBe([]);
+    ($this->on)('2027-03-01');
+    expect($this->get('/admin/invoices')->inertiaProps('coming'))->toBe([])->and(Bill::query()->whereNotNull('number')->sole()->total)->toBe(76000);
+});

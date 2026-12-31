@@ -11,13 +11,14 @@ import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 import { BillStatus, type Bill } from './bill-status';
+import { ComingBill, type Coming } from './coming';
 
 type Payer = { name: string; email: string; abn: string | null };
 type Show = 'all' | 'homes' | 'early' | 'subscription' | 'other';
 const tabs: [Show, string][] = [['all', 'All'], ['homes', 'Homes'], ['early', 'Early Access'], ['subscription', 'Subscription'], ['other', 'Other']];
-type Props = { refused: { id: number; lender: string; words: string; reason: string | null; on: string }[]; show: Show; kinds: Record<Show, number>; self: boolean; monthly: { limit: number; used: number; on: string; next: number } | null; payer: Payer; method: string | null; owed: number; owedCount: number; late: number; months: { at: string; total: number }[]; next: { id: number; on: string; amount: number; words: string; home: string | null; mayChange: boolean }[]; bills: (Bill & { payer: string | null; back: { number: string; amount: number }[] })[]; older: string | null; newer: string | null };
+type Props = { coming: Coming[]; refused: { id: number; lender: string; words: string; reason: string | null; on: string }[]; show: Show; kinds: Record<Show, number>; self: boolean; monthly: { limit: number; used: number; on: string; next: number } | null; payer: Payer; method: string | null; owed: number; owedCount: number; late: number; months: { at: string; total: number }[]; next: { id: number; on: string; amount: number; words: string; home: string | null; mayChange: boolean }[]; bills: (Bill & { payer: string | null; back: { number: string; amount: number }[] })[]; older: string | null; newer: string | null };
 
-export default function Billing({ refused, show, kinds, self, monthly, payer, method, owed, owedCount, late, months, next, bills, older, newer }: Props) {
+export default function Billing({ coming, refused, show, kinds, self, monthly, payer, method, owed, owedCount, late, months, next, bills, older, newer }: Props) {
     const mayOpen = useMayOpen();
     const [open, setOpen] = useState<'details' | 'forget' | null>(null);
     const year = months.reduce((sum, one) => sum + one.total, 0);
@@ -37,6 +38,7 @@ export default function Billing({ refused, show, kinds, self, monthly, payer, me
             ]} />
             <div className="grid gap-4 2xl:grid-cols-[1.7fr_1fr] 2xl:items-start xl:gap-5">
                 <div className="grid min-w-0 gap-4 xl:gap-5">
+                    <ComingBill rows={coming} />
                     <Card title="Every invoice">
                         <nav aria-label="Kind of invoice" className="mb-4 flex flex-wrap gap-2">{tabs.filter(([key]) => key === 'all' || key === show || kinds[key] > 0).map(([key, label]) => <Link key={key} href={key === 'all' ? '/billing' : `/billing?show=${key}`} preserveScroll aria-current={show === key ? 'page' : undefined} className={`flex min-h-11 items-center gap-1.5 rounded-pill border px-4 font-medium ${show === key ? 'border-action bg-action text-white' : 'border-line-strong bg-surface hover:bg-canvas'}`}>{label}<span className={show === key ? '' : 'text-ink-soft'}>{kinds[key]}</span></Link>)}</nav>
                         <DataTable caption="Invoices" rows={bills} rowKey={(one) => one.id} empty={<Empty title="No invoices yet">They appear here when you buy something.</Empty>} columns={[
