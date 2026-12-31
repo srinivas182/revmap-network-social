@@ -66,6 +66,16 @@ it('counts what really happened, and compares it with the days before', function
         ->and(collect($page->inertiaProps('months'))->firstWhere('at', '2027-02'))->toBe(['at' => '2027-02', 'sold' => 1, 'leads' => 3]);
 });
 
+it('shows an agent the same homes as their own list, also those that another agent leads', function (): void {
+    $this->quiet->update(['with_agents' => [$this->mia->id]]);
+    $page = $this->actingAs($this->mia)->get('/results')->assertOk();
+    $mine = collect($page->inertiaProps('status'))->pluck('value', 'key');
+    $list = Listing::query()->where(fn ($any) => $any->where('agent_id', $this->mia->id)->orWhereJsonContains('with_agents', $this->mia->id));
+    expect($mine['active'])->toBe(2)->and($mine['sold'])->toBe(2)->and($mine['draft'])->toBe(0)->and($mine->sum())->toBe($list->count())->and($page->inertiaProps('shared'))->toBe(1)
+        ->and($page->inertiaProps('now.market'))->toBe(1);
+    expect($this->actingAs($this->owner)->get('/results')->inertiaProps('shared'))->toBe(0);
+});
+
 it('opens exactly the records behind each number', function (): void {
     $this->actingAs($this->owner);
 

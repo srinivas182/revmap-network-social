@@ -58,6 +58,7 @@ Route::middleware(['auth', 'staff:money'])->prefix('admin')->group(function (): 
         Route::get('/download', 'download')->middleware('throttle:form');
     });
     Route::controller(PlanFormController::class)->prefix('packages/plan')->group(function (): void {
+        Route::get('/early', 'early');
         Route::get('/{kind}/new', 'add')->whereIn('kind', ['early', 'offers']);
         Route::get('/{id}', 'show')->whereNumber('id');
         Route::post('/{kind}', 'store')->whereIn('kind', ['early', 'offers'])->middleware('recent');

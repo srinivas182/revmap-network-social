@@ -44,8 +44,27 @@ export default function PackageForm({ campaigns, kinds, today, product, split, o
     const tier = (at: number, change: Partial<Tier>) => form.setData('rows', data.rows.map((row, index) => (index === at ? { ...row, ...change } : row)));
     const [tryAt, setTryAt] = useState(0);
     const sum = data.levels.reduce((all, one) => all + number(one), 0);
-    const seen = [...new Set([product?.kinds.join(',') ?? '', ...kinds.map((one) => one.value)])].filter((one) => one !== '');
     const kindName = (value: string) => value.split(',').map((one) => kinds.find((some) => some.value === one)?.label ?? one).join(', ');
+    /** What a home is and whether it is sold or let, in one choice. The first packages are for every type, and may stay so. */
+    const rents = ['residential', 'commercial', 'holiday'];
+    const isRental = campaign?.rental ?? false;
+    const more = product && !kinds.some((one) => one.value === product.kinds.join(',')) ? [product.kinds.join(',')] : [];
+    const wasRental = campaigns.find((one) => one.value === product?.campaign)?.rental ?? false;
+    const types = [
+        ...more.map((value) => ({ value: `${wasRental ? 'rent' : 'sale'}:${value}`, label: value === '' ? (wasRental ? 'Every rental, as it is now' : 'Every sale, as it is now') : `${kindName(value)} ${wasRental ? 'rent' : 'sale'}` })),
+        ...kinds.filter((one) => one.value !== 'holiday').map((one) => ({ value: `sale:${one.value}`, label: `${one.label} sale` })),
+        ...kinds.filter((one) => rents.includes(one.value)).map((one) => ({ value: `rent:${one.value}`, label: one.value === 'holiday' ? one.label : `${one.label} rent` })),
+    ];
+    const type = `${isRental ? 'rent' : 'sale'}:${data.kinds}`;
+    /** The package types follow the listing type: three for a sale, one for a rental. */
+    const pick = (value: string) => {
+        const [way = 'sale', kind = ''] = value.split(':');
+        const next = campaigns.filter((one) => one.rental === (way === 'rent'));
+        const now = next.find((one) => one.value === data.campaign) ?? next[0];
+        form.setData({ ...data, kinds: kind, campaign: now?.value ?? data.campaign, name: data.name === '' || campaigns.some((one) => one.label === data.name) ? (now?.label ?? data.name) : data.name });
+    };
+    /** Low to high, as soon as every row has its amount. */
+    const inOrder = () => { if (data.rows.every((one) => one.upto !== '')) form.setData('rows', [...data.rows].sort((a, b) => number(a.upto) - number(b.upto))); };
 
     // The example: one row of the table, divided as it would be on the day the package is over.
     const row = data.rows[Math.min(tryAt, data.rows.length - 1)] ?? empty;
@@ -77,28 +96,28 @@ export default function PackageForm({ campaigns, kinds, today, product, split, o
             <form onSubmit={send} noValidate className="grid gap-4 xl:grid-cols-[1fr_19rem] xl:items-start xl:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     <Card title="Package details"><div className="grid gap-4 sm:grid-cols-2">
-                        <SelectField label="Package for" required options={[{ value: '', label: 'Agent and seller' }, { value: 'agent', label: 'Agent' }, { value: 'seller', label: 'Seller' }]} value={data.for} onChange={(event) => form.setData('for', event.target.value)} error={errors.for} help="Who may choose it and pays for it" />
-                        <SelectField label="Listing type" required options={[{ value: '', label: campaign?.rental ? 'Every rental' : 'Every sale' }, ...seen.map((value) => ({ value, label: `${kindName(value)} ${campaign?.rental ? 'rental' : 'sale'}` }))]} value={data.kinds} onChange={(event) => form.setData('kinds', event.target.value)} error={errors.kinds} help="One for a special type wins over one for every type" />
-                        <SelectField label="Package type" required options={campaigns.map((one) => ({ value: one.value, label: one.label }))} value={data.campaign} onChange={(event) => { const next = campaigns.find((one) => one.value === event.target.value); form.setData({ ...data, campaign: event.target.value, name: data.name === '' || campaigns.some((one) => one.label === data.name) ? (next?.label ?? data.name) : data.name }); }} error={errors.campaign} />
+                        <SelectField label="Package for" required options={[...(product && product.for === null ? [{ value: '', label: 'Agent and seller, as it is now' }] : product ? [] : [{ value: '', label: 'Choose' }]), { value: 'agent', label: 'Agent' }, { value: 'seller', label: 'Seller' }]} value={data.for} onChange={(event) => form.setData('for', event.target.value)} error={errors.for} help={product?.for === null && data.for !== '' ? `The ${data.for === 'agent' ? 'seller' : 'agent'} can no longer choose it. Add a package for them too` : 'Who may choose it and pays for it'} />
+                        <SelectField label="Listing type" required options={[...(product ? [] : [{ value: 'sale:', label: 'Choose' }]), ...types]} value={type} onChange={(event) => pick(event.target.value)} error={errors.kinds} help={more.includes('') ? 'A package for one type wins over one for every type' : 'What kind of property, and whether it is for sale or for rent'} />
+                        <SelectField label="Package type" required options={campaigns.filter((one) => one.rental === isRental).map((one) => ({ value: one.value, label: one.label }))} value={data.campaign} onChange={(event) => { const next = campaigns.find((one) => one.value === event.target.value); form.setData({ ...data, campaign: event.target.value, name: data.name === '' || campaigns.some((one) => one.label === data.name) ? (next?.label ?? data.name) : data.name }); }} error={errors.campaign} />
                         <TextField label="Fair start fee (%)" required inputMode="numeric" {...text('start')} help={campaign?.byDay ? 'The part for the listing. It never goes back' : campaign?.rental ? 'What is paid of the price' : 'Paid now. The rest after 30 days, or when it is sold'} />
                         {campaign?.byDay && <TextField label="Days that the rest is counted over" required inputMode="numeric" {...text('days')} help="All is paid at the start. Unused days go back when it is sold" />}
                         <div className="sm:col-span-2"><TextField label="Increased Social Marketing Bonus distribution (%)" required inputMode="decimal" {...text('raise')} help="When an agent pays extra to raise the bonus: this part of the extra is for people who share" /></div>
                         <TextField label="Name" required maxLength={60} {...text('name')} /><TextField label="Short text" maxLength={160} {...text('summary')} help="Under the name, where people choose" />
                     </div></Card>
                     <Card title="Commission tiers" note={`${data.rows.length} ${data.rows.length === 1 ? 'row' : 'rows'}`}>
-                        <div className="mb-4 grid gap-4 sm:grid-cols-2"><SelectField label="Prices as" options={[{ value: 'percent', label: 'Percent of the listing amount' }, { value: 'fee', label: 'A fee in dollars' }]} value={data.way} onChange={(event) => form.setData('way', event.target.value)} help="Changing this keeps what you typed" /><TextField label="Counts from" type="date" future required min={today} value={data.starts_on} onChange={(event) => form.setData('starts_on', event.target.value)} error={errors.starts_on} help={product?.from ? `The price now counts since ${formatDate(product.from)}` : undefined} /></div>
+                        <div className="mb-4 grid gap-4 sm:grid-cols-2"><SelectField label="Prices as" options={[{ value: 'percent', label: 'Percent of the listing amount' }, { value: 'fee', label: 'A fee in dollars' }]} value={data.way} onChange={(event) => form.setData('way', event.target.value)} help="Changing this keeps what you typed" /><TextField label="This price starts on" type="date" future required min={today} value={data.starts_on} onChange={(event) => form.setData('starts_on', event.target.value)} error={errors.starts_on} help={product?.from ? `Leave it at today, or plan a new price. The price now started on ${formatDate(product.from)}` : 'Leave it at today, or choose a later day'} /></div>
                         {errors.rows && <p role="alert" className="mb-3 font-medium text-bad">{errors.rows}</p>}
                         <p className="mb-3 text-ink-soft">{isPercent ? 'Introduction is the agent’s introduction bonus, and marketing is the social marketing bonus. Together they are the price.' : 'The fee has GST in it. Half of it is the introduction part, and half is the marketing part.'}</p>
                         <ol className="grid gap-3">{data.rows.map((one, at) => { const fee = isPercent ? (number(one.upto) * (number(one.intro) + number(one.social))) / 100 : number(one.fee); return (
                             <li key={at} className="grid grid-cols-2 items-start gap-3 rounded-card border border-line p-3 md:grid-cols-[1fr_1fr_1.15fr_4.5rem_2.75rem] md:border-0 md:p-0">
                                 {isPercent ? <><TextField label="Introduction (%)" aria-label={`Agent’s introduction bonus in percent, row ${at + 1}`} required inputMode="decimal" value={one.intro} onChange={(event) => tier(at, { intro: event.target.value })} error={errors[`rows.${at}.intro`]} /><TextField label="Marketing (%)" aria-label={`Marketing bonus in percent, row ${at + 1}`} required inputMode="decimal" value={one.social} onChange={(event) => tier(at, { social: event.target.value })} error={errors[`rows.${at}.social`]} /></>
                                     : <div className="col-span-2"><TextField label="Fee ($)" aria-label={`Fee in dollars with GST, row ${at + 1}`} required inputMode="decimal" value={one.fee} onChange={(event) => tier(at, { fee: event.target.value })} error={errors[`rows.${at}.fee`]} /></div>}
-                                <TextField label={campaign?.rental ? 'Weekly rent ($)' : 'Listing amount ($)'} aria-label={`Up to this amount, row ${at + 1}`} required inputMode="numeric" value={one.upto} onChange={(event) => { const all = event.target.value.replace(/\D/g, '').slice(0, 10); tier(at, { upto: all === '' ? '' : formatNumber(Number(all)) }); }} error={errors[`rows.${at}.upto`]} />
+                                <TextField label={campaign?.rental ? 'Weekly rent ($)' : 'Listing amount ($)'} aria-label={`Up to this amount, row ${at + 1}`} required inputMode="numeric" value={one.upto} onChange={(event) => { const all = event.target.value.replace(/\D/g, '').slice(0, 10); tier(at, { upto: all === '' ? '' : formatNumber(Number(all)) }); }} onBlur={inOrder} error={errors[`rows.${at}.upto`]} />
                                 <p className="text-right md:pt-8 max-md:self-end max-md:pb-1.5"><span className="block text-sm text-ink-soft">Price</span><strong>{cents(fee)}</strong></p>
                                 <button type="button" aria-label={`Remove row ${at + 1}`} disabled={data.rows.length === 1} onClick={() => form.setData('rows', data.rows.filter((_, index) => index !== at))} className="grid size-11 place-items-center rounded-control text-bad hover:bg-bad-soft disabled:opacity-30 md:mt-7.5 max-md:col-span-2 max-md:w-full max-md:border max-md:border-line"><Trash2 size={18} aria-hidden /></button>
                             </li>); })}</ol>
                         <Button look="line" className="mt-3 w-full sm:w-auto" onClick={() => form.setData('rows', [...data.rows, empty])}><Plus size={18} aria-hidden />Add a row</Button>
-                        <p className="mt-3 text-sm text-ink-soft">The first row that reaches the price of the home counts. Above the last row, the last one counts.</p>
+                        <p className="mt-3 text-sm text-ink-soft">The rows go from low to high. A home of exactly 450,000 uses the row of 450,000. A home of 450,001 uses the next row. Above the last row, the last one counts. A home that is paid keeps its own price and percentages, whatever you change here later.</p>
                     </Card>
                     <Card title="Commission distribution">
                         {!own && product && <div className="mb-4"><Notice>This package uses the usual percentages now. After you save, it has its own, and you can change them for this package alone.</Notice></div>}

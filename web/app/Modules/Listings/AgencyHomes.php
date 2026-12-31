@@ -69,7 +69,11 @@ final class AgencyHomes implements AgencyListings
 
     public function byStatus(int $agencyId, ?array $agents = null): array
     {
-        $found = Listing::query()->where('agency_id', $agencyId)->when($agents !== null, fn (Builder $query) => $query->whereIn('agent_id', $agents ?? []))->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        // The same homes as on the page My listings: where they are the first agent, and where they are another one.
+        $found = Listing::query()->where('agency_id', $agencyId)->when($agents !== null, fn (Builder $query) => $query->where(function (Builder $any) use ($agents): void {
+            $any->whereIn('agent_id', $agents ?? []);
+            collect($agents)->each(fn (int $one) => $any->orWhereJsonContains('with_agents', $one));
+        }))->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
 
         return array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label(), 'value' => (int) ($found[$one->value] ?? 0)], Status::cases());
     }
