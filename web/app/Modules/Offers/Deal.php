@@ -36,11 +36,11 @@ final readonly class Deal
         $method = $with['method'] ?? 'treaty';
         $type = $with['type'] ?? 'intent';
         // A tender is sealed, so nobody sees the others, and nobody is chosen before it closes.
-        $with = [...$with, ...$method === 'tender' ? ['shows' => 'none', 'early' => false, 'late' => false] : [], ...$method === 'interest' && $with['shows'] === 'best' ? ['shows' => 'count'] : [], 'id' => $type === 'serious' || $type !== 'interest' && $with['id']];
+        $with = [...$with, ...$method === 'tender' ? ['shows' => 'none', 'early' => false, 'late' => false] : [], 'id' => $type === 'serious' || $type !== 'interest' && $with['id']];
         $state = State::ofAddress($home->fullAddress);
         $options = isset($with['options']) ? Options::read((array) $with['options'], $method, (bool) ($state->may_show_best ?? false)) : null;
         $with = $options === null ? $with : [...$with, 'shows' => $options->shows(), 'clock' => in_array('clock', $options->buyers, true), 'ends' => $options->starts === null ? $with['ends'] : CarbonImmutable::now()->addDays(180)];
-        $with['terms']['conditions'] = $options !== null && $options->isFirm ? [] : $with['terms']['conditions'];
+        $with['terms']['conditions'] = $options === null ? $with['terms']['conditions'] : ($options->isFirm ? [] : array_keys(Round::CONDITIONS));
         // Without a countdown nobody can win time, and the seller chooses when they like.
         $with = $options?->isEndless ? [...$with, 'late' => false, 'early' => true, 'clock' => false] : $with;
         self::refuseIf($state !== null && ! $state->is_open, "Offers are not open in {$state?->state}.", 'home');

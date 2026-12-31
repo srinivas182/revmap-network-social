@@ -10,9 +10,9 @@ import { TextArea } from '@/ui/text-area';
 type To = { members?: boolean; to: string; agreement: string; types: { key: string; label: string; needsWords: boolean }[]; name: string | null; email: string | null; phone: string | null };
 
 /** One short form for a home, an agent and an advert. The box starts empty, and the words beside it are the ones we keep. */
-export function AskForm({ kind, id, rental = false, words = '', done }: { kind: 'home' | 'agent' | 'advert'; id: number; rental?: boolean; words?: string; done: () => void }) {
+export function AskForm({ kind, id, rental = false, words = '', want, done }: { kind: 'home' | 'agent' | 'advert'; id: number; rental?: boolean; words?: string; /** What is chosen already when it opens, such as visit. */ want?: string; done: () => void }) {
     const [to, setTo] = useState<To | null | false>(null);
-    const [form, setForm] = useState({ name: '', email: '', phone: '', message: words, wants: [] as string[], agree: false, company_url: '' });
+    const [form, setForm] = useState({ name: '', email: '', phone: '', message: words, wants: (want ? [want] : []) as string[], agree: false, company_url: '' });
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
     const [sent, setSent] = useState<{ talk?: number | null } | null>(null);
@@ -53,6 +53,6 @@ export function AskForm({ kind, id, rental = false, words = '', done }: { kind: 
     );
 }
 
-export function AskDialog({ open, onClose, title, kind, id, rental, words }: { open: boolean; onClose: () => void; title: string; kind: 'home' | 'agent' | 'advert'; id: number; rental?: boolean; words?: string }) {
-    return <Dialog title={title} open={open} onClose={onClose}><AskForm kind={kind} id={id} rental={rental} words={words} done={onClose} /></Dialog>;
+export function AskDialog({ open, onClose, title, kind, id, rental, words, want }: { open: boolean; onClose: () => void; title: string; kind: 'home' | 'agent' | 'advert'; id: number; rental?: boolean; words?: string; want?: string }) {
+    return <Dialog title={title} open={open} onClose={onClose}><AskForm kind={kind} id={id} rental={rental} words={words} want={want} done={onClose} /></Dialog>;
 }

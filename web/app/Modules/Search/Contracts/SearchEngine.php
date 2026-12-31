@@ -20,6 +20,13 @@ interface SearchEngine
     public function remove(int $listingId): void;
 
     /**
+     * The same search over the homes in Early Access, which stand apart.
+     *
+     * @param  list<int>|null  $only  the homes that this person may open. Null is only for writing.
+     */
+    public function early(?array $only = null): self;
+
+    /**
      * @param  list<int>  $tops  homes that already stand on top of the first page
      * @return list<array<string, mixed>> cards for one page
      */
@@ -73,6 +80,21 @@ interface SearchEngine
 
     /** @return array<string, int> how many of these homes have each feature */
     public function features(Filters $filters): array;
+
+    /**
+     * The homes behind one marker.
+     *
+     * @param  int  $id  one home, or 0 for all in the box that fit the filters
+     * @param  list<float>  $box
+     * @return list<array<string, mixed>> cards
+     */
+    public function near(Filters $filters, int $id, array $box): array;
+
+    /**
+     * @param  list<int>  $ids
+     * @return array<int, list<string>> the features of each home that people can see
+     */
+    public function has(array $ids): array;
 
     public function fits(Filters $filters, int $listingId): bool;
 }

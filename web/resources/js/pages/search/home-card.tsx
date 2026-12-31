@@ -29,11 +29,11 @@ export function HomeCard({ home, saved = false, onRemoved, secret = false, snb =
     };
     return (
         <div className="flex h-full flex-col">
-            <div className="min-h-0 flex-1"><PropertyCard key={home.id} offer={round ? `/offers/${round}` : undefined} saved={isSaved} onSave={save} onPick={onPick} picked={picked} onShare={secret ? undefined : () => setSharing(true)} compared={compare.list.some((one) => one.id === home.id)} onCompare={secret ? undefined : () => compare.flip(home)} onFeatures={() => setFeatures(true)} property={{
+            <div className="min-h-0 flex-1"><PropertyCard key={home.id} offer={round ? `/offers/${round}` : undefined} saved={isSaved} onSave={secret ? undefined : save} onPick={onPick} picked={picked} onShare={secret ? undefined : () => setSharing(true)} compared={compare.list.some((one) => one.id === home.id)} onCompare={secret ? undefined : () => compare.flip(home)} onFeatures={() => setFeatures(true)} property={{
                 href: `/property/${home.slug}`, agency: { name: home.agency, logo: home.agencyLogo ?? undefined, colour: home.colour ?? undefined }, agent: { name: home.agent ?? home.agency, photo: home.agentPhoto ?? undefined }, photos: home.photos, mark: home.mark ?? null, large: home.large, badge: home.status === 'active' ? null : home.statusLabel, bonus: snb && home.bonus ? `$${home.bonus.toLocaleString('en-AU')}` : null, price: home.price, address: home.address,
                 beds: home.beds ?? undefined, baths: home.baths ?? undefined, cars: home.cars ?? undefined, land: home.land ? landSize(home.land) : undefined, kind: home.kind ?? undefined, wishes: home.wishes,
             }} /></div>
-            <FeatureWindow id={home.id} address={home.address} path={`/property/${home.slug}`} open={features} onClose={() => setFeatures(false)} />
+            <FeatureWindow early={secret} id={home.id} address={home.address} path={`/property/${home.slug}`} open={features} onClose={() => setFeatures(false)} />
             <Dialog title="Save Property" open={asking} onClose={() => setAsking(false)}><SaveHome id={home.id} onClose={() => setAsking(false)} onDone={(folder) => { setAsking(false); setIsSaved(true); say(`Saved in ${folder}.`, 'good', { text: 'See it', href: '/saved' }); }} /></Dialog>
             <ShareDialog open={sharing} onClose={() => setSharing(false)} path={`/property/${home.slug}`} title={home.address} card={{ photo: home.photos[0] ?? null, price: home.price, line: [home.beds && `${home.beds} beds`, home.baths && `${home.baths} baths`, home.cars && `${home.cars} cars`].filter(Boolean).join(', ') }} />
         </div>

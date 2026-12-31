@@ -64,7 +64,7 @@ export default function HomeMap({ map: spec, filters, onArea, picked = null, onS
                     button.addEventListener('click', async () => {
                         if (pin.count > 1 && view.getZoom() < 16.5) { own.current = true; view.easeTo({ center: [pin.lng, pin.lat], zoom: Math.min(17.5, view.getZoom() + 2) }); return; }
                         const step = 0.0008;
-                        const found = await json<Card[]>(pin.count === 1 ? `/search/near?id=${pin.id}&box=0,0,1,1` : `/search/near?${query}&box=${[pin.lng - step, pin.lat - step, pin.lng + step, pin.lat + step].join(',')}`);
+                        const found = await json<Card[]>(pin.count === 1 ? `/search/near?id=${pin.id}&box=0,0,1,1${filters.early ? '&early=1' : ''}` : `/search/near?${query}&box=${[pin.lng - step, pin.lat - step, pin.lng + step, pin.lat + step].join(',')}`);
                         if (!gone) setNear(found ?? []);
                     });
                     return new Pinned({ element: button }).setLngLat([pin.lng, pin.lat]).addTo(view);
@@ -83,7 +83,7 @@ export default function HomeMap({ map: spec, filters, onArea, picked = null, onS
         };
         void start().catch(() => setProblem('This phone or browser cannot show the map. The list has the same homes.'));
         return () => { gone = true; markers.current = []; map.current?.remove(); map.current = null; setReady(null); setNear([]); };
-    }, [spec, query, filters.area]);
+    }, [spec, query, filters.area, filters.early]);
 
     // The home of the card that was pressed gets a red pin of its own.
     useEffect(() => {
@@ -129,7 +129,7 @@ export default function HomeMap({ map: spec, filters, onArea, picked = null, onS
             {near.length > 0 && (
                 <div className="absolute inset-x-0 bottom-0 z-20 max-h-[80%] overflow-y-auto p-3 pb-24 sm:left-auto sm:w-96">
                     <div className="mb-2 flex justify-end"><Button look="line" onClick={() => setNear([])}><Check size={18} aria-hidden />Close</Button></div>
-                    <div className="grid gap-3">{near.map((one) => <HomeCard key={one.id} home={one} />)}</div>
+                    <div className="grid gap-3">{near.map((one) => <HomeCard secret={!!filters.early} key={one.id} home={one} />)}</div>
                 </div>
             )}
         </section>

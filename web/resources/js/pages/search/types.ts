@@ -5,7 +5,7 @@ export type Card = {
 export type Filters = {
     market: string; places?: string[]; kinds?: string[]; types?: string[]; not?: string[]; min?: number; max?: number; beds?: number; baths?: number; cars?: number; land?: number;
     features?: string[]; words?: string[]; area?: string; school?: string; visits?: boolean; unpriced?: boolean; sort?: string; days?: number; snb?: boolean;
-    exact?: string[]; landmax?: number; floor?: number; floormax?: number; age?: string; method?: string; firm?: boolean; box?: string; /** One of the features is enough. The site says so when no home has them all. */ some?: boolean;
+    exact?: string[]; landmax?: number; floor?: number; floormax?: number; age?: string; method?: string; firm?: boolean; box?: string; /** One of the features is enough. The site says so when no home has them all. */ some?: boolean; /** Homes in Early Access, for a person who may open them. */ early?: boolean;
 };
 
 /** The same filters always make the same address, so a search can be shared or kept. */

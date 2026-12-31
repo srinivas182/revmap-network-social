@@ -7,12 +7,10 @@ namespace App\Modules\Boosts;
 use App\Models\User;
 use App\Modules\Billing\Contracts\Order;
 use App\Modules\Billing\Contracts\Till;
-use App\Modules\Integrations\Contracts\MapSource;
 use App\Modules\Listings\Contracts\PublicHome;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Places\Contracts\Suburb;
-use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Settings\Settings;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -53,12 +51,21 @@ final class EarlyController
             'soon' => array_values(array_map(fn (PublicHome $home): array => ['suburb' => $home->suburb, 'state' => $home->state, 'beds' => $home->beds, 'opens' => (string) $phases->get($home->id)?->early_until->toIso8601String()], array_filter($all, fn (PublicHome $home): bool => $phases->get($home->id)?->is_teased === true && ! in_array($home->id, array_map(fn (PublicHome $one): int => $one->id, $mine), true)))),
             'isPro' => $isPro, 'areas' => $this->report->areas(), 'isFull' => $request->boolean('full'), 'seen' => count($friend), 'mostHomes' => Invite::HOMES, 'invites' => $user === null ? [] : $this->friends->mine($user), 'left' => $user === null ? 0 : $this->friends->left($user), 'usual' => app(Settings::class)->get('early.agent-days'),
             'isMember' => $isMember, 'ends' => $isMember ? $pass->ends_at->toIso8601String() : null, 'signedIn' => $user !== null, 'canPay' => $this->till->isOpen($user), 'fits' => $fits,
-            'map' => $mine !== [] && app(Features::class)->enabled('search.map', $user) ? app(MapSource::class)->current() : null,
-            'homes' => array_map(fn (PublicHome $home): array => [...$home->card, 'cost' => $home->price, 'postcode' => $home->postcode, 'place' => $this->places->locate($home->unit, $home->number, $home->street, $home->suburb, $home->state, $home->postcode), 'visit' => $home->nextVisit, 'opens' => $phases->get($home->id)?->early_until->toIso8601String(), 'step' => $phases->get($home->id)?->step() ?? 'members', 'members' => $phases->get($home->id)?->agents_until?->toIso8601String()], array_slice($mine, 0, 100)),
+            // The first three stand here. All of them are in the search, with the map and every filter.
+            'mine' => count($mine),
+            'homes' => array_map(fn (PublicHome $home): array => [...$home->card, 'visit' => $home->nextVisit, 'opens' => $phases->get($home->id)?->early_until->toIso8601String(), 'step' => $phases->get($home->id)?->step() ?? 'members', 'members' => $phases->get($home->id)?->agents_until?->toIso8601String()], array_slice($mine, 0, 3)),
             'total' => count($open), 'first' => count($all) - count($open), 'next' => $next?->toIso8601String(), 'suburbs' => array_slice(array_map(fn (string $name, int $count): array => ['name' => $name, 'count' => $count], array_keys($counts), $counts), 0, 12),
             'days' => (int) app(Settings::class)->get('early.days'), 'packs' => array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name'], 'days' => (int) $one['rule']['days'], 'price' => $one['from'], 'later' => $one['later']], $this->till->shelf('early')),
             'wants' => ['places' => array_values(array_map(fn (Suburb $one): array => ['slug' => $one->slug, 'label' => $one->label()], $this->places->named($pass->wants['places'] ?? []))), 'most' => $pass->wants['most'] ?? null, 'beds' => $pass->wants['beds'] ?? null],
         ]);
+    }
+
+    /** Where somebody goes after paying: the homes in the search, or the page that says when the next one opens. */
+    public function now(#[CurrentUser] User $user, Request $request): RedirectResponse
+    {
+        $request->session()->reflash();
+
+        return redirect($this->door->open($user) === [] ? '/early' : '/search?early=1');
     }
 
     public function buy(#[CurrentUser] User $user, Request $request): HttpResponse
@@ -67,7 +74,7 @@ final class EarlyController
         $id = (int) $request->validate(['product' => ['required', 'integer']])['product'];
         abort_unless(in_array($id, array_column($this->till->shelf('early'), 'id'), true), 404);
 
-        return Inertia::location($this->till->buy($user, $this->current->get(), [new Order($id, null, 'see homes before everyone else')], '/early'));
+        return Inertia::location($this->till->buy($user, $this->current->get(), [new Order($id, null, 'see homes before everyone else')], '/early/homes'));
     }
 
     public function wants(#[CurrentUser] User $user, Request $request): RedirectResponse

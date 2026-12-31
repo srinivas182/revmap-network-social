@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 
 final readonly class Window implements EarlyHomes
 {
-    public function __construct(private PublicHomes $homes, private Early $early, private PlaceFinder $places, private Settings $settings, private Friends $friends, private Features $features) {}
+    public function __construct(private PublicHomes $homes, private Early $early, private PlaceFinder $places, private Settings $settings, private Friends $friends, private Features $features, private Door $door) {}
 
     public function closed(int $listingId): ?array
     {
@@ -23,6 +23,16 @@ final readonly class Window implements EarlyHomes
 
         // The suburb and the day, and never the street, the price or a photo.
         return $home === null || $phase === null ? null : ['suburb' => $home->suburb, 'opens' => $phase->early_until->toIso8601String(), 'members' => $phase->step() === 'agents' ? $phase->agents_until?->toIso8601String() : null, 'slug' => $this->places->slug($home->suburb, $home->state, $home->postcode), 'beds' => $phase->is_teased ? $home->beds : null];
+    }
+
+    public function open(?User $user): array
+    {
+        return $user === null || ! $this->early->isOn($user) ? [] : $this->door->open($user);
+    }
+
+    public function days(array $listingIds): array
+    {
+        return Phase::query()->findMany($listingIds)->mapWithKeys(fn (Phase $one): array => [$one->listing_id => ['opens' => $one->early_until->toIso8601String(), 'members' => $one->step() === 'agents' ? $one->agents_until?->toIso8601String() : null]])->all();
     }
 
     public function opens(int $listingId): ?string

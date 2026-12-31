@@ -6,10 +6,10 @@ import { CircleHelp } from '@/ui/icons';
 import { KindSign } from './toolbar';
 import { ages, Firm, methods, One, Sizes } from './quick-filters';
 import { TypeGrid } from './type-grid';
-import { dollars, families, familyOf, floors, lands, listed, marketsOf, orders, sums as all, sumsFor, typesOf, type Filters } from './types';
+import { dollars, families, familyOf, floors, lands, listed, marketsOf, orders, sums as all, sumsFor, toQuery, typesOf, type Filters } from './types';
 
 /** Every filter in one place. Nothing happens, and nobody leaves, until Search is pressed. */
-export function FilterPanel({ early, filters, types, onDone, onHelp, onRefine }: { early: number; onHelp: () => void; onRefine: (filters: Filters) => void; filters: Filters; types: Record<string, string[]>; onDone: (filters: Filters) => void }) {
+export function FilterPanel({ early, keys, filters, types, onDone, onHelp, onRefine }: { early: number; keys: number; onHelp: () => void; onRefine: (filters: Filters) => void; filters: Filters; types: Record<string, string[]>; onDone: (filters: Filters) => void }) {
     const [now, setNow] = useState<Filters>(filters);
     const set = (change: Partial<Filters>) => setNow({ ...now, ...change });
     const isRent = now.market === 'rent' || now.market === 'let';
@@ -44,7 +44,7 @@ export function FilterPanel({ early, filters, types, onDone, onHelp, onRefine }:
             <Firm now={now} set={set} />
             <SelectField label="Listed" options={listed.map(([value, label]) => ({ value, label }))} value={now.days ? String(now.days) : ''} onChange={(event) => set({ days: Number(event.target.value) || undefined })} />
             <SelectField label="Sort by" options={orders.map(([value, label]) => ({ value, label }))} value={now.sort === 'match' ? 'new' : (now.sort ?? 'new')} onChange={(event) => set({ sort: event.target.value === 'new' ? undefined : event.target.value })} />
-            {early > 0 && <Link href="/early" className="flex min-h-11 items-center justify-between rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas"><span>Early Access</span><span className="text-ink-soft">{early} {early === 1 ? 'home' : 'homes'} before everyone</span></Link>}
+            {early > 0 && <Link href={`/search?${toQuery({ ...filters, early: true, sort: undefined, box: undefined })}`} className="flex min-h-11 items-center justify-between rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas"><span>Early Access</span><span className="text-ink-soft">{keys > 0 ? `${keys} ${keys === 1 ? 'home' : 'homes'} open to you` : 'Before everyone else'}</span></Link>}
             <div className="flex items-center justify-between gap-4"><span className="font-medium">Open to visit in the next 7 days</span><Toggle on={now.visits ?? false} label="Open to visit in the next 7 days" onChange={(visits) => set({ visits })} /></div>
             <div className="sticky -bottom-5 -mx-5 -mb-5 grid grid-cols-[auto_1fr] gap-3 border-t border-line bg-surface p-4 sm:-bottom-6 sm:-mx-6 sm:-mb-6"><Button look="line" onClick={() => setNow({ market: now.market, places: now.places, kinds: now.kinds })}>Clear Filters</Button><Button type="submit" className="bg-[#dc3545]! hover:bg-[#c82333]!">Search</Button></div>
         </form>

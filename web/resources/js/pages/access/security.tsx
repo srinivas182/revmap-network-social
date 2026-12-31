@@ -1,13 +1,13 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
+import { MobileCode } from './mobile-code';
 import { Fingerprint, Laptop, Smartphone, Trash2 } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { addPasskey } from '@/lib/passkey';
 import { Button } from '@/ui/button';
 import { Badge, Card, Empty, PageTitle } from '@/ui/card';
-import { CodeField } from '@/ui/code-field';
 import { Dialog } from '@/ui/dialog';
-import { SecretField, TextField, Toggle } from '@/ui/field';
+import { SecretField, Toggle } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 import { AppSetup, BackupCodes, startApp, type Setup } from './authenticator';
 
@@ -26,8 +26,6 @@ export default function Security(props: Props) {
     const [problem, setProblem] = useState<string | null>(null);
     const [remove, setRemove] = useState(false);
     const password = useForm({ password: '' });
-    const mobile = useForm({ phone: phone ?? '' });
-    const code = useForm({ code: '' });
     const strong = passkeys.length > 0 || app.since !== null || (hasPassword && twoStep);
     const add = async () => {
         const wrong = await addPasskey();
@@ -86,8 +84,7 @@ export default function Security(props: Props) {
             <Dialog title="Remove the authenticator app?" open={remove} onClose={() => setRemove(false)}><p>Then your second step is a password or a code. Nobody else can sign in because of this.</p><div className="mt-5 grid grid-cols-2 gap-3"><Button look="line" onClick={() => setRemove(false)}>Keep it</Button><Button look="danger" onClick={() => router.delete('/account/authenticator', { preserveScroll: true, onFinish: () => setRemove(false) })}>Remove</Button></div></Dialog>
             <Dialog title="Your ten backup codes" open={codes !== null} onClose={() => setCodes(null)}>{codes && <BackupCodes codes={codes} onClose={() => setCodes(null)} />}</Dialog>
             <Dialog title="Your mobile" open={open === 'phone'} onClose={() => setOpen(null)}>
-                {phoneWaiting ? <CodeField value={code.data.code} onChange={(value) => code.setData('code', value)} onDone={(value) => { code.transform(() => ({ code: value })); code.post('/account/phone/code', { preserveScroll: true, onSuccess: () => setOpen(null), onError: () => code.setData('code', '') }); }} error={code.errors.code} />
-                    : <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); mobile.post('/account/phone', { preserveScroll: true }); }}><TextField required label="Mobile" type="tel" autoComplete="tel" placeholder="0412 345 678" value={mobile.data.phone} onChange={(event) => mobile.setData('phone', event.target.value)} error={mobile.errors.phone ?? (mobile.errors as Record<string, string>).code} /><Button type="submit" busy={mobile.processing} className="w-full">Send me a code</Button></form>}
+                <MobileCode phone={phone} waiting={phoneWaiting} done={() => setOpen(null)} />
             </Dialog>
         </>
     );

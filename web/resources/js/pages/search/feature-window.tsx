@@ -5,12 +5,12 @@ import { FeatureSign } from '@/ui/feature-sign';
 import type { FeatureGroup } from './types';
 
 /** Everything a home has, without leaving the list. It is read when someone opens the window. */
-export function FeatureWindow({ id, address, path, open, onClose }: { id: number; address: string; path: string; open: boolean; onClose: () => void }) {
+export function FeatureWindow({ id, address, path, open, onClose, early = false }: { early?: boolean; id: number; address: string; path: string; open: boolean; onClose: () => void }) {
     const [groups, setGroups] = useState<FeatureGroup[] | null>(null);
     useEffect(() => {
         if (!open || groups !== null) return;
-        fetch(`/search/features/${id}`, { headers: { Accept: 'application/json' } }).then((answer) => (answer.ok ? (answer.json() as Promise<FeatureGroup[]>) : [])).then(setGroups).catch(() => setGroups([]));
-    }, [open, id, groups]);
+        fetch(`/search/features/${id}${early ? '?early=1' : ''}`, { headers: { Accept: 'application/json' } }).then((answer) => (answer.ok ? (answer.json() as Promise<FeatureGroup[]>) : [])).then(setGroups).catch(() => setGroups([]));
+    }, [open, id, groups, early]);
     return (
         <Dialog title="Features & Amenities" open={open} onClose={onClose}>
             <p className="font-semibold text-ink-soft">{address}</p>

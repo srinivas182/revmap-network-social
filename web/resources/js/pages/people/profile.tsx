@@ -6,12 +6,14 @@ import { postJson } from '@/lib/post-json';
 import { AiTools, type AiOffer, type AiWay } from '@/ui/ai-tools';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Notice, PageTitle } from '@/ui/card';
+import { MobileCode } from '@/pages/access/mobile-code';
+import { Dialog } from '@/ui/dialog';
 import { TextField, Toggle } from '@/ui/field';
 import { FileField } from '@/ui/file-field';
 import { AddressParts } from '@/ui/address-parts';
 import { TextArea } from '@/ui/text-area';
 
-type Me = { name: string; email: string; code: string; mobile: string | null; isPublic: boolean; headline: string | null; about: string | null; phone: string | null; address: string | null; calendar_link: string | null; links: Record<string, string>; is_shown: boolean; photo: string | null; page: string };
+type Me = { name: string; email: string; code: string; mobile: string | null; mobileOk: boolean; mobileCan: boolean; mobileWaits: string | null; isPublic: boolean; headline: string | null; about: string | null; phone: string | null; address: string | null; calendar_link: string | null; links: Record<string, string>; is_shown: boolean; photo: string | null; page: string };
 type Signature = { look: string; closing: string; name: string; title: string; line: string | null; phone: string | null; email: string; address: string | null; calendar: string | null; photo: string | null; logo: string | null; colour: string; agency: string | null; links: Record<string, string> };
 type Agency = { email: string | null; contact: string | null; name: string; about: string | null; phone: string | null; website: string | null; address: string | null; colour: string | null; logo: string | null; page: string };
 type Props = { me: Me; agency: Agency | null; ai: AiOffer; approved: boolean; bank: { status: string; end: string; reason: string | null } | null; signature: { on: boolean; card: Signature }; kinds: Record<string, string> };
@@ -96,6 +98,17 @@ function About({ value, onChange, error, who, ai, left, setLeft }: Ai & { value:
 
 const Locked = ({ label, value }: { label: string; value: string }) => <div className="min-w-0 rounded-control bg-canvas px-3.5 py-2.5"><p className="flex items-center gap-1.5 text-sm text-ink-soft"><Lock size={13} aria-hidden />{label}</p><p className="truncate font-medium">{value}</p></div>;
 
+/** With a confirmed mobile an agent can check you in at an open home, and you hear news by text. */
+function MyMobile({ me }: { me: Me }) {
+    const [open, setOpen] = useState(false);
+    if (!me.mobile && !me.mobileCan) return null;
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-line p-3.5"><div className="min-w-0"><p className="font-medium">{me.mobile ?? 'Your mobile'} {me.mobileOk ? <Badge tone="good">Confirmed</Badge> : <Badge tone="warn">Not confirmed</Badge>}</p><p className="text-sm text-ink-soft">{me.mobileOk ? 'Agents find you by this number at an open home.' : me.mobileCan ? 'Confirm it, and agents find you by this number at an open home.' : 'You can confirm it when our text messages are on. Your member code always works.'}</p></div>
+            {me.mobileCan && <Button look="line" onClick={() => setOpen(true)}>{me.mobileOk ? 'Change' : 'Confirm mobile'}</Button>}
+            <Dialog title="Your mobile" open={open} onClose={() => setOpen(false)}><MobileCode phone={me.mobile} waiting={me.mobileWaits} done={() => setOpen(false)} /></Dialog></div>
+    );
+}
+
 function MyPage({ me, kinds, ...ai }: { me: Me; kinds: Record<string, string> } & Ai) {
     const form = useForm<{ headline: string; about: string; phone: string; address: string; calendar_link: string; links: Record<string, string>; is_shown: boolean; photo: File | null }>({ headline: me.headline ?? '', about: me.about ?? '', phone: me.phone ?? '', address: me.address ?? '', calendar_link: me.calendar_link ?? '', links: Object.fromEntries(Object.keys(kinds).map((key) => [key, me.links[key] ?? ''])), is_shown: me.is_shown, photo: null });
     const [writing, setWriting] = useState(false);
@@ -104,9 +117,10 @@ function MyPage({ me, kinds, ...ai }: { me: Me; kinds: Record<string, string> } 
     const line = async () => { setWriting(true); setProblem(null); const answer = await postJson<{ line: string | null; left: number; problem: string | null }>('/profile/line', { about: form.data.about }); setWriting(false); if (answer?.line) form.setData('headline', answer.line); if (answer) ai.setLeft(answer.left); setProblem(answer === null ? 'That did not work. Please try again.' : answer.problem); };
     return (
         <Card title={me.name}>
+            <div className="mb-4"><MyMobile me={me} /></div>
             <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post('/profile', { forceFormData: true, preserveScroll: true, onSuccess: () => form.setData('photo', null) }); }}>
                 <div className="flex items-center gap-4">{me.photo ? <img src={me.photo} alt="You, as people see you now" className="size-20 shrink-0 rounded-pill object-cover" /> : <span aria-hidden className="grid size-20 shrink-0 place-items-center rounded-pill bg-action-soft text-2xl font-bold text-action-dark">{me.name.split(' ').slice(0, 2).map((part) => part[0]).join('')}</span>}<div className="min-w-0 flex-1"><FileField label={me.photo ? 'Change your photo' : 'Your photo'} help="A clear face, up to 15 MB" accept="image/jpeg,image/png,image/webp" file={form.data.photo} onChange={(file) => form.setData('photo', file)} error={form.errors.photo} /></div></div>
-                <div className="grid gap-2.5 sm:grid-cols-2"><Locked label="Email you signed up with" value={me.email} />{me.mobile && <Locked label="Mobile you signed up with" value={me.mobile} />}<Locked label="Your member code, so people find you in SRE Mail" value={me.code} /></div>
+                <div className="grid gap-2.5 sm:grid-cols-2"><Locked label="Email you signed up with" value={me.email} /><Locked label="Your member code, so people find you in SRE Mail" value={me.code} /></div>
                 <div><TextField label="One line about you" maxLength={120} placeholder="Such as: Homes on the Bellarine" value={form.data.headline} onChange={(event) => form.setData('headline', event.target.value)} error={form.errors.headline} />{ai.ai.on && <Button look="line" className="mt-2" busy={writing} busyText="Writing" onClick={line}><Sparkles size={17} aria-hidden />Write it with AI</Button>}{problem && <div className="mt-2"><Notice tone="warn">{problem}</Notice></div>}</div>
                 <TextField label="Phone people may call" type="tel" autoComplete="tel" value={form.data.phone} onChange={(event) => form.setData('phone', event.target.value)} error={form.errors.phone} />
                 <AddressParts label="Address" help="It stands in your signature. Leave it empty if you like." value={form.data.address} onChange={(address) => form.setData('address', address)} error={form.errors.address} />

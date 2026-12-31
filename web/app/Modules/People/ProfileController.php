@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\People;
 
 use App\Models\User;
+use App\Modules\Access\Contracts\MobileProof;
 use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Assistant\Contracts\Task;
 use App\Modules\Files\Contracts\BadPicture;
@@ -41,14 +42,14 @@ final class ProfileController
 
     public function __construct(private readonly CurrentRole $current, private readonly Showcase $showcase, private readonly EventRecorder $events, private readonly SignatureMaker $signatures) {}
 
-    public function edit(#[CurrentUser] User $user, AiDesk $desk, BankDetails $bank): Response
+    public function edit(#[CurrentUser] User $user, AiDesk $desk, BankDetails $bank, MobileProof $proof): Response
     {
         $role = $this->current->get();
         $profile = AgentProfile::query()->findOrNew($user->id);
         $agency = $this->ownsAgency() ? AgencyProfile::query()->findOrNew($role?->agencyId) : null;
 
         return Inertia::render('people/profile', [
-            'me' => [...$profile->only(['headline', 'about', 'phone', 'is_shown', 'address', 'calendar_link']), 'links' => (object) ($profile->links ?? []), 'email' => $user->email, 'mobile' => $user->phone, 'code' => trim(chunk_split((string) $user->share_code, 4, ' ')), 'isPublic' => $this->isPublic(), 'name' => $user->name, 'photo' => $this->showcase->address($profile->photo, 'm'), 'page' => '/agent/'.($this->showcase->agents([$user->id])[$user->id]['slug'] ?? '')],
+            'me' => [...$profile->only(['headline', 'about', 'phone', 'is_shown', 'address', 'calendar_link']), 'links' => (object) ($profile->links ?? []), 'email' => $user->email, 'mobile' => $user->phone, 'mobileOk' => $user->phone_verified_at !== null, 'mobileCan' => $proof->canAsk(), 'mobileWaits' => session('phone_waiting'), 'code' => trim(chunk_split((string) $user->share_code, 4, ' ')), 'isPublic' => $this->isPublic(), 'name' => $user->name, 'photo' => $this->showcase->address($profile->photo, 'm'), 'page' => '/agent/'.($this->showcase->agents([$user->id])[$user->id]['slug'] ?? '')],
             'agency' => $agency === null ? null : [...$agency->only(['about', 'phone', 'website', 'address', 'colour', 'contact']), 'email' => $agency->email, 'name' => $role?->agencyName, 'logo' => $this->showcase->address($agency->logo, 'm'), 'page' => '/agency/'.($this->showcase->agencies([(int) $role?->agencyId])[(int) $role?->agencyId]['slug'] ?? '')],
             'signature' => ['on' => $profile->signature['on'] ?? true, 'card' => $this->signatures->make($user, $profile, always: true)], 'kinds' => SignatureMaker::LINKS,
             'ai' => $desk->offer($user, $role?->agencyId), 'approved' => $role->approved ?? false,

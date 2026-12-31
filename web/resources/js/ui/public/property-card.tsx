@@ -79,7 +79,7 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                     {offer && <a href={offer} aria-label={`Make an offer for ${property.address}`} title="Make an offer" className="grid size-11 place-items-center rounded-pill text-ink hover:bg-canvas md:size-9"><HandCoins size={18} aria-hidden /></a>}
                     {onCompare && <IconButton label="Compare" pressed={compared} onClick={onCompare}><ArrowLeftRight size={18} aria-hidden /></IconButton>}
                     {onShare && <IconButton label="Share" onClick={onShare}><Share2 size={17} aria-hidden /></IconButton>}
-                    <IconButton label="Save" pressed={saved} onClick={() => { if (onSave?.(!saved) !== false) setSaved(!saved); }}>{saved ? <HeartFull size={18} aria-hidden className="text-[#dc3545]" /> : <Heart size={18} aria-hidden />}</IconButton>
+                    {onSave && <IconButton label="Save" pressed={saved} onClick={() => { if (onSave(!saved) !== false) setSaved(!saved); }}>{saved ? <HeartFull size={18} aria-hidden className="text-[#dc3545]" /> : <Heart size={18} aria-hidden />}</IconButton>}
                 </div>
                 <p className="text-[1.25rem] leading-snug font-bold text-[#132544]">{property.price}</p>
                 {/* The link covers the card, so the whole card opens the home. */}
