@@ -262,7 +262,7 @@ it('counts the homes with each feature, whatever is ticked already', function ()
     ($this->home)(['features' => ['Pool', 'Wine cellar']]);
     ($this->home)(['street_number' => '5', 'features' => ['Pool']]);
     $this->getJson('/search/features?features=Wine%20cellar')->assertOk()->assertExactJson(['Pool' => 2, 'Wine cellar' => 1]);
-    $this->get('/search')->assertInertia(fn ($page) => $page->where('groups.0.label', 'Indoor')->has('groups', 6)->has('spots', 2));
+    $this->get('/search')->assertInertia(fn ($page) => $page->where('groups.0.label', 'General')->where('groups.5.label', 'Accessibility')->has('groups', 6)->has('spots', 2));
 });
 
 it('shows homes with some of the features when none has them all, and says which', function (): void {
@@ -273,14 +273,14 @@ it('shows homes with some of the features when none has them all, and says which
     $this->get('/search?features=Pool,Study,Wine%20cellar')->assertInertia(fn ($page) => $page->where('total', 2)->where('homes.0.id', $two->id)->where('homes.0.wishes', ['Pool', 'Study'])->where('homes.1.id', $one->id)->where('homes.1.wishes', ['Study']));
     // When a home has them all, only that one shows.
     $this->get('/search?features=Pool,Study')->assertInertia(fn ($page) => $page->where('total', 1));
-    $this->getJson("/search/features/{$two->id}")->assertOk()->assertJsonPath('0.items', ['Study'])->assertJsonPath('1.items', ['Pool']);
+    $this->getJson("/search/features/{$two->id}")->assertOk()->assertJsonPath('0.items', ['Own words'])->assertJsonPath('1.items', ['Study'])->assertJsonPath('2.items', ['Pool']);
     $this->getJson('/search/features/999999')->assertNotFound();
 });
 
 it('puts homes side by side for everybody, four at most', function (): void {
     $home = ($this->home)(['features' => ['Pool', 'Own words'], 'building_m2' => 180]);
     $gone = ($this->home)(['status' => 'draft']);
-    $this->get("/search/compare?homes={$home->id},{$gone->id},x")->assertOk()->assertInertia(fn ($page) => $page->component('search/compare')->has('homes', 1)->where('homes.0.floor', 180)->where('homes.0.groups', [['label' => 'Outdoor', 'items' => ['Pool']], ['label' => 'General', 'items' => ['Own words']]]));
+    $this->get("/search/compare?homes={$home->id},{$gone->id},x")->assertOk()->assertInertia(fn ($page) => $page->component('search/compare')->has('homes', 1)->where('homes.0.floor', 180)->where('homes.0.groups', [['label' => 'General', 'items' => ['Own words']], ['label' => 'Outdoor', 'items' => ['Pool']]]));
     $this->get('/search/compare')->assertOk()->assertInertia(fn ($page) => $page->has('homes', 0));
 });
 

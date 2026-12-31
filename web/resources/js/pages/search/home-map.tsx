@@ -59,9 +59,11 @@ export default function HomeMap({ map: spec, filters, onArea, picked = null, onS
                     const button = document.createElement('button');
                     button.type = 'button';
                     button.className = pin.count === 1 ? 'min-h-11 rounded-pill border-2 border-white bg-strip px-3 text-sm font-semibold text-white shadow-lg' : 'grid size-12 place-items-center rounded-pill border-2 border-white bg-action font-bold text-white shadow-lg';
-                    button.textContent = pin.count === 1 ? short(pin.price) : pin.count > 999 ? `${Math.round(pin.count / 1000)}k` : String(pin.count);
+                    button.textContent = pin.count === 1 ? short(pin.price) : pin.count > 999 ? `${Math.round(pin.count / 1000)}K` : String(pin.count);
                     button.setAttribute('aria-label', pin.count === 1 ? `Home, ${pin.price}` : `${pin.count} homes. Move closer`);
-                    button.addEventListener('click', async () => {
+                    button.addEventListener('click', async (event) => {
+                        // The map closes the card on its own press, so this one stops here.
+                        event.stopPropagation();
                         if (pin.count > 1 && view.getZoom() < 16.5) { own.current = true; view.easeTo({ center: [pin.lng, pin.lat], zoom: Math.min(17.5, view.getZoom() + 2) }); return; }
                         const step = 0.0008;
                         const found = await json<Card[]>(pin.count === 1 ? `/search/near?id=${pin.id}&box=0,0,1,1${filters.early ? '&early=1' : ''}` : `/search/near?${query}&box=${[pin.lng - step, pin.lat - step, pin.lng + step, pin.lat + step].join(',')}`);
@@ -88,10 +90,12 @@ export default function HomeMap({ map: spec, filters, onArea, picked = null, onS
     // The home of the card that was pressed gets a red pin of its own.
     useEffect(() => {
         if (!ready || !picked) return;
-        const sign = document.createElement('div');
-        sign.className = 'pointer-events-none z-10';
-        sign.setAttribute('role', 'img');
-        sign.setAttribute('aria-label', 'The home you chose');
+        // A press on the red pin opens the home over the map, like every other pin.
+        const sign = document.createElement('button');
+        sign.type = 'button';
+        sign.className = 'z-10';
+        sign.setAttribute('aria-label', 'The home you chose. Open it');
+        sign.addEventListener('click', async (event) => { event.stopPropagation(); setNear((await json<Card[]>(`/search/near?id=${picked.id}&box=0,0,1,1${filters.early ? '&early=1' : ''}`)) ?? []); });
         const draw = (name: string, all: Record<string, string>) => { const part = document.createElementNS('http://www.w3.org/2000/svg', name); Object.entries(all).forEach(([key, value]) => part.setAttribute(key, value)); return part; };
         const picture = draw('svg', { width: '38', height: '48', viewBox: '0 0 38 48', 'aria-hidden': 'true' });
         picture.append(draw('path', { d: 'M19 1C9 1 1 9 1 19c0 13 18 28 18 28s18-15 18-28C37 9 29 1 19 1z', fill: '#dc3545', stroke: '#fff', 'stroke-width': '2' }), draw('circle', { cx: '19', cy: '18.5', r: '6.5', fill: '#fff' }));
@@ -99,7 +103,7 @@ export default function HomeMap({ map: spec, filters, onArea, picked = null, onS
         const pin = new ready.Pin({ element: sign, anchor: 'bottom' }).setLngLat(picked.at).addTo(ready.view);
         ready.view.easeTo({ center: picked.at, zoom: Math.max(ready.view.getZoom(), 14) });
         return () => { pin.remove(); };
-    }, [ready, picked]);
+    }, [ready, picked, filters.early]);
 
     const point = (event: PointerEvent<HTMLElement>): Point => { const edge = event.currentTarget.getBoundingClientRect(); return { x: event.clientX - edge.left, y: event.clientY - edge.top }; };
     const finish = () => {
@@ -147,7 +151,7 @@ function apart(view: MapView, pins: Pin[]): Pin[] {
     return kept;
 }
 
-/** A marker has room for "$865k", not for "$840,000 to $890,000". */
+/** A marker has room for "$865K", not for "$840,000 to $890,000". */
 /** A rent says how often, so nobody reads $460 as the price of a home. */
 function short(price: string): string {
     const often = / per week/i.test(price) ? ' pw' : / per month/i.test(price) ? ' pm' : / per year/i.test(price) ? ' pa' : '';
@@ -157,5 +161,5 @@ function short(price: string): string {
 
 function plainShort(price: string): string {
     const sum = Number(/\$([\d,]+)/.exec(price)?.[1]?.replace(/,/g, '') ?? NaN);
-    return Number.isNaN(sum) ? 'Home' : sum >= 1_000_000 ? `$${+(sum / 1_000_000).toFixed(2)}m` : sum >= 10_000 ? `$${Math.round(sum / 1000)}k` : `$${sum.toLocaleString('en-AU')}`;
+    return Number.isNaN(sum) ? 'Home' : sum >= 1_000_000 ? `$${+(sum / 1_000_000).toFixed(2)}M` : sum >= 10_000 ? `$${Math.round(sum / 1000)}K` : `$${sum.toLocaleString('en-AU')}`;
 }

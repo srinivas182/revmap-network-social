@@ -25,6 +25,11 @@ final readonly class Window implements EarlyHomes
         return $home === null || $phase === null ? null : ['suburb' => $home->suburb, 'opens' => $phase->early_until->toIso8601String(), 'members' => $phase->step() === 'agents' ? $phase->agents_until?->toIso8601String() : null, 'slug' => $this->places->slug($home->suburb, $home->state, $home->postcode), 'beds' => $phase->is_teased ? $home->beds : null];
     }
 
+    public function hasKey(?User $user): bool
+    {
+        return $user !== null && (Door::isMember($user->id) || $this->door->isPro($user));
+    }
+
     public function open(?User $user): array
     {
         return $user === null || ! $this->early->isOn($user) ? [] : $this->door->open($user);

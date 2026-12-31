@@ -22,20 +22,31 @@ use Illuminate\Support\Facades\Process;
 /** Speaks as ClamAV does: finds the harmless sample, refuses what is too big, and answers PING. */
 function virusCheck(): string
 {
-    // The computer names a free port. A number we made up was sometimes taken.
-    $free = stream_socket_server('tcp://127.0.0.1:0') ?: throw new RuntimeException('No free port.');
-    $port = (int) substr((string) strrchr((string) stream_socket_get_name($free, false), ':'), 1);
-    fclose($free);
-    $line = "tcp://127.0.0.1:{$port}";
-    Process::path(__DIR__)->start(['php', 'fake-clamd.php', $line]);
+    // Tests run side by side, and another one can take the free port first. Then we ask for a new one.
+    foreach (range(1, 5) as $try) {
+        $free = stream_socket_server('tcp://127.0.0.1:0') ?: throw new RuntimeException('No free port.');
+        $port = (int) substr((string) strrchr((string) stream_socket_get_name($free, false), ':'), 1);
+        fclose($free);
+        $line = "tcp://127.0.0.1:{$port}";
+        $scanner = Process::path(__DIR__)->start(['php', 'fake-clamd.php', $line]);
 
-    foreach (range(1, 300) as $ignored) {
-        if (is_resource($open = @stream_socket_client($line, timeout: 1))) {
-            fclose($open);
-            break;
+        foreach (range(1, 200) as $ignored) {
+            if (! $scanner->running()) {
+                break;
+            }
+
+            if (is_resource($open = @stream_socket_client($line, timeout: 1))) {
+                fwrite($open, "zPING\0");
+                $answer = (string) fread($open, 16);
+                fclose($open);
+
+                if (str_contains($answer, 'PONG')) {
+                    break 2;
+                }
+            }
+
+            usleep(50_000);
         }
-
-        usleep(50_000);
     }
 
     config(['shield.scanner' => "127.0.0.1:{$port}"]);

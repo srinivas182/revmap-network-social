@@ -40,7 +40,7 @@ final class FollowModel extends Command
             return self::SUCCESS;
         }
 
-        if ($writer->write('Answer with one short sentence.', 'Question: what is an open home?', 60, (string) $newest['id']) === null) {
+        if ($writer->write('Answer with one short sentence.', 'Question: what is an open home?', 60, model: (string) $newest['id']) === null) {
             $notes->write('anthropic', "A newer model, {$newest['id']}, did not pass our test, so {$now} stays in use. We try again tomorrow.");
 
             return self::SUCCESS;

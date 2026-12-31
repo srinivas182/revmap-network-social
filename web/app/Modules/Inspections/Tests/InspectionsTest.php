@@ -6,7 +6,9 @@ namespace App\Modules\Inspections\Tests;
 
 use App\Models\User;
 use App\Modules\Assistant\Contracts\Writer;
+use App\Modules\Boosts\Pass;
 use App\Modules\Inspections\Booking;
+use App\Modules\Inspections\Contracts\Viewing;
 use App\Modules\Inspections\Hours;
 use App\Modules\Listings\Contracts\IncomingListing;
 use App\Modules\Listings\Contracts\ListingIntake;
@@ -427,4 +429,24 @@ it('shows the times only to someone who signed in and pressed', function (): voi
     $this->getJson("/book/{$this->home->id}")->assertJsonPath('times.0.id', $visit->id);
     ($this->book)(['visit' => $visit->id])->assertOk();
     expect(Booking::query()->count())->toBe(1);
+});
+
+it('shows the days of a home that comes soon only to people with Early Access', function (): void {
+    foreach (['early.on', 'site.public'] as $switch) {
+        app(Features::class)->change($switch, Audience::Everyone, 'test');
+    }
+
+    app(Listings::class)->save($this->home->refresh(), ['status' => Status::ComingSoon], null);
+    $buyer = User::factory()->create();
+    $may = fn (?User $user): array => app(Viewing::class)->offers($user, $this->home->id);
+    expect($may($buyer))->toBe(['open' => false, 'private' => false, 'hidden' => true, 'soon' => true]);
+    $this->actingAs($buyer)->getJson("/book/{$this->home->id}")->assertNotFound();
+    $this->followingRedirects()->get("/property/{$this->home->id}")->assertInertia(fn ($page) => $page->where('viewing.soon', true)->where('viewing.planned', 0)->where('page.visits', []));
+    expect(DB::table('search_homes')->where('listing_id', $this->home->id)->value('next_visit'))->toBeNull();
+    // A member sees them now, and everybody when it is on the market.
+    Pass::query()->create(['user_id' => $buyer->id, 'ends_at' => now()->addMonth(), 'wants' => []]);
+    expect($may($buyer)['soon'])->toBeFalse()->and($may($buyer)['open'])->toBeTrue();
+    $this->getJson("/book/{$this->home->id}")->assertOk();
+    app(Listings::class)->save($this->home->refresh(), ['status' => Status::Active], null);
+    expect($may(User::factory()->create())['soon'])->toBeFalse();
 });

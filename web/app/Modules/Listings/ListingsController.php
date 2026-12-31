@@ -214,9 +214,9 @@ final class ListingsController
         return redirect("/listings/{$listing->id}")->with('message', $to === Status::Active ? 'Your listing is live.' : "Changed to {$to->label()}.");
     }
 
-    public function draft(#[CurrentUser] User $user, Drafter $drafter, int $id): JsonResponse
+    public function draft(#[CurrentUser] User $user, Request $request, Drafter $drafter, int $id): JsonResponse
     {
-        return response()->json($drafter->draft($this->find($user, $id), $user, $this->current->get()?->agencyId));
+        return response()->json($drafter->draft($this->find($user, $id), $user, $this->current->get()?->agencyId, $request->boolean('photos')));
     }
 
     public function improve(#[CurrentUser] User $user, Request $request, Drafter $drafter, int $id): JsonResponse

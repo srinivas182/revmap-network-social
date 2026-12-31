@@ -3,11 +3,13 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Modules\Assistant\ClaudeWriter;
 use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Assistant\Contracts\Task;
 use App\Modules\Assistant\Contracts\Writer;
 use App\Modules\Assistant\Credits;
 use App\Modules\Assistant\Purse;
+use App\Modules\Integrations\Contracts\Credentials;
 use App\Modules\Listings\Listing;
 use App\Modules\People\Agency;
 use App\Modules\People\People;
@@ -15,7 +17,9 @@ use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Roles\Role;
 use App\Platform\Settings\Settings;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
     app(Features::class)->change('assistant.tools', Audience::Everyone, 'test');
@@ -110,4 +114,14 @@ it('is hidden while its switch is off', function (): void {
     app(Features::class)->change('assistant.tools', Audience::Off, 'test');
     $this->actingAs($this->agent)->get('/ai-credits')->assertNotFound();
     expect(($this->ask)()->state)->toBe('off')->and(Purse::query()->count())->toBe(0);
+});
+
+it('sends the photos to the AI, and takes the credits of that button', function (): void {
+    app()->forgetInstance(Writer::class);
+    app()->bind(Writer::class, ClaudeWriter::class);
+    $this->mock(Credentials::class)->shouldReceive('for')->andReturn(['api_key' => 'k']);
+    Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'text', 'text' => 'Light timber floors']], 'stop_reason' => 'end_turn', 'usage' => ['input_tokens' => 9, 'output_tokens' => 3]])]);
+    $reply = app(AiDesk::class)->ask($this->agent, $this->agency->id, Task::ListingPhotos, 'rules', 'Beds: 3', 50, pictures: ['one', 'two']);
+    expect($reply->text)->toBe('Light timber floors')->and($reply->left)->toBe(95);
+    Http::assertSent(fn (Request $request): bool => count($request['messages'][0]['content']) === 3 && $request['messages'][0]['content'][0]['source'] === ['type' => 'base64', 'media_type' => 'image/webp', 'data' => base64_encode('one')] && str_contains($request['messages'][0]['content'][2]['text'], 'Beds: 3'));
 });

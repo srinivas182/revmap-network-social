@@ -21,7 +21,7 @@ final class Credits implements AiDesk
 {
     public function __construct(private readonly Writer $writer, private readonly Settings $settings, private readonly Features $features) {}
 
-    public function ask(User $user, ?int $agencyId, Task $task, string $rules, string $facts, int $words, ?Closure $isGood = null): Reply
+    public function ask(User $user, ?int $agencyId, Task $task, string $rules, string $facts, int $words, ?Closure $isGood = null, array $pictures = []): Reply
     {
         if (! $this->isOn($user)) {
             return new Reply('off');
@@ -33,7 +33,7 @@ final class Credits implements AiDesk
             return new Reply($use);
         }
 
-        $answer = $this->writer->write($rules, $facts, $words);
+        $answer = $pictures === [] ? $this->writer->write($rules, $facts, $words) : $this->writer->write($rules, $facts, $words, $pictures);
 
         // A number that is not in the facts is made up. A buyer must never read it. In a workflow "two hours" becomes 2, and the person reads every step first, so there only money counts.
         $madeUp = $answer === null ? [] : ($task === Task::FlowDraft ? Numbers::madeUpMoney($answer['text'], $facts) : Numbers::madeUp($answer['text'], $facts));

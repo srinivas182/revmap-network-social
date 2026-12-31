@@ -73,7 +73,7 @@ final class PropertyController
         $user = $request->user();
         $theirs = $stars->of($home->withAgents);
         $may = $viewing->offers($user, $id);
-        $planned = count($page['visits']);
+        $planned = $may['soon'] ? 0 : count($page['visits']);
         // The times are asked for with a press, by someone who is signed in.
         $page['visits'] = $may['hidden'] ? [] : $page['visits'];
 

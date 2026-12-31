@@ -43,7 +43,7 @@ beforeEach(function (): void {
             return true;
         }
 
-        public function write(string $rules, string $facts, int $words): ?array
+        public function write(string $rules, string $facts, int $words, array $pictures = []): ?array
         {
             $this->test->asked[] = $facts;
 

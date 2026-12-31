@@ -25,6 +25,9 @@ interface EarlyHomes
     /** @return array{invite: bool, left: int, mark: string|null} what this person may do on the page of a home in Early Access, and the words across its photos */
     public function guest(int $listingId, ?User $user): array;
 
+    /** A paid member, or an agent or buyers agent with a subscription. */
+    public function hasKey(?User $user): bool;
+
     /** @return list<int> the homes in Early Access that this person may open now, with a membership, an invitation or a subscription */
     public function open(?User $user): array;
 

@@ -280,6 +280,7 @@ function Words({ listing, ai }: { listing: Listing; ai: AiOffer }) {
     return (
         <form {...step} className="space-y-5">
             <AiTools offer={ai} task="listing" hasText={hasText} busy={writing} left={left}
+                seen={listing.media.some((one) => one.kind === 'photo' && one.status === 'ready') ? () => run('draft', { photos: true }, (byAi) => byAi ? `Drafted by AI from your details and photos. ${check}` : 'A simple start from your details. Add what makes this home special.') : null}
                 draft={() => run('draft', {}, (byAi) => byAi ? `Drafted by AI from your details. ${check}` : 'A simple start from your details. Add what makes this home special.')}
                 improve={(how) => run('improve', { how, headline: form.data.headline, description: form.data.description }, () => `Improved by AI. ${check}`)}
                 undo={older && (() => { form.setData({ ...form.data, ...older }); setBefore(null); setSaid(null); })} />
