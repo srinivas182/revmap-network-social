@@ -304,7 +304,7 @@ it('keeps a draft in steps, shows it to nobody else, and opens it with everythin
     $this->actingAs($leo)->get('/offers')->assertInertia(fn ($page) => $page->has('plans', 1)->has('rounds', 0));
 
     $round = ($this->open)(['method' => 'interest', 'type' => 'serious', 'helpers' => [$leo->id], 'legal' => $legal, 'startDay' => '2027-04-20', 'startTime' => '09:00', 'clock' => false]);
-    expect(DB::table('offer_plans')->count())->toBe(0)->and($round->stage())->toBe('soon')->and($round->needs_id)->toBeTrue()->and($round->shows)->toBe('count');
+    expect(DB::table('offer_plans')->count())->toBe(0)->and($round->stage())->toBe('soon')->and($round->needs_id)->toBeTrue()->and($round->shows)->toBe('best');
     $this->get($at)->assertRedirect("/offers/{$round->id}");
     expect(($this->alerts)($leo))->toBe(['You look after the offers of a home']);
     $mine = ['papers' => [UploadedFile::fake()->image('id.jpg')]];

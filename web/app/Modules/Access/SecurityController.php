@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Access;
 
 use App\Models\User;
+use App\Modules\Access\Contracts\MobileProof;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\People\Contracts\Memberships;
@@ -40,6 +41,7 @@ final class SecurityController
         private readonly Features $features,
         private readonly Watch $watch,
         private readonly OtherAccounts $accounts,
+        private readonly MobileProof $mobile,
     ) {}
 
     public function protect(#[CurrentUser] User $user): Response|RedirectResponse
@@ -56,7 +58,7 @@ final class SecurityController
                 'id' => $passkey->id, 'name' => $passkey->name, 'usedAt' => $passkey->last_used_at?->toIso8601String(), 'addedAt' => $passkey->created_at?->toIso8601String(),
             ]),
             'hasPassword' => $user->password !== null, 'others' => $this->accounts->of($user),
-            'phone' => $user->phone, 'phoneVerified' => $user->phone_verified_at !== null, 'canText' => $this->messenger->canText(),
+            'phone' => $user->phone, 'phoneVerified' => $user->phone_verified_at !== null, 'canText' => $this->mobile->canAsk(),
             'twoStep' => $user->two_step || $this->needed($user), 'twoStepNeeded' => $this->needed($user),
             'app' => ['open' => $this->features->enabled('access.authenticator', $user) || $this->proofs->hasApp($user), 'since' => $this->proofs->appSince($user)?->toIso8601String(), 'left' => $this->proofs->codesLeft($user), 'setup' => $this->setup($user, $request), 'codes' => $request->session()->get('backup_codes')],
             'phoneWaiting' => $request->session()->get('phone_waiting'),
@@ -136,12 +138,11 @@ final class SecurityController
 
     public function phone(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
-        abort_unless($this->messenger->canText(), 404);
+        abort_unless($this->mobile->canAsk(), 404);
         $phone = Phone::tidy($request->validate(['phone' => ['required', 'string', 'max:20']])['phone'])
             ?? throw ValidationException::withMessages(['phone' => 'Enter an Australian mobile, such as 0412 345 678.']);
 
-        $this->codes->limit($phone, $request->ip());
-        $this->messenger->text($phone, $this->codes->make('phone', $user->id.$phone).' is your Social Real Estate code. Never share it.');
+        $this->mobile->send("phone.{$user->id}", $phone, 'Never share it.', $request->ip());
         $request->session()->put('phone_waiting', $phone);
 
         return back();
@@ -151,7 +152,7 @@ final class SecurityController
     {
         $phone = (string) $request->session()->get('phone_waiting');
 
-        if ($phone === '' || ! $this->codes->check('phone', $user->id.$phone, (string) preg_replace('/\D/', '', $request->string('code')->toString()))) {
+        if ($phone === '' || ! $this->mobile->check("phone.{$user->id}", $phone, $request->string('code')->toString())) {
             throw ValidationException::withMessages(['code' => 'That code is not right, or it is too old.']);
         }
 

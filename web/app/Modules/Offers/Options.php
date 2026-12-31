@@ -40,7 +40,7 @@ final readonly class Options
     /** @param array<string, mixed> $said */
     public static function read(array $said, string $method, bool $mayShowPrices): self
     {
-        $may = fn (mixed $list): array => array_values(array_filter(array_keys(self::SEES), fn (string $one): bool => in_array($one, (array) $list, true) && ($one === 'clock' || $method !== 'tender') && ($mayShowPrices && $method === 'treaty' || ! in_array($one, self::PRICES, true))));
+        $may = fn (mixed $list): array => array_values(array_filter(array_keys(self::SEES), fn (string $one): bool => in_array($one, (array) $list, true) && ($one === 'clock' || $method !== 'tender') && ($mayShowPrices || ! in_array($one, self::PRICES, true))));
         $starts = ($said['endless'] ?? false) ? null : $said['starts'] ?? null;
 
         return new self($may($said['buyers'] ?? []), $may($said['public'] ?? []), filled($said['label'] ?? null) ? trim((string) $said['label']) : null, $starts === null ? null : ['offers' => (int) $starts['offers'], 'days' => (int) $starts['days'], 'at' => (string) $starts['at'], 'who' => (string) ($starts['who'] ?? 'offers')], (bool) ($said['firm'] ?? false), isset($said['deposit']) ? (int) $said['deposit'] : null, (bool) ($said['near'] ?? true), (bool) ($said['hour'] ?? $said['near'] ?? true), (bool) ($said['endless'] ?? false), (bool) ($said['after'] ?? false), (bool) ($said['take'] ?? true));

@@ -8,6 +8,7 @@ import { ChatMark } from '@/ui/chat-mark';
 import { useId, useState, type ReactNode } from 'react';
 import { useNews, type News } from '@/lib/live';
 import { groupMenu, tabsFor, type Item } from '@/lib/menu';
+import { LiveDialog, type Live } from '@/pages/billing/live-dialog';
 import { Button } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
 import { AskSre } from '@/ui/public/ask-sre';
@@ -18,7 +19,7 @@ import { ThanksDialog, type Thank } from '@/pages/ideas/thanks';
 
 type Role = { id: string; key: string; label: string; agency: string | null; status: string; approved: boolean };
 type Purse = { left: number; used: number; all: number; on: boolean; isMoney: boolean };
-type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; myRole: Role | null; myRoles: Role[]; flash: { message: string | null; tone: 'good' | 'bad' | null }; myPhoto: string | null; myNews: News | null; trial: string[]; thanked: Thank | null; moment: Moment | null; todo: Record<string, number>; askNews?: number; mailNews?: number | null; roomNews?: number; poweredBy: string; myCredits: Purse | null };
+type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; myRole: Role | null; myRoles: Role[]; flash: { message: string | null; tone: 'good' | 'bad' | null; live?: Live | null }; myPhoto: string | null; myNews: News | null; trial: string[]; thanked: Thank | null; moment: Moment | null; todo: Record<string, number>; askNews?: number; mailNews?: number | null; roomNews?: number; poweredBy: string; myCredits: Purse | null };
 
 const icons: Record<string, LucideIcon> = { pulse: Activity, refer: UserPlus, social: Share2, rooms: MessagesSquare, contacts: BookUser, campaigns: Send, reviews: Star, video: Webcam, duty: Calculator, compare: ArrowLeftRight, launch: Rocket, workflows: Kanban, moments: PartyPopper, helper: WandSparkles, clients: UserSearch, applications: ClipboardList, tasks: ListUl, market: ChartNoAxesCombined, reports: FileChartColumn, boosts: Rocket, early: Lock, offers: HandCoins, messages: MessageCircle, enquiries: MessageSquareText, sremail: Mail, RefreshCw, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, addresses: MapPinned, money: Wallet, subscriptions: RefreshCw, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, joined: UserPlus, tree: Tree, invite: Megaphone, top: Trophy, shares: Share2, rewards: HandCoins, earn: HandCoins, groups: HeartHandshake, sellers: KeyRound, ledger: BookOpenCheck, payouts: Landmark, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, speed: Gauge, regions: MapPinned, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, idea: Lightbulb, ideas: Lightbulb, ai: Sparkles, assistant: ChatMark as LucideIcon, people: Users, team: UsersRound, security: ShieldCheck, shield: ShieldAlert };
 
@@ -117,6 +118,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             {/* Good news waits on the dashboard. It never opens over a form that someone is filling in. */}
             {/^\/(dashboard|admin)?([?#]|$)/.test(url) && (props.thanked ? <ThanksDialog fresh={props.thanked} /> : <MomentDialog fresh={props.moment} />)}
             <IsItYou />
+            {props.flash.live && <LiveDialog key={url} live={props.flash.live} />}
             <Toast message={props.flash.message} tone={props.flash.tone} visit={url} />
         </div>
     );

@@ -84,7 +84,7 @@ it('allows only sensible moves', function (string $from, bool $rental, string $t
     expect($home->refresh()->status->value)->toBe($right ? $to : $from);
 })->with([
     ['draft', false, 'active', true], ['draft', false, 'sold', false], ['active', false, 'under_offer', true], ['under_offer', false, 'sold', true], ['active', false, 'let', false], ['active', true, 'let', true],
-    ['let', true, 'active', true], ['sold', false, 'active', false], ['early_access', false, 'active', true], ['withdrawn', false, 'active', true], ['coming_soon', false, 'under_offer', true],
+    ['let', true, 'active', false], ['let', true, 'draft', true], ['sold', false, 'active', false], ['early_access', false, 'active', true], ['withdrawn', false, 'active', true], ['coming_soon', false, 'under_offer', true],
 ]);
 
 it('knows what each kind of property needs', function (string $kind, bool $rental, array $give): void {

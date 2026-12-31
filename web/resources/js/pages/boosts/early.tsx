@@ -3,7 +3,6 @@ import { BellRing, ChevronDown, Lock, X } from '@/ui/icons';
 import { useState } from 'react';
 import { clockDay, clockShortDay } from '@/lib/clock';
 import { formatDay, formatMoney, formatNumber } from '@/lib/format';
-import type { MapSpec } from '@/lib/map';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Notice } from '@/ui/card';
 import { SelectField, TextField } from '@/ui/field';
@@ -14,7 +13,7 @@ import { EarlyHomes, type EarlyHome } from './early-homes';
 
 type Place = { slug: string; label: string };
 type Props = {
-    isMember: boolean; ends: string | null; signedIn: boolean; canPay: boolean; fits: number[]; map: MapSpec | null; homes: EarlyHome[]; soon: { suburb: string; state: string; beds: number | null; opens: string }[]; isPro: boolean; areas: Area[]; isFull: boolean; seen: number; mostHomes: number; invites: Invite[]; left: number; total: number; first: number; next: string | null; suburbs: { name: string; count: number }[]; days: number;
+    isMember: boolean; ends: string | null; signedIn: boolean; canPay: boolean; fits: number[]; mine: number; homes: EarlyHome[]; soon: { suburb: string; state: string; beds: number | null; opens: string }[]; isPro: boolean; areas: Area[]; isFull: boolean; seen: number; mostHomes: number; invites: Invite[]; left: number; total: number; first: number; next: string | null; suburbs: { name: string; count: number }[]; days: number;
     packs: { id: number; name: string; days: number; price: number | null; later: { cents: number; on: string } | null }[]; wants: { places: Place[]; most: number | null; beds: number | null };
 };
 type Area = { suburb: string; state: string; postcode: string; agents: number; members: number; open: number; sold: number; days: number | null };
@@ -38,7 +37,7 @@ export default function EarlyAccess(props: Props) {
                 {!isPro && !isMember && !isFull && seen > 0 && <div className="mt-4"><Notice>You are a guest of a member. You have seen {seen} of {mostHomes} homes.</Notice></div>}
                 {!isMember && !isPro && <ol className="mt-6 grid gap-3 sm:grid-cols-3">{stepWords.map(([name, words, colour], index) => <li key={name} className="flex gap-3 rounded-card border border-line p-4"><span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-pill font-bold text-white ${colour}`}>{index + 1}</span><span><strong className="block font-semibold">{name}</strong><span className="text-ink-soft">{words}</span></span></li>)}</ol>}
                 {wrong && <div className="mt-4"><Notice tone="bad">{wrong}</Notice></div>}
-                {homes.length > 0 && <EarlyHomes homes={homes} fits={isMember ? fits : []} map={props.map} />}
+                {homes.length > 0 && <EarlyHomes homes={homes} fits={isMember ? fits.length : 0} total={props.mine} />}
                 {(isMember || isPro) && homes.length === 0 && <div className="mt-7 rounded-card border border-line p-6 text-center"><p className="text-xl font-semibold">{first > 0 ? 'No home is open to members today' : 'No home is in Early Access today'}</p>{waiting && <p className="mt-1">{waiting}</p>}<p className="mt-1 text-ink-soft">Tell us what you look for, and you hear it the moment one comes.</p></div>}
                 {soon.length > 0 && <section className="mt-8"><h2 className="text-2xl font-bold">Coming soon</h2><ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{soon.slice(0, 24).map((one, index) => <li key={index} className="flex items-center gap-3 rounded-card border border-line p-4"><Lock size={22} aria-hidden className="shrink-0 text-action-dark" /><span><strong className="block font-semibold">{one.beds ? `${one.beds} bedrooms in ${one.suburb}` : `A home in ${one.suburb}`}</strong><span className="text-ink-soft">Opens for everyone {clockShortDay(one.opens, zone)}</span></span></li>)}</ul></section>}
                 {!isPro && <div className="mt-8 grid gap-5 lg:grid-cols-[1.3fr_1fr] lg:items-start lg:gap-8">

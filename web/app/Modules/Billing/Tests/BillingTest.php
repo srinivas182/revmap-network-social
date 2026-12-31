@@ -183,7 +183,7 @@ it('leaves homes alone while packages are off, and while SRE cannot take money',
     $draft = ($this->home)();
     expect(app(Listings::class)->needsPackage($draft))->toBeFalse();
     app(Features::class)->change('billing.packages', Audience::Everyone, 'test');
-    expect(app(Listings::class)->needsPackage($draft))->toBeTrue()->and(app(Listings::class)->needsPackage(($this->home)(['status' => 'active'])))->toBeFalse()->and(app(Listings::class)->needsPackage(($this->home)(['is_rental' => true])))->toBeFalse();
+    expect(app(Listings::class)->needsPackage($draft))->toBeTrue()->and(app(Listings::class)->needsPackage(($this->home)(['status' => 'active'])))->toBeFalse()->and(app(Listings::class)->needsPackage(($this->home)(['is_rental' => true])))->toBeTrue();
     app(Settings::class)->set('billing.seller-abn', null, 'test');
     expect(app(Listings::class)->needsPackage($draft))->toBeFalse();
 });
@@ -284,6 +284,39 @@ it('asks for the difference when the price goes up, and once only', function ():
     }
     $this->artisan('billing:run');
     expect(Bill::query()->latest('id')->first()->total)->toBe(40000)->and(Bill::query()->count())->toBe(2);
+});
+
+it('asks for the rest of a rental when it is let or taken off, and says why on the invoice', function (string $how, string $words): void {
+    ($this->sell)('extended_rent', "500\t150\n1000\t250", ['first' => 50]);
+    $home = ($this->home)(['is_rental' => true, 'rent_week' => 500, 'price' => null]);
+    expect(($this->paid)(($this->buy)($home, 'extended_rent'))->total)->toBe(7500);
+    // A higher rent: the whole difference, at once and on an invoice of its own.
+    app(Listings::class)->save($home->refresh(), ['rent_week' => 1000], null);
+    $more = Bill::query()->with('lines')->latest('id')->first();
+    expect($more->total)->toBe(10000)->and($more->lines->sole()->words)->toContain('the difference, because the rent is now $1,000: $250 less $150');
+    ($this->move)($home, Status::from($how));
+    $rest = Bill::query()->with('lines')->latest('id')->first();
+    expect($rest->total)->toBe(7500)->and($rest->number)->toBe('SRE-00003')->and($rest->lines->sole()->words)->toContain($words)->and(Bill::query()->count())->toBe(3);
+    // Nothing more comes later.
+    ($this->on)('2027-06-01');
+    expect((int) Bill::query()->sum('total'))->toBe(25000);
+})->with([['let', 'the rest, the home is let'], ['withdrawn', 'the rest, the home is off the market']]);
+
+it('rents a home out again only with a new package', function (): void {
+    ($this->sell)('extended_rent', '1000	195', ['first' => 100]);
+    $home = ($this->home)(['is_rental' => true, 'rent_week' => 650, 'price' => null]);
+    ($this->paid)(($this->buy)($home, 'extended_rent'));
+    ($this->move)($home, Status::Let);
+    expect(Status::Let->next(true))->toBe([Status::Draft])->and(fn () => app(Listings::class)->move($home->refresh(), Status::Active, null))->toThrow(ValidationException::class);
+    app(Listings::class)->move($home->refresh(), Status::Draft, null);
+    expect($home->refresh()->package)->toBeNull()->and(app(Listings::class)->needsPackage($home))->toBeTrue();
+});
+
+it('opens a window after paying, with the listing and the invoice', function (): void {
+    ($this->sell)('extended_sale');
+    $home = ($this->home)();
+    $bill = ($this->paid)(($this->buy)($home, 'extended_sale'));
+    $this->actingAs($this->owner)->get("/billing/{$bill->id}/done")->assertRedirect('/listings')->assertSessionHas('live', fn (array $live): bool => $live['title'] === 'Your listing is live' && $live['link'] === "/property/{$home->id}");
 });
 
 it('takes a rental fee once', function (): void {
@@ -522,11 +555,15 @@ it('sends the bill to the agent who pays for themselves, and a change in the mid
     $bills = Bill::query()->whereNotIn('id', [$first->id, $second->id])->get();
     expect($bills->pluck('payer_id')->sort()->values()->all())->toBe(collect([$first->payer_id, $second->payer_id])->sort()->values()->all())->and($bills->pluck('total')->unique()->count())->toBe(1);
 
-    // Without the right to spend, she still reaches the bills she owes, and only those.
+    // Without the right to spend, she reaches the bills she owes, and reads the ones of her own homes that the agency pays.
     $member->update(['permissions' => ['listings']]);
-    $this->actingAs($mia->refresh())->get('/billing')->assertInertia(fn ($page) => $page->where('payer.name', 'Mia Chen')->where('bills', fn ($bills): bool => ! collect($bills)->contains('id', $second->id) && collect($bills)->contains('id', $first->id)));
+    $this->actingAs($mia->refresh())->get('/billing')->assertInertia(fn ($page) => $page->where('payer.name', 'Mia Chen')->where('bills', fn ($bills): bool => collect($bills)->firstWhere('id', $second->id)['payer'] === 'Bay Realty' && collect($bills)->firstWhere('id', $first->id)['payer'] === null));
     $this->get("/billing/{$first->id}")->assertOk();
-    $this->get("/billing/{$second->id}")->assertNotFound();
+    $this->get("/billing/{$second->id}")->assertOk()->assertInertia(fn ($page) => $page->where('payer', 'Bay Realty')->where('mayPay', false));
+    $this->get("/billing/{$second->id}/pdf")->assertOk();
+    $other = User::factory()->create(['name' => 'Leo Other']);
+    $other->forceFill(['last_role' => (string) app(People::class)->add($other, Role::Agent, $this->agency, 'active', ['listings'])->id])->save();
+    $this->actingAs($other)->get("/billing/{$second->id}")->assertNotFound();
 });
 
 it('puts homes on one monthly bill, up to the limit', function (): void {
@@ -689,8 +726,9 @@ it('lets an agent choose who pays for a home', function (): void {
     $this->actingAs($mia)->get('/publish')->assertInertia(fn ($page) => $page->where('mayChoose', true));
     $send('me')->assertStatus(409);
     expect(Bill::query()->latest('id')->first()->payer->only(['user_id', 'agency_id']))->toBe(['user_id' => $mia->id, 'agency_id' => null]);
-    $send('agency')->assertStatus(409);
-    expect(Bill::query()->latest('id')->first()->payer->agency_id)->toBe($this->agency->id);
+    // The agency pays in its own login, never on the page of the agent.
+    $send('agency')->assertSessionHasErrors('order');
+    expect(Bill::query()->count())->toBe(1);
 
     $this->post('/publish/ask', ['homes' => [($this->home)(['agent_id' => $mia->id])->id]])->assertSessionHas('message', 'Olivia Owner looks at it now and pays for the package. Then your listing is active, and you get a message.');
     $this->actingAs($this->owner)->get('/publish')->assertInertia(fn ($page) => $page->where('mayChoose', false));
@@ -721,7 +759,7 @@ it('opens the page after paying for every role, and what was bought is there', f
         app(People::class)->add($user, $role, null, 'active');
         $payer = Payer::for($user, null);
         $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $user->id, 'kind' => 'early', 'status' => 'paid', 'total' => 1995, 'gst' => 181, 'number' => 'SRE-X'.$user->id, 'issued_on' => today(), 'due_on' => today(), 'paid_at' => now(), 'seller' => [], 'buyer' => []]);
-        $this->actingAs($user)->get("/billing/{$bill->id}/done")->assertRedirect('/early');
+        $this->actingAs($user)->get("/billing/{$bill->id}/done")->assertRedirect('/early/homes');
         $this->get("/billing/{$bill->id}")->assertOk();
         $this->get('/billing')->assertOk()->assertInertia(fn ($page) => $page->has('bills', 1));
         // Not the bill of somebody else.

@@ -26,7 +26,7 @@ final class ReviewsController
 {
     private const RULES = 'You write the answer of a real estate agent to a review, for everyone to read. Two or three short sentences, friendly and calm, in plain Australian English. Thank the person. After a hard review, say sorry for how it felt and offer to talk. Never argue, never blame, never name a price, an address or a phone number, and never offer anything for a changed review. Only the answer, no title and no quotes.';
 
-    public function __construct(private readonly Desk $desk, private readonly Proofs $proofs, private readonly Stars $stars, private readonly PublicPeople $people, private readonly CurrentRole $current) {}
+    public function __construct(private readonly Desk $desk, private readonly Proofs $proofs, private readonly Stars $stars, private readonly PublicPeople $people, private readonly CurrentRole $current, private readonly Check $check) {}
 
     public function index(#[CurrentUser] User $user, Request $request, HomeLists $lists, AiDesk $ai): Response
     {
@@ -63,10 +63,19 @@ final class ReviewsController
     public function write(Request $request, string $token): RedirectResponse
     {
         $ask = Ask::query()->with(['agent', 'person', 'review'])->where('token', $token)->firstOrFail();
-        $input = $request->validate(['stars' => ['required', 'integer', 'between:1,5'], 'good' => ['array', 'max:6'], 'good.*' => [Rule::in(array_keys(Review::GOOD))], 'again' => ['nullable', 'boolean'], 'words' => ['nullable', 'string', 'max:1500'], 'name' => ['required', 'string', 'min:2', 'max:80']], ['stars.required' => 'Press a star first.', 'stars.between' => 'Press a star first.', 'name.required' => 'Type your first name.']);
+        $input = $request->validate(['stars' => ['required', 'integer', 'between:1,5'], 'good' => ['array', 'max:6'], 'good.*' => [Rule::in(array_keys(Review::GOOD))], 'again' => ['nullable', 'boolean'], 'words' => ['nullable', 'string', 'max:1500', $this->clean()], 'name' => ['required', 'string', 'min:2', 'max:80', $this->clean()]], ['stars.required' => 'Press a star first.', 'stars.between' => 'Press a star first.', 'name.required' => 'Type your first name.']);
         $review = $this->desk->write($ask, ['stars' => (int) $input['stars'], 'good' => array_values(array_unique($input['good'] ?? [])), 'again' => isset($input['again']) ? (bool) $input['again'] : null, 'words' => isset($input['words']) ? trim($input['words']) : null, 'name' => $input['name']]);
 
         return redirect("/review/{$token}")->with('review-state', $review->status);
+    }
+
+    /** Said under the field, before anything is saved. */
+    private function clean(): \Closure
+    {
+        return function (string $field, mixed $words, \Closure $fail): void {
+            $problem = is_string($words) ? $this->check->details($words) : null;
+            $problem === null || $fail($problem);
+        };
     }
 
     public function stop(string $token): RedirectResponse
@@ -84,7 +93,7 @@ final class ReviewsController
     public function reply(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         $review = $this->about($user, $id);
-        $this->desk->reply($review, trim((string) $request->validate(['reply' => ['required', 'string', 'min:5', 'max:800']], ['reply.required' => 'Type your answer.', 'reply.min' => 'Type a few words more.'])['reply']));
+        $this->desk->reply($review, trim((string) $request->validate(['reply' => ['required', 'string', 'min:5', 'max:800', $this->clean()]], ['reply.required' => 'Type your answer.', 'reply.min' => 'Type a few words more.'])['reply']));
 
         return back()->with('message', $review->reply_waits ? 'A person at SRE reads your answer first.' : 'Your answer is under the review.');
     }

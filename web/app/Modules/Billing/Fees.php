@@ -80,7 +80,7 @@ final class Fees
         if (! $rule->campaign?->byDay()) {
             // Only the days that were left, so leaving and coming back does not start a new month.
             $dropped = $plan->parts()->where('status', 'dropped')->orderByDesc('id')->first();
-            $dropped === null || $plan->parts()->create(['due_on' => Product::today()->addDays(max(0, (int) ($plan->stopped_on ?? Product::today())->diffInDays($dropped->due_on))), 'amount' => $dropped->amount]);
+            $dropped === null || ($left = min($dropped->amount, self::unbilled($plan, $rest))) <= 0 || $plan->parts()->create(['due_on' => Product::today()->addDays(max(0, (int) ($plan->stopped_on ?? Product::today())->diffInDays($dropped->due_on))), 'amount' => $left]);
 
             return;
         }
@@ -92,7 +92,7 @@ final class Fees
     }
 
     /** Sold early by the day: only the days used. Taken off the market: the rest is due now, unless the package ends free. */
-    public function end(int $listingId, bool $isSold): void
+    public function end(int $listingId, bool $isSold, ?string $why = null): void
     {
         foreach (FeePlan::query()->where(['listing_id' => $listingId, 'status' => 'running'])->lockForUpdate()->get() as $plan) {
             $rule = Rule::from($plan->rule);
@@ -110,7 +110,7 @@ final class Fees
             // The first payment is owed whatever happens next, also when it waits for the monthly bill.
             foreach ($plan->parts()->where('status', 'waiting')->where('is_first', false)->get() as $part) {
                 if (! $stopsEarly || ($part->to_on !== null && $part->to_on->lte($today)) || ($byDay && $part->from_on === null)) {
-                    $part->update(['due_on' => $part->due_on->min($today)]);
+                    $part->update(['due_on' => $part->due_on->min($today), 'why' => $part->due_on->gt($today) ? $why : $part->why]);
                 } elseif ($part->from_on === null || $part->to_on === null || $part->from_on->gt($today)) {
                     $part->update(['status' => 'dropped']);
                 } else {
@@ -135,7 +135,8 @@ final class Fees
                 }
 
                 $dropped = Rule::from($plan->rule)->campaign?->byDay() ? null : $plan->parts()->where('status', 'dropped')->orderByDesc('id')->first();
-                $dropped === null || $plan->parts()->create(['due_on' => Product::today(), 'amount' => $dropped->amount]);
+                $rest = $plan->total - (int) BillLine::query()->whereKey($plan->bill_line_id)->value('amount');
+                $dropped === null || ($left = min($dropped->amount, self::unbilled($plan, $rest))) <= 0 || $plan->parts()->create(['due_on' => Product::today(), 'amount' => $left, 'why' => $why]);
                 $plan->update(['status' => 'done']);
             }
         }
@@ -166,9 +167,15 @@ final class Fees
 
             if ($full > $most) {
                 $plan->update(['rule' => [...$plan->rule, 'most' => $full]]);
-                $plan->parts()->create(['due_on' => Product::today(), 'amount' => $full - $most]);
+                $plan->parts()->create(['due_on' => Product::today(), 'amount' => $full - $most, 'why' => 'the difference, because the '.($rule->campaign?->isRental() ? 'rent' : 'price').' is now $'.number_format($value).': '.Bill::money($full).' less '.Bill::money($most)]);
             }
         }
+    }
+
+    /** What of the rest has no invoice and waits for none, so leaving and coming back never charges it twice. */
+    private static function unbilled(FeePlan $plan, int $rest): int
+    {
+        return max(0, $rest - (int) $plan->parts()->where('status', '<>', 'dropped')->where('is_first', false)->where(fn ($part) => $part->whereNull('why')->orWhere('why', 'like', 'the rest%'))->sum('amount'));
     }
 
     /** @param list<int> $each */

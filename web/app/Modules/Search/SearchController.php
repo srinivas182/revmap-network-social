@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Search;
 
 use App\Models\User;
+use App\Modules\Boosts\Contracts\EarlyHomes;
 use App\Modules\Integrations\Contracts\MapSource;
 use App\Modules\Listings\Contracts\HomeFeatures;
 use App\Modules\Listings\Contracts\Kind;
@@ -33,27 +34,36 @@ final class SearchController
     /** The region where SRE starts. West, south, east, north. */
     private const GEELONG = [144.10, -38.35, 144.72, -37.98];
 
-    public function __construct(private readonly SearchEngine $engine, private readonly PlaceFinder $places, private readonly Features $features, private readonly MapSource $maps, private readonly Schools $schools, private readonly TopPlaces $paid, private readonly HomeLists $lists) {}
+    public function __construct(private readonly SearchEngine $engine, private readonly PlaceFinder $places, private readonly Features $features, private readonly MapSource $maps, private readonly Schools $schools, private readonly TopPlaces $paid, private readonly HomeLists $lists, private readonly EarlyHomes $early) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
         $filters = Filters::from($request->query());
         $names = array_map(fn (Suburb $one): string => $one->label(), $this->places->named($filters->places));
         $user = $request->user();
         $user = $user instanceof User ? $user : null;
+        $mine = $this->early->open($user);
+
+        // Without a key, or when nothing is open, the page of Early Access says when the next home comes.
+        if ($filters->early && $mine === []) {
+            return redirect('/early');
+        }
+
+        $engine = $this->engine($filters, $user);
+        $isEarly = $filters->early;
         $map = $this->features->enabled('search.map', $user) ? $this->maps->current() : null;
 
         $school = $filters->school === null ? null : $this->schools->find($filters->school);
 
         // Homes with no price are counted apart, only when someone set a price.
-        $unpriced = $filters->hasPrice() && ! $filters->unpriced ? Cache::flexible('unpriced:'.hash('xxh128', json_encode($filters->with(['page' => 1, 'sort' => 'new'])->toArray(), JSON_THROW_ON_ERROR)), [300, 3600], fn (): int => $this->engine->count($filters->with(['unpriced' => true]))) : 0;
+        $unpriced = ! $isEarly && $filters->hasPrice() && ! $filters->unpriced ? Cache::flexible('unpriced:'.hash('xxh128', json_encode($filters->with(['page' => 1, 'sort' => 'new'])->toArray(), JSON_THROW_ON_ERROR)), [300, 3600], fn (): int => $engine->count($filters->with(['unpriced' => true]))) : 0;
         // Paid places are only for the usual order, fit every filter, and are marked.
-        $tops = $filters->sort === 'new' ? array_slice($this->engine->among($filters, $this->paid->boosted()), 0, $this->paid->most()) : [];
-        ['homes' => $homes, 'total' => $total] = $this->engine->page($filters, $tops);
+        $tops = $filters->sort === 'new' && ! $isEarly ? array_slice($engine->among($filters, $this->paid->boosted()), 0, $this->paid->most()) : [];
+        ['homes' => $homes, 'total' => $total] = $engine->page($filters, $tops);
 
         // No home has all of the wishes: show those that have some, the most first, and say so.
         if ($total === 0 && count($filters->features) > 1 && $filters->sort !== 'match' && ! $filters->some) {
-            $near = $this->engine->page($filters->with(['some' => true]));
+            $near = $engine->page($filters->with(['some' => true]));
 
             if ($near['total'] > 0) {
                 [$filters, $homes, $total, $tops] = [$filters->with(['some' => true]), $near['homes'], $near['total'], []];
@@ -63,21 +73,23 @@ final class SearchController
         $here = PostgresEngine::onPage($filters, $tops);
         $homes = [...array_map(fn (array $one): array => [...$one, 'mark' => 'Boosted'], $this->lists->some($here)), ...$homes];
         // Featured stays with a home in every order, so it is said there too.
-        $risen = $this->paid->risen(array_column($homes, 'id'));
+        $risen = $isEarly ? [] : $this->paid->risen(array_column($homes, 'id'));
         $homes = $risen === [] ? $homes : array_map(fn (array $one): array => in_array($one['id'], $risen, true) ? [...$one, 'mark' => 'Featured', 'large' => true] : $one, $homes);
 
-        if ($filters->page === 1) {
-            $featured = $this->engine->among($filters, $this->paid->featured())[0] ?? null;
+        if ($filters->page === 1 && ! $isEarly) {
+            $featured = $engine->among($filters, $this->paid->featured())[0] ?? null;
             preg_match('/bot|crawl|spider|slurp|preview|curl|wget|python|monitor/i', (string) $request->userAgent()) === 1 || $this->paid->shown($here, $featured);
         }
 
         $ids = array_column($homes, 'id');
-        $homes = $this->wishes($homes, $filters->features);
+        $homes = $this->wishes($homes, $filters->features, $engine);
+        // Each home says when it opens for everyone.
+        $days = $isEarly ? $this->early->days(array_column($homes, 'id')) : [];
 
         return Inertia::render('search/index', [
             // Homes that are not in this list yet: only a number, and the way to their own page.
-            'early' => $this->features->enabled('early.on', $user) ? Cache::flexible('search:early', [300, 1800], fn (): int => count(app(PublicHomes::class)->allEarly(500))) : 0,
-            'spots' => (object) $this->engine->spots($featured === null ? $ids : [...$ids, $featured]),
+            'early' => $this->features->enabled('early.on', $user) ? Cache::flexible('search:early', [300, 1800], fn (): int => count(app(PublicHomes::class)->allEarly(500))) : 0, 'keys' => count($mine), 'days' => (object) $days,
+            'spots' => (object) $engine->spots($featured === null ? $ids : [...$ids, $featured]),
             'filters' => (object) $filters->toArray(), 'homes' => $homes, 'offering' => (object) app(HomeOffers::class)->among(array_column($homes, 'id')), 'featured' => $featured === null ? null : (($card = $this->lists->some([$featured])[0] ?? null) === null ? null : [...$card, 'mark' => 'Featured']), 'total' => $total, 'countTo' => SearchEngine::COUNT_TO, 'page' => $filters->page, 'perPage' => Filters::PAGE, 'unpriced' => $unpriced,
             'places' => array_map(fn (string $slug): array => ['slug' => $slug, 'label' => $names[$slug] ?? Str::upper($slug)], $filters->places),
             'name' => $filters->name(array_map(fn (string $slug): string => Str::before($names[$slug] ?? Str::upper($slug), ','), $filters->places), $school['name'] ?? null),
@@ -85,10 +97,16 @@ final class SearchController
             'features' => Marks::NAMES, 'groups' => HomeFeatures::groups(), 'folders' => $user === null ? 0 : Folder::query()->openTo($user)->count(),
             'saved' => $user === null ? [] : DB::table('saved_homes')->join('saved_folders', 'saved_folders.id', '=', 'folder_id')->where('saved_folders.user_id', $user->id)->whereIn('listing_id', array_column($homes, 'id'))->distinct()->pluck('listing_id'),
             // Known from the start, so the map opens in the right place without asking first.
-            'edges' => $map === null || $filters->box !== [] ? null : $this->mapEdges($filters),
+            'edges' => $map === null || $filters->box !== [] ? null : $this->mapEdges($filters, $engine),
             'map' => $map, 'plain' => $this->features->enabled('search.plain-words', $user), 'alerts' => $this->features->enabled('search.alerts', $user), 'often' => SavedSearch::OFTEN,
             'heard' => session('heard'), 'school' => $school === null ? null : ['name' => $school['name'], 'slug' => $school['slug'], 'zoned' => ($this->schools->reach($school['slug'])['zones'] ?? []) !== []],
         ]);
+    }
+
+    /** The usual homes, or the ones in Early Access that this person may open. */
+    private function engine(Filters $filters, mixed $user): SearchEngine
+    {
+        return $filters->early ? $this->engine->early($this->early->open($user instanceof User ? $user : null)) : $this->engine;
     }
 
     /**
@@ -98,29 +116,31 @@ final class SearchController
      * @param  list<string>  $wishes
      * @return list<array<string, mixed>>
      */
-    private function wishes(array $homes, array $wishes): array
+    private function wishes(array $homes, array $wishes, SearchEngine $engine): array
     {
         if ($homes === [] || $wishes === []) {
             return $homes;
         }
 
-        $has = DB::table('search_homes')->whereIn('listing_id', array_column($homes, 'id'))->selectRaw('listing_id, to_jsonb(features) as list')->pluck('list', 'listing_id');
+        $has = $engine->has(array_column($homes, 'id'));
 
-        return array_map(fn (array $home): array => [...$home, 'wishes' => array_values(array_intersect($wishes, json_decode($has[$home['id']] ?? '[]', true, flags: JSON_THROW_ON_ERROR)))], $homes);
+        return array_map(fn (array $home): array => [...$home, 'wishes' => array_values(array_intersect($wishes, $has[$home['id']] ?? []))], $homes);
     }
 
     /** All features of one home, for the window on its card. */
-    public function has(int $id): JsonResponse
+    public function has(Request $request, int $id): JsonResponse
     {
-        $list = DB::table('search_homes')->where('listing_id', $id)->selectRaw('to_jsonb(features) as list')->value('list') ?? abort(404);
+        $list = $this->engine(Filters::from($request->query()), $request->user())->has([$id])[$id] ?? abort(404);
 
-        return response()->json(HomeFeatures::sort(json_decode((string) $list, true, flags: JSON_THROW_ON_ERROR)));
+        return response()->json(HomeFeatures::sort($list));
     }
 
     /** How many of the homes that fit have each feature. The other wishes do not count here, so a person sees what each one brings. */
     public function features(Request $request): JsonResponse
     {
-        return response()->json((object) $this->engine->features(Filters::from($request->query())->with(['features' => [], 'sort' => 'new', 'page' => 1])));
+        $filters = Filters::from($request->query());
+
+        return response()->json((object) $this->engine($filters, $request->user())->features($filters->with(['features' => [], 'sort' => 'new', 'page' => 1])));
     }
 
     /** Up to four homes side by side. Everybody can open it, so it can be shared. */
@@ -148,13 +168,17 @@ final class SearchController
         $box = array_map(floatval(...), explode(',', (string) $request->query('box')));
         abort_unless(count($box) === 4 && $box[0] < $box[2] && $box[1] < $box[3] && $box[0] >= -180 && $box[2] <= 180 && $box[1] >= -90 && $box[3] <= 90, 422);
 
-        return response()->json($this->engine->pins(Filters::from($request->query()), [$box[0], $box[1], $box[2], $box[3]]));
+        $filters = Filters::from($request->query());
+
+        return response()->json($this->engine($filters, $request->user())->pins($filters, [$box[0], $box[1], $box[2], $box[3]]));
     }
 
     public function edges(Request $request): JsonResponse
     {
         // An empty answer from Laravel is an object, so "nowhere" is said with an empty list.
-        return response()->json($this->mapEdges(Filters::from($request->query())) ?? []);
+        $filters = Filters::from($request->query());
+
+        return response()->json($this->mapEdges($filters, $this->engine($filters, $request->user())) ?? []);
     }
 
     /**
@@ -162,9 +186,9 @@ final class SearchController
      *
      * @return array{float, float, float, float}|null west, south, east, north
      */
-    private function mapEdges(Filters $filters): ?array
+    private function mapEdges(Filters $filters, SearchEngine $engine): ?array
     {
-        return $filters->places === [] && $filters->school === null && $filters->area === [] ? self::GEELONG : $this->engine->edges($filters);
+        return $filters->places === [] && $filters->school === null && $filters->area === [] && ! $filters->early ? self::GEELONG : $engine->edges($filters);
     }
 
     /** The few homes behind one marker. */
@@ -173,9 +197,8 @@ final class SearchController
         $id = (int) $request->query('id');
         $box = array_map(floatval(...), explode(',', (string) $request->query('box')));
         abort_unless(count($box) === 4, 422);
-        $found = DB::table('search_homes')->when($id > 0, fn ($query) => $query->where('listing_id', $id), fn ($query) => $query->whereRaw('place <@ box(point(?, ?), point(?, ?))', $box)
-            ->whereIn('listing_id', app(PostgresEngine::class)->query(Filters::from($request->query()))->select('listing_id')))->limit(20)->pluck('card');
+        $filters = Filters::from($request->query());
 
-        return response()->json($found->map(fn (string $card): array => json_decode($card, true, flags: JSON_THROW_ON_ERROR)));
+        return response()->json($this->engine($filters, $request->user())->near($filters, $id, $box));
     }
 }

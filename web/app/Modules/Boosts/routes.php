@@ -11,6 +11,7 @@ Route::controller(EarlyController::class)->prefix('early')->group(function (): v
 
     Route::middleware('auth')->group(function (): void {
         Route::post('/', 'buy')->middleware('throttle:form');
+        Route::get('/homes', 'now');
         Route::put('/wants', 'wants')->middleware('throttle:form');
         Route::get('/in/{token}', 'enter')->where('token', '[A-Za-z0-9]{40}')->middleware(['module:early.on', 'throttle:form']);
 

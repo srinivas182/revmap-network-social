@@ -134,6 +134,14 @@ it('shows live steps with codes, and amounts only where the agent shows them', f
     expect(collect($public)->where('isBest', false)->pluck('price')->all())->toBe([null])->and(json_encode($public))->not->toContain('Ben')->and($public[0]['code'])->toHaveLength(4);
 });
 
+it('lets the agent show prices with an expression of interest, never with a tender, and takes every condition', function (): void {
+    $all = ['count', 'rank', 'best', 'values', 'firm', 'clock'];
+    $round = ($this->open)(['method' => 'interest', 'conditions' => [], 'options' => ['buyers' => $all, 'public' => $all]]);
+    expect($round->options['buyers'])->toBe($all)->and($round->options['public'])->toBe($all)->and($round->terms['conditions'])->toBe(array_keys(Round::CONDITIONS));
+    $round->update(['status' => 'ended']);
+    expect(($this->open)(['method' => 'tender', 'options' => ['buyers' => $all, 'public' => $all]])->options['buyers'])->toBe(['clock']);
+});
+
 it('changes who helps, the legal contacts and the messages after the launch, and never the rules', function (): void {
     $round = ($this->open)(['options' => ['buyers' => ['count'], 'public' => []]]);
     $leo = User::factory()->create(['name' => 'Leo Office']);

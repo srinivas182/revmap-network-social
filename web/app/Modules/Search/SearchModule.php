@@ -73,6 +73,7 @@ final class SearchModule extends Module
         $schedule->command('search:alerts instant')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer();
         $schedule->command('search:alerts daily')->timezone('Australia/Melbourne')->dailyAt('08:05')->withoutOverlapping(60)->onOneServer();
         $schedule->command('search:alerts weekly')->timezone('Australia/Melbourne')->weeklyOn(4, '08:20')->withoutOverlapping(60)->onOneServer();
+        $schedule->command('search:rebuild --early')->everyTenMinutes()->withoutOverlapping(30)->onOneServer();
         $schedule->command('search:rebuild')->timezone('Australia/Melbourne')->dailyAt('03:30')->withoutOverlapping(300)->onOneServer();
     }
 

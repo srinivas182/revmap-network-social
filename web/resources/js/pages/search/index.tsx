@@ -11,6 +11,7 @@ import { Toast } from '@/ui/toast';
 import { SiteFooter } from '@/ui/public/site-footer';
 import { AskSre } from '@/ui/public/ask-sre';
 import { SiteHeader } from '@/ui/public/site-header';
+import { OpensOn } from '@/pages/boosts/early-homes';
 import { FilterPanel } from './filter-panel';
 import { FeaturedHome } from './featured';
 import { CompareTray } from './compare-tray';
@@ -24,7 +25,7 @@ import { families, familyOf, landSize, markets, toQuery, type Card, type Feature
 const mapCode = () => import('./home-map');
 const HomeMap = lazy(mapCode);
 type Props = {
-    filters: Filters; featured: Card | null; homes: Card[]; total: number; early: number; countTo: number; page: number; perPage: number; unpriced: number; places: Place[]; name: string; types: Record<string, string[]>; groups: FeatureGroup[]; spots: Record<string, [number, number]>;
+    filters: Filters; featured: Card | null; homes: Card[]; total: number; early: number; keys: number; days: Record<string, { opens: string; members: string | null }>; countTo: number; page: number; perPage: number; unpriced: number; places: Place[]; name: string; types: Record<string, string[]>; groups: FeatureGroup[]; spots: Record<string, [number, number]>;
     saved: number[]; edges: number[] | null; map: MapSpec | null; plain: boolean; alerts: boolean; often: Record<string, string>; school: { name: string; slug: string; zoned: boolean } | null; heard: { typed: string; left: string[]; ai: boolean } | null; auth: { user: unknown };
 };
 
@@ -59,7 +60,7 @@ function Page(props: Props) {
     const chosen: Filters = { ...now, places: places.map((one) => one.slug), area: places.length > props.places.length ? undefined : now.area, box: places.length > props.places.length ? undefined : filters.box };
     const visit = (next: Partial<Filters>, more: Record<string, number> = {}) => router.get(`/search?${toQuery({ ...next, some: undefined }, more)}`, {}, { preserveScroll: Object.keys(more).length === 0 });
     const go = (change: Partial<Filters>, more: Record<string, number> = {}) => visit({ ...filters, ...change }, more);
-    const inSight = (box: string | undefined) => router.get(`/search?${toQuery({ ...filters, box })}`, {}, { preserveScroll: true, preserveState: true, replace: true, only: ['filters', 'homes', 'featured', 'total', 'unpriced', 'page', 'spots', 'offering', 'saved', 'name'] });
+    const inSight = (box: string | undefined) => router.get(`/search?${toQuery({ ...filters, box })}`, {}, { preserveScroll: true, preserveState: true, replace: true, only: ['filters', 'homes', 'days', 'featured', 'total', 'unpriced', 'page', 'spots', 'offering', 'saved', 'name'] });
     const search = () => {
         if (typed.trim() === '') { visit(chosen); return; }
         if (plain) router.post('/search/words', { words: typed }); else visit(chosen);
@@ -69,6 +70,7 @@ function Page(props: Props) {
     const family = familyOf(now.kinds);
     // What the bar does not show by itself. The rest stands in its own pill.
     const chips: [string, () => void][] = [
+        ...(filters.early ? [['Early Access', () => go({ early: undefined })] as [string, () => void]] : []),
         ...(filters.not ?? []).map((one): [string, () => void] => [`No ${one}`, () => without('not', one)]), ...(filters.unpriced ? [['No price given', () => go({ unpriced: undefined })] as [string, () => void]] : []),
         ...(filters.land || filters.landmax ? [[`Land ${filters.land && filters.landmax ? `${landSize(filters.land)} to ${landSize(filters.landmax)}` : filters.land ? `${landSize(filters.land)} or more` : `up to ${landSize(filters.landmax ?? 0)}`}`, () => go({ land: undefined, landmax: undefined })] as [string, () => void]] : []),
         ...(filters.floor || filters.floormax ? [[`Floor ${filters.floor && filters.floormax ? `${landSize(filters.floor)} to ${landSize(filters.floormax)}` : filters.floor ? `${landSize(filters.floor)} or more` : `up to ${landSize(filters.floormax ?? 0)}`}`, () => go({ floor: undefined, floormax: undefined })] as [string, () => void]] : []),
@@ -89,27 +91,28 @@ function Page(props: Props) {
         <div className="min-h-dvh bg-surface">
             <Head title={name}><meta name="robots" content="noindex" /></Head>
             <SiteHeader middle={<Kinds value={family} onPick={(kinds) => visit({ ...chosen, kinds, types: [], not: [], floor: undefined, floormax: undefined, box: undefined, ...(familyOf(kinds) === 'rural' && (chosen.market === 'rent' || chosen.market === 'let') ? { market: 'buy' } : {}), ...(familyOf(kinds) === 'commercial' ? { beds: undefined, baths: undefined, cars: undefined, exact: undefined } : {}) })} agents={hasAgents ? <Link href="/agents" className="flex min-h-11 items-center gap-2 text-[0.92rem] font-semibold text-ink-soft hover:text-ink"><Search size={18} aria-hidden />Compare Agents</Link> : null} />} />
-            <Toolbar now={now} set={set} places={places} setPlaces={setPlaces} school={school?.name ?? null} family={family} allTypes={props.types} plain={plain} typed={typed} setTyped={setTyped} changed={toQuery(chosen) !== toQuery(filters) || typed.trim() !== ''} onSearch={search} early={props.early} onOrder={(sort) => sort === 'early' ? router.visit('/early') : go({ sort: sort === 'new' ? undefined : sort })}
-                onRank={(match) => visit({ ...chosen, sort: match ? 'match' : chosen.sort === 'match' ? undefined : chosen.sort })} onClear={() => visit({ market: filters.market, kinds: filters.kinds })} onFilters={() => setOpen(window.matchMedia('(min-width: 64rem)').matches ? 'quick' : 'filters')} onRefine={() => { setRefined(null); setOpen('refine'); }} onSnb={(snb) => visit({ ...chosen, snb: snb || undefined })} onHelp={setOpen} view={view} onView={map ? setView : null}
-                bell={alerts && <button type="button" onClick={() => (auth.user ? setOpen('save') : router.visit('/login'))} aria-label="Alert me about new homes" title="Alert me about new homes" className="grid size-9 place-items-center rounded-pill border border-[#d1d5db] bg-white hover:border-[#dc3545] hover:text-[#dc3545]"><Bell size={18} aria-hidden /></button>} />
+            <Toolbar now={now} set={set} places={places} setPlaces={setPlaces} school={school?.name ?? null} family={family} allTypes={props.types} plain={plain} typed={typed} setTyped={setTyped} changed={toQuery(chosen) !== toQuery(filters) || typed.trim() !== ''} onSearch={search} early={props.early} keys={props.keys} onOrder={(sort) => sort === 'early' ? visit({ ...chosen, early: true, sort: undefined, box: undefined }) : go({ sort: sort === 'new' ? undefined : sort })}
+                onRank={(match) => visit({ ...chosen, sort: match ? 'match' : chosen.sort === 'match' ? undefined : chosen.sort })} onClear={() => visit({ market: filters.market, kinds: filters.kinds, early: filters.early })} onFilters={() => setOpen(window.matchMedia('(min-width: 64rem)').matches ? 'quick' : 'filters')} onRefine={() => { setRefined(null); setOpen('refine'); }} onSnb={(snb) => visit({ ...chosen, snb: snb || undefined })} onHelp={setOpen} view={view} onView={map ? setView : null}
+                bell={alerts && !filters.early && <button type="button" onClick={() => (auth.user ? setOpen('save') : router.visit('/login'))} aria-label="Alert me about new homes" title="Alert me about new homes" className="grid size-9 place-items-center rounded-pill border border-[#d1d5db] bg-white hover:border-[#dc3545] hover:text-[#dc3545]"><Bell size={18} aria-hidden /></button>} />
             <main className="mx-auto max-w-[1600px] px-4 pb-8 md:px-6">
                 {heard && <div className="mt-4"><Notice tone={heard.left.length > 0 && !heard.ai ? 'warn' : 'info'}>{heard.ai && <Sparkles size={18} aria-hidden className="mr-1.5 inline" />}This is what we understood. Change it in the bar above, then press Search.{heard.left.length > 0 && !heard.ai && <> We could not use: <strong>{heard.left.join(', ')}</strong>.</>}</Notice></div>}
                 {school && !school.zoned && <p className="mt-4 text-ink-soft">Within 2 km of {school.name}. We do not have its zone, or it has none.</p>}
                 <h1 className="sr-only">{name}</h1>
+                {filters.early && <div className="mt-4"><Notice><strong>Early Access.</strong> You see these homes before everyone else. <Link href="/early" className="inline-flex min-h-11 items-center font-semibold underline">My membership</Link></Notice></div>}
                 <div className={isSplit ? 'lg:grid lg:grid-cols-[1fr_31rem] lg:gap-5' : isSingle ? 'lg:grid lg:grid-cols-[27rem_1fr] lg:gap-5' : ''}>
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
                             <ol className="flex flex-wrap items-center text-[0.85rem] text-ink-soft">{trail.filter(Boolean).map((one, index) => <li key={one} className="flex items-center">{index > 0 && <ChevronRight size={13} aria-hidden className="mx-1.5" />}{one}</li>)}</ol>
                             <p aria-live="polite" className="mx-auto text-[0.9rem] font-semibold">{count} {total === 1 ? 'property' : 'properties'}</p>
-                            {alerts && <button type="button" onClick={() => (auth.user ? setOpen('save') : router.visit('/login'))} className="flex min-h-11 items-center gap-2 font-semibold text-action-dark lg:hidden"><Bell size={18} aria-hidden />Alert me</button>}
+                            {alerts && !filters.early && <button type="button" onClick={() => (auth.user ? setOpen('save') : router.visit('/login'))} className="flex min-h-11 items-center gap-2 font-semibold text-action-dark lg:hidden"><Bell size={18} aria-hidden />Alert me</button>}
                             <div className="max-sm:hidden"><Pages page={page} last={Math.min(100, Math.ceil(total / perPage))} more={total > countTo} go={(to) => go({}, { page: to })} /></div>
                         </div>
                         {chips.length > 0 && <ul aria-label="Chosen filters" className="mb-3 flex flex-wrap gap-2">{chips.map(([label, off]) => <li key={label}><button type="button" onClick={off} aria-label={`Take off ${label}`} className="flex min-h-11 items-center gap-2 rounded-pill bg-[#eaf1fe] px-4 font-semibold text-[#1b66e0] lg:min-h-8 lg:text-[0.8rem]">{label}<X size={14} aria-hidden /></button></li>)}</ul>}
                         <div className={view === 'map' ? 'max-lg:hidden' : ''}>
                             {filters.some && homes.length > 0 && <div className="mb-4"><Notice><strong className="block">No home has all {filters.features?.length} features.</strong>These have some of them, the ones with most first. The green signs show which. <button type="button" onClick={() => setOpen('refine')} className="min-h-11 font-semibold underline">Change the features</button></Notice></div>}
-                            {homes.length === 0 && <Nothing chips={[...bar, ...chips]} alerts={alerts} all={() => visit({ market: filters.market })} />}
+                            {homes.length === 0 && <Nothing chips={[...bar, ...chips]} alerts={alerts && !filters.early} all={() => visit({ market: filters.market, early: filters.early })} />}
                             {featured && <section aria-label="Featured" className="mb-4"><FeaturedHome home={featured} /></section>}
-                            <ul className={`grid gap-4 *:min-w-0 sm:grid-cols-2 ${isSplit ? '' : isSingle ? 'lg:grid-cols-1' : 'lg:grid-cols-3'}`}>{homes.map((home) => <li key={home.id}><HomeCard home={home} snb={!!chosen.snb} saved={props.saved.includes(home.id)} picked={picked?.id === home.id} onPick={isWide && map && props.spots[home.id] ? () => setPicked({ id: home.id, at: props.spots[home.id] as [number, number] }) : undefined} /></li>)}</ul>
+                            <ul className={`grid gap-4 *:min-w-0 sm:grid-cols-2 ${isSplit ? '' : isSingle ? 'lg:grid-cols-1' : 'lg:grid-cols-3'}`}>{homes.map((home) => <li key={home.id} className="flex flex-col"><div className="flex-1"><HomeCard home={home} secret={!!filters.early} snb={!!chosen.snb} saved={props.saved.includes(home.id)} picked={picked?.id === home.id} onPick={isWide && map && props.spots[home.id] ? () => setPicked({ id: home.id, at: props.spots[home.id] as [number, number] }) : undefined} /></div>{props.days[home.id] && <OpensOn opens={props.days[home.id]?.opens ?? null} members={props.days[home.id]?.members ?? null} />}</li>)}</ul>
                             {unpriced > 0 && <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 sm:p-5"><p><strong className="block text-lg">{unpriced > countTo ? `${formatNumber(countTo)}+` : unpriced} more {unpriced === 1 ? 'home gives' : 'homes give'} no price</strong><span className="text-ink-soft">They fit everything else. We keep them apart, so your price always holds.</span></p><ButtonLink look="line" href={`/search?${toQuery({ ...filters, unpriced: true })}`}>See them</ButtonLink></div>}
                             <div className="mt-7 flex justify-center"><Pages page={page} last={Math.min(100, Math.ceil(total / perPage))} more={total > countTo} go={(to) => go({}, { page: to })} /></div>
                         </div>
@@ -122,7 +125,7 @@ function Page(props: Props) {
             <Toast message={null} visit="search" />
             <AskSre />
             <CompareTray />
-            <Dialog title="Advanced Filters" open={open === 'filters'} onClose={closed('filters')}><FilterPanel early={props.early} filters={refined ?? chosen} types={props.types} onRefine={(next) => { setRefined(next); setOpen('refine'); }} onHelp={() => setOpen('snb')} onDone={(next) => { setOpen(null); visit(next); }} /></Dialog>
+            <Dialog title="Advanced Filters" open={open === 'filters'} onClose={closed('filters')}><FilterPanel early={props.early} keys={props.keys} filters={refined ?? chosen} types={props.types} onRefine={(next) => { setRefined(next); setOpen('refine'); }} onHelp={() => setOpen('snb')} onDone={(next) => { setOpen(null); visit(next); }} /></Dialog>
             <Dialog title="Tell me about new homes" open={open === 'save'} onClose={closed('save')}><SaveSearch name={name} filters={filters} often={props.often} done={() => setOpen(null)} /></Dialog>
             <Dialog title="Filters" open={open === 'quick'} onClose={closed('quick')}><QuickFilters filters={chosen} family={family} onDone={(next) => { setOpen(null); visit(next); }} /></Dialog>
             <Dialog wide title="Refine Your Search" open={open === 'refine'} onClose={closed('refine')}><Refine filters={refined ?? chosen} groups={props.groups} onDone={(features) => { setOpen(null); visit({ ...(refined ?? chosen), features, sort: chosen.sort === 'match' ? undefined : chosen.sort }); }} /></Dialog>

@@ -153,7 +153,7 @@ final class SavedController
     public function saveSearch(#[CurrentUser] User $user, Request $request, Alerts $alerts, PostgresEngine $engine): RedirectResponse
     {
         $input = $request->validate(['name' => ['required', 'string', 'max:120'], 'often' => ['required', Rule::in(array_keys(SavedSearch::OFTEN))], 'filters' => ['required', 'array']]);
-        $filters = Filters::from($input['filters']);
+        $filters = Filters::from([...$input['filters'], 'early' => false]);
 
         if (DB::query()->fromSub($engine->query($filters)->select('listing_id')->limit(SavedSearch::MOST + 1), 'found')->count() > SavedSearch::MOST) {
             throw ValidationException::withMessages(['name' => 'This search finds more than 5,000 homes. Add a suburb or a price first.']);

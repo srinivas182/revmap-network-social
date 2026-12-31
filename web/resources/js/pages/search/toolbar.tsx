@@ -47,7 +47,7 @@ export function Kinds({ value, onPick, agents }: { value: string; onPick: (kinds
 export const KindSign = ({ kind, size = 18 }: { kind: string; size?: number }) => { const Icon = { commercial: Building, rural: Tractor }[kind] ?? House; return <Icon size={size} aria-hidden />; };
 
 type Props = {
-    early: number;
+    early: number; /** How many of them this person may open. */ keys: number;
     now: Filters; set: (change: Partial<Filters>) => void; places: Place[]; setPlaces: (places: Place[]) => void; school: string | null; family: string; allTypes: Record<string, string[]>; plain: boolean; typed: string; setTyped: (value: string) => void;
     changed: boolean; onSearch: () => void; onOrder: (sort: string) => void; onRank: (match: boolean) => void; onClear: () => void; onFilters: () => void; onRefine: () => void; onSnb: (on: boolean) => void; onHelp: (what: 'snb' | 'sort') => void; view: 'split' | 'list' | 'map'; onView: ((view: 'split' | 'list' | 'map') => void) | null; bell: ReactNode;
 };
@@ -69,7 +69,7 @@ export function Toolbar(props: Props) {
         <section aria-label="Search" className="sticky top-0 z-30 border-b border-[#e2e8f0] bg-[#faf8f9] shadow-[0_2px_10px_#00000008]">
             <div className="mx-auto max-w-[1600px] px-3 py-2 md:px-6">
                 <div className="flex items-center gap-2 lg:flex-wrap">
-                    <div className="max-lg:hidden"><Drop label={orders.find(([key]) => key === order)?.[1] ?? 'Order'}>{(close) => <Choices options={props.early > 0 ? [...orders, ['early', `Early Access (${props.early})`]] : orders} value={order} onPick={(sort) => { close(); props.onOrder(sort); }} />}</Drop></div>
+                    <div className="max-lg:hidden"><Drop label={now.early && order === 'new' ? 'Early Access' : (orders.find(([key]) => key === order)?.[1] ?? 'Order')}>{(close) => <Choices options={props.early > 0 ? [...orders, ['early', props.keys > 0 ? `Early Access (${props.keys})` : 'Early Access']] : orders} value={now.early && order === 'new' ? 'early' : order} onPick={(sort) => { close(); props.onOrder(sort); }} />}</Drop></div>
                     <div className="flex min-w-0 flex-1 items-center rounded-pill border border-[#d1d5db] bg-white pl-1.5 focus-within:border-[#1b66e0] focus-within:shadow-[0_0_0_3px_#1b66e01f] lg:max-w-105 lg:min-w-60">
                         <div className="flex max-w-[55%] shrink-0 gap-1 overflow-x-auto [scrollbar-width:none]">{[...places.map((one): [string, () => void] => [one.label.replace(/,? (VIC|NSW|QLD|WA|SA|TAS|ACT|NT) \d{4}$/, ''), () => setPlaces(places.filter((place) => place.slug !== one.slug))]), ...(props.school && now.school ? [[props.school, () => set({ school: undefined })] as [string, () => void]] : [])].map(([label, off]) => <span key={label} className="flex items-center rounded-pill bg-[#eaf1fe] pl-2.5 text-[0.75rem] font-semibold whitespace-nowrap text-[#1b66e0]">{label}<button type="button" onClick={off} aria-label={`Take off ${label}`} className="grid h-9 w-7 place-items-center lg:h-6"><X size={12} aria-hidden /></button></span>)}</div>
                         <PlaceBox<Place> label="Suburb, postcode, school or what you want" hideLabel small className="min-w-0 flex-1" value={typed} onChange={setTyped} placeholder={places.length > 0 ? 'Add another…' : 'Select Suburb or Postcode'} address="/places/suburbs?schools=1" words={(one) => one.label} onEnter={onSearch}

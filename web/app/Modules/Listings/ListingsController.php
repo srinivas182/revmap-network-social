@@ -120,7 +120,7 @@ final class ListingsController
             'sellers' => $this->sellers($listing, $user),
             'guide' => $listing->guide === null ? null : ['name' => $listing->guide['name'], 'on' => $listing->guide['on'], 'link' => $this->files->url($listing->guide['place'], $listing->guide['path'])], 'needsGuide' => $listing->guide === null && $listing->state === 'VIC' && $listing->kind === Kind::Residential && ! $listing->is_rental && in_array($listing->status, [Status::Active, Status::ComingSoon, Status::Draft], true),
             'offers' => app(HomeOffers::class)->of($listing->id, null), 'winner' => app(HomeOffers::class)->winner($listing->id), 'zone' => HomeTime::zone($listing->state), 'listing' => $this->full($listing), 'needsPackage' => $this->listings->needsPackage($listing), 'life' => app(PackageLife::class)->of([$listing->id])[$listing->id] ?? null, 'package' => $listing->package === null ? null : ($packages->names([$listing->package])[$listing->package] ?? null),
-            'moves' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label()], $this->moves($listing)),
+            'moves' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $listing->status === Status::Let && $one === Status::Draft ? 'Rent it out again' : $one->label()], $this->moves($listing)),
             'history' => $listing->events()->with('user:id,name')->limit(40)->get()->map(fn (ListingEvent $event): array => [
                 'id' => $event->id, 'kind' => $event->kind, 'at' => $event->created_at->toIso8601String(), 'who' => $event->user->name ?? ($event->source === 'crm' ? 'Your CRM' : 'System'),
                 'changes' => collect($event->changes)->except(['published_at', 'notes', 'crm_agent', 'agency_id', 'agent_id', 'created_by', 'external_id', 'guide', 'with_agents'])->map(fn (array $pair): array => array_map(fn (mixed $value): ?string => $value === null ? null : Str::limit(is_scalar($value) ? (string) $value : (string) json_encode($value), 80), $pair))->all(),
@@ -214,9 +214,9 @@ final class ListingsController
         return redirect("/listings/{$listing->id}")->with('message', $to === Status::Active ? 'Your listing is live.' : "Changed to {$to->label()}.");
     }
 
-    public function draft(#[CurrentUser] User $user, Drafter $drafter, int $id): JsonResponse
+    public function draft(#[CurrentUser] User $user, Request $request, Drafter $drafter, int $id): JsonResponse
     {
-        return response()->json($drafter->draft($this->find($user, $id), $user, $this->current->get()?->agencyId));
+        return response()->json($drafter->draft($this->find($user, $id), $user, $this->current->get()?->agencyId, $request->boolean('photos')));
     }
 
     public function improve(#[CurrentUser] User $user, Request $request, Drafter $drafter, int $id): JsonResponse

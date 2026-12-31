@@ -79,12 +79,12 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                     {offer && <a href={offer} aria-label={`Make an offer for ${property.address}`} title="Make an offer" className="grid size-11 place-items-center rounded-pill text-ink hover:bg-canvas md:size-9"><HandCoins size={18} aria-hidden /></a>}
                     {onCompare && <IconButton label="Compare" pressed={compared} onClick={onCompare}><ArrowLeftRight size={18} aria-hidden /></IconButton>}
                     {onShare && <IconButton label="Share" onClick={onShare}><Share2 size={17} aria-hidden /></IconButton>}
-                    <IconButton label="Save" pressed={saved} onClick={() => { if (onSave?.(!saved) !== false) setSaved(!saved); }}>{saved ? <HeartFull size={18} aria-hidden className="text-[#dc3545]" /> : <Heart size={18} aria-hidden />}</IconButton>
+                    {onSave && <IconButton label="Save" pressed={saved} onClick={() => { if (onSave(!saved) !== false) setSaved(!saved); }}>{saved ? <HeartFull size={18} aria-hidden className="text-[#dc3545]" /> : <Heart size={18} aria-hidden />}</IconButton>}
                 </div>
-                <p className="text-[1.25rem] leading-snug font-bold text-[#132544]">{property.price}</p>
+                <p title={property.price} className="truncate text-[1.25rem] leading-snug font-bold text-[#132544]">{property.price}</p>
                 {/* The link covers the card, so the whole card opens the home. */}
-                <h3 className="text-[0.94rem] font-semibold max-sm:line-clamp-2 sm:truncate"><a href={property.href} title={property.address} className={onPick ? 'relative z-10 hover:underline' : 'after:absolute after:inset-0'}>{property.address}</a></h3>
-                <ul className="mt-2 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.88rem] text-[#5c6670]">
+                <h3 className="truncate text-[0.94rem] font-semibold"><a href={property.href} title={property.address} className={onPick ? 'relative z-10 hover:underline' : 'after:absolute after:inset-0'}>{property.address}</a></h3>
+                <ul className="mt-2 flex h-6 flex-wrap gap-x-2.5 overflow-hidden text-[0.88rem] text-[#5c6670]">
                     {facts.map(([Icon, value, label]) => <li key={label} className="flex items-center gap-1.5"><Icon size={19} aria-hidden /><span className="sr-only">{label}: </span>{value}</li>)}
                 </ul>
                 {property.wishes && property.wishes.length > 0 && <ul aria-label="Has what you asked for" className="relative z-10 mt-2 flex flex-wrap gap-1.5">{property.wishes.map((one) => <li key={one} title={one} className="grid size-8 place-items-center rounded-control border border-[#3fae49] bg-[#f0fdef] text-[#17683a]"><FeatureSign name={one} size={17} /><span className="sr-only">{one}</span></li>)}</ul>}

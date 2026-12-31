@@ -29,6 +29,8 @@
 @layer base {
     body { @apply bg-surface text-ink text-base antialiased; }
     button { cursor: pointer; }
+    /* Words for screen readers inside a table stay inside it, so the page never gets wider than the phone. */
+    :where(.overflow-x-auto) { position: relative; }
     html:has(:target) { scroll-behavior: smooth; }
     /* Slim, round bars without arrows, that stay out of the way. Firefox has its own words for it. */
     ::-webkit-scrollbar { width: 9px; height: 9px; }

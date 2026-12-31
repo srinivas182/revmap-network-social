@@ -17,7 +17,27 @@ use stdClass;
 
 final class PostgresEngine implements SearchEngine
 {
+    /** Homes in Early Access stand in a table of their own, so no page can show them by mistake. */
+    private string $table = 'search_homes';
+
+    /** @var list<int>|null only these homes */
+    private ?array $only = null;
+
     public function __construct(private readonly Schools $schools) {}
+
+    public function early(?array $only = null): self
+    {
+        $engine = clone $this;
+        $engine->table = 'search_early';
+        $engine->only = $only;
+
+        return $engine;
+    }
+
+    private function rows(): Builder
+    {
+        return DB::table($this->table)->when($this->only !== null, fn (Builder $query) => $query->whereIn('listing_id', (array) $this->only));
+    }
 
     private const COLUMNS = 14;
 
@@ -31,12 +51,12 @@ final class PostgresEngine implements SearchEngine
         $slug = Str::slug("{$home->suburb} {$home->state} {$home->postcode}");
 
         DB::statement('
-            insert into search_homes (listing_id, market, status, kind, category, price, beds, baths, cars, land, suburb, state, postcode, exact, next_visit, since, card, agent_id, with_agents, agency_id, ended_on, place, features, marks, words, floor, auction, is_new)
+            insert into '.$this->table.' (listing_id, market, status, kind, category, price, beds, baths, cars, land, suburb, state, postcode, exact, next_visit, since, card, agent_id, with_agents, agency_id, ended_on, place, features, marks, words, floor, auction, is_new)
             values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?, case when ?::float8 is null then null else point(?::float8, ?::float8) end, array(select jsonb_array_elements_text(?::jsonb)), ?, to_tsvector(\'english\', ?), ?, ?, ?)
             on conflict (listing_id) do update set market = excluded.market, status = excluded.status, kind = excluded.kind, category = excluded.category, price = excluded.price, beds = excluded.beds, baths = excluded.baths, cars = excluded.cars,
                 land = excluded.land, suburb = excluded.suburb, state = excluded.state, postcode = excluded.postcode, exact = excluded.exact, next_visit = excluded.next_visit, since = excluded.since, card = excluded.card, agent_id = excluded.agent_id, with_agents = excluded.with_agents, agency_id = excluded.agency_id, ended_on = excluded.ended_on, place = excluded.place, features = excluded.features, marks = excluded.marks, words = excluded.words, floor = excluded.floor, auction = excluded.auction, is_new = excluded.is_new',
             [
-                $home->id, $home->market, $home->status, $home->kind, $home->category, $home->price, $home->beds, $home->baths, $home->cars, $home->land, $slug, $home->state, $home->postcode, $exact ? 'true' : 'false', $home->nextVisit, $home->since,
+                $home->id, $home->market, $home->status, $home->kind, $home->category, $home->price, $home->beds, $home->baths, $home->cars, $home->land, $slug, $home->state, $home->postcode, $exact ? 'true' : 'false', $home->status === 'coming_soon' ? null : $home->nextVisit, $home->since,
                 json_encode($home->card, JSON_THROW_ON_ERROR), $home->agentId, json_encode($home->withAgents, JSON_THROW_ON_ERROR), $home->agencyId, $home->endedOn, $lng, $lng, $lat, json_encode($home->features, JSON_THROW_ON_ERROR), Marks::of($home->features), mb_substr($home->words.' '.implode(' ', $home->features), 0, 20000),
                 $home->floor, $home->isAuction ? 'true' : 'false', $home->isNew === null ? null : ($home->isNew ? 'true' : 'false'),
             ]);
@@ -44,7 +64,7 @@ final class PostgresEngine implements SearchEngine
 
     public function remove(int $listingId): void
     {
-        DB::table('search_homes')->where('listing_id', $listingId)->delete();
+        $this->rows()->where('listing_id', $listingId)->delete();
     }
 
     public function among(Filters $filters, array $ids): array
@@ -56,13 +76,13 @@ final class PostgresEngine implements SearchEngine
 
     public function place(int $listingId, array $boosted, int $most): ?array
     {
-        $home = DB::table('search_homes')->where('listing_id', $listingId)->first(['market', 'suburb', 'since']);
+        $home = $this->rows()->where('listing_id', $listingId)->first(['market', 'suburb', 'since']);
 
         if ($home === null) {
             return null;
         }
 
-        $near = fn (): Builder => DB::table('search_homes')->where(['market' => $home->market, 'suburb' => $home->suburb]);
+        $near = fn (): Builder => $this->rows()->where(['market' => $home->market, 'suburb' => $home->suburb]);
         $tops = $boosted === [] ? [] : array_slice(array_values(array_intersect($boosted, $near()->whereIn('listing_id', $boosted)->pluck('listing_id')->all())), 0, $most);
         $at = array_search($listingId, $tops, true);
 
@@ -79,7 +99,7 @@ final class PostgresEngine implements SearchEngine
         // A small result is sorted from its own rows. A big one follows an index. Either way the page comes fast.
         $few = $this->query($filters)->limit(self::COUNT_TO + 1)->pluck('listing_id')->all();
         // By best match looks at the first of them only, because each one must be compared.
-        $query = count($few) <= self::COUNT_TO || $filters->sort === 'match' || $filters->some ? DB::table('search_homes')->whereIn('listing_id', $few) : $this->query($filters);
+        $query = count($few) <= self::COUNT_TO || $filters->sort === 'match' || $filters->some ? $this->rows()->whereIn('listing_id', $few) : $this->query($filters);
         $tops === [] || $query->whereNotIn('listing_id', $tops);
         match ($filters->some ? 'match' : $filters->sort) {
             'low' => $query->orderByRaw('price asc nulls last')->orderBy('listing_id'),
@@ -92,7 +112,7 @@ final class PostgresEngine implements SearchEngine
 
         $ids = $query->offset(max(0, ($filters->page - 1) * Filters::PAGE - count($tops)))->limit(max(0, Filters::PAGE - count(self::onPage($filters, $tops))))->pluck('listing_id')->all();
         // The cards are read last, and only for this page. The rest of the work stays inside the indexes.
-        $cards = DB::table('search_homes')->whereIn('listing_id', $ids)->get(['listing_id', 'card', 'next_visit'])->keyBy('listing_id');
+        $cards = $this->rows()->whereIn('listing_id', $ids)->get(['listing_id', 'card', 'next_visit'])->keyBy('listing_id');
         $page = [];
 
         foreach ($ids as $id) {
@@ -122,7 +142,7 @@ final class PostgresEngine implements SearchEngine
 
     public function spots(array $ids): array
     {
-        return DB::table('search_homes')->whereIn('listing_id', $ids)->whereNotNull('place')->selectRaw('listing_id, place[0] as lng, place[1] as lat')->get()
+        return $this->rows()->whereIn('listing_id', $ids)->whereNotNull('place')->selectRaw('listing_id, place[0] as lng, place[1] as lat')->get()
             ->mapWithKeys(fn (stdClass $one): array => [(int) $one->listing_id => [round((float) $one->lng, 6), round((float) $one->lat, 6)]])->all();
     }
 
@@ -146,6 +166,11 @@ final class PostgresEngine implements SearchEngine
         // A whole state counts every home in it. Whole squares are kept for a while, so the next person gets them at once.
         $box = [floor($west / $across) * $across, floor($south / $down) * $down, ceil($east / $across) * $across, ceil($north / $down) * $down];
 
+        // What one member may open is never kept for the next person.
+        if ($this->only !== null) {
+            return $this->circles($filters, $box, $across, $down, true);
+        }
+
         return Cache::flexible('pins:'.hash('xxh128', json_encode([$filters->toArray(), $box, $across, $down], JSON_THROW_ON_ERROR)), [300, 3600], fn (): array => $this->circles($filters, $box, $across, $down, true));
     }
 
@@ -162,7 +187,7 @@ final class PostgresEngine implements SearchEngine
             ->selectRaw('avg(place[0]) as lng, avg(place[1]) as lat, count(*) as total, min(listing_id) as id')
             ->groupByRaw('floor(place[0] / ?), floor(place[1] / ?)', [$across, $down])->limit(400)->get();
         // Only a home that stands alone shows its price.
-        $prices = DB::table('search_homes')->whereIn('listing_id', $found->where('total', 1)->pluck('id'))->selectRaw("listing_id, card->>'price' as price")->pluck('price', 'listing_id');
+        $prices = $this->rows()->whereIn('listing_id', $found->where('total', 1)->pluck('id'))->selectRaw("listing_id, card->>'price' as price")->pluck('price', 'listing_id');
 
         return array_values($found->map(fn (stdClass $one): array => ['lng' => round((float) $one->lng, 6), 'lat' => round((float) $one->lat, 6), 'count' => (int) $one->total, 'id' => (int) $one->id, 'price' => (string) ($prices[$one->id] ?? '')])->all());
     }
@@ -173,6 +198,18 @@ final class PostgresEngine implements SearchEngine
             ->selectRaw('min(place[0]) as west, min(place[1]) as south, max(place[0]) as east, max(place[1]) as north')->first();
 
         return $found?->west === null ? null : [(float) $found->west, (float) $found->south, (float) $found->east, (float) $found->north];
+    }
+
+    public function near(Filters $filters, int $id, array $box): array
+    {
+        $found = $id > 0 ? $this->rows()->where('listing_id', $id) : $this->query($filters)->whereRaw('place <@ box(point(?, ?), point(?, ?))', $box);
+
+        return array_values($found->limit(20)->pluck('card')->map(fn (string $card): array => json_decode($card, true, flags: JSON_THROW_ON_ERROR))->all());
+    }
+
+    public function has(array $ids): array
+    {
+        return $this->rows()->whereIn('listing_id', $ids)->selectRaw('listing_id, to_jsonb(features) as list')->pluck('list', 'listing_id')->map(fn (string $list): array => array_values(array_map(strval(...), (array) json_decode($list, true, flags: JSON_THROW_ON_ERROR))))->all();
     }
 
     public function fits(Filters $filters, int $listingId): bool
@@ -187,7 +224,7 @@ final class PostgresEngine implements SearchEngine
         $postcodes = array_values(array_filter($filters->places, fn (string $one): bool => preg_match('/^\d{4}$/', $one) === 1));
         $suburbs = array_values(array_diff($filters->places, $states, $postcodes));
 
-        return DB::table('search_homes')->where('market', $filters->market)
+        return $this->rows()->where('market', $filters->market)
             ->when($filters->places !== [], fn (Builder $query) => $query->where(function (Builder $any) use ($states, $postcodes, $suburbs): void {
                 $suburbs === [] || $any->orWhereIn('suburb', $suburbs);
                 $postcodes === [] || $any->orWhereIn('postcode', $postcodes);

@@ -106,6 +106,39 @@ it('keeps a home in Early Access out of everything public', function (): void {
     $this->actingAs($this->ben)->get("/property/{$home->id}")->assertInertia(fn ($page) => $page->component('site/early'));
 });
 
+it('shows the homes of Early Access in the search, only to a person who may open them', function (): void {
+    $home = ($this->home)(['status' => 'draft']);
+    $open = ($this->home)();
+    ($this->to)($home, Status::EarlyAccess);
+    app(Early::class)->follow($home->id, 'early_access');
+    app(Indexer::class)->refresh($home->id);
+    $ids = fn (string $more = ''): array => array_column($this->get("/search?early=1{$more}")->assertOk()->viewData('page')['props']['homes'], 'id');
+    $near = "/search/near?id={$home->id}&box=0,0,1,1&early=1";
+
+    // Nobody without a key, on the page, the map or behind a pin.
+    $this->get('/search?early=1')->assertRedirect('/early');
+    $this->getJson($near)->assertOk()->assertExactJson([]);
+    $this->getJson("/search/features/{$home->id}?early=1")->assertNotFound();
+    $this->getJson('/search/pins?early=1&box=140,-40,150,-30')->assertOk()->assertExactJson([]);
+    expect(($this->ids)())->toBe([$open->id]);
+
+    // Step 1 is for agents. A member waits, and reads when it opens.
+    ($this->paid)('early', null, $this->ben, 30);
+    $this->actingAs($this->ben)->get('/search?early=1')->assertRedirect('/early');
+    $this->get('/early/homes')->assertRedirect('/early');
+    Phase::query()->update(['agents_until' => now()->subMinute()]);
+    expect($ids())->toBe([$home->id])->and($ids('&beds=3&max=700000&sort=low'))->toBe([$home->id])->and($ids('&beds=4'))->toBe([])->and(($this->ids)())->toBe([$open->id]);
+    $this->get('/early/homes')->assertRedirect('/search?early=1');
+    $this->getJson($near)->assertOk()->assertJsonCount(1);
+    $this->get('/search')->assertInertia(fn ($page) => $page->where('keys', 1)->where('early', 1));
+    // Another buyer still sees nothing, and a saved search never keeps it.
+    $this->actingAs($this->cat)->get('/search?early=1')->assertRedirect('/early');
+    // On the market it stands with the others, and not here.
+    ($this->to)($home, Status::Active);
+    app(Indexer::class)->refresh($home->id);
+    expect(DB::table('search_early')->count())->toBe(0)->and(DB::table('search_homes')->count())->toBe(2);
+});
+
 it('opens it for a member and for a guest, who can ask, book and look', function (): void {
     $home = ($this->home)(['status' => 'draft']);
     ($this->to)($home, Status::EarlyAccess);

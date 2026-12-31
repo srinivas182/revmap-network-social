@@ -37,7 +37,7 @@ final class VisitorController
     public function show(#[CurrentUser] ?User $user, int $id): JsonResponse
     {
         $home = $this->home($id);
-        abort_if($home->isEarly && ! app(EarlyDoor::class)->mayOpen($id, $user?->id), 404);
+        abort_if(($home->isEarly && ! app(EarlyDoor::class)->mayOpen($id, $user?->id)) || ! app(Offers::class)->sees($user, $home), 404);
 
         if ($user === null && $this->needsAccount()) {
             return response()->json(['members' => true]);
@@ -49,7 +49,7 @@ final class VisitorController
     public function book(#[CurrentUser] ?User $user, Request $request, int $id): JsonResponse
     {
         $home = $this->home($id);
-        abort_if($home->isEarly && ! app(EarlyDoor::class)->mayOpen($id, $user?->id), 404);
+        abort_if(($home->isEarly && ! app(EarlyDoor::class)->mayOpen($id, $user?->id)) || ! app(Offers::class)->sees($user, $home), 404);
         abort_if($user === null && $this->needsAccount(), 409, 'Sign in to book a visit.');
         $input = $request->validate(['visit' => ['nullable', 'required_without:at', 'integer'], 'at' => ['nullable', 'date'], ...self::person($home), 'email' => ['required', 'email:rfc,filter', 'max:190'], 'people' => ['nullable', 'integer', 'min:1', 'max:20'], 'video' => ['nullable', 'boolean']], self::SAY);
 
