@@ -3,15 +3,19 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Leads\Board;
 use App\Modules\Leads\Contracts\HomeBuyers;
 use App\Modules\Leads\Lead;
 use App\Modules\Listings\Listing;
+use App\Modules\Listings\PhotoMaker;
 use App\Modules\Listings\Status;
 use App\Modules\People\Agency;
 use App\Modules\People\People;
 use App\Platform\Roles\Role;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
     Mail::fake();
@@ -75,3 +79,27 @@ it('finds the enquiry of a buyer whom the agent typed by hand', function (array 
     'email' => [['name' => 'A. Field', 'email' => 'Anna@Example.test'], true], 'mobile' => [['name' => 'Anna', 'phone' => '0412 345 678'], true], 'the whole name' => [['name' => 'anna  field'], true],
     'only a first name' => [['name' => 'Anna'], false], 'somebody else' => [['name' => 'Ben Buyer', 'phone' => '0412 999 888'], false],
 ]);
+
+it('makes a new listing from a home that was let, and leaves the old one alone', function (): void {
+    Storage::fake('local');
+    Storage::fake('media');
+    $home = ($this->home)(['is_rental' => true, 'rent_week' => 650, 'price' => null, 'status' => 'let', 'package' => '3', 'bonus' => 90, 'headline' => 'Close to the beach', 'beds' => 3]);
+    $made = app(PhotoMaker::class)->make($home->id, (string) UploadedFile::fake()->image('front.jpg', 1600, 1000)->get());
+    $photo = $home->media()->create([...$made, 'kind' => 'photo', 'source' => null, 'source_key' => 'a', 'status' => 'ready', 'position' => 1]);
+    $this->actingAs($this->owner)->get("/listings/{$home->id}/edit")->assertRedirect("/listings/{$home->id}")->assertSessionHas('message', Listing::LET);
+    $this->put("/listings/{$home->id}", ['headline' => 'Other'])->assertConflict();
+    $this->post("/listings/{$home->id}/status", ['status' => 'draft'])->assertConflict();
+
+    $this->post("/listings/{$home->id}/copy")->assertSessionHasNoErrors();
+    $new = Listing::query()->latest('id')->firstOrFail();
+    expect($new->id)->not->toBe($home->id)->and($new->status)->toBe(Status::Draft)->and($new->headline)->toBe('Close to the beach')->and($new->rent_week)->toBe(650)->and($new->beds)->toBe(3)->and($new->package)->toBeNull()->and($new->bonus)->toBeNull()->and($home->refresh()->status)->toBe(Status::Let);
+    $copy = $new->media()->sole();
+    expect($copy->status)->toBe('ready')->and($copy->path)->not->toBe($photo->path);
+    // Taking the photo out of the new listing leaves the old one whole.
+    $this->delete("/listings/{$new->id}/photos/{$copy->id}");
+    expect(app(FileStore::class)->get($photo->place, "{$photo->path}-l.webp"))->not->toBeNull();
+    // Pressed twice is one new listing. A home that is not let has no such button.
+    $this->post("/listings/{$home->id}/copy")->assertRedirect("/listings/{$new->id}/edit?step=price");
+    $this->post("/listings/{$new->id}/copy")->assertConflict();
+    expect(Listing::query()->count())->toBe(2);
+});

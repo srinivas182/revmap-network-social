@@ -39,8 +39,11 @@ final class MakePhoto implements ShouldQueue
         $media->increment('tries');
         $upload = str_starts_with($source, 'upload:') ? substr($source, 7) : null;
 
+        // From an older listing of the same home, so a photo that is taken out there stays here.
+        $copy = preg_match('/^copy:([a-z]+):(.+)$/', $source, $from) === 1;
+
         try {
-            $bytes = $upload === null ? $fetcher->fetch($source) : (Storage::disk('local')->get($upload) ?? throw new BadPhoto('The file was not received.'));
+            $bytes = $copy ? ($files->get($from[1], $from[2]) ?? throw new BadPhoto('The photo of the old listing is gone.')) : ($upload === null ? $fetcher->fetch($source) : (Storage::disk('local')->get($upload) ?? throw new BadPhoto('The file was not received.')));
             $made = $maker->make($media->listing_id, $bytes);
         } catch (BadPhoto $problem) {
             $media->update(['status' => 'failed', 'error' => $problem->getMessage()]);

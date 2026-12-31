@@ -47,21 +47,26 @@ final class PublishController
         $homes = array_values(array_column([...$homes, ...($chosen === [] ? [] : $this->homes->waiting($user, $role, $chosen))], null, 'id'));
         $ready = $this->again->ready(array_column($homes, 'id'));
         $bought = $this->again->prepaid(array_column($homes, 'id'));
-        $products = Product::query()->with('prices')->where(['kind' => Kind::Listing->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get()->filter(fn (Product $one): bool => $one->price() !== null && $one->rules()->sells(self::buyer($role)));
+        // The agent asked for these homes, so the one who pays sees only them, with the package that the agent chose.
+        $asked = $chosen !== [] && $request->filled('asked') && ($role?->can(Permission::Publish) ?? false) && ! self::mayChoose($role);
+        $wish = $asked ? Campaign::tryFrom((string) $request->string('asked')) : null;
+        $homes = $asked ? array_values(array_filter($homes, fn (array $one): bool => in_array($one['id'], $chosen, true))) : $homes;
+        $every = self::onSale();
+        $products = $every->filter(fn (Product $one): bool => $one->rules()->sells(self::buyer($role)));
         $values = $this->values($request);
         $payer = Payer::for($user, $role);
         $extra = (int) app(Settings::class)->get('billing.later-extra');
         // "Seller Paid" is for whoever sells a home for somebody else.
-        $maySeller = in_array($role?->role, [Role::Agent, Role::Agency, Role::Staff], true) && $features->enabled('module.sellers', $user);
+        $maySeller = ! $asked && in_array($role?->role, [Role::Agent, Role::Agency, Role::Staff], true) && $features->enabled('module.sellers', $user);
         $owners = $maySeller ? $sellers->sellers(array_column($homes, 'id')) : [];
 
         return Inertia::render('billing/publish', [
-            'lender' => app(Settlement::class)->choice($user), 'maySeller' => $maySeller, 'usual' => app(EarlyHomes::class)->usual(), 'open' => $till->isOpen($user), 'codes' => $features->enabled('billing.codes', $user), 'mayPay' => $role?->can(Permission::Publish) ?? false, 'payer' => $payer->agency_id === null ? null : $payer->name, 'mayChoose' => $role !== null && self::mayChoose($role), 'runsTeam' => $role?->agencyId !== null && $role->can(Permission::Team), 'chosen' => $chosen, 'months' => $this->again->months(), 'backDays' => $this->again->days(), 'isOwner' => $role?->role === Role::Seller,
+            'lender' => app(Settlement::class)->choice($user), 'maySeller' => $maySeller, 'asked' => $asked ? ['campaign' => $wish?->value] : null, 'usual' => app(EarlyHomes::class)->usual(), 'open' => $till->isOpen($user), 'codes' => $features->enabled('billing.codes', $user), 'mayPay' => $role?->can(Permission::Publish) ?? false, 'payer' => $payer->agency_id === null ? null : $payer->name, 'mayChoose' => $role !== null && self::mayChoose($role), 'runsTeam' => $role?->agencyId !== null && $role->can(Permission::Team), 'chosen' => $chosen, 'months' => $this->again->months(), 'backDays' => $this->again->days(), 'isOwner' => $role?->role === Role::Seller,
             'extra' => $extra, 'saved' => $payer->method['label'] ?? null, 'self' => $role->paysOwn ?? false, 'monthly' => $payer->monthly_limit === null ? null : max(0, $payer->monthly_limit - $payer->open()),
             'campaigns' => array_values($products->groupBy(fn (Product $one): string => (string) $one->rules()->campaign?->value)->map(fn (Collection $some, string $key): array => [
                 'key' => $key, 'name' => $some->first()?->name, 'summary' => $some->first()?->summary, 'points' => $some->first()->points ?? [], 'words' => $some->first()?->rules()->words(), 'rental' => $some->first()?->rules()->campaign?->isRental(), 'credits' => $some->first()?->rules()->credits,
             ])->all()),
-            'homes' => array_map(function (array $home) use ($products, $values, $ready, $bought, $owners, $user, $extra): array {
+            'homes' => array_map(function (array $home) use ($every, $products, $values, $ready, $bought, $owners, $user, $extra): array {
                 $value = $home['value'] ?? $values[$home['id']] ?? null;
                 $paid = $ready[$home['id']] ?? null;
                 $new = $bought[$home['id']] ?? null;
@@ -76,7 +81,7 @@ final class PublishController
                     }
                 }
 
-                return [...$home, 'seller' => $owners[$home['id']] ?? null, 'paid' => $new !== null ? ['name' => $new->product->name, 'until' => null, 'rest' => 0, 'mine' => $new->user_id === $user->id] : ($paid === null ? null : ['name' => (string) Product::query()->whereKey($paid->product_id)->value('name'), 'until' => $paid->good_until?->toDateString(), 'rest' => $this->again->rest($paid), 'mine' => $paid->owner_id === $user->id]), 'value' => $value, 'needsValue' => $home['value'] === null, 'fees' => (object) $fees, 'ready' => $home['missing'] === []];
+                return [...$home, 'forSeller' => self::sellerMayBuy($every, $home), 'seller' => $owners[$home['id']] ?? null, 'paid' => $new !== null ? ['name' => $new->product->name, 'until' => null, 'rest' => 0, 'mine' => $new->user_id === $user->id] : ($paid === null ? null : ['name' => (string) Product::query()->whereKey($paid->product_id)->value('name'), 'until' => $paid->good_until?->toDateString(), 'rest' => $this->again->rest($paid), 'mine' => $paid->owner_id === $user->id]), 'value' => $value, 'needsValue' => $home['value'] === null, 'fees' => (object) $fees, 'ready' => $home['missing'] === []];
             }, $homes),
         ]);
     }
@@ -181,7 +186,7 @@ final class PublishController
         $ids = array_column($homes, 'id');
         $what = count($homes) === 1 ? $homes[0]['address'] : count($homes).' homes';
         $wish = isset($input['campaign']) ? ' The wish is '.Campaign::from($input['campaign'])->label().'.' : '';
-        $link = '/publish?homes='.implode(',', $ids);
+        $link = '/publish?homes='.implode(',', $ids).'&asked='.($input['campaign'] ?? 'any');
         $key = 'publish.ask.'.$role->agencyId.'.'.hash('xxh64', implode(',', $ids)).'.'.now()->toDateString();
         // The task tells the owner itself. While tasks are off, a message does.
         $given = $tasks->give(new NewTask($owner->id, mb_substr("Pay and publish: {$what}", 0, 150), $user->id, $role->agencyId, "{$user->name} asks you to choose a package and pay, so it goes live.{$wish}", link: $link, dueOn: Product::today()->toDateString(), key: $key));
@@ -201,6 +206,11 @@ final class PublishController
             throw ValidationException::withMessages(['order' => 'One of these homes is not waiting any more. Please choose again.']);
         }
 
+        // Nobody is asked to pay for a package that does not exist.
+        foreach ($homes as $home) {
+            self::sellerMayBuy(self::onSale(), $home) || throw ValidationException::withMessages(['order' => "SRE has no package for this kind of property now: {$home['address']}. It stays a draft until there is one."]);
+        }
+
         // A seller pays once. With a new agent, the package that is paid goes along.
         foreach ($homes as $home) {
             $this->again->paid($home['id']) !== null && throw ValidationException::withMessages(['order' => "The seller has paid for {$home['address']} already. Press “Put it on the site”."]);
@@ -210,6 +220,21 @@ final class PublishController
         $asked = DB::transaction(fn (): array => array_map(fn (array $one): string => $sellers->ask($user, $one['id'], $one['address'], $input['seller'][$one['id']] ?? null), $homes));
 
         return back()->with('message', implode(', ', array_unique($asked)).' has it now. You hear when the home is live.');
+    }
+
+    /** @return Collection<int, Product> every package for a home that has a price now */
+    private static function onSale(): Collection
+    {
+        return Product::query()->with('prices')->where(['kind' => Kind::Listing->value, 'is_on' => true])->orderBy('position')->orderBy('id')->get()->filter(fn (Product $one): bool => $one->price() !== null);
+    }
+
+    /**
+     * @param  Collection<int, Product>  $products
+     * @param  array{rental: bool, kind: string}  $home
+     */
+    private static function sellerMayBuy(Collection $products, array $home): bool
+    {
+        return $products->contains(fn (Product $one): bool => $one->rules()->sells('seller') && $one->rules()->fits($home['rental'], $home['kind']));
     }
 
     /** Some packages are only for sellers, or only for agents. */

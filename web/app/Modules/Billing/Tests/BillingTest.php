@@ -26,6 +26,7 @@ use App\Modules\Listings\Contracts\IncomingListing;
 use App\Modules\Listings\Contracts\ListingIntake;
 use App\Modules\Listings\Listing;
 use App\Modules\Listings\Listings;
+use App\Modules\Listings\NewFromOld;
 use App\Modules\Listings\Status;
 use App\Modules\Messages\LetterMail;
 use App\Modules\People\Agency;
@@ -302,14 +303,24 @@ it('asks for the rest of a rental when it is let or taken off, and says why on t
     expect((int) Bill::query()->sum('total'))->toBe(25000);
 })->with([['let', 'the rest, the home is let'], ['withdrawn', 'the rest, the home is off the market']]);
 
-it('rents a home out again only with a new package', function (): void {
-    ($this->sell)('extended_rent', '1000	195', ['first' => 100]);
+it('rents a home out again only as a new listing with a new package', function (): void {
+    ($this->sell)('extended_rent', "1000\t195", ['first' => 100]);
     $home = ($this->home)(['is_rental' => true, 'rent_week' => 650, 'price' => null]);
     ($this->paid)(($this->buy)($home, 'extended_rent'));
     ($this->move)($home, Status::Let);
-    expect(Status::Let->next(true))->toBe([Status::Draft])->and(fn () => app(Listings::class)->move($home->refresh(), Status::Active, null))->toThrow(ValidationException::class);
-    app(Listings::class)->move($home->refresh(), Status::Draft, null);
-    expect($home->refresh()->package)->toBeNull()->and(app(Listings::class)->needsPackage($home))->toBeTrue();
+    expect(Status::Let->next(true))->toBe([])->and(fn () => app(Listings::class)->move($home->refresh(), Status::Active, null))->toThrow(ValidationException::class)
+        ->and(fn () => app(Listings::class)->move($home->refresh(), Status::Draft, null))->toThrow(ValidationException::class);
+    $new = app(NewFromOld::class)->make($home->refresh(), $this->owner);
+    expect($new->package)->toBeNull()->and($new->status)->toBe(Status::Draft)->and(app(Listings::class)->needsPackage($new))->toBeTrue()->and($home->refresh()->status)->toBe(Status::Let);
+});
+
+it('shows the agency only the home that the agent asked for', function (): void {
+    ($this->sell)('extended_sale');
+    ($this->sell)('accelerated');
+    [$home, $other] = [($this->home)(['status' => 'draft']), ($this->home)(['status' => 'draft', 'street_number' => '77'])];
+    $this->actingAs($this->owner)->get("/publish?homes={$home->id}")->assertInertia(fn ($page) => $page->has('homes', 2)->where('asked', null));
+    $this->get("/publish?homes={$home->id}&asked=accelerated")->assertInertia(fn ($page) => $page->has('homes', 1)->where('homes.0.id', $home->id)->where('asked.campaign', 'accelerated')->where('maySeller', false));
+    $this->get("/publish?homes={$home->id}&asked=any")->assertInertia(fn ($page) => $page->has('homes', 1)->where('asked.campaign', null));
 });
 
 it('opens a window after paying, with the listing and the invoice', function (): void {

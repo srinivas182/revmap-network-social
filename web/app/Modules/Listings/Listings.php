@@ -102,8 +102,7 @@ final class Listings implements ListingIntake
             throw ValidationException::withMessages(['status' => 'Choose a package first.']);
         }
 
-        $isAgain = $listing->status === Status::Let;
-        $this->save($listing, [...$with, ...($isAgain ? ['package' => null] : []), 'status' => $to, 'published_at' => $listing->published_at ?? ($to === Status::Draft ? null : now())], $by);
+        $this->save($listing, [...$with, 'status' => $to, 'published_at' => $listing->published_at ?? ($to === Status::Draft ? null : now())], $by);
     }
 
     /** Nobody sees a home before its package is paid. One that is already on the site stays there. */

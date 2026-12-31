@@ -18,6 +18,7 @@ Route::middleware(['auth', 'role:agent,agency,staff,property-manager,seller', 'c
         Route::get('/edit', 'edit');
         Route::put('/', 'update');
         Route::post('/status', 'move')->middleware('approved');
+        Route::post('/copy', 'copy')->middleware(['approved', 'role:agent,agency,staff,property-manager', 'agency-may:listings.by-agency', 'throttle:form']);
         Route::post('/draft', 'draft')->middleware('throttle:form');
         Route::post('/improve', 'improve')->middleware('throttle:form');
         Route::post('/photos', 'addPhotos');
