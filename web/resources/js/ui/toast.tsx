@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CircleAlert, CircleCheck, X } from '@/ui/icons';
 
 type Tone = 'good' | 'bad';
@@ -27,9 +27,19 @@ export function Toast({ message, tone = null, visit }: { message: string | null;
         return () => clearTimeout(timer);
     }, [said]);
     const shown: Said | null = said ?? (visit || !message ? null : { text: message, tone: tone ?? 'good' });
+    const place = useRef<HTMLDivElement>(null);
+    const text = shown?.text;
+    // An open window lies above the whole page. The message then goes above the window.
+    useEffect(() => {
+        const box = place.current;
+        if (!box?.showPopover || text === undefined || !document.querySelector('dialog[open]')) return;
+        box.popover = 'manual';
+        box.showPopover();
+        return () => { box.hidePopover(); box.popover = null; };
+    }, [text]);
     const Icon = shown?.tone === 'bad' ? CircleAlert : CircleCheck;
     return (
-        <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 top-4 z-60 flex justify-center sm:top-6">
+        <div ref={place} role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 top-4 bottom-auto z-60 m-0 flex w-auto justify-center overflow-visible border-0 bg-transparent p-0 sm:top-6">
             {shown && <div className={`pointer-events-auto flex max-w-lg items-center gap-3 rounded-card border-l-6 bg-surface py-2 pr-2 pl-4 font-medium text-ink shadow-[0_12px_40px_#0f1b2d40] ${shown.tone === 'bad' ? 'border-bad' : 'border-good'}`}><Icon size={24} aria-hidden className={shown.tone === 'bad' ? 'text-bad' : 'text-good'} /><span className="py-1.5">{shown.text}</span>{shown.link && <Link href={shown.link.href} className="flex min-h-11 items-center px-2 font-semibold text-action-dark hover:underline">{shown.link.text}</Link>}<button type="button" aria-label="Close this message" onClick={() => setSaid(null)} className="grid size-11 shrink-0 place-items-center rounded-control text-ink-soft hover:bg-canvas"><X size={18} aria-hidden /></button></div>}
         </div>
     );

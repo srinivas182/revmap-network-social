@@ -73,9 +73,17 @@ final class FollowController
         return Inertia::render('sellers/stopped');
     }
 
-    public function invitation(#[CurrentUser] User $user, string $token): Response
+    public function invitation(Request $request, string $token): Response|RedirectResponse
     {
         $one = $this->invited($token);
+        $user = $request->user();
+
+        // The way back to this page is kept, so the home opens right after joining.
+        if ($user === null) {
+            $request->session()->put(['url.intended' => url("/sell/join/{$token}"), 'join-as' => $one->email]);
+
+            return redirect(User::query()->where('email', $one->email)->exists() ? '/login' : '/join?role=seller');
+        }
 
         return Inertia::render('sellers/join', ['token' => $token, 'address' => $this->homes->of([$one->listing_id])[$one->listing_id]->address ?? 'your home', 'email' => $one->email, 'isMine' => $one->email === Str::lower($user->email), 'me' => $user->email]);
     }

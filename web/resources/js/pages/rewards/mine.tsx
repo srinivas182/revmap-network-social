@@ -1,5 +1,5 @@
 import { Head, useForm } from '@inertiajs/react';
-import { ChevronRight } from '@/ui/icons';
+import { ChevronRight, Landmark } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime, formatMoney, formatMonth, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
@@ -11,11 +11,11 @@ import { TextArea } from '@/ui/text-area';
 import { tones } from './admin';
 
 type Mine = { id: number; title: string; about: string; left: number; back: number; status: string; label: string; why: string[]; pot: number; withGst: boolean; whole: number; reason: string | null; paidAt: string; readyOn: string | null; mayAsk: boolean; asked: boolean };
-type Props = { sums: { key: string; label: string; money: number; total: number }[]; months: { at: string; money: number }[]; rewards: Mine[]; how: { name: string; words: string[] }[]; coming: { id: number; about: string; state: string; words: string; on: string | null; steps: string[] }[] };
+type Props = { sums: { key: string; label: string; money: number; total: number }[]; months: { at: string; money: number }[]; rewards: Mine[]; how: { name: string; words: string[] }[]; bank: { status: string; end: string } | null; canMove: boolean; coming: { id: number; about: string; state: string; words: string; on: string | null; steps: string[] }[] };
 
 const notes: Record<string, string> = { ready: 'Earned and checked', waiting: 'Waits for the sale, or for the days after it', check: 'A person at SRE looks at it' };
 
-export default function MyRewards({ sums, months, rewards, how, coming }: Props) {
+export default function MyRewards({ sums, months, rewards, how, coming, bank, canMove }: Props) {
     const [open, setOpen] = useState<Mine | null>(null);
     return (
         <>
@@ -32,10 +32,13 @@ export default function MyRewards({ sums, months, rewards, how, coming }: Props)
                     ))}</ul>}</Card>
                     {months.some((one) => one.money > 0) && <Card title="Earned each month" note="in dollars"><ColumnChart title="Earned each month" name="Dollars" labels={months.map((one) => formatMonth(one.at))} values={months.map((one) => Math.round(one.money / 100))} /></Card>}
                 </div>
+                <div className="grid gap-4 lg:gap-5">
+                {canMove && <Card title="Where your money goes"><p className="flex gap-3"><Landmark size={22} aria-hidden className="mt-0.5 shrink-0 text-ink-soft" /><span>{bank === null ? 'Add your bank account, and your ABN if you have one. Then you can move your money.' : <><strong className="block font-semibold">Account ending in {bank.end}</strong>{bank.status === 'ok' ? 'Checked' : bank.status === 'waiting' ? 'A person at SRE checks it' : 'Please look at your details again'}</>}</span></p><ButtonLink href="/payout/details" look={bank === null || bank.status === 'refused' ? 'action' : 'line'} className="mt-4 w-full">{bank === null ? 'Add bank account and ABN' : 'Change bank account or ABN'}</ButtonLink></Card>}
                 <Card title="How it works">
                     {how.length === 0 ? <p>There is no reward now. We tell you here when that changes.</p> : <div className="grid gap-5">{how.map((one) => <section key={one.name}><h3 className="font-semibold">{one.name}</h3><ul className="mt-1.5 list-disc space-y-1 pl-5">{one.words.map((words) => <li key={words}>{words}</li>)}</ul></section>)}</div>}
                     <ul className="mt-5 space-y-1.5 border-t border-line pt-4 text-ink-soft"><li>A link counts for 90 days after someone opens it.</li><li>Your own visits do not count.</li><li>Early Access: when several members invite the same person, the first invitation that they accept counts. When the agent knew that buyer before, a person at SRE looks at it and decides.</li><li>Most shared homes bring no reward. Do not count on it.</li></ul>
                 </Card>
+                </div>
             </div>
             <Dialog title={open?.title ?? ''} open={open !== null} onClose={() => setOpen(null)}>{open && <div className="space-y-4">
                 <div className="flex items-center justify-between gap-3"><strong className="text-3xl">{formatMoney(open.left)}</strong><Badge tone={tones[open.status]}>{open.label}</Badge></div>

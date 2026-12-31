@@ -49,7 +49,8 @@ final readonly class Cashier
     {
         $profile = Profile::query()->where('user_id', $user->id)->first();
         $this->refuseIf($profile === null, 'Tell us your tax and bank details first.');
-        $this->refuseIf($profile->status !== 'ok', 'We still check your details. You hear from us soon.');
+        // While a person at SRE looks at new details, the member may ask already. Nothing leaves before the yes.
+        $this->refuseIf($profile->status === 'refused', 'Please look at your tax and bank details first.');
         $ready = $this->ledger->of($user->id)[Account::Ready->value];
         $this->refuseIf($gross > $ready, 'There is not that much in your wallet.');
         $least = (int) $this->settings->get('payouts.least') * 100;
@@ -101,6 +102,7 @@ final readonly class Cashier
             $all = Withdrawal::query()->with('user')->whereKey($ids)->where('status', 'asked')->where('from_at', '<=', now())->orderBy('id')->lockForUpdate()->get();
             $this->refuseIf($all->isEmpty(), 'Nothing is left to pay. Look at the list again.', 'ids');
             $this->refuseIf($all->pluck('user_id')->intersect([$by->id, ...$this->groups->managed($by->id)])->isNotEmpty(), 'One of these payments is for you or a group you manage. Another person must prepare it.', 'ids');
+            $this->refuseIf(Profile::query()->whereIn('user_id', $all->pluck('user_id'))->where('status', '<>', 'ok')->exists(), 'The details of one member are not checked yet. Look at them first, under “Details to check”.', 'ids');
             $this->refuseIf($all->pluck('way')->unique()->count() > 1, 'Pay the bank transfers and the Stripe payments one after the other. Choose one kind.', 'ids');
             $way = (string) $all->pluck('way')->first();
             $long = $way === 'bank' ? $all->first(fn (Withdrawal $one): bool => strlen($one->to['number']) > 9) : null;
@@ -231,6 +233,12 @@ final readonly class Cashier
     {
         $this->fail($one, $reason, ['asked']);
         $this->audit->record('payout.refused', "user:{$one->user_id}", after: ['number' => $one->number()], reason: $reason);
+    }
+
+    /** The details were not right, so what waits for them goes back to the wallet. */
+    public function sendBack(int $userId, string $reason): void
+    {
+        Withdrawal::query()->where(['user_id' => $userId, 'status' => 'asked'])->orderBy('id')->get()->each(fn (Withdrawal $one) => $this->refuse($one, $reason));
     }
 
     public function arrived(Withdrawal $one): void

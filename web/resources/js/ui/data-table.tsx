@@ -27,7 +27,7 @@ export function DataTable<Row>({ caption, columns, rows, rowKey, empty }: { capt
                             {columns.map((column, index) => {
                                 const value = column.cell(row);
                                 const empty = value === null || value === '';
-                                return <td key={column.key} className={`${empty ? 'hidden' : 'flex'} items-start justify-between gap-4 py-1 md:table-cell md:py-3 md:pr-4 md:align-top md:last:pr-0 ${index === 0 ? 'font-semibold' : ''} ${column.right ? 'md:text-right md:tabular-nums' : ''}`}>
+                                return <td key={column.key} className={`${empty ? 'hidden' : 'flex'} items-start justify-between gap-4 py-1 md:table-cell md:py-3 md:pr-4 md:align-middle md:last:pr-0 ${index === 0 ? 'font-semibold' : ''} ${column.right ? 'md:text-right md:tabular-nums' : ''}`}>
                                     {index > 0 && <span className="shrink-0 font-normal text-ink-soft md:hidden">{column.label}</span>}
                                     <span className={column.right && index > 0 ? 'text-right whitespace-nowrap' : index > 0 ? 'min-w-0 text-right wrap-anywhere md:text-left' : 'wrap-anywhere'}>{empty ? '–' : value}</span>
                                 </td>;

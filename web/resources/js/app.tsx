@@ -32,7 +32,24 @@ if (typeof window !== 'undefined') {
         const id = wrong?.id.replace(/-note$/, '');
         if (id) document.getElementById(id)?.focus({ preventScroll: true });
     }, 60));
-    router.on('networkError', () => say('You are not online now, or SRE does not answer. Please try again.', 'bad'));
+    // Links read ahead when the mouse is near them, and pages look for news by themselves. When one of those stops, nobody asked, so nobody hears it.
+    let asked: { url: string; isRead: boolean; again: boolean } | null = null;
+    let leaving = false;
+    window.addEventListener('pagehide', () => { leaving = true; });
+    window.addEventListener('pageshow', () => { leaving = false; });
+    router.on('start', (event) => {
+        const { visit } = event.detail;
+        if (!visit.prefetch && !visit.async) asked = { url: visit.url.href, isRead: visit.method === 'get', again: asked?.url === visit.url.href && asked.again };
+    });
+    router.on('success', () => { asked = null; });
+    router.on('networkError', () => {
+        const last = asked;
+        if (leaving || last === null) return;
+        // A line that stopped for a moment: a page is asked for once more. A form is never sent twice.
+        if (last.isRead && !last.again && navigator.onLine) { asked = { ...last, again: true }; setTimeout(() => router.visit(last.url, { preserveState: true, preserveScroll: true }), 900); return; }
+        asked = null;
+        say(navigator.onLine ? 'SRE did not answer just now. Please press it once more.' : 'You are not online now. Please try again when you are.', 'bad');
+    });
 }
 
 createInertiaApp({

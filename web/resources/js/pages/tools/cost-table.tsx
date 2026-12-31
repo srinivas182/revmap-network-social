@@ -11,13 +11,15 @@ type Sum = { sum: number; isMost: boolean };
 export type Cost = { all: number; monthly: number; duty: number; isMost: boolean };
 
 /** What each home costs for this buyer. Homes without a price, and homes for rent, have none. */
-export function useCosts(homes: Home[]): Map<number, Cost> {
+export function useCosts(homes: Home[]): Map<number, Cost> & { waits?: boolean } {
     const [buyer] = useBuyer();
     const rate = useRate();
     const asked = homes.flatMap((home) => { const price = priceOf(home.price); const state = stateOf(home.address); return price && state && ['active', 'under_offer', 'coming_soon'].includes(home.status) ? [{ id: home.id, key: `${state}:${price.sum}`, price: price.sum }] : []; });
     const keys = [...new Set(asked.map((one) => one.key))].slice(0, 40);
     const found = useAnswer<Record<string, Sum>>(keys.length > 0 ? `/calculators/homes?who=${buyer.who}&homes=${keys.join(',')}` : null);
-    return new Map(asked.flatMap((one) => { const duty = found?.[one.key]; const deposit = Math.round((one.price * buyer.part) / 100); return duty ? [[one.id, { all: deposit + duty.sum + 3000, monthly: loan(one.price - deposit, rate, 30).monthly, duty: duty.sum, isMost: duty.isMost }] as const] : []; }));
+    const costs: Map<number, Cost> & { waits?: boolean } = new Map(asked.flatMap((one) => { const duty = found?.[one.key]; const deposit = Math.round((one.price * buyer.part) / 100); return duty ? [[one.id, { all: deposit + duty.sum + 3000, monthly: loan(one.price - deposit, rate, 30).monthly, duty: duty.sum, isMost: duty.isMost }] as const] : []; }));
+    costs.waits = keys.length > 0 && found === null;
+    return costs;
 }
 
 /** Saved homes by what they really cost, the lowest first. */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Site;
 
 use App\Modules\Adverts\Contracts\AdvertSpots;
+use App\Modules\Adverts\Contracts\SiteBanners;
 use App\Modules\Boosts\Contracts\EarlyHomes;
 use App\Modules\Groups\Contracts\HomeGifts;
 use App\Modules\Inspections\Contracts\Viewing;
@@ -31,7 +32,7 @@ final class PropertyController
 {
     public function __construct(private readonly PublicHomes $homes, private readonly HomeLists $lists, private readonly PublicPeople $people, private readonly Features $features, private readonly OldPages $old) {}
 
-    public function show(Request $request, MapSource $maps, AdvertSpots $adverts, Schools $schools, PlaceFinder $places, Viewing $viewing, HomeViews $views, HomeGifts $gifts, HomeOffers $offers, Renting $renting, EarlyHomes $early, AgentStars $stars, string $slug): Response|RedirectResponse
+    public function show(Request $request, MapSource $maps, AdvertSpots $adverts, SiteBanners $banners, Schools $schools, PlaceFinder $places, Viewing $viewing, HomeViews $views, HomeGifts $gifts, HomeOffers $offers, Renting $renting, EarlyHomes $early, AgentStars $stars, string $slug): Response|RedirectResponse
     {
         $id = (int) Str::afterLast($slug, '-');
         $home = $this->homes->find($id);
@@ -82,7 +83,7 @@ final class PropertyController
             'agent' => $agent, 'agency' => $agency, 'place' => $place, 'area' => $area, 'map' => $map, 'schools' => $place === null ? ['zoned' => [], 'near' => []] : ['zoned' => $schools->zonedFor($place['lat'], $place['lng']), 'near' => $schools->near($place['lat'], $place['lng'])],
             'suburb' => ['slug' => $places->slug($home->suburb, $home->state, $home->postcode), 'name' => $home->suburb, 'state' => $home->state],
             'others' => array_values(array_map(fn (array $one): array => ['name' => $one['name'], 'slug' => $one['slug'], 'photo' => $one['photo'], 'stars' => $theirs[$one['id']] ?? null], $this->people->agents($home->withAgents))),
-            'stars' => $home->agentId !== null && $this->features->enabled('module.reviews', $user) ? ['of' => $stars->of([$home->agentId])[$home->agentId] ?? null] : null, 'early' => $isEarly ? $early->opens($id) : null, 'guest' => $isEarly ? $early->guest($id, $user) : null, 'gift' => $gifts->of($id), 'offers' => $offers->of($id, $user?->id), 'rent' => $renting->takes($id, $user), 'viewing' => [...$may, 'planned' => $planned], 'adverts' => (object) $adverts->forPage($home->postcode), 'more' => $more, 'similar' => $similar, 'alerts' => $this->features->enabled('search.alerts', $user),
+            'stars' => $home->agentId !== null && $this->features->enabled('module.reviews', $user) ? ['of' => $stars->of([$home->agentId])[$home->agentId] ?? null] : null, 'early' => $isEarly ? $early->opens($id) : null, 'guest' => $isEarly ? $early->guest($id, $user) : null, 'gift' => $gifts->of($id), 'offers' => $offers->of($id, $user?->id), 'rent' => $renting->takes($id, $user), 'viewing' => [...$may, 'planned' => $planned], 'adverts' => (object) $adverts->forPage($home->postcode), 'banners' => (object) ($isEarly ? [] : $banners->forHome()), 'more' => $more, 'similar' => $similar, 'alerts' => $this->features->enabled('search.alerts', $user),
             'saved' => $user === null ? [] : $this->lists->savedBy((int) $user->getAuthIdentifier(), [$id, ...array_column($more, 'id'), ...array_column($similar, 'id')]),
         ])->withViewData($isEarly ? Seo::view('A home in Early Access', 'Members see it now. It opens for everyone soon.', '/early', list: false) : $this->seo($home, $page, $agent, $agency, $place));
     }

@@ -23,12 +23,13 @@ final class AdminPayoutsController
     public function index(#[CurrentUser] User $user): Response
     {
         $asked = Withdrawal::query()->with('user:id,name,email')->where('status', 'asked')->orderBy('from_at')->orderBy('id')->limit(100)->get();
+        $checks = Profile::query()->whereIn('user_id', $asked->pluck('user_id'))->where('status', '<>', 'ok')->pluck('id', 'user_id');
         $sums = Withdrawal::query()->toBase()->selectRaw("coalesce(sum(net) filter (where status = 'asked'), 0) as asked, count(distinct user_id) filter (where status = 'asked') as asked_people, coalesce(sum(net) filter (where status in ('prepared', 'sending', 'sent')), 0) as moving, coalesce(sum(net) filter (where status = 'paid' and paid_at >= ?), 0) as paid, count(*) filter (where status = 'failed' and returned_at >= ?) as failed", [now()->subDays(30), now()->subDays(30)])->firstOrFail();
         $months = TaxPaper::query()->toBase()->where('at', '>=', now('Australia/Melbourne')->startOfMonth()->subMonths(5))->selectRaw("to_char(at at time zone 'Australia/Melbourne', 'YYYY-MM') as month, sum(net) as net")->groupBy('month')->pluck('net', 'month');
 
         return Inertia::render('payouts/admin', [
             'missing' => $this->cashier->missing(), 'ways' => $this->ways->all(), 'numbers' => ['asked' => (int) $sums->asked, 'people' => (int) $sums->asked_people, 'moving' => (int) $sums->moving, 'paid' => (int) $sums->paid, 'failed' => (int) $sums->failed, 'held' => (int) TaxPaper::query()->where('at', '>=', Tax::yearStart())->sum('held')],
-            'asked' => $asked->map(fn (Withdrawal $one): array => [...$this->told($one), 'isMine' => $one->user_id === $user->id, 'from' => $one->from_at->isFuture() ? $one->from_at->toIso8601String() : null]),
+            'asked' => $asked->map(fn (Withdrawal $one): array => [...$this->told($one), 'isMine' => $one->user_id === $user->id, 'check' => $checks[$one->user_id] ?? null, 'from' => $one->from_at->isFuture() ? $one->from_at->toIso8601String() : null]),
             'batches' => Batch::query()->orderByRaw("(status in ('prepared', 'stuck') or (status = 'sent' and way = 'bank')) desc")->orderByDesc('id')->limit(20)->get()->map(fn (Batch $one): array => $this->batch($one)),
             'months' => array_map(fn (int $ago): array => ['at' => $at = now('Australia/Melbourne')->startOfMonth()->subMonths($ago)->format('Y-m'), 'net' => (int) ($months[$at] ?? 0)], range(5, 0)),
             'details' => Profile::query()->with('user:id,name')->where('status', 'waiting')->orderBy('updated_at')->limit(50)->get()->map(fn (Profile $one): array => ['id' => $one->id, 'name' => $one->user->name, 'kind' => Profile::KINDS[$one->kind], 'doubts' => $one->doubts ?? []]),
@@ -148,7 +149,9 @@ final class AdminPayoutsController
     public function decide(#[CurrentUser] User $user, Request $request, Registry $registry, int $id): RedirectResponse
     {
         $input = $request->validate(['ok' => ['required', 'boolean'], 'gst' => ['nullable', 'boolean'], 'reason' => ['required_if:ok,false', 'nullable', 'string', 'min:5', 'max:300']], ['reason.required_if' => 'Tell them what to change.']);
-        $registry->decide(Profile::query()->with('user')->where('status', 'waiting')->findOrFail($id), (bool) $input['ok'], isset($input['gst']) ? (bool) $input['gst'] : null, $input['reason'] ?? null, $user);
+        $profile = Profile::query()->with('user')->where('status', 'waiting')->findOrFail($id);
+        $registry->decide($profile, (bool) $input['ok'], isset($input['gst']) ? (bool) $input['gst'] : null, $input['reason'] ?? null, $user);
+        $profile->status === 'refused' && $this->cashier->sendBack($profile->user_id, (string) $profile->reason);
 
         return redirect('/admin/payouts')->with('message', 'Saved. They hear from us.');
     }

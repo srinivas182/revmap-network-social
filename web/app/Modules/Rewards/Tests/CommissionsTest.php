@@ -335,6 +335,11 @@ it('shows the whole bonus of an Extended Sale from the first day, and charges th
     $bill->lines()->create(['product_id' => $package->id, 'subject_id' => $home->id, 'words' => 'Extended Sale', 'amount' => 50000, 'full_amount' => 100000, 'rule' => $rule]);
     app(Book::class)->settle($bill->id, ['id' => 'pi_x', 'amount_received' => 50000, 'currency' => 'aud', 'payment_method' => ['id' => 'pm', 'type' => 'card', 'card' => []]]);
     expect(($this->sums)())->toBe(['introduction' => 5000, 'snb' => 20000, 'sre' => 25000])->and(($this->bonus)($home))->toBe(400);
+    // A raise while the second half still has to come (31 December 2026: it was paid, and the SNB did not go up).
+    $raise = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $this->owner->id, 'agency_id' => $payer->agency_id, 'kind' => Kind::Boost, 'status' => 'cart', 'total' => 5000, 'gst' => 0]);
+    $raise->lines()->create(['product_id' => null, 'subject_id' => $home->id, 'words' => 'SNB up', 'amount' => 5000, 'rule' => []]);
+    app(Book::class)->settle($raise->id, ['id' => 'pi_y', 'amount_received' => 5000, 'currency' => 'aud', 'payment_method' => ['id' => 'pm', 'type' => 'card', 'card' => []]]);
+    expect(($this->bonus)($home))->toBeGreaterThan(400);
     ($this->later)(10);
     ($this->to)($home, Status::Sold);
     expect(app(DayRate::class)->coming($home->id))->toBe(0)->and(FeePlan::query()->sole()->status)->toBe('done')->and(FeePlan::query()->sole()->parts()->sole()->due_on->toDateString())->toBe(now('Australia/Melbourne')->toDateString())->and(Refund::query()->count())->toBe(0);

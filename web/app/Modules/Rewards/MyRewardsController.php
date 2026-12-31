@@ -6,8 +6,10 @@ namespace App\Modules\Rewards;
 
 use App\Models\User;
 use App\Modules\Billing\Contracts\Receipts;
+use App\Modules\Payouts\Contracts\BankDetails;
 use App\Modules\Sharing\Contracts\Brought;
 use App\Modules\Sharing\Contracts\ShareTrail;
+use App\Platform\Features\Features;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -90,7 +92,7 @@ final class MyRewardsController
         return array_map(fn (string $step, int $many): string => ($many === 1 ? '1 person you brought ' : "{$many} people you brought ").(self::DID[$step] ?? $step), array_keys($counts), array_values($counts));
     }
 
-    public function __invoke(#[CurrentUser] User $user): Response
+    public function __invoke(#[CurrentUser] User $user, BankDetails $bank, Features $features): Response
     {
         $mine = fn () => Reward::query()->where('user_id', $user->id);
         $sum = $mine()->toBase()->selectRaw('status, sum(amount - back) as money, count(*) as total')->groupBy('status')->get()->keyBy('status');
@@ -104,7 +106,7 @@ final class MyRewardsController
                 'id' => $one->id, 'title' => $one->who === Who::Sharer ? 'You shared this home' : ($one->who === Who::Introducer ? rtrim($one->why[0] ?? 'You introduced someone', '.') : 'Someone you introduced brought a customer'), 'about' => ($one->who === Who::Sharer ? $one->source->about : Str::before($one->source->about, ', ')).($one->who === Who::Sharer || $one->rest === null ? '' : ($one->rest === 0 ? ', for the listing' : ', for the days on the market')).', paid '.$one->source->paid_at->setTimezone('Australia/Melbourne')->format('j M'), 'left' => $one->left(), 'back' => $one->back, 'status' => $one->status, 'label' => Reward::STATES[$one->status],
                 'mayAsk' => $one->mayAsk(), 'asked' => $one->asked_at !== null && $one->asked_done_at === null, 'why' => $one->why, 'pot' => $one->pot(), 'withGst' => $one->source->withGst(), 'whole' => $one->amount, 'reason' => $one->status === 'cancelled' ? $one->reason : null, 'paidAt' => $one->source->paid_at->toIso8601String(), 'readyOn' => $one->status === 'waiting' ? $one->ready_on?->toIso8601String() : null,
             ]),
-            'coming' => $this->coming($user),
+            'coming' => $this->coming($user), 'bank' => ($known = $bank->of($user->id)) === null ? null : ['status' => $known['status'], 'end' => $known['end']], 'canMove' => $features->enabled('module.payouts', $user),
             'how' => RewardRule::query()->where('status', 'live')->orderBy('id')->get()->map(fn (RewardRule $one): array => ['name' => $one->name, 'words' => $one->read()->words($one->kind, $one->part)]),
         ]);
     }

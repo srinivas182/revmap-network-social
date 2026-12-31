@@ -72,7 +72,8 @@ final class AgencyCrmController
                 'compared' => ($one->compared['state'] ?? null) === 'done' ? $one->compared : null,
             ]),
             'server' => $box->host(), 'ports' => $box->ports(), 'calendar' => $calendars->of($user),
-            'questions' => $questions->map(fn (Question $one): array => ['id' => $one->id, 'words' => $one->words(), 'answer' => $one->answer, 'homes' => (int) $homes[$one->id], 'choices' => collect($answers->choices($one, $agency))->map(fn (string $label, string|int $value): array => ['value' => (string) $value, 'label' => $label])->values()]),
+            // The same person or word in two files or two CRMs is one question.
+            'questions' => $questions->groupBy(fn (Question $one): string => "{$one->kind}|{$one->key}|{$one->answer}")->map(fn ($same): array => ['id' => ($one = $same->firstOrFail())->id, 'words' => $one->words(), 'answer' => $one->answer, 'homes' => (int) $same->sum(fn (Question $each): int => (int) $homes[$each->id]), 'choices' => collect($answers->choices($one, $agency))->map(fn (string $label, string|int $value): array => ['value' => (string) $value, 'label' => $label])->values()])->values(),
             'live' => $connections->isEmpty() ? 0 : count($listings->active($agency)),
             'needing' => $connections->isEmpty() ? [] : $listings->needing($agency),
             'days' => array_map(fn (int $ago): array => ['at' => $day = now()->subDays($ago)->toDateString(), 'total' => (int) ($days[$day] ?? 0)], range(13, 0)),
@@ -307,6 +308,12 @@ final class AgencyCrmController
         $choices = array_map(strval(...), array_keys($answers->choices($question, $this->desk->agency())));
         $answer = $request->validate(['answer' => ['required', 'string', Rule::in($choices)]])['answer'];
         $homes = $answers->answer($question, $this->desk->find($question->connection_id, $user), $answer, $user);
+        // The same question from another file or CRM that this person may see gets the same answer.
+        $others = Connection::query()->where('agency_id', $this->desk->agency())->when(! $this->desk->runsAgency(), fn ($query) => $query->where(fn ($any) => $any->whereNull('user_id')->orWhere('user_id', $user->id)))->get()->keyBy('id');
+
+        foreach (Question::query()->whereIn('connection_id', $others->keys())->where($question->only(['kind', 'key']))->whereKeyNot($id)->get() as $same) {
+            $homes += $answers->answer($same, $others->get($same->connection_id) ?? $this->desk->find($same->connection_id, $user), $answer, $user);
+        }
 
         return back()->with('message', "Thank you. We fixed {$homes} ".Str::plural('home', $homes).' and will remember it.');
     }

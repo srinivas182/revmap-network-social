@@ -23,7 +23,6 @@ Route::middleware('guest')->group(function (): void {
 
     Route::controller(JoinController::class)->prefix('join')->group(function (): void {
         Route::get('/', 'show')->name('join');
-        Route::post('/by', 'other')->middleware('throttle:form');
         Route::post('/', 'start')->middleware('throttle:form');
         Route::post('/again', 'again')->middleware('throttle:form');
         Route::post('/change', 'change');

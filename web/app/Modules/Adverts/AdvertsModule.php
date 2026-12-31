@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Adverts;
 
 use App\Modules\Adverts\Contracts\AdvertSpots;
+use App\Modules\Adverts\Contracts\SiteBanners;
 use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
@@ -39,7 +40,7 @@ final class AdvertsModule extends Module
     public function menuFor(RoleContext $role): array
     {
         return match (true) {
-            $role->role === Role::Admin => [new MenuItem('Adverts', '/admin/adverts', 'adverts', 19, StaffArea::Adverts)],
+            $role->role === Role::Admin => [new MenuItem('Adverts', '/admin/adverts', 'adverts', 19, StaffArea::Adverts), new MenuItem('Banners of SRE', '/admin/adverts/banners', 'adverts', 19, StaffArea::Adverts)],
             $role->role === Role::Advertiser && app(Features::class)->enabled('billing.on', auth()->user()) => [new MenuItem('My adverts', '/my-adverts', 'adverts', 15)],
             default => [],
         };
@@ -72,7 +73,7 @@ final class AdvertsModule extends Module
 
     public function bindings(): array
     {
-        return [AdvertSpots::class => Adverts::class];
+        return [AdvertSpots::class => Adverts::class, SiteBanners::class => Banners::class];
     }
 
     public function settings(): array

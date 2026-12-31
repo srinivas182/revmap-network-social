@@ -228,6 +228,13 @@ it('invites the owner of an agent\'s home, and shows numbers without names', fun
     $this->actingAs($this->ben)->getJson("/sellers/home/{$home->id}")->assertNotFound();
     $this->actingAs($this->mia)->postJson("/sellers/home/{$home->id}/invite", ['email' => $this->buyer->email])->assertOk()->assertJsonCount(1, 'sellers');
     $token = Seller::query()->sole()->token;
+    // Without an account the button opens "Create your account" with the email filled in. With one it opens signing in.
+    auth()->logout();
+    $this->get("/sell/join/{$token}")->assertRedirect('/login');
+    Seller::query()->update(['email' => 'new.seller@example.test']);
+    $this->get("/sell/join/{$token}")->assertRedirect('/join?role=seller')->assertSessionHas('url.intended', url("/sell/join/{$token}"));
+    $this->get('/join?role=seller')->assertInertia(fn ($page) => $page->where('email', 'new.seller@example.test'));
+    Seller::query()->update(['email' => $this->buyer->email]);
     // The invitation waits on their own page too, so a lost email is no problem. Nobody else sees it.
     expect(DB::table('alerts')->where('user_id', $this->buyer->id)->value('link'))->toBe("/sell/join/{$token}");
     $this->buyer->forceFill(['last_role' => (string) app(People::class)->add($this->buyer, Role::Seller, null, 'active')->id])->save();

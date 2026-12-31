@@ -44,6 +44,14 @@ final class DetailsController
         return response()->json(['words' => $seen['words'], 'name' => $seen['found']['name'] ?? null, 'gst' => $seen['found']['gst'] ?? null]);
     }
 
+    /** Says at once when a number cannot be right. Nothing is kept here. */
+    public function bank(Request $request): JsonResponse
+    {
+        Registry::bank($request->validate(['holder' => ['required', 'string', 'max:100'], 'bsb' => ['required', 'string', 'max:12'], 'number' => ['required', 'string', 'max:20']], $this->words()));
+
+        return response()->json(['ok' => true]);
+    }
+
     public function save(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
         $hasBank = Profile::query()->where('user_id', $user->id)->exists();

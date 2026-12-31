@@ -78,3 +78,18 @@ it('can try again after a listener fails', function (): void {
     deliver();
     expect(CountSales::$homes)->toBe([9]);
 });
+
+it('sends failed news about money once more, and no other news', function (): void {
+    app(Features::class)->change('module.receiver', Audience::Everyone, 'Test');
+    $money = app(EventRecorder::class)->record(new HomeSold(7));
+    $other = app(EventRecorder::class)->record(new HomeSold(8));
+    DB::table('event_log')->where('id', $money->id)->update(['name' => 'billing.received']);
+    DB::table('event_deliveries')->update(['status' => 'failed', 'finished_at' => now()->subHour()]);
+    $before = Queue::pushed(DeliverEvent::class)->count();
+    $this->artisan('events:try-again')->assertSuccessful();
+    $this->artisan('events:try-again')->assertSuccessful();
+
+    expect(Queue::pushed(DeliverEvent::class)->count())->toBe($before + 1);
+    $this->assertDatabaseHas('event_deliveries', ['event_id' => $money->id, 'status' => 'waiting']);
+    $this->assertDatabaseHas('event_deliveries', ['event_id' => $other->id, 'status' => 'failed']);
+});

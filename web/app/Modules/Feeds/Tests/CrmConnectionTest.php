@@ -99,6 +99,18 @@ it('hides the page while its switch is off, and keeps other people out', functio
     $this->actingAs($this->owner)->get('/crm')->assertNotFound();
 });
 
+it('shows the same question from two CRMs once, and one answer is for both', function (): void {
+    $first = ($this->link)();
+    $second = ($this->link)('other', 'BAY2');
+    ($this->take)(($this->home)('1', category: 'Granny Palace'));
+    ($this->take)(str_replace('Bay Road', 'Hill Road', ($this->home)('2', code: 'BAY2', category: 'granny palace')));
+    expect(Question::query()->whereIn('connection_id', [$first->id, $second->id])->where('kind', 'type')->count())->toBe(2);
+    $shown = $this->actingAs($this->owner)->get('/crm')->assertOk()->inertiaProps('questions');
+    expect($shown)->toHaveCount(1)->and($shown[0]['homes'])->toBe(2);
+    $this->put("/crm/questions/{$shown[0]['id']}", ['answer' => 'Studio'])->assertSessionHas('message', 'Thank you. We fixed 2 homes and will remember it.');
+    expect(Question::query()->pluck('answer')->unique()->all())->toBe(['Studio'])->and($this->get('/crm')->inertiaProps('questions'))->toHaveCount(1);
+});
+
 it('asks once about a type it does not know, fixes every home, and remembers', function (): void {
     ($this->link)();
     ($this->take)(($this->home)('1', category: 'Granny Palace'));

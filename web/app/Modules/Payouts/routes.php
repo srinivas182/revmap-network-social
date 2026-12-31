@@ -14,6 +14,7 @@ Route::middleware('auth')->prefix('payout')->group(function (): void {
     Route::get('/stripe/back', [StripeController::class, 'back']);
     Route::get('/stripe/again', [StripeController::class, 'back']);
     Route::post('/details/check', [DetailsController::class, 'check'])->middleware('throttle:form');
+    Route::post('/details/bank', [DetailsController::class, 'bank'])->middleware('throttle:form');
 
     Route::middleware(['recent', 'throttle:form'])->group(function (): void {
         Route::post('/', [PayoutController::class, 'ask']);

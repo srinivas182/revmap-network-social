@@ -42,21 +42,31 @@ final readonly class Registry
         return ['abn' => $abn, 'found' => $found, 'statement' => $statement, 'words' => Words::for((string) ($this->settings->real('billing.seller-name') ?: 'Social Real Estate'), (string) $input['kind'], $abn !== null, $found['gst'] ?? false, $statement)];
     }
 
+    /**
+     * Only numbers that a bank in Australia can take.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{name: string, bsb: string, number: string}
+     */
+    public static function bank(array $input): array
+    {
+        $bank = ['name' => trim((string) $input['holder']), 'bsb' => (string) preg_replace('/\D/', '', (string) $input['bsb']), 'number' => (string) preg_replace('/\D/', '', (string) $input['number'])];
+        // Banks take 5 to 9 numbers in their file, and a BSB of one repeated number does not exist.
+        $wrong = array_filter([
+            'holder' => preg_match('/\pL{2}/u', $bank['name']) === 1 ? null : 'Type the name on the account, with letters.',
+            'bsb' => strlen($bank['bsb']) === 6 && $bank['bsb'] !== str_repeat($bank['bsb'][0], 6) ? null : 'This is not a BSB. It has 6 numbers, such as 063-000.',
+            'number' => strlen($bank['number']) >= 5 && strlen($bank['number']) <= 9 && trim($bank['number'], '0') !== '' ? null : 'This is not an account number. It has 5 to 9 numbers.',
+        ]);
+
+        return $wrong === [] ? $bank : throw ValidationException::withMessages($wrong);
+    }
+
     /** @param array<string, mixed> $input */
     public function save(User $user, array $input): Profile
     {
         $seen = $this->look($input);
         $old = Profile::query()->where('user_id', $user->id)->first();
-        $bank = blank($input['number'] ?? null) && $old !== null ? $old->bank : ['name' => trim((string) $input['holder']), 'bsb' => (string) preg_replace('/\D/', '', (string) $input['bsb']), 'number' => (string) preg_replace('/\D/', '', (string) $input['number'])];
-
-        // Banks take 5 to 9 numbers in their file, and a BSB of one repeated number does not exist.
-        if (strlen($bank['number']) < 5 || strlen($bank['number']) > 9 || trim($bank['number'], '0') === '') {
-            throw ValidationException::withMessages(['number' => 'This is not an account number. It has 5 to 9 numbers.']);
-        }
-
-        if (strlen($bank['bsb']) !== 6 || count_chars($bank['bsb'], 3) === $bank['bsb'][0]) {
-            throw ValidationException::withMessages(['bsb' => 'This is not a BSB. It has 6 numbers, such as 063-000.']);
-        }
+        $bank = blank($input['number'] ?? null) && $old !== null ? $old->bank : self::bank($input);
 
         $mark = Profile::mark($bank['bsb'], $bank['number']);
         $isNew = $old === null || $old->bank_mark !== $mark;

@@ -43,6 +43,7 @@ export default function Leads(props: Props) {
     const chosen = kinds.find((one) => one.key === kind);
     const title = chosen ? `${chosen.label} leads` : isAgent ? 'Leads' : 'Refer someone';
     const accept = (one: Mine) => { setOpenId(null); if ((one.toSre && costs?.rate) || (one.type === 'tenant' && costs?.fee)) setTaking(one); else router.put(`/refer/${one.id}/answer`, { yes: true }, { preserveScroll: true }); };
+    const finish = (id: number, done: boolean) => router.put(`/refer/${id}/done`, { done }, { preserveScroll: true, onSuccess: () => setOpenId(null) });
     const refuse = (one: Mine) => router.put(`/refer/${one.id}/answer`, { yes: false }, { preserveScroll: true, onSuccess: () => setOpenId(null) });
     const start = (key: string) => { setDraft(null); setAdding(key); };
     const goOn = (id: number) => { const one = drafts.find((each) => each.id === id); if (one) { setOpenId(null); setDraft(one); setAdding(one.kind); } };
@@ -89,8 +90,8 @@ export default function Leads(props: Props) {
                 {isMine && asMine(open).fee && <p className="text-ink-soft">You agreed to pay {formatMoney((asMine(open).fee ?? 0) * 100)} when they move in.</p>}
                 {isMine && open.step === 'offered' && <div className="grid grid-cols-2 gap-2.5"><Button onClick={() => accept(asMine(open))}>Accept</Button><Button look="line" onClick={() => refuse(asMine(open))}>Reject</Button></div>}
                 {isMine && open.step === 'working' && open.toSre && <div className="grid gap-2.5 sm:grid-cols-2"><Button onClick={() => router.post(`/refer/${open.id}/listing`)}>Make the listing</Button><Button look="line" onClick={() => { setOpenId(null); setListing(asMine(open)); }}>It is listed already</Button></div>}
-                {isMine && open.step === 'working' && !open.toSre && <Button className="w-full" onClick={() => router.put(`/refer/${open.id}/done`, { done: true }, { preserveScroll: true })}>{open.type === 'tenant' ? 'They moved in' : 'They bought a home'}</Button>}
-                {isMine && open.step === 'won' && !open.toSre && <Button look="line" className="w-full" onClick={() => router.put(`/refer/${open.id}/done`, { done: false }, { preserveScroll: true })}>That was wrong. Open it again</Button>}
+                {isMine && open.step === 'working' && !open.toSre && <Button className="w-full" onClick={() => finish(open.id, true)}>{open.type === 'tenant' ? 'They moved in' : 'They bought a home'}</Button>}
+                {isMine && open.step === 'won' && !open.toSre && <Button look="line" className="w-full" onClick={() => finish(open.id, false)}>That was wrong. Open it again</Button>}
                 {isMine && open.step === 'listed' && open.listing && <ButtonLink look="line" href={`/listings/${open.listing}`} className="w-full">Open the listing</ButtonLink>}
                 {!isMine && !asSent(open).submitted && <div className="grid grid-cols-2 gap-2.5"><Button onClick={() => goOn(open.id)}>{open.step === 'code' ? 'Change it' : 'Go on'}</Button><Button look="line" onClick={() => router.delete(`/refer/${open.id}`, { preserveScroll: true, onSuccess: () => setOpenId(null) })}>Remove</Button></div>}
             </div>}</Dialog>
