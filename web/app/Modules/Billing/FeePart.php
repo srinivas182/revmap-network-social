@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $amount
  * @property string $status
  * @property int|null $bill_id
+ * @property string|null $why why it is due, for the invoice
  * @property bool $is_first the first payment of a home, when it goes on the monthly bill
  * @property CarbonImmutable|null $told_at
  * @property-read FeePlan $plan

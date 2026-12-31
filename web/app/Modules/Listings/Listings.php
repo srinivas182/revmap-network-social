@@ -102,7 +102,8 @@ final class Listings implements ListingIntake
             throw ValidationException::withMessages(['status' => 'Choose a package first.']);
         }
 
-        $this->save($listing, [...$with, 'status' => $to, 'published_at' => $listing->published_at ?? ($to === Status::Draft ? null : now())], $by);
+        $isAgain = $listing->status === Status::Let;
+        $this->save($listing, [...$with, ...($isAgain ? ['package' => null] : []), 'status' => $to, 'published_at' => $listing->published_at ?? ($to === Status::Draft ? null : now())], $by);
     }
 
     /** Nobody sees a home before its package is paid. One that is already on the site stays there. */
@@ -171,9 +172,13 @@ final class Listings implements ListingIntake
                 $listing->fill(array_intersect_key($fields, ['kind' => 1, 'is_rental' => 1]));
 
                 // The CRM says it is on the market. Here it waits as a draft until someone chooses a package.
+                // A home that was let is new again, and needs a new package.
+                $isAgain = ! $isNew && $listing->status === Status::Let && in_array($status->value, Status::live(), true);
+                $isAgain && $listing->fill(['package' => null, 'status' => Status::Draft]);
+
                 if (in_array($status->value, Status::live(), true) && $this->needsPackage($listing)) {
                     // One that was taken off waits as a draft too, so the agency sees it under Choose a package.
-                    $status = $isNew || in_array($listing->status, [Status::OffMarket, Status::Withdrawn], true) ? Status::Draft : null;
+                    $status = $isNew || $isAgain || in_array($listing->status, [Status::OffMarket, Status::Withdrawn], true) ? Status::Draft : null;
                 }
             }
 

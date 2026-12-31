@@ -43,10 +43,10 @@ final readonly class Rule
         return is_array($saved) ? ['admin' => (int) $saved['admin'], 'levels' => array_values(array_map(intval(...), $saved['levels'])), 'social' => (int) $saved['social'], 'raise' => (int) $saved['raise'], ...(isset($saved['payout']) ? ['payout' => (int) $saved['payout']] : [])] : null;
     }
 
-    /** A rental pays its first payment and nothing after. */
+    /** The whole fee. A rental with a start fee under 100% owes the rest too (Hitesh, 31 December 2026). */
     public function full(int $fee): int
     {
-        return $this->campaign?->isRental() ? $this->first($fee) : $fee;
+        return $fee;
     }
 
     public function first(int $fee): int

@@ -16,6 +16,7 @@ use App\Modules\People\Contracts\AgencyDirectory;
 use App\Modules\Sellers\Contracts\SellerPays;
 use App\Modules\Tasks\Contracts\NewTask;
 use App\Modules\Tasks\Contracts\TaskBook;
+use App\Platform\Events\EventRecorder;
 use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Permission;
@@ -94,13 +95,18 @@ final class PublishController
         return redirect($this->current->get()?->role === Role::Seller ? '/sell' : "/listings/{$id}")->with('message', 'The home is on the site again. Nothing new to pay.');
     }
 
-    public function store(#[CurrentUser] User $user, Request $request, Till $till, EarlyHomes $early): HttpResponse
+    public function store(#[CurrentUser] User $user, Request $request, Till $till, EarlyHomes $early, EventRecorder $events): HttpResponse
     {
         $role = $this->current->get();
         abort_if($role === null, 403);
         // The right can go while the page is open. The agent reads what to do now.
-        $role->can(Permission::Publish) || throw ValidationException::withMessages(['order' => 'Your agency publishes for you now. Open this page again and press Ask my principal.']);
+        $role->can(Permission::Publish) || throw ValidationException::withMessages(['order' => 'Your agency publishes for you now. Open this page again and press Send it to my agency.']);
         $request->validate(['who' => ['nullable', Rule::in(['agency', 'me'])]]);
+
+        // The agency pays in its own login (Hitesh, 31 December 2026). Only its monthly bill needs nobody.
+        if ($request->input('who') === 'agency' && self::mayChoose($role) && ! $request->boolean('monthly')) {
+            throw ValidationException::withMessages(['order' => 'Your agency pays this one. Press “Send it to my agency”.']);
+        }
 
         // An agent may take the bill of their own homes. The invoice then has their name, and the agency owes nothing.
         if ($request->input('who') === 'me' && self::mayChoose($role)) {
@@ -140,7 +146,17 @@ final class PublishController
             $early->plan(array_column($homes, 'id'), $agents, (int) $input['early_days'], (int) ($input['soon_days'] ?? $early->usual()['soon']), (bool) ($input['tease'] ?? false));
         }
 
-        return Inertia::location($till->buy($user, $role, $orders, '/publish?homes='.implode(',', array_column($homes, 'id')), $input['code'] ?? null, (bool) ($input['monthly'] ?? false), settlement: (bool) ($input['settlement'] ?? false)));
+        $to = $till->buy($user, $role, $orders, '/publish?homes='.implode(',', array_column($homes, 'id')), $input['code'] ?? null, (bool) ($input['monthly'] ?? false), settlement: (bool) ($input['settlement'] ?? false));
+        // On the monthly bill, or free: it is live now, with no payment page in between.
+        $bill = Bill::query()->with('lines')->where('user_id', $user->id)->whereIn('status', ['account', 'paid'])->where('updated_at', '>=', now()->subMinute())->whereHas('lines', fn ($line) => $line->where('subject_id', $homes[0]['id']))->latest('id')->first();
+
+        if ($bill !== null) {
+            $events->now(Paid::name(), 'bill', $bill->id);
+            $request->session()->flash('live', BillingController::live($bill));
+            $to = url('/listings');
+        }
+
+        return Inertia::location($to);
     }
 
     /** An agent of an agency says who pays. The owner, and who always pays alone, have nothing to choose. */

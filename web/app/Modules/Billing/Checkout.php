@@ -31,8 +31,8 @@ final class Checkout implements Packages, Till
 
     public function needed(?int $agencyId, bool $rental, string $kind): bool
     {
-        // While SRE cannot take money, no home is held back.
-        return $this->features->enabled('billing.packages') && $this->isOpen() && $this->onSale(Kind::Listing)->contains(fn (Product $one): bool => $one->rules()->fits($rental, $kind));
+        // While SRE cannot take money, no home is held back. A kind without a package waits until HQ adds one.
+        return $this->features->enabled('billing.packages') && $this->isOpen() && $this->onSale(Kind::Listing)->isNotEmpty();
     }
 
     public function gift(?string $package): ?int

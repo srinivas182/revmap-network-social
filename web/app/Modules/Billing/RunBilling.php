@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Billing;
 
-use App\Platform\Settings\Settings;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 
 final class RunBilling extends Command
 {
@@ -14,12 +12,12 @@ final class RunBilling extends Command
 
     protected $description = 'Write the invoices that are due today, take them, and notice what is overdue';
 
-    public function handle(Book $book, Post $post, Settings $settings, Stripe $stripe): int
+    public function handle(Book $book, Post $post, Invoices $invoices, Stripe $stripe): int
     {
         $today = Product::today();
 
         foreach (FeePlan::query()->whereHas('parts', fn ($part) => $part->where('status', 'waiting')->where('due_on', '<=', $today))->distinct()->pluck('payer_id') as $payer) {
-            rescue(fn () => $this->write((int) $payer, $book, $post, $settings));
+            rescue(fn () => $invoices->write((int) $payer));
         }
 
         // Someone opened the payment page and left. We go on trying their saved card. A referral fee is never taken by itself.
@@ -80,41 +78,5 @@ final class RunBilling extends Command
             FeePart::query()->whereKey([...$parts->modelKeys(), ...$all->modelKeys()])->update(['told_at' => now()]);
             $post->soon($payer, (int) $all->sum('amount'), $payer->monthly_limit === null ? ($parts->first()->due_on ?? $next) : $next, array_values(array_unique($all->map(fn (FeePart $one): string => $one->plan->words)->all())));
         }
-    }
-
-    private function write(int $payerId, Book $book, Post $post, Settings $settings): void
-    {
-        DB::transaction(function () use ($payerId, $book, $post, $settings): void {
-            $payer = Payer::query()->lockForUpdate()->findOrFail($payerId);
-            $month = Product::today()->startOfMonth();
-
-            // One bill for each month, also when this did not run on the first day.
-            if ($payer->monthly_limit !== null && $payer->monthly_on?->gte($month)) {
-                return;
-            }
-
-            $until = $payer->monthly_limit === null ? Product::today() : $month;
-            $payer->monthly_limit === null || $payer->update(['monthly_on' => Product::today()]);
-            $parts = FeePart::query()->with('plan')->where('status', 'waiting')->where('due_on', '<=', $until)->whereHas('plan', fn ($plan) => $plan->where('payer_id', $payerId))->orderBy('id')->get();
-            $total = (int) $parts->sum('amount');
-
-            if ($total < 50) {
-                // Less than Stripe can take. It is not worth an email either.
-                $parts->each(fn (FeePart $part) => $part->update(['status' => 'dropped']));
-
-                return;
-            }
-
-            $bill = Bill::query()->create(['payer_id' => $payerId, 'kind' => Kind::Listing, 'status' => 'open', 'total' => $total, 'gst' => $book->gst($total), 'due_on' => $payer->method === null ? Product::today()->addDays((int) $settings->get('billing.pay-days')) : Product::today(), 'try_at' => $payer->method === null ? null : now()]);
-
-            foreach ($parts as $part) {
-                $when = $part->is_first ? 'first payment' : ($part->from_on === null ? 'later payment' : "{$part->from_on->format('j M')} to {$part->to_on?->format('j M')}");
-                $bill->lines()->create(['product_id' => $part->plan->product_id, 'subject_id' => $part->plan->listing_id, 'words' => mb_substr("{$part->plan->words} ({$when})", 0, 250), 'amount' => $part->amount]);
-                $part->update(['status' => 'billed', 'bill_id' => $bill->id]);
-            }
-
-            $book->issue($bill->load('lines'));
-            $payer->method === null && $post->ask($bill);
-        });
     }
 }

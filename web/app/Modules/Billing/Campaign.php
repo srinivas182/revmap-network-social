@@ -12,7 +12,7 @@ enum Campaign: string
     case PhasedRelease = 'phased_release';
     case ExtendedRent = 'extended_rent';
 
-    /** The rest of an Extended Sale is due after this many days, or sooner when the home is sold or taken off. */
+    /** The rest of an Extended Sale or an Extended Rent is due after this many days, or sooner when the home is sold, let or taken off. */
     public const REST_AFTER = 30;
 
     public function label(): string
@@ -36,13 +36,14 @@ enum Campaign: string
     /** Said in full before anyone pays. */
     public function words(int $first, int $days, bool $endsFree): string
     {
-        if ($first === 100 || $this === self::ExtendedRent) {
+        if ($first === 100) {
             return 'Paid once.';
         }
 
-        $words = $this === self::ExtendedSale ? "{$first}% now. The rest after ".self::REST_AFTER.' days, or when the home is sold, if sooner.' : "{$first}% now. The rest day by day for up to {$days} days, a little less each day. Sell sooner, and you pay only for the days used.";
+        $end = $this === self::ExtendedRent ? 'let' : 'sold';
+        $words = ! $this->byDay() ? "{$first}% now. The rest after ".self::REST_AFTER." days, or when the home is {$end}, if sooner." : "{$first}% now. The rest day by day for up to {$days} days, a little less each day. Sell sooner, and you pay only for the days used.";
 
-        return $words.($endsFree ? ' If you take the home off the market, nothing more is charged'.($this === self::ExtendedSale ? ', unless it is sold later.' : '.') : ' If you take the home off the market, the rest is due then.');
+        return $words.($endsFree ? ' If you take the home off the market, nothing more is charged'.($this->byDay() ? '.' : ", unless it is {$end} later.") : ' If you take the home off the market, the rest is due then.');
     }
 
     /**

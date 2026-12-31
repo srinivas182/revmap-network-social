@@ -36,9 +36,9 @@ enum Status: string
             self::ComingSoon => [self::Active, self::UnderOffer, $end, self::OffMarket, self::Withdrawn],
             self::Active => [self::UnderOffer, $end, self::OffMarket, self::Withdrawn],
             self::UnderOffer => [self::Active, $end, self::OffMarket, self::Withdrawn],
-            // A rental is let again and again. A sale is final.
-            self::Let => [self::Active, self::Withdrawn],
             self::Sold => [],
+            // Let is over. To rent it out again it starts as a draft, with a new package.
+            self::Let => [self::Draft],
             self::OffMarket, self::Withdrawn => [self::Active, self::Draft],
         };
     }

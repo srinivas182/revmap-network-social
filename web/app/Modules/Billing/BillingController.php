@@ -11,6 +11,7 @@ use App\Platform\Events\EventRecorder;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Permission;
 use App\Platform\Roles\Role;
+use Closure;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -36,8 +37,9 @@ final class BillingController
         // Someone who pays for themselves, or who may not see the agency's money, sees their own bills here.
         $isOwn = $role?->paysOwn || $payer->agency_id === null;
         $mine = $isOwn ? [$payer->id] : (Payer::seenBy($user, $role) ?: [$payer->id]);
-        $bills = Bill::query()->with('lines')->whereIn('payer_id', $mine)->whereNotNull('number')->when($show !== 'all', fn (Builder $query) => $query->whereIn('kind', array_column(self::SHOW[$show] ?? [], 'value')))->latest('id')->cursorPaginate(25)->withQueryString();
-        $kinds = Bill::query()->toBase()->whereIn('payer_id', $mine)->whereNotNull('number')->selectRaw('kind, count(*) as total')->groupBy('kind')->pluck('total', 'kind')->all();
+        $seen = $this->seen($user, $mine);
+        $bills = Bill::query()->with(['lines', 'payer'])->where($seen)->whereNotNull('number')->when($show !== 'all', fn (Builder $query) => $query->whereIn('kind', array_column(self::SHOW[$show] ?? [], 'value')))->latest('id')->cursorPaginate(25)->withQueryString();
+        $kinds = Bill::query()->where($seen)->whereNotNull('number')->toBase()->selectRaw('kind, count(*) as total')->groupBy('kind')->pluck('total', 'kind')->all();
         $parts = FeePart::query()->with('plan')->where('status', 'waiting')->whereHas('plan', fn ($plan) => $plan->whereIn('payer_id', $mine))->orderBy('due_on')->limit(50)->get();
         $owed = Bill::query()->toBase()->whereIn('payer_id', $mine)->whereIn('status', Bill::OWED)->selectRaw("coalesce(sum(total), 0) as total, count(*) as count, count(*) filter (where status = 'late') as late")->first();
         $year = Bill::query()->toBase()->whereIn('payer_id', $mine)->where('status', 'paid')->where('paid_at', '>=', now()->subYear())->selectRaw("to_char(paid_at at time zone 'Australia/Melbourne', 'YYYY-MM') as month, sum(total - refunded) as total")->groupBy('month')->pluck('total', 'month');
@@ -49,21 +51,24 @@ final class BillingController
             'payer' => $payer->only(['name', 'email', 'abn']), 'method' => $payer->method['label'] ?? null, 'self' => $role?->agencyId !== null && $isOwn, 'monthly' => $payer->monthly_limit === null ? null : ['limit' => $payer->monthly_limit, 'used' => $payer->open(), 'on' => Product::today()->addMonthNoOverflow()->startOfMonth()->toDateString(), 'next' => (int) FeePart::query()->where('status', 'waiting')->where('due_on', '<=', Product::today()->addMonthNoOverflow()->startOfMonth())->whereHas('plan', fn ($plan) => $plan->where('payer_id', $payer->id))->sum('amount')], 'owed' => (int) ($owed->total ?? 0), 'owedCount' => (int) ($owed->count ?? 0), 'late' => (int) ($owed->late ?? 0),
             'months' => array_map(fn (int $ago): array => ['at' => $at = Product::today()->startOfMonth()->subMonths($ago)->format('Y-m'), 'total' => (int) ($year[$at] ?? 0)], range(11, 0)),
             'next' => $parts->map(fn (FeePart $one): array => ['id' => $one->id, 'on' => ($payer->monthly_limit === null || $one->due_on->day === 1 ? $one->due_on : $one->due_on->addMonthNoOverflow()->startOfMonth())->toDateString(), 'amount' => $one->amount, 'words' => $one->plan->words, 'home' => $addresses[$one->plan->listing_id] ?? null, 'mayChange' => $one->from_on !== null]),
-            'bills' => array_map(self::card(...), $bills->items()), 'older' => $bills->nextPageUrl(), 'newer' => $bills->previousPageUrl(),
+            'bills' => array_map(fn (Bill $one): array => [...self::card($one), 'payer' => in_array($one->payer_id, $mine, true) ? null : $one->payer->name], $bills->items()), 'older' => $bills->nextPageUrl(), 'newer' => $bills->previousPageUrl(),
         ]);
     }
 
     public function show(#[CurrentUser] User $user, Till $till, Settlement $settlement, int $id): Response
     {
-        $bill = $this->mine($user, $id);
+        $bill = $this->look($user, $id);
+        $isMine = $this->isMine($user, $bill);
+        $pays = in_array($bill->payer_id, Payer::seenBy($user, $this->current->get()), true);
 
         return Inertia::render('billing/show', [
+            'payer' => $pays ? null : $bill->payer->name,
             'bill' => [...self::card($bill), 'gst' => $bill->gst, 'seller' => $bill->seller, 'buyer' => $bill->buyer, 'problem' => $bill->status === 'open' && $bill->tries > 0 ? Post::why($bill->problem) : null, 'tryAt' => $bill->try_at?->toDateString(),
                 'lines' => $bill->lines->map(fn (BillLine $one): array => ['id' => $one->id, 'words' => $one->words, 'amount' => $one->amount, 'later' => max(0, (int) $one->full_amount - $one->amount)]),
                 'refunds' => $bill->refunds->where('status', '<>', 'failed')->map(fn (Refund $one): array => ['number' => $one->number, 'amount' => $one->amount, 'on' => $one->created_at->toDateString(), 'reason' => $one->reason, 'done' => $one->status === 'done'])->values()],
             'ask' => ($ask = RefundAsk::query()->where('bill_id', $id)->latest('id')->first()) === null ? null : ['status' => $ask->status, 'words' => $ask->words, 'answer' => $ask->answer, 'at' => $ask->created_at->toIso8601String()],
-            'mayAsk' => $this->mayAsk($bill, $ask), 'settlement' => $settlement->of($bill),
-            'mayPay' => in_array($bill->status, ['open', 'late'], true) && $till->isOpen($user),
+            'mayAsk' => $isMine && $this->mayAsk($bill, $ask), 'settlement' => $settlement->of($bill),
+            'mayPay' => $pays && in_array($bill->status, ['open', 'late'], true) && $till->isOpen($user),
         ]);
     }
 
@@ -94,7 +99,7 @@ final class BillingController
     }
 
     /** The person comes back from Stripe. We ask at once, so nobody waits for the news to arrive. */
-    public function done(#[CurrentUser] User $user, Stripe $stripe, Book $book, EventRecorder $events, int $id): RedirectResponse
+    public function done(#[CurrentUser] User $user, Request $request, Stripe $stripe, Book $book, EventRecorder $events, int $id): RedirectResponse
     {
         $bill = $this->mine($user, $id);
 
@@ -115,14 +120,38 @@ final class BillingController
             $bill->kind === Kind::Advert => 'Paid. We check your advert before it shows.', $bill->kind === Kind::Member => 'Paid. Thank you. Your subscription is running.', $bill->kind === Kind::Credits => 'Paid. Your credits are ready.', $bill->kind === Kind::Early => 'Paid. You see homes before everyone else now.', $bill->kind === Kind::Offers => 'Paid. Now open the offers with the last button.', $bill->kind->isForDays() => 'Paid. It starts now, and you see what it does here.', default => 'Thank you, it is paid.',
         };
 
+        $isPaid && ($live = self::live($bill)) !== null && $request->session()->flash('live', $live);
+
         return redirect(match (true) {
-            ! $isPaid => "/billing/{$id}", $first !== null => $first->back, $bill->kind === Kind::Listing && $this->current->get()?->role === Role::Seller => '/sell', $bill->kind === Kind::Listing => '/listings', $bill->kind === Kind::Member => '/subscription', $bill->kind === Kind::Credits => '/ai-credits', $bill->kind === Kind::Early => '/early', $bill->kind === Kind::Offers => '/offers/setup/'.$bill->lines->first()?->subject_id.'?plan=1', $bill->kind->isForDays() => '/boosts', default => '/my-adverts',
-        })->with('message', $words);
+            ! $isPaid => "/billing/{$id}", $first !== null => $first->back, $bill->kind === Kind::Listing && $this->current->get()?->role === Role::Seller => '/sell', $bill->kind === Kind::Listing => '/listings', $bill->kind === Kind::Member => '/subscription', $bill->kind === Kind::Credits => '/ai-credits', $bill->kind === Kind::Early => '/early/homes', $bill->kind === Kind::Offers => '/offers/setup/'.$bill->lines->first()?->subject_id.'?plan=1', $bill->kind->isForDays() => '/boosts', default => '/my-adverts',
+        })->with('message', isset($live) ? null : $words);
+    }
+
+    /**
+     * What the window says after a home went live (Wes, 31 December 2026).
+     *
+     * @return array{title: string, words: string, link: string}|null null when nothing went live with this bill
+     */
+    public static function live(Bill $bill): ?array
+    {
+        $new = $bill->kind === Kind::Listing ? $bill->lines->filter(fn (BillLine $line): bool => $line->full_amount !== null && $line->subject_id !== null) : collect();
+        $first = $new->first();
+
+        if ($first === null) {
+            return null;
+        }
+
+        $address = app(HomesToPublish::class)->addresses([(int) $first->subject_id])[$first->subject_id] ?? 'Your home';
+        $isEarly = Rule::from($first->rule)->campaign === Campaign::PhasedRelease;
+
+        return $new->count() === 1
+            ? ['title' => 'Your listing is live', 'words' => $isEarly ? "{$address}. Agents see it first, then members, then everyone." : "{$address}. Everybody can see it now.", 'link' => "/property/{$first->subject_id}"]
+            : ['title' => "Your {$new->count()} listings are live", 'words' => 'You see all of them under My listings.', 'link' => '/listings'];
     }
 
     public function paper(#[CurrentUser] User $user, Request $request, Paper $paper, int $id): HttpResponse
     {
-        $bill = $this->mine($user, $id);
+        $bill = $this->look($user, $id);
         abort_if($bill->number === null, 404);
 
         return $paper->bill($bill, $request->filled('refund') ? (string) $request->string('refund')->limit(30, '') : null);
@@ -165,6 +194,31 @@ final class BillingController
         $role = $this->current->get();
 
         return Payer::for($user, $role?->can(Permission::Billing) ? $role : null);
+    }
+
+    /**
+     * An agent also sees the invoices of their own homes that the agency pays, to look at and not to pay.
+     *
+     * @param  list<int>  $mine  payers
+     * @return Closure(Builder<Bill>): Builder<Bill>
+     */
+    private function seen(User $user, array $mine): Closure
+    {
+        $role = $this->current->get();
+        $agency = $role?->agencyId !== null && in_array($role->role, [Role::Agent, Role::PropertyManager], true) ? $role->agencyId : null;
+
+        return fn (Builder $any): Builder => $any->whereIn('payer_id', $mine)->when($agency !== null, fn (Builder $query) => $query->orWhere(fn (Builder $own) => $own->where('kind', Kind::Listing)
+            ->whereIn('payer_id', Payer::query()->where('agency_id', $agency)->select('id'))->whereHas('lines', fn (Builder $line) => $line->whereIn('subject_id', DB::table('listings')->where('agent_id', $user->id)->select('id')))));
+    }
+
+    private function look(User $user, int $id): Bill
+    {
+        return Bill::query()->with(['lines', 'refunds', 'payer'])->where($this->seen($user, []))->find($id) ?? $this->mine($user, $id);
+    }
+
+    private function isMine(User $user, Bill $bill): bool
+    {
+        return $bill->user_id === $user->id || in_array($bill->payer_id, Payer::seenBy($user, $this->current->get()), true);
     }
 
     private function mine(User $user, int $id): Bill
