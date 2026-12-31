@@ -10,6 +10,10 @@ use App\Modules\Billing\Contracts\Receipts;
 use App\Modules\Ledger\Contracts\Account;
 use App\Modules\Ledger\Contracts\Balance;
 use App\Modules\Ledger\Contracts\Ledger;
+use App\Modules\Messages\Contracts\Alert;
+use App\Modules\Messages\Contracts\AlertKind;
+use App\Modules\Messages\Contracts\Letter;
+use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\AgencyDirectory;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
@@ -29,7 +33,7 @@ final readonly class Bonuses
 
     private const DUE_DAYS = 14;
 
-    public function __construct(private Features $features, private Settings $settings, private Invoices $invoices, private Receipts $receipts, private Ledger $ledger, private AgencyDirectory $agencies) {}
+    public function __construct(private Features $features, private Settings $settings, private Invoices $invoices, private Receipts $receipts, private Ledger $ledger, private AgencyDirectory $agencies, private Notifier $notifier) {}
 
     public function isOn(): bool
     {
@@ -112,7 +116,20 @@ final readonly class Bonuses
         $words = $bonus->kind === 'seller' ? "Referral fee for the sale of {$one->place()}: ".self::percent($bonus->rate).' of $'.number_format($bonus->price) : ($one->kind === Kind::Tenant ? "Referral fee for the tenant {$one->name}".($one->home_words === null ? '' : ": {$one->home_words}") : "Referral fee for the letting of {$one->place()}: one week of $".number_format($bonus->price).' a year');
         $id = $this->invoices->raise($agent, $one->agency_id, $name, $words, $bonus->amount, $one->id, self::DUE_DAYS);
 
-        return $id !== null && $bonus->update(['bill_id' => $id, 'status' => 'billed']);
+        if ($id === null) {
+            return false;
+        }
+
+        $bonus->update(['bill_id' => $id, 'status' => 'billed']);
+
+        // An agent in an agency does not pay it, so the agent hears who has the invoice.
+        if ($one->agency_id !== null) {
+            $title = 'The invoice for your lead went to '.$name;
+            $sum = '$'.number_format($bonus->amount / 100, 2);
+            $this->notifier->tell($agent, new Alert(AlertKind::Lead, "referral.{$one->id}.billed.{$id}", $title, "{$sum} for {$one->name}. Your agency pays it.", '/refer', new Letter($title, $title, $agent->firstName(), ["{$sum} for {$one->name}.", 'Your agency pays it in 14 days. You pay nothing yourself.'], button: 'Open my leads', link: url('/refer'), key: 'referrals.billed')));
+        }
+
+        return true;
     }
 
     /** The sale fell through. An invoice that was paid already stays, and a person at SRE gives it back. */

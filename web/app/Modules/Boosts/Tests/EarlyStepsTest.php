@@ -187,6 +187,20 @@ it('shows Coming soon only when the agent wants it, and only three things', func
     $this->get("/property/{$home->id}")->assertInertia(fn ($page) => $page->where('home.beds', 3))->assertDontSee('Secret Road');
 });
 
+it('shows Coming soon in the usual search too, and a member who may open the home gets the way in', function (): void {
+    app(Features::class)->change('search.site', Audience::Everyone, 'test');
+    $home = ($this->home)();
+    $this->actingAs($this->cat)->get('/search')->assertInertia(fn ($page) => $page->has('soon', 0));
+    Phase::query()->whereKey($home->id)->update(['is_teased' => true]);
+    $this->get('/search')->assertInertia(fn ($page) => $page->has('soon', 1)->where('soon.0.id', null)->where('soon.0.beds', 3))->assertDontSee('Secret Road');
+    $this->get('/search?market=rent')->assertInertia(fn ($page) => $page->has('soon', 0));
+    // The agents see it first, so also a member waits.
+    $this->actingAs($this->ben)->get('/search')->assertInertia(fn ($page) => $page->where('soon.0.id', null));
+    Phase::query()->whereKey($home->id)->update(['agents_until' => now()->subMinute(), 'is_teased' => false]);
+    $this->get('/search')->assertInertia(fn ($page) => $page->where('soon.0.id', $home->id));
+    $this->actingAs($this->cat)->get('/search')->assertInertia(fn ($page) => $page->has('soon', 0));
+});
+
 it('writes the member number over photos only when HQ wants it, and never on a public home', function (): void {
     $home = ($this->home)();
     $mark = fn (User $who) => $this->actingAs($who)->followingRedirects()->get("/property/{$home->id}")->viewData('page')['props']['guest'];

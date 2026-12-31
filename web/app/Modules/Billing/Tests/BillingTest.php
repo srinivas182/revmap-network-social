@@ -785,6 +785,19 @@ it('goes back to the bill itself after a fee for a referral, with the paper on i
     $this->actingAs($this->owner)->get("/billing/{$bill->id}/done")->assertRedirect("/billing/{$bill->id}");
 });
 
+it('says on the invoice itself what went back', function (): void {
+    $payer = Payer::for($this->owner, null);
+    $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $this->owner->id, 'kind' => 'listing', 'status' => 'paid', 'total' => 60000, 'gst' => 5455, 'number' => 'SRE-X8', 'issued_on' => today(), 'due_on' => today(), 'paid_at' => now(), 'seller' => ['gst' => true], 'buyer' => []]);
+    $paper = fn (): string => view('paper.bill', ['bill' => $bill->fresh(['lines', 'refunds']), 'back' => null, 'logo' => null])->render();
+    expect($paper())->toContain('>Paid<')->not->toContain('Refunds');
+    $bill->refunds()->create(['number' => 'SRE-R1', 'amount' => 20000, 'gst' => 1818, 'reason' => 'Sold on day 10', 'status' => 'done']);
+    expect($paper())->toContain('Paid, part refunded')->toContain('SRE-R1')->toContain('Sold on day 10')->toContain('$400.00');
+    $bill->refunds()->create(['number' => 'SRE-R2', 'amount' => 40000, 'gst' => 3637, 'reason' => 'The rest', 'status' => 'waiting']);
+    // One that failed gave nothing back.
+    $bill->refunds()->create(['number' => 'SRE-R3', 'amount' => 100, 'gst' => 0, 'reason' => 'Never', 'status' => 'failed']);
+    expect($paper())->toContain('>Refunded<')->toContain('$0.00')->not->toContain('SRE-R3');
+});
+
 it('says what a package costs before there is a listing', function (): void {
     ($this->sell)('extended_sale');
     $this->get('/publish/cost')->assertRedirect('/login');

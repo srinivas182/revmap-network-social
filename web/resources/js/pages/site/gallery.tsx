@@ -21,9 +21,11 @@ export function Gallery({ photos, onLook, ...view }: { photos: Photo[]; onLook?:
     const hide = mark ? 'print:hidden' : '';
     const alt = (index: number) => all[index]?.caption ?? `${name}, photo ${index + 1}`;
     const show = (index: number) => { onLook?.('photos'); setOpen({ part: 'photos', at: index }); };
-    const small = video ? 2 : 3;
-    const beside = all.length > small;
+    // A home from a CRM can have two or three photos. Then fewer stand beside the large one.
+    const small = Math.min(video ? 2 : 3, all.length - 1);
+    const beside = small > 0;
     const more = all.length - small - 1;
+    const rows = small + (video ? 1 : 0);
     return (
         <>
             <div {...keep} className={`relative -mx-4 md:hidden ${hide}`}>
@@ -32,7 +34,7 @@ export function Gallery({ photos, onLook, ...view }: { photos: Photo[]; onLook?:
             </div>
             <div {...keep} className={`relative grid gap-1 max-md:hidden ${hide} ${beside ? 'aspect-[1021/560] grid-cols-[2.69fr_1fr]' : ''}`}>
                 <button type="button" onClick={() => show(0)} aria-label="Open the photos" className="relative min-h-0"><PhotoMark words={mark} /><img src={all[0]?.urls?.l} alt={alt(0)} fetchPriority="high" className={`w-full object-cover ${beside ? 'h-full' : 'max-h-[35rem]'}`} /></button>
-                {beside && <div className="grid min-h-0 grid-rows-3 gap-1">
+                {beside && <div className={`grid min-h-0 gap-1 ${rows === 1 ? 'grid-rows-1' : rows === 2 ? 'grid-rows-2' : 'grid-rows-3'}`}>
                     {video && <button type="button" onClick={() => { onLook?.('video'); setOpen({ part: 'video', at: 0 }); }} aria-label="Open the video" className="relative min-h-0"><img src={(all[3] ?? all[1])?.urls?.m} alt="" className="size-full object-cover" /><span className="absolute inset-0 grid place-items-center"><span className="grid size-16 place-items-center rounded-pill bg-white/95 text-strip"><Play size={34} aria-hidden className="ml-0.5" /></span></span></button>}
                     {all.slice(1, small + 1).map((one, index) => { const last = index === small - 1 && more > 0; return <button key={one.id} type="button" onClick={() => show(index + 1)} aria-label={last ? `Open the photos, ${more} more` : `Open photo ${index + 2}`} className="relative min-h-0"><PhotoMark words={mark} small /><img src={one.urls?.m} alt={alt(index + 1)} className="size-full object-cover" />{last && <span className="absolute inset-0 flex items-end justify-end bg-black/35 p-2 text-2xl font-bold text-white">+{more}</span>}</button>; })}
                 </div>}

@@ -37,6 +37,14 @@ interface EarlyHomes
      */
     public function days(array $listingIds): array;
 
+    /**
+     * Homes that the agent shows as Coming soon, and the ones that this person may open now: no street, no price and no photo.
+     *
+     * @param  list<string>  $places  slugs of suburbs, and none means everywhere
+     * @return list<array{id: int|null, suburb: string, state: string, beds: int|null, opens: string}> id: only when this person may open it. The first ones to open come first
+     */
+    public function soon(?User $user, array $places = [], int $most = 6): array;
+
     /** @return string|null when it opens for everyone */
     public function opens(int $listingId): ?string;
 }

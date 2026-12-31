@@ -131,7 +131,7 @@ final class BillingController
     /**
      * What the window says after a home went live (Wes, 31 December 2026).
      *
-     * @return array{title: string, words: string, link: string}|null null when nothing went live with this bill
+     * @return array{id: int, title: string, words: string, link: string}|null null when nothing went live with this bill
      */
     public static function live(Bill $bill): ?array
     {
@@ -146,8 +146,8 @@ final class BillingController
         $isEarly = Rule::from($first->rule)->campaign === Campaign::PhasedRelease;
 
         return $new->count() === 1
-            ? ['title' => 'Your listing is live', 'words' => $isEarly ? "{$address}. Agents see it first, then members, then everyone." : "{$address}. Everybody can see it now.", 'link' => "/property/{$first->subject_id}"]
-            : ['title' => "Your {$new->count()} listings are live", 'words' => 'You see all of them under My listings.', 'link' => '/listings'];
+            ? ['id' => $bill->id, 'title' => 'Your listing is live', 'words' => $isEarly ? "{$address}. Agents see it first, then members, then everyone." : "{$address}. Everybody can see it now.", 'link' => "/property/{$first->subject_id}"]
+            : ['id' => $bill->id, 'title' => "Your {$new->count()} listings are live", 'words' => 'You see all of them under My listings.', 'link' => '/listings'];
     }
 
     public function paper(#[CurrentUser] User $user, Request $request, Paper $paper, int $id): HttpResponse

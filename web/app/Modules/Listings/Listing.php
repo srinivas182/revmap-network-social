@@ -187,7 +187,7 @@ final class Listing extends Model
             $words = implode(' to ', array_map(fn (string $sum): string => '$'.number_format((int) $sum), array_slice($sums, 1)));
         }
 
-        return $words ?: ($this->show_price && $this->price !== null ? '$'.number_format($this->price) : ($this->by_owner ? 'Contact owner' : 'Contact agent'));
+        return $words ?: ($this->show_price && $this->price !== null && $this->price > 0 ? '$'.number_format($this->price) : ($this->by_owner ? 'Contact owner' : 'Contact agent'));
     }
 
     /** @return list<string> what is still needed before it can be published */

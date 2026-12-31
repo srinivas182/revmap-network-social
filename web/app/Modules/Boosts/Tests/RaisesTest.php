@@ -10,6 +10,7 @@ use App\Modules\Billing\Kind;
 use App\Modules\Billing\Product;
 use App\Modules\Billing\Rule;
 use App\Modules\Boosts\Boost;
+use App\Modules\Boosts\Contracts\BoostPrice;
 use App\Modules\Boosts\OnListingChanged;
 use App\Modules\Boosts\OnPaid;
 use App\Modules\Boosts\Pass;
@@ -83,6 +84,16 @@ it('counts what an agent pays, so the SNB goes up by exactly what was typed', fu
     $given = intdiv($cents * $share, 100_000_000);
     expect($given)->toBeGreaterThanOrEqual($raise * 100)->toBeLessThan($raise * 100 + 100);
 })->with([[25, 50_000_000, 5000], [25, 80_000_000, 3200], [100, 80_000_000, 12500], [150, 72_727_272, 20700], [33, 80_000_000, 4200], [100000, 50_000_000, 20000000]]);
+
+it('says what a raise costs before there is a listing', function (): void {
+    app(Features::class)->change('billing.on', Audience::Everyone, 'test');
+    $this->mock(BonusPlan::class)->shouldReceive('raise')->andReturn(80_000_000);
+    expect(app(BoostPrice::class)->now())->toBe(['share' => 80_000_000, 'least' => 25, 'percent' => 30]);
+    $this->actingAs($this->mia)->get('/publish/cost')->assertInertia(fn ($page) => $page->where('boost.least', 25));
+    $this->get('/publish/cost?for=rent')->assertInertia(fn ($page) => $page->where('boost', null));
+    app(Settings::class)->set('boosts.by-snb', false, 'test');
+    expect(app(BoostPrice::class)->now())->toBeNull();
+});
 
 it('puts the highest raise first, and all others from new to old', function (): void {
     $homes = collect(range(1, 6))->map(fn (int $one): Listing => ($this->home)([], 30 - $one));

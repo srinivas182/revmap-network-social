@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Billing;
 
 use App\Models\User;
+use App\Modules\Boosts\Contracts\BoostPrice;
 use App\Modules\Listings\Contracts\Kind as HomeKind;
 use App\Platform\Features\Features;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -32,6 +33,8 @@ final class EstimateController
 
         return Inertia::render('billing/estimate', [
             'kinds' => array_map(fn (HomeKind $one): array => ['value' => $one->value, 'label' => $one->label()], HomeKind::cases()),
+            // Only a home for sale has a bonus that an agent can raise.
+            'boost' => $isRental ? null : app(BoostPrice::class)->now(),
             'asked' => ['kind' => $kind->value, 'for' => $isRental ? 'rent' : 'sale', 'value' => $value], 'sides' => $sides, 'agent' => $user->name,
         ]);
     }

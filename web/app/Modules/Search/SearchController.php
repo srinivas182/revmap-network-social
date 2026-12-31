@@ -89,6 +89,8 @@ final class SearchController
 
         return Inertia::render('search/index', [
             // Homes that are not in this list yet: only a number, and the way to their own page.
+            // What the agent shows as Coming soon stands here too, without the street and the price.
+            'soon' => $isEarly || $filters->page > 1 || $filters->market !== 'buy' ? [] : $this->early->soon($user, $filters->places, 3),
             'early' => $this->features->enabled('early.on', $user) ? Cache::flexible('search:early', [300, 1800], fn (): int => count(app(PublicHomes::class)->allEarly(500))) : 0, 'keys' => count($mine), 'days' => (object) $days,
             'spots' => (object) $engine->spots($featured === null ? $ids : [...$ids, $featured]),
             'filters' => (object) $filters->toArray(), 'homes' => $homes, 'offering' => (object) app(HomeOffers::class)->among(array_column($homes, 'id')), 'featured' => $featured === null ? null : (($card = $this->lists->some([$featured])[0] ?? null) === null ? null : [...$card, 'mark' => 'Featured']), 'total' => $total, 'countTo' => SearchEngine::COUNT_TO, 'page' => $filters->page, 'perPage' => Filters::PAGE, 'unpriced' => $unpriced,

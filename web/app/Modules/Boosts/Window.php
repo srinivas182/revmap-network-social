@@ -6,6 +6,7 @@ namespace App\Modules\Boosts;
 
 use App\Models\User;
 use App\Modules\Boosts\Contracts\EarlyHomes;
+use App\Modules\Listings\Contracts\PublicHome;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Places\Contracts\PlaceFinder;
 use App\Platform\Features\Features;
@@ -28,6 +29,21 @@ final readonly class Window implements EarlyHomes
     public function hasKey(?User $user): bool
     {
         return $user !== null && (Door::isMember($user->id) || $this->door->isPro($user));
+    }
+
+    public function soon(?User $user, array $places = [], int $most = 6): array
+    {
+        if (! $this->early->isOn($user)) {
+            return [];
+        }
+
+        $phases = Phase::query()->where('early_until', '>', now())->orderBy('early_until')->limit(200)->get()->keyBy('listing_id');
+        $mine = $phases->isEmpty() ? [] : $this->open($user);
+        $homes = $phases->isEmpty() ? [] : array_filter($this->homes->allEarly(500), fn (PublicHome $one): bool => ($phases->get($one->id)?->is_teased === true || in_array($one->id, $mine, true)) && ($places === [] || in_array($this->places->slug($one->suburb, $one->state, $one->postcode), $places, true)));
+        $all = array_map(fn (PublicHome $one): array => ['id' => in_array($one->id, $mine, true) ? $one->id : null, 'suburb' => $one->suburb, 'state' => $one->state, 'beds' => $one->beds, 'opens' => (string) $phases->get($one->id)?->early_until->toIso8601String()], $homes);
+        usort($all, fn (array $a, array $b): int => $a['opens'] <=> $b['opens']);
+
+        return array_slice($all, 0, $most);
     }
 
     public function open(?User $user): array

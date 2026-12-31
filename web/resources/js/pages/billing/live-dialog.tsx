@@ -1,13 +1,23 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ButtonLink } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
 import { CircleCheck } from '@/ui/icons';
 
-export type Live = { title: string; words: string; link: string };
+export type Live = { id: number; title: string; words: string; link: string };
+
+/** Going back in the browser brings the old page with its message. This window opens once for each payment. */
+function isNew(id: number): boolean {
+    try {
+        if (window.sessionStorage.getItem('live') === String(id)) return false;
+        window.sessionStorage.setItem('live', String(id));
+    } catch { /* No storage: then it can come twice. */ }
+    return true;
+}
 
 /** Right after paying: the home is on the site, and the two things that somebody wants to see now (Wes, 31 December 2026). */
 export function LiveDialog({ live }: { live: Live }) {
-    const [open, setOpen] = useState(true);
+    const [open, setOpen] = useState(false);
+    useEffect(() => { const timer = setTimeout(() => { if (isNew(live.id)) setOpen(true); }, 0); return () => clearTimeout(timer); }, [live.id]);
     return (
         <Dialog title={live.title} open={open} onClose={() => setOpen(false)}>
             <div className="text-center"><CircleCheck size={60} aria-hidden className="mx-auto text-good" /><p className="mt-3 text-lg">{live.words}</p></div>

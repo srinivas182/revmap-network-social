@@ -11,7 +11,7 @@ const daily: Record<string, string[]> = {
     buyer: ['/dashboard', '/search', '/saved', '/enquiries/chats', '/my-visits', '/messages', '/mail', '/contacts', '/tasks'],
     seller: ['/dashboard', '/sell', '/billing', '/offers', '/enquiries', '/inspections', '/messages', '/mail', '/contacts', '/tasks'],
     community: ['/dashboard', '/group', '/share', '/messages', '/mail', '/contacts', '/tasks'],
-    socialiser: ['/dashboard', '/share', '/shares', '/wallet', '/enquiries/chats', '/messages', '/mail', '/contacts', '/tasks'],
+    socialiser: ['/dashboard', '/share', '/shares', '/wallet', '/rewards', '/enquiries/chats', '/messages', '/mail', '/contacts', '/tasks'],
     advertiser: ['/dashboard', '/my-adverts', '/enquiries', '/leads', '/contacts', '/messages', '/mail', '/tasks'],
 };
 

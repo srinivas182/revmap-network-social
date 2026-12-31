@@ -161,5 +161,6 @@ function short(price: string): string {
 
 function plainShort(price: string): string {
     const sum = Number(/\$([\d,]+)/.exec(price)?.[1]?.replace(/,/g, '') ?? NaN);
-    return Number.isNaN(sum) ? 'Home' : sum >= 1_000_000 ? `$${+(sum / 1_000_000).toFixed(2)}M` : sum >= 10_000 ? `$${Math.round(sum / 1000)}K` : `$${sum.toLocaleString('en-AU')}`;
+    // A price of nothing is a price that nobody wrote.
+    return Number.isNaN(sum) || sum === 0 ? 'Home' : sum >= 1_000_000 ? `$${+(sum / 1_000_000).toFixed(2)}M` : sum >= 10_000 ? `$${Math.round(sum / 1000)}K` : `$${sum.toLocaleString('en-AU')}`;
 }

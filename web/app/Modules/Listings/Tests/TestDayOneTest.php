@@ -52,6 +52,12 @@ it('stops the same address at the first step', function (): void {
     $this->post('/listings', [...$new, 'unit' => '3'])->assertSessionHasNoErrors();
 });
 
+it('makes a rental of a draft that was saved as a sale', function (): void {
+    $home = ($this->home)(['status' => 'draft', 'price' => 500, 'price_text' => null]);
+    $this->actingAs($this->owner)->put("/listings/{$home->id}", ['is_rental' => true, 'rent_week' => 500, 'price' => null, 'price_text' => '', 'go' => 'price'])->assertSessionHasNoErrors()->assertRedirect("/listings/{$home->id}/edit?step=price");
+    expect($home->refresh()->only(['is_rental', 'rent_week', 'price']))->toBe(['is_rental' => true, 'rent_week' => 500, 'price' => null]);
+});
+
 it('keeps a home that is off the market as it is', function (): void {
     $home = ($this->home)(['status' => 'withdrawn', 'headline' => 'As it was']);
     $this->actingAs($this->owner)->put("/listings/{$home->id}", ['headline' => 'Another one'])->assertConflict();
