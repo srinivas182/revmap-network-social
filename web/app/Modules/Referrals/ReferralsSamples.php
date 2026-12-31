@@ -18,7 +18,7 @@ final readonly class ReferralsSamples implements AddsSamples, ProvidesSamples
 
     private const SAID = [
         'buyer' => ['value' => 850000, 'when' => 'three', 'beds' => 3, 'loan' => 'yes'], 'tenant' => ['value' => 620, 'when' => 'now', 'people' => 2, 'pets' => 'One small dog'],
-        'seller' => ['type' => 'residential', 'value' => 900000, 'when' => 'three', 'tenure' => 'owner'], 'investor' => ['type' => 'residential', 'value' => 650, 'when' => 'now', 'tenure' => 'empty'],
+        'seller' => ['type' => 'residential', 'value' => 900000, 'when' => 'three', 'tenure' => 'owner'], 'investor' => ['type' => 'commercial', 'value' => 650, 'when' => 'now', 'tenure' => 'empty'],
     ];
 
     public function __construct(private Desk $desk) {}
@@ -45,7 +45,7 @@ final readonly class ReferralsSamples implements AddsSamples, ProvidesSamples
 
         foreach (self::PEOPLE as $at => [$kind, $name, $suburb, $postcode, $step]) {
             $what = Kind::from($kind);
-            $one = $this->desk->send($from, Role::Socialiser, $what, ['name' => $name, 'phone' => '0400 557 '.(100 + $at), 'email' => 'referred'.$at.Cast::DOMAIN, 'suburb' => $suburb, 'state' => 'VIC', 'postcode' => $postcode, 'street' => $what->goesToSre() ? (10 + $at).' Sample Street' : null, 'words' => 'We worked together for years. Please call after five.', 'details' => self::SAID[$kind], 'agreement' => Desk::agreement($what->goesToSre() ? 'Social Real Estate' : $agent->name)], $what->goesToSre() ? null : $agent->id);
+            $one = $this->desk->send($from, Role::Socialiser, $what, ['name' => $name, 'phone' => '0400 557 '.(100 + $at), 'email' => 'referred'.$at.Cast::DOMAIN, 'suburb' => $suburb, 'state' => 'VIC', 'postcode' => $postcode, 'street' => $what->goesToSre() ? (10 + $at).' Sample Street' : null, 'words' => 'We worked together for years. Please call after five.', 'details' => self::SAID[$kind], 'agreement' => Desk::agreement($what->goesToSre() ? 'Social Real Estate' : $agent->name)], $agent->id);
             $step === 'working' && $this->desk->answer($one, $agent, true);
             $step === 'offered' && $this->desk->offer($one, $agent->id, $staff ?? $agent);
             $step === 'lost' && $this->desk->end($one, false, 'They keep the home for now', $staff);

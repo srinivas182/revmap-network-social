@@ -24,6 +24,9 @@ interface HomesToPublish
     /** What it was sold for, in dollars, when that is written down. Also when visitors may not see it. */
     public function soldFor(int $id): ?int;
 
+    /** The rent for a year in dollars, for a commercial property that is for rent. Null for every other home. */
+    public function shopRent(int $id): ?int;
+
     /** @param list<int> $ids
      * @return array<int, string>
      */

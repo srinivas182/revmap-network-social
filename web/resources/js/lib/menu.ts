@@ -3,7 +3,7 @@ export type Item = { label: string; href: string; icon: string };
 /** What a role opens every day. It stands on top, without a title. */
 const daily: Record<string, string[]> = {
     admin: ['/admin', '/admin/work', '/tasks', '/admin/support'],
-    agent: ['/dashboard', '/enquiries', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/mail', '/tasks'],
+    agent: ['/dashboard', '/enquiries', '/contacts', '/listings', '/inspections', '/messages', '/mail', '/tasks'],
     agency: ['/dashboard', '/enquiries', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/mail', '/tasks'],
     staff: ['/dashboard', '/enquiries', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/mail', '/tasks'],
     'property-manager': ['/dashboard', '/applications', '/enquiries', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/mail', '/tasks'],
@@ -18,7 +18,7 @@ const daily: Record<string, string[]> = {
 /** The rest, by what someone wants to do. The same page is under the same title for every role. One that is not named goes under More, so nothing gets lost. */
 const parts: [string, string[]][] = [
     ['Properties', ['/compare', '/listings', '/pulse', '/inspections', '/video', '/offers', '/applications', '/sellers', '/publish', '/publish/cost', '/sell', '/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/admin/listings', '/admin/sellers', '/admin/offers', '/admin/boosts']],
-    ['Leads', ['/refer', ...['buyer', 'seller', 'investor', 'tenant'].flatMap((one) => [`/refer?kind=${one}`, `/admin/referrals?kind=${one}`]), '/refer/value']],
+    ['Leads', ['/leads', '/refer', ...['buyer', 'seller', 'investor', 'tenant'].flatMap((one) => [`/refer?kind=${one}`, `/admin/referrals?kind=${one}`]), '/refer/value']],
     ['People', ['/admin/people', '/admin/network', '/admin/modules?only=people', '/admin/groups', '/admin/rooms', '/admin/reviews', '/admin/top-sharers', '/admin/regions', '/admin/team']],
     ['Share and earn', ['/group', '/rooms', '/share', '/network', '/share/invite', '/network/tree', '/shares', '/social', '/wallet', '/rewards', '/moments', '/top-sharers']],
     ['Marketing and promotion', ['/boosts', '/offers/campaigns', '/share/canva']],

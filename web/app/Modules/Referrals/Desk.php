@@ -60,15 +60,34 @@ final readonly class Desk
         });
     }
 
-    /** Nobody gets lost: SRE finds another agent, and the sender knows. */
+    /** The member chose this agent, so the member chooses the next one too. SRE never does that for them. */
     private function back(Referral $one, string $answer, string $words, ?int $by): void
     {
         $name = $one->agent->name ?? 'The agent';
-        $isTheirs = ! $one->kind->goesToSre() || $one->wish_id === $one->agent_id;
         DB::table('referral_answers')->insert(['referral_id' => $one->id, 'agent_id' => $one->agent_id, 'answer' => $answer, 'created_at' => now()]);
         $one->go('new', $by, $words, ['agent_id' => null, 'agency_id' => null, 'offered_at' => null]);
-        // For a seller SRE chooses the agent, so the sender only hears about the one they asked for.
-        $isTheirs && $this->news($one, $answer === 'expired' ? "{$name} did not answer about {$one->name}" : "{$name} cannot take {$one->name} now", 'SRE finds another agent. You do not have to do anything.');
+        $this->news($one, $answer === 'expired' ? "{$name} did not answer about {$one->name}" : "{$name} cannot take {$one->name} now", 'Open your list and choose another agent.');
+    }
+
+    /** The member chooses another agent, as long as nobody has the lead. */
+    public function choose(Referral $one, int $agentId, string $agreement): void
+    {
+        $agent = $this->people->agents([$agentId])[$agentId] ?? null;
+
+        if ($agent === null || $agentId === $one->user_id) {
+            throw ValidationException::withMessages(['agent' => 'Choose an agent from the list.']);
+        }
+
+        if (in_array('rejected', $one->answersOf($agentId), true)) {
+            throw ValidationException::withMessages(['agent' => "{$agent['name']} said no already. Choose somebody else."]);
+        }
+
+        // SRE can pass it on in the same moment.
+        $one = Referral::query()->lockForUpdate()->findOrFail($one->id);
+        abort_unless($one->step === 'new', 409, 'This changed already. Please open the page again.');
+        // The home that they liked belongs to the agent before.
+        $one->go('new', $one->user_id, "Chose {$agent['name']}", ['wish_id' => $agentId, 'invited' => null, ...($one->kind->goesToSre() ? [] : ['agreed' => $agreement, 'home_id' => null, 'home_words' => null])]);
+        $one->kind->goesToSre() || $this->ask($one, $agentId, (int) $one->user_id);
     }
 
     /** The agent whom the sender invited is on SRE now. */
@@ -176,7 +195,7 @@ final readonly class Desk
         return $one;
     }
 
-    /** SRE asks an agent to take it. Only the suburb and the first name are shown until the agent says yes. */
+    /** SRE passes it on to the agent whom the member chose. Only the suburb and the first name are shown until the agent says yes. */
     public function offer(Referral $one, int $agentId, User $by): void
     {
         $this->ask($one, $agentId, $by->id);
@@ -188,17 +207,17 @@ final readonly class Desk
         $user = User::query()->find($agentId);
 
         if ($agent === null || $user === null) {
-            throw ValidationException::withMessages(['agent' => 'This agent cannot take people now. Choose another one.']);
+            throw ValidationException::withMessages(['agent' => 'This agent cannot take people now. The member can choose another one.']);
         }
 
         if ($one->user_id === $agentId) {
-            throw ValidationException::withMessages(['agent' => 'This agent sent it. Choose somebody else, or give it back to them by hand.']);
+            throw ValidationException::withMessages(['agent' => 'This agent sent it. The member can choose another one.']);
         }
 
         $one->go('offered', $by, $agent['name'], ['agent_id' => $agentId, 'agency_id' => $agent['agencyId'], 'offered_at' => now()]);
         $where = $one->suburb ?? 'your area';
         $title = $one->home_words === null ? "SRE has a {$one->kind->value} for you in {$where}" : "A {$one->kind->value} for {$one->home_words}";
-        $this->notifier->tell($user, new Alert(AlertKind::Lead, "referral.{$one->id}.offered.{$agentId}", $title, 'Say yes, and you see who it is.', '/refer', new Letter($title, $title, $user->firstName(), [$one->kind->goesToSre() ? "Somebody in {$where} wants to talk to an agent, and SRE thought of you." : "{$one->user?->firstName()} sends you a {$one->kind->value}.", "Accept it in {$this->days()} days, and you see the name and the phone number. After that it goes to somebody else."], button: 'Look and decide', link: url('/refer'), key: 'referrals.offered')));
+        $this->notifier->tell($user, new Alert(AlertKind::Lead, "referral.{$one->id}.offered.{$agentId}", $title, 'Say yes, and you see who it is.', '/refer', new Letter($title, $title, $user->firstName(), [$one->kind->goesToSre() ? "Somebody in {$where} wants to talk to an agent, and SRE thought of you." : "{$one->user?->firstName()} sends you a {$one->kind->value}.", "Accept it in {$this->days()} days, and you see the name and the phone number. After that it goes back to the person who sent it."], button: 'Look and decide', link: url('/refer'), key: 'referrals.offered')));
     }
 
     public function answer(Referral $one, User $agent, bool $yes): void
@@ -249,6 +268,6 @@ final readonly class Desk
     private function news(Referral $one, string $title, string $words): void
     {
         $user = $one->user_id === null ? null : User::query()->find($one->user_id);
-        $user === null || $this->notifier->tell($user, new Alert(AlertKind::Lead, "referral.{$one->id}.{$one->step}", $title, $words, '/refer', new Letter($title, $title, $user->firstName(), [$words], button: 'Open my list', link: url('/refer'), key: 'referrals.news')));
+        $user === null || $this->notifier->tell($user, new Alert(AlertKind::Lead, "referral.{$one->id}.{$one->step}.".DB::table('referral_steps')->where('referral_id', $one->id)->count(), $title, $words, '/refer', new Letter($title, $title, $user->firstName(), [$words], button: 'Open my list', link: url('/refer'), key: 'referrals.news')));
     }
 }

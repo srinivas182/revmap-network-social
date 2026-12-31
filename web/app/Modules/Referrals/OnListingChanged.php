@@ -7,7 +7,7 @@ namespace App\Modules\Referrals;
 use App\Modules\Listings\Contracts\HomesToPublish;
 use App\Platform\Events\RecordedEvent;
 
-/** A home that came from a referral is sold: the referral is done. When the sale falls through, it is open again. */
+/** A home that came from a referral is sold or let: the referral is done. When a sale falls through, it is open again. */
 final readonly class OnListingChanged
 {
     public function __construct(private Desk $desk, private Bonuses $bonuses, private HomesToPublish $homes) {}
@@ -23,8 +23,12 @@ final readonly class OnListingChanged
             } elseif ($one->step === 'won' && $status === 'sold') {
                 // The price was written later.
                 $this->bonuses->sold($one, (int) $this->homes->soldFor((int) $one->listing_id));
+            } elseif ($status === 'let') {
+                $one->step === 'listed' && $this->desk->end($one, true, 'It is let', null);
+                $rent = $this->homes->shopRent((int) $one->listing_id);
+                $rent !== null && $this->bonuses->let($one, $rent);
             } elseif ($one->step === 'won' && in_array($status, ['active', 'under_offer'], true)) {
-                $one->go('listed', null, 'The home is for sale again', ['ended_why' => null]);
+                $one->go('listed', null, 'The home is open again', ['ended_why' => null]);
                 $this->bonuses->fellThrough($one);
             }
         }

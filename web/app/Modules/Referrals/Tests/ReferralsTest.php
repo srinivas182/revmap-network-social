@@ -61,12 +61,27 @@ it('sends a buyer to the chosen agent, who accepts before seeing a number', func
     $this->get("/leads/{$lead->id}")->assertOk();
 });
 
-it('goes to SRE when the chosen agent rejects, and the sender hears it', function (): void {
+it('goes back to the sender when the chosen agent rejects, and only the sender chooses another one', function (): void {
     ($this->send)(['kind' => 'tenant', 'agent' => $this->noah->id, 'agreement' => Desk::agreement('Noah Reid')]);
     $one = Referral::query()->sole();
     $this->actingAs($this->noah)->put("/refer/{$one->id}/answer", ['yes' => false]);
     expect($one->refresh()->step)->toBe('new')->and($one->agent_id)->toBeNull()->and(($this->alerts)($this->mia))->toBe(['Noah Reid cannot take Grace Ward now']);
-    $this->actingAs($this->hq)->get('/admin/referrals')->assertInertia(fn ($page) => $page->where('byStep.new', 1));
+    $this->actingAs($this->hq)->get('/admin/referrals?state=rejected')->assertInertia(fn ($page) => $page->where('byStep.new', 1)->has('rows', 1));
+    // SRE cannot give it to anybody, also not to the same agent again.
+    $ruby = User::factory()->create(['name' => 'Ruby Lane']);
+    app(People::class)->add($ruby, Role::Agent, $this->agency, 'active');
+    $this->put("/admin/referrals/{$one->id}/offer", ['agent' => $ruby->id])->assertSessionHasErrors('agent');
+    $this->get('/admin/work')->assertDontSee('Grace Ward');
+
+    $this->actingAs($this->mia)->get('/refer')->assertInertia(fn ($page) => $page->where('sent.0.state', 'rejected')->where('sent.0.mayChoose', true));
+    $this->put("/refer/{$one->id}/agent", ['agent' => $this->noah->id, 'agree' => true, 'agreement' => Desk::agreement('Noah Reid')])->assertSessionHasErrors(['agent' => 'Noah Reid said no already. Choose somebody else.']);
+    $this->put("/refer/{$one->id}/agent", ['agent' => $ruby->id])->assertSessionHasErrors('agree');
+    $this->actingAs($this->noah)->put("/refer/{$one->id}/agent", ['agent' => $ruby->id])->assertNotFound();
+    $this->actingAs($this->mia)->put("/refer/{$one->id}/agent", ['agent' => $ruby->id, 'agree' => true, 'agreement' => Desk::agreement('Ruby Lane')])->assertSessionHasNoErrors();
+    expect($one->refresh()->only(['step', 'agent_id', 'wish_id']))->toBe(['step' => 'offered', 'agent_id' => $ruby->id, 'wish_id' => $ruby->id])->and($one->agreed)->toContain('Ruby Lane')->and(($this->alerts)($ruby))->toHaveCount(1);
+    $this->get('/refer')->assertInertia(fn ($page) => $page->where('sent.0.state', 'pending')->where('sent.0.agent', 'Ruby Lane')->where('sent.0.mayChoose', false));
+    // While an agent has it, nobody changes it.
+    $this->put("/refer/{$one->id}/agent", ['agent' => $this->noah->id])->assertNotFound();
 });
 
 it('keeps a draft for its writer alone', function (): void {
@@ -120,7 +135,6 @@ it('sends a seller to SRE first, then to an agent who says yes', function (): vo
 
     $this->actingAs($this->hq)->get('/admin/referrals')->assertOk()->assertInertia(fn ($page) => $page->where('byStep.new', 1)->where('rows.0.name', 'Grace Ward'));
     $this->get('/admin/work')->assertSee('Grace Ward');
-    $this->put("/admin/referrals/{$one->id}/offer", ['agent' => $this->mia->id])->assertSessionHasErrors('agent');
     $this->put("/admin/referrals/{$one->id}/offer", ['agent' => $this->noah->id])->assertSessionHasNoErrors();
 
     // Before a yes: a first name and a suburb, no more.
@@ -129,9 +143,18 @@ it('sends a seller to SRE first, then to an agent who says yes', function (): vo
     $this->put("/refer/{$one->id}/answer", ['yes' => false]);
     expect($one->refresh()->step)->toBe('new')->and($one->agent_id)->toBeNull();
 
-    $this->actingAs($this->hq)->put("/admin/referrals/{$one->id}/offer", ['agent' => $this->noah->id]);
+    // Another agent of the member's choice. SRE passes it on, whoever else is named in the request.
+    $ruby = User::factory()->create(['name' => 'Ruby Lane']);
+    app(People::class)->add($ruby, Role::Agent, $this->agency, 'active');
+    $this->actingAs($this->mia)->put("/refer/{$one->id}/agent", ['agent' => $ruby->id])->assertSessionHasNoErrors();
+    expect($one->refresh()->step)->toBe('new');
+    $this->get('/refer')->assertInertia(fn ($page) => $page->where('sent.0.state', 'pending'));
+    $this->actingAs($this->hq)->get('/admin/work')->assertSee('Submit it to Ruby Lane');
+    $this->put("/admin/referrals/{$one->id}/offer", ['agent' => $this->noah->id])->assertSessionHasNoErrors();
+    expect($one->refresh()->agent_id)->toBe($ruby->id);
+    $this->put("/admin/referrals/{$one->id}/offer")->assertNotFound();
     $this->actingAs($this->mia)->put("/refer/{$one->id}/answer", ['yes' => true])->assertNotFound();
-    $this->actingAs($this->noah)->put("/refer/{$one->id}/answer", ['yes' => true])->assertSessionHas('message', 'Accepted. Call Grace Ward soon: the number is here now.');
+    $this->actingAs($ruby)->put("/refer/{$one->id}/answer", ['yes' => true])->assertSessionHas('message', 'Accepted. Call Grace Ward soon: the number is here now.');
     expect(Lead::query()->count())->toBe(1)->and($one->refresh()->step)->toBe('working')->and(($this->alerts)($this->mia))->toBe(['Noah Reid cannot take Grace Ward now', 'Grace Ward has an agent now']);
 });
 
@@ -178,7 +201,7 @@ it('sends an invoice when the home of a referred seller is sold, and divides wha
     ($this->send)();
     $one = Referral::query()->sole();
     app(Desk::class)->offer($one, $this->noah->id, $this->hq);
-    $this->actingAs($this->noah)->put("/refer/{$one->id}/answer", ['yes' => true])->assertSessionHasErrors('agree');
+    $this->actingAs($this->noah)->put("/refer/{$one->id}/answer", ['yes' => true])->assertSessionHasErrors('rate');
     // Lower than SRE allows is refused. What the browser sends with the answer never counts.
     $this->put('/refer/value', ['rate' => '0.1'])->assertSessionHasErrors('rate');
     $this->put('/refer/value', ['rate' => '0.5'])->assertSessionHasNoErrors();
@@ -353,4 +376,62 @@ it('lets the agent say that a buyer bought, and take it back', function (): void
     $this->put("/refer/{$one->id}/done", ['done' => false]);
     expect($one->refresh()->step)->toBe('working');
     $this->actingAs($this->mia)->put("/refer/{$one->id}/done", ['done' => true])->assertNotFound();
+});
+
+it('asks an agent for the percentage once, and never for an investor', function (): void {
+    app(Features::class)->change('referrals.bonus', Audience::Everyone, 'test');
+    $new = function (string $kind, string $name, string $phone): Referral {
+        ($this->send)(['kind' => $kind, 'name' => $name, 'phone' => $phone, 'email' => strtolower($name).'@example.test'])->assertSessionHasNoErrors();
+        $one = Referral::query()->latest('id')->firstOrFail();
+        app(Desk::class)->offer($one, $this->noah->id, $this->hq);
+
+        return $one;
+    };
+    // An investor lets a home. There is no part of a sold price.
+    $investor = $new('investor', 'Harry', '0400 557 201');
+    $this->actingAs($this->noah)->getJson('/refer/waiting')->assertJson(['asksValue' => true]);
+    $this->put("/refer/{$investor->id}/answer", ['yes' => true])->assertSessionHasNoErrors();
+    expect($investor->refresh()->only(['step', 'rate']))->toBe(['step' => 'working', 'rate' => null]);
+
+    $first = $new('seller', 'Grace', '0400 557 202');
+    $second = $new('seller', 'Lily', '0400 557 203');
+    $third = $new('seller', 'Max', '0400 557 204');
+    $this->actingAs($this->noah)->put("/refer/{$first->id}/answer", ['yes' => true])->assertSessionHasErrors('rate');
+    $this->put("/refer/{$first->id}/answer", ['yes' => true, 'rate' => 0.1])->assertSessionHasErrors(['rate' => 'At least 0.15%. SRE set this for you.']);
+    expect($first->refresh()->step)->toBe('offered');
+    $this->put("/refer/{$first->id}/answer", ['yes' => true, 'rate' => 0.2])->assertSessionHasNoErrors()->assertSessionHas('message', 'Accepted. Call Grace soon: the number is here now. You pay 0.2% of the price when it is sold.');
+    // From now on one press is enough, and a number in the request changes nothing.
+    $this->put("/refer/{$second->id}/answer", ['yes' => true, 'rate' => 4])->assertSessionHasNoErrors();
+    expect($first->refresh()->rate)->toBe(20)->and($second->refresh()->rate)->toBe(20);
+    $this->getJson('/refer/waiting')->assertJson(['asksValue' => false]);
+    // SRE lifts the lowest above it: the agent agrees again, once.
+    $this->actingAs($this->hq)->put("/admin/lead-values/{$this->noah->id}", ['least' => 0.3])->assertSessionHasNoErrors();
+    $this->actingAs($this->noah)->put("/refer/{$third->id}/answer", ['yes' => true])->assertSessionHasErrors('rate');
+    $this->put('/refer/value', ['rate' => 0.3])->assertSessionHasNoErrors();
+    $this->put("/refer/{$third->id}/answer", ['yes' => true])->assertSessionHasNoErrors();
+    expect($third->refresh()->rate)->toBe(30)->and($first->refresh()->rate)->toBe(20);
+});
+
+it('says who made the lead, without the surname for an agent', function (): void {
+    $this->mia->forceFill(['share_code' => 'MIA23456'])->save();
+    ($this->send)(['kind' => 'buyer', 'agreement' => Desk::agreement('Noah Reid')])->assertSessionHasNoErrors();
+    $page = $this->actingAs($this->noah)->get('/refer?kind=buyer');
+    expect($page->inertiaProps('mine.0.from'))->toBe(['name' => 'Mia', 'role' => 'Socialiser', 'code' => 'MIA23456']);
+    expect($this->get('/refer/table?side=mine')->streamedContent())->toContain('Created by')->toContain('MIA23456')->not->toContain('Mia Chen');
+    $this->actingAs($this->hq)->get('/admin/referrals')->assertInertia(fn ($page) => $page->where('rows.0.from', 'Mia Chen')->where('rows.0.fromRole', 'Socialiser'));
+    expect($this->get('/admin/referrals/table')->streamedContent())->toContain('Mia Chen')->toContain('MIA23456');
+});
+
+it('gives the lead back to an agent whom the member invited, and calls a member who waits too long', function (): void {
+    ($this->send)(['agent' => null, 'invites' => true, 'invite' => ['first' => 'Ruby', 'last' => 'Lane', 'phone' => '0400 557 200', 'email' => 'ruby@example.test']])->assertSessionHasNoErrors();
+    $one = Referral::query()->sole();
+    $this->actingAs($this->hq)->get('/admin/work')->assertDontSee('Grace Ward');
+    $this->put("/admin/referrals/{$one->id}/offer")->assertNotFound();
+    $this->travel(25)->hours();
+    $this->get('/admin/work')->assertSee('Call Mia Chen, who has to choose another agent');
+    $ruby = User::factory()->create(['name' => 'Ruby Lane', 'email' => 'ruby@example.test']);
+    app(People::class)->add($ruby, Role::Agent, $this->agency, 'active');
+    $this->artisan('referrals:expire')->assertSuccessful();
+    expect($one->refresh()->wish_id)->toBe($ruby->id);
+    $this->get('/admin/work')->assertSee('Submit it to Ruby Lane');
 });

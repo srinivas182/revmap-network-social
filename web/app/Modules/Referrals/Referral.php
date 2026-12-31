@@ -34,7 +34,7 @@ use Illuminate\Support\Facades\DB;
  * @property int|null $lead_id
  * @property int|null $listing_id
  * @property int|null $rate hundredths of a percent of the sold price that the agent agreed to pay
- * @property int|null $fee dollars with GST that the agent pays when this tenant moves in
+ * @property int|null $fee dollars that an agent agreed to for a tenant, before January 2027
  * @property array<string, mixed>|null $details
  * @property array{name: string, email: string, phone: string|null}|null $invited an agent who is not on SRE yet
  * @property int|null $home_id the home that a buyer or a tenant wants
@@ -46,6 +46,7 @@ use Illuminate\Support\Facades\DB;
  * @property CarbonImmutable|null $ended_at
  * @property CarbonImmutable|null $cleared_at
  * @property CarbonImmutable $created_at
+ * @property CarbonImmutable $updated_at
  * @property-read User|null $user
  * @property-read User|null $agent
  * @property-read User|null $wish
@@ -64,7 +65,7 @@ final class Referral extends Model
 
     protected function casts(): array
     {
-        return ['kind' => Kind::class, 'details' => 'array', 'invited' => 'array', ...array_fill_keys(['proved_at', 'offered_at', 'ended_at', 'cleared_at', 'created_at'], 'immutable_datetime')];
+        return ['kind' => Kind::class, 'details' => 'array', 'invited' => 'array', ...array_fill_keys(['proved_at', 'offered_at', 'ended_at', 'cleared_at', 'created_at', 'updated_at'], 'immutable_datetime')];
     }
 
     /** @return BelongsTo<User, $this> */
@@ -85,6 +86,14 @@ final class Referral extends Model
         return $this->belongsTo(User::class, 'wish_id');
     }
 
+    /** @param Builder<self> $query */
+    #[Scope]
+    protected function refused(Builder $query): void
+    {
+        // Nobody has it now, and the agent whom the member chose said no or nothing. The member chooses again.
+        $query->where('step', 'new')->whereExists(fn ($said) => $said->from('referral_answers')->whereColumn('referral_id', 'referrals.id')->where(fn ($who) => $who->whereNull('wish_id')->orWhereColumn('referral_answers.agent_id', 'wish_id')));
+    }
+
     /**
      * Everything that was sent. A draft belongs to its writer alone.
      *
@@ -102,12 +111,18 @@ final class Referral extends Model
         return ['buyer' => 'BUY', 'tenant' => 'TEN', 'seller' => 'SELL', 'investor' => 'INV'][$this->kind->value].$this->created_at->setTimezone('Australia/Melbourne')->format('Y').str_pad((string) $this->id, 5, '0', STR_PAD_LEFT);
     }
 
-    /** pending, accepted or closed. A no, and no answer, are kept beside the lead, because it goes on to somebody else. */
+    /** pending, accepted or closed. A no, and no answer, are kept beside the lead, because the member chooses somebody else. */
     public function state(): string
     {
         return match ($this->step) {
             'working', 'listed', 'won' => 'accepted', 'lost' => 'closed', default => 'pending',
         };
+    }
+
+    /** @return list<string> what this agent said before: rejected or expired */
+    public function answersOf(int $agentId): array
+    {
+        return array_values(DB::table('referral_answers')->where(['referral_id' => $this->id, 'agent_id' => $agentId])->orderBy('id')->pluck('answer')->all());
     }
 
     public function place(): string

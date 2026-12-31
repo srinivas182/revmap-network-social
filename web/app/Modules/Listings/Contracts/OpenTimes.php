@@ -28,7 +28,7 @@ interface OpenTimes
     public function mayRun(User $user, ?RoleContext $role, int $homeId): bool;
 
     /** @return array<int, string> homes for sale on the site that this person or agency sells, with their address */
-    public function sales(User $user, ?RoleContext $role): array;
+    public function sales(User $user, ?RoleContext $role, bool $isRental = false): array;
 
     /** @return array<int, string> homes where this person may add times themselves */
     public function homes(User $user, ?RoleContext $role): array;
