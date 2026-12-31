@@ -4,7 +4,7 @@ export type Legal = { firm: string; name: string; email: string; phone: string; 
 export type Loan = { needs: boolean | null; spoke: boolean | null; sum: string; lender: string; days: string; date: string | null; broker: string; brokerEmail: string; brokerPhone: string };
 export type Data = { price: string; deposit: string; days: string; conditions: string[]; words: string; papers: File[]; legal: Legal; agree: boolean; agreement: string; buyers: Buyer[]; loan: Loan; fixed: string | null; exchange: string; exchangeDays: string; day: string; possession: string; flexible: boolean; goods: string; special: string };
 export type Draft = { price?: number | null; deposit?: number | null; days?: number | null; conditions?: string[]; words?: string | null; legal?: SavedLegal | null; more?: More | null };
-export type Me = { name: string; email: string; phone: string | null };
+export type Me = { name: string; email: string; phone: string | null; lives: { address: string; suburb: string; state: string; postcode: string } | null };
 export type Part = 'live' | 'buyers' | 'finance' | 'deposit' | 'conditions' | 'legal';
 
 const text = (value: string | number | null | undefined) => (value === null || value === undefined ? '' : String(value));
@@ -24,7 +24,7 @@ export function startOffer(round: Common['round'], me: Me, draft: Draft | null, 
     const sum = deposit?.sum ?? (last === undefined && draft === null ? round.depositSum : null);
     return {
         price: text(draft?.price ?? (last ? last.price / 100 : '')), deposit: text(draft?.deposit ?? last?.deposit ?? round.terms.deposit), days: text(draft?.days ?? last?.days ?? round.terms.days), conditions: draft?.conditions ?? last?.conditions ?? [], words: draft?.words ?? last?.words ?? '', papers: [], agree: false, agreement,
-        legal: filled(noLegal, draft?.legal ?? old?.legal), buyers: more.buyers?.length ? more.buyers.map((one) => filled(nobody, one)) : [{ ...nobody, for: 'me', first, last: rest.join(' '), email: me.email, phone: me.phone ?? '' }],
+        legal: filled(noLegal, draft?.legal ?? old?.legal), buyers: more.buyers?.length ? more.buyers.map((one) => filled(nobody, one)) : [{ ...nobody, for: 'me', first, last: rest.join(' '), email: me.email, phone: me.phone ?? '', ...me.lives }],
         loan: { needs: loan?.needs ?? (last ? last.conditions.includes('finance') : null), spoke: loan?.spoke ?? null, sum: text(loan?.sum), lender: text(loan?.lender), days: text(loan?.days), date: loan?.date ?? null, broker: text(loan?.broker), brokerEmail: text(loan?.brokerEmail), brokerPhone: text(loan?.brokerPhone) },
         fixed: sum === null || sum === undefined ? null : text(sum), exchange: text(deposit?.exchange), exchangeDays: text(deposit?.days), day: text(settle?.day), possession: text(settle?.possession), flexible: settle?.flexible ?? false, goods: text(texts?.goods), special: text(texts?.special),
     };

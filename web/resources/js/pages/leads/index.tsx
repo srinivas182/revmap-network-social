@@ -11,7 +11,7 @@ import { TextField } from '@/ui/field';
 import { KpiGrid, type KpiData } from '@/ui/kpi';
 import { WaitingLeads } from '../referrals/waiting';
 import { NewLead } from './new-lead';
-import { Ago, DayDialog, dollars, EndDialog, Heat, needsDay, types, type LeadCard, type Stage } from './parts';
+import { Ago, DayDialog, dollars, BackDialog, EndDialog, Heat, needsDay, types, type LeadCard, type Stage } from './parts';
 
 type Props = {
     list: 'ask' | 'own'; chats: boolean; stages: Stage[]; leads: LeadCard[]; team: Record<string, string>; mayChange: boolean; most: number; isAdvert: boolean; calls: boolean; mayAdd: boolean; show: 'all' | 'late'; lateHours: number;
@@ -92,7 +92,7 @@ export default function Leads({ list, chats, stages, leads, team, mayChange, mos
                 <div className="mt-6 lg:hidden"><h2 className="mb-3 text-xl font-bold">Your numbers</h2><KpiGrid items={kpis} /></div>
                 {mayChange && <Button look="line" className="mt-4 w-full lg:hidden" onClick={() => setEditing(true)}><Settings2 size={18} aria-hidden />Change your stages</Button>}
             </>}
-            <Dialog title={back ? `Move ${back.lead.name} back?` : ''} open={back !== null} onClose={() => setBack(null)}>{back && <><p>This lead is under <strong>{back.was.name}</strong>{back.was.kind === 'won' ? ', so it is counted as sold. Moving it back takes it out of your sold numbers.' : '.'} The history of the lead keeps both steps.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setBack(null)}>Leave it</Button><Button onClick={() => router.put(`/leads/${back.lead.id}/stage`, { stage: back.stage.id }, { preserveScroll: true, preserveState: true, onSuccess: () => setBack(null) })}>Move to {back.stage.name}</Button></div></>}</Dialog>
+            <BackDialog lead={back?.lead ?? null} from={back?.was ?? null} to={back?.stage ?? null} close={() => setBack(null)} />
             <Dialog title="New lead" open={adding} onClose={() => setAdding(false)}><NewLead team={team} done={() => setAdding(false)} /></Dialog>
             <DayDialog lead={coming?.lead ?? null} stage={coming?.stage ?? null} close={() => setComing(null)} />
             {ending && <EndDialog lead={ending.lead} stage={ending.stage} close={() => setEnding(null)} />}

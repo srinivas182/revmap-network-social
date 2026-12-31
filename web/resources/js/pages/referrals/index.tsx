@@ -18,6 +18,9 @@ type Part = { id: number; level: number; share: string; cents: number; suburb: s
 type Props = { kind: string | null; isAgent: boolean; days: number; costs: { rate: string | null; fee: number | null } | null; mayAdd: boolean; kinds: Kind[]; steps: Steps; toSre: string; asksCode: boolean; choices: Choices; homes: Record<string, string>; sent: Sent[]; mine: Mine[]; drafts: Draft[]; bonuses: Part[] };
 const states: Record<State, [string, 'plain' | 'good' | 'warn' | 'bad']> = { pending: ['Pending', 'warn'], accepted: ['Accepted', 'good'], rejected: ['Rejected', 'bad'], expired: ['Expired', 'bad'], closed: ['Closed', 'plain'] };
 
+/** How far an accepted lead is, so nobody has to open it. */
+const far = (one: Sent | Mine) => (one.step === 'listed' ? 'Home is listed' : one.step !== 'won' ? null : one.type === 'tenant' ? 'Moved in' : one.type === 'buyer' ? 'Bought a home' : 'Home is sold');
+
 /** The leads of one kind, as a list: what came to an agent, and what this member sent. */
 export default function Leads(props: Props) {
     const { kind, isAgent, days, costs, mayAdd, kinds, steps, toSre, asksCode, choices, homes, sent, mine, drafts, bonuses } = props;
@@ -69,7 +72,7 @@ export default function Leads(props: Props) {
                     { key: 'name', label: 'Person', cell: (one) => <span>{one.name}{!chosen && <span className="block text-sm text-ink-soft">{one.kind}</span>}</span> },
                     { key: 'home', label: 'Property', cell: (one) => one.home ?? one.place },
                     ...(isMine ? [{ key: 'from', label: 'From', cell: (one: Sent | Mine) => asMine(one).from }] : [{ key: 'agent', label: 'Agent', cell: (one: Sent | Mine) => (asSent(one).agent ? <span>{asSent(one).agent}{asSent(one).invited && <span className="block text-sm text-ink-soft">Invited</span>}</span> : null) }]),
-                    { key: 'state', label: 'Status', cell: (one) => <span><Badge tone={states[one.state][1]}>{states[one.state][0]}</Badge>{!isMine && !asSent(one).submitted && <span className="mt-1 block text-sm text-ink-soft">Not submitted</span>}{isMine && asMine(one).until && <span className="mt-1 block text-sm text-ink-soft">Until {formatDateTime(asMine(one).until ?? '')}</span>}</span> },
+                    { key: 'state', label: 'Status', cell: (one) => <span><Badge tone={states[one.state][1]}>{states[one.state][0]}</Badge>{!isMine && !asSent(one).submitted && <span className="mt-1 block text-sm text-ink-soft">Not submitted</span>}{one.state === 'accepted' && far(one) && <span className="mt-1 block text-sm font-medium text-good">{far(one)}</span>}{isMine && asMine(one).until && <span className="mt-1 block text-sm text-ink-soft">Until {formatDateTime(asMine(one).until ?? '')}</span>}</span> },
                     { key: 'do', label: '', right: true, cell: (one) => isMine && one.step === 'offered' ? <span className="flex justify-end gap-2"><Button className="px-4" onClick={() => accept(asMine(one))}>Accept</Button><Button look="line" className="px-4" onClick={() => refuse(asMine(one))}>Reject</Button></span> : !isMine && !asSent(one).submitted ? <Button look="line" className="px-4" onClick={() => (one.step === 'code' ? setTyping(one.id) : goOn(one.id))}>{one.step === 'code' ? 'Type the code' : 'Go on'}</Button> : <Button look="line" className="px-4" onClick={() => setOpenId(one.id)}>Open</Button> },
                 ]} />
             </Card>

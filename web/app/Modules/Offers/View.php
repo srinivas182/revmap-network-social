@@ -9,6 +9,7 @@ use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Listings\Contracts\VisitHome;
 use App\Modules\People\Contracts\AgencyDirectory;
+use App\Modules\People\Contracts\HomeAddress;
 use App\Modules\Sellers\Contracts\HomeOwners;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Settings\Settings;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\DB;
 /** What each side may see of one round. What a buyer sees of the others is decided here, and nowhere else. */
 final readonly class View
 {
-    public function __construct(private OpenTimes $homes, private HomeOwners $owners, private PublicHomes $public, private Deal $deal, private AgencyDirectory $directory, private ChoiceCode $code) {}
+    public function __construct(private OpenTimes $homes, private HomeOwners $owners, private PublicHomes $public, private Deal $deal, private AgencyDirectory $directory, private ChoiceCode $code, private HomeAddress $address) {}
 
     public function isHost(User $user, ?RoleContext $role, int $listingId): bool
     {
@@ -105,7 +106,7 @@ final readonly class View
 
         $draft = DB::table('offer_drafts')->where(['round_id' => $round->id, 'user_id' => $user->id])->value('data');
 
-        return [...$this->common($round, $home, $mine !== null), 'agreement' => Rules::agreement($home->host), 'activity' => $this->activity($round, $user->id, $mine !== null), 'papers' => Answers::PAPERS, 'states' => Answers::STATES, 'registered' => DB::table('offer_buyers')->where(['round_id' => $round->id, 'user_id' => $user->id])->exists(), 'draft' => is_string($draft) ? json_decode(Crypt::decryptString($draft), true) : null, 'who' => Answers::WHO, 'me' => ['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone],
+        return [...$this->common($round, $home, $mine !== null), 'agreement' => Rules::agreement($home->host), 'activity' => $this->activity($round, $user->id, $mine !== null), 'papers' => Answers::PAPERS, 'states' => Answers::STATES, 'registered' => DB::table('offer_buyers')->where(['round_id' => $round->id, 'user_id' => $user->id])->exists(), 'draft' => is_string($draft) ? json_decode(Crypt::decryptString($draft), true) : null, 'who' => Answers::WHO, 'me' => ['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone, 'lives' => $this->address->of($user->id)],
             'mine' => $mine === null ? null : ['id' => $mine->id, 'code' => $mine->code(), 'number' => $mine->number, 'status' => $mine->status, 'hasId' => $mine->id_files !== null, 'legal' => $mine->legal, 'details' => $mine->details, 'progress' => $mine->progress, 'progressWords' => $mine->progress_words, 'rank' => $this->rank($round, $mine), 'theirs' => $mine->status === 'chosen' ? $round->legal : null, 'versions' => $mine->versions->map(fn (Version $one): array => $one->toView())->reverse()->values(), 'isBest' => in_array('best', Options::of($round)->buyers, true) && $mine->isSeen() && $this->others($round)['best'] === $mine->now()->price]];
     }
 
