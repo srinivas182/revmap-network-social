@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Search;
 
 use App\Models\User;
+use App\Modules\Adverts\Contracts\SiteBanners;
 use App\Modules\Boosts\Contracts\EarlyHomes;
 use App\Modules\Integrations\Contracts\MapSource;
 use App\Modules\Listings\Contracts\HomeFeatures;
@@ -97,6 +98,7 @@ final class SearchController
             'features' => Marks::NAMES, 'groups' => HomeFeatures::groups(), 'folders' => $user === null ? 0 : Folder::query()->openTo($user)->count(),
             'saved' => $user === null ? [] : DB::table('saved_homes')->join('saved_folders', 'saved_folders.id', '=', 'folder_id')->where('saved_folders.user_id', $user->id)->whereIn('listing_id', array_column($homes, 'id'))->distinct()->pluck('listing_id'),
             // Known from the start, so the map opens in the right place without asking first.
+            'banners' => $isEarly ? [] : app(SiteBanners::class)->forSearch(),
             'edges' => $map === null || $filters->box !== [] ? null : $this->mapEdges($filters, $engine),
             'map' => $map, 'plain' => $this->features->enabled('search.plain-words', $user), 'alerts' => $this->features->enabled('search.alerts', $user), 'often' => SavedSearch::OFTEN,
             'heard' => session('heard'), 'school' => $school === null ? null : ['name' => $school['name'], 'slug' => $school['slug'], 'zoned' => ($this->schools->reach($school['slug'])['zones'] ?? []) !== []],

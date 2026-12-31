@@ -23,16 +23,16 @@ function Questions({ html }: { html: string }) {
         return { head, items: rest.map((one) => { const end = one.indexOf('</h3>'); return { question: one.slice(one.indexOf('>') + 1, end), answer: one.slice(end + 5) }; }) };
     });
     return (
-        <div className="mt-6 grid gap-8">
+        <div className="mt-6 grid gap-6 [&_h2]:mt-0!">
             {!start.includes('<h3') && start.trim() !== '' && <Words html={start} />}
             {all.map((group, at) => <section key={at}>
                 <Words html={group.head} />
-                <div className="mt-3 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">{group.items.map((one) => (
+                {group.items.length > 0 && <div className="mt-3 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">{group.items.map((one) => (
                     <details key={one.question} className="group">
                         <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 px-4 py-3 font-semibold hover:bg-canvas sm:px-5 [&::-webkit-details-marker]:hidden"><Words html={one.question} /><ChevronDown size={20} aria-hidden className="shrink-0 text-action transition-transform group-open:rotate-180" /></summary>
                         <div className="px-4 pb-4 text-base sm:px-5 [&_p:first-child]:mt-0"><Words html={one.answer} /></div>
                     </details>
-                ))}</div>
+                ))}</div>}
             </section>)}
         </div>
     );

@@ -57,7 +57,7 @@ final readonly class Raises
     {
         $quote = $this->quote($home);
         $problem = match (true) {
-            ! in_array($home->market, ['buy', 'rent'], true) || $home->status === 'early_access' => 'This is for homes that everyone can see now.',
+            $home->market !== 'buy' || $home->status === 'early_access' => 'This is for homes for sale that everyone can see now.',
             $quote['share'] === null => 'The SNB is off now, so it cannot be raised.',
             $raise < $quote['least'] => "The smallest raise is \${$quote['least']}.", default => null,
         };

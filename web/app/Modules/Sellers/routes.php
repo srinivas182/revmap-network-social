@@ -10,10 +10,12 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/sell/stop/{id}', [FollowController::class, 'stop'])->whereNumber('id')->middleware('signed')->name('sellers.stop');
 
+// Whoever is new comes here from the email first, and joins as a seller.
+Route::get('/sell/join/{token}', [FollowController::class, 'invitation'])->where('token', '[A-Za-z0-9]{40}')->middleware(['module:module.sellers', 'throttle:places']);
+
 Route::middleware(['auth', 'module:module.sellers'])->group(function (): void {
     // Anyone may accept an invitation. It adds the role of seller.
     Route::prefix('sell/join/{token}')->where(['token' => '[A-Za-z0-9]{40}'])->controller(FollowController::class)->group(function (): void {
-        Route::get('/', 'invitation');
         Route::post('/', 'join')->middleware('throttle:form');
     });
 

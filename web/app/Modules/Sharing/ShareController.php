@@ -79,7 +79,7 @@ final class ShareController
         $keep = Trail::DAYS * 1440;
         $response->withCookie(cookie(Trail::VISITOR, $visitor, 365 * 1440, sameSite: 'lax'));
 
-        // The first person who shared keeps the credit for 90 days, the same rule as for joining.
+        // The first person who shared keeps the credit for 90 days. An invitation link that is opened later counts for joining.
         if (! $request->hasCookie(Trail::COOKIE)) {
             $response->withCookie(cookie(Trail::COOKIE, $token, $keep, sameSite: 'lax'));
         }

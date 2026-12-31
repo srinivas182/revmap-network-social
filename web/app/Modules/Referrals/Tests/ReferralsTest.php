@@ -266,7 +266,7 @@ it('makes the listing of a referred owner with one press', function (string $kin
 it('gives an agent three days, then takes the lead back', function (): void {
     ($this->send)(['kind' => 'tenant', 'agreement' => Desk::agreement('Noah Reid')]);
     $one = Referral::query()->sole();
-    expect($one->code())->toBe('TEN'.now()->year.str_pad((string) $one->id, 5, '0', STR_PAD_LEFT));
+    expect($one->code())->toBe('TEN'.now('Australia/Melbourne')->year.str_pad((string) $one->id, 5, '0', STR_PAD_LEFT));
     $this->travel(2)->days();
     $this->artisan('referrals:expire')->assertSuccessful();
     expect($one->refresh()->step)->toBe('offered');

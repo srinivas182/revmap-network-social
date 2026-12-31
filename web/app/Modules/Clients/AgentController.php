@@ -108,6 +108,10 @@ final class AgentController
             throw ValidationException::withMessages(['address' => 'This address is on the list already.']);
         }
 
+        if ($home !== null && $brief->picks()->where('listing_id', $home)->exists()) {
+            throw ValidationException::withMessages([$isKnown ? 'address' : (isset($input['home']) && blank($input['link'] ?? null) ? 'home' : 'link') => 'This home is on the list already.']);
+        }
+
         abort_if($brief->picks()->count() >= 200, 422, 'A list of 200 homes helps nobody. Take some away first.');
         $pick = $home === null ? $brief->picks()->create(['other' => ['address' => $input['address'], 'price' => $input['price'] ?? null, 'facts' => $input['facts'] ?? null, 'link' => $input['link'] ?? null], 'note' => $input['note'] ?? null]) : $brief->picks()->firstOrCreate(['listing_id' => $home], ['note' => $input['note'] ?? null]);
 

@@ -38,7 +38,7 @@ final class BillingController
         $isOwn = $role?->paysOwn || $payer->agency_id === null;
         $mine = $isOwn ? [$payer->id] : (Payer::seenBy($user, $role) ?: [$payer->id]);
         $seen = $this->seen($user, $mine);
-        $bills = Bill::query()->with(['lines', 'payer'])->where($seen)->whereNotNull('number')->when($show !== 'all', fn (Builder $query) => $query->whereIn('kind', array_column(self::SHOW[$show] ?? [], 'value')))->latest('id')->cursorPaginate(25)->withQueryString();
+        $bills = Bill::query()->with(['lines', 'payer', 'refunds'])->where($seen)->whereNotNull('number')->when($show !== 'all', fn (Builder $query) => $query->whereIn('kind', array_column(self::SHOW[$show] ?? [], 'value')))->latest('id')->cursorPaginate(25)->withQueryString();
         $kinds = Bill::query()->where($seen)->whereNotNull('number')->toBase()->selectRaw('kind, count(*) as total')->groupBy('kind')->pluck('total', 'kind')->all();
         $parts = FeePart::query()->with('plan')->where('status', 'waiting')->whereHas('plan', fn ($plan) => $plan->whereIn('payer_id', $mine))->orderBy('due_on')->limit(50)->get();
         $owed = Bill::query()->toBase()->whereIn('payer_id', $mine)->whereIn('status', Bill::OWED)->selectRaw("coalesce(sum(total), 0) as total, count(*) as count, count(*) filter (where status = 'late') as late")->first();
@@ -51,7 +51,7 @@ final class BillingController
             'payer' => $payer->only(['name', 'email', 'abn']), 'method' => $payer->method['label'] ?? null, 'self' => $role?->agencyId !== null && $isOwn, 'monthly' => $payer->monthly_limit === null ? null : ['limit' => $payer->monthly_limit, 'used' => $payer->open(), 'on' => Product::today()->addMonthNoOverflow()->startOfMonth()->toDateString(), 'next' => (int) FeePart::query()->where('status', 'waiting')->where('due_on', '<=', Product::today()->addMonthNoOverflow()->startOfMonth())->whereHas('plan', fn ($plan) => $plan->where('payer_id', $payer->id))->sum('amount')], 'owed' => (int) ($owed->total ?? 0), 'owedCount' => (int) ($owed->count ?? 0), 'late' => (int) ($owed->late ?? 0),
             'months' => array_map(fn (int $ago): array => ['at' => $at = Product::today()->startOfMonth()->subMonths($ago)->format('Y-m'), 'total' => (int) ($year[$at] ?? 0)], range(11, 0)),
             'next' => $parts->map(fn (FeePart $one): array => ['id' => $one->id, 'on' => ($payer->monthly_limit === null || $one->due_on->day === 1 ? $one->due_on : $one->due_on->addMonthNoOverflow()->startOfMonth())->toDateString(), 'amount' => $one->amount, 'words' => $one->plan->words, 'home' => $addresses[$one->plan->listing_id] ?? null, 'mayChange' => $one->from_on !== null]),
-            'bills' => array_map(fn (Bill $one): array => [...self::card($one), 'payer' => in_array($one->payer_id, $mine, true) ? null : $one->payer->name], $bills->items()), 'older' => $bills->nextPageUrl(), 'newer' => $bills->previousPageUrl(),
+            'bills' => array_map(fn (Bill $one): array => [...self::card($one), 'payer' => in_array($one->payer_id, $mine, true) ? null : $one->payer->name, 'back' => $one->refunds->where('status', '<>', 'failed')->map(fn (Refund $back): array => ['number' => $back->number, 'amount' => $back->amount])->values()->all()], $bills->items()), 'older' => $bills->nextPageUrl(), 'newer' => $bills->previousPageUrl(),
         ]);
     }
 
@@ -123,7 +123,7 @@ final class BillingController
         $isPaid && ($live = self::live($bill)) !== null && $request->session()->flash('live', $live);
 
         return redirect(match (true) {
-            ! $isPaid => "/billing/{$id}", $first !== null => $first->back, $bill->kind === Kind::Listing && $this->current->get()?->role === Role::Seller => '/sell', $bill->kind === Kind::Listing => '/listings', $bill->kind === Kind::Member => '/subscription', $bill->kind === Kind::Credits => '/ai-credits', $bill->kind === Kind::Early => '/early/homes', $bill->kind === Kind::Offers => '/offers/setup/'.$bill->lines->first()?->subject_id.'?plan=1', $bill->kind->isForDays() => '/boosts', default => '/my-adverts',
+            ! $isPaid => "/billing/{$id}", $first !== null => $first->back, $bill->kind === Kind::Listing && $this->current->get()?->role === Role::Seller => '/sell', $bill->kind === Kind::Listing => '/listings', $bill->kind === Kind::Member => '/subscription', $bill->kind === Kind::Credits => '/ai-credits', $bill->kind === Kind::Early => '/early/homes', $bill->kind === Kind::Offers => '/offers/setup/'.$bill->lines->first()?->subject_id.'?plan=1', $bill->kind->isForDays() => '/boosts', $bill->kind === Kind::Advert => '/my-adverts', default => "/billing/{$id}",
         })->with('message', isset($live) ? null : $words);
     }
 

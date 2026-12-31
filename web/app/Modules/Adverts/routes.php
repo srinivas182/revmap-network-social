@@ -9,6 +9,18 @@ use Illuminate\Support\Facades\Route;
 Route::post('/adverts/seen', [AdvertController::class, 'seen'])->middleware('throttle:form');
 Route::get('/adverts/{id}/go', [AdvertController::class, 'go'])->whereNumber('id')->middleware('throttle:form');
 
+Route::post('/banners/seen', [BannerController::class, 'seen'])->middleware('throttle:form');
+Route::get('/banners/{id}/go', [BannerController::class, 'go'])->whereNumber('id')->middleware('throttle:form');
+
+Route::middleware(['auth', 'staff:adverts'])->prefix('admin/adverts/banners')->controller(AdminBannersController::class)->group(function (): void {
+    Route::get('/', 'index');
+    Route::post('/', 'store');
+    Route::post('/{id}', 'update')->whereNumber('id');
+    Route::put('/{id}/on', 'switch')->whereNumber('id');
+    Route::put('/{id}/move', 'move')->whereNumber('id');
+    Route::delete('/{id}', 'destroy')->whereNumber('id');
+});
+
 Route::middleware(['auth', 'staff:adverts'])->prefix('admin/adverts/places')->controller(PlacesController::class)->group(function (): void {
     Route::get('/', 'index');
     // A price is money, so it needs that part of Admin as well.

@@ -537,3 +537,33 @@ it('keeps the page with the bank details when their own form comes back with a m
     $this->from('/payout/details')->followingRedirects()->post('/payout/details', [...$this->form, 'bsb' => '1'])->assertOk()->assertInertia(fn ($page) => $page->component('payouts/details'));
     $this->get('/payout/details')->assertRedirect('/account/confirm');
 });
+
+it('takes a request while the details are checked, and pays nothing before the yes', function (): void {
+    $user = ($this->member)(20_000, ['holder' => 'Somebody Else']);
+    $this->post('/payout', ['amount' => 5_000])->assertSessionHasNoErrors();
+    $one = Withdrawal::query()->sole();
+    $profile = Profile::query()->sole();
+    expect($profile->status)->toBe('waiting')->and($one->status)->toBe('asked');
+    $this->actingAs($this->ann)->post('/admin/payouts/prepare', ['ids' => [$one->id]])->assertSessionHasErrors('ids');
+    expect($this->get('/admin/payouts')->inertiaProps('asked.0.check'))->toBe($profile->id);
+
+    // Yes: it goes on. No: the money is in the wallet again, with the reason.
+    $this->post("/admin/payouts/people/{$profile->id}", ['ok' => true])->assertSessionHasNoErrors();
+    $this->post('/admin/payouts/prepare', ['ids' => [$one->id]])->assertSessionHasNoErrors();
+    expect($one->refresh()->status)->toBe('prepared');
+
+    $other = ($this->member)(20_000, ['holder' => 'Somebody Else', 'number' => '8765 4321']);
+    $this->post('/payout', ['amount' => 5_000])->assertSessionHasNoErrors();
+    $his = Profile::query()->where('user_id', $other->id)->sole();
+    $this->actingAs($this->ann)->post("/admin/payouts/people/{$his->id}", ['ok' => false, 'reason' => 'This is not your account.'])->assertSessionHasNoErrors();
+    expect(Withdrawal::query()->where('user_id', $other->id)->sole())->status->toBe('failed')->reason->toBe('This is not your account.')->and(($this->sums)($other)['ready'])->toBe(20_000);
+    $this->actingAs($other)->post('/payout', ['amount' => 5_000])->assertSessionHasErrors('amount');
+});
+
+it('says at once that a bank number cannot be right', function (): void {
+    $this->actingAs(User::factory()->create());
+    $this->postJson('/payout/details/bank', ['holder' => 'Jack Doyle', 'bsb' => '063-000', 'number' => '1234'])->assertJsonValidationErrors('number');
+    $this->postJson('/payout/details/bank', ['holder' => '12', 'bsb' => '111-111', 'number' => '00000000'])->assertJsonValidationErrors(['holder', 'bsb', 'number']);
+    $this->postJson('/payout/details/bank', ['holder' => 'Jack Doyle', 'bsb' => '063 000', 'number' => '1234 5678'])->assertOk();
+    expect(Profile::query()->count())->toBe(0);
+});

@@ -35,28 +35,23 @@ it('does not say that an email already has an account', function () use ($detail
     $this->post('/join/code', ['code' => '123456'])->assertSessionHasErrors('code');
 });
 
-it('gives the introducer the credit, and the first one keeps it', function () use ($details): void {
-    $first = User::factory()->create();
-    $second = User::factory()->create();
-    $this->withCookie('sre_introducer', (string) $first->share_code)->get("/r/{$second->share_code}")->assertRedirect('/join')->assertCookieMissing('sre_introducer');
-
-    $this->withCookie('sre_introducer', (string) $first->share_code)->post('/join', $details('buyer'));
-    $this->withCookie('sre_introducer', (string) $first->share_code)->post('/join/code', ['code' => lastCode('mia@example.test')]);
-    expect(User::query()->where('email', 'mia@example.test')->value('introduced_by'))->toBe($first->id);
-});
-
-it('lets the person who joins say that the later link was the one', function () use ($details): void {
+it('gives the credit to the person whose invitation was opened last, before joining', function () use ($details): void {
     [$first, $second] = [User::factory()->create(['name' => 'Fay First']), User::factory()->create(['name' => 'Sam Second'])];
-    $this->withCookie('sre_introducer', (string) $first->share_code)->get("/r/{$second->share_code}")->assertCookie('sre_introducer_later', $second->share_code);
-    $both = ['sre_introducer' => (string) $first->share_code, 'sre_introducer_later' => (string) $second->share_code];
-    app(Features::class)->change('module.network', Audience::Everyone, 'test');
-    expect($this->withCookies($both)->get('/join')->inertiaProps())->toMatchArray(['by' => 'Fay F.', 'later' => 'Sam S.']);
-    $this->withCookies($both)->post('/join/by')->assertCookie('sre_introducer', $second->share_code)->assertCookie('sre_introducer_later', $first->share_code);
+    $this->get("/r/{$first->share_code}")->assertRedirect('/join')->assertCookie('sre_introducer', $first->share_code);
+    $this->withCookie('sre_introducer', (string) $first->share_code)->get("/r/{$second->share_code}")->assertCookie('sre_introducer', $second->share_code);
+    // A link that belongs to nobody takes nothing away.
+    $this->withCookie('sre_introducer', (string) $second->share_code)->get('/r/ZZZZZZZZ')->assertRedirect('/join')->assertCookieMissing('sre_introducer');
 
-    $swapped = ['sre_introducer' => (string) $second->share_code, 'sre_introducer_later' => (string) $first->share_code];
-    $this->withCookies($swapped)->post('/join', $details('buyer'));
-    $this->withCookies($swapped)->post('/join/code', ['code' => lastCode('mia@example.test')]);
-    expect(User::query()->where('email', 'mia@example.test')->value('introduced_by'))->toBe($second->id);
+    app(Features::class)->change('module.network', Audience::Everyone, 'test');
+    expect($this->withCookie('sre_introducer', (string) $second->share_code)->get('/join')->inertiaProps('by'))->toBe('Sam S.');
+    $this->withCookie('sre_introducer', (string) $second->share_code)->post('/join', $details('buyer'));
+    $this->withCookie('sre_introducer', (string) $second->share_code)->post('/join/code', ['code' => lastCode('mia@example.test')]);
+    $mia = User::query()->where('email', 'mia@example.test')->sole();
+    expect($mia->introduced_by)->toBe($second->id);
+
+    // After joining nothing changes it.
+    $this->actingAs($mia)->get("/r/{$first->share_code}");
+    expect($mia->refresh()->introduced_by)->toBe($second->id);
 });
 
 it('never lets anyone choose Admin or agency staff', function (string $role) use ($details): void {

@@ -24,14 +24,14 @@ export default function Payout({ way, stripe, available, leaving, least, most, d
             ]} />
             <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">
-                    {details?.status === 'ok' ? <Ask {...{ way, available, least, most, days, details }} /> : <Card title={details === null ? 'First, a few details' : details.status === 'waiting' ? 'We check your details' : 'Please look at your details'}>
-                        <p>{details === null ? 'We need to know who earns the money and which bank account is yours. It takes about three minutes, and you do it once.' : details.status === 'waiting' ? 'A person at SRE looks at them now. You get an email when it is done.' : details.reason}</p>
-                        <ButtonLink href="/payout/details" look={details?.status === 'waiting' ? 'line' : 'action'} className="mt-4 w-full">{details === null ? 'Start' : 'Change my details'}</ButtonLink>
+                    {details !== null && details.status !== 'refused' ? <Ask {...{ way, available, least, most, days, details }} /> : <Card title={details === null ? 'First, a few details' : 'Please look at your details'}>
+                        <p>{details === null ? 'We need to know who earns the money and which bank account is yours. It takes about three minutes, and you do it once.' : details.reason}</p>
+                        <ButtonLink href="/payout/details" look="action" className="mt-4 w-full">{details === null ? 'Start' : 'Change my details'}</ButtonLink>
                     </Card>}
                     <Card title="My payments">{payments.length === 0 ? <Empty title="No payments yet">Each one shows here, with its paper for the tax office.</Empty> : <ul>{payments.map((one) => <PaymentRow key={one.id} one={one} />)}</ul>}</Card>
                 </div>
                 <div className="grid min-w-0 gap-4 lg:gap-5">
-                    {details && <Card title="My details"><div className="flex gap-3"><Landmark size={22} aria-hidden className="mt-0.5 shrink-0 text-ink-soft" /><p><strong className="block font-semibold">Account ending in {details.bankEnd}</strong><span className="block">{details.name}</span><span className="block text-ink-soft">{details.kind}</span><span className="block text-ink-soft">{details.abn ? `ABN ${details.abn}${details.gst ? ', registered for GST' : ''}` : 'No ABN'}</span></p></div>{details.status === 'ok' && <ButtonLink href="/payout/details" look="line" className="mt-4 w-full">Change</ButtonLink>}</Card>}
+                    {details && <Card title="My details"><div className="flex gap-3"><Landmark size={22} aria-hidden className="mt-0.5 shrink-0 text-ink-soft" /><p><strong className="block font-semibold">Account ending in {details.bankEnd}</strong><span className="block">{details.name}</span><span className="block text-ink-soft">{details.kind}</span><span className="block text-ink-soft">{details.abn ? `ABN ${details.abn}${details.gst ? ', registered for GST' : ''}` : 'No ABN'}</span></p></div>{details.status !== 'refused' && <ButtonLink href="/payout/details" look="line" className="mt-4 w-full">Change</ButtonLink>}</Card>}
                     {stripe && details?.status === 'ok' && <HowPaid way={way} stripe={stripe} />}
                     <Card title="How it works"><ol className="list-decimal space-y-2 pl-5"><li>You choose an amount.</li><li>One person at SRE prepares the payment, and another agrees.</li><li>It goes to your bank, and you get an email.</li></ol><p className="mt-3 text-sm text-ink-soft">This is not tax advice. An accountant can tell you what is right for you.</p></Card>
                 </div>
@@ -62,6 +62,7 @@ function Ask({ way, available, least, most, days, details }: Pick<Props, 'way' |
                 <TextField required label="Amount in dollars" inputMode="decimal" autoComplete="off" value={text} onChange={(event) => setText(event.target.value)} error={errors.amount ?? (text !== '' && !fine ? (cents > available ? `You have ${formatMoney(available)}.` : `Type ${formatMoney(least)} or more.`) : undefined)} className="text-xl font-semibold" />
                 <div role="group" aria-label="Choose an amount" className="grid grid-cols-3 gap-2.5">{([['25%', 0.25], ['50%', 0.5], ['All', 1]] as const).map(([label, part]) => { const value = Math.floor(top * part); return <Button key={label} look="line" className="px-2" disabled={value < least} onClick={() => setText((value / 100).toFixed(2))}>{label}</Button>; })}</div>
                 {known && sum && <div className="rounded-control bg-canvas p-4"><SumLines sum={sum} /><p className="mt-3 text-ink-soft">{sum.why}</p></div>}
+                {details.status === 'waiting' && <Notice>A person at SRE still checks your details. You can ask for your money now. It goes to your bank after the check, and you get an email.</Notice>}
                 {details.from && <Notice tone="warn">{`${way === 'stripe' ? 'Your Stripe account' : 'Your bank account'} is new, so the first payment can go from ${formatDateTime(details.from)}. This wait of ${days} days keeps thieves away.`}</Notice>}
                 <Button type="submit" busy={form.processing} disabled={!known} className="w-full">{known && sum ? `Send ${formatMoney(sum.net)} to my bank` : 'Send to my bank'}</Button>
             </form>

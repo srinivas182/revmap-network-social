@@ -77,7 +77,7 @@ it('shares homes only after the client said yes, and brings the answer back', fu
     // The link of a home on this site is that home, so it is there only once.
     // The same address again, written another way, is one line. An address that is on SRE is that home.
     $this->post("/clients/{$brief->id}/homes", ['address' => '4 Other Rd Belmont VIC'])->assertSessionHasErrors('address');
-    $this->post("/clients/{$brief->id}/homes", ['link' => url("/property/12-bay-road-{$home->id}")])->assertSessionHasNoErrors();
+    $this->post("/clients/{$brief->id}/homes", ['link' => url("/property/12-bay-road-{$home->id}")])->assertSessionHasErrors('link');
     expect(Pick::query()->count())->toBe(2);
     $this->post("/clients/{$brief->id}/homes", ['home' => 999999])->assertSessionHasErrors('home');
 

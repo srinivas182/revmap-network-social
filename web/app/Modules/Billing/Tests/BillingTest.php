@@ -423,6 +423,7 @@ it('gives money back, in part or all, never more', function (): void {
     expect(fn () => $refunds->give($bill, 30001, 'Too much', $this->admin))->toThrow(ValidationException::class);
     $refund = $refunds->give($bill, 30000, 'The rest', $this->admin, true);
     expect($bill->refresh()->refunded)->toBe(40000)->and($refund->refresh()->only(['number', 'status', 'gst']))->toBe(['number' => 'SRE-R00002', 'status' => 'done', 'gst' => 2727])->and(FeePart::query()->where('status', 'waiting')->count())->toBe(0);
+    $this->actingAs($this->owner)->get('/billing')->assertInertia(fn ($page) => $page->has('bills.0.back', 2)->where('bills.0.back.0', ['number' => 'SRE-R00001', 'amount' => 10000]));
     ($this->news)('refund.failed', ['id' => $refund->stripe_id, 'status' => 'failed', 'failure_reason' => 'lost_or_stolen_card']);
     expect($bill->refresh()->refunded)->toBe(10000)->and(Money::months(1)[0]['total'])->toBe(30000);
 });
@@ -765,6 +766,12 @@ it('opens the page after paying for every role, and what was bought is there', f
         // Not the bill of somebody else.
         $this->actingAs(User::factory()->create())->get("/billing/{$bill->id}")->assertNotFound();
     }
+});
+
+it('goes back to the bill itself after a fee for a referral, with the paper on it', function (): void {
+    $payer = Payer::for($this->owner, null);
+    $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $this->owner->id, 'kind' => 'referral', 'status' => 'paid', 'total' => 332000, 'gst' => 30182, 'number' => 'SRE-X7', 'issued_on' => today(), 'due_on' => today(), 'paid_at' => now(), 'seller' => [], 'buyer' => []]);
+    $this->actingAs($this->owner)->get("/billing/{$bill->id}/done")->assertRedirect("/billing/{$bill->id}");
 });
 
 it('says what a package costs before there is a listing', function (): void {

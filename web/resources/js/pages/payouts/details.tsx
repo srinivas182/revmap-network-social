@@ -1,6 +1,7 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, Building2, Check, HeartHandshake, Scale, User, type LucideIcon } from '@/ui/icons';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { sendForm } from '@/lib/post-json';
 import { Button, ButtonLink } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';
 import { formatMoney } from '@/lib/format';
@@ -28,6 +29,27 @@ export default function Details({ kinds, states, percent, over, days, now, me, m
     const go = (to: number) => { setStep(to); top.current?.scrollIntoView({ block: 'start' }); };
     const need = (...names: (keyof typeof data)[]) => { const empty = names.filter((name) => String(data[name]).trim() === ''); form.clearErrors(); empty.forEach((name) => form.setError(name, 'Please fill this in.')); return empty.length === 0; };
 
+    // The register answers as soon as all eleven numbers are there.
+    const typed = data.abn.replace(/\D/g, '');
+    const wantsAbn = !isPerson || data.tax === 'abn';
+    const [known, setKnown] = useState<{ abn: string; seen: Seen | null; wrong: string | null } | null>(null);
+    useEffect(() => {
+        if (step !== 1 || !wantsAbn || typed.length !== 11) return;
+        let gone = false;
+        const timer = setTimeout(() => void sendForm<Seen>('/payout/details/check', { kind: data.kind, tax: isPerson ? 'abn' : null, abn: typed }).then((sent) => { if (!gone) setKnown({ abn: typed, seen: sent.ok ? sent.answer : null, wrong: sent.ok ? null : (sent.errors.abn ?? null) }); }), 350);
+        return () => { gone = true; clearTimeout(timer); };
+    }, [step, wantsAbn, typed, data.kind, isPerson]);
+    const answer = known?.abn === typed ? known : null;
+
+    const checkBank = async () => {
+        if (!newBank) { go(4); return; }
+        if (!need('holder', 'bsb', 'number')) return;
+        setBusy(true);
+        const sent = await sendForm('/payout/details/bank', { holder: data.holder, bsb: data.bsb, number: data.number });
+        setBusy(false);
+        if (sent.ok) go(4); else Object.entries(sent.errors).forEach(([key, words]) => form.setError((key === 'form' ? 'number' : key) as 'number', words));
+    };
+
     const check = async () => {
         if (isPerson && data.tax === '') { form.setError('tax', 'Choose one.'); return; }
         setBusy(true); form.clearErrors();
@@ -39,7 +61,7 @@ export default function Details({ kinds, states, percent, over, days, now, me, m
         } catch { form.setError('abn', 'No internet now. Please try again.'); } finally { setBusy(false); }
     };
     const save = () => form.post('/payout/details', { onError: (all) => { const first = Math.min(...Object.keys(all).map((key) => where[key] ?? 4)); go(first); } });
-    const next = () => (step === 0 ? data.kind === '' ? form.setError('kind', 'Choose one.') : (form.clearErrors(), go(1)) : step === 1 ? void check() : step === 2 ? need('name', 'street', 'suburb', 'state', 'postcode') && go(3) : step === 3 ? (!newBank || need('holder', 'bsb', 'number')) && go(4) : save());
+    const next = () => (step === 0 ? data.kind === '' ? form.setError('kind', 'Choose one.') : (form.clearErrors(), go(1)) : step === 1 ? void check() : step === 2 ? need('name', 'street', 'suburb', 'state', 'postcode') && go(3) : step === 3 ? void checkBank() : save());
     const field = (name: 'name' | 'street' | 'suburb' | 'postcode' | 'holder' | 'bsb' | 'number' | 'abn' | 'signed') => ({ value: data[name], onChange: (event: { target: { value: string } }) => form.setData(name, event.target.value), error: errors[name] });
 
     if (moving > 0) return (
@@ -65,7 +87,8 @@ export default function Details({ kinds, states, percent, over, days, now, me, m
                         <h2 className="text-xl font-semibold">{isPerson ? 'Do you do this as a business?' : 'What is the ABN?'}</h2>
                         {isPerson && <div role="radiogroup" aria-label="Do you do this as a business?" className="grid gap-2.5"><Pick on={data.tax === 'hobby'} title="No, it is a hobby or private" text="Nothing is held back. You sign this once." onPick={() => form.setData('tax', 'hobby')} /><Pick on={data.tax === 'abn'} title="Yes, and I have an ABN" text="Nothing is held back." onPick={() => form.setData('tax', 'abn')} /><Pick on={data.tax === 'none'} title="Yes, but I have no ABN" text={`Above $${over} in a tax year we must send ${percent}% to the tax office. An ABN is free at abr.gov.au.`} onPick={() => form.setData('tax', 'none')} /></div>}
                         {errors.tax && <Wrong>{errors.tax}</Wrong>}
-                        {(!isPerson || data.tax === 'abn') ? <TextField label="ABN" help="11 numbers. We look it up in the government register." inputMode="numeric" autoComplete="off" {...field('abn')} /> : errors.abn && <Wrong>{errors.abn}</Wrong>}
+                        {(!isPerson || data.tax === 'abn') ? <><TextField required label="ABN" help="11 numbers. We look it up in the government register." inputMode="numeric" autoComplete="off" maxLength={14} {...field('abn')} error={errors.abn ?? answer?.wrong ?? undefined} />
+                            {answer?.seen && <Notice tone={answer.seen.name ? 'good' : 'info'}>{answer.seen.name ? <><strong className="block">{answer.seen.name}</strong>Active in the government register. {answer.seen.gst ? 'Registered for GST.' : 'Not registered for GST.'}</> : 'This can be a real ABN. The register does not answer now, so a person at SRE looks it up for you.'}</Notice>}</> : errors.abn && <Wrong>{errors.abn}</Wrong>}
                         <p className="text-sm text-ink-soft">Not sure? The tax office explains hobby or business at business.gov.au, and an accountant can tell you. We cannot give tax advice.</p>
                     </>}
                     {step === 2 && <>

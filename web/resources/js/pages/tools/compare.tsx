@@ -34,7 +34,7 @@ export default function Compare({ rows, homes, chosen, titles }: Props) {
         ['Problems', (one) => one.mine === null ? '–' : one.mine.bad.length === 0 ? <span className="flex items-center gap-1.5 font-medium text-good"><CircleCheck size={16} aria-hidden />None seen</span> : one.mine.bad.join(', ')],
         ['Beds, baths, cars', (one) => [one.home.beds, one.home.baths, one.home.cars].map((value) => value ?? '–').join(', ')],
         ['Land', (one) => (one.home.land ? landSize(one.home.land) : '–')],
-        ['You need to start', (one) => { const cost = costs.get(one.home.id); return cost ? <strong className="tabular-nums">{cost.isMost && 'under '}{dollars(cost.all)}</strong> : 'No price to count with'; }],
+        ['You need to start', (one) => { const cost = costs.get(one.home.id); return cost ? <strong className="tabular-nums">{cost.isMost && 'under '}{dollars(cost.all)}</strong> : costs.waits ? 'Counting' : 'No price to count with'; }],
         ['Loan each month', (one) => { const cost = costs.get(one.home.id); return cost ? <span className="tabular-nums">{dollars(cost.monthly)}</span> : '–'; }],
         ['Stamp duty', (one) => { const cost = costs.get(one.home.id); return cost ? <span className="tabular-nums">{cost.isMost && 'under '}{dollars(cost.duty)}</span> : '–'; }],
         ['My words', (one) => one.mine?.words ? `“${one.mine.words}”` : '–'],

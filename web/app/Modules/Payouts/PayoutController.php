@@ -53,7 +53,7 @@ final class PayoutController
     {
         $one = $this->cashier->ask($user, (int) $request->validate(['amount' => ['required', 'integer', 'min:1', 'max:100000000']], ['amount.required' => 'Type an amount.', 'amount.min' => 'Type an amount.'])['amount']);
 
-        return redirect('/payout')->with('message', 'We check it, and send '.Cashier::money($one->net).' to your bank. You get an email when it is there.');
+        return redirect('/payout')->with('message', 'We have your request. We check it, and send '.Cashier::money($one->net).' to your bank. You get an email when it is there.');
     }
 
     public function cancel(#[CurrentUser] User $user, int $id): RedirectResponse
