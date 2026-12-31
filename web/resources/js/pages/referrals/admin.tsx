@@ -37,7 +37,7 @@ export default function AdminReferrals({ asked, days, refused, step, kind, searc
                 { label: 'Total leads', value: formatNumber(total), note: 'All together', tone: 'plain' }, { label: 'Accepted', value: formatNumber((byStep.working ?? 0) + (byStep.listed ?? 0) + (byStep.won ?? 0)), note: `${byStep.won ?? 0} done`, tone: 'good' },
                 { label: 'Pending', value: formatNumber((byStep.new ?? 0) + (byStep.offered ?? 0)), note: `${byStep.new ?? 0} with no agent yet`, tone: (byStep.new ?? 0) > 0 ? 'bad' : 'good' }, { label: 'Rejected', value: formatNumber(refused), note: `Said no, or no answer in ${days} days`, tone: 'plain' },
             ]} />
-            <div className="grid gap-4 *:min-w-0 xl:grid-cols-[2.4fr_1fr] xl:items-start xl:gap-5">
+            <div className="grid gap-4 *:min-w-0 2xl:grid-cols-[2.4fr_1fr] 2xl:items-start xl:gap-5">
                 <Card>
                     <form onSubmit={(event: FormEvent) => { event.preventDefault(); go({ ...text, page: null }); }} className="mb-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4 lg:items-end">
                         <div className="col-span-2"><TextField label="Name, deal code, phone, email or suburb" type="search" {...type('search')} /></div>
