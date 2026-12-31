@@ -17,7 +17,7 @@ Not changed: the marketing bonus goes to the best five who shared. Wes decided t
 
 ## The second meeting with Wes
 10. **“Your listing is live”** after paying, with View listing and View invoice.
-11. **AI description** from details (2 credits), or from details and photos (5 credits). The AI sees the first six photos, and says nothing about people or papers in them.
+11. **AI description** “Details only” (2 credits), or “Details and photos” (5 credits). The AI sees the first six photos, and says nothing about people or papers in them.
 12. **Coming soon:** no inspection days for the public, on the page, in the search and in the booking. Members with Early Access see them.
 13. **Map:** every pin opens the home over the map, the red one too. Prices read $300K and $6.5M.
 14. **Cards** have one height: one line for the price, the address and the facts.
