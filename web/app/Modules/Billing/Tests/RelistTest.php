@@ -365,7 +365,13 @@ it('sells no package before the papers are checked, and takes a paid back one aw
 it('lets an agent choose Seller Paid, also when the seller has no account yet', function (): void {
     ($this->sell)('extended_sale', first: 100);
     $home = ($this->home)($this->ida);
-    $this->actingAs($this->ida)->get('/publish')->assertInertia(fn ($page) => $page->where('maySeller', true)->where('homes.0.seller', null));
+    $this->actingAs($this->ida)->get('/publish')->assertInertia(fn ($page) => $page->where('maySeller', true)->where('homes.0.forSeller', true)->where('homes.0.seller', null));
+    // Without a package for this kind of home nobody is asked to pay.
+    $shop = ($this->home)($this->ida, ['kind' => 'commercial', 'category' => 'Offices', 'street_number' => '88']);
+    Product::query()->update(['rule->kinds' => ['residential']]);
+    $this->get("/publish?homes={$shop->id}")->assertInertia(fn ($page) => $page->where('homes', fn ($homes): bool => collect($homes)->firstWhere('id', $shop->id)['forSeller'] === false));
+    $this->post('/publish/seller', ['homes' => [$shop->id], 'seller' => [$shop->id => 'ann@example.test']])->assertSessionHasErrors('order');
+    $shop->delete();
     $this->post('/publish/seller', ['homes' => [$home->id]])->assertSessionHasErrors("seller.{$home->id}");
     $this->post('/publish/seller', ['homes' => [$home->id], 'seller' => [$home->id => 'not an email']])->assertSessionHasErrors("seller.{$home->id}");
     $this->post('/publish/seller', ['homes' => [$home->id], 'seller' => [$home->id => $this->ida->email]])->assertSessionHasErrors("seller.{$home->id}");

@@ -11,18 +11,22 @@ import { WhoPays, type Payer } from '@/ui/who-pays';
 import { StepsSlider } from '@/pages/boosts/steps-slider';
 
 type Fee = { now: number; full: number; later: { now: number; full: number } } | null;
-type Home = { id: number; address: string; rental: boolean; kindLabel: string; price: string; photo: string | null; missing: string[]; fromCrm: boolean; value: number | null; needsValue: boolean; ready: boolean; fees: Record<string, Fee | undefined>; paid: { name: string; until: string | null; rest: number; mine: boolean } | null; seller: { name: string | null; email: string; asked: boolean } | null };
+type Home = { id: number; address: string; rental: boolean; kindLabel: string; price: string; photo: string | null; missing: string[]; fromCrm: boolean; value: number | null; needsValue: boolean; ready: boolean; forSeller: boolean; fees: Record<string, Fee | undefined>; paid: { name: string; until: string | null; rest: number; mine: boolean } | null; seller: { name: string | null; email: string; asked: boolean } | null };
 type Campaign = { key: string; name: string; summary: string | null; points: string[]; words: string; rental: boolean; credits: number };
-type Props = { extra: number; lender: { name: string } | null; maySeller: boolean; usual: { agents: number; early: number; soon: number; all: number }; open: boolean; codes: boolean; mayPay: boolean; payer: string | null; mayChoose: boolean; runsTeam: boolean; chosen: number[]; saved: string | null; self: boolean; monthly: number | null; campaigns: Campaign[]; homes: Home[]; months: number; backDays: number; isOwner: boolean };
+type Props = { extra: number; lender: { name: string } | null; asked: { campaign: string | null } | null; maySeller: boolean; usual: { agents: number; early: number; soon: number; all: number }; open: boolean; codes: boolean; mayPay: boolean; payer: string | null; mayChoose: boolean; runsTeam: boolean; chosen: number[]; saved: string | null; self: boolean; monthly: number | null; campaigns: Campaign[]; homes: Home[]; months: number; backDays: number; isOwner: boolean };
 
-export default function Publish({ extra, open, codes, mayPay, payer, mayChoose, runsTeam, chosen, self, monthly, campaigns, homes, months, backDays, isOwner, usual, maySeller, lender }: Props) {
+export default function Publish({ extra, open, codes, mayPay, payer, mayChoose, runsTeam, chosen, self, monthly, campaigns, homes, months, backDays, isOwner, usual, maySeller, lender, asked }: Props) {
     const mayOpen = useMayOpen();
     const errors = usePage().props.errors as Record<string, string>;
     const first = homes.find((one) => chosen.includes(one.id)) ?? homes[0];
     const sides = [false, true].filter((rental) => homes.some((one) => one.rental === rental) && campaigns.some((one) => one.rental === rental));
     const [rental, setRental] = useState(first?.rental && sides.includes(true) ? true : (sides[0] ?? false));
-    const offers = campaigns.filter((one) => one.rental === rental);
-    const [picked, setPicked] = useState<string | null>(null);
+    /** The agent chose the package. The others open with one press. */
+    const [others, setOthers] = useState(false);
+    const fitting = campaigns.filter((one) => one.rental === rental);
+    const wished = asked && !others ? fitting.filter((one) => one.key === asked.campaign) : [];
+    const offers = wished.length > 0 ? wished : fitting;
+    const [picked, setPicked] = useState<string | null>(asked?.campaign ?? null);
     const campaign = offers.find((one) => one.key === picked) ?? offers[0];
     const [ids, setIds] = useState<number[]>(chosen);
     const [values, setValues] = useState<Record<number, string>>({});
@@ -40,7 +44,7 @@ export default function Publish({ extra, open, codes, mayPay, payer, mayChoose, 
     const [emails, setEmails] = useState<Record<number, string>>({});
     const asks = !mayPay || (mayChoose && who === 'agency' && monthly === null);
     const shown = homes.filter((one) => one.rental === rental);
-    const fits = (one: Home) => one.ready && one.paid === null && (side === 'seller' || (campaign !== undefined && one.fees[campaign.key] !== undefined));
+    const fits = (one: Home) => one.ready && one.paid === null && (side === 'seller' ? one.forSeller : (campaign !== undefined && one.fees[campaign.key] !== undefined));
     const cart = shown.filter((one) => ids.includes(one.id) && fits(one));
     const fee = (one: Home) => (campaign ? one.fees[campaign.key] : null) ?? null;
     const now = cart.reduce((sum, one) => sum + (fee(one)?.now ?? 0), 0);
@@ -60,11 +64,11 @@ export default function Publish({ extra, open, codes, mayPay, payer, mayChoose, 
     return (
         <>
             <Head title="Choose a package" />
-            <PageTitle title="Choose a package">Pick the package, tick the homes, and see the whole cost before you pay.</PageTitle>
+            <PageTitle title={asked ? (homes.length === 1 ? `Pay for ${homes[0]?.address}` : `Pay for ${homes.length} homes`) : 'Choose a package'}>{asked ? 'Your agent asks you to pay for the package. Then the home is live.' : 'Pick the package, tick the homes, and see the whole cost before you pay.'}</PageTitle>
             {sent.length > 0 && <div className="mb-4"><Notice tone="good"><strong className="block text-lg">Your agency has it now</strong>{payer ?? 'Your agency'} reviews {sent.length === 1 ? sent[0] : `${sent.length} homes`} and pays for the package. Then the listing is active, and you get a message. Until then it stays a draft. <Link href="/listings" className="font-semibold underline">Back to My listings</Link></Notice></div>}
             {!open && <div className="mb-4"><Notice>Paying online opens soon. You can look at the packages now.</Notice></div>}
             {open && !mayPay && <div className="mb-4"><Notice>For Agent Paid, your principal pays. Choose the package and the homes, then press <strong>Ask my principal</strong>.</Notice></div>}
-            {mayPay && !mayChoose && payer !== null && <div className="mb-4"><Notice>{payer} pays, and gets the invoice.{runsTeam && <> Your agents can publish too. <Link href="/team" className="font-semibold underline">Choose who may</Link></>}</Notice></div>}
+            {!asked && mayPay && !mayChoose && payer !== null && <div className="mb-4"><Notice>{payer} pays, and gets the invoice.{runsTeam && <> Your agents can publish too. <Link href="/team" className="font-semibold underline">Choose who may</Link></>}</Notice></div>}
             {self && <div className="mb-4"><Notice>You pay for your own homes. The invoice comes to you, not to your agency.</Notice></div>}
             {errors.order && <div className="mb-4"><Notice tone="bad">{errors.order}</Notice></div>}
             {homes.filter((one) => one.paid !== null).map((one) => <Paid key={one.id} home={one} />)}
@@ -80,9 +84,10 @@ export default function Publish({ extra, open, codes, mayPay, payer, mayChoose, 
                     </label>
                 ); })}
             </div></fieldset>
+            {asked && wished.length > 0 && fitting.length > 1 && <Button look="line" className="-mt-2 mb-5" onClick={() => setOthers(true)}>See the other packages</Button>}
             {phased && <div className="mb-5"><Card title={`Your ${usual.all} day campaign, in three steps`}><p className="mb-3 text-ink-soft">Move the two handles. After day {usual.all} the home stays on the site until it is sold or taken off.</p><StepsSlider all={usual.all} value={plan} onChange={setPlan} zone="Australia/Melbourne" />{usual.soon > 0 && <div className="mt-4 sm:w-1/2"><SelectField label="Coming soon, before it is live" help="Everyone sees it, and Socialisers share it" options={days([0, 2, 3, 5, 7, 10, 14], usual.soon)} value={later} onChange={(event) => setLater(event.target.value)} /></div>}<label aria-label="Show it as Coming soon" className="mt-4 flex min-h-11 cursor-pointer items-start gap-3"><input type="checkbox" checked={tease} onChange={(event) => setTease(event.target.checked)} className="mt-0.5 size-6 shrink-0 accent-action" /><span><strong className="block font-semibold">Show it as Coming soon</strong><span className="text-ink-soft">Everyone reads only the suburb, the bedrooms and the opening day</span></span></label><p className="mt-3 text-sm text-ink-soft">Once the home is on the site, a step can get shorter, not longer.</p></Card></div>}</>}
             <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr] lg:items-start lg:gap-5">
-                <Card title="Homes" note={`${shown.length} waiting`}>
+                <Card title="Homes" note={asked ? undefined : `${shown.length} waiting`}>
                     {all.length > 1 && <label className="flex min-h-12 cursor-pointer items-center gap-3 border-b border-line pb-2 font-medium"><input type="checkbox" className="size-5.5 accent-action" checked={cart.length === all.length} onChange={(event) => setIds(event.target.checked ? all.map((one) => one.id) : [])} />All {all.length} homes</label>}
                     <ul>{shown.map((one) => { const mine = fee(one); const may = fits(one); return (
                         <li key={one.id} className="border-t border-line first:border-0">
@@ -90,7 +95,7 @@ export default function Publish({ extra, open, codes, mayPay, payer, mayChoose, 
                                 <input type="checkbox" aria-label={one.address} disabled={!may} className="mt-1 size-5.5 shrink-0 accent-action" checked={may && ids.includes(one.id)} onChange={() => turn(one.id)} />
                                 {one.photo ? <img src={one.photo} alt="" width="96" height="72" loading="lazy" className="h-18 w-24 shrink-0 rounded-control object-cover" /> : <span className="grid h-18 w-24 shrink-0 place-items-center rounded-control bg-canvas text-ink-soft"><House size={24} aria-hidden /></span>}
                                 <span className="min-w-0 flex-1 sm:flex sm:justify-between sm:gap-4">
-                                    <span><strong className="block font-semibold">{one.address}</strong><span className="block text-ink-soft">{one.kindLabel}, {one.price}</span>{!one.ready && <span className="mt-1 block text-warn">Still needed: {one.missing.join('. ')}</span>}{one.paid !== null && <span className="mt-1 block font-medium text-good">The seller has paid. Press “Put it on the site” at the top of this page</span>}{one.ready && one.paid === null && !may && campaign && <span className="mt-1 block text-ink-soft">{campaign.name} is not for this kind of property</span>}</span>
+                                    <span><strong className="block font-semibold">{one.address}</strong><span className="block text-ink-soft">{one.kindLabel}, {one.price}</span>{!one.ready && <span className="mt-1 block text-warn">Still needed: {one.missing.join('. ')}</span>}{one.paid !== null && <span className="mt-1 block font-medium text-good">The seller has paid. Press “Put it on the site” at the top of this page</span>}{one.ready && one.paid === null && !may && campaign && <span className="mt-1 block text-ink-soft">{side === 'seller' ? 'SRE has no package for this kind of property now' : `${campaign.name} is not for this kind of property`}</span>}</span>
                                     {side === 'agent' && may && mine && <span className="mt-1 block shrink-0 sm:mt-0 sm:text-right"><strong className="text-lg">{formatMoney(mine.now)}</strong><span className="block text-sm text-ink-soft max-sm:ml-2 max-sm:inline">{mine.full > mine.now ? `of ${formatMoney(mine.full)}` : 'in all'}</span></span>}
                                 </span>
                             </label>

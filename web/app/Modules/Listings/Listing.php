@@ -247,6 +247,19 @@ final class Listing extends Model
 
     public const SOLD = 'This home is sold. A sold home cannot be changed or put on the market again.';
 
+    public const LET = 'This home is let, so this listing is finished. Make a new listing to rent it out again.';
+
+    /** Nothing about it changes any more. A CRM may still say that its own listing is back. */
+    public function isFinished(): bool
+    {
+        return in_array($this->status, [Status::Sold, Status::Let], true);
+    }
+
+    public function finished(): string
+    {
+        return $this->status === Status::Let ? self::LET : self::SOLD;
+    }
+
     /** Off the market: it can be read, and not changed. */
     public function isPutAway(): bool
     {

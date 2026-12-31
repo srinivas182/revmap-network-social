@@ -92,6 +92,18 @@ final class ListingsController
         return redirect("/listings/{$listing->id}/edit?step=details");
     }
 
+    /** A home that was let is finished. To rent it out again it gets a new listing, with the words and photos of the old one. */
+    public function copy(#[CurrentUser] User $user, NewFromOld $maker, int $id): RedirectResponse
+    {
+        $old = $this->find($user, $id);
+        abort_if($old->status !== Status::Let || $old->fromCrm(), 409, 'Only a home that is let gets a new listing this way.');
+        $this->refuseTwin($old->replicate(), $user);
+        // Pressed twice is one new listing.
+        $new = Listing::query()->ownedBy($user, $this->current->get())->where(['status' => Status::Draft->value, 'is_rental' => true, 'postcode' => $old->postcode, 'street' => $old->street, 'street_number' => $old->street_number, 'unit' => $old->unit])->value('id') ?? $maker->make($old, $user)->id;
+
+        return redirect("/listings/{$new}/edit?step=price")->with('message', 'A new listing, with the words and photos of the last one. Check the rent and the day it is free.');
+    }
+
     public function create(): Response
     {
         return Inertia::render('listings/edit', ['listing' => null, 'options' => $this->options(), 'same' => null, 'sellers' => null, 'zone' => null, 'ai' => null]);
@@ -101,8 +113,8 @@ final class ListingsController
     {
         $listing = $this->find($user, $id)->load(['media', 'visits']);
 
-        if ($listing->status === Status::Sold) {
-            return redirect("/listings/{$id}")->with('message', Listing::SOLD)->with('tone', 'bad');
+        if ($listing->isFinished()) {
+            return redirect("/listings/{$id}")->with('message', $listing->finished())->with('tone', 'bad');
         }
 
         $same = ! $listing->status->isPublic() && $listing->status !== Status::Draft ? null : $this->twin($listing, $user);
@@ -120,7 +132,7 @@ final class ListingsController
             'sellers' => $this->sellers($listing, $user),
             'guide' => $listing->guide === null ? null : ['name' => $listing->guide['name'], 'on' => $listing->guide['on'], 'link' => $this->files->url($listing->guide['place'], $listing->guide['path'])], 'needsGuide' => $listing->guide === null && $listing->state === 'VIC' && $listing->kind === Kind::Residential && ! $listing->is_rental && in_array($listing->status, [Status::Active, Status::ComingSoon, Status::Draft], true),
             'offers' => app(HomeOffers::class)->of($listing->id, null), 'winner' => app(HomeOffers::class)->winner($listing->id), 'zone' => HomeTime::zone($listing->state), 'listing' => $this->full($listing), 'needsPackage' => $this->listings->needsPackage($listing), 'life' => app(PackageLife::class)->of([$listing->id])[$listing->id] ?? null, 'package' => $listing->package === null ? null : ($packages->names([$listing->package])[$listing->package] ?? null),
-            'moves' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $listing->status === Status::Let && $one === Status::Draft ? 'Rent it out again' : $one->label()], $this->moves($listing)),
+            'moves' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label()], $this->moves($listing)),
             'history' => $listing->events()->with('user:id,name')->limit(40)->get()->map(fn (ListingEvent $event): array => [
                 'id' => $event->id, 'kind' => $event->kind, 'at' => $event->created_at->toIso8601String(), 'who' => $event->user->name ?? ($event->source === 'crm' ? 'Your CRM' : 'System'),
                 'changes' => collect($event->changes)->except(['published_at', 'notes', 'crm_agent', 'agency_id', 'agent_id', 'created_by', 'external_id', 'guide', 'with_agents'])->map(fn (array $pair): array => array_map(fn (mixed $value): ?string => $value === null ? null : Str::limit(is_scalar($value) ? (string) $value : (string) json_encode($value), 80), $pair))->all(),
@@ -133,7 +145,7 @@ final class ListingsController
         $listing = $this->find($user, $id);
         abort_if($listing->fromCrm(), 409, 'Change this in your CRM. It arrives here by itself.');
         abort_if($listing->isPutAway(), 409, 'This home is off the market. Open it as a draft first.');
-        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
+        abort_if($listing->isFinished(), 409, $listing->finished());
         $input = $request->validate(ListingInput::rules(), ListingInput::WORDS);
 
         // A day that is over is no mistake when it was here before. A new one is.
@@ -187,7 +199,7 @@ final class ListingsController
             return back()->with('message', 'The buyer is written down.');
         }
 
-        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
+        abort_if($listing->isFinished(), 409, $listing->finished());
         abort_if($listing->fromCrm() && ! in_array($to, $this->moves($listing), true), 409, 'Change this in your CRM. It arrives here by itself.');
 
         if (in_array($to->value, Status::live(), true) && ! in_array($listing->status->value, Status::live(), true)) {
@@ -229,7 +241,7 @@ final class ListingsController
     public function addPhotos(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         $listing = $this->find($user, $id);
-        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
+        abort_if($listing->isFinished(), 409, $listing->finished());
         $request->validate(['photos' => ['required', 'array', 'max:40'], 'photos.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:30720'], 'kind' => ['nullable', Rule::in(['photo', 'floorplan'])]], ['photos.*.mimes' => 'Use JPG, PNG or WebP photos.', 'photos.*.max' => 'Use photos under 30 MB.']);
         $position = (int) $listing->media()->max('position');
         $again = 0;
@@ -260,7 +272,7 @@ final class ListingsController
     {
         $listing = $this->find($user, $id);
         abort_if($listing->isPutAway(), 409, 'This home is off the market. Open it as a draft first.');
-        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
+        abort_if($listing->isFinished(), 409, $listing->finished());
         abort_if($listing->agency_id === null || $listing->by_owner, 404);
         $input = $request->validate(['agents' => ['present', 'array', 'max:3'], 'agents.*' => ['integer', 'distinct'], 'first' => ['nullable', 'integer']], ['agents.max' => 'A home can have four agents at most.']);
         $team = array_keys($directory->team($listing->agency_id));
@@ -290,7 +302,7 @@ final class ListingsController
     {
         $listing = $this->find($user, $id);
         abort_if($listing->isPutAway(), 409, 'This home is off the market. Open it as a draft first.');
-        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
+        abort_if($listing->isFinished(), 409, $listing->finished());
         $request->validate(['guide' => ['required', 'file', 'mimes:pdf', 'max:10240']], ['guide.required' => 'Choose the PDF.', 'guide.mimes' => 'Use a PDF.', 'guide.max' => 'Use a PDF under 10 MB.']);
         $this->listings->keepGuide($listing, (string) $request->file('guide')->get(), Str::limit($request->file('guide')->getClientOriginalName(), 100, ''), $files, $user);
 
@@ -301,7 +313,7 @@ final class ListingsController
     {
         $listing = $this->find($user, $id);
         abort_if($listing->isPutAway(), 409, 'This home is off the market. Open it as a draft first.');
-        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
+        abort_if($listing->isFinished(), 409, $listing->finished());
         $listing->guide === null || $files->delete($listing->guide['place'], $listing->guide['path']);
         $this->listings->save($listing, ['guide' => null], $user);
 
@@ -311,7 +323,7 @@ final class ListingsController
     public function arrangePhotos(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         $listing = $this->find($user, $id);
-        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
+        abort_if($listing->isFinished(), 409, $listing->finished());
 
         foreach ($request->validate(['order' => ['required', 'array', 'max:200'], 'order.*' => ['integer', 'distinct']])['order'] as $position => $media) {
             $listing->media()->whereKey($media)->update(['position' => $position]);
@@ -325,7 +337,7 @@ final class ListingsController
     public function photo(#[CurrentUser] User $user, Request $request, int $id, int $media): RedirectResponse
     {
         $listing = $this->find($user, $id);
-        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
+        abort_if($listing->isFinished(), 409, $listing->finished());
         $one = $listing->media()->findOrFail($media);
 
         if ($request->boolean('again')) {
@@ -341,7 +353,7 @@ final class ListingsController
     public function removePhoto(#[CurrentUser] User $user, int $id, int $media): RedirectResponse
     {
         $listing = $this->find($user, $id);
-        abort_if($listing->status === Status::Sold, 409, Listing::SOLD);
+        abort_if($listing->isFinished(), 409, $listing->finished());
         RemovePhoto::dispatchSync($listing->media()->findOrFail($media)->id);
         $this->listings->touched($listing, ['photos']);
 
