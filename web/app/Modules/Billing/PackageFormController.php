@@ -47,7 +47,7 @@ final class PackageFormController
     public function save(#[CurrentUser] User $user, Request $request, Audit $audit, ?int $id = null): RedirectResponse
     {
         $product = $id === null ? new Product(['kind' => Kind::Listing]) : Product::query()->with('prices')->where('kind', Kind::Listing->value)->findOrFail($id);
-        $input = $this->input($request);
+        $input = $this->input($request, $product->exists ? $product->rules() : null);
         $before = $id === null ? null : $product->only(['name', 'summary', 'points', 'rule']);
         $campaign = Campaign::from($input['campaign']);
         $isPercent = $input['way'] === 'percent';
@@ -78,13 +78,15 @@ final class PackageFormController
     }
 
     /** @return array<string, mixed> */
-    private function input(Request $request): array
+    private function input(Request $request, ?PackageRule $old): array
     {
+        // A package is for one kind of payer and one type of listing. The first packages are for all, and may stay so.
+        $mayBeAll = fn (bool $wasAll): string => $wasAll ? 'nullable' : 'required';
         $percent = ['required', 'numeric', 'min:0', 'max:100', 'decimal:0,2'];
         $isByDay = Campaign::tryFrom((string) $request->input('campaign'))?->byDay() ?? false;
         $input = $request->validate([
-            'name' => ['required', 'string', 'max:60'], 'summary' => ['nullable', 'string', 'max:160'], 'points' => ['nullable', 'string', 'max:1000'], 'for' => ['nullable', Rule::in(['agent', 'seller'])],
-            'kinds' => ['array'], 'kinds.*' => [Rule::enum(HomeKind::class)], 'campaign' => ['required', Rule::enum(Campaign::class)], 'start' => ['required', 'integer', 'min:1', $isByDay ? 'max:99' : 'max:100'], 'days' => [$isByDay ? 'required' : 'nullable', 'integer', 'min:2', 'max:365'],
+            'name' => ['required', 'string', 'max:60'], 'summary' => ['nullable', 'string', 'max:160'], 'points' => ['nullable', 'string', 'max:1000'], 'for' => [$mayBeAll($old !== null && $old->for === null), Rule::in(['agent', 'seller'])],
+            'kinds' => [$mayBeAll($old !== null && $old->kinds === []), 'array'], 'kinds.*' => [Rule::enum(HomeKind::class)], 'campaign' => ['required', Rule::enum(Campaign::class)], 'start' => ['required', 'integer', 'min:1', $isByDay ? 'max:99' : 'max:100'], 'days' => [$isByDay ? 'required' : 'nullable', 'integer', 'min:2', 'max:365'],
             'credits' => ['required', 'integer', 'min:0', 'max:100000'], 'gift' => ['nullable', 'numeric', 'min:0', 'max:10000'], 'endsFree' => ['required', 'boolean'],
             'way' => ['required', Rule::in(['percent', 'fee'])], 'starts_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.Product::today()->toDateString()],
             'rows' => ['required', 'array', 'min:1', 'max:100'], 'rows.*.upto' => ['required', 'integer', 'min:1', 'max:1000000000', 'distinct'],
@@ -92,7 +94,7 @@ final class PackageFormController
             'admin' => $percent, 'levels' => ['required', 'array', 'size:6'], 'levels.*' => $percent, 'social' => $percent, 'raise' => $percent,
         ], [
             'required' => 'Please fill this in.', 'numeric' => 'Write a number.', 'integer' => 'Write a whole number.', 'decimal' => 'Too many numbers after the point.', 'min' => 'This is too low.', 'max' => 'This is too high.', 'rows.required' => 'Add at least one row.', 'rows.*.upto.distinct' => 'This amount is there twice.',
-            'campaign.required' => 'Choose a package type.', 'name.max' => 'At most 60 letters.', 'summary.max' => 'At most 160 letters.', 'starts_on.after_or_equal' => 'A price cannot start in the past.', 'start.max' => 'Something must be left for the days, so at most 99.',
+            'campaign.required' => 'Choose a package type.', 'for.required' => 'Choose agent or seller.', 'kinds.required' => 'Choose a listing type.', 'name.max' => 'At most 60 letters.', 'summary.max' => 'At most 160 letters.', 'starts_on.after_or_equal' => 'A price cannot start in the past.', 'start.max' => 'Something must be left for the days, so at most 99.',
         ]);
         $levels = array_map(floatval(...), array_values($input['levels']));
 

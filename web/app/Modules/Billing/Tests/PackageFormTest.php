@@ -20,7 +20,7 @@ beforeEach(function (): void {
     $this->hq->forceFill(['last_role' => (string) app(People::class)->add($this->hq, Role::Admin, null, 'active')->id])->save();
     $this->actingAs($this->hq)->withoutMiddleware(EnsureRecentSignIn::class);
     $this->form = fn (array $with = []): array => [
-        'name' => 'Extended Sale', 'summary' => 'Half now', 'points' => "One\nTwo", 'for' => null, 'kinds' => [], 'campaign' => 'extended_sale', 'start' => 50, 'days' => null, 'credits' => 0, 'gift' => null, 'endsFree' => false, 'way' => 'percent', 'starts_on' => '2027-01-20',
+        'name' => 'Extended Sale', 'summary' => 'Half now', 'points' => "One\nTwo", 'for' => 'agent', 'kinds' => ['residential'], 'campaign' => 'extended_sale', 'start' => 50, 'days' => null, 'credits' => 0, 'gift' => null, 'endsFree' => false, 'way' => 'percent', 'starts_on' => '2027-01-20',
         'rows' => [['intro' => '0.128', 'social' => '0.128', 'upto' => 350000], ['intro' => '0.137', 'social' => '0.137', 'upto' => 300000]], 'admin' => 80, 'levels' => [65, 12, 8, 6, 5, 4], 'social' => 20, 'raise' => 50, ...$with,
     ];
 });
@@ -52,7 +52,7 @@ it('says what is wrong, at the right field', function (array $with, string $fiel
 })->with([
     'no name' => [['name' => ''], 'name'], 'no type' => [['campaign' => ''], 'campaign'], 'no start fee' => [['start' => ''], 'start'], 'too much start fee' => [['start' => 101], 'start'], 'nothing left for the days' => [['campaign' => 'accelerated', 'start' => 100, 'days' => 25], 'start'], 'no days' => [['campaign' => 'accelerated'], 'days'],
     'no rows' => [['rows' => []], 'rows'], 'an empty cell' => [['rows' => [['intro' => '', 'social' => '0.1', 'upto' => 300000]]], 'rows.0.intro'], 'the same amount twice' => [['rows' => [['intro' => 1, 'social' => 1, 'upto' => 300000], ['intro' => 1, 'social' => 1, 'upto' => 300000]]], 'rows.0.upto'], 'nothing to pay' => [['rows' => [['intro' => 0, 'social' => 0, 'upto' => 300000]]], 'rows.0.intro'], 'no fee' => [['way' => 'fee', 'rows' => [['upto' => 300000, 'fee' => '']]], 'rows.0.fee'],
-    'more than all' => [['levels' => [65, 12, 8, 6, 5, 5]], 'levels'], 'a gap' => [['levels' => [65, 0, 8, 0, 0, 0]], 'levels.2'], 'five levels' => [['levels' => [65, 12, 8, 6, 5]], 'levels'], 'words' => [['admin' => 'eighty'], 'admin'], 'a price in the past' => [['starts_on' => '2027-01-19'], 'starts_on'], 'an unknown buyer' => [['for' => 'bank'], 'for'],
+    'more than all' => [['levels' => [65, 12, 8, 6, 5, 5]], 'levels'], 'a gap' => [['levels' => [65, 0, 8, 0, 0, 0]], 'levels.2'], 'five levels' => [['levels' => [65, 12, 8, 6, 5]], 'levels'], 'words' => [['admin' => 'eighty'], 'admin'], 'a price in the past' => [['starts_on' => '2027-01-19'], 'starts_on'], 'an unknown buyer' => [['for' => 'bank'], 'for'], 'nobody to pay' => [['for' => null], 'for'], 'no listing type' => [['kinds' => []], 'kinds'],
 ]);
 
 it('sells a package only to the one it is for, and that one wins over the one for both', function (): void {
@@ -63,6 +63,21 @@ it('sells a package only to the one it is for, and that one wins over the one fo
     expect($pick('seller'))->toBe('For sellers')->and($pick('agent'))->toBe('For both');
     Product::query()->where('name', 'For both')->delete();
     expect($pick('agent'))->toBeNull();
+});
+
+it('lets a package that was for everybody stay so, and a new one is for one', function (): void {
+    $one = Product::query()->create(['kind' => Kind::Listing, 'name' => 'Extended Sale', 'is_on' => true, 'rule' => ['campaign' => 'extended_sale', 'first' => 50]]);
+    $this->put("/admin/packages/home/{$one->id}", ($this->form)(['for' => null, 'kinds' => []]))->assertSessionHasNoErrors();
+    expect($one->refresh()->rules())->toMatchObject(['for' => null, 'kinds' => []]);
+    $this->put("/admin/packages/home/{$one->id}", ($this->form)(['for' => 'seller', 'kinds' => ['rural']]))->assertSessionHasNoErrors();
+    $this->put("/admin/packages/home/{$one->id}", ($this->form)(['for' => null, 'kinds' => []]))->assertSessionHasErrors(['for', 'kinds']);
+});
+
+it('uses the row of the amount itself, and the next row one dollar above it', function (): void {
+    $this->post('/admin/packages/home', ($this->form)(['way' => 'fee', 'rows' => [['upto' => 500000, 'fee' => '800'], ['upto' => 600000, 'fee' => '900'], ['upto' => 450000, 'fee' => '750']]]))->assertSessionHasNoErrors();
+    $price = Product::query()->sole()->price();
+    expect(array_column($price->rows, 'upto'))->toBe([450000, 500000, 600000])
+        ->and($price->forHome(450000, Campaign::ExtendedSale))->toBe(75000)->and($price->forHome(450001, Campaign::ExtendedSale))->toBe(80000)->and($price->forHome(500001, Campaign::ExtendedSale))->toBe(90000);
 });
 
 it('is only for the money team', function (): void {

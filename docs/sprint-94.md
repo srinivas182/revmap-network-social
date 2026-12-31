@@ -8,3 +8,13 @@ From Retest 11 of Srajana.
 - **11-6 Business report of an agent.** It counts the same homes as My listings, also those that another agent leads.
 
 Still open: what "Sync with Microbr Pricing" did in the old system.
+
+From Retest 11 of Hitesh, the listing package form.
+
+- **Package for** is Agent or Seller. The first packages are for both and may stay so.
+- **Listing type** says sale or rent: residential rent and commercial rent are new, "Every sale" is gone for a new package. **Package type** follows it: three for a sale, Extended Rent for a rental.
+- **Counts from** is now "This price starts on", with a line on what it is for. A sale already keeps its own copy of the price and percentages.
+- **Tiers** stand from low to high as soon as they are typed. A home of 450,000 uses that row, 450,001 the next one.
+- **SRB and TRB** show the GST: 10% by law, one eleventh of the invoice. It is not a field.
+
+Still open: the percentages of the marketing bonus for the best five. Hitesh gives them, or they stay divided by points.
