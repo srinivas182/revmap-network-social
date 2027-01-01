@@ -27,7 +27,28 @@ final class StayController
         'Breakfast' => 'It is part of the stay', 'EV charger' => 'Charge at the home', 'Home theatre' => 'A film night', 'Pool table' => 'For a rainy day', 'BBQ grill' => 'Cook outside', 'Outdoor playground' => 'For the children', 'Garden view' => 'Green all around', 'Walk to shops' => 'No car needed', 'Gym' => 'Keep moving', 'Air conditioning' => 'Cool on a hot day', 'Self check-in' => 'Arrive when you like', 'Free parking' => 'At the home', 'Backyard' => 'Room to run', 'Wifi' => 'Stay in touch',
     ];
 
-    public function show(Request $request, MapSource $maps, CurrentRole $roles, Shown $shown, Nights $nights, OwnerStripe $stripe, Reviews $reviews, AdvertSpots $adverts, SiteBanners $banners, string $slug): Response
+    /**
+     * The owner pays for this page, so it shows other homes of this owner. Only when the chosen nights are gone, or there are
+     * too many guests, it helps with homes near by.
+     *
+     * @return array{isFree: bool, stays: list<array<string, mixed>>}
+     */
+    private function others(Stay $stay, Trip $trip, Nights $nights, Finder $finder): array
+    {
+        $isGone = $trip->arrive !== null && $trip->leave !== null && (! $nights->isFree($stay, $trip->arrive, $trip->leave) || $trip->guests > (int) $stay->guests);
+        $place = $isGone ? $finder->place($finder->slug($stay)) : null;
+        $card = fn (Stay $one, ?int $price, bool $isWhole): array => ['slug' => $one->slug, 'name' => $one->name(), 'place' => "{$one->suburb} {$one->state}", 'photo' => $one->photos->first()?->url('s'), 'price' => $price, 'isWhole' => $isWhole];
+
+        if ($place !== null) {
+            $found = $finder->find($place, $trip, ['kind' => null, 'has' => [], 'most' => null, 'rooms' => null, 'sort' => 'best'])->reject(fn (array $one): bool => $one['stay']->id === $stay->id)->take(3);
+
+            return ['isFree' => true, 'stays' => array_values($found->map(fn (array $one): array => $card($one['stay'], $one['price']['total'] ?? $one['from'], $one['price'] !== null))->all())];
+        }
+
+        return ['isFree' => false, 'stays' => array_values(Stay::query()->with('photos')->where(['user_id' => $stay->user_id, 'status' => 'live'])->whereKeyNot($stay->id)->orderByDesc('live_at')->orderBy('id')->limit(3)->get()->map(fn (Stay $one): array => $card($one, Price::from($one), false))->all())];
+    }
+
+    public function show(Request $request, MapSource $maps, CurrentRole $roles, Shown $shown, Nights $nights, OwnerStripe $stripe, Reviews $reviews, AdvertSpots $adverts, SiteBanners $banners, Finder $finder, string $slug): Response
     {
         $stay = Stay::query()->with(['photos', 'user'])->where('slug', $slug)->firstOrFail();
         $user = $request->user();
@@ -55,6 +76,7 @@ final class StayController
             'photos' => $stay->photos->map->view()->values(), 'host' => $stay->user->firstName(),
             'trip' => $trip->view(), 'price' => $price, 'isFree' => $trip->arrive === null || $trip->leave === null || $nights->isFree($stay, $trip->arrive, $trip->leave), 'taken' => $nights->taken($stay), 'weekends' => $nights->weekends($stay),
             'adverts' => (object) ($stay->status === 'live' && $stay->postcode !== null ? $adverts->forStay($stay->postcode) : []), 'banners' => (object) $banners->forStay(),
+            'others' => $this->others($stay, $trip, $nights, $finder),
             'map' => $maps->current(), 'near' => $stay->near_lat === null || $stay->near_lng === null ? null : ['lat' => (float) $stay->near_lat, 'lng' => (float) $stay->near_lng],
             'stars' => $reviews->stars([$stay->id])[$stay->id] ?? null, 'friends' => $reviews->friends($user, [$stay->id])[$stay->id] ?? [], 'signedIn' => $user !== null, 'whyReview' => Review::WHY,
             'reviews' => Review::open()->with('trip.guest')->where('stay_id', $stay->id)->orderByDesc('shown_at')->limit(30)->get()->map(fn (Review $one): array => ['id' => $one->id, 'name' => $one->trip->guest->firstName(), 'when' => $one->trip->leave->format('F Y'), 'stars' => $one->stars, 'words' => $one->words, 'answer' => $one->answer])->values(),
