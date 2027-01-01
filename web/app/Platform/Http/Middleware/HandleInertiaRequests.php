@@ -36,6 +36,7 @@ final class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'auth' => ['user' => $user === null ? null : ['name' => $user->name, 'email' => $user->email]],
             'site' => fn (): bool => $this->features->enabled('site.public', $user),
+            'hasStays' => fn (): bool => $this->features->enabled('module.stays', $user),
             'prices' => fn (): bool => $this->features->enabled('billing.on', $user),
             'leads' => fn (): bool => $this->features->enabled('leads.on', $user),
             'flash' => ['message' => fn () => $request->session()->get('message'), 'tone' => fn () => $request->session()->get('tone'), 'live' => fn () => $request->session()->get('live')],

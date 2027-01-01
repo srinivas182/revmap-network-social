@@ -10,8 +10,12 @@ use App\Models\User;
 interface Dues
 {
     /** @return string the address of the page to pay */
-    public function page(User $user, ?int $agencyId, string $name, string $words, int $cents, int $subjectId, string $back): string;
+    public function page(User $user, ?int $agencyId, string $name, string $words, int $cents, int $subjectId, string $back, string $kind = 'member'): string;
 
-    /** Takes the next payment from the card that was used before. False when there is no card to use. */
-    public function again(string $words, int $cents, int $subjectId): bool;
+    /**
+     * Takes the next payment from the card that was used before. False when there is no card to use.
+     *
+     * @param  int|null  $cardOf  what was paid with that card, when it had another number
+     */
+    public function again(string $words, int $cents, int $subjectId, string $kind = 'member', ?int $cardOf = null): bool;
 }

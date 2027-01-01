@@ -13,7 +13,9 @@ final readonly class StaysWork implements ProvidesWork
 {
     public function waiting(): array
     {
-        return array_values(Stay::query()->where(fn ($query) => $query->where('status', 'waiting')->orWhereNotNull('next_links'))->orderBy('sent_at')->limit(200)->get()
-            ->map(fn (Stay $one): WorkItem => new WorkItem("stay.{$one->id}", StaffArea::Listings, $one->status === 'waiting' ? 'A new stay' : 'New link of a stay', $one->name(), $one->status === 'waiting' ? 'May they let it, and is it true?' : 'Does it go to the same owner?', "/admin/stays/{$one->id}", $one->status === 'waiting' ? ($one->sent_at ?? $one->created_at) : $one->updated_at, 24, $one->user_id))->all());
+        $reports = Report::query()->with('stay')->whereNull('done_at')->orderBy('id')->limit(100)->get()->map(fn (Report $one): WorkItem => new WorkItem("stay-report.{$one->id}", StaffArea::Listings, 'A report about a stay', $one->stay->name(), Report::WHY[$one->why] ?? $one->why, '/admin/stays', $one->created_at, 24, $one->stay->user_id))->values()->all();
+
+        return array_merge($reports, array_values(Stay::query()->where(fn ($query) => $query->where('status', 'waiting')->orWhereNotNull('next_links'))->orderBy('sent_at')->limit(200)->get()
+            ->map(fn (Stay $one): WorkItem => new WorkItem("stay.{$one->id}", StaffArea::Listings, $one->status === 'waiting' ? 'A new stay' : 'New link of a stay', $one->name(), $one->status === 'waiting' ? 'May they let it, and is it true?' : 'Does it go to the same owner?', "/admin/stays/{$one->id}", $one->status === 'waiting' ? ($one->sent_at ?? $one->created_at) : $one->updated_at, 24, $one->user_id))->all()));
     }
 }

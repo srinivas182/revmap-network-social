@@ -17,6 +17,7 @@ final readonly class InvoicesController
     public const KINDS = [
         'all' => ['All invoices', 'Every invoice of SRE, the newest first.'],
         'subscription' => ['Subscription invoices', 'What agents and agencies pay by the month or by the year.'],
+        'stay' => ['Stays invoices', 'What owners of holiday homes pay by the month, and for a better place.'],
         'property' => ['Property invoices', 'Packages, offers and extra places that an agent or agency paid for a home.'],
         'seller' => ['Seller Paid invoices', 'Packages that a seller paid, and then gives to an agent.'],
         'early' => ['Early Access invoices', 'What members pay to see homes first.'],
@@ -83,7 +84,7 @@ final readonly class InvoicesController
         $sellers = Prepaid::query()->select('bill_id');
 
         return match ($kind) {
-            'subscription' => $all->where('kind', Kind::Member->value), 'early' => $all->where('kind', Kind::Early->value), 'referral' => $all->where('kind', Kind::Referral->value), 'other' => $all->whereIn('kind', [Kind::Advert->value, Kind::Credits->value]),
+            'subscription' => $all->where('kind', Kind::Member->value), 'stay' => $all->where('kind', Kind::Stay->value), 'early' => $all->where('kind', Kind::Early->value), 'referral' => $all->where('kind', Kind::Referral->value), 'other' => $all->whereIn('kind', [Kind::Advert->value, Kind::Credits->value]),
             'seller' => $all->where('kind', Kind::Listing->value)->whereIn('id', $sellers), 'property' => $all->whereIn('kind', [Kind::Listing->value, Kind::Offers->value, Kind::Boost->value, Kind::Featured->value])->whereNotIn('id', $sellers), default => $all,
         };
     }

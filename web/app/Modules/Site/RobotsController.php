@@ -6,6 +6,7 @@ namespace App\Modules\Site;
 
 use App\Modules\People\Contracts\PublicPeople;
 use App\Modules\Search\Contracts\HomeLists;
+use App\Modules\Stays\Contracts\StayPages;
 use App\Platform\Features\Features;
 use Illuminate\Http\Response;
 
@@ -45,10 +46,15 @@ final class RobotsController
         ]));
     }
 
+    public function stays(StayPages $stays): Response
+    {
+        return $this->list($stays->all(self::EACH));
+    }
+
     public function index(HomeLists $lists): Response
     {
         abort_if($this->isTest(), 404);
-        $maps = ['/sitemaps/pages.xml', '/sitemaps/people.xml'];
+        $maps = ['/sitemaps/pages.xml', '/sitemaps/people.xml', ...($this->features->enabled('module.stays', null) ? ['/sitemaps/stays.xml'] : [])];
 
         for ($after = 0, $n = 0; $n < 500; $n++) {
             $some = $lists->map($after, self::EACH);

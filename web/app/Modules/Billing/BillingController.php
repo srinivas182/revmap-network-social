@@ -27,7 +27,7 @@ final class BillingController
 {
     public function __construct(private readonly CurrentRole $current) {}
 
-    private const SHOW = ['homes' => [Kind::Listing, Kind::Offers, Kind::Boost, Kind::Featured], 'early' => [Kind::Early], 'subscription' => [Kind::Member], 'other' => [Kind::Advert, Kind::Credits, Kind::Referral]];
+    private const SHOW = ['homes' => [Kind::Listing, Kind::Offers, Kind::Boost, Kind::Featured], 'early' => [Kind::Early], 'subscription' => [Kind::Member, Kind::Stay], 'other' => [Kind::Advert, Kind::Credits, Kind::Referral]];
 
     public function index(#[CurrentUser] User $user, Request $request, HomesToPublish $homes, Coming $coming): Response
     {
@@ -118,13 +118,13 @@ final class BillingController
             ! $isPaid => $bill->status === 'moving' ? 'Thank you. Your bank is sending the money. We tell you when it arrives.' : 'We are waiting for your bank. This page changes by itself.',
             $first !== null => 'Paid. Now choose an agent, and give them the home. Your months start on the day it is listed.',
             $bill->kind === Kind::Listing && $bill->lines->contains(fn (BillLine $line): bool => $line->full_amount !== null) => 'Paid. Your '.($bill->lines->count() === 1 ? 'home goes' : 'homes go').' live in a moment.',
-            $bill->kind === Kind::Advert => 'Paid. We check your advert before it shows.', $bill->kind === Kind::Member => 'Paid. Thank you. Your subscription is running.', $bill->kind === Kind::Credits => 'Paid. Your credits are ready.', $bill->kind === Kind::Early => 'Paid. You see homes before everyone else now.', $bill->kind === Kind::Offers => 'Paid. Now open the offers with the last button.', $bill->kind->isForDays() => 'Paid. It starts now, and you see what it does here.', default => 'Thank you, it is paid.',
+            $bill->kind === Kind::Advert => 'Paid. We check your advert before it shows.', $bill->kind === Kind::Member => 'Paid. Thank you. Your subscription is running.', $bill->kind === Kind::Stay => 'Paid. Thank you. It counts from now.', $bill->kind === Kind::Credits => 'Paid. Your credits are ready.', $bill->kind === Kind::Early => 'Paid. You see homes before everyone else now.', $bill->kind === Kind::Offers => 'Paid. Now open the offers with the last button.', $bill->kind->isForDays() => 'Paid. It starts now, and you see what it does here.', default => 'Thank you, it is paid.',
         };
 
         $isPaid && ($live = self::live($bill)) !== null && $request->session()->flash('live', $live);
 
         return redirect(match (true) {
-            ! $isPaid => "/billing/{$id}", $first !== null => $first->back, $bill->kind === Kind::Listing && $this->current->get()?->role === Role::Seller => '/sell', $bill->kind === Kind::Listing => '/listings', $bill->kind === Kind::Member => '/subscription', $bill->kind === Kind::Credits => '/ai-credits', $bill->kind === Kind::Early => '/early/homes', $bill->kind === Kind::Offers => '/offers/setup/'.$bill->lines->first()?->subject_id.'?plan=1', $bill->kind->isForDays() => '/boosts', $bill->kind === Kind::Advert => '/my-adverts', default => "/billing/{$id}",
+            ! $isPaid => "/billing/{$id}", $first !== null => $first->back, $bill->kind === Kind::Listing && $this->current->get()?->role === Role::Seller => '/sell', $bill->kind === Kind::Listing => '/listings', $bill->kind === Kind::Member => '/subscription', $bill->kind === Kind::Stay => '/host/fees', $bill->kind === Kind::Credits => '/ai-credits', $bill->kind === Kind::Early => '/early/homes', $bill->kind === Kind::Offers => '/offers/setup/'.$bill->lines->first()?->subject_id.'?plan=1', $bill->kind->isForDays() => '/boosts', $bill->kind === Kind::Advert => '/my-adverts', default => "/billing/{$id}",
         })->with('message', isset($live) ? null : $words);
     }
 

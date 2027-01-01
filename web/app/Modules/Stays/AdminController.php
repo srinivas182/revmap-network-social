@@ -27,6 +27,7 @@ final class AdminController
         return Inertia::render('stays/admin', [
             'numbers' => ['waiting' => (int) ($counts['waiting'] ?? 0), 'live' => (int) ($counts['live'] ?? 0), 'drafts' => (int) ($counts['draft'] ?? 0), 'links' => Stay::query()->whereNotNull('next_links')->count(), 'hosts' => Stay::query()->distinct()->count('user_id')],
             'stays' => $stays->map(fn (Stay $one): array => ['id' => $one->id, 'name' => $one->name(), 'place' => "{$one->suburb} {$one->state}", 'host' => $one->user->name, 'status' => $one->status, 'newLink' => $one->next_links !== null, 'photo' => $one->photos->first()?->url('s'), 'at' => ($one->sent_at ?? $one->created_at)->toIso8601String()])->values(),
+            'reports' => Report::query()->with('stay')->whereNull('done_at')->orderBy('id')->limit(100)->get()->map(fn (Report $one): array => ['id' => $one->id, 'why' => Report::WHY[$one->why] ?? $one->why, 'words' => $one->words, 'stay' => $one->stay->name(), 'stayId' => $one->stay_id, 'at' => $one->created_at->toIso8601String()])->values(),
             'terms' => ['owner' => Terms::now('owner'), 'guest' => Terms::now('guest')],
         ]);
     }
@@ -40,7 +41,7 @@ final class AdminController
         $used = $sites !== [] && Stay::query()->where('user_id', '<>', $stay->user_id)->where(fn ($query) => $query->whereIn('site_link', $sites)->orWhereIn('pay_link', $sites))->exists();
 
         return Inertia::render('stays/check', [
-            'stay' => ['id' => $stay->id, 'name' => $stay->name(), 'status' => $stay->status, 'address' => $stay->address(), 'nextLinks' => $stay->next_links, 'reason' => $stay->reason, 'rightWords' => Lists::RIGHTS[$stay->right] ?? null, 'paysWords' => Lists::PAYS[$stay->pays] ?? null, 'cancelWords' => $stay->cancel === 'own' ? $stay->cancel_words : (Lists::CANCEL[$stay->cancel] ?? null), 'needsNumber' => $stay->needsNumber(), ...$stay->only(['about', 'kind', 'guests', 'bedrooms', 'beds', 'baths', 'features', 'prices', 'cleaning', 'bond', 'part', 'site_link', 'pay_link', 'registration', 'house_rules'])],
+            'stay' => ['id' => $stay->id, 'name' => $stay->name(), 'slug' => $stay->slug, 'status' => $stay->status, 'address' => $stay->address(), 'nextLinks' => $stay->next_links, 'reason' => $stay->reason, 'rightWords' => Lists::RIGHTS[$stay->right] ?? null, 'paysWords' => Lists::PAYS[$stay->pays] ?? null, 'cancelWords' => $stay->cancel === 'own' ? $stay->cancel_words : (Lists::CANCEL[$stay->cancel] ?? null), 'needsNumber' => $stay->needsNumber(), ...$stay->only(['about', 'kind', 'guests', 'bedrooms', 'beds', 'baths', 'features', 'prices', 'cleaning', 'bond', 'part', 'site_link', 'pay_link', 'registration', 'house_rules'])],
             'photos' => $stay->photos->map->view()->values(), 'papers' => array_column($stay->proof, 'name'),
             'host' => ['name' => $stay->user->name, 'email' => $stay->user->email, 'since' => $stay->user->created_at->toIso8601String(), 'others' => Stay::query()->where('user_id', $stay->user_id)->where('id', '<>', $stay->id)->where('status', 'live')->count()],
             'agreed' => $agreed === null ? null : ['name' => $agreed->name, 'version' => $agreed->version, 'at' => $agreed->created_at->toIso8601String()],
@@ -64,6 +65,17 @@ final class AdminController
         ($input['links'] ?? false) ? $desk->decideLinks($user, $stay, (bool) $input['ok'], $input['reason'] ?? null) : $desk->decide($user, $stay, (bool) $input['ok'], $input['reason'] ?? null);
 
         return redirect('/admin/stays')->with('message', 'Saved. The owner hears from us.');
+    }
+
+    /** A report was read. The home stays, or a person takes it off the site. */
+    public function reportDone(#[CurrentUser] User $user, Request $request, Desk $desk, int $id): RedirectResponse
+    {
+        $input = $request->validate(['off' => ['required', 'boolean'], 'reason' => ['required_if:off,true', 'nullable', 'string', 'min:5', 'max:300']], ['reason.required_if' => 'Tell the owner why.']);
+        $report = Report::query()->with('stay')->whereNull('done_at')->findOrFail($id);
+        $input['off'] && $desk->takeOff($user, $report->stay, (string) $input['reason']);
+        $report->update(['done_at' => now(), 'done_by' => $user->id]);
+
+        return back()->with('message', $input['off'] ? 'The stay is off the site. The owner hears why.' : 'Done. The stay stays.');
     }
 
     /** New words are a new version. Who agreed before keeps the words of that day. */
