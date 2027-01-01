@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 /** The steps of a stay: a draft, a look by SRE, and then on the site. */
 final readonly class Desk
 {
-    public function __construct(private Notifier $notifier, private SafeFiles $files, private Audit $audit) {}
+    public function __construct(private Notifier $notifier, private SafeFiles $files, private Audit $audit, private Spot $spot, private Fees $fees) {}
 
     /** The stay of this person, or nothing. */
     public function mine(User $user, int $id): Stay
@@ -59,9 +59,11 @@ final readonly class Desk
             $stay = Stay::query()->where('status', 'waiting')->lockForUpdate()->findOrFail($stay->id);
             abort_if($stay->user_id === $by->id, 403, 'This is your own home. Another person must look.');
             $stay->update(['status' => $isOk ? 'live' : 'more', 'slug' => $isOk ? $this->slug($stay) : $stay->slug, 'reason' => $isOk ? null : $reason, 'decided_at' => now(), 'decided_by' => $by->id, 'live_at' => $isOk ? now() : $stay->live_at]);
+            $isOk && $this->spot->mark($stay);
+            $isLive = $isOk && $this->fees->begin($stay);
             $this->audit->record($isOk ? 'stay.live' : 'stay.more', "stay:{$stay->id}", reason: $reason);
             $isOk
-                ? $this->tell($stay, 'live', 'Your stay is on the site', ["{$stay->name()} is live. Guests can find it now.", 'You can change photos, prices and words at any time.'], 'Open my stay')
+                ? ($isLive ? $this->tell($stay, 'live', 'Your stay is on the site', ["{$stay->name()} is live. Guests can find it now.", 'You can change photos, prices and words at any time.'], 'Open my stay') : $this->tell($stay, 'pay', 'Your stay is ready', ["We looked at {$stay->name()}, and all is good.", 'Pay the first month, and guests see it at once.'], 'Open my stay'))
                 : $this->tell($stay, 'more', 'We need something more', ["We looked at {$stay->name()}.", (string) $reason], 'Change it');
         });
     }
@@ -74,6 +76,16 @@ final readonly class Desk
         $stay->update([...($isOk ? $stay->next_links : []), 'next_links' => null]);
         $this->audit->record($isOk ? 'stay.links-ok' : 'stay.links-refused', "stay:{$stay->id}", reason: $reason);
         $this->tell($stay, 'links', $isOk ? 'Your new link is in use' : 'Your new link is not in use', [$stay->name(), $isOk ? 'Guests go to the new link from now on.' : 'The old link stays. '.$reason], 'Open my stay');
+    }
+
+    /** Something is wrong with a home that is live. The owner changes it and sends it again. */
+    public function takeOff(User $by, Stay $stay, string $reason): void
+    {
+        abort_unless(in_array($stay->status, ['live', 'off', 'unpaid'], true), 409, 'It is off the site already.');
+        $this->fees->pause($stay);
+        $stay->update(['status' => 'more', 'reason' => $reason]);
+        $this->audit->record('stay.taken-off', "stay:{$stay->id}", reason: $reason);
+        $this->tell($stay, 'more', 'Your stay is off the site', ["We had to take {$stay->name()} off the site.", $reason, 'Change it, and send it to us again.'], 'Change it');
     }
 
     public function remove(Stay $stay): void

@@ -7,7 +7,7 @@ import { TextArea } from '@/ui/text-area';
 import { dollars, statusWords, type Shot, type Status } from './parts';
 
 type Links = { site_link: string | null; pay_link: string | null };
-type Stay = Links & { id: number; name: string; status: Status; address: string; nextLinks: Links | null; reason: string | null; rightWords: string | null; paysWords: string | null; cancelWords: string | null; needsNumber: boolean; about: string | null; kind: string | null; guests: number | null; bedrooms: number | null; beds: number | null; baths: number | null; features: string[]; prices: Record<string, number>; cleaning: number | null; bond: number | null; part: number | null; registration: string | null; house_rules: string | null };
+type Stay = Links & { id: number; name: string; slug: string; status: Status; address: string; nextLinks: Links | null; reason: string | null; rightWords: string | null; paysWords: string | null; cancelWords: string | null; needsNumber: boolean; about: string | null; kind: string | null; guests: number | null; bedrooms: number | null; beds: number | null; baths: number | null; features: string[]; prices: Record<string, number>; cleaning: number | null; bond: number | null; part: number | null; registration: string | null; house_rules: string | null };
 type Props = { stay: Stay; photos: Shot[]; papers: string[]; host: { name: string; email: string; since: string; others: number }; agreed: { name: string; version: number; at: string } | null; doubts: string[]; isMine: boolean };
 
 const Line = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="grid gap-x-4 border-t border-line py-2.5 first:border-0 sm:grid-cols-[11rem_1fr]"><dt className="text-ink-soft">{label}</dt><dd className="font-medium wrap-anywhere">{children}</dd></div>;
@@ -22,7 +22,7 @@ export default function CheckStay({ stay, photos, papers, host, agreed, doubts, 
         <>
             <Head title={stay.name} />
             <Link href="/admin/stays" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Stays</Link>
-            <div className="mb-4 flex flex-wrap items-center gap-3"><h1 className="text-2xl font-bold sm:text-3xl">{stay.name}</h1><Badge tone={statusWords[stay.status][1]}>{statusWords[stay.status][0]}</Badge></div>
+            <div className="mb-4 flex flex-wrap items-center gap-3"><h1 className="text-2xl font-bold sm:text-3xl">{stay.name}</h1><Badge tone={statusWords[stay.status][1]}>{statusWords[stay.status][0]}</Badge><a href={`/stays/${stay.slug}`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center gap-2 font-semibold text-action-dark hover:underline">See the page<ExternalLink size={17} aria-hidden /></a></div>
             {doubts.length > 0 && <div className="mb-4"><Notice tone="warn"><strong>Look closer</strong><ul className="mt-1 list-disc pl-5">{doubts.map((one) => <li key={one}>{one}</li>)}</ul></Notice></div>}
             <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">

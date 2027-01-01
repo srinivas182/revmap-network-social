@@ -3,7 +3,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { newKey } from '@/lib/waiting-list';
 import { ask } from '@/pages/records/parts';
-import { Button } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Notice } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField, Toggle } from '@/ui/field';
@@ -17,7 +17,7 @@ import { dollars, StayHead, statusWords, type Shot, type Status, type Terms } fr
 
 type Words = Record<string, string>;
 type Stay = {
-    id: number; name: string; status: Status; reason: string | null; address: string; nextLinks: { site_link: string | null; pay_link: string | null } | null; proof: string[]; needsNumber: boolean;
+    id: number; slug: string; name: string; status: Status; reason: string | null; address: string; nextLinks: { site_link: string | null; pay_link: string | null } | null; proof: string[]; needsNumber: boolean;
     title: string | null; about: string | null; kind: string | null; is_room: boolean; unit: string | null; street_number: string | null; street: string | null; suburb: string | null; state: string | null; postcode: string | null;
     guests: number | null; bedrooms: number | null; beds: number | null; baths: number | null; cars: number | null; features: string[]; prices: Record<string, number>; asks_longer: boolean; cleaning: number | null; bond: number | null; min_nights: number;
     pays: string | null; part: number | null; now_off: number | null; cancel: string | null; cancel_words: string | null; site_link: string | null; pay_link: string | null; arrive: string; leave: string; house_rules: string | null; registration: string | null; video: string | null; tour: string | null; private_notes: string | null; right: string | null;
@@ -47,7 +47,7 @@ export default function EditStay(props: Props) {
         <>
             <Head title={stay.name} />
             <Link href="/host" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-stay-dark hover:underline"><ArrowLeft size={18} aria-hidden />My stays</Link>
-            <StayHead title={stay.name} action={<Badge tone={tone}>{words}</Badge>}>{locked ? 'You can change it again when we have answered.' : 'Saved with each Continue. Leave and come back any time.'}</StayHead>
+            <StayHead title={stay.name} action={<span className="flex items-center gap-3"><Badge tone={tone}>{words}</Badge><a href={`/stays/${stay.slug}`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center gap-2 font-semibold text-white underline">See the page</a></span>}>{locked ? 'You can change it again when we have answered.' : 'Saved with each Continue. Leave and come back any time.'}</StayHead>
             {stay.status === 'more' && stay.reason && <div className="mb-4"><Notice tone="warn"><strong>SRE asks:</strong> {stay.reason} Change it, and send it again under Send.</Notice></div>}
             {stay.nextLinks && <div className="mb-4"><Notice>We look at your new link first. Until then guests go to the old one.</Notice></div>}
             {locked ? <Card><p className="text-lg"><strong>SRE looks at your stay now.</strong> We check that you may let it and that the links are yours. You hear from us by email.</p></Card> : (
@@ -70,7 +70,7 @@ export default function EditStay(props: Props) {
                 </div>
             )}
             <div className="mt-5 flex flex-wrap gap-2.5">
-                {(stay.status === 'live' || stay.status === 'off') && <Button look="line" onClick={() => router.put(`/host/stays/${stay.id}/turn`, { on: stay.status === 'off' }, { preserveScroll: true })}>{stay.status === 'live' ? 'Take it off the site' : 'Put it on the site again'}</Button>}
+                {(stay.status === 'live' || stay.status === 'off' || stay.status === 'unpaid') && <ButtonLink look="line" href="/host/fees">{stay.status === 'live' ? 'Fee, boost and pause' : stay.status === 'off' ? 'Bring it back' : 'Pay and show it again'}</ButtonLink>}
                 {stay.title !== null && <Button look="line" onClick={() => router.post(`/host/stays/${stay.id}/copy`)}>Make a copy</Button>}
                 <Button look="line" className="text-bad" onClick={() => setLeaving(true)}>Delete</Button>
             </div>
@@ -187,7 +187,7 @@ function PriceStep({ stay, back, next }: StepProps) {
         <form noValidate className="space-y-5" onSubmit={form.submit}>
             <div className="grid gap-4 sm:grid-cols-2"><TextField label="Price for 1 night ($)" required {...form.number('p1')} error={form.errors['prices.1']} /><TextField label="Cleaning, once ($)" help="And every other fee that each guest must pay. By law the price must show them." {...form.number('cleaning')} /></div>
             {one > 0 && <p className="rounded-2xl bg-stay-soft px-4 py-3 text-lg">A guest sees <strong>{dollars(sum)}</strong> for 1 night, all in.</p>}
-            <fieldset><legend className="text-lg font-bold">Better price for more nights</legend><p className="mb-3 text-ink-soft">The price for all nights together. Empty: we count 1 night again and again.</p><div className="grid grid-cols-2 gap-3 sm:grid-cols-5">{nights.slice(1).map((many) => <TextField key={many} label={`${many} nights ($)`} placeholder={one > 0 ? String(one * many) : ''} {...form.number(`p${many}`)} error={form.errors[`prices.${many}`]} />)}</div></fieldset>
+            <fieldset><legend className="text-lg font-bold">Better price for more nights</legend><p className="mb-3 text-ink-soft">The price for all nights together. Empty: each night costs as much as in the shorter stay before it.</p><div className="grid grid-cols-2 gap-3 sm:grid-cols-5">{nights.slice(1).map((many) => <TextField key={many} label={`${many} nights ($)`} placeholder={one > 0 ? String(one * many) : ''} {...form.number(`p${many}`)} error={form.errors[`prices.${many}`]} />)}</div></fieldset>
             <div className="grid gap-4 sm:grid-cols-2"><SelectField label="Shortest stay" options={[1, 2, 3, 4, 5, 6, 7, 14, 28].map((many) => ({ value: String(many), label: many === 1 ? '1 night' : `${many} nights` }))} {...form.box('min_nights')} /><TextField label="Bond ($)" help="You hold it and give it back. SRE has nothing to do with it." {...form.number('bond')} /></div>
             <div className="flex min-h-14 items-center justify-between gap-3 rounded-2xl bg-canvas px-4 py-2"><span><strong className="block">Longer than 7 nights: ask me</strong><span className="text-sm text-ink-soft">Guests see “Contact the owner” in place of a price.</span></span><Toggle label="Longer than 7 nights: ask me" on={Boolean(data.asks_longer)} onChange={(on) => form.setData('asks_longer', on)} /></div>
             <Foot back={back} busy={form.processing} />

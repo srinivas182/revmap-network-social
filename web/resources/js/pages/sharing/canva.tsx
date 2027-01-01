@@ -1,8 +1,8 @@
 import { Head, router } from '@inertiajs/react';
+import { ChooseField, homeChoice } from '@/ui/choose-field';
 import { Download } from '@/ui/icons';
 import { Card, Empty, PageTitle } from '@/ui/card';
 import { CopyButton } from '@/ui/copy-button';
-import { SelectField } from '@/ui/field';
 
 type Home = { id: number; address: string; photos: string[]; link: string; words: string };
 
@@ -23,7 +23,7 @@ export default function Canva({ homes, home }: { homes: Record<string, string>; 
             <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     <Card title="1. Choose a home">
-                        {list.length === 0 ? <Empty title="No home yet">When a home is on the site, you find its photos and words here.</Empty> : <SelectField label="Home" options={[{ value: '', label: 'Choose a home' }, ...list.map(([value, label]) => ({ value, label }))]} value={home === null ? '' : String(home.id)} onChange={(event) => router.get('/share/canva', event.target.value === '' ? {} : { home: event.target.value }, { preserveScroll: true })} />}
+                        {list.length === 0 ? <Empty title="No home yet">When a home is on the site, you find its photos and words here.</Empty> : <ChooseField label="Home" none="Choose a home" choices={list.map(([value, label]) => homeChoice(value, label))} value={home === null ? '' : String(home.id)} onChange={(value) => router.get('/share/canva', value === '' ? {} : { home: value }, { preserveScroll: true })} />}
                     </Card>
                     {home && <Card title="2. Take along">
                         <p className="mb-1.5 font-medium">Words, with your own link</p>

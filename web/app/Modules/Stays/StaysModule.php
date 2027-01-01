@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Modules\Stays;
 
+use App\Modules\Stays\Contracts\StayPages;
+use App\Platform\Features\Feature;
+use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
+use Illuminate\Console\Scheduling\Schedule;
 
 final class StaysModule extends Module
 {
@@ -28,15 +32,30 @@ final class StaysModule extends Module
         return 'Homes for a holiday. SRE advertises them for a fixed fee a month. Guests book and pay with the owner.';
     }
 
+    public function features(): array
+    {
+        return [new Feature('stays.fee', 'Monthly fee for stays', 'Owners pay for each home by the month. While this is off, stays are free and nobody is asked.')];
+    }
+
     public function settings(): array
     {
-        return [new SettingDefinition('stays.number-states', 'States where a stay needs a registration number', 'With a comma between them, such as NSW,WA. Without the number a home there cannot go live.', 'text', 'NSW,WA', ['max:40', 'regex:/^[A-Z]{2,3}(,\s?[A-Z]{2,3})*$/'])];
+        return [
+            new SettingDefinition('stays.fee-one', 'Fee for one home, in dollars a month', 'With GST. A new amount counts from the next payment of each owner.', 'integer', 39, ['min:1', 'max:2000'], normal: [15, 150]),
+            new SettingDefinition('stays.fee-two', 'Fee for each home when an owner has 2 to 5', 'With GST, in dollars a month.', 'integer', 35, ['min:1', 'max:2000'], normal: [15, 150]),
+            new SettingDefinition('stays.fee-six', 'Fee for each home when an owner has 6 or more', 'With GST, in dollars a month.', 'integer', 29, ['min:1', 'max:2000'], normal: [10, 150]),
+            new SettingDefinition('stays.year-months', 'A year costs as much as this many months', 'With 10, two months are free.', 'integer', 10, ['min:6', 'max:12'], normal: [9, 12]),
+            new SettingDefinition('stays.hide-days', 'Days until a home that is not paid is hidden', 'The owner hears it on the day, and again before. It is back at once when it is paid.', 'integer', 2, ['min:1', 'max:60'], normal: [1, 14]),
+            new SettingDefinition('stays.feature-times', 'A featured home pays this many times the fee', 'With 2, an owner with one home pays twice the fee for that month. It has a larger card and stands on top.', 'integer', 2, ['min:2', 'max:20'], normal: [2, 5]),
+            new SettingDefinition('stays.share-levels', 'Part of the fee for who introduced the owner, in percent', 'One number for one level, such as 30. More levels with a comma, such as 30,5,3. It is a part of our fee without GST, never of a booking.', 'text', '30', ['max:40', 'regex:/^\d{1,2}(\.\d{1,2})?(,\s?\d{1,2}(\.\d{1,2})?){0,5}$/']),
+            new SettingDefinition('stays.wait-days', 'Days before such a part is ready', 'Counted from the payment, in case money goes back.', 'integer', 14, ['min:0', 'max:120'], normal: [7, 60]),
+            new SettingDefinition('stays.number-states', 'States where a stay needs a registration number', 'With a comma between them, such as NSW,WA. Without the number a home there cannot go live.', 'text', 'NSW,WA', ['max:40', 'regex:/^[A-Z]{2,3}(,\s?[A-Z]{2,3})*$/']),
+        ];
     }
 
     public function menuFor(RoleContext $role): array
     {
         return match ($role->role) {
-            Role::Host => [new MenuItem('My stays', '/host', 'stays', 10)],
+            Role::Host => [new MenuItem('My stays', '/host', 'stays', 10), new MenuItem('Calendar', '/host/calendar', 'visits', 11), ...(app(Features::class)->enabled('stays.fee', auth()->user()) ? [new MenuItem('Fees and boost', '/host/fees', 'boosts', 12)] : [])],
             Role::Guest => [new MenuItem('My trips', '/trips', 'stays', 10)],
             Role::Admin => [new MenuItem('Stays', '/admin/stays', 'stays', 17, StaffArea::Listings)],
             default => [],
@@ -45,7 +64,23 @@ final class StaysModule extends Module
 
     public function listeners(): array
     {
-        return ['account.erased' => [OnAccountErased::class]];
+        return ['account.erased' => [OnAccountErased::class], 'billing.paid' => [OnPaid::class], 'billing.dropped' => [OnDropped::class], 'billing.received' => [OnReceipt::class], 'billing.changed' => [OnReceipt::class]];
+    }
+
+    public function bindings(): array
+    {
+        return [StayPages::class => Pages::class];
+    }
+
+    public function commands(): array
+    {
+        return [ReadCalendarsCommand::class, LookAtFeesCommand::class];
+    }
+
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->command('stays:calendars')->everyFifteenMinutes()->withoutOverlapping(10)->onOneServer();
+        $schedule->command('stays:fees')->dailyAt('08:20')->timezone('Australia/Sydney')->onOneServer();
     }
 
     public function work(): string

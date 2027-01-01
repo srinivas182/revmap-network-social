@@ -27,6 +27,7 @@ Route::middleware('module:site.public')->group(function (): void {
         Route::get('/sitemap.xml', 'index');
         Route::get('/sitemaps/pages.xml', 'pages');
         Route::get('/sitemaps/people.xml', 'people');
+        Route::get('/sitemaps/stays.xml', 'stays');
         Route::get('/sitemaps/homes-{after}.xml', 'homes')->whereNumber('after');
     });
 });

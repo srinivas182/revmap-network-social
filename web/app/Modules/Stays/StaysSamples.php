@@ -55,7 +55,7 @@ final readonly class StaysSamples implements AddsSamples, ProvidesSamples
         ['host3', 'live', 'Pool house under the palms', 'Villa', 'Broome', 'WA', '6725', 6, 3, 610, '1566073771259-6a8506099945', ['Pool', 'Air conditioning', 'Outdoor shower'], null],
     ];
 
-    public function __construct(private Memberships $people, private PictureMaker $pictures, private Features $features) {}
+    public function __construct(private Memberships $people, private PictureMaker $pictures, private Features $features, private Spot $spot) {}
 
     public function order(): int
     {
@@ -71,12 +71,37 @@ final readonly class StaysSamples implements AddsSamples, ProvidesSamples
     {
         $this->features->isTouched('module.stays') || $this->features->change('module.stays', Audience::Everyone, 'Test site, sprint 108.1');
 
+        $this->features->isTouched('stays.fee') || $this->features->change('stays.fee', Audience::Everyone, 'Test site, sprint 108.5');
+
         $this->person('guest', 'Mia Holiday', Role::Guest);
         $owners = ['host' => $this->person('host', 'Emily Stone', Role::Host), 'host2' => $this->person('host2', 'David Lake', Role::Host), 'host3' => $this->person('host3', 'Grace Palmer', Role::Host)];
+        Stay::query()->whereIn('user_id', array_column($owners, 'id'))->where('status', 'live')->whereNull('near_lat')->get()->each(fn (Stay $one) => $this->spot->mark($one));
+        Stay::query()->whereIn('user_id', array_column($owners, 'id'))->where('status', 'live')->whereDoesntHave('blocks')->get()->each(fn (Stay $one) => $this->close($one));
         $there = Stay::query()->whereIn('user_id', array_column($owners, 'id'))->pluck('title')->all();
 
         foreach (self::HOMES as $at => $home) {
             in_array($home[2], $there, true) || $this->stay($owners[$home[0]], $at, $home);
+        }
+
+        $this->fees();
+    }
+
+    /** Every live home has its free month. One is featured, and two are boosted. */
+    private function fees(): void
+    {
+        foreach (Stay::query()->whereIn('status', ['live', 'off'])->whereNotIn('id', Plan::query()->select('stay_id'))->orderBy('id')->get() as $at => $stay) {
+            Plan::query()->create(['stay_id' => $stay->id, 'status' => 'free', 'until' => Nights::today()->addDays(12 + $at)]);
+            $month = Nights::today()->addMonthNoOverflow();
+            $stay->title === 'White villa with a long pool' && $stay->update(['featured_until' => $month]);
+            in_array($stay->title, ['Glass house near the beach', 'Forest cabin with a fire'], true) && $stay->update(['boost' => $stay->bedrooms * 10, 'boosted_until' => $month]);
+        }
+    }
+
+    /** Some nights are taken, each home at other times. */
+    private function close(Stay $stay): void
+    {
+        foreach ([[$stay->id % 9 + 2, 3], [$stay->id % 11 + 16, 4], [$stay->id % 7 + 34, 7], [$stay->id % 13 + 60, 2]] as [$in, $long]) {
+            Block::query()->create(['stay_id' => $stay->id, 'starts' => Nights::today()->addDays($in)->toDateString(), 'ends' => Nights::today()->addDays($in + $long)->toDateString()]);
         }
     }
 
@@ -106,13 +131,15 @@ final readonly class StaysSamples implements AddsSamples, ProvidesSamples
             'site_link' => 'https://www.socialrealestate.ai', 'house_rules' => 'No parties. Quiet after 10 pm.', 'right' => 'owner', 'sent_at' => $status === 'draft' ? null : now()->subHours(5), 'live_at' => $status === 'live' ? now()->subDays($at + 1) : null, 'decided_at' => $status === 'live' ? now()->subDays($at + 1) : null,
         ]);
 
-        $photos = ['Outside' => $front, ...($status === 'draft' ? [] : array_map(fn (array $ids): string => $ids[$at % count($ids)], self::ROOMS)), ...($near === null ? [] : ['Nearby' => $near])];
+        $photos = ['Outside' => $front, ...($status === 'draft' ? [] : array_replace(array_map(fn (array $ids): string => $ids[$at % count($ids)], self::ROOMS), ['Bedroom 2' => self::ROOMS['Bedroom 2'][($at + 1) % 3]])), ...($near === null ? [] : ['Nearby' => $near])];
 
         foreach (array_keys($photos) as $position => $room) {
             $photo = StockPhoto::home($photos[$room]);
             $photo === null || $stay->photos()->create([...$this->pictures->make("stays/{$stay->id}", $photo, Photo::SIZES), 'key' => (string) Str::uuid(), 'room' => $room, 'position' => $position]);
         }
 
+        $status === 'live' && $this->spot->mark($stay);
+        $status === 'live' && $this->close($stay);
         $terms = Terms::now('owner');
         $status === 'draft' || Agreement::query()->create(['stay_id' => $stay->id, 'user_id' => $host->id, 'name' => $host->name, ...$terms]);
     }

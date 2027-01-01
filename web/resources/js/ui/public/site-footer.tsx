@@ -3,15 +3,15 @@ import { Link, usePage } from '@inertiajs/react';
 import { askAgain } from './cookie-choice';
 
 // Only pages that exist. "site" marks the ones that open with the public website.
-const groups: [string, [string, string, ('site' | 'prices' | 'help' | 'wall' | 'clubs' | 'sums')?][]][] = [
+const groups: [string, [string, string, ('site' | 'prices' | 'help' | 'wall' | 'clubs' | 'sums' | 'hasStays')?][]][] = [
     ['Company', [['About Us', '/about'], ['FAQs', '/faqs'], ['Prices', '/prices', 'prices'], ['Calculators', '/calculators', 'sums'], ['Recognition wall', '/thanks', 'wall'], ['Community groups', '/groups', 'clubs'], ['Contact Us', '/contact']]],
     ['All Member Access', [['Agency login', '/login'], ['Agent login', '/login'], ['Socialiser / Member login', '/login'], ['Join Now', '/join']]],
     ['Support', [['Help', '/help', 'help'], ['Privacy Policy', '/privacy-policy'], ['Terms of Use', '/terms-and-conditions']]],
-    ['Search', [['Buy Properties', '/search?market=buy'], ['Rentals', '/search?market=rent'], ['Sold Properties', '/search?market=sold'], ['Compare Agents', '/agents', 'site'], ['Become a Socialiser', '/for/socialisers', 'site']]],
+    ['Search', [['Buy Properties', '/search?market=buy'], ['Rentals', '/search?market=rent'], ['Sold Properties', '/search?market=sold'], ['Stays', '/stays', 'hasStays'], ['Compare Agents', '/agents', 'site'], ['Become a Socialiser', '/for/socialisers', 'site']]],
 ];
 
 export function SiteFooter() {
-    const on = usePage().props as unknown as { site: boolean; prices: boolean; help: boolean; wall: boolean; clubs: boolean; tools: { sums: boolean }; measure?: object | null };
+    const on = usePage().props as unknown as { site: boolean; hasStays: boolean; prices: boolean; help: boolean; wall: boolean; clubs: boolean; tools: { sums: boolean }; measure?: object | null };
     return (
         <footer className="look-large bg-[#2aa87f] px-5 pt-9 pb-6 font-medium text-white md:px-[4%]">
             <div className="mx-auto grid max-w-[1500px] grid-cols-2 gap-x-6 gap-y-7 lg:grid-cols-[2fr_1fr_1.2fr_1fr_1fr]">

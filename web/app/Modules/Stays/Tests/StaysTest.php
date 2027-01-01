@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\People\Contracts\Memberships;
+use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Stays\Agreement;
 use App\Modules\Stays\Photo;
+use App\Modules\Stays\Report;
+use App\Modules\Stays\Spot;
 use App\Modules\Stays\Stay;
 use App\Modules\Stays\StaysWork;
 use App\Modules\Stays\Terms;
@@ -163,4 +166,54 @@ it('deletes the photos and papers with the stay', function (): void {
     $this->get(Photo::query()->firstOrFail()->url('s'))->assertOk();
     $this->delete("/host/stays/{$stay->id}")->assertRedirect('/host');
     expect(Stay::query()->count())->toBe(0)->and(Storage::disk('local')->allFiles('stay-proofs'))->toBe([])->and(Photo::query()->count())->toBe(0)->and($kept())->toBe(0);
+});
+
+it('shows the page of a stay, with the whole price and without the street', function (): void {
+    $stay = ($this->ready)(['prices' => ['1' => 598, '3' => 1690], 'cleaning' => 120, 'private_notes' => 'The key is under the pot']);
+    $this->get("/stays/{$stay->slug}")->assertOk()->assertInertia(fn ($page) => $page->where('isMine', true)->where('stay.status', 'draft'));
+    auth()->logout();
+    $this->get("/stays/{$stay->slug}")->assertNotFound();
+    ($this->send)($stay);
+    $this->actingAs(($this->staff)())->post("/admin/stays/{$stay->id}", ['ok' => true]);
+    auth()->logout();
+    $slug = $stay->refresh()->slug;
+    $days = fn (int $from, int $nights): string => 'arrive='.now()->addDays($from)->toDateString().'&leave='.now()->addDays($from + $nights)->toDateString();
+    $seen = $this->get("/stays/{$slug}?{$days(20, 3)}&guests=4");
+    $seen->assertOk()->assertInertia(fn ($page) => $page->where('price', ['nights' => 1690, 'cleaning' => 120, 'total' => 1810, 'now' => 543, 'off' => 0])->where('trip.nights', 3)->where('trip.guests', 4)->where('host', 'Emily')->where('terms.0', Terms::FIRST['guest'][0])->where('stay.site', 'quietgarden.com.au'));
+    expect($seen->getContent())->not->toContain('Example Street')->not->toContain('The key is')->not->toContain('Stone')->not->toContain($this->emily->email);
+    // Four nights: as much for each night as in the three.
+    $this->get("/stays/{$slug}?{$days(20, 4)}")->assertInertia(fn ($page) => $page->where('price.nights', 2253));
+    // Days that make no sense are no days.
+    $this->get("/stays/{$slug}?arrive=2020-01-01&leave=2020-01-03")->assertInertia(fn ($page) => $page->where('trip.nights', 0)->where('price', null));
+    $this->get("/stays/{$slug}?arrive[]=x&leave=2027-02-31&guests=-4")->assertOk();
+
+    $this->get("/stays/{$slug}/go?to=pay")->assertRedirect('https://www.quietgarden.com.au/book');
+    $this->get("/stays/{$slug}/go");
+    expect((array) DB::table('stay_days')->sole(['seen', 'went']))->toBe(['seen' => 1, 'went' => 1]);
+});
+
+it('lets anyone report a stay, and HQ take it off', function (): void {
+    $stay = ($this->ready)();
+    $stay->update(['status' => 'live', 'slug' => 'quiet-garden']);
+    auth()->logout();
+    $this->postJson("/report/stay/{$stay->id}", ['why' => 'nonsense'])->assertStatus(422);
+    $this->postJson("/report/stay/{$stay->id}", ['why' => 'fake', 'company_url' => 'x'])->assertOk();
+    expect(Report::query()->count())->toBe(0);
+    $this->postJson("/report/stay/{$stay->id}", ['why' => 'fake', 'words' => 'I live there'])->assertOk();
+    $report = Report::query()->sole();
+    expect(array_column(app(StaysWork::class)->waiting(), 'kind'))->toContain('A report about a stay');
+    $this->actingAs(($this->staff)())->post("/admin/stays/reports/{$report->id}", ['off' => true])->assertSessionHasErrors('reason');
+    $this->post("/admin/stays/reports/{$report->id}", ['off' => true, 'reason' => 'Another person lives there'])->assertSessionHasNoErrors();
+    expect($stay->refresh()->status)->toBe('more')->and($report->refresh()->done_at)->not->toBeNull();
+    $this->get('/stays/quiet-garden')->assertOk();
+    auth()->logout();
+    $this->get('/stays/quiet-garden')->assertNotFound();
+});
+
+it('keeps only roughly where the home is', function (): void {
+    $stay = ($this->ready)();
+    $this->mock(PlaceFinder::class)->shouldReceive('locate')->andReturn(['lat' => -38.33, 'lng' => 144.32, 'exact' => true]);
+    app(Spot::class)->mark($stay);
+    $off = hypot(((float) $stay->near_lat + 38.33) * 111_000, ((float) $stay->near_lng - 144.32) * 87_000);
+    expect($off)->toBeGreaterThan(200)->toBeLessThan(650);
 });

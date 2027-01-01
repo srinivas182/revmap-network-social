@@ -20,6 +20,9 @@ enum Kind: string
     /** What an agent or agency pays by the month or by the year. */
     case Member = 'member';
 
+    /** What the owner of a holiday home pays: the month, a boost or a featured place. */
+    case Stay = 'stay';
+
     /** Sold for a number of days, with one price. */
     public function isForDays(): bool
     {
@@ -29,7 +32,7 @@ enum Kind: string
     public function label(): string
     {
         return match ($this) {
-            self::Listing => 'Listing package', self::Credits => 'AI credits', self::Advert => 'Local advert', self::Boost => 'Boost', self::Featured => 'Featured home', self::Early => 'Early Access', self::Offers => 'Offer plan', self::Referral => 'Referral fee', self::Member => 'Subscription',
+            self::Listing => 'Listing package', self::Credits => 'AI credits', self::Advert => 'Local advert', self::Boost => 'Boost', self::Featured => 'Featured home', self::Early => 'Early Access', self::Offers => 'Offer plan', self::Referral => 'Referral fee', self::Member => 'Subscription', self::Stay => 'Stay',
         };
     }
 }

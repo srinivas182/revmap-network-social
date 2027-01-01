@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\Response;
 final class CleanInput
 {
     /** Only these may be a list in an address: the filters of the search, and a few keys at once. */
-    private const LISTS = ['places', 'kinds', 'types', 'not', 'features', 'words', 'ids'];
+    private const LISTS = ['has', 'places', 'kinds', 'types', 'not', 'features', 'words', 'ids'];
 
     public function handle(Request $request, Closure $next): Response
     {

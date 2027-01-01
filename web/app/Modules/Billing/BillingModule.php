@@ -95,6 +95,7 @@ final class BillingModule extends Module
                 new MenuItem('Agent subscription', '/admin/invoices?kind=subscription', 'subscriptions', 19, StaffArea::Money),
                 new MenuItem('Property invoice', '/admin/invoices?kind=property', 'listings', 19, StaffArea::Money),
                 new MenuItem('Seller Paid invoice', '/admin/invoices?kind=seller', 'sellers', 19, StaffArea::Money),
+                ...(app(Features::class)->enabled('stays.fee') ? [new MenuItem('Stays invoice', '/admin/invoices?kind=stay', 'stays', 19, StaffArea::Money)] : []),
                 new MenuItem('Early Access invoice', '/admin/invoices?kind=early', 'early', 19, StaffArea::Money),
             ],
             // An agent always has them: what the agent pays alone, and with the right to see money also what the agency pays.
