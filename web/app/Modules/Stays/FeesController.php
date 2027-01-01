@@ -25,7 +25,7 @@ final class FeesController
         $today = Nights::today();
 
         return Inertia::render('stays/fees', [
-            'isOn' => $this->fees->isOn(), 'month' => $this->fees->month($user->id), 'year' => $this->fees->year($user->id), 'feature' => $this->fees->feature($user->id),
+            'isOn' => $this->fees->isOn(), 'week' => $this->fees->week($user->id) * 100, 'weeks' => $this->fees->weeks(), 'free' => Fees::time($this->fees->free()), 'month' => $this->fees->month($user->id), 'year' => $this->fees->year($user->id), 'feature' => $this->fees->feature($user->id),
             'stays' => $stays->map(function (Stay $one) use ($plans, $today): array {
                 $plan = $plans->get($one->id);
 
@@ -40,7 +40,7 @@ final class FeesController
 
     public function pay(#[CurrentUser] User $user, Request $request, int $id): AnyResponse
     {
-        $input = $request->validate(['what' => ['required', Rule::in(array_keys(Order::WORDS))], 'add' => ['exclude_unless:what,boost', 'required', 'integer', 'between:5,5000']], ['add.*' => 'Choose a whole number from $5 to $5,000.']);
+        $input = $request->validate(['what' => ['required', Rule::in(Order::WHAT)], 'add' => ['exclude_unless:what,boost', 'required', 'integer', 'between:5,5000']], ['add.*' => 'Choose a whole number from $5 to $5,000.']);
 
         return Inertia::location($this->fees->pay($user, $this->desk->mine($user, $id), $input['what'], (int) ($input['add'] ?? 0)));
     }

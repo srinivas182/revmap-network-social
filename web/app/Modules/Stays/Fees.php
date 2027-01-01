@@ -14,15 +14,16 @@ use App\Modules\Messages\Contracts\Notifier;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * A fixed fee for each home and month, with or without guests (Wes and Srini, 1 January 2027).
- * The first month is free. Not paid: two reminders, then the home is hidden, and back at once when it is paid.
- * A home that is paused costs nothing, and keeps the days that were paid. A better place lasts one month.
+ * A fixed price a week for each home, with or without guests, taken every 4 weeks (Wes and Srini, 2 January 2027).
+ * The first weeks are free. Not paid: two reminders, then the home is hidden, and back at once when it is paid.
+ * A home that is paused costs nothing, and keeps the days that were paid. A better place lasts as long as one payment.
  */
 final readonly class Fees
 {
@@ -34,25 +35,59 @@ final readonly class Fees
         return $this->features->enabled('stays.fee') && $this->till->isOpen();
     }
 
-    /** @return int cents for one month of one home. The more homes, the less for each. */
-    public function month(int $userId): int
+    /** @return int dollars a week for each home of this owner. The more homes, the less for each. */
+    public function week(int $userId): int
     {
         $homes = Stay::query()->where('user_id', $userId)->whereIn('status', ['live', 'unpaid'])->count();
 
-        return 100 * (int) $this->settings->get(match (true) {
-            $homes >= 6 => 'stays.fee-six', $homes >= 2 => 'stays.fee-two', default => 'stays.fee-one',
+        return (int) $this->settings->get(match (true) {
+            $homes >= 6 => 'stays.week-six', $homes >= 2 => 'stays.week-two', default => 'stays.week-one',
         });
     }
 
-    public function year(int $userId): int
+    /** How many weeks one payment is for. In the tables such a time is still called a month. */
+    public function weeks(): int
     {
-        return $this->month($userId) * (int) $this->settings->get('stays.year-months');
+        return max(1, (int) $this->settings->get('stays.pay-weeks'));
     }
 
-    /** What a featured place costs on top of the month, so together it is as many times the fee as HQ has set. */
+    public function free(): int
+    {
+        return max(0, (int) $this->settings->get('stays.free-weeks'));
+    }
+
+    /** @return int cents for one payment of one home */
+    public function month(int $userId): int
+    {
+        return $this->week($userId) * $this->weeks() * 100;
+    }
+
+    /** @return int cents for a whole year at once, in whole dollars */
+    public function year(int $userId): int
+    {
+        return self::yearOf($this->week($userId), (int) $this->settings->get('stays.year-months'));
+    }
+
+    public static function yearOf(int $week, int $months): int
+    {
+        return (int) round($week * 52 * $months / 12) * 100;
+    }
+
+    /** What a featured place costs on top of the normal price, so together it is the price that HQ has set. */
     public function feature(int $userId): int
     {
-        return $this->month($userId) * max(1, (int) $this->settings->get('stays.feature-times') - 1);
+        return max(1, (int) $this->settings->get('stays.feature-week') - $this->week($userId)) * $this->weeks() * 100;
+    }
+
+    public static function time(int $weeks): string
+    {
+        return $weeks === 1 ? 'one week' : "{$weeks} weeks";
+    }
+
+    /** Such as: $120 every 4 weeks */
+    private function price(int $userId): string
+    {
+        return self::money($this->month($userId)).' every '.($this->weeks() === 1 ? 'week' : self::time($this->weeks()));
     }
 
     /** A home goes on the site, for the first time or again. Gives false when it must be paid first. */
@@ -62,9 +97,9 @@ final readonly class Fees
         $today = Nights::today();
 
         if ($plan === null) {
-            // The address counts and not the listing, so a home that is added again has no second free month.
+            // The address counts and not the listing, so a home that is added again has no second free time.
             $isFirst = DB::table('stay_free_months')->insertOrIgnore(['home' => hash('sha256', Str::lower(Str::squish($stay->address()))), 'created_at' => now()]) === 1;
-            $plan = Plan::query()->create(['stay_id' => $stay->id, 'status' => 'free', 'until' => $isFirst || ! $this->isOn() ? $today->addMonthNoOverflow() : $today]);
+            $plan = Plan::query()->create(['stay_id' => $stay->id, 'status' => 'free', 'until' => $isFirst || ! $this->isOn() ? $today->addWeeks($this->free()) : $today]);
         } elseif (in_array($plan->status, ['paused', 'over'], true)) {
             $plan->update(['status' => $plan->card_of === null ? 'free' : 'active', 'until' => $today->addDays($plan->kept), 'kept' => 0, 'stops' => false, 'tried_on' => null, 'told' => null]);
         }
@@ -104,15 +139,15 @@ final readonly class Fees
         }
 
         if (! in_array($stay->status, in_array($what, ['month', 'year'], true) ? ['live', 'unpaid'] : ['live'], true)) {
-            throw ValidationException::withMessages(['what' => $stay->status === 'unpaid' ? 'Pay the month first. Then you can lift your home.' : 'Your home must be on the site first.']);
+            throw ValidationException::withMessages(['what' => $stay->status === 'unpaid' ? 'Pay the fee first. Then you can lift your home.' : 'Your home must be on the site first.']);
         }
 
         $cents = match ($what) {
             'month' => $this->month($user->id), 'year' => $this->year($user->id), 'feature' => $this->feature($user->id), 'boost' => $add * 100,
         };
-        $order = Order::query()->create(['stay_id' => $stay->id, 'user_id' => $user->id, 'what' => $what, 'cents' => $cents]);
+        $order = Order::query()->create(['stay_id' => $stay->id, 'user_id' => $user->id, 'what' => $what, 'cents' => $cents, 'weeks' => $this->weeks()]);
 
-        return $this->dues->page($user, null, $user->name, $this->words($stay, $what), $cents, $order->id, '/host/fees', 'stay');
+        return $this->dues->page($user, null, $user->name, $this->words($stay, $order), $cents, $order->id, '/host/fees', 'stay');
     }
 
     /** The money came in. A second message about the same payment changes nothing. */
@@ -129,8 +164,8 @@ final readonly class Fees
 
             $today = Nights::today();
             $ends = match ($order->what) {
-                'boost' => $this->lift($stay, intdiv($order->cents, 100), $today),
-                'feature' => $this->highlight($stay, $today),
+                'boost' => $this->lift($stay, $order, $today),
+                'feature' => $this->highlight($stay, $order, $today),
                 default => $this->renew($stay, $order, $today),
             };
             $order->update(['ends' => $ends]);
@@ -149,7 +184,7 @@ final readonly class Fees
         }
     }
 
-    /** Once a day: takes the next month, reminds, hides, and ends a better place. */
+    /** Once a day: takes the next payment, reminds, hides, and ends a better place. */
     public function look(): int
     {
         $this->places();
@@ -188,12 +223,12 @@ final readonly class Fees
             if ($left < 1 && $plan->told === null) {
                 // Paying was not open until now. Nobody is hidden without a week to read about it.
                 $plan->update(['until' => Nights::today()->addDays(7), 'told' => 7]);
-                $this->tell($stay, 'free.7', 'Your free time ends in a week', ["{$name} stays on the site for ".self::money($this->month($stay->user_id)).' a month.', 'You pay no part of a booking.']);
+                $this->tell($stay, 'free.7', 'Your free time ends in a week', ["{$name} stays on the site for ".$this->price($stay->user_id).'.', 'You pay no part of a booking.']);
             } elseif ($left < 1) {
                 $this->late($plan);
             } elseif ($left <= 7 && ! $plan->stops && ($plan->told === null || $plan->told > $step)) {
                 $plan->update(['told' => $step]);
-                $this->tell($stay, "free.{$step}", 'Your free month ends on '.$plan->until->format('l j F'), ["To keep {$name} on the site, pay ".self::money($this->month($stay->user_id)).' a month, or for a year.', 'You keep the free days that are left. You pay no part of a booking.']);
+                $this->tell($stay, "free.{$step}", 'Your free time ends on '.$plan->until->format('l j F'), ["To keep {$name} on the site, pay ".$this->price($stay->user_id).', or for a year.', 'You keep the free days that are left. You pay no part of a booking.']);
             }
         } elseif ($plan->status === 'active') {
             if ($plan->cycle === 'year' && $left > 1 && $plan->told === null && ! $plan->stops) {
@@ -219,9 +254,9 @@ final readonly class Fees
         $stay = $plan->stay;
         $cents = $plan->cycle === 'year' ? $this->year($stay->user_id) : $this->month($stay->user_id);
         $plan->update(['tried_on' => Nights::today()]);
-        $order = Order::query()->create(['stay_id' => $stay->id, 'user_id' => $stay->user_id, 'what' => $plan->cycle, 'cents' => $cents]);
+        $order = Order::query()->create(['stay_id' => $stay->id, 'user_id' => $stay->user_id, 'what' => $plan->cycle, 'cents' => $cents, 'weeks' => $this->weeks()]);
 
-        if (! $this->dues->again($this->words($stay, $plan->cycle), $cents, $order->id, 'stay', $plan->card_of)) {
+        if (! $this->dues->again($this->words($stay, $order), $cents, $order->id, 'stay', $plan->card_of)) {
             $this->dropped($order->id);
         }
     }
@@ -230,7 +265,7 @@ final readonly class Fees
     {
         $plan->update(['status' => 'late']);
         $name = $plan->stay->name();
-        $this->tell($plan->stay, 'late', "Please pay for {$name}", [$plan->card_of === null ? 'Your free month is over.' : 'Your card did not work.', 'It stays on the site for '.(int) $this->settings->get('stays.hide-days').' more days. After that guests do not see it until it is paid.']);
+        $this->tell($plan->stay, 'late', "Please pay for {$name}", [$plan->card_of === null ? 'Your free time is over.' : 'Your card did not work.', 'It stays on the site for '.(int) $this->settings->get('stays.hide-days').' more days. After that guests do not see it until it is paid.']);
     }
 
     private function renew(Stay $stay, Order $order, CarbonImmutable $today): CarbonImmutable
@@ -238,7 +273,7 @@ final readonly class Fees
         $plan = Plan::query()->where('stay_id', $stay->id)->lockForUpdate()->firstOrFail();
         // Free or paid days that are left are added, so nobody loses a day.
         $from = $plan->until->max($today);
-        $until = $order->what === 'year' ? $from->addYearNoOverflow() : $from->addMonthNoOverflow();
+        $until = $order->what === 'year' ? $from->addYearNoOverflow() : $from->addWeeks($order->weeks);
         $isPaused = in_array($plan->status, ['paused', 'over'], true);
         $plan->update(['cycle' => $order->what, 'until' => $until, 'card_of' => $order->id, 'stops' => false, 'tried_on' => null, 'told' => null, ...($isPaused ? ['kept' => $plan->kept + (int) $from->diffInDays($until)] : ['status' => 'active'])]);
         $stay->status === 'unpaid' && $stay->update(['status' => 'live']);
@@ -246,25 +281,42 @@ final readonly class Fees
         return $until;
     }
 
+    /** HQ has set a higher price. Everyone whose card we charge reads it before the next payment. */
+    public function raised(Closure $change): int
+    {
+        $owners = $this->isOn() ? Plan::query()->with('stay.user')->where(['status' => 'active', 'stops' => false])->whereHas('stay')->orderBy('id')->get()->keyBy('stay.user_id') : collect();
+        $sum = fn (Plan $plan): int => $plan->cycle === 'year' ? $this->year($plan->stay->user_id) : $this->month($plan->stay->user_id);
+        $before = $owners->map($sum);
+        $weeks = $this->weeks();
+        $change();
+        $told = $owners->filter(fn (Plan $plan, int $userId): bool => $sum($plan) * $weeks > $before[$userId] * ($plan->cycle === 'year' ? $weeks : $this->weeks()));
+
+        foreach ($told as $userId => $plan) {
+            $this->tell($plan->stay, 'price', 'The price of your stays changes', ['From your next payment it is '.($plan->cycle === 'year' ? self::money($this->year($userId)).' a year' : $this->price($userId)).' for each home.', 'You can stop before that day. You pay no part of a booking.']);
+        }
+
+        return $told->count();
+    }
+
     /** More money on a boost that runs lifts the home higher until the same day. */
-    private function lift(Stay $stay, int $dollars, CarbonImmutable $today): CarbonImmutable
+    private function lift(Stay $stay, Order $order, CarbonImmutable $today): CarbonImmutable
     {
         $runs = $stay->boosted_until !== null && $stay->boosted_until->greaterThan($today);
-        $ends = $runs ? $stay->boosted_until : $today->addMonthNoOverflow();
-        $stay->update(['boost' => ($runs ? $stay->boost : 0) + $dollars, 'boosted_until' => $ends]);
+        $ends = $runs ? $stay->boosted_until : $today->addWeeks($order->weeks);
+        $stay->update(['boost' => ($runs ? $stay->boost : 0) + intdiv($order->cents, 100), 'boosted_until' => $ends]);
 
         return $ends;
     }
 
-    private function highlight(Stay $stay, CarbonImmutable $today): CarbonImmutable
+    private function highlight(Stay $stay, Order $order, CarbonImmutable $today): CarbonImmutable
     {
-        $ends = ($stay->featured_until === null ? $today : $stay->featured_until->max($today))->addMonthNoOverflow();
+        $ends = ($stay->featured_until === null ? $today : $stay->featured_until->max($today))->addWeeks($order->weeks);
         $stay->update(['featured_until' => $ends]);
 
         return $ends;
     }
 
-    /** A better place ends by itself after its month. The owner hears it three days before, and on the day. */
+    /** A better place ends by itself. The owner hears it three days before, and on the day. */
     private function places(): void
     {
         $today = Nights::today();
@@ -279,9 +331,9 @@ final readonly class Fees
         }
     }
 
-    private function words(Stay $stay, string $what): string
+    private function words(Stay $stay, Order $order): string
     {
-        return "SRE Stays, {$stay->name()}: ".Order::WORDS[$what];
+        return "SRE Stays, {$stay->name()}: ".$order->words();
     }
 
     public static function money(int $cents): string

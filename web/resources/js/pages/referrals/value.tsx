@@ -9,10 +9,8 @@ import { TextField } from '@/ui/field';
 export default function LeadValue({ least, rate, most, agreed }: { least: number; rate: number; most: number; agreed: boolean }) {
     const form = useForm({ rate: String(rate / 100) });
     const [price, setPrice] = useState('900000');
-    const [part, setPart] = useState('2');
     const typed = Number(form.data.rate.replace(',', '.'));
     const cost = Number.isFinite(typed) ? Math.round(Number(price) * typed) : 0;
-    const earned = Math.round(Number(price) * (Number(part.replace(',', '.')) || 0));
     return (
         <>
             <Head title="Seller lead value" />
@@ -25,8 +23,9 @@ export default function LeadValue({ least, rate, most, agreed }: { least: number
                     <p className="text-sm text-ink-soft">Only for sellers. For an investor, a buyer or a tenant there is no percentage. Leads that you accepted already keep their percentage.</p>
                 </form></Card>
                 <Card title="Try it"><div className="space-y-4">
-                    <div className="grid gap-4 sm:grid-cols-2"><TextField label="Sold price ($)" inputMode="numeric" value={price === '' ? '' : Number(price).toLocaleString('en-AU')} onChange={(event) => setPrice(event.target.value.replace(/\D/g, '').slice(0, 10))} /><TextField label="Your commission (%)" inputMode="decimal" value={part} onChange={(event) => setPart(event.target.value)} /></div>
-                    <dl aria-live="polite">{([['Your commission', earned], ['You pay SRE, with GST', cost], ['You keep', earned - cost]] as const).map(([label, value], index) => <div key={label} className={`flex justify-between gap-4 border-t border-line py-3 first:border-0 ${index === 2 ? 'text-lg font-bold' : ''}`}><dt>{label}</dt><dd className="tabular-nums">{formatMoney(value)}</dd></div>)}</dl>
+                    <TextField label="Sold price ($)" inputMode="numeric" value={price === '' ? '' : Number(price).toLocaleString('en-AU')} onChange={(event) => setPrice(event.target.value.replace(/\D/g, '').slice(0, 10))} />
+                    <p aria-live="polite" className="flex flex-wrap items-baseline justify-between gap-x-4 rounded-control bg-canvas px-4 py-3"><span>Your invoice: {formatMoney(Number(price) * 100)} × {Number.isFinite(typed) ? typed : 0}%</span><strong className="text-2xl tabular-nums">{formatMoney(cost)}</strong></p>
+                    <p className="text-sm text-ink-soft">With GST. You pay it only when the home is sold.</p>
                 </div></Card>
             </div>
         </>

@@ -9,6 +9,7 @@ use App\Modules\Stays\FeesController;
 use App\Modules\Stays\GuestsController;
 use App\Modules\Stays\HelpController;
 use App\Modules\Stays\HostController;
+use App\Modules\Stays\PricesController;
 use App\Modules\Stays\ReviewsController;
 use App\Modules\Stays\SearchController;
 use App\Modules\Stays\StayController;
@@ -87,6 +88,11 @@ Route::middleware(['auth', 'module:module.stays'])->group(function (): void {
             Route::put('/turn', 'turn')->middleware('throttle:form');
             Route::post('/copy', 'copy')->middleware('throttle:form');
         });
+    });
+
+    Route::middleware('staff:money')->prefix('admin/stays/prices')->controller(PricesController::class)->group(function (): void {
+        Route::get('/', 'index');
+        Route::put('/', 'save')->middleware('recent');
     });
 
     Route::middleware('staff:listings')->prefix('admin/stays')->whereNumber(['id', 'at'])->controller(AdminController::class)->group(function (): void {
