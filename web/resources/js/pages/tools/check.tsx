@@ -1,146 +1,135 @@
-import { Head, Link } from '@inertiajs/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { useState } from 'react';
+import { copyText } from '@/lib/copy';
 import { postJson } from '@/lib/post-json';
+import { landSize } from '@/pages/search/types';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
-import { Toggle } from '@/ui/field';
-import { ArrowLeft, Camera, Check, CircleCheck, Send, SquarePen, Trash2, TriangleAlert } from '@/ui/icons';
+import { SelectField, TextField, Toggle } from '@/ui/field';
+import { ArrowLeft, ArrowRight, Camera, ChevronRight, CircleCheck, Copy, ExternalLink, House, Lock, PencilLine, Send, Trash2, TriangleAlert, X } from '@/ui/icons';
+import { MarkFace, markColours, markWords, nearest, ScoreRing } from '@/ui/mark-face';
 import { PickStars } from '@/ui/public/stars';
 import { TextArea } from '@/ui/text-area';
-import type { Card as Home } from '@/pages/search/types';
-import { keep, later as after, readKept, send, shots, type Kept, type Mark } from './keep';
+import { badOf, inWords, scoreOf, thingsOf, type Item, type Parts } from './look';
+import { photoOf, useCheck, type Check, type Keeper, type Photo } from './use-check';
+import { Walk } from './walk';
 
-type Part = { title: string; items: Record<string, { name: string; ask: string }> };
-export type Brief = { score: number | null; stars: number | null; verdict: string | null; words: string | null; parts: Record<string, number | null>; bad: string[]; photos: string[] };
-type Photo = { key: string; item: string | null; local?: string };
-type Props = { home: Home; market: string; parts: Record<string, Part>; check: Kept & { photos: Photo[]; sentAt: string | null }; agreement: string; mayTell: boolean; others: (Brief & { name: string })[] };
-const marks: [Mark, string, string][] = [['good', 'Good', 'border-[#198754] bg-[#198754] text-white'], ['okay', 'Okay', 'border-[#b87400] bg-[#b87400] text-white'], ['bad', 'Problem', 'border-[#dc3545] bg-[#dc3545] text-white']];
+export type Place = { id: number | string; address: string; suburb: string; price: string; photos: string[]; beds: number | null; baths: number | null; cars: number | null; land: number | null; slug: string | null; link?: string | null };
+export type Brief = { score: number | null; done: number; stars: number | null; verdict: string | null; words: string | null; parts: Record<string, number | null>; tastes: Record<string, number | null>; bad: string[]; photos: string[] };
+type Own = { id: number; link: string | null; price: string | null; beds: number | null; baths: number | null; cars: number | null; land: number | null; folder: number | null; mine: boolean; by: string };
+type Props = { at: string; home: Place; isHere: boolean; parts: Parts; check: Check; agreement: string; mayTell: boolean; others: (Brief & { name: string })[]; own: Own | null; folders: { id: number; name: string }[] };
 export const verdicts: Record<string, string> = { yes: 'I want it', maybe: 'Maybe', no: 'Not for us' };
 
-const scoreOf = (items: Kept['items'], keys?: string[]) => {
-    const some = Object.entries(items).filter(([key, one]) => one.mark && (!keys || keys.includes(key)));
-    return some.length === 0 ? null : Math.round((some.reduce((sum, [, one]) => sum + (one.mark === 'good' ? 1 : one.mark === 'okay' ? 0.5 : 0), 0) / some.length) * 100);
-};
-
-export default function CheckHome({ home, parts, check, agreement, mayTell, others }: Props) {
-    const [now, setNow] = useState<Kept>(() => ({ version: check.version, items: Array.isArray(check.items) ? {} : check.items, stars: check.stars, verdict: check.verdict, price: check.price, words: check.words, is_shown: check.is_shown }));
-    const [photos, setPhotos] = useState<Photo[]>(check.photos);
-    const [state, setState] = useState<'saved' | 'saving' | 'phone'>('saved');
-    const [noting, setNoting] = useState<string | null>(null);
+export default function CheckHome({ at, home, isHere, parts, check, agreement, mayTell, others, own, folders }: Props) {
+    const keeper = useCheck(at, check);
+    const { now, photos } = keeper;
+    const [walking, setWalking] = useState<{ part: string; first?: string } | null>(() => (Object.keys(check.items).length === 0 ? { part: 'street' } : null));
     const [telling, setTelling] = useState(false);
+    const [editing, setEditing] = useState(false);
     const [sentAt, setSentAt] = useState(check.sentAt);
-    const [problem, setProblem] = useState<string | null>(null);
-    const latest = useRef(now);
-    const busy = useRef(false);
-    const camera = useRef<HTMLInputElement>(null);
-    const target = useRef<string | null>(null);
+    const things = Object.keys(parts).flatMap((part) => thingsOf(part, parts, now.items));
+    const score = scoreOf(things, now.items);
+    const bad = badOf(things, now.items);
+    const serious = bad.filter(([, one]) => one.weight === 3);
+    const looked = things.filter(([key]) => now.items[key]?.mark).length;
+    const partOf = (key: string) => Object.keys(parts).find((part) => thingsOf(part, parts, now.items).some(([one]) => one === key)) ?? 'street';
+    const front = photos.find((one) => one.item === 'front');
+    const picture = front ? photoOf(front) : home.photos[0];
+    const facts = [home.beds !== null && `${home.beds} bed`, home.baths !== null && `${home.baths} bath`, home.cars !== null && `${home.cars} car`, home.land && landSize(home.land)].filter(Boolean).join(', ');
 
-    /** Sends what waits: the words first, then the photos. */
-    const flush = useCallback(async () => {
-        if (busy.current) return;
-        busy.current = true;
-        let isAll = true;
-        const waiting = readKept(home.id);
-        if (waiting) {
-            setState('saving');
-            const answer = await send(`/home-check/${home.id}`, 'PUT', waiting);
-            if (answer === 200) { if (readKept(home.id)?.version === waiting.version) keep(home.id, null); else isAll = false; } else isAll = false;
-        }
-        for (const one of await shots.of(home.id)) {
-            const form = new FormData();
-            form.append('key', one.key); if (one.item) form.append('item', one.item); form.append('photo', one.file, 'photo.jpg');
-            const answer = await send(`/home-check/${home.id}/photos`, 'POST', form);
-            if (answer === 200) await shots.drop(one.key);
-            else if (answer === 422 || answer === 413) { await shots.drop(one.key); setPhotos((all) => all.filter((two) => two.key !== one.key)); setProblem('One photo could not be kept.'); } else { isAll = false; break; }
-        }
-        busy.current = false;
-        setState(isAll ? 'saved' : 'phone');
-    }, [home.id]);
-
-    useEffect(() => {
-        // What a weak signal left on this phone comes back first.
-        const waiting = readKept(home.id);
-        const start = setTimeout(async () => {
-            if (waiting && waiting.version > check.version) { latest.current = waiting; setNow(waiting); }
-            const local = await shots.of(home.id);
-            if (local.length > 0) setPhotos((all) => [...all, ...local.filter((one) => !all.some((two) => two.key === one.key)).map((one) => ({ key: one.key, item: one.item, local: URL.createObjectURL(one.file) }))]);
-            void flush();
-        }, 0);
-        const again = () => void flush();
-        window.addEventListener('online', again);
-        const timer = setInterval(() => { if (readKept(home.id)) void flush(); else void shots.of(home.id).then((some) => { if (some.length > 0) void flush(); }); }, 15000);
-        return () => { clearTimeout(start); clearInterval(timer); window.removeEventListener('online', again); };
-    }, [home.id, check.version, flush]);
-
-    const later = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const change = (next: Partial<Kept>) => {
-        const all = { ...latest.current, ...next, version: after(latest.current.version) };
-        latest.current = all;
-        setNow(all);
-        keep(home.id, all);
-        setState('saving');
-        if (later.current) clearTimeout(later.current);
-        later.current = setTimeout(() => void flush(), 700);
-    };
-    const item = (key: string, next: { mark?: Mark | null; note?: string | null }) => change({ items: { ...latest.current.items, [key]: { ...latest.current.items[key], ...next } } });
-    const shoot = (key: string | null) => { target.current = key; camera.current?.click(); };
-    const took = async (files: FileList | null) => {
-        for (const file of Array.from(files ?? []).slice(0, 10)) { const one = await shots.add(home.id, target.current, file); setPhotos((all) => [...all, { key: one.key, item: one.item, local: URL.createObjectURL(file) }]); }
-        if (camera.current) camera.current.value = '';
-        void flush();
-    };
-    const drop = async (one: Photo) => { setPhotos((all) => all.filter((two) => two.key !== one.key)); await shots.drop(one.key); void send(`/home-check/photos/${one.key}`, 'DELETE'); };
-
-    const all = Object.values(parts).flatMap((part) => Object.entries(part.items));
-    const done = all.filter(([key]) => now.items[key]?.mark).length;
-    const score = scoreOf(now.items);
-    const bad = all.filter(([key]) => now.items[key]?.mark === 'bad');
+    if (walking) return <><Head title={`Look at ${home.address}`} /><Walk key={walking.part} {...{ at, parts, keeper }} address={home.address} photos={home.photos} part={walking.part} first={walking.first} done={() => { setWalking(null); window.scrollTo({ top: 0 }); }} /></>;
     return (
         <>
-            <Head title={`My check: ${home.address}`} />
-            <input ref={camera} type="file" accept="image/*" capture="environment" multiple className="hidden" aria-hidden tabIndex={-1} onChange={(event) => void took(event.target.files)} />
-            <Link href="/my-visits" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />My visits</Link>
-            <div className="sticky top-0 z-20 -mx-4 mb-4 border-b border-line bg-surface px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border">
-                <div className="flex items-center gap-3">{home.photos[0] && <img src={home.photos[0]} alt="" className="size-14 rounded-control object-cover" />}<div className="min-w-0 flex-1"><h1 className="truncate text-lg font-bold">{home.address}</h1><p className="text-ink-soft">{home.price}</p></div><p className="text-right"><strong className="block text-2xl leading-none">{score === null ? '–' : `${score}%`}</strong><span className="text-sm text-ink-soft">{done} of {all.length}</span></p></div>
-                <span aria-hidden className="mt-2.5 block h-1.5 overflow-hidden rounded-pill bg-line"><span className="block h-full rounded-pill bg-chart-3 transition-[width]" style={{ width: `${(done / all.length) * 100}%` }} /></span>
-                <p role="status" className={`mt-1.5 flex items-center gap-1.5 text-sm font-medium ${state === 'phone' ? 'text-warn' : 'text-ink-soft'}`}>{state === 'saved' ? <><Check size={15} aria-hidden />Saved. Only you see it{now.is_shown && others.length > 0 ? ', and your folder' : ''}.</> : state === 'saving' ? 'Saving' : <><TriangleAlert size={15} aria-hidden />Weak signal. It is safe on this phone, and goes on by itself.</>}</p>
-            </div>
-            {problem && <p role="alert" className="mb-4 rounded-card bg-warn-soft px-4 py-3 font-medium">{problem}</p>}
-            <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-5">
-                <div className="grid min-w-0 gap-4">{Object.entries(parts).map(([part, { title, items }]) => { const mine = scoreOf(now.items, Object.keys(items)); return (
-                    <Card key={part} title={title} note={mine === null ? undefined : `${mine}%`}><ul>{Object.entries(items).map(([key, { name }]) => { const one = now.items[key]; const own = photos.filter((two) => two.item === key); return (
-                        <li key={key} className="border-t border-line py-3.5 first:border-0 first:pt-0 last:pb-0">
-                            <div className="flex items-center justify-between gap-2"><p id={`item-${key}`} className="font-semibold">{name}</p><span className="flex"><button type="button" aria-label={`Write about ${name}`} aria-expanded={noting === key} onClick={() => setNoting(noting === key ? null : key)} className="grid size-11 place-items-center rounded-control text-ink-soft hover:bg-canvas"><SquarePen size={18} aria-hidden /></button><button type="button" aria-label={`Take a photo of ${name}`} onClick={() => shoot(key)} className="grid size-11 place-items-center rounded-control text-ink-soft hover:bg-canvas"><Camera size={19} aria-hidden /></button></span></div>
-                            <div role="group" aria-labelledby={`item-${key}`} className="mt-1 grid grid-cols-3 gap-2">{marks.map(([mark, label, look]) => <button key={mark} type="button" aria-pressed={one?.mark === mark} onClick={() => item(key, { mark: one?.mark === mark ? null : mark })} className={`min-h-12 rounded-control border font-semibold ${one?.mark === mark ? look : 'border-line-strong bg-surface hover:bg-canvas'}`}>{label}</button>)}</div>
-                            {(noting === key || one?.note) && <input aria-label={`Words about ${name}`} maxLength={300} placeholder="A few words" value={one?.note ?? ''} onChange={(event) => item(key, { note: event.target.value })} className="mt-2 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3.5" />}
-                            <Photos some={own} drop={drop} />
-                        </li>); })}</ul></Card>); })}
+            <Head title={`My look at ${home.address}`} />
+            <div className="grid gap-4 lg:grid-cols-[1.55fr_1fr] lg:items-start lg:gap-5">
+                <div className="grid min-w-0 gap-4 lg:gap-5">
+                    <section className="-mx-4 -mt-5 overflow-hidden bg-surface sm:mx-0 sm:mt-0 sm:rounded-3xl sm:border sm:border-line">
+                        <div className="relative h-72 bg-linear-to-b from-[#1b3f6e] to-[#14263f] text-white lg:h-96">
+                            {picture ? <img src={picture} alt="" className="absolute inset-0 size-full object-cover" /> : <House size={80} aria-hidden className="absolute top-1/3 left-1/2 -translate-1/2 opacity-50" />}
+                            <div aria-hidden className="absolute inset-x-0 bottom-0 h-2/3 bg-linear-to-t from-[#0b1220]/90 to-transparent" />
+                            <Link href="/my-homes" aria-label="Homes I look at" className="absolute top-3.5 left-3.5 grid size-11 place-items-center rounded-pill bg-[#0b1220]/65 hover:bg-[#0b1220]"><ArrowLeft size={21} aria-hidden /></Link>
+                            <div className="absolute inset-x-5 bottom-10 lg:inset-x-7"><h1 className="text-2xl leading-tight font-bold tracking-tight lg:text-3xl">{home.address}</h1><p className="mt-1 text-white/90">{[home.price, facts].filter(Boolean).join(' · ')}</p></div>
+                            {!isHere && <span className="absolute top-3.5 right-3.5 rounded-pill bg-white px-3.5 py-1.5 text-sm font-semibold text-ink">Not on SRE</span>}
+                        </div>
+                        <div className="relative -mt-6 rounded-t-[1.9rem] bg-surface p-5 lg:p-7">
+                            <div className="flex items-center gap-4.5"><ScoreRing score={score} size={104} /><div className="min-w-0"><h2 className="text-2xl leading-tight font-bold tracking-tight">{inWords(score, serious.length)}</h2><p className="mt-1 text-ink-soft">{looked} of {things.length} things looked at</p></div></div>
+                            {bad.slice(0, 3).map(([key, one], index) => <Problem key={key} {...{ item: one, mark: Number(now.items[key]?.mark), note: now.items[key]?.note, isFirst: index === 0 && one.weight === 3, photo: photos.find((two) => two.item === key) }} onPress={() => setWalking({ part: partOf(key), first: key })} />)}
+                            {bad.length > 3 && <p className="mt-2 text-ink-soft">And {bad.length - 3} more: {bad.slice(3).map(([, one]) => one.name.toLowerCase()).join(', ')}.</p>}
+                            {bad.length > 0 && (mayTell ? <button type="button" onClick={() => setTelling(true)} className={`mt-3 flex min-h-15 w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left font-semibold ${sentAt ? 'bg-good-soft text-good' : 'bg-action-soft text-action-dark hover:brightness-97'}`}>{sentAt ? <CircleCheck size={22} aria-hidden /> : <Send size={20} aria-hidden />}<span className="flex-1">{sentAt ? 'The agent has your questions. Send more?' : `Ask the agent${bad[0] ? `: ${bad[0][1].ask}` : ''}`}</span><ChevronRight size={18} aria-hidden /></button> : !isHere && <Asks questions={bad.map(([, one]) => one.ask)} />)}
+                            <div className="mt-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">{Object.entries(parts).map(([part, { title }]) => { const mine = thingsOf(part, parts, now.items); const value = scoreOf(mine, now.items); const many = mine.filter(([key]) => now.items[key]?.mark).length; return (
+                                <button key={part} type="button" onClick={() => setWalking({ part })} className="rounded-2xl bg-canvas p-4 text-left transition hover:bg-action-soft"><strong className="block text-[1.7rem] leading-none font-bold tabular-nums">{value === null ? '–' : value.toFixed(1)}</strong><span className="mt-1.5 block font-medium">{title}</span><span aria-hidden className="mt-2.5 block h-1.5 overflow-hidden rounded-pill bg-line"><span className="block h-full rounded-pill" style={{ width: `${((value ?? 0) / 5) * 100}%`, background: value === null ? undefined : markColours[nearest(value)] }} /></span><span className="mt-2 flex items-center justify-between text-sm font-semibold text-action-dark">{many === 0 ? 'Start' : many < mine.length ? `${many} of ${mine.length}` : 'Done'}<ArrowRight size={15} aria-hidden /></span></button>); })}</div>
+                            <ButtonLink href={`/compare?homes=${at}`} className="mt-5 min-h-14 w-full rounded-2xl text-lg">Which home fits me?</ButtonLink>
+                        </div>
+                    </section>
+                    {Object.entries(parts).some(([part]) => thingsOf(part, parts, now.items).some(([key]) => now.items[key])) && <Card title="Everything you marked"><div className="grid gap-x-8 sm:grid-cols-2">{things.filter(([key]) => now.items[key]?.mark || now.items[key]?.note).map(([key, one]) => { const mine = now.items[key]; return <button key={key} type="button" onClick={() => setWalking({ part: partOf(key), first: key })} className="flex min-h-12 items-start gap-3 border-t border-line py-2.5 text-left hover:bg-canvas">{typeof mine?.mark === 'number' ? <MarkFace mark={mine.mark} size={26} /> : <i aria-hidden className="size-6.5 shrink-0 rounded-pill border-2 border-line-strong bg-line" />}<span className="min-w-0 flex-1"><span className="font-semibold">{one.name}</span>{mine?.note && <span className="block text-ink-soft wrap-anywhere">“{mine.note}”</span>}</span><span className="text-sm text-ink-soft">{typeof mine?.mark === 'number' ? markWords[mine.mark] : mine?.mark === 'none' ? 'Not here' : mine?.mark === 'unknown' ? 'Not sure' : ''}</span></button>; })}</div></Card>}
                 </div>
-                <div className="grid min-w-0 gap-4">
-                    <Card title="In all">
-                        <PickStars value={now.stars ?? 0} onPick={(stars) => change({ stars })} />
-                        <div role="group" aria-label="Do you want it?" className="mt-3 grid grid-cols-3 gap-2">{Object.entries(verdicts).map(([key, label]) => <button key={key} type="button" aria-pressed={now.verdict === key} onClick={() => change({ verdict: now.verdict === key ? null : key })} className={`min-h-12 rounded-control border px-1 font-semibold ${now.verdict === key ? 'border-action bg-action text-white' : 'border-line-strong hover:bg-canvas'}`}>{label}</button>)}</div>
-                        <p className="mt-4 font-medium">The price is</p><div role="group" aria-label="The price is" className="mt-1.5 grid grid-cols-3 gap-2">{[['low', 'Low'], ['right', 'About right'], ['high', 'Too high']].map(([key, label]) => <button key={key} type="button" aria-pressed={now.price === key} onClick={() => change({ price: now.price === key ? null : (key ?? null) })} className={`min-h-12 rounded-control border px-1 leading-tight font-semibold ${now.price === key ? 'border-action bg-action text-white' : 'border-line-strong hover:bg-canvas'}`}>{label}</button>)}</div>
-                        <div className="mt-4"><TextArea label="Your words" rows={3} maxLength={2000} value={now.words ?? ''} onChange={(event) => change({ words: event.target.value })} /></div>
-                        <Photos some={photos.filter((one) => one.item === null)} drop={drop} /><Button look="line" className="mt-3 w-full" onClick={() => shoot(null)}><Camera size={19} aria-hidden />Add a photo</Button>
-                    </Card>
-                    {bad.length > 0 && <Card title="Ask about this"><ul className="space-y-3">{bad.map(([key, one]) => <li key={key} className="flex gap-3"><TriangleAlert size={19} aria-hidden className="mt-0.5 shrink-0 text-bad" /><span><strong className="block">{one.name}</strong>{one.ask}</span></li>)}</ul><p className="mt-4 text-ink-soft">For cracks, damp and wiring, let a building inspector look before you sign.</p></Card>}
-                    {mayTell && <Card title="Tell the agent">{sentAt ? <p className="flex items-center gap-2 font-medium text-good"><CircleCheck size={19} aria-hidden />They have it, and can answer you.</p> : <p>Your check is private. You choose what the agent reads.</p>}<Button className="mt-3 w-full" look={sentAt ? 'line' : 'action'} onClick={() => setTelling(true)}><Send size={17} aria-hidden />{sentAt ? 'Send something more' : 'Choose what to send'}</Button></Card>}
-                    {others.length > 0 && <Card title="In your folder">{others.map((one) => <div key={one.name} className="border-t border-line py-3 first:border-0 first:pt-0"><p className="flex flex-wrap items-center gap-2 font-semibold">{one.name}{one.score !== null && <Badge tone="info">{one.score}%</Badge>}{one.verdict && <Badge tone={one.verdict === 'yes' ? 'good' : one.verdict === 'no' ? 'bad' : 'warn'}>{verdicts[one.verdict]}</Badge>}</p>{one.words && <p>“{one.words}”</p>}{one.bad.length > 0 && <p className="text-ink-soft">Problems: {one.bad.join(', ')}</p>}</div>)}</Card>}
-                    <Card><Toggle on={now.is_shown} label="People in the same folder may read my check" onChange={(is_shown) => change({ is_shown })} /><ButtonLink href={`/compare?homes=${home.id}`} look="line" className="mt-3 w-full">Compare homes</ButtonLink></Card>
+                <div className="grid min-w-0 gap-4 lg:gap-5">
+                    <Mine keeper={keeper} />
+                    {others.length > 0 && <Card title="In your folder">{others.map((one) => <div key={one.name} className="flex items-start gap-3.5 border-t border-line py-3.5 first:border-0 first:pt-0"><ScoreRing score={one.score} size={56} /><div className="min-w-0 flex-1"><p className="flex flex-wrap items-center gap-2 font-semibold">{one.name}{one.verdict && <Badge tone={one.verdict === 'yes' ? 'good' : one.verdict === 'no' ? 'bad' : 'warn'}>{verdicts[one.verdict]}</Badge>}</p>{one.words && <p className="wrap-anywhere">“{one.words}”</p>}{one.bad.length > 0 && <p className="text-ink-soft">To check: {one.bad.join(', ').toLowerCase()}</p>}</div></div>)}</Card>}
+                    {mayTell && <Card title="Tell the agent">{sentAt ? <p className="flex items-center gap-2 font-medium text-good"><CircleCheck size={19} aria-hidden />They have it, and can answer you.</p> : <p>What you marked is private. You choose what the agent reads.</p>}<Button className="mt-3 w-full" look="line" onClick={() => setTelling(true)}><Send size={17} aria-hidden />{sentAt ? 'Send something more' : 'Choose what to send'}</Button></Card>}
+                    {own && <Card title="About this home"><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2"><dt className="text-ink-soft">Price</dt><dd>{own.price || 'Not known'}</dd><dt className="text-ink-soft">Home</dt><dd>{facts || 'Not known'}</dd><dt className="text-ink-soft">Folder</dt><dd>{folders.find((one) => one.id === own.folder)?.name ?? (own.mine ? 'Only for you' : `From ${own.by}`)}</dd></dl>{own.link && <a href={own.link} target="_blank" rel="noopener noreferrer nofollow" className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-action-dark hover:underline"><ExternalLink size={17} aria-hidden />Where you saw it</a>}{own.mine && <div className="mt-2 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setEditing(true)}><PencilLine size={17} aria-hidden />Change</Button><Button look="line" className="text-bad" onClick={() => { if (window.confirm('Remove this home, with your marks and photos?')) router.delete(`/my-homes/${own.id}`); }}><Trash2 size={17} aria-hidden />Remove</Button></div>}</Card>}
+                    {isHere && home.slug && <ButtonLink href={`/property/${home.slug}`} look="line" className="min-h-12 w-full">Open the page of this home</ButtonLink>}
+                    <Card><div className="flex items-start gap-3"><Lock size={20} aria-hidden className="mt-0.5 shrink-0 text-ink-soft" /><p>Only you see this{now.is_shown ? ', and people in the same folder' : ''}. We never show a rating of someone’s home to the public.</p></div><div className="mt-3"><Toggle on={now.is_shown} label="People in the same folder may see it" onChange={(is_shown) => keeper.change({ is_shown })} /></div></Card>
+                    {keeper.problem && <p role="alert" className="rounded-card bg-warn-soft px-4 py-3 font-medium">{keeper.problem}</p>}
+                    {keeper.state === 'phone' && <p role="status" className="flex items-center gap-2 rounded-card bg-warn-soft px-4 py-3 font-medium"><TriangleAlert size={18} aria-hidden />Weak signal. It is safe on this phone, and goes on by itself.</p>}
                 </div>
             </div>
-            <Dialog title="What may the agent read?" open={telling} onClose={() => setTelling(false)}>{telling && <Tell home={home.id} agreement={agreement} questions={bad} verdict={now.verdict} price={now.price} flush={flush} done={(at) => { setSentAt(at); setTelling(false); }} />}</Dialog>
+            <Dialog title="What may the agent read?" open={telling} onClose={() => setTelling(false)}>{telling && <Tell {...{ at, agreement, verdict: now.verdict, price: now.price, flush: keeper.flush }} questions={bad.filter(([key]) => !key.startsWith('room-'))} done={(when) => { setSentAt(when); setTelling(false); }} />}</Dialog>
+            <Dialog title="About this home" open={editing} onClose={() => setEditing(false)}>{editing && own && <Edit own={own} folders={folders} done={() => setEditing(false)} />}</Dialog>
         </>
     );
 }
 
-function Photos({ some, drop }: { some: Photo[]; drop: (one: Photo) => void }) {
-    return some.length === 0 ? null : <ul className="mt-2.5 flex flex-wrap gap-2.5">{some.map((one) => <li key={one.key} className="relative"><img src={one.local ?? `/home-check/photos/${one.key}`} alt="Taken by you" className="size-24 rounded-control object-cover" /><button type="button" aria-label="Remove this photo" onClick={() => drop(one)} className="absolute top-0 right-0 grid size-11 place-items-start justify-items-end p-1"><span className="grid size-7 place-items-center rounded-pill bg-white text-ink shadow"><Trash2 size={14} aria-hidden /></span></button></li>)}</ul>;
+function Problem({ item, mark, note, photo, isFirst, onPress }: { item: Item; mark: number; note?: string | null; photo?: Photo; isFirst: boolean; onPress: () => void }) {
+    return (
+        <button type="button" onClick={onPress} className={`mt-3.5 flex w-full items-center gap-3.5 rounded-2xl p-3 text-left ${item.weight === 3 ? 'bg-bad-soft' : 'bg-warn-soft'}`}>
+            {photo ? <img src={photoOf(photo)} alt="" className="size-20 shrink-0 rounded-xl object-cover" /> : <span className="grid size-14 shrink-0 place-items-center"><MarkFace mark={mark} size={44} /></span>}
+            <span className="min-w-0 flex-1">{isFirst && <strong className="block text-bad">Check this before you offer</strong>}<span className="block font-semibold">{item.name}: {(markWords[mark] ?? '').toLowerCase()}</span><span className="block text-ink-soft wrap-anywhere">{note ? `“${note}”` : item.worst}{item.weight === 3 && '. Hard and expensive to fix.'}</span></span>
+            <ChevronRight size={18} aria-hidden className="shrink-0 text-ink-soft" />
+        </button>
+    );
 }
 
-function Tell({ home, agreement, questions, verdict, price, flush, done }: { home: number; agreement: string; questions: [string, { name: string; ask: string }][]; verdict: string | null; price: string | null; flush: () => Promise<void>; done: (at: string) => void }) {
+/** A home from somewhere else has no agent on SRE, so the questions go along on the phone. */
+function Asks({ questions }: { questions: string[] }) {
+    const [copied, setCopied] = useState(false);
+    return <div className="mt-3 rounded-2xl bg-action-soft p-4"><p className="font-semibold">Ask the agent</p><ul className="mt-1.5 list-disc space-y-1 pl-5">{questions.slice(0, 5).map((one) => <li key={one}>{one}</li>)}</ul><Button look="line" className="mt-3" onClick={() => copyText(questions.join('\n')).then(() => setCopied(true))}><Copy size={17} aria-hidden /><span aria-live="polite">{copied ? 'Copied' : 'Copy the questions'}</span></Button></div>;
+}
+
+/** What someone thinks of the home as a whole. */
+function Mine({ keeper }: { keeper: Keeper }) {
+    const { now, photos, change, drop, took } = keeper;
+    const loose = photos.filter((one) => one.item === null || one.item === 'front');
+    return (
+        <Card title="In all">
+            <div role="group" aria-label="Do you want it?" className="grid grid-cols-3 gap-2">{Object.entries(verdicts).map(([key, label]) => <button key={key} type="button" aria-pressed={now.verdict === key} onClick={() => change({ verdict: now.verdict === key ? null : key })} className={`min-h-13 rounded-2xl px-1 font-semibold ${now.verdict === key ? 'bg-action text-white' : 'bg-canvas hover:bg-line'}`}>{label}</button>)}</div>
+            <p className="mt-4 font-medium">The price is</p><div role="group" aria-label="The price is" className="mt-1.5 grid grid-cols-3 gap-2">{[['low', 'Low'], ['right', 'About right'], ['high', 'Too high']].map(([key, label]) => <button key={key} type="button" aria-pressed={now.price === key} onClick={() => change({ price: now.price === key ? null : (key ?? null) })} className={`min-h-13 rounded-2xl px-1 leading-tight font-semibold ${now.price === key ? 'bg-action text-white' : 'bg-canvas hover:bg-line'}`}>{label}</button>)}</div>
+            <div className="mt-4"><PickStars value={now.stars ?? 0} onPick={(stars) => change({ stars })} /></div>
+            <div className="mt-4"><TextArea label="Your words" rows={3} maxLength={2000} value={now.words ?? ''} onChange={(event) => change({ words: event.target.value })} /></div>
+            {loose.length > 0 && <ul className="mt-3 flex flex-wrap gap-2.5">{loose.map((one) => <li key={one.key} className="relative"><img src={photoOf(one)} alt="Taken by you" className="size-24 rounded-xl object-cover" /><button type="button" aria-label="Remove this photo" onClick={() => void drop(one)} className="absolute top-0 right-0 grid size-11 place-items-start justify-items-end p-1"><span className="grid size-7 place-items-center rounded-pill bg-white text-ink shadow"><X size={14} aria-hidden /></span></button></li>)}</ul>}
+            <label className="mt-3 flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-canvas font-semibold hover:bg-line has-focus-visible:outline-3 has-focus-visible:outline-action"><Camera size={19} aria-hidden />Add a photo<input type="file" accept="image/*" multiple className="sr-only" onChange={(event) => { void took(event.target.files, null); }} /></label>
+        </Card>
+    );
+}
+
+function Edit({ own, folders, done }: { own: Own; folders: { id: number; name: string }[]; done: () => void }) {
+    const text = (value: number | string | null) => (value === null ? '' : String(value));
+    const form = useForm({ link: text(own.link), price: text(own.price), beds: text(own.beds), baths: text(own.baths), cars: text(own.cars), land: text(own.land), folder: text(own.folder) });
+    const box = (key: 'beds' | 'baths' | 'cars' | 'land', label: string) => <TextField label={label} inputMode="numeric" maxLength={9} value={form.data[key]} onChange={(event) => form.setData(key, event.target.value.replace(/\D/g, ''))} error={form.errors[key]} />;
+    return (
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.put(`/my-homes/${own.id}`, { preserveScroll: true, preserveState: true, onSuccess: done }); }}>
+            <TextField label="Price" maxLength={60} placeholder="Such as $750,000 to $800,000" value={form.data.price} onChange={(event) => form.setData('price', event.target.value)} error={form.errors.price} />
+            <div className="grid grid-cols-3 gap-3">{box('beds', 'Beds')}{box('baths', 'Baths')}{box('cars', 'Cars')}</div>
+            {box('land', 'Land in m²')}
+            <TextField label="Link, where you saw it" type="url" maxLength={500} placeholder="https://" value={form.data.link} onChange={(event) => form.setData('link', event.target.value)} error={form.errors.link} />
+            <SelectField label="Folder" options={folders.map((one) => ({ value: String(one.id), label: one.name }))} value={form.data.folder} onChange={(event) => form.setData('folder', event.target.value)} error={form.errors.folder} />
+            <Button type="submit" busy={form.processing} className="w-full">Save</Button>
+        </form>
+    );
+}
+
+function Tell({ at, agreement, questions, verdict, price, flush, done }: { at: string; agreement: string; questions: [string, Item][]; verdict: string | null; price: string | null; flush: () => Promise<void>; done: (at: string) => void }) {
     const [asks, setAsks] = useState<string[]>(questions.slice(0, 8).map(([key]) => key));
     const [words, setWords] = useState('');
     const [agree, setAgree] = useState(false);
@@ -150,14 +139,14 @@ function Tell({ home, agreement, questions, verdict, price, flush, done }: { hom
         if (!agree) { setWrong('Tick the box first.'); return; }
         setBusy(true);
         await flush();
-        const answer = await postJson<{ at: string }>(`/home-check/${home}/tell`, { agree, words, asks });
+        const answer = await postJson<{ at: string }>(`/home-check/${at}/tell`, { agree, words, asks });
         setBusy(false);
         if (answer) done(answer.at); else setWrong('That did not work. Is there a signal? Please try again.');
     };
     return (
         <div className="space-y-4">
             {(verdict || price) && <p>They read: <strong>{[verdict && verdicts[verdict], price && { low: 'the price is low', right: 'the price is about right', high: 'the price is too high' }[price]].filter(Boolean).join(', ')}</strong>.</p>}
-            {questions.length > 0 && <fieldset><legend className="font-medium">Questions from your check</legend><div className="mt-2 space-y-2">{questions.slice(0, 8).map(([key, one]) => <label key={key} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control border border-line px-3.5 py-2 has-checked:border-action has-checked:bg-action-soft"><input type="checkbox" checked={asks.includes(key)} onChange={() => setAsks(asks.includes(key) ? asks.filter((two) => two !== key) : [...asks, key])} className="size-5 shrink-0 accent-action" />{one.ask}</label>)}</div></fieldset>}
+            {questions.length > 0 && <fieldset><legend className="font-medium">Your questions</legend><div className="mt-2 space-y-2">{questions.slice(0, 8).map(([key, one]) => <label key={key} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control border border-line px-3.5 py-2 has-checked:border-action has-checked:bg-action-soft"><input type="checkbox" checked={asks.includes(key)} onChange={() => setAsks(asks.includes(key) ? asks.filter((two) => two !== key) : [...asks, key])} className="size-5 shrink-0 accent-action" />{one.ask}</label>)}</div></fieldset>}
             <TextArea label="Anything else?" rows={3} maxLength={600} value={words} onChange={(event) => setWords(event.target.value)} />
             <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" checked={agree} onChange={(event) => setAgree(event.target.checked)} className="mt-0.5 size-6 shrink-0 accent-action" />{agreement}</label>
             {wrong && <p role="alert" className="font-medium text-bad">{wrong}</p>}

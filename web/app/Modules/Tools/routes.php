@@ -13,14 +13,26 @@ Route::prefix('calculators')->controller(CalculatorsController::class)->group(fu
     Route::get('/fees', 'fees')->middleware('throttle:places');
 });
 
-Route::middleware(['auth', 'module:tools.checks'])->controller(ChecksController::class)->group(function (): void {
-    Route::get('/compare', 'compare');
-    Route::get('/home-check/{id}', 'show')->whereNumber('id');
-    Route::put('/home-check/{id}', 'save')->whereNumber('id')->middleware('throttle:places');
-    Route::post('/home-check/{id}/photos', 'addPhoto')->whereNumber('id')->middleware('throttle:places');
-    Route::post('/home-check/{id}/tell', 'tell')->whereNumber('id')->middleware('throttle:form');
-    Route::get('/home-check/photos/{key}', 'photo')->whereUuid('key');
-    Route::delete('/home-check/photos/{key}', 'dropPhoto')->whereUuid('key')->middleware('throttle:form');
+Route::middleware(['auth', 'module:tools.checks'])->group(function (): void {
+    Route::controller(HomesController::class)->prefix('my-homes')->group(function (): void {
+        Route::get('/', 'index');
+        Route::post('/', 'add')->middleware('throttle:form');
+        Route::put('/{id}', 'update')->whereNumber('id')->middleware('throttle:form');
+        Route::delete('/{id}', 'remove')->whereNumber('id')->middleware('throttle:form');
+    });
+    Route::controller(ChecksController::class)->group(function (): void {
+        Route::get('/compare', 'compare');
+        Route::get('/home-check/photos/{key}', 'photo')->whereUuid('key');
+        Route::delete('/home-check/photos/{key}', 'dropPhoto')->whereUuid('key')->middleware('throttle:form');
+        // "12" is a listing, "s5" a home that is not on SRE.
+        Route::prefix('home-check/{at}')->where(['at' => 's?[0-9]{1,10}'])->group(function (): void {
+            Route::get('/', 'show');
+            Route::put('/', 'save')->middleware('throttle:places');
+            Route::post('/hear', 'hear')->middleware('throttle:form');
+            Route::post('/photos', 'addPhoto')->middleware('throttle:places');
+            Route::post('/tell', 'tell')->middleware('throttle:form');
+        });
+    });
 });
 
 Route::middleware(['auth', 'staff:pages'])->prefix('admin/duty')->controller(AdminDutyController::class)->group(function (): void {

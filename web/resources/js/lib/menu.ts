@@ -8,7 +8,7 @@ const daily: Record<string, string[]> = {
     staff: ['/dashboard', '/enquiries', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/mail', '/tasks'],
     'property-manager': ['/dashboard', '/applications', '/enquiries', '/leads', '/contacts', '/listings', '/inspections', '/messages', '/mail', '/tasks'],
     'buyers-agent': ['/dashboard', '/clients', '/enquiries', '/leads', '/contacts', '/search', '/messages', '/mail', '/tasks'],
-    buyer: ['/dashboard', '/search', '/saved', '/enquiries/chats', '/my-visits', '/messages', '/mail', '/contacts', '/tasks'],
+    buyer: ['/dashboard', '/search', '/saved', '/my-homes', '/enquiries/chats', '/my-visits', '/messages', '/mail', '/contacts', '/tasks'],
     seller: ['/dashboard', '/sell', '/billing', '/offers', '/enquiries', '/inspections', '/messages', '/mail', '/contacts', '/tasks'],
     community: ['/dashboard', '/group', '/share', '/messages', '/mail', '/contacts', '/tasks'],
     socialiser: ['/dashboard', '/share', '/shares', '/wallet', '/rewards', '/enquiries/chats', '/messages', '/mail', '/contacts', '/tasks'],
@@ -17,7 +17,7 @@ const daily: Record<string, string[]> = {
 
 /** The rest, by what someone wants to do. The same page is under the same title for every role. One that is not named goes under More, so nothing gets lost. */
 const parts: [string, string[]][] = [
-    ['Properties', ['/compare', '/listings', '/pulse', '/inspections', '/video', '/offers', '/applications', '/sellers', '/publish', '/publish/cost', '/sell', '/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/admin/listings', '/admin/sellers', '/admin/offers', '/admin/boosts']],
+    ['Properties', ['/my-homes', '/listings', '/pulse', '/inspections', '/video', '/offers', '/applications', '/sellers', '/publish', '/publish/cost', '/sell', '/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/admin/listings', '/admin/sellers', '/admin/offers', '/admin/boosts']],
     ['Leads', ['/leads', '/refer', ...['buyer', 'seller', 'investor', 'tenant'].flatMap((one) => [`/refer?kind=${one}`, `/admin/referrals?kind=${one}`]), '/refer/value']],
     ['People', ['/admin/people', '/admin/network', '/admin/modules?only=people', '/admin/groups', '/admin/rooms', '/admin/reviews', '/admin/top-sharers', '/admin/regions', '/admin/team']],
     ['Share and earn', ['/group', '/rooms', '/share', '/network', '/share/invite', '/network/tree', '/shares', '/social', '/wallet', '/rewards', '/moments', '/top-sharers']],
@@ -53,7 +53,7 @@ const first: Record<string, string[]> = {
     staff: ['/dashboard', '/enquiries', '/inspections', '/messages'],
     'property-manager': ['/dashboard', '/applications', '/inspections', '/messages'],
     'buyers-agent': ['/dashboard', '/clients', '/search', '/messages'],
-    buyer: ['/dashboard', '/search', '/saved', '/my-visits'],
+    buyer: ['/dashboard', '/search', '/my-homes', '/saved'],
     seller: ['/dashboard', '/sell', '/offers', '/messages'],
     community: ['/dashboard', '/group', '/share', '/messages'],
     socialiser: ['/dashboard', '/share', '/shares', '/messages'],

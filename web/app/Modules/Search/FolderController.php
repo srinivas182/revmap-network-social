@@ -7,6 +7,7 @@ namespace App\Modules\Search;
 use App\Models\User;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Messenger;
+use App\Modules\Tools\Contracts\HomesElsewhere;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -28,7 +29,7 @@ final class FolderController
     /** Emails to strangers go out in the name of SRE, so nobody sends many. */
     private const MOST_A_DAY = 20;
 
-    public function __construct(private readonly FolderFiles $files) {}
+    public function __construct(private readonly FolderFiles $files, private readonly HomesElsewhere $elsewhere) {}
 
     public function show(#[CurrentUser] User $user, Request $request, Messenger $messenger, int $id): Response
     {
@@ -42,6 +43,7 @@ final class FolderController
             'tab' => in_array($request->query('tab'), ['notes', 'files', 'people'], true) ? $request->query('tab') : 'homes',
             'folder' => ['id' => $folder->id, 'name' => $folder->name, 'about' => $folder->about, 'mine' => $level === 'owner', 'ofHome' => $folder->home_id !== null, 'level' => $level, 'owner' => $folder->owner->name, 'paused' => $folder->is_paused, 'until' => $folder->shared_until?->toIso8601String(), 'over' => $folder->shared_until?->isPast() ?? false, 'link' => $level === 'owner' ? url("/saved/join/{$folder->token}") : null],
             'homes' => $homes->map(SavedController::home(...)),
+            'elsewhere' => $this->elsewhere->in($user, [$id])[$id] ?? [],
             'others' => Folder::query()->addableBy($user)->whereKeyNot($id)->orderBy('id')->limit(60)->get(['id', 'name']),
             'notes' => FolderNote::query()->with('user:id,name')->where('folder_id', $id)->latest('id')->limit(200)->get()->map(fn (FolderNote $one): array => ['id' => $one->id, 'body' => $one->body, 'by' => $one->user->name ?? 'Someone who left', 'isMine' => $one->user_id === $user->id, 'mayRemove' => $runs || $one->user_id === $user->id, 'home' => $one->listing_id === null ? null : ($named[$one->listing_id] ?? 'A home that is not in this folder any more'), 'at' => $one->created_at->toIso8601String()]),
             'files' => FolderFile::query()->with('user:id,name')->where('folder_id', $id)->when(! $runs, fn ($query) => $query->where(fn ($any) => $any->where('is_shared', true)->orWhere('user_id', $user->id)))->latest('id')->get()->map(fn (FolderFile $one): array => ['id' => $one->id, 'name' => $one->name, 'size' => $one->size, 'tag' => FolderFile::TAGS[$one->tag] ?? 'General', 'shared' => $one->is_shared, 'by' => $one->source !== null ? 'From the agent' : $one->user->name ?? 'Someone who left', 'mayChange' => $runs || $one->user_id === $user->id, 'at' => $one->created_at->toIso8601String()]),

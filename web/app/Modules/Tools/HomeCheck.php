@@ -13,8 +13,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * @property int $id
  * @property int $user_id
- * @property int $listing_id
- * @property array<string, array{mark?: string|null, note?: string|null}> $items
+ * @property int|null $listing_id
+ * @property int|null $seen_id a home that is not on SRE
+ * @property array<string, array{mark?: int|string|null, note?: string|null, name?: string|null}> $items
  * @property int|null $stars
  * @property string|null $verdict
  * @property string|null $price
@@ -29,7 +30,7 @@ final class HomeCheck extends Model
 {
     protected $guarded = [];
 
-    protected $attributes = ['items' => '{}', 'stars' => null, 'verdict' => null, 'price' => null, 'words' => null, 'is_shown' => true, 'version' => 0, 'sent_at' => null];
+    protected $attributes = ['items' => '{}', 'stars' => null, 'verdict' => null, 'price' => null, 'words' => null, 'is_shown' => true, 'version' => 0, 'listing_id' => null, 'seen_id' => null, 'sent_at' => null];
 
     protected function casts(): array
     {
@@ -48,15 +49,36 @@ final class HomeCheck extends Model
         return $this->hasMany(CheckPhoto::class, 'check_id')->orderBy('id');
     }
 
-    /** @return list<string> */
-    public function bad(): array
+    public function at(): string
     {
-        return array_keys(array_filter($this->items, fn (array $one): bool => ($one['mark'] ?? null) === 'bad'));
+        return $this->seen_id === null ? (string) $this->listing_id : "s{$this->seen_id}";
     }
 
-    /** @return array<string, int|null> title of a part => score */
+    public function score(): ?float
+    {
+        return Items::score($this->items);
+    }
+
+    /** @return array<string, float|null> key of a part => score */
     public function parts(): array
     {
-        return array_map(fn (array $part): ?int => Items::score(array_intersect_key($this->items, $part['items'])), Items::PARTS);
+        $parts = [];
+
+        foreach (array_keys(Items::PARTS) as $part) {
+            $parts[$part] = Items::score(Items::inPart($part, $this->items));
+        }
+
+        return $parts;
+    }
+
+    public function done(): int
+    {
+        return count(array_filter($this->items, fn (array $one): bool => ($one['mark'] ?? null) !== null));
+    }
+
+    public function remove(): void
+    {
+        $this->photos->each(fn (CheckPhoto $photo) => $photo->delete());
+        $this->delete();
     }
 }

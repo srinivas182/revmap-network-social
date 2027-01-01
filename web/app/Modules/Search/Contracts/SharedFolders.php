@@ -18,6 +18,18 @@ interface SharedFolders
     /** @return list<int> homes in all folders of this person, the newest first */
     public function homes(User $user, int $most): array;
 
+    /** @return list<int> every folder this person can open now */
+    public function open(User $user): array;
+
+    /** @return list<array{id: int, name: string}> folders where this person may put something */
+    public function choices(User $user): array;
+
+    /** A folder of their own, or one they may add to. A new name makes a new folder. Null when they may not. */
+    public function choose(User $user, ?int $folderId, ?string $newName = null): ?int;
+
+    /** @return list<int> the other people who see this folder now */
+    public function companions(User $user, int $folderId): array;
+
     /** @return list<int> homes for sale, the oldest first, for samples */
     public function forSale(int $most): array;
 }

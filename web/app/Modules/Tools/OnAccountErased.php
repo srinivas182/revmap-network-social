@@ -10,9 +10,7 @@ final class OnAccountErased
 {
     public function handle(RecordedEvent $event): void
     {
-        foreach (HomeCheck::query()->with('photos')->where('user_id', (int) $event->payload['user_id'])->get() as $check) {
-            $check->photos->each(fn (CheckPhoto $photo) => $photo->delete());
-            $check->delete();
-        }
+        SeenHome::query()->where('user_id', $user = (int) $event->payload['user_id'])->get()->each(fn (SeenHome $one) => $one->remove());
+        HomeCheck::query()->with('photos')->where('user_id', $user)->get()->each(fn (HomeCheck $one) => $one->remove());
     }
 }
