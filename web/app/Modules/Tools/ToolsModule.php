@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Tools;
 
+use App\Modules\Tools\Contracts\BuyerTotals;
 use App\Modules\Tools\Contracts\HomesElsewhere;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
@@ -46,7 +47,7 @@ final class ToolsModule extends Module
     public function menuFor(RoleContext $role): array
     {
         return match ($role->role) {
-            Role::Admin => [new MenuItem('Stamp duty', '/admin/duty', 'duty', 44, StaffArea::Pages)],
+            Role::Admin => [new MenuItem('Stamp duty', '/admin/duty', 'duty', 44, StaffArea::Pages), new MenuItem('What buyers think', '/admin/assessments', 'compare', 45, StaffArea::Listings)],
             Role::Advertiser => [],
             default => [...app(Features::class)->enabled('tools.checks', auth()->user()) && in_array($role->role, [Role::Buyer, Role::BuyersAgent, Role::Seller, Role::Socialiser, Role::Community], true) ? [new MenuItem('Property assessment', '/my-homes', 'compare', 12)] : [], new MenuItem('Calculators', '/calculators', 'duty', 35)],
         };
@@ -59,12 +60,12 @@ final class ToolsModule extends Module
 
     public function bindings(): array
     {
-        return [HomesElsewhere::class => Elsewhere::class];
+        return [HomesElsewhere::class => Elsewhere::class, BuyerTotals::class => Totals::class];
     }
 
     public function listeners(): array
     {
-        return ['account.erased' => [OnAccountErased::class]];
+        return ['account.erased' => [OnAccountErased::class], 'listing.changed' => [OnListingChanged::class]];
     }
 
     public function work(): string

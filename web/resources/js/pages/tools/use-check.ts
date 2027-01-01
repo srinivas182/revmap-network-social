@@ -7,7 +7,7 @@ export const photoOf = (one: Photo) => one.local ?? `/home-check/photos/${one.ke
 
 /** Everything a person marks is safe on the phone first, and goes to the server when there is a signal. */
 export function useCheck(at: string, check: Check) {
-    const [now, setNow] = useState<Kept>(() => ({ version: check.version, items: Array.isArray(check.items) ? {} : check.items, stars: check.stars, verdict: check.verdict, price: check.price, words: check.words, is_shown: check.is_shown }));
+    const [now, setNow] = useState<Kept>(() => ({ version: check.version, items: Array.isArray(check.items) ? {} : check.items, stars: check.stars, verdict: check.verdict, price: check.price, words: check.words, is_shown: check.is_shown, counts: check.counts }));
     const [photos, setPhotos] = useState<Photo[]>(check.photos);
     const [state, setState] = useState<'saved' | 'saving' | 'phone'>('saved');
     const [problem, setProblem] = useState<string | null>(null);

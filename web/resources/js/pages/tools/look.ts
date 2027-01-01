@@ -47,6 +47,17 @@ const spots: Record<string, [number, number, number]> = {
 };
 export const spotOf = (key: string): [number, number, number] => spots[key] ?? [50, 50, 1.05];
 
+/** Where two people see it differently: at least two steps apart, the widest first. */
+export function apart(things: [string, Item][], items: Kept['items'], theirs: Record<string, number>): { name: string; mine: number; theirs: number }[] {
+    return things.flatMap(([key, { name }]) => { const mine = items[key]?.mark; const other = theirs[key]; return isNumber(mine) && other !== undefined && Math.abs(mine - other) >= 2 ? [{ name, mine, theirs: other }] : []; }).sort((a, b) => Math.abs(b.mine - b.theirs) - Math.abs(a.mine - a.theirs));
+}
+
+/** What two or more people think together. What only one of them knows still counts. */
+export function together(all: (Record<string, number | null> | undefined)[]): Record<string, number | null> {
+    const keys = new Set(all.flatMap((one) => Object.keys(one ?? {})));
+    return Object.fromEntries([...keys].map((key) => { const some = all.map((one) => one?.[key]).filter((one): one is number => typeof one === 'number'); return [key, some.length === 0 ? null : Math.round((some.reduce((sum, one) => sum + one, 0) / some.length) * 10) / 10]; }));
+}
+
 /** How well a home fits, from 0 to 100: what matters most counts four times. Null while nothing of it is known. */
 export function fitOf(tastes: Record<string, number | null> | undefined, loved: string[]): number | null {
     let sum = 0;

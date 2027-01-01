@@ -2,7 +2,7 @@ import { newKey } from '@/lib/waiting-list';
 
 export type Mark = 1 | 2 | 3 | 4 | 5 | 'unknown' | 'none';
 export type One = { mark?: Mark | null; note?: string | null; name?: string | null };
-export type Kept = { version: number; items: Record<string, One>; stars: number | null; verdict: string | null; price: string | null; words: string | null; is_shown: boolean };
+export type Kept = { version: number; items: Record<string, One>; stars: number | null; verdict: string | null; price: string | null; words: string | null; is_shown: boolean; counts?: boolean };
 export type Shot = { key: string; home: string; item: string | null; file: Blob };
 
 /** The clock of this phone, always later than the last change. */
