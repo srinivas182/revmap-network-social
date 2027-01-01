@@ -32,6 +32,8 @@ final readonly class Menu
             }
         }
 
+        $only = $role->role->onlyPages();
+        $items = $only === null ? $items : array_values(array_filter($items, fn (MenuItem $one): bool => in_array(explode('/', ltrim((string) parse_url($one->href, PHP_URL_PATH), '/'))[0], $only, true)));
         usort($items, fn (MenuItem $a, MenuItem $b): int => $a->order <=> $b->order);
 
         return $items;

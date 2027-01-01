@@ -56,7 +56,7 @@ final class Cast
     {
         return array_map(fn (string $key): string => $key.self::DOMAIN, [
             'Buyer' => 'buyer', 'Seller' => 'seller', 'Agent' => 'agent', 'Agency owner' => 'agency', 'Agency staff' => 'staff', 'Buyers agent' => 'buyersagent',
-            'Property manager' => 'manager', 'Socialiser' => 'socialiser', 'Community group' => 'community', 'Local advertiser' => 'advertiser',
+            'Property manager' => 'manager', 'Socialiser' => 'socialiser', 'Community group' => 'community', 'Local advertiser' => 'advertiser', 'Stay owner' => 'host', 'Guest' => 'guest',
         ]);
     }
 }

@@ -12,12 +12,14 @@ const daily: Record<string, string[]> = {
     seller: ['/dashboard', '/property-card', '/sell', '/billing', '/offers', '/enquiries', '/inspections', '/messages', '/mail', '/contacts', '/tasks'],
     community: ['/dashboard', '/group', '/share', '/messages', '/mail', '/contacts', '/tasks'],
     socialiser: ['/dashboard', '/share', '/shares', '/wallet', '/rewards', '/enquiries/chats', '/messages', '/mail', '/contacts', '/tasks'],
+    guest: ['/trips', '/messages'],
+    host: ['/host', '/messages', '/mail', '/contacts', '/tasks'],
     advertiser: ['/dashboard', '/my-adverts', '/enquiries', '/leads', '/contacts', '/messages', '/mail', '/tasks'],
 };
 
 /** The rest, by what someone wants to do. The same page is under the same title for every role. One that is not named goes under More, so nothing gets lost. */
 const parts: [string, string[]][] = [
-    ['Properties', ['/my-homes', '/property-card', '/listings', '/pulse', '/inspections', '/video', '/offers', '/applications', '/sellers', '/publish', '/publish/cost', '/sell', '/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/admin/listings', '/admin/sellers', '/admin/offers', '/admin/boosts']],
+    ['Properties', ['/my-homes', '/property-card', '/listings', '/pulse', '/inspections', '/video', '/offers', '/applications', '/sellers', '/publish', '/publish/cost', '/sell', '/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/admin/listings', '/admin/stays', '/admin/sellers', '/admin/offers', '/admin/boosts']],
     ['Leads', ['/leads', '/refer', ...['buyer', 'seller', 'investor', 'tenant'].flatMap((one) => [`/refer?kind=${one}`, `/admin/referrals?kind=${one}`]), '/refer/value']],
     ['People', ['/admin/people', '/admin/network', '/admin/modules?only=people', '/admin/groups', '/admin/rooms', '/admin/reviews', '/admin/top-sharers', '/admin/regions', '/admin/team']],
     ['Share and earn', ['/group', '/rooms', '/share', '/network', '/share/invite', '/network/tree', '/shares', '/social', '/wallet', '/rewards', '/moments', '/top-sharers']],
@@ -57,6 +59,8 @@ const first: Record<string, string[]> = {
     seller: ['/dashboard', '/sell', '/offers', '/messages'],
     community: ['/dashboard', '/group', '/share', '/messages'],
     socialiser: ['/dashboard', '/share', '/shares', '/messages'],
+    guest: ['/trips', '/messages', '/profile', '/help'],
+    host: ['/host', '/messages', '/mail', '/tasks'],
     advertiser: ['/dashboard', '/my-adverts', '/enquiries', '/billing'],
 };
 

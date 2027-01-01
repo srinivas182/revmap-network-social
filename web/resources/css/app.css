@@ -6,6 +6,9 @@
    On a phone the letters stay a little larger, so nobody has to zoom. */
 @theme {
     --color-action: #0d6efd;
+    --color-stay: #7c3aed;
+    --color-stay-dark: #5b21b6;
+    --color-stay-soft: #f4effe;
     --color-side: #141a26;
     --color-side-active: #12467b;
     --color-line: #e3e7ed;
