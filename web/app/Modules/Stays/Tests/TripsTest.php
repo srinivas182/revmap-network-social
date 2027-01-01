@@ -528,3 +528,10 @@ it('notes a guest who did not come, keeps the money by the rule, and hears the g
     expect($trip->refresh()->status)->toBe('confirmed')->and(Report::query()->count())->toBe(1)->and(app(Nights::class)->taken($this->stay))->toBe(['2027-01-16', '2027-01-17']);
     $this->actingAs($this->emily)->post("/host/guests/{$trip->id}/missed")->assertStatus(409);
 });
+
+it('lets a guest take back a booking for today that nobody answered', function (): void {
+    ($this->book)($this->mia, ['arrive' => '2027-01-04', 'leave' => '2027-01-05']);
+    $trip = StayTrip::query()->sole();
+    $this->post("/trips/{$trip->id}/cancel")->assertSessionHasNoErrors();
+    expect($trip->refresh()->status)->toBe('cancelled')->and(app(Nights::class)->taken($this->stay))->toBe([]);
+});

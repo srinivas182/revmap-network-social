@@ -11,6 +11,7 @@ use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\Messages\LetterMail;
 use App\Modules\Messages\Library;
+use App\Modules\Messages\MessagesModule;
 use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
@@ -59,7 +60,7 @@ it('lets each person listen to their own line only', function (): void {
     config(['broadcasting.default' => 'reverb', 'broadcasting.connections.reverb.key' => 'k', 'broadcasting.connections.reverb.secret' => 's']);
     app()->forgetInstance(BroadcastManager::class);
     Broadcast::purge('reverb');
-    require app_path('Modules/Messages/routes.php');
+    app(MessagesModule::class)->boot();
     $ask = fn (int $id) => $this->actingAs($this->user)->postJson('/broadcasting/auth', ['channel_name' => "private-person.{$id}", 'socket_id' => '1.1']);
     $ask($this->user->id)->assertOk()->assertJsonStructure(['auth']);
     $ask($this->user->id + 1)->assertForbidden();
@@ -79,4 +80,10 @@ it('shows every kind of email to SRE, and sends a test only to the person who as
     // The plain text of an email is words, not code.
     expect((new LetterMail(new Letter('s', "Raj's Removals", 'Sam', [])))->render())->toContain('Raj')
         ->and((string) view('mail.letter-text', ['letter' => new Letter('s', "Raj's Removals", 'Sam', []), 'blocks' => null, 'address' => 'x', 'support' => null, 'company' => 'y'])->render())->toContain("Raj's Removals");
+});
+
+it('knows who may listen also when the routes are ready made', function (): void {
+    // A server caches its routes, and then no file with routes is read.
+    expect(Broadcast::getChannels()->keys()->all())->toContain('person.{id}');
+    expect((string) file_get_contents(base_path('app/Modules/Messages/routes.php')))->not->toContain('Broadcast::channel(');
 });

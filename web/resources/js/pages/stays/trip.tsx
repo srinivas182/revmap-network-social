@@ -32,7 +32,7 @@ export default function TripPage({ trip, wishes, offers, taken, wrong, longer, s
     const [ending, setEnding] = useState(false);
     const isSure = trip.status === 'confirmed';
     const isOver = trip.leave < today;
-    const mayEnd = (trip.status === 'asked' || isSure) && trip.arrive > today;
+    const mayEnd = trip.status === 'asked' || (isSure && trip.arrive > today);
     return (
         <>
             <Head title={trip.name} />
