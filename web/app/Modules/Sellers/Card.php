@@ -34,6 +34,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $listing_id
  * @property array{state: string, version: int, words: list<string>, at: string}|null $steps
  * @property array<string, int|float> $costs
+ * @property bool $is_for_other an agent keeps it for an owner who has not said yes
  * @property CarbonImmutable $created_at
  * @property-read Collection<int, Proof> $proofs
  * @property-read Collection<int, Ask> $asks
@@ -49,11 +50,11 @@ final class Card extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['kind' => 'residential', 'unit' => null, 'beds' => null, 'baths' => null, 'cars' => null, 'land_m2' => null, 'hope' => null, 'sell_when' => 'unsure', 'way' => null, 'listing_id' => null, 'steps' => null, 'costs' => '{}'];
+    protected $attributes = ['kind' => 'residential', 'unit' => null, 'beds' => null, 'baths' => null, 'cars' => null, 'land_m2' => null, 'hope' => null, 'sell_when' => 'unsure', 'way' => null, 'listing_id' => null, 'steps' => null, 'costs' => '{}', 'is_for_other' => false];
 
     protected function casts(): array
     {
-        return ['beds' => 'integer', 'baths' => 'integer', 'cars' => 'integer', 'land_m2' => 'integer', 'hope' => 'integer', 'steps' => 'array', 'costs' => 'array', 'created_at' => 'immutable_datetime'];
+        return ['beds' => 'integer', 'baths' => 'integer', 'cars' => 'integer', 'land_m2' => 'integer', 'hope' => 'integer', 'steps' => 'array', 'costs' => 'array', 'is_for_other' => 'boolean', 'created_at' => 'immutable_datetime'];
     }
 
     /** @return HasMany<Proof, $this> */

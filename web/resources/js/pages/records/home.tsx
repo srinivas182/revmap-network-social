@@ -10,15 +10,16 @@ import { TextButton } from '@/ui/text-button';
 import { say } from '@/ui/toast';
 import { addPhoto, photoAt, save, type Choices } from './parts';
 import { DoneRing, Pick } from './pick';
+import { ForOwner, MyAgent, type Agent, type Gift } from './agent';
 import { Share, type ShareProps } from './share';
 
 type Room = { id: number; kind: string; title: string; done: number; missing: string[]; area: number | null; photos: number; photo: string | null; things: number };
 type About = { plan: string; price_from: number | null; price_to: number | null; house_m2: number | null; garden: string | null; hot_water: string | null; hot_water_count: number | null; solar: string | null; electricity: string | null; gas: string | null; features: string[] };
 type Facts = { category: string; beds: number | null; baths: number | null; cars: number | null; land_m2: number | null; hope: number | null; sell_when: string };
 type Pick2 = Omit<ShareProps, 'at' | 'rooms' | 'listing'>;
-type Props = { home: { id: number; address: string; facts: Facts; listing: number | null; front: string | null }; about: About; done: number; rooms: Room[]; totals: { photos: number; things: number; receipts: number; paid: number }; kinds: string[]; choices: Choices; plans: Record<string, string>; whens: Record<string, string>; isOld: boolean; features: { label: string; items: string[] }[] } & Pick2;
+type Props = { home: { id: number; address: string; facts: Facts; listing: number | null; front: string | null }; about: About; done: number; rooms: Room[]; totals: { photos: number; things: number; receipts: number; paid: number }; kinds: string[]; choices: Choices; plans: Record<string, string>; whens: Record<string, string>; isOld: boolean; gift: Gift | null; agent: Agent | null; features: { label: string; items: string[] }[] } & Pick2;
 
-export default function PropertyCard({ home, about, done, rooms, totals, kinds, choices, plans, whens, features, isOld, helpers, helps, draft, shots, canSell, isSeller }: Props) {
+export default function PropertyCard({ home, about, done, rooms, totals, kinds, choices, plans, whens, features, isOld, helpers, helps, draft, shots, canSell, isSeller, gift, agent }: Props) {
     const [adding, setAdding] = useState(false);
     const [going, setGoing] = useState(false);
     const [open, setOpen] = useState('');
@@ -37,10 +38,11 @@ export default function PropertyCard({ home, about, done, rooms, totals, kinds, 
                 <span aria-hidden className="absolute inset-0 bg-linear-to-t from-[#0b1220]/92 via-[#0b1220]/35 to-transparent" />
                 <button type="button" disabled={busy} onClick={() => file.current?.click()} className="absolute top-4 right-4 inline-flex min-h-11 items-center gap-2 rounded-pill bg-white px-4 font-semibold text-ink"><Camera size={19} aria-hidden />{busy ? 'Sending' : home.front ? 'New front photo' : 'Photo of the front'}</button>
                 <input ref={file} type="file" accept="image/*" aria-label="Photo of the front" className="sr-only" tabIndex={-1} onChange={(event) => { void front(event.target.files?.[0]); event.target.value = ''; }} />
-                <div className="relative flex w-full items-end gap-4 p-5 sm:p-7"><div className="min-w-0 flex-1"><p className="inline-flex items-center gap-1.5 rounded-pill bg-[#0b1220]/70 px-3 py-1 text-sm font-semibold"><Lock size={15} aria-hidden />Only you see this</p><h1 className="mt-2 text-2xl leading-tight font-bold sm:text-4xl">{home.address}</h1><p className="mt-1.5 text-white/90">{rooms.length} rooms, {totals.photos} photos, {totals.things} {totals.things === 1 ? 'thing' : 'things'}</p></div><DoneRing done={done} size={92} /></div>
+                <div className="relative flex w-full items-end gap-4 p-5 sm:p-7"><div className="min-w-0 flex-1"><p className="inline-flex items-center gap-1.5 rounded-pill bg-[#0b1220]/70 px-3 py-1 text-sm font-semibold"><Lock size={15} aria-hidden />{gift ? `For ${gift.name}` : 'Only you see this'}</p><h1 className="mt-2 text-2xl leading-tight font-bold sm:text-4xl">{home.address}</h1><p className="mt-1.5 text-white/90">{rooms.length} rooms, {totals.photos} photos, {totals.things} {totals.things === 1 ? 'thing' : 'things'}</p></div><DoneRing done={done} size={92} /></div>
             </section>
 
-            {isOld && <section className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-warn-soft px-4 py-3 sm:px-5"><p className="min-w-0 flex-1 basis-64"><strong className="block text-lg">Is your Property Card still right?</strong>A year has gone. Anything new, sold or broken?</p><Button onClick={() => router.post(`${at}/review`, {}, { preserveScroll: true })}>Yes, still right</Button></section>}
+            {gift && <ForOwner at={at} gift={gift} rooms={rooms.length} photos={totals.photos} />}
+            {!gift && isOld && <section className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-warn-soft px-4 py-3 sm:px-5"><p className="min-w-0 flex-1 basis-64"><strong className="block text-lg">Is your Property Card still right?</strong>A year has gone. Anything new, sold or broken?</p><Button onClick={() => router.post(`${at}/review`, {}, { preserveScroll: true })}>Yes, still right</Button></section>}
             {next && next.done < 100 && <Link href={`${at}/rooms/${next.id}`} className="mt-4 flex min-h-16 items-center gap-3 rounded-2xl bg-action-soft px-4 py-3 font-semibold text-action-dark sm:px-5"><span className="min-w-0 flex-1 text-lg">Next: {next.title}<span className="block text-base font-normal text-ink">Add {next.missing.slice(0, 2).join(' and ')}</span></span><ArrowRight size={24} aria-hidden /></Link>}
 
             <h2 className="mt-7 mb-3 text-2xl font-bold">Rooms</h2>
@@ -56,6 +58,7 @@ export default function PropertyCard({ home, about, done, rooms, totals, kinds, 
 
             <h2 className="mt-8 mb-3 text-2xl font-bold">Use it</h2>
             <Share at={at} rooms={rooms} listing={home.listing} {...{ helpers, helps, draft, shots, canSell, isSeller }} />
+            {!gift && <MyAgent at={at} agent={agent} />}
 
             <h2 className="mt-8 mb-3 text-2xl font-bold">The home <span className="text-base font-normal text-ink-soft">saves by itself</span></h2>
             <div className="grid items-start gap-3 lg:grid-cols-2">

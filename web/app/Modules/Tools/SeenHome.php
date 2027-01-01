@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $user_id
  * @property int|null $folder_id
  * @property int|null $listing_id
+ * @property int|null $card_id the home that they live in now
  * @property string $address
  * @property string $plain
  * @property string $suburb
@@ -35,7 +36,7 @@ final class SeenHome extends Model
 {
     protected $guarded = [];
 
-    protected $attributes = ['folder_id' => null, 'listing_id' => null, 'link' => null, 'price' => null, 'beds' => null, 'baths' => null, 'cars' => null, 'land' => null];
+    protected $attributes = ['folder_id' => null, 'listing_id' => null, 'card_id' => null, 'link' => null, 'price' => null, 'beds' => null, 'baths' => null, 'cars' => null, 'land' => null];
 
     protected function casts(): array
     {

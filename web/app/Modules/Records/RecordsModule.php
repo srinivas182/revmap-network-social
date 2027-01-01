@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Records;
 
+use App\Modules\Records\Contracts\OwnHomes;
+use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
@@ -34,6 +36,16 @@ final class RecordsModule extends Module
         return in_array($role->role, [Role::Buyer, Role::Seller, Role::Socialiser, Role::Community, Role::Agent], true) ? [new MenuItem('Property Card', '/property-card', 'card', 13)] : [];
     }
 
+    public function features(): array
+    {
+        return [new Feature('records.soldly', 'Property Cards from Soldly', 'A seller on Soldly sends their card here with one yes, and takes it with their own sign-in. Needs the Soldly keys in Integrations.')];
+    }
+
+    public function bindings(): array
+    {
+        return [OwnHomes::class => MyHomes::class];
+    }
+
     public function listeners(): array
     {
         return ['account.erased' => [OnAccountErased::class], 'card.dropped' => [OnCardDropped::class]];
@@ -46,12 +58,13 @@ final class RecordsModule extends Module
 
     public function commands(): array
     {
-        return [Yearly::class];
+        return [Yearly::class, Tidy::class];
     }
 
     public function schedule(Schedule $schedule): void
     {
         $schedule->command('records:yearly')->timezone('Australia/Melbourne')->dailyAt('10:10')->onOneServer();
+        $schedule->command('records:tidy')->timezone('Australia/Melbourne')->dailyAt('03:50')->onOneServer();
     }
 
     public function samples(): string

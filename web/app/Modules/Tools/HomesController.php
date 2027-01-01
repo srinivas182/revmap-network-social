@@ -7,6 +7,7 @@ namespace App\Modules\Tools;
 use App\Models\User;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Listings\Contracts\TypedAddress;
+use App\Modules\Records\Contracts\OwnHomes;
 use App\Modules\Search\Contracts\SharedFolders;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -21,7 +22,7 @@ final class HomesController
 {
     private const MOST = 200;
 
-    public function __construct(private readonly Places $places, private readonly SharedFolders $folders) {}
+    public function __construct(private readonly Places $places, private readonly SharedFolders $folders, private readonly OwnHomes $own) {}
 
     public function index(#[CurrentUser] User $user): Response
     {
@@ -39,7 +40,24 @@ final class HomesController
             }
         }
 
-        return Inertia::render('tools/homes', ['homes' => $homes, 'folders' => $this->folders->choices($user)]);
+        return Inertia::render('tools/homes', ['homes' => $homes, 'folders' => $this->folders->choices($user), 'own' => $this->missing($user)]);
+    }
+
+    /** The home where they live now, from their Property Card, so a new home has something to beat. Nobody else sees it. */
+    public function own(#[CurrentUser] User $user, int $card): RedirectResponse
+    {
+        $home = $this->own->of($user)[$card] ?? abort(404);
+        $seen = SeenHome::query()->firstOrCreate(['user_id' => $user->id, 'card_id' => $card], ['address' => $home['address'], 'plain' => "own {$card}", 'suburb' => $home['suburb'], 'state' => $home['state'], 'postcode' => $home['postcode']]);
+
+        return redirect("/home-check/s{$seen->id}");
+    }
+
+    /** @return list<array{id: int, address: string, photo: string|null}> own homes that are not beside the others yet */
+    private function missing(User $user): array
+    {
+        $there = SeenHome::query()->where('user_id', $user->id)->whereNotNull('card_id')->pluck('card_id')->all();
+
+        return array_values(array_map(fn (array $one): array => ['id' => $one['id'], 'address' => $one['address'], 'photo' => $one['photo']], array_filter($this->own->of($user), fn (array $one): bool => ! in_array($one['id'], $there, true))));
     }
 
     public function add(#[CurrentUser] User $user, Request $request, PublicHomes $homes): RedirectResponse
@@ -75,7 +93,7 @@ final class HomesController
     /** What the buyer knows about the home. Only the person who added it changes this. */
     public function update(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
-        $seen = SeenHome::query()->where('user_id', $user->id)->findOrFail($id);
+        $seen = SeenHome::query()->where('user_id', $user->id)->whereNull('card_id')->findOrFail($id);
         $input = $request->validate(['link' => $this->link(), 'price' => ['nullable', 'string', 'max:60'], 'beds' => ['nullable', 'integer', 'between:0,30'], 'baths' => ['nullable', 'integer', 'between:0,30'], 'cars' => ['nullable', 'integer', 'between:0,30'], 'land' => ['nullable', 'integer', 'between:1,100000000'], 'folder' => ['nullable', 'integer'], 'name' => ['nullable', 'string', 'max:60']], ['link.*' => 'This is not a link. It starts with https://']);
 
         if (isset($input['folder']) && (int) $input['folder'] !== $seen->folder_id || filled($input['name'] ?? null)) {

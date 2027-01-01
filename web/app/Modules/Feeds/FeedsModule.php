@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Feeds;
 
+use App\Modules\Feeds\Contracts\SoldlyDoor;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
@@ -63,7 +64,7 @@ final class FeedsModule extends Module
 
     public function bindings(): array
     {
-        return [RemoteFolder::class => FtpFolder::class];
+        return [RemoteFolder::class => FtpFolder::class, SoldlyDoor::class => NewsFromSoldly::class];
     }
 
     public function settings(): array

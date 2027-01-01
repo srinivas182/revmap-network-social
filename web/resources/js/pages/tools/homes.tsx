@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import { Button, ButtonLink } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
@@ -10,11 +10,11 @@ import { PlaceFields } from '@/ui/place-fields';
 import type { Place } from './check';
 
 type Home = { at: string; card: Place; isHere: boolean; market: string | null; score: number | null; done: number; verdict: string | null; lookedAt: string | null };
-type Props = { homes: Home[]; folders: { id: number; name: string }[] };
+type Props = { homes: Home[]; folders: { id: number; name: string }[]; own: { id: number; address: string; photo: string | null }[] };
 type Found = { id: string; unit: string; street_number: string; street: string; suburb: string; state: string; postcode: string };
-const shows: [string, string, (one: Home) => boolean][] = [['all', 'All', () => true], ['yes', 'I want it', (one) => one.verdict === 'yes'], ['looked', 'Looked at', (one) => one.done > 0], ['new', 'Not yet', (one) => one.done === 0], ['away', 'Not on SRE', (one) => !one.isHere]];
+const shows: [string, string, (one: Home) => boolean][] = [['all', 'All', () => true], ['yes', 'I want it', (one) => one.verdict === 'yes'], ['looked', 'Looked at', (one) => one.done > 0], ['new', 'Not yet', (one) => one.done === 0], ['away', 'Not on SRE', (one) => !one.isHere && !one.card.isOwn]];
 
-export default function MyHomes({ homes, folders }: Props) {
+export default function MyHomes({ homes, folders, own }: Props) {
     const [adding, setAdding] = useState(false);
     const [show, setShow] = useState('all');
     const fits = shows.find(([key]) => key === show)?.[2] ?? (() => true);
@@ -25,6 +25,7 @@ export default function MyHomes({ homes, folders }: Props) {
             <div className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-3xl font-bold tracking-tight">Homes I look at</h1><p className="mt-1 text-ink-soft">Rate any home, on SRE or from anywhere else, and see which one fits you.</p></div>
                 <div className="grid w-full grid-cols-2 gap-2.5 sm:flex sm:w-auto">{homes.length > 1 && <ButtonLink look="line" href="/compare" className="min-h-12 rounded-2xl"><ArrowLeftRight size={18} aria-hidden />Compare</ButtonLink>}<Button className={`min-h-12 rounded-2xl ${homes.length > 1 ? '' : 'col-span-2'}`} onClick={() => setAdding(true)}><Plus size={20} aria-hidden />Add any home</Button></div></div>
             {homes.length > 3 && <div role="group" aria-label="Show" className="mt-4 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">{shows.filter(([, , one]) => homes.some(one)).map(([key, label]) => <button key={key} type="button" aria-pressed={show === key} onClick={() => setShow(key)} className={`min-h-11 shrink-0 rounded-pill px-4.5 font-semibold ${show === key ? 'bg-side text-white' : 'bg-surface ring-1 ring-line hover:bg-line'}`}>{label}</button>)}</div>}
+            {homes.length > 0 && own.slice(0, 1).map((one) => <section key={one.id} className="mt-4 flex flex-wrap items-center gap-4 rounded-2xl bg-action-soft p-3.5 sm:px-5">{one.photo && <img src={one.photo} alt="" className="size-14 rounded-xl object-cover" />}<p className="min-w-0 flex-1 basis-56"><strong className="block">Is a new home better than yours?</strong><span className="text-ink-soft">Rate {one.address} too, and compare. Only you see it.</span></p><Button look="line" className="max-sm:w-full" onClick={() => router.post(`/my-homes/own/${one.id}`)}>Rate my own home</Button></section>)}
             {homes.length === 0 ? (
                 <section className="mt-5 overflow-hidden rounded-3xl bg-linear-to-br from-[#1b3f6e] to-[#0b6cf0] px-6 py-12 text-center text-white"><House size={64} aria-hidden className="mx-auto opacity-80" /><h2 className="mt-4 text-2xl font-bold">Which home did you look at?</h2><p className="mx-auto mt-2 max-w-md text-white/90">Type its address, and rate it in about two minutes. It does not have to be on SRE.</p><Button look="line" className="mt-6 min-h-13 rounded-2xl border-0" onClick={() => setAdding(true)}><Plus size={20} aria-hidden />Add a home</Button></section>
             ) : <ul className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{seen.map((one) => <li key={one.at}><Tile {...one} /></li>)}</ul>}
@@ -38,7 +39,7 @@ function Tile({ at, card, isHere, score, done, verdict }: Home) {
         <Link href={`/home-check/${at}`} className="group relative block h-56 overflow-hidden rounded-3xl bg-linear-to-b from-[#1b3f6e] to-[#14263f] text-white shadow-sm outline-offset-3">
             {card.photos[0] ? <img src={card.photos[0]} alt="" loading="lazy" className="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-104" /> : <House size={70} aria-hidden className="absolute top-2/5 left-1/2 -translate-1/2 opacity-50" />}
             <span aria-hidden className="absolute inset-x-0 bottom-0 h-3/4 bg-linear-to-t from-[#0b1220]/90 to-transparent" />
-            <span className="absolute top-3.5 left-3.5 rounded-pill bg-white px-3 py-1 text-sm font-semibold text-ink">{isHere ? 'On SRE' : 'Not on SRE'}</span>
+            <span className="absolute top-3.5 left-3.5 rounded-pill bg-white px-3 py-1 text-sm font-semibold text-ink">{card.isOwn ? 'My own home' : isHere ? 'On SRE' : 'Not on SRE'}</span>
             {verdict === 'yes' && <span className="absolute top-3.5 right-3.5 rounded-pill bg-action px-3 py-1 text-sm font-semibold">I want it</span>}
             <span className="absolute right-24 bottom-4 left-4.5"><strong className="line-clamp-2 text-lg leading-tight font-bold">{card.address}</strong><span className="mt-0.5 block text-white/90">{done === 0 ? 'Press to look at it' : done < 10 ? 'Go on where you stopped' : card.price || `${done} things looked at`}</span></span>
             <span className="absolute right-3.5 bottom-3.5"><ScoreRing score={score} size={66} onPhoto /></span>

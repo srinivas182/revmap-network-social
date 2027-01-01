@@ -44,7 +44,7 @@ final class ChecksController
             'parts' => array_map(fn (array $part): array => ['title' => $part['title'], 'items' => array_map(fn (array $one): array => ['question' => $one[0], 'name' => $one[1], 'weight' => $one[2], 'best' => $one[3], 'worst' => $one[4], 'ask' => $one[5]], $part['items'])], Items::PARTS),
             'check' => [...$check->only(['stars', 'verdict', 'price', 'words', 'is_shown', 'counts', 'version']), 'items' => (object) $check->items, 'photos' => $check->photos->map(fn (CheckPhoto $one): array => ['key' => $one->key, 'item' => $one->item])->all(), 'sentAt' => $check->sent_at?->toIso8601String()],
             'agreement' => $place->listingId === null ? '' : $this->agreement($times->home($place->listingId)->host ?? 'the agent'), 'mayTell' => $place->mayTell, 'others' => $this->others($user, $place),
-            'own' => $seen === null ? null : [...$seen->only(['id', 'link', 'price', 'beds', 'baths', 'cars', 'land']), 'folder' => $seen->folder_id, 'mine' => $seen->user_id === $user->id, 'by' => $seen->user->firstName()],
+            'own' => $seen === null || $seen->card_id !== null ? null : [...$seen->only(['id', 'link', 'price', 'beds', 'baths', 'cars', 'land']), 'folder' => $seen->folder_id, 'mine' => $seen->user_id === $user->id, 'by' => $seen->user->firstName()],
             // Two people rate it together when they share a folder.
             'shareIn' => $seen === null ? ($place->listingId === null ? null : $this->folders->with($user, $place->listingId)) : ($seen->user_id === $user->id ? $seen->folder_id : null), 'enough' => BuyerTotals::ENOUGH,
             'folders' => $seen?->user_id === $user->id ? $this->folders->choices($user) : [],

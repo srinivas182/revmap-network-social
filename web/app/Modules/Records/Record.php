@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $electricity
  * @property string|null $gas
  * @property list<string> $features
+ * @property int|null $agent_id whom the owner calls their agent
  * @property CarbonImmutable|null $reviewed_at
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at

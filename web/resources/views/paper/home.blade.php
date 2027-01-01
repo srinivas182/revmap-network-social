@@ -22,7 +22,7 @@ th { color: #5a6675; font-weight: normal; } .soft { color: #5a6675; } .none td {
 <div class="foot">Property Card of {{ $home['address'] }}, written by the owner on {{ $day }}. SRE has not checked it. It is not a valuation, and it does not promise that an insurer accepts a claim.</div>
 <table class="none"><tr><td>@if ($logo)<img src="{{ $logo }}" alt="Social Real Estate" height="38">@endif</td><td class="right"><strong>{{ $owner }}</strong><br>{{ $day }}</td></tr></table>
 <h1>{{ $home['address'] }}</h1>
-<p class="soft" style="margin: 0 0 12px">Property Card: {{ $record->rooms->count() }} rooms, {{ $record->things->count() }} things{{ $isPrivate && $paid > 0 ? ', '.$money($paid).' paid for them in all' : '' }}</p>
+<p class="soft" style="margin: 0 0 12px">Property Card: {{ $record->rooms->count() }} {{ Str::plural('room', $record->rooms->count()) }}, {{ $record->things->count() }} {{ Str::plural('thing', $record->things->count()) }}{{ $isPrivate && $paid > 0 ? ', '.$money($paid).' paid in all' : '' }}</p>
 @if ($front)<img src="{{ $front }}" alt="" style="width: 100%; margin-bottom: 12px">@endif
 <table>
 @foreach ([

@@ -20,7 +20,7 @@ final class HomeCards implements OwnerCards
 
     public function of(User $user): array
     {
-        return array_values(Card::query()->with('proofs')->where('user_id', $user->id)->orderByDesc('id')->limit(50)->get()->map(self::view(...))->all());
+        return array_values(Card::query()->with('proofs')->where('user_id', $user->id)->orderByDesc('id')->limit(100)->get()->map(self::view(...))->all());
     }
 
     public function find(User $user, int $id): ?array
@@ -30,11 +30,11 @@ final class HomeCards implements OwnerCards
         return $card === null ? null : self::view($card);
     }
 
-    public function add(User $user, array $facts): int
+    public function add(User $user, array $facts, bool $isForOther = false): int
     {
-        abort_if(Card::query()->where('user_id', $user->id)->count() >= 50, 422, 'You have 50 cards. Take one away first.');
+        abort_if(Card::query()->where('user_id', $user->id)->where('is_for_other', $isForOther)->count() >= 50, 422, $isForOther ? '50 owners have not answered yet. Ask them first.' : 'You have 50 cards. Take one away first.');
 
-        return Card::query()->create([...Arr::only($facts, self::FACTS), 'user_id' => $user->id])->id;
+        return Card::query()->create([...Arr::only($facts, self::FACTS), 'user_id' => $user->id, 'is_for_other' => $isForOther])->id;
     }
 
     public function change(User $user, int $id, array $facts): void
@@ -53,14 +53,19 @@ final class HomeCards implements OwnerCards
         });
     }
 
+    public function hand(User $from, int $id, User $to): void
+    {
+        Card::query()->where(['user_id' => $from->id, 'is_for_other' => true])->findOrFail($id)->update(['user_id' => $to->id, 'is_for_other' => false]);
+    }
+
     private static function isFixed(Card $card): bool
     {
         return in_array($card->proofs->first()?->status, ['waiting', 'ok'], true);
     }
 
-    /** @return array{id: int, address: string, facts: array<string, mixed>, listing: int|null, isFixed: bool} */
+    /** @return array{id: int, address: string, facts: array<string, mixed>, listing: int|null, isFixed: bool, isForOther: bool} */
     private static function view(Card $card): array
     {
-        return ['id' => $card->id, 'address' => $card->address(), 'facts' => $card->only(self::FACTS), 'listing' => $card->listing_id, 'isFixed' => self::isFixed($card)];
+        return ['id' => $card->id, 'address' => $card->address(), 'facts' => $card->only(self::FACTS), 'listing' => $card->listing_id, 'isFixed' => self::isFixed($card), 'isForOther' => $card->is_for_other];
     }
 }

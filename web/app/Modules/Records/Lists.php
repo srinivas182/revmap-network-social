@@ -7,7 +7,10 @@ namespace App\Modules\Records;
 /** What someone can choose, from the form of Wes (1 January 2027). Every box also takes words of their own. */
 final class Lists
 {
-    public const ROOMS = ['Entrance', 'Living', 'Dining', 'Kitchen', "Butler's pantry", 'Primary bedroom', 'Bedroom', 'Ensuite', 'Bathroom', 'Powder room', 'Laundry', 'Study', 'Theatre', 'Rumpus', 'Hallway', 'Stairwell', 'Walk-in robe', 'Garage', 'Alfresco', 'Balcony', 'Deck'];
+    public const ROOMS = ['Entrance', 'Living', 'Dining', 'Kitchen', "Butler's pantry", 'Primary bedroom', 'Bedroom', 'Ensuite', 'Bathroom', 'Powder room', 'Laundry', 'Study', 'Theatre', 'Rumpus', 'Hallway', 'Stairwell', 'Walk-in robe', 'Garage', 'Alfresco', 'Balcony', 'Deck', 'Office', 'Boardroom', 'Storage'];
+
+    /** The first rooms of an office or a shop */
+    public const SHOP = [['Entrance', null], ['Office', null], ['Boardroom', null], ['Kitchen', null], ['Bathroom', null], ['Storage', null]];
 
     /** Rooms where benches and machines stand. */
     public const WET = ['Kitchen', "Butler's pantry", 'Laundry', 'Bathroom', 'Ensuite', 'Powder room'];

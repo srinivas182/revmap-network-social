@@ -49,6 +49,12 @@ final readonly class Store
         return $record->photos()->create(['room_id' => $room?->id, 'key' => $key, 'kind' => $kind, 'name' => $name, 'mime' => $isPaper ? 'application/pdf' : 'image/webp', 'path' => $this->keep($record, $bytes), 'small' => $small === null ? null : $this->keep($record, $small), 'by' => $by]);
     }
 
+    /** A photo that is clean already, from a card that came from somewhere else. */
+    public function keepBytes(Record $record, ?int $room, string $bytes): void
+    {
+        $record->photos()->create(['room_id' => $room, 'key' => (string) Str::uuid(), 'kind' => 'photo', 'mime' => 'image/webp', 'path' => $this->keep($record, $bytes), 'small' => $this->keep($record, $this->pictures->clean($bytes, 640))]);
+    }
+
     private function keep(Record $record, string $bytes): string
     {
         Storage::disk('local')->put($path = $record->folder().'/'.Str::random(40), Crypt::encryptString($bytes));
