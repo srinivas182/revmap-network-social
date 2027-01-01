@@ -35,11 +35,10 @@ final class SoldlyController
         $sent = $door->read($request->getContent(), (string) $request->header('Soldly-Signature')) ?? abort(401);
         $words = fn (int $most): array => ['nullable', 'string', "max:{$most}"];
         $rooms = array_combine(array_map(fn (string $key): string => "rooms.*.{$key}", array_keys(RoomsController::rules())), array_values(RoomsController::rules()));
-        unset($rooms['rooms.*.extras.*'], $rooms['rooms.*.extras.*.name'], $rooms['rooms.*.extras.*.value'], $rooms['rooms.*.extras']);
         $input = Validator::make($sent, [
             'id' => ['required', 'string', 'max:80'], 'email' => ['required', 'email', 'max:190'], 'agreed_at' => ['required', 'date', 'before:+5 minutes'],
             'home' => ['required', 'array'], 'home.unit' => $words(20), 'home.street_number' => ['required', 'string', 'max:30'], 'home.street' => ['required', 'string', 'max:120'], 'home.suburb' => ['required', 'string', 'max:80'], 'home.state' => ['required', Rule::in(['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'])], 'home.postcode' => ['required', 'digits:4'],
-            'home.category' => ['required', Rule::in(Kind::Residential->categories())], ...array_fill_keys(['home.beds', 'home.baths', 'home.cars'], ['nullable', 'integer', 'between:0,99']), 'home.land_m2' => ['nullable', 'integer', 'between:1,100000000'], 'home.house_m2' => ['nullable', 'integer', 'between:1,1000000'],
+            'home.category' => ['required', Rule::in([...Kind::Residential->categories(), ...Lists::commercial()])], ...array_fill_keys(['home.beds', 'home.baths', 'home.cars'], ['nullable', 'integer', 'between:0,99']), 'home.land_m2' => ['nullable', 'integer', 'between:1,100000000'], 'home.house_m2' => ['nullable', 'integer', 'between:1,1000000'],
             'rooms' => ['present', 'array', 'max:60'], ...$rooms, 'rooms.*.kind' => ['required', 'string', 'max:30'],
             'things' => ['present', 'array', 'max:300'], 'things.*.room' => ['nullable', 'integer', 'min:0'], 'things.*.name' => ['required', 'string', 'max:60'], 'things.*.brand' => $words(60), 'things.*.model' => $words(60), 'things.*.power' => $words(20), 'things.*.serial' => $words(80), 'things.*.paid' => ['nullable', 'numeric', 'between:0,10000000'], 'things.*.bought_on' => ['nullable', 'date'], 'things.*.warranty_until' => ['nullable', 'date'], 'things.*.stays' => ['required', 'boolean'],
         ])->validate();
@@ -97,7 +96,7 @@ final class SoldlyController
 
         $card = DB::transaction(function () use ($user, $cards, $store, $one): int {
             ['home' => $home, 'rooms' => $rooms, 'things' => $things] = $one->payload;
-            $card = $cards->add($user, [...$home, 'kind' => 'residential']);
+            $card = $cards->add($user, [...$home, 'kind' => in_array($home['category'], Lists::commercial(), true) ? 'commercial' : 'residential']);
             $record = Record::query()->create(['card_id' => $card, 'user_id' => $user->id, 'plan' => 'sell', 'house_m2' => $home['house_m2'] ?? null]);
             $ids = [];
 

@@ -1,8 +1,8 @@
 import { router } from '@inertiajs/react';
 import { newKey } from '@/lib/waiting-list';
 
-export type Photo = { id: number; key: string; room: number | null; kind: 'photo' | 'label' | 'receipt'; name: string | null; isPicture: boolean; by: string | null; at: string };
-export type Thing = { id: number; room: number | null; name: string; brand: string | null; model: string | null; power: string | null; serial: string | null; paid: string | null; bought_on: string | null; warranty_until: string | null; stays: boolean; notes: string | null; photo_id: number | null; spot_x: number | null; spot_y: number | null; label_id: number | null; receipt_id: number | null };
+export type Photo = { id: number; key: string; room: number | null; kind: 'photo' | 'label' | 'receipt'; name: string | null; isPicture: boolean; by: string | null; isNew: boolean; at: string };
+export type Thing = { id: number; by: string | null; isNew: boolean; room: number | null; name: string; brand: string | null; model: string | null; power: string | null; serial: string | null; paid: string | null; bought_on: string | null; warranty_until: string | null; stays: boolean; notes: string | null; photo_id: number | null; spot_x: number | null; spot_y: number | null; label_id: number | null; receipt_id: number | null };
 export type Choices = Record<'floor' | 'walls' | 'ceiling' | 'bench' | 'window_type' | 'window_cover' | 'heating' | 'power' | 'hot_water' | 'thing', string[]>;
 
 export const photoAt = (key: string, isSmall = false) => `/property-card/photos/${key}${isSmall ? '?small=1' : ''}`;
@@ -29,6 +29,9 @@ export async function addPhoto(card: number, file: File, room: number | null, ki
 
 /** Saves one change at once, without a button and without moving the page. */
 export const save = (address: string, data: Record<string, unknown>, onError?: (errors: Record<string, string>) => void) => router.put(address, data as never, { async: true, preserveScroll: true, preserveState: true, showProgress: false, onError });
+
+/** The owner keeps what a helper added, or takes it out. Sizes go back, so the boxes of a room are filled again. */
+export const decide = (card: number, keep: boolean, what: 'all' | 'photo' | 'thing' | 'room', id?: number, done?: () => void) => router.post(`/property-card/${card}/news`, { keep, what, id }, { preserveScroll: true, preserveState: what !== 'room', onSuccess: done });
 
 /** How a surface looks, drawn with colours only. */
 const looks: [RegExp, string][] = [

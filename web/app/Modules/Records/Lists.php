@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Records;
 
+use App\Modules\Listings\Contracts\Kind;
+
 /** What someone can choose, from the form of Wes (1 January 2027). Every box also takes words of their own. */
 final class Lists
 {
@@ -29,6 +31,12 @@ final class Lists
     ];
 
     public const PLANS = ['keep' => 'Keep it', 'sell' => 'Sell it', 'lease' => 'Lease it'];
+
+    /** @return list<string> types of a commercial place, without the ones that a home has too */
+    public static function commercial(): array
+    {
+        return array_values(array_diff(Kind::Commercial->categories(), ['Other', 'Land / Development', 'Commercial farming']));
+    }
 
     /**
      * The rooms to start with, so nobody begins with an empty page.

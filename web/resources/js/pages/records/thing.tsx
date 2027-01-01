@@ -17,6 +17,7 @@ export function ThingForm({ card, room, open, choices, done }: { card: number; r
     const [problem, setProblem] = useState<string>();
     const [busy, setBusy] = useState(false);
     const [read, setRead] = useState(false);
+    const [keeps, setKeeps] = useState(false);
     const form = useForm({ name: thing?.name ?? '', brand: thing?.brand ?? '', model: thing?.model ?? '', power: thing?.power ?? '', serial: thing?.serial ?? '', paid: thing?.paid ?? '', bought_on: thing?.bought_on ?? '', warranty_until: thing?.warranty_until ?? '', stays: thing?.stays ?? true, notes: thing?.notes ?? '' });
     const { data } = form;
     const errors = form.errors as Record<string, string | undefined>;
@@ -25,7 +26,7 @@ export function ThingForm({ card, room, open, choices, done }: { card: number; r
         setBusy(true); setProblem(undefined);
         let labelId = thing?.label_id ?? null;
         let receiptId = thing?.receipt_id ?? null;
-        if (label) { const id = await keepLabel(label); if (id === null) { setBusy(false); return; } labelId = id; }
+        if (label && keeps) { const id = await keepLabel(label); if (id === null) { setBusy(false); return; } labelId = id; }
         if (receipt) { const answer = await addPhoto(card, receipt, null, 'receipt'); if (typeof answer === 'string') { setProblem(answer); setBusy(false); return; } receiptId = answer.id; }
         const all = { ...data, room_id: thing?.room ?? room, photo_id: open.photo, spot_x: open.x, spot_y: open.y, label_id: labelId, receipt_id: receiptId };
         const how = { preserveScroll: true, preserveState: true, onSuccess: done, onError: (wrong: Record<string, string>) => form.setError(wrong as never), onFinish: () => setBusy(false) };
@@ -36,7 +37,7 @@ export function ThingForm({ card, room, open, choices, done }: { card: number; r
     return (
         <form noValidate className="space-y-4" onSubmit={(event) => { event.preventDefault(); void send(); }}>
             {!label && <label className="flex min-h-18 cursor-pointer items-center gap-3.5 rounded-2xl bg-linear-to-r from-[#1b3f6e] to-[#0b6cf0] px-4 py-3 text-white focus-within:ring-4 focus-within:ring-action/40"><Camera size={30} aria-hidden className="shrink-0" /><span className="min-w-0 flex-1"><strong className="block text-lg">Photo of the label</strong><span className="block text-white/90">We can read brand and model for you</span></span><Sparkles size={22} aria-hidden /><input type="file" accept="image/*" className="sr-only" onChange={(event) => { const one = event.target.files?.[0]; if (one) { setRead(false); setLabel(one); } event.target.value = ''; }} /></label>}
-            {label && <p role="status" className="rounded-2xl bg-good-soft px-4 py-3">The photo of the label goes with it. Please check the words below.</p>}
+            {label && <div role="status" className="rounded-2xl bg-good-soft px-4 py-3"><p>Please check the words below.</p><div className="mt-1 flex items-center justify-between gap-3"><span><strong>Keep the photo of the label</strong><span className="block text-sm">{keeps ? 'Encrypted, with the serial number on it. Only you see it.' : 'We do not keep it.'}</span></span><Toggle label="Keep the photo of the label" on={keeps} onChange={setKeeps} /></div></div>}
             <div><TextField label="What is it?" required maxLength={60} value={data.name} onChange={(event) => form.setData('name', event.target.value)} error={errors.name} placeholder="Such as Oven" />{data.name === '' && <div className="mt-2 flex flex-wrap gap-2">{choices.thing.slice(0, 9).map((one) => <button key={one} type="button" onClick={() => form.setData('name', one)} className="min-h-11 rounded-pill px-4 ring-1 ring-line-strong hover:bg-canvas">{one}</button>)}</div>}</div>
             <div className="grid grid-cols-2 gap-3">{text('brand', 'Brand')}{text('model', 'Model')}</div>
             <fieldset><legend className="font-medium">Runs on</legend><div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">{choices.power.map((one) => <button key={one} type="button" aria-pressed={data.power === one} onClick={() => form.setData('power', data.power === one ? '' : one)} className={`min-h-11 rounded-control font-medium ${data.power === one ? 'bg-action text-white' : 'ring-1 ring-line-strong hover:bg-canvas'}`}>{one}</button>)}</div></fieldset>

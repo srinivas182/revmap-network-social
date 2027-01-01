@@ -94,7 +94,7 @@ final class HelpersController
         $record = $helper->record;
         abort_if($record->photos()->where('helper_id', $helper->id)->count() >= self::MOST_PHOTOS, 422, 'You added '.self::MOST_PHOTOS.' photos. That is the most with one link.');
         $photo = $store->add($record, $record->rooms()->findOrFail((int) $input['room']), $request->file('photo'), $input['key'], 'photo', $helper->name);
-        $photo->update(['helper_id' => $helper->id]);
+        $photo->update(['helper_id' => $helper->id, 'is_new' => true]);
         $this->tell($helper);
 
         return response()->json(['photo' => ['key' => $photo->key]]);
@@ -112,7 +112,11 @@ final class HelpersController
     {
         $helper = $this->helper($token);
         abort_unless(in_array($room, $helper->rooms, true), 404);
-        $helper->record->rooms()->findOrFail($room)->update($request->validate(Arr::only(RoomsController::rules(), self::FACTS)));
+        $new = $request->validate(Arr::only(RoomsController::rules(), self::FACTS));
+        $one = $helper->record->rooms()->findOrFail($room);
+        // The first value counts, so the owner can go back to what they had.
+        $before = ($one->changed['before'] ?? []) + array_filter($one->only(array_keys($new)), fn (mixed $was, string $key): bool => $was != $new[$key], ARRAY_FILTER_USE_BOTH);
+        $one->update([...$new, 'changed' => $before === [] ? null : ['by' => $helper->name, 'before' => $before]]);
         $this->tell($helper);
 
         return back();
@@ -123,7 +127,7 @@ final class HelpersController
         $helper = $this->helper($token);
         $input = $request->validate(['room_id' => ['required', Rule::in($helper->rooms)], 'name' => ['required', 'string', 'max:60'], 'brand' => ['nullable', 'string', 'max:60'], 'model' => ['nullable', 'string', 'max:60'], 'power' => ['nullable', Rule::in(Lists::CHOICES['power'])]], ['name.required' => 'What is it? Such as Oven.']);
         abort_if($helper->record->things()->count() >= 300, 422, 'This home has 300 things already.');
-        $helper->record->things()->create([...$input, 'helper_id' => $helper->id]);
+        $helper->record->things()->create([...$input, 'helper_id' => $helper->id, 'is_new' => true]);
         $this->tell($helper);
 
         return back()->with('message', 'Added.');
@@ -138,6 +142,6 @@ final class HelpersController
     private function tell(Helper $helper): void
     {
         $owner = User::query()->find($helper->record->user_id);
-        $owner === null || $this->notifier->tell($owner, new Alert(AlertKind::Card, "card.help.{$helper->id}.".now()->toDateString(), "{$helper->name} added to your Property Card", 'Have a look at what is new.', "/property-card/{$helper->record->card_id}", wait: 30));
+        $owner === null || $this->notifier->tell($owner, new Alert(AlertKind::Card, "card.help.{$helper->id}.".now()->toDateString(), "{$helper->name} added to your Property Card", 'Look at it, and keep it or take it out.', "/property-card/{$helper->record->card_id}", wait: 30));
     }
 }
