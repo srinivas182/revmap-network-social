@@ -18,7 +18,7 @@ final readonly class Drafter
     public const WAYS = ['tidy' => 'Correct spelling and grammar only. Keep every other word.', 'shorter' => 'Make it about a third shorter. Keep the strongest facts.', 'warmer' => 'Make it warmer and easier to picture, with about the same length.', 'clearer' => 'Use plain words and short sentences, with about the same length.'];
 
     private const RULES = 'You write about Australian holiday homes in plain, warm English. Use only the facts given; never invent a feature, view, distance, price or rule. Do not describe who should stay there. No emojis, no capitals for effect, no "nestled" or "stunning". '
-        .'First line: a name for the home of at most 7 words and 55 letters, no full stop. Then a blank line. Then 80 to 120 words in 2 or 3 short paragraphs. Output nothing else.';
+        .'First line: a name for the home of at most 7 words and 55 letters, no full stop. Then a blank line. Then the text, in 1 to 3 short paragraphs. Say each fact once and stop: with few facts 40 words are enough, and never more than 120. Output nothing else.';
 
     private const LOOK = ' You also see photos. Say only what is clearly in them. Never name a brand, a size or an age. Never write about people, number plates, papers or anything private. Never say that you looked at photos. What the facts say wins.';
 
