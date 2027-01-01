@@ -8,6 +8,7 @@ import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField, Toggle } from '@/ui/field';
 import { FileField } from '@/ui/file-field';
 import { ArrowLeft, ArrowLeftRight, Copy, FileDown, FileText, Heart, Lock, PencilLine, Send, StickyNote, Trash2, Upload, Users } from '@/ui/icons';
+import { ScoreRing } from '@/ui/mark-face';
 import { TextArea } from '@/ui/text-area';
 import { HomeCard } from './home-card';
 import type { Card as Home } from './types';
@@ -19,8 +20,9 @@ type Paper = { id: number; name: string; size: number; tag: string; shared: bool
 type Person = { id: number; name: string; email: string | null; level: string; kin: string | null; ends: string | null };
 type Invite = { id: number; name: string; email: string; level: string; ends: string };
 type Tab = 'homes' | 'notes' | 'files' | 'people';
+type Away = { at: string; address: string; link: string | null; price: string; photo: string | null; score: number | null; by: string; mine: boolean };
 type Words = Record<string, string>;
-type Props = { tab: Tab; folder: Folder; homes: Saved[]; others: { id: number; name: string }[]; notes: Note[]; files: Paper[]; people: Person[]; invites: Invite[]; tags: Words; levels: Words; kin: Words; canEmail: boolean };
+type Props = { tab: Tab; folder: Folder; homes: Saved[]; elsewhere: Away[]; others: { id: number; name: string }[]; notes: Note[]; files: Paper[]; people: Person[]; invites: Invite[]; tags: Words; levels: Words; kin: Words; canEmail: boolean };
 
 const list = (all: Words, first?: string) => [...(first ? [{ value: '', label: first }] : []), ...Object.entries(all).map(([value, label]) => ({ value, label }))];
 const now = (id: number) => `/saved/folders/${id}`;
@@ -29,7 +31,7 @@ const quiet = { preserveScroll: true, preserveState: true } as const;
 const local = (iso: string | null) => { if (!iso) return ''; const day = new Date(iso); return new Date(day.getTime() - day.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
 /** One folder: the homes, what people wrote, the papers, and who may see all of it. */
-export default function FolderPage({ tab: first, folder, homes, others, notes, files, people, invites, tags, levels, kin, canEmail }: Props) {
+export default function FolderPage({ tab: first, folder, homes, elsewhere, others, notes, files, people, invites, tags, levels, kin, canEmail }: Props) {
     const { checks } = (usePage().props as unknown as { tools: { checks: boolean } }).tools;
     const [tab, setTab] = useState<Tab>(first);
     const [open, setOpen] = useState<'edit' | 'access' | null>(null);
@@ -38,23 +40,23 @@ export default function FolderPage({ tab: first, folder, homes, others, notes, f
     const adds = folder.level !== 'view';
     const closed = folder.paused || folder.over;
     const live = homes.filter((one) => one.card);
-    const tabs: [Tab, typeof Heart, string, number][] = [['homes', Heart, 'Homes', homes.length], ['notes', StickyNote, 'Notes', notes.length], ['files', FileText, 'Documents', files.length], ['people', Users, 'People', people.length + 1]];
+    const tabs: [Tab, typeof Heart, string, number][] = [['homes', Heart, 'Homes', homes.length + elsewhere.length], ['notes', StickyNote, 'Notes', notes.length], ['files', FileText, 'Documents', files.length], ['people', Users, 'People', people.length + 1]];
     const go = (key: Tab) => { setTab(key); window.history.replaceState(window.history.state, '', `${now(folder.id)}${key === 'homes' ? '' : `?tab=${key}`}`); };
     const remove = () => { if (window.confirm(folder.mine ? `Remove ${folder.name}, with its notes and documents?${folder.ofHome ? ' The agent hears that you are not interested in this home any more.' : ''}` : `Leave ${folder.name}?`)) router.delete(now(folder.id)); };
     return (
         <>
             <Head title={folder.name} />
             <Link href="/saved" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />All folders</Link>
-            <PageTitle title={folder.name} actions={<>{checks && live.length > 1 && <ButtonLink look="line" href={`/compare?homes=${live.slice(0, 4).map((one) => one.listing).join(',')}`}><ArrowLeftRight size={18} aria-hidden />Compare</ButtonLink>}{runs && <Button look="line" onClick={() => setOpen('edit')}><PencilLine size={18} aria-hidden />Edit</Button>}{folder.mine && <Button look="line" onClick={() => setOpen('access')}><Lock size={18} aria-hidden />Access</Button>}<Button look="line" onClick={remove}><Trash2 size={18} aria-hidden />{folder.mine ? 'Remove' : 'Leave'}</Button></>}>{folder.about ?? (folder.mine ? 'Your folder.' : `From ${folder.owner}. ${levels[folder.level] ?? ''}.`)}</PageTitle>
+            <PageTitle title={folder.name} actions={<>{checks && live.length + elsewhere.length > 1 && <ButtonLink look="line" href={`/compare?homes=${[...elsewhere.map((one) => one.at), ...live.map((one) => one.listing)].slice(0, 4).join(',')}`}><ArrowLeftRight size={18} aria-hidden />Compare</ButtonLink>}{runs && <Button look="line" onClick={() => setOpen('edit')}><PencilLine size={18} aria-hidden />Edit</Button>}{folder.mine && <Button look="line" onClick={() => setOpen('access')}><Lock size={18} aria-hidden />Access</Button>}<Button look="line" onClick={remove}><Trash2 size={18} aria-hidden />{folder.mine ? 'Remove' : 'Leave'}</Button></>}>{folder.about ?? (folder.mine ? 'Your folder.' : `From ${folder.owner}. ${levels[folder.level] ?? ''}.`)}</PageTitle>
             {folder.mine && closed && people.length > 0 && <div className="mb-4"><Notice tone="warn">Only you see this folder now. The {people.length === 1 ? 'other person comes' : `${people.length} others come`} back when you open it again under Access.</Notice></div>}
             {folder.mine && folder.until && !closed && <div className="mb-4"><Notice>The others see this folder until {formatDateTime(folder.until)}.</Notice></div>}
             <div role="tablist" aria-label="Parts of the folder" className="mb-4 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">{tabs.map(([key, Icon, label, many]) => <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => go(key)} className="flex min-h-12 shrink-0 items-center gap-2 border-b-3 border-transparent px-3.5 font-semibold text-ink-soft hover:text-ink aria-selected:border-action aria-selected:text-action-dark"><Icon size={18} aria-hidden />{label} <span className="font-normal">{many}</span></button>)}</div>
 
-            {tab === 'homes' && (homes.length === 0 ? <Card><Empty title="Nothing here yet">Press the heart on a home and choose this folder.</Empty></Card> : <ul className="grid gap-5 *:min-w-0 sm:grid-cols-2 xl:grid-cols-3">{homes.map((one) => <li key={one.id} className="flex flex-col">
+            {tab === 'homes' && (homes.length + elsewhere.length === 0 ? <Card><Empty title="Nothing here yet">Press the heart on a home and choose this folder.</Empty></Card> : <><Elsewhere homes={elsewhere} /><ul className="grid gap-5 *:min-w-0 sm:grid-cols-2 xl:grid-cols-3">{homes.map((one) => <li key={one.id} className="flex flex-col">
                 {one.card ? <HomeCard home={one.card} saved onRemoved={() => router.reload()} /> : <div className="grid min-h-48 place-items-center rounded-2xl border border-line bg-canvas p-5 text-center"><p><strong className="block text-lg">This home is no longer listed</strong><span className="text-ink-soft">It was sold privately or taken down.</span></p></div>}
                 <div className="mt-2.5 flex-1">{one.note && <p className="rounded-control bg-canvas px-3.5 py-2.5">“{one.note}”</p>}{people.length > 0 && one.by && <p className="mt-1 text-sm text-ink-soft">Added by {one.by}</p>}</div>
-                <div className="mt-2 flex flex-wrap gap-2">{checks && one.card && <ButtonLink look="line" className="px-3.5" href={`/home-check/${one.listing}`}>My check</ButtonLink>}{adds && <><Button look="line" className="px-3.5" onClick={() => setNoting(one)}>{one.note ? 'Change note' : 'Add a note'}</Button>{others.length > 0 && <select aria-label="Move to a folder" value="" onChange={(event) => router.put(`/saved/homes/${one.id}`, { folder: Number(event.target.value) }, { preserveScroll: true })} className="min-h-11 max-w-36 rounded-control border border-line-strong bg-surface px-3 font-semibold"><option value="">Move to</option>{others.map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}</select>}{!one.card && <Button look="line" className="px-3.5" onClick={() => router.delete(`/saved/homes/${one.id}`, { preserveScroll: true })}>Remove</Button>}</>}</div>
-            </li>)}</ul>)}
+                <div className="mt-2 flex flex-wrap gap-2">{checks && one.card && <ButtonLink look="line" className="px-3.5" href={`/home-check/${one.listing}`}>Look at it</ButtonLink>}{adds && <><Button look="line" className="px-3.5" onClick={() => setNoting(one)}>{one.note ? 'Change note' : 'Add a note'}</Button>{others.length > 0 && <select aria-label="Move to a folder" value="" onChange={(event) => router.put(`/saved/homes/${one.id}`, { folder: Number(event.target.value) }, { preserveScroll: true })} className="min-h-11 max-w-36 rounded-control border border-line-strong bg-surface px-3 font-semibold"><option value="">Move to</option>{others.map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}</select>}{!one.card && <Button look="line" className="px-3.5" onClick={() => router.delete(`/saved/homes/${one.id}`, { preserveScroll: true })}>Remove</Button>}</>}</div>
+            </li>)}</ul></>)}
 
             {tab === 'notes' && <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-5">
                 <Card title="Notes">{notes.length === 0 ? <Empty title="No notes yet">{adds ? 'Write the first one: a question, a plan or a reminder.' : 'What the others write stands here.'}</Empty> : <ul>{notes.map((one) => <li key={one.id} className="border-t border-line py-3.5 first:border-0 first:pt-0"><div className="flex items-start justify-between gap-3"><p className="text-sm text-ink-soft"><strong className="font-semibold text-ink">{one.isMine ? 'You' : one.by}</strong>, {formatDateTime(one.at)}</p>{one.mayRemove && <button type="button" aria-label={`Remove the note of ${one.isMine ? 'yours' : one.by}`} onClick={() => router.delete(`/saved/notes/${one.id}`, quiet)} className="-my-2 grid size-11 place-items-center rounded-control text-ink-soft hover:text-bad"><Trash2 size={17} aria-hidden /></button>}</div>{one.home && <Badge>{one.home}</Badge>}<p className="mt-1 whitespace-pre-line wrap-anywhere">{one.body}</p></li>)}</ul>}</Card>
@@ -80,6 +82,11 @@ export default function FolderPage({ tab: first, folder, homes, others, notes, f
             <Dialog title="Note" open={noting !== null} onClose={() => setNoting(null)}>{noting && <HomeNote key={noting.id} home={noting} done={() => setNoting(null)} />}</Dialog>
         </>
     );
+}
+
+/** Homes that are not on SRE. Somebody typed the address, and rates them beside the others. */
+function Elsewhere({ homes }: { homes: Away[] }) {
+    return homes.length === 0 ? null : <ul className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{homes.map((one) => <li key={one.at}><Link href={`/home-check/${one.at}`} className="group relative block h-52 overflow-hidden rounded-3xl bg-linear-to-b from-[#1b3f6e] to-[#14263f] text-white">{one.photo && <img src={one.photo} alt="" loading="lazy" className="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-104" />}<span aria-hidden className="absolute inset-x-0 bottom-0 h-3/4 bg-linear-to-t from-[#0b1220]/90 to-transparent" /><span className="absolute top-3.5 left-3.5 rounded-pill bg-white px-3 py-1 text-sm font-semibold text-ink">Not on SRE</span><span className="absolute right-24 bottom-4 left-4.5"><strong className="line-clamp-2 text-lg leading-tight">{one.address}</strong><span className="block text-white/90">{one.price || (one.mine ? 'Added by you' : `Added by ${one.by}`)}</span></span><span className="absolute right-3.5 bottom-3.5"><ScoreRing score={one.score} size={62} onPhoto /></span></Link></li>)}</ul>;
 }
 
 function OnePerson({ one, folder, runs, levels }: { one: Person; folder: Folder; runs: boolean; levels: Words }) {

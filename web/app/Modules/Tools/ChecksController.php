@@ -9,7 +9,6 @@ use App\Modules\Files\Contracts\BadPicture;
 use App\Modules\Files\Contracts\PictureMaker;
 use App\Modules\Leads\Contracts\VisitLeads;
 use App\Modules\Listings\Contracts\OpenTimes;
-use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Search\Contracts\SharedFolders;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -23,48 +22,60 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** The check of a home on a phone, and homes beside each other. */
+/** Looking at a home on a phone, and homes beside each other. */
 final class ChecksController
 {
-    public function __construct(private readonly PublicHomes $homes, private readonly SharedFolders $folders) {}
+    public function __construct(private readonly Places $places, private readonly SharedFolders $folders) {}
 
-    public function show(#[CurrentUser] User $user, OpenTimes $times, int $id): Response
+    public function show(#[CurrentUser] User $user, OpenTimes $times, string $at): Response
     {
-        $home = $this->homes->find($id) ?? abort(404);
-        $check = $this->mine($user, $id)->load('photos');
+        $place = $this->place($user, $at);
+        $check = $this->mine($user, $place)->load('photos');
+        $seen = $place->seen;
 
         return Inertia::render('tools/check', [
-            'home' => $home->card, 'market' => $home->market, 'parts' => array_map(fn (array $part): array => ['title' => $part['title'], 'items' => array_map(fn (array $one): array => ['name' => $one[0], 'ask' => $one[1]], $part['items'])], Items::PARTS),
+            'at' => $at, 'home' => $place->card, 'isHere' => $place->listingId !== null,
+            'parts' => array_map(fn (array $part): array => ['title' => $part['title'], 'items' => array_map(fn (array $one): array => ['question' => $one[0], 'name' => $one[1], 'weight' => $one[2], 'best' => $one[3], 'worst' => $one[4], 'ask' => $one[5]], $part['items'])], Items::PARTS),
             'check' => [...$check->only(['stars', 'verdict', 'price', 'words', 'is_shown', 'version']), 'items' => (object) $check->items, 'photos' => $check->photos->map(fn (CheckPhoto $one): array => ['key' => $one->key, 'item' => $one->item])->all(), 'sentAt' => $check->sent_at?->toIso8601String()],
-            'agreement' => $this->agreement($times->home($id)->host ?? 'the agent'), 'mayTell' => $home->agentId !== null || $home->ownerId !== null, 'others' => $this->others($user, $id),
+            'agreement' => $place->listingId === null ? '' : $this->agreement($times->home($place->listingId)->host ?? 'the agent'), 'mayTell' => $place->mayTell, 'others' => $this->others($user, $place),
+            'own' => $seen === null ? null : [...$seen->only(['id', 'link', 'price', 'beds', 'baths', 'cars', 'land']), 'folder' => $seen->folder_id, 'mine' => $seen->user_id === $user->id, 'by' => $seen->user->firstName()],
+            'folders' => $seen?->user_id === $user->id ? $this->folders->choices($user) : [],
         ]);
     }
 
     /** Saves everything at once. A save that waited on the phone never takes the place of a newer one. */
-    public function save(#[CurrentUser] User $user, Request $request, int $id): JsonResponse
+    public function save(#[CurrentUser] User $user, Request $request, string $at): JsonResponse
     {
-        $this->homes->find($id) ?? abort(404);
+        $place = $this->place($user, $at);
         $input = $request->validate([
-            'version' => ['required', 'integer', 'min:1'], 'items' => ['present', 'array', 'max:40'], 'items.*.mark' => ['nullable', Rule::in(['good', 'okay', 'bad'])], 'items.*.note' => ['nullable', 'string', 'max:300'],
+            'version' => ['required', 'integer', 'min:1'], 'items' => ['present', 'array', 'max:60'], 'items.*' => ['array'], 'items.*.mark' => ['nullable', Rule::in([1, 2, 3, 4, 5, ...array_keys(Items::SKIPS), ...array_keys(Items::BEFORE)])], 'items.*.note' => ['nullable', 'string', 'max:300'], 'items.*.name' => ['nullable', 'string', 'max:40'],
             'stars' => ['nullable', 'integer', 'between:1,5'], 'verdict' => ['nullable', Rule::in(['yes', 'maybe', 'no'])], 'price' => ['nullable', Rule::in(['low', 'right', 'high'])], 'words' => ['nullable', 'string', 'max:2000'], 'is_shown' => ['required', 'boolean'],
         ]);
-        $check = $this->mine($user, $id);
+        $check = $this->mine($user, $place);
 
         if ($check->exists && $check->version > $input['version']) {
             return response()->json(['ok' => true, 'version' => $check->version]);
         }
 
-        $check->fill([...$input, 'items' => array_filter(array_intersect_key($input['items'], Items::all()), fn (array $one): bool => filled($one['mark'] ?? null) || filled($one['note'] ?? null))])->save();
-        $this->folders->keep($user, $id);
+        $check->fill([...$input, 'items' => $this->items($input['items'])])->save();
+        $place->listingId === null || $this->folders->keep($user, $place->listingId);
 
         return response()->json(['ok' => true, 'version' => $check->version]);
     }
 
-    public function addPhoto(#[CurrentUser] User $user, Request $request, PictureMaker $pictures, int $id): JsonResponse
+    /** What the buyer said, sorted into marks. Nothing is kept here: the page shows it, and they say yes. */
+    public function hear(#[CurrentUser] User $user, Request $request, Talk $talk, string $at): JsonResponse
     {
-        $this->homes->find($id) ?? abort(404);
-        $input = $request->validate(['key' => ['required', 'uuid'], 'item' => ['nullable', Rule::in(array_keys(Items::all()))], 'photo' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:20480']], ['photo.mimes' => 'Use a photo.', 'photo.max' => 'Use a photo under 20 MB.']);
-        $check = $this->mine($user, $id);
+        $this->place($user, $at);
+
+        return response()->json(['marks' => $talk->sort($request->validate(['words' => ['required', 'string', 'max:800']])['words'])])->header('Cache-Control', 'no-store');
+    }
+
+    public function addPhoto(#[CurrentUser] User $user, Request $request, PictureMaker $pictures, string $at): JsonResponse
+    {
+        $place = $this->place($user, $at);
+        $input = $request->validate(['key' => ['required', 'uuid'], 'item' => ['nullable', 'string', fn (string $name, mixed $value, callable $fail) => isset(Items::all()[$value]) || $value === 'front' || Items::isOwnRoom((string) $value) ? null : $fail('Choose what it shows.')], 'photo' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:20480']], ['photo.mimes' => 'Use a photo.', 'photo.max' => 'Use a photo under 20 MB.']);
+        $check = $this->mine($user, $place);
         $check->exists || $check->save();
 
         if ($check->photos()->where('key', $input['key'])->exists()) {
@@ -89,7 +100,11 @@ final class ChecksController
     {
         $photo = CheckPhoto::query()->where('key', $key)->firstOrFail();
         $check = HomeCheck::query()->findOrFail($photo->check_id);
-        abort_unless($check->user_id === $user->id || $check->is_shown && in_array($check->user_id, $this->folders->mates($user, $check->listing_id), true), 404);
+
+        if ($check->user_id !== $user->id) {
+            $place = $check->is_shown ? $this->places->find($user, $check->at()) : null;
+            abort_unless($place !== null && in_array($check->user_id, $this->places->mates($user, $place), true), 404);
+        }
 
         return response($photo->bytes(), 200, ['Content-Type' => 'image/webp', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, max-age=86400']);
     }
@@ -104,16 +119,18 @@ final class ChecksController
     }
 
     /** Only what the buyer chose, and only after a yes. The marks, notes and photos stay private. */
-    public function tell(#[CurrentUser] User $user, Request $request, VisitLeads $leads, OpenTimes $times, int $id): JsonResponse
+    public function tell(#[CurrentUser] User $user, Request $request, VisitLeads $leads, OpenTimes $times, string $at): JsonResponse
     {
+        $place = $this->place($user, $at);
+        $id = $place->listingId ?? abort(404);
         $home = $times->home($id) ?? abort(404);
         $input = $request->validate(['agree' => ['accepted'], 'words' => ['nullable', 'string', 'max:600'], 'asks' => ['array', 'max:8'], 'asks.*' => [Rule::in(array_keys(Items::all()))]], ['agree.accepted' => 'Tick the box first.']);
-        $check = $this->mine($user, $id);
+        $check = $this->mine($user, $place);
         abort_unless($check->exists, 422, 'Look at the home first.');
         $all = Items::all();
         $words = implode("\n", array_filter([
             ['yes' => 'Likes it', 'maybe' => 'Not sure yet', 'no' => 'Not for them'][$check->verdict] ?? null, $check->price === null ? null : 'Price: '.['high' => 'too high', 'right' => 'about right', 'low' => 'low'][$check->price], $input['words'] ?? null,
-            ...array_map(fn (string $key): string => $all[$key][1], array_values($input['asks'] ?? [])),
+            ...array_map(fn (string $key): string => $all[$key][5], array_values($input['asks'] ?? [])),
         ]));
         $asks = ($input['asks'] ?? []) !== [];
         $leads->note($id, ['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone], $user->id, 'feedback', $words, $this->agreement($home->host), needsAnswer: $asks || $check->verdict === 'yes');
@@ -125,56 +142,78 @@ final class ChecksController
     /** Up to four homes beside each other. */
     public function compare(#[CurrentUser] User $user, Request $request): Response
     {
-        $saved = $this->folders->homes($user, 60);
-        $checked = HomeCheck::query()->where('user_id', $user->id)->latest('updated_at')->limit(60)->pluck('listing_id')->all();
-        $known = array_values(array_unique([...$checked, ...$saved]));
-        $asked = array_map(intval(...), array_filter(explode(',', (string) $request->string('homes')->limit(60, '')), ctype_digit(...)));
-        $ids = array_slice(array_values(array_intersect($asked, $known)) ?: $known, 0, 4);
-        $some = [];
-        $cards = [];
+        $checked = HomeCheck::query()->where('user_id', $user->id)->latest('updated_at')->limit(60)->get()->map(fn (HomeCheck $one): string => $one->at())->all();
+        $seen = SeenHome::query()->whereNull('listing_id')->where(fn ($any) => $any->where('user_id', $user->id)->orWhereIn('folder_id', $this->folders->open($user)))->latest('id')->limit(60)->pluck('id')->map(fn (mixed $id): string => "s{$id}")->all();
+        $known = array_values(array_unique([...$checked, ...$seen, ...array_map(strval(...), $this->folders->homes($user, 60))]));
+        $asked = array_filter(explode(',', (string) $request->string('homes')->limit(80, '')), fn (string $one): bool => preg_match('/^s?\d{1,10}$/', $one) === 1);
+        $places = [];
 
-        foreach ($known as $id) {
-            $home = $this->homes->find($id);
-
-            if ($home !== null) {
-                $cards[$id] = $home;
-                $some[] = ['id' => $id, 'address' => $home->card['address'], 'checked' => in_array($id, $checked, true)];
-            }
+        foreach ($known as $one) {
+            $place = $this->places->find($user, (string) $one);
+            $place === null || $places[" {$one}"] = $place;
         }
 
+        $chosen = array_slice(array_values(array_filter($asked, fn (string $one): bool => isset($places[" {$one}"]))) ?: array_slice(array_map(trim(...), array_keys($places)), 0, 3), 0, 4);
         $rows = [];
 
-        foreach (array_intersect($ids, array_keys($cards)) as $id) {
-            $home = $cards[$id];
-            $check = $this->mine($user, $id);
-            $rows[] = [
-                'home' => $home->card, 'market' => $home->market, 'mine' => $check->exists ? $this->brief($check) : null, 'others' => $this->others($user, $id),
-                // Only from a price that the page shows, and only for a sale.
-            ];
+        foreach ($chosen as $one) {
+            $place = $places[" {$one}"];
+            $check = $this->mine($user, $place);
+            $rows[] = ['at' => $place->at, 'home' => $place->card, 'isHere' => $place->listingId !== null, 'market' => $place->market, 'mine' => $check->exists ? $this->brief($check) : null, 'others' => $this->others($user, $place)];
         }
 
-        return Inertia::render('tools/compare', ['rows' => $rows, 'homes' => $some, 'chosen' => array_column(array_column($rows, 'home'), 'id'), 'titles' => array_map(fn (array $part): string => $part['title'], Items::PARTS)]);
+        return Inertia::render('tools/compare', [
+            'rows' => $rows, 'homes' => array_values(array_map(fn (Place $one): array => ['at' => $one->at, 'address' => $one->card['address'], 'photo' => $one->card['photos'][0] ?? null, 'checked' => in_array($one->at, $checked, true)], $places)),
+            'chosen' => $chosen, 'titles' => array_map(fn (array $part): string => $part['title'], Items::PARTS), 'tastes' => array_map(fn (array $one): string => $one[0], Items::TASTES),
+        ]);
     }
 
-    private function mine(User $user, int $id): HomeCheck
+    private function place(User $user, string $at): Place
     {
-        return HomeCheck::query()->firstOrNew(['user_id' => $user->id, 'listing_id' => $id]);
+        return $this->places->find($user, $at) ?? abort(404);
+    }
+
+    private function mine(User $user, Place $place): HomeCheck
+    {
+        return HomeCheck::query()->firstOrNew(['user_id' => $user->id, ...$place->keys()]);
+    }
+
+    /**
+     * Only things that we know and rooms that the buyer named. What is empty is left out.
+     *
+     * @param  array<string, array<string, mixed>>  $sent
+     * @return array<string, array<string, mixed>>
+     */
+    private function items(array $sent): array
+    {
+        $kept = [];
+
+        foreach ($sent as $key => $one) {
+            $isOwn = Items::isOwnRoom((string) $key);
+
+            if (! $isOwn && ! isset(Items::all()[$key])) {
+                continue;
+            }
+
+            $item = array_filter(['mark' => Items::mark($one['mark'] ?? null), 'note' => trim((string) ($one['note'] ?? '')) ?: null, 'name' => $isOwn ? (trim((string) ($one['name'] ?? '')) ?: 'Room') : null], fn (mixed $value): bool => $value !== null);
+            $item === [] || $kept[(string) $key] = $item;
+        }
+
+        return $kept;
     }
 
     /** @return list<array<string, mixed>> what people in the same folder think of it */
-    private function others(User $user, int $id): array
+    private function others(User $user, Place $place): array
     {
-        $mates = $this->folders->mates($user, $id);
+        $mates = $this->places->mates($user, $place);
 
-        return $mates === [] ? [] : array_values(HomeCheck::query()->with(['user:id,name', 'photos'])->where(['listing_id' => $id, 'is_shown' => true])->whereIn('user_id', $mates)->get()->map(fn (HomeCheck $one): array => ['name' => $one->user->firstName(), ...$this->brief($one)])->all());
+        return $mates === [] ? [] : array_values(HomeCheck::query()->with(['user:id,name', 'photos'])->where([...$place->keys(), 'is_shown' => true])->whereIn('user_id', $mates)->get()->map(fn (HomeCheck $one): array => ['name' => $one->user->firstName(), ...$this->brief($one)])->all());
     }
 
     /** @return array<string, mixed> */
     private function brief(HomeCheck $check): array
     {
-        $all = Items::all();
-
-        return ['score' => Items::score($check->items), 'stars' => $check->stars, 'verdict' => $check->verdict, 'words' => $check->words, 'parts' => $check->parts(), 'bad' => array_map(fn (string $key): string => $all[$key][0], $check->bad()), 'photos' => $check->photos->pluck('key')->all()];
+        return ['score' => $check->score(), 'done' => $check->done(), 'stars' => $check->stars, 'verdict' => $check->verdict, 'words' => $check->words, 'parts' => $check->parts(), 'tastes' => Items::tastes($check->items), 'bad' => array_map(fn (string $key): string => Items::name($key, $check->items), Items::bad($check->items)), 'photos' => $check->photos->pluck('key')->all()];
     }
 
     private function agreement(string $host): string
