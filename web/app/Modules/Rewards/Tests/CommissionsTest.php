@@ -215,7 +215,7 @@ it('takes back only from the home that was sold when two are on one invoice', fu
     expect($left($one))->toBe(81500)->and($left($two))->toBe(100000)->and(app(Receipts::class)->forHome($two->id))->toBe(100000);
 });
 
-it('divides the bonus among the best five by points, as in the example', function (): void {
+it('divides the bonus among everyone by points, as in the example', function (): void {
     $home = ($this->home)();
     ($this->pay)($home);
     ($this->later)(25);
@@ -229,11 +229,12 @@ it('divides the bonus among the best five by points, as in the example', functio
     ($this->to)($home, Status::Sold);
     ($this->later)(14);
     $got = fn (int $at): int => (int) Reward::query()->where(['user_id' => $all[$at]->id, 'status' => 'ready'])->sum('amount');
-    $points = [194, 84, 44, 20, 12];
+    $points = [194, 84, 44, 20, 12, 0, 12];
     foreach ($points as $at => $one) {
         expect(abs($got($at) - 40000 * $one / array_sum($points)))->toBeLessThan(2);
     }
-    expect($got(5))->toBe(0)->and($got(6))->toBe(0)->and(array_sum(array_map($got, range(0, 6))))->toBe(40000);
+    // Everyone who did something real earns, also the sixth (Wes, 1 January 2027).
+    expect($got(5))->toBe(0)->and($got(6))->toBeGreaterThan(1300)->and(array_sum(array_map($got, range(0, 6))))->toBe(40000);
     expect(Reward::query()->where('user_id', $all[1]->id)->sole()->why[0])->toBe('Place 2 of the people who shared this home, with 84 points.');
 });
 
@@ -255,10 +256,13 @@ it('asks a person when nobody did marketing that counts', function (): void {
     expect($pot->status)->toBe('check')->and($pot->flags)->toBe(['nobody'])->and(($this->bonus)($home))->toBe(0);
 });
 
-it('gives the bonus to one or two community groups when nobody shared', function (): void {
+it('divides it equally when nobody did real marketing: who shared first, and community groups up to five', function (): void {
     $home = ($this->home)();
     ($this->pay)($home);
-    ($this->trail)([]);
+    $ana = User::factory()->create();
+    $bob = User::factory()->create();
+    // Four people opened the link of Ana, and only one the link of Bob. The agency itself never counts.
+    ($this->trail)([...array_map(fn (int $at): Brought => ($this->did)($ana, "visitor:{$at}", ['opened']), [1, 2, 3, 4]), ($this->did)($bob, 'visitor:5', ['opened']), ...array_map(fn (int $at): Brought => ($this->did)($this->owner, "visitor:{$at}", ['opened']), [6, 7, 8])]);
     ($this->to)($home, Status::Sold);
     ($this->later)(14);
     $pot = Reward::query()->where('who', Who::Sharer)->sole();
@@ -271,13 +275,46 @@ it('gives the bonus to one or two community groups when nobody shared', function
     }, [['Any Club', 'Torquay', '11111111111'], ['Geelong Food Bank', 'Geelong', '22222222222'], ['Surf Club', null, '33333333333']]);
     $hq = User::factory()->create(['is_staff' => true]);
     app(People::class)->add($hq, Role::Admin, null, 'active');
-    $this->withoutMiddleware(EnsureRecentSignIn::class)->actingAs($hq)->get("/admin/rewards/{$pot->id}")->assertOk()->assertInertia(fn ($page) => $page->has('groups', 3)->where('groups.0.name', 'Geelong Food Bank')->where('groups.0.isNear', true));
-    $this->post("/admin/rewards/{$pot->id}/give", ['groups' => $groups, 'reason' => 'Three'])->assertSessionHasErrors('groups');
-    $this->post("/admin/rewards/{$pot->id}/give", ['groups' => [$hq->id], 'reason' => 'Myself'])->assertNotFound();
-    $this->post("/admin/rewards/{$pot->id}/give", ['groups' => [$groups[1], $groups[0]], 'reason' => 'Nobody shared'])->assertSessionHasNoErrors();
-    $this->post("/admin/rewards/{$pot->id}/give", ['groups' => [$groups[2]], 'reason' => 'Once more'])->assertNotFound();
+    $this->withoutMiddleware(EnsureRecentSignIn::class)->actingAs($hq)->get("/admin/rewards/{$pot->id}")->assertOk()->assertInertia(fn ($page) => $page->where('equal.most', 10)->has('equal.people', 1)->where('equal.people.0', ['id' => $ana->id, 'name' => $ana->name, 'opened' => 4])->has('equal.groups', 3)->where('equal.groups.0.name', 'Geelong Food Bank')->where('equal.picked', fn ($all): bool => count($all) === 4 && $all[0] === $ana->id && $all[1] === $groups[1]));
+    $give = fn (array $who) => $this->post("/admin/rewards/{$pot->id}/give", ['who' => $who, 'reason' => 'Nobody went further']);
+    $give([])->assertSessionHasErrors('who');
+    $give([$hq->id])->assertNotFound();
+    $give([$bob->id])->assertNotFound();
+    // No part under $150: then two of them at most.
+    app(Settings::class)->set('rewards.equal-least', 150, 'test');
+    $give([$ana->id, ...$groups])->assertSessionHasErrors('who');
+    app(Settings::class)->set('rewards.equal-least', 10, 'test');
+    $give([$ana->id, ...$groups])->assertSessionHasNoErrors();
+    $give([$groups[2]])->assertNotFound();
     $parts = Reward::query()->where('parent_id', $pot->id)->get();
-    expect($parts->pluck('status')->unique()->all())->toBe(['ready'])->and((int) $parts->sum('amount'))->toBe($pot->amount)->and(abs($parts[0]->amount - $parts[1]->amount))->toBeLessThan(2)->and(app(Books::class)->prove()['problems'])->toBe([]);
+    expect($parts)->toHaveCount(4)->and($parts->pluck('status')->unique()->all())->toBe(['ready'])->and((int) $parts->sum('amount'))->toBe($pot->amount)->and($parts->max('amount') - $parts->min('amount'))->toBeLessThan(3)->and(app(Books::class)->prove()['problems'])->toBe([]);
+    expect($parts->firstWhere('user_id', $ana->id)->why[0])->toContain('people opened your link');
+});
+
+it('pays the line of the introducer for everything that is bought', function (string $kind, array $want): void {
+    app(Settings::class)->set('billing.gst', true, 'test');
+    foreach ([['advert', Split::ADVERT], [RewardRule::ANY, Split::ELSE]] as [$of, $shares]) {
+        RewardRule::query()->create(['name' => $of, 'kind' => $of, 'part' => 'whole', 'status' => 'live', 'live_at' => now(), 'terms' => Terms::from(['shares' => $shares, 'release' => 'paid', 'days' => 14, 'check' => 'none'])->toArray()]);
+    }
+    $payer = Payer::query()->createOrFirst(['agency_id' => $this->agency->id], ['name' => 'Bay Realty', 'email' => 'bay@example.test']);
+    $product = Product::query()->create(['kind' => Kind::from($kind), 'name' => 'Something', 'is_on' => true, 'rule' => []]);
+    $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $this->owner->id, 'agency_id' => $payer->agency_id, 'kind' => Kind::from($kind), 'status' => 'cart', 'total' => 10000, 'gst' => 909]);
+    $bill->lines()->create(['product_id' => $product->id, 'words' => 'Something', 'amount' => 10000, 'full_amount' => 10000, 'rule' => []]);
+    app(Book::class)->settle($bill->id, ['id' => 'pi_x', 'amount_received' => 10000, 'currency' => 'aud', 'payment_method' => ['id' => 'pm', 'type' => 'card', 'card' => []]]);
+    $got = array_map(fn (int $level): int => (int) Reward::query()->where('user_id', $this->line[$level]->id)->sum('amount'), range(1, 6));
+    expect($got)->toBe($want)->and((int) Reward::query()->sum('amount'))->toBe($want === [0, 0, 0, 0, 0, 0] ? 0 : 9091)->and(app(Books::class)->prove()['problems'])->toBe([]);
+})->with(['credits' => ['credits', [650, 120, 80, 60, 50, 40]], 'early access' => ['early', [650, 120, 80, 60, 50, 40]], 'offers' => ['offers', [650, 120, 80, 60, 50, 40]], 'an advert has its own' => ['advert', [1300, 240, 160, 120, 100, 80]], 'a subscription has its own levels' => ['member', [0, 0, 0, 0, 0, 0]]]);
+
+it('lets nobody earn from the admin fee of a 30 day account', function (): void {
+    app(Settings::class)->set('billing.gst', true, 'test');
+    $home = ($this->home)();
+    $payer = Payer::query()->createOrFirst(['agency_id' => $this->agency->id], ['name' => 'Bay Realty', 'email' => 'bay@example.test']);
+    $rule = ['campaign' => 'extended_sale', 'first' => 100, 'days' => 0, 'endsFree' => false, 'fee' => 5];
+    $product = Product::query()->create(['kind' => Kind::Listing, 'name' => 'Extended Sale', 'is_on' => true, 'rule' => $rule]);
+    $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $this->owner->id, 'agency_id' => $payer->agency_id, 'kind' => Kind::Listing, 'status' => 'cart', 'total' => 105000, 'gst' => 9545]);
+    $bill->lines()->create(['product_id' => $product->id, 'subject_id' => $home->id, 'words' => 'Extended Sale', 'amount' => 105000, 'full_amount' => 105000, 'rule' => $rule]);
+    app(Book::class)->settle($bill->id, ['id' => 'pi_f', 'amount_received' => 105000, 'currency' => 'aud', 'payment_method' => ['id' => 'pm', 'type' => 'card', 'card' => []]]);
+    expect((int) Reward::query()->where('who', Who::Sharer)->sum('amount'))->toBe(40000)->and((int) Reward::query()->where('user_id', $this->line[1]->id)->sum('amount'))->toBe(6500)->and(app(Books::class)->prove()['problems'])->toBe([]);
 });
 
 it('lets a person look when the agent knew the buyer already', function (): void {
@@ -391,16 +428,16 @@ it('pays every scenario of the commission story to the cent', function (array $p
     $six = ['buy', 'contract', 'ask', 'ask', 'ask', 'ask'];
 
     return [
-        'sold on day 0' => [$day, 0, Status::Sold, $six, ['back' => 500, 'line' => [32.5, 6, 4, 3, 2.5, 2], 'snb' => [137.99, 38, 8, 8, 8, 0], 'sre' => 204.55, 'pot' => 0]],
-        'sold on day 1' => [$day, 1, Status::Sold, $six, ['back' => 462, 'line' => [34.97, 6.46, 4.3, 3.23, 2.69, 2.15], 'snb' => [148.48, 40.89, 8.61, 8.61, 8.61, 0], 'sre' => 220.09, 'pot' => 0]],
-        'sold on day 10' => [$day, 10, Status::Sold, $six, ['back' => 185, 'line' => [52.97, 9.78, 6.52, 4.89, 4.08, 3.26], 'snb' => [224.94, 61.94, 13.04, 13.04, 13.04, 0], 'sre' => 333.41, 'pot' => 0]],
-        'sold on day 25' => [$day, 25, Status::Sold, $six, ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [276, 76, 16, 16, 16, 0], 'sre' => 409.09, 'pot' => 0]],
-        'sold on day 60' => [$day, 60, Status::Sold, $six, ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [276, 76, 16, 16, 16, 0], 'sre' => 409.09, 'pot' => 0]],
-        'accelerated, day 10' => [$fast, 10, Status::Sold, $six, ['back' => 185, 'line' => [52.97, 9.78, 6.52, 4.89, 4.08, 3.26], 'snb' => [224.94, 61.94, 13.04, 13.04, 13.04, 0], 'sre' => 333.41, 'pot' => 0]],
-        'withdrawn on day 10' => [$day, 10, Status::Withdrawn, $six, ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [276, 76, 16, 16, 16, 0], 'sre' => 409.09, 'pot' => 0]],
-        'off market on day 10' => [$day, 10, Status::OffMarket, $six, ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [276, 76, 16, 16, 16, 0], 'sre' => 409.09, 'pot' => 0]],
-        'extended, sold on day 10' => [$half, 10, Status::Sold, $six, ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [276, 76, 16, 16, 16, 0], 'sre' => 409.1, 'pot' => 0]],
-        'extended, sold on day 40' => [$half, 40, Status::Sold, $six, ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [276, 76, 16, 16, 16, 0], 'sre' => 409.1, 'pot' => 0]],
+        'sold on day 0' => [$day, 0, Status::Sold, $six, ['back' => 500, 'line' => [32.5, 6, 4, 3, 2.5, 2], 'snb' => [132.69, 36.54, 7.69, 7.69, 7.69, 7.69], 'sre' => 204.55, 'pot' => 0]],
+        'sold on day 1' => [$day, 1, Status::Sold, $six, ['back' => 462, 'line' => [34.97, 6.46, 4.3, 3.23, 2.69, 2.15], 'snb' => [142.78, 39.32, 8.27, 8.27, 8.28, 8.28], 'sre' => 220.09, 'pot' => 0]],
+        'sold on day 10' => [$day, 10, Status::Sold, $six, ['back' => 185, 'line' => [52.97, 9.78, 6.52, 4.89, 4.08, 3.26], 'snb' => [216.3, 59.56, 12.53, 12.53, 12.54, 12.54], 'sre' => 333.41, 'pot' => 0]],
+        'sold on day 25' => [$day, 25, Status::Sold, $six, ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [265.4, 73.08, 15.38, 15.38, 15.38, 15.38], 'sre' => 409.09, 'pot' => 0]],
+        'sold on day 60' => [$day, 60, Status::Sold, $six, ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [265.4, 73.08, 15.38, 15.38, 15.38, 15.38], 'sre' => 409.09, 'pot' => 0]],
+        'accelerated, day 10' => [$fast, 10, Status::Sold, $six, ['back' => 185, 'line' => [52.97, 9.78, 6.52, 4.89, 4.08, 3.26], 'snb' => [216.3, 59.56, 12.53, 12.53, 12.54, 12.54], 'sre' => 333.41, 'pot' => 0]],
+        'withdrawn on day 10' => [$day, 10, Status::Withdrawn, $six, ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [265.4, 73.08, 15.38, 15.38, 15.38, 15.38], 'sre' => 409.09, 'pot' => 0]],
+        'off market on day 10' => [$day, 10, Status::OffMarket, $six, ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [265.4, 73.08, 15.38, 15.38, 15.38, 15.38], 'sre' => 409.09, 'pot' => 0]],
+        'extended, sold on day 10' => [$half, 10, Status::Sold, $six, ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [265.4, 73.08, 15.38, 15.38, 15.38, 15.38], 'sre' => 409.1, 'pot' => 0]],
+        'extended, sold on day 40' => [$half, 40, Status::Sold, $six, ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [265.4, 73.08, 15.38, 15.38, 15.38, 15.38], 'sre' => 409.1, 'pot' => 0]],
         'three people' => [$day, 60, Status::Sold, ['buy', 'contract', 'ask'], ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [300, 82.6, 17.4], 'sre' => 409.09, 'pot' => 0]],
         'one person' => [$day, 60, Status::Sold, ['buy'], ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [400], 'sre' => 409.09, 'pot' => 0]],
         'one below 2 percent' => [$day, 60, Status::Sold, ['buy+offer+offer+offer', 'ask'], ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [400, 0], 'sre' => 409.09, 'pot' => 0]],
@@ -408,10 +445,10 @@ it('pays every scenario of the commission story to the cent', function (array $p
     ];
 });
 
-it('divides a rental like a sale, or without a bonus when HQ sets it to 0', function (?int $social, array $want): void {
+it('divides a rental, and only a commercial one has a bonus for sharing', function (?int $social, string $kind, array $want): void {
     app(Settings::class)->set('billing.gst', true, 'test');
     $home = ($this->home)();
-    $home->update(['is_rental' => true, 'price' => 500]);
+    $home->update(['is_rental' => true, 'price' => 500, 'kind' => $kind]);
     $payer = Payer::query()->createOrFirst(['agency_id' => $this->agency->id], ['name' => 'Bay Realty', 'email' => 'bay@example.test']);
     $rule = ['campaign' => 'extended_rent', 'first' => 100, 'days' => 0, 'endsFree' => false];
     $product = Product::query()->create(['kind' => Kind::Listing, 'name' => 'Extended Rent', 'is_on' => true, 'rule' => $rule]);
@@ -424,7 +461,7 @@ it('divides a rental like a sale, or without a bonus when HQ sets it to 0', func
     ($this->later)(15);
     $of = fn (int $id): float => (int) Reward::query()->where('user_id', $id)->sum(DB::raw('amount - back')) / 100;
     expect([array_map(fn (int $level): float => $of($this->line[$level]->id), range(1, 6)), $of($ana->id)])->toEqual($want);
-})->with(['price in dollars' => [null, [[13, 2.4, 1.6, 1.2, 1, 0.8], 80]], 'no bonus' => [0, [[26, 4.8, 3.2, 2.4, 2, 1.6], 0]]]);
+})->with(['a shop' => [null, 'commercial', [[13, 2.4, 1.6, 1.2, 1, 0.8], 80]], 'a home' => [null, 'residential', [[13, 2.4, 1.6, 1.2, 1, 0.8], 0]], 'no bonus' => [0, 'commercial', [[26, 4.8, 3.2, 2.4, 2, 1.6], 0]]]);
 
 it('divides by the percentages of the package itself, and a later change never touches a paid home', function (): void {
     $split = ['admin' => 7000, 'levels' => [5000, 2000, 1000, 1000, 500, 500], 'social' => 4000, 'raise' => 6000];

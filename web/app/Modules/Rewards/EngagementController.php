@@ -54,7 +54,7 @@ final readonly class EngagementController
         [$home, $isHq] = $this->mine($user, $id);
         $report = $this->engagement->of($id, $home->agencyId, $isHq);
         $rows = [['Home', $home->fullAddress], ['Bonus now, dollars', $report['bonus'] / 100], []];
-        $rows[] = ['Place', 'Member', 'Points', 'Share in percent', 'In the best '.$report['top'], 'Dollars', 'Step', 'Date', 'Days ago', 'Points of the step', 'Counts now', 'Score'];
+        $rows[] = ['Place', 'Member', 'Points', 'Share in percent', $report['top'] >= Terms::EVERYONE ? 'Earns' : 'In the best '.$report['top'], 'Dollars', 'Step', 'Date', 'Days ago', 'Points of the step', 'Counts now', 'Score'];
 
         foreach ($report['rows'] as $one) {
             foreach ($one['steps'] as $step) {

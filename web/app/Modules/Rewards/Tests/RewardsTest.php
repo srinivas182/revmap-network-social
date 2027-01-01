@@ -329,7 +329,7 @@ it('shows a live example that is worked out by the same code', function (): void
     $answer->assertJson(['net' => 72727, 'base' => 36364, 'lines' => [['cents' => 7273], ['cents' => 29091]], 'sharers' => [['name' => 'Ana', 'cents' => 14546], ['name' => 'Ben', 'cents' => 14545]]]);
     $this->actingAs($this->ivy)->postJson('/admin/rewards/rules/example', $form)->assertNotFound();
     $this->actingAs(staff())->post('/admin/rewards/rules/starters')->assertSessionHasNoErrors();
-    expect(RewardRule::query()->count())->toBe(3)->and(RewardRule::query()->where('status', 'live')->count())->toBe(0);
+    expect(RewardRule::query()->count())->toBe(4)->and(RewardRule::query()->where('status', 'live')->count())->toBe(0);
     $this->get('/admin/rewards/rules')->assertOk()->assertSee('Nobody has approved them');
     $this->get('/admin/rewards')->assertOk();
 });

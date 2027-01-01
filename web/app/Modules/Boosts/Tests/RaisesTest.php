@@ -38,7 +38,7 @@ beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2027-04-26 10:00', 'Australia/Melbourne'));
     Mail::fake();
     Http::preventStrayRequests();
-    app(Settings::class)->set('billing.later-extra', 0, 'test');
+    app(Settings::class)->set('billing.account-fee', 0, 'test');
     $this->withoutMiddleware(EnsureRecentSignIn::class);
 
     foreach (['boosts.on', 'early.on', 'search.site', 'site.public', 'leads.on', 'inspections.on'] as $switch) {

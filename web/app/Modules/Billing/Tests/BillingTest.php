@@ -579,7 +579,7 @@ it('sends the bill to the agent who pays for themselves, and a change in the mid
 });
 
 it('puts homes on one monthly bill, up to the limit', function (): void {
-    app(Settings::class)->set('billing.later-extra', 0, 'test');
+    app(Settings::class)->set('billing.account-fee', 0, 'test');
     ($this->sell)('accelerated');
     ($this->sell)('extended_sale');
     $publish = fn (Listing $home, string $campaign = 'accelerated') => $this->actingAs($this->owner)->from('/publish')->post('/publish', ['homes' => [$home->id], 'campaign' => $campaign, 'monthly' => true]);
@@ -813,23 +813,23 @@ it('costs more to pay later, as HQ says, and never more to pay now', function ()
     ($this->sell)('extended_sale');
     $this->withoutMiddleware(EnsureRecentSignIn::class)->actingAs($this->admin)->put('/admin/money/monthly', ['agency' => $this->agency->id, 'limit' => 2000])->assertSessionHasNoErrors();
     $home = ($this->home)();
-    // 10% is where it starts. The page says both prices before anyone presses.
-    $this->actingAs($this->owner)->get("/publish?homes={$home->id}")->assertInertia(fn ($page) => $page->where('extra', 10)->where('homes.0.fees.extended_sale', ['now' => 40000, 'full' => 80000, 'later' => ['now' => 44000, 'full' => 88000]]));
+    // 5% is where it starts (Wes, 1 January 2027). The page says both prices before anyone presses.
+    $this->actingAs($this->owner)->get("/publish?homes={$home->id}")->assertInertia(fn ($page) => $page->where('extra', 5)->where('homes.0.fees.extended_sale', ['now' => 40000, 'full' => 80000, 'later' => ['now' => 42000, 'full' => 84000]]));
     $this->from('/publish')->post('/publish', ['homes' => [$home->id], 'campaign' => 'extended_sale', 'monthly' => true])->assertSessionHasNoErrors();
-    expect(Bill::query()->latest('id')->first()->lines->sole()->only(['amount', 'full_amount']))->toBe(['amount' => 44000, 'full_amount' => 88000]);
-    expect((int) FeePart::query()->sum('amount'))->toBe(88000);
+    expect(Bill::query()->latest('id')->first()->lines->sole()->only(['amount', 'full_amount']))->toBe(['amount' => 42000, 'full_amount' => 84000])->and(Bill::query()->latest('id')->first()->lines->sole()->words)->toContain('with 5% admin fee');
+    expect((int) FeePart::query()->sum('amount'))->toBe(84000);
     expect(($this->buy)(($this->home)(), 'extended_sale')->total)->toBe(40000);
     // HQ changes it, with a reason, on the page of the packages.
-    $this->actingAs($this->admin)->get('/admin/packages')->assertInertia(fn ($page) => $page->where('numbers.homes.0.value', 10));
-    $this->put('/admin/settings/billing.later-extra', ['value' => 25, 'reason' => 'Wes said so'])->assertSessionHasNoErrors();
-    $this->put('/admin/settings/billing.later-extra', ['value' => 101, 'reason' => 'Too much'])->assertSessionHasErrors('value');
+    $this->actingAs($this->admin)->get('/admin/packages')->assertInertia(fn ($page) => $page->where('numbers.homes.0.value', 5));
+    $this->put('/admin/settings/billing.account-fee', ['value' => 25, 'reason' => 'Wes said so'])->assertSessionHasNoErrors();
+    $this->put('/admin/settings/billing.account-fee', ['value' => 101, 'reason' => 'Too much'])->assertSessionHasErrors('value');
     $other = ($this->home)();
     $this->actingAs($this->owner)->get("/publish?homes={$other->id}")->assertInertia(fn ($page) => $page->where('extra', 25));
 });
 
 it('shows an agent and HQ what waits for the monthly bill of the agency, since no invoice is there yet', function (): void {
     ($this->sell)('extended_sale', "300000\t600\n400000\t700\n1000000\t1200");
-    app(Settings::class)->set('billing.later-extra', 10, 'test');
+    app(Settings::class)->set('billing.account-fee', 10, 'test');
     $this->withoutMiddleware(EnsureRecentSignIn::class)->actingAs($this->admin)->put('/admin/money/monthly', ['agency' => $this->agency->id, 'limit' => 5000])->assertSessionHasNoErrors();
     $agents = array_map(function (string $name): User {
         $user = User::factory()->create(['name' => $name]);
@@ -849,10 +849,10 @@ it('shows an agent and HQ what waits for the monthly bill of the agency, since n
     $this->artisan('billing:run');
     $rows = $this->actingAs($agents[0])->get('/billing')->assertOk()->inertiaProps('coming');
     $why = implode(' | ', array_column($rows, 'why'));
-    expect(collect($rows)->pluck('amount')->sort()->values()->all())->toBe([10000, 33000, 33000])->and(array_unique(array_column($rows, 'on')))->toBe(['2027-03-01'])->and($rows[0]['payer'])->toBe('Bay Realty')->and($why)->toContain('first payment')->toContain('the difference')->toContain('the rest');
+    expect(collect($rows)->pluck('amount')->sort()->values()->all())->toBe([11000, 33000, 33000])->and(array_unique(array_column($rows, 'on')))->toBe(['2027-03-01'])->and($rows[0]['payer'])->toBe('Bay Realty')->and($why)->toContain('first payment')->toContain('the difference')->toContain('the rest');
     // Another agent of the same office does not read it, and the owner does.
     expect($this->actingAs($agents[1])->get('/billing')->inertiaProps('coming'))->toBe([])->and($this->actingAs($this->owner)->get('/billing')->inertiaProps('coming'))->toHaveCount(3);
     expect($this->actingAs($this->admin)->get('/admin/invoices')->inertiaProps('coming'))->toHaveCount(3)->and($this->get('/admin/invoices?search=nobody')->inertiaProps('coming'))->toBe([])->and($this->get('/admin/invoices?kind=early')->inertiaProps('coming'))->toBe([]);
     ($this->on)('2027-03-01');
-    expect($this->get('/admin/invoices')->inertiaProps('coming'))->toBe([])->and(Bill::query()->whereNotNull('number')->sole()->total)->toBe(76000);
+    expect($this->get('/admin/invoices')->inertiaProps('coming'))->toBe([])->and(Bill::query()->whereNotNull('number')->sole()->total)->toBe(77000);
 });

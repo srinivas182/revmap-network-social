@@ -13,7 +13,7 @@ import { EarlyHomes, type EarlyHome } from './early-homes';
 
 type Place = { slug: string; label: string };
 type Props = {
-    isMember: boolean; ends: string | null; signedIn: boolean; canPay: boolean; fits: number[]; mine: number; homes: EarlyHome[]; soon: { suburb: string; state: string; beds: number | null; opens: string }[]; isPro: boolean; areas: Area[]; isFull: boolean; seen: number; mostHomes: number; invites: Invite[]; left: number; total: number; first: number; next: string | null; suburbs: { name: string; count: number }[]; days: number;
+    isMember: boolean; ends: string | null; signedIn: boolean; canPay: boolean; isEmpty: boolean; fits: number[]; mine: number; homes: EarlyHome[]; soon: { suburb: string; state: string; beds: number | null; opens: string }[]; isPro: boolean; areas: Area[]; isFull: boolean; seen: number; mostHomes: number; invites: Invite[]; left: number; total: number; first: number; next: string | null; suburbs: { name: string; count: number }[]; days: number;
     packs: { id: number; name: string; days: number; price: number | null; later: { cents: number; on: string } | null }[]; wants: { places: Place[]; most: number | null; beds: number | null };
 };
 type Area = { suburb: string; state: string; postcode: string; agents: number; members: number; open: number; sold: number; days: number | null };
@@ -21,7 +21,7 @@ type Invite = { id: number; email: string; home: string; link: number; state: 's
 const zone = 'Australia/Melbourne';
 
 export default function EarlyAccess(props: Props) {
-    const { soon, isPro, areas, isFull, seen, mostHomes, invites, left, isMember, ends, signedIn, canPay, fits, homes, total, first, next, suburbs, days, packs } = props;
+    const { soon, isPro, areas, isFull, seen, mostHomes, invites, left, isMember, ends, signedIn, canPay, isEmpty, fits, homes, total, first, next, suburbs, days, packs } = props;
     const wrong = (usePage().props.errors as Record<string, string>).order;
     const [busy, setBusy] = useState<number | null>(null);
     const [more, setMore] = useState(false);
@@ -45,7 +45,7 @@ export default function EarlyAccess(props: Props) {
                     <section className="rounded-card border border-line p-5 sm:p-6"><h2 className="text-2xl font-bold">{isMember ? 'Your membership' : 'Join Early Access'}</h2>
                         {isMember && <p className="mt-2">Paid until <strong className="font-semibold">{clockDay(ends ?? '', zone)}</strong>. It ends by itself. <Link href="/billing" className="inline-flex min-h-11 items-center font-medium text-action-dark underline">My invoices</Link></p>}
                         {isMember && !more && <Button look="line" className="mt-2 w-full" onClick={() => setMore(true)}>Add more time</Button>}
-                        {(!isMember || more) && <>{packs.length === 0 ? <p className="mt-3 text-ink-soft">Not on sale yet.</p> : <ul className="mt-4 grid gap-2.5">{packs.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-3 rounded-card bg-canvas p-4"><div className="min-w-0 flex-1 basis-32"><p className="text-xl font-bold">{one.price === null ? 'Soon' : formatMoney(one.price)}</p><p className="text-ink-soft">{one.days} days</p>{one.later && <p className="text-sm font-medium text-good">Founding price. {formatMoney(one.later.cents)} from {formatDay(one.later.on)}</p>}</div>{signedIn ? <Button className="max-sm:w-full sm:w-28" busy={busy === one.id} disabled={!canPay || one.price === null} onClick={() => buy(one.id)}>Pay</Button> : <ButtonLink href="/join" className="max-sm:w-full sm:w-28">Join</ButtonLink>}</li>)}</ul>}
+                        {(!isMember || more) && <>{isEmpty && <p className="mt-3 rounded-control bg-canvas px-4 py-3"><strong className="block font-semibold">No homes in Early Access right now</strong>You can join when the next ones come, so you never pay for an empty page.</p>}{packs.length === 0 ? <p className="mt-3 text-ink-soft">Not on sale yet.</p> : <ul className="mt-4 grid gap-2.5">{packs.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-3 rounded-card bg-canvas p-4"><div className="min-w-0 flex-1 basis-32"><p className="text-xl font-bold">{one.price === null ? 'Soon' : formatMoney(one.price)}</p><p className="text-ink-soft">{one.days} days</p>{one.later && <p className="text-sm font-medium text-good">Founding price. {formatMoney(one.later.cents)} from {formatDay(one.later.on)}</p>}</div>{isEmpty ? null : signedIn ? <Button className="max-sm:w-full sm:w-28" busy={busy === one.id} disabled={!canPay || one.price === null} onClick={() => buy(one.id)}>Pay</Button> : <ButtonLink href="/join" className="max-sm:w-full sm:w-28">Join</ButtonLink>}</li>)}</ul>}
                         <p className="mt-4 text-ink-soft">You pay once. It ends by itself, and nothing is charged again.{!signedIn && <> Already a member? <Link href="/login" className="font-medium text-action-dark underline">Sign in</Link></>}</p></>}
                     </section>
                 </div>}

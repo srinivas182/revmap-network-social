@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Rewards;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -27,6 +28,12 @@ use Illuminate\Database\Eloquent\Model;
  */
 final class RewardRule extends Model
 {
+    /** A rule for everything that has no rule of its own: credits, an offer plan, Early Access and what comes later. */
+    public const ANY = 'any';
+
+    /** What a rule for everything else divides. A boost goes with its home, a subscription has its own levels, and a referral fee too. */
+    public const OTHERS = ['advert', 'credits', 'offers', 'early', 'featured'];
+
     protected $guarded = [];
 
     protected $attributes = ['series' => null, 'version' => 1, 'status' => 'draft', 'note' => null, 'tried_at' => null, 'live_at' => null, 'ended_at' => null, 'approved_by' => null];
@@ -39,6 +46,24 @@ final class RewardRule extends Model
     public function read(): Terms
     {
         return Terms::from($this->terms);
+    }
+
+    /**
+     * The live rules for what was paid. Its own rule comes first, and then the one for everything else.
+     *
+     * @return Collection<int, self>
+     */
+    public static function liveFor(string $kind): Collection
+    {
+        $own = self::query()->where(['status' => 'live', 'kind' => $kind])->orderBy('id')->get();
+
+        return $own->isEmpty() && in_array($kind, self::OTHERS, true) ? self::query()->where(['status' => 'live', 'kind' => self::ANY])->orderBy('id')->get() : $own;
+    }
+
+    /** @return list<string> the kinds of payments that this rule divides */
+    public function kinds(): array
+    {
+        return $this->kind !== self::ANY ? [$this->kind] : array_values(array_diff(self::OTHERS, self::query()->where('status', 'live')->pluck('kind')->all()));
     }
 
     /** Two rules may not both divide the same money. */
