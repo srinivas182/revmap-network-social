@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $stay_id
  * @property string $status free, active, late, unpaid, paused or over
- * @property string $cycle month or year
+ * @property string $cycle month (some weeks, as HQ has set) or year
  * @property CarbonImmutable $until the first day that is not paid
  * @property int $kept days that wait while the home is paused
  * @property bool $stops

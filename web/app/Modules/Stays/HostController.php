@@ -177,7 +177,7 @@ final class HostController
             return back()->with('message', 'Paused. It costs nothing now, and the paid days wait for you.');
         }
 
-        return $fees->begin($stay) ? back()->with('message', 'Your stay is on the site again.') : redirect('/host/fees')->with(['message' => 'Pay the month, and it is on the site at once.', 'tone' => 'bad']);
+        return $fees->begin($stay) ? back()->with('message', 'Your stay is on the site again.') : redirect('/host/fees')->with(['message' => 'Pay the fee, and it is on the site at once.', 'tone' => 'bad']);
     }
 
     public function copy(#[CurrentUser] User $user, int $id): RedirectResponse

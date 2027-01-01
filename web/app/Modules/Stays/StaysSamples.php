@@ -171,15 +171,17 @@ final readonly class StaysSamples implements AddsSamples, ProvidesSamples
         }
     }
 
-    /** Every live home has its free month. One is featured, and two are boosted. */
+    /** Every live home has its free weeks. Three are featured, and two are boosted. */
     private function fees(): void
     {
         foreach (Stay::query()->whereIn('status', ['live', 'off'])->whereNotIn('id', Plan::query()->select('stay_id'))->orderBy('id')->get() as $at => $stay) {
             Plan::query()->create(['stay_id' => $stay->id, 'status' => 'free', 'until' => Nights::today()->addDays(12 + $at)]);
-            $month = Nights::today()->addMonthNoOverflow();
-            $stay->title === 'White villa with a long pool' && $stay->update(['featured_until' => $month]);
-            in_array($stay->title, ['Glass house near the beach', 'Forest cabin with a fire'], true) && $stay->update(['boost' => $stay->bedrooms * 10, 'boosted_until' => $month]);
+            $ends = Nights::today()->addWeeks(4);
+            in_array($stay->title, ['Glass house near the beach', 'Forest cabin with a fire'], true) && $stay->update(['boost' => $stay->bedrooms * 10, 'boosted_until' => $ends]);
         }
+
+        // They end by themselves. The next start of the test site puts them on top again.
+        Stay::query()->where('status', 'live')->whereIn('title', ['White villa with a long pool', 'Beach house on the sand', 'Pool house under the palms'])->where(fn ($old) => $old->whereNull('featured_until')->orWhere('featured_until', '<=', Nights::today()))->update(['featured_until' => Nights::today()->addWeeks(4)]);
     }
 
     /** Some nights are taken, each home at other times. */
