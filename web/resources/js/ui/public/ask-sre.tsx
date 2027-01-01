@@ -52,10 +52,10 @@ export function AskSre({ menu = false }: { menu?: boolean }) {
     const home = component === 'site/property' && props.home ? props.home : null;
     const page = component === 'site/agent' && props.agent ? props.agent : null;
     const show = () => { hideTip(); setOpen(true); };
-    const place = `ask-sre fixed z-20 transition duration-200 print:hidden ${away ? 'max-lg:translate-y-24 max-lg:opacity-0' : ''}`;
+    const place = `ask-sre fixed z-20 transition duration-200 print:hidden ${away ? 'max-lg:pointer-events-none max-lg:scale-75 max-lg:opacity-0' : ''}`;
     return (
         <>
-            <button type="button" onClick={show} data-ask={menu ? 'menu' : 'page'} className={`${place} group right-4 grid size-15 place-items-center rounded-pill bg-action text-white shadow-lg ring-2 ring-white hover:bg-action-dark focus-visible:translate-y-0 focus-visible:opacity-100 lg:right-6`}>
+            <button type="button" onClick={show} data-ask={menu ? 'menu' : 'page'} className={`${place} group right-4 grid size-15 place-items-center rounded-pill bg-action text-white shadow-lg ring-2 ring-white hover:bg-action-dark focus-visible:scale-100 focus-visible:opacity-100 lg:right-6`}>
                 <ChatMark size={32} /><span className="sr-only">Ask SRE</span>
                 {!tip && <span aria-hidden className="pointer-events-none absolute right-18 rounded-control bg-ink px-3 py-1.5 text-sm font-semibold whitespace-nowrap opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100 max-lg:hidden">Ask SRE</span>}
             </button>
