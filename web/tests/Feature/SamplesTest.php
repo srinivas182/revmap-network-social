@@ -38,7 +38,7 @@ it('fills a test server once, and every login opens its first page', function ()
     foreach (Cast::logins() as $email) {
         $this->post('/login', ['email' => $email]);
         $this->post('/login/answer', ['answer' => '123456'])->assertRedirect('/dashboard');
-        $this->get('/dashboard')->assertOk();
+        $this->followingRedirects()->get('/dashboard')->assertOk();
         $this->post('/sign-out');
         app()->forgetInstance(CurrentRole::class);
     }

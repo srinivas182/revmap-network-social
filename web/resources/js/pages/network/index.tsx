@@ -77,7 +77,7 @@ function FromSubscriptions({ levels, ready, coming, payments }: Subscriptions) {
 }
 
 const Sign = ({ one }: { one: Row }) => <span className="inline-flex items-center gap-2 rounded-pill px-2.5 py-1 text-sm font-semibold whitespace-nowrap" style={{ color: roleColour[one.role], background: `${roleColour[one.role] ?? '#64748b'}14` }}>{one.label}</span>;
-const Name = ({ one }: { one: Row }) => (one.link ? <Link href={one.link} className="font-semibold hover:text-action-dark hover:underline">{one.name}</Link> : <strong className="font-semibold">{one.name}</strong>);
+const Name = ({ one }: { one: Row }) => (one.link ? <Link href={one.link} className="-my-2.5 inline-block py-2.5 font-semibold hover:text-action-dark hover:underline">{one.name}</Link> : <strong className="font-semibold">{one.name}</strong>);
 
 function People({ rows, mayWrite }: { rows: Row[]; mayWrite: boolean }) {
     return (

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Platform\Roles;
 
+use App\Platform\Features\Features;
+
 /** Every way a person can use Social Real Estate. One account may hold several. */
 enum Role: string
 {
@@ -17,6 +19,8 @@ enum Role: string
     case BuyersAgent = 'buyers-agent';
     case PropertyManager = 'property-manager';
     case Advertiser = 'advertiser';
+    case Guest = 'guest';
+    case Host = 'host';
     case Admin = 'admin';
 
     public function label(): string
@@ -32,6 +36,8 @@ enum Role: string
             self::BuyersAgent => 'Buyers agent',
             self::PropertyManager => 'Property manager',
             self::Advertiser => 'Local advertiser',
+            self::Guest => 'Guest',
+            self::Host => 'Stay owner',
             self::Admin => 'SRE Admin',
         };
     }
@@ -49,6 +55,8 @@ enum Role: string
             self::BuyersAgent => 'Find homes for your clients.',
             self::PropertyManager => 'Fill rentals and manage applications.',
             self::Advertiser => 'Show your business to people who are moving nearby.',
+            self::Guest => 'Find a place for a holiday, and book with its owner.',
+            self::Host => 'Show your holiday home, and let guests book with you.',
             self::Admin => 'Run the platform.',
         };
     }
@@ -67,6 +75,8 @@ enum Role: string
             self::BuyersAgent => ['Search for your clients', 'Send picks and hear what they think', 'Have your own public page'],
             self::PropertyManager => ['List rentals and run visits', 'Choose from applications', 'Have your own public page'],
             self::Advertiser => ['Advertise in the suburbs you choose', 'Get leads that nobody else gets', 'See what each advert brings'],
+            self::Guest => ['Find a stay for your dates', 'Keep your trips in one place', 'Write a review after your stay'],
+            self::Host => ['Show one home or many', 'Guests book and pay with you', 'See how many people came to your site'],
             self::Admin => ['Run the platform'],
         };
     }
@@ -82,6 +92,8 @@ enum Role: string
             self::Agent, self::Agency, self::Staff => [self::PropertyManager, self::Seller, self::Socialiser],
             self::BuyersAgent, self::PropertyManager => [self::Agent, self::Seller],
             self::Advertiser => [self::Community, self::Seller],
+            self::Guest => [self::Host, self::Buyer],
+            self::Host => [self::Guest, self::Seller],
             self::Admin => [],
         };
     }
@@ -90,9 +102,26 @@ enum Role: string
     public static function open(): array
     {
         return [
+            ...(app(Features::class)->enabled('module.stays', auth()->user()) ? [self::Guest, self::Host] : []),
             self::Buyer, self::Seller, self::Socialiser, self::Community, self::Agent,
             self::Agency, self::BuyersAgent, self::PropertyManager, self::Advertiser,
         ];
+    }
+
+    /**
+     * Someone who came for a holiday sees stays, and nothing of buying, selling or agents.
+     *
+     * @return list<string>|null the first parts of the pages in the menu, or null for all that the modules give
+     */
+    public function onlyPages(): ?array
+    {
+        $own = ['messages', 'profile', 'help', 'ideas', 'account', 'roles'];
+
+        return match ($this) {
+            self::Guest => ['trips', ...$own],
+            self::Host => ['host', 'mail', 'contacts', 'tasks', 'billing', 'network', 'share', 'wallet', 'rewards', ...$own],
+            default => null,
+        };
     }
 
     /** A person at SRE checks these before they can publish, invite or withdraw. */
