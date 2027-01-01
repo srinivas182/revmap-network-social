@@ -1,9 +1,9 @@
 import { Fragment } from 'react';
-import { BriefcaseBusiness, Building2, Heart, House, KeyRound, Megaphone, Search, ShareLine, ShieldCheck, UserRound, UsersRound, type LucideIcon } from '@/ui/icons';
+import { BedDouble, BriefcaseBusiness, Building2, Heart, House, KeyRound, Luggage, Megaphone, Search, ShareLine, ShieldCheck, UserRound, UsersRound, type LucideIcon } from '@/ui/icons';
 
 export type RoleChoice = { key: string; label: string; purpose: string; checked: boolean };
 
-export const roleIcons: Record<string, LucideIcon> = { admin: ShieldCheck, staff: UsersRound, buyer: Search, seller: House, socialiser: ShareLine, community: Heart, agent: UserRound, agency: Building2, 'buyers-agent': BriefcaseBusiness, 'property-manager': KeyRound, advertiser: Megaphone };
+export const roleIcons: Record<string, LucideIcon> = { admin: ShieldCheck, staff: UsersRound, buyer: Search, seller: House, socialiser: ShareLine, community: Heart, agent: UserRound, agency: Building2, 'buyers-agent': BriefcaseBusiness, 'property-manager': KeyRound, advertiser: Megaphone, guest: Luggage, host: BedDouble };
 
 const works = ['agent', 'buyers-agent', 'property-manager', 'agency', 'advertiser'];
 

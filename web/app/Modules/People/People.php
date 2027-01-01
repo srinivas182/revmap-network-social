@@ -29,8 +29,9 @@ final class People implements Arrivals, Memberships, RoleSource
     public function join(User $user, Role $role): void
     {
         DB::transaction(function () use ($user, $role): void {
-            // Everyone can look for a home, so every account starts as a member. Only a group stands alone.
-            $chosen = $role === Role::Community && $this->rules->communityIsAlone() ? $this->add($user, $role) : $this->add($user, Role::Buyer);
+            // Everyone can look for a home, so every account starts as a member. Only a group stands alone, and who joins for Stays sees only stays.
+            $isAlone = in_array($role, [Role::Guest, Role::Host], true) || ($role === Role::Community && $this->rules->communityIsAlone());
+            $chosen = $isAlone ? $this->add($user, $role) : $this->add($user, Role::Buyer);
             $chosen = $role === $chosen->role ? $chosen : $this->add($user, $role);
             $user->forceFill(['last_role' => (string) $chosen->id])->save();
         });

@@ -29,6 +29,11 @@ final class HomeController
             return redirect($role?->role === Role::Admin ? '/admin' : '/roles');
         }
 
+        // Who came for a holiday starts with stays.
+        if ($role->role === Role::Guest || $role->role === Role::Host) {
+            return redirect($role->role === Role::Guest ? '/trips' : '/host');
+        }
+
         $weeks = DB::table('users')->where('introduced_by', $user->id)->where('created_at', '>=', now()->subWeeks(7)->startOfWeek())
             ->selectRaw("date_trunc('week', created_at)::date as week, count(*) as total")->groupBy('week')->pluck('total', 'week');
 
