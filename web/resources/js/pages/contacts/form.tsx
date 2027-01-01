@@ -1,5 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { Button } from '@/ui/button';
+import { ChooseField, homeChoice } from '@/ui/choose-field';
 import { SelectField, TextField } from '@/ui/field';
 import { PlaceBox } from '@/ui/place-box';
 import { TextArea } from '@/ui/text-area';
@@ -24,7 +25,7 @@ export function ContactForm({ one, choices, done }: { one?: Whole; choices: Choi
             <div className="grid gap-4 sm:grid-cols-2">
                 <PlaceBox<{ slug: string; label: string }> label="Suburb" placeholder="Type a few letters" value={data.suburb} onChange={(value) => setData('suburb', value)} address="/places/suburbs" words={(one) => one.label} onPick={(one) => setData('suburb', one.label.replace(/,?\s+[A-Z]{2,3}(\s+\d{4})?$/, ''))} />
                 {team.length > 1 && <SelectField label="Agent" value={data.agent_id} onChange={(event) => setData('agent_id', event.target.value)} error={errors.agent_id} options={[{ value: '', label: one ? 'Nobody' : 'Me' }, ...team.map(([value, label]) => ({ value, label }))]} />}
-                {homes.length > 0 && <SelectField label="Sells this home with us" value={data.listing_id} onChange={(event) => setData('listing_id', event.target.value)} error={errors.listing_id} options={[{ value: '', label: 'None' }, ...homes.map(([value, label]) => ({ value, label }))]} />}
+                {homes.length > 0 && <ChooseField label="Sells this home with us" none="None" choices={homes.map(([value, label]) => homeChoice(value, label))} value={String(data.listing_id ?? '')} onChange={(listing) => setData('listing_id', listing)} error={errors.listing_id} />}
             </div>
             {!one && <TextArea label="Note" rows={2} maxLength={2000} value={data.note} onChange={(event) => setData('note', event.target.value)} />}
             <Button type="submit" className="w-full" busy={form.processing} busyText="Saving">{one ? 'Save' : 'Add this contact'}</Button>

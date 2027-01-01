@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { useEffect, useRef, type ReactNode, type Ref } from 'react';
+import { type ReactNode, type Ref } from 'react';
 import { Badge, Card } from '@/ui/card';
 import { ArrowLeft, Check, Eye, FileText, HandCoins, ListUl, Timer, Users, type LucideIcon } from '@/ui/icons';
 import type { Tone } from '@/ui/tone';
@@ -15,9 +15,6 @@ type Props = { title: string; back: { href: string; label: string }; address: st
 
 /** One frame for the campaign of an agent and the offer of a buyer: the property on top, the steps on the left. */
 export function CampaignFrame({ title, back, address, under, photo, badge, actions, heading, steps, at, closed, done, onStep, foot, top, lead, children }: Props) {
-    const row = useRef<HTMLOListElement>(null);
-    // On a phone the row of steps moves by itself, so the step of now is in sight.
-    useEffect(() => { const one = row.current?.children[at] as HTMLElement | undefined; if (one && row.current) row.current.scrollTo({ left: one.offsetLeft - 16, behavior: 'smooth' }); }, [at]);
     const now = steps[at];
     const sign = (index: number) => <span className={`grid size-8 shrink-0 place-items-center rounded-pill text-sm font-bold ${index === at ? 'bg-action text-white' : done(index) ? 'bg-good-soft text-good' : 'bg-canvas text-ink-soft'}`}>{index !== at && done(index) ? <Check size={17} aria-hidden /> : index + 1}</span>;
     return (
@@ -26,7 +23,7 @@ export function CampaignFrame({ title, back, address, under, photo, badge, actio
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)] lg:items-start lg:gap-5">
                 <nav aria-label="Steps" className="min-w-0 lg:sticky lg:top-20">
                     <Link href={back.href} className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline lg:hidden"><ArrowLeft size={18} aria-hidden />{back.label}</Link>
-                    <ol ref={row} className="relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:hidden">{steps.map((one, index) => <li key={one.label} className="shrink-0"><button type="button" aria-current={index === at ? 'step' : undefined} disabled={closed(index) !== null} onClick={() => onStep(index)} className={`flex min-h-12 items-center gap-2 rounded-pill border py-1.5 pr-4 pl-2 font-medium disabled:opacity-50 ${index === at ? 'border-action bg-action-soft' : 'border-line bg-surface'}`}>{sign(index)}{one.label}</button></li>)}</ol>
+                    <ol className="flex justify-between lg:hidden">{steps.map((one, index) => <li key={one.label}><button type="button" aria-label={one.label} aria-current={index === at ? 'step' : undefined} disabled={closed(index) !== null} onClick={() => onStep(index)} className={`grid size-11 place-items-center rounded-pill disabled:opacity-50 ${index === at ? 'bg-action-soft' : '[&>span]:bg-surface [&>span]:ring-1 [&>span]:ring-line'}`}>{sign(index)}</button></li>)}</ol>
                     <div className="hidden rounded-2xl border border-line bg-surface p-2.5 lg:block"><p className="px-3 pt-2 text-sm font-semibold tracking-wide text-ink-soft uppercase">{heading}</p><Link href={back.href} className="flex min-h-12 items-center gap-3 rounded-control px-3 font-medium hover:bg-canvas"><span className="grid size-8 place-items-center rounded-pill bg-canvas"><ArrowLeft size={17} aria-hidden /></span>{back.label}</Link>
                         <ol className="mt-1 grid gap-1 border-t border-line pt-2">{steps.map((one, index) => { const why = closed(index); return <li key={one.label}><button type="button" aria-current={index === at ? 'step' : undefined} disabled={why !== null} onClick={() => onStep(index)} className="flex min-h-14 w-full items-center gap-3 rounded-control px-3 text-left hover:bg-canvas disabled:opacity-55 aria-[current]:bg-action-soft">{sign(index)}<span className="leading-tight"><strong className="block font-semibold">{one.label}</strong><span className="text-sm text-ink-soft">{why ?? one.words}</span></span></button></li>; })}</ol>
                         {foot && <p className="px-3 pt-2 pb-1.5 text-sm text-ink-soft">{foot}</p>}</div>

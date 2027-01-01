@@ -6,6 +6,7 @@ import { Face } from '@/pages/site/agent-card';
 import { AiTools, type AiOffer } from '@/ui/ai-tools';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, PageTitle } from '@/ui/card';
+import { ChooseField, homeChoice } from '@/ui/choose-field';
 import { ColumnChart, RankBars } from '@/ui/charts';
 import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
@@ -104,7 +105,7 @@ function Invite({ homes, done }: { homes: { id: number; address: string }[]; don
     return (
         <form noValidate className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post('/reviews/invite', { preserveScroll: true, onSuccess: done }); }}>
             <p>For a client who is not on SRE. We send one email and one reminder. The review says that you asked for it.</p>
-            <label className="block font-medium">Which home?<select value={form.data.home} onChange={(event) => form.setData('home', Number(event.target.value))} className="mt-1.5 min-h-12 w-full rounded-control border border-line-strong bg-surface px-3 font-normal">{homes.map((one) => <option key={one.id} value={one.id}>{one.address}</option>)}</select></label>
+            <ChooseField label="Which home?" required choices={homes.map((one) => homeChoice(one.id, one.address))} value={String(form.data.home)} onChange={(home) => form.setData('home', Number(home))} />
             <fieldset><legend className="font-medium">They were</legend><div className="mt-1.5 grid grid-cols-2 gap-2">{([['owner', 'The owner'], ['buyer', 'The buyer or renter']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={form.data.was === key} onClick={() => form.setData('was', key)} className={`min-h-11 rounded-control border px-2 font-medium ${form.data.was === key ? 'border-action bg-action text-white' : 'border-line-strong'}`}>{label}</button>)}</div></fieldset>
             <TextField label="Their name" required value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} error={form.errors.name} />
             <TextField label="Their email" type="email" required value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} error={form.errors.email} />

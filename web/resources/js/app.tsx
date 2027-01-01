@@ -18,6 +18,11 @@ if (typeof window !== 'undefined') {
         sessionStorage.setItem('sre-new-version', String(Date.now()));
         window.location.reload();
     });
+    // A row of tabs that goes on to the side opens with the chosen one in sight.
+    router.on('navigate', () => setTimeout(() => document.querySelectorAll<HTMLElement>(':is(nav, ol, [role=group], [role=tablist]).overflow-x-auto').forEach((row) => {
+        const one = row.querySelector<HTMLElement>('[aria-current]:not([aria-current=false]), [aria-selected=true], [aria-pressed=true]');
+        if (one && row.scrollWidth > row.clientWidth) row.scrollLeft += one.getBoundingClientRect().left + one.clientWidth / 2 - (row.getBoundingClientRect().left + row.clientWidth / 2);
+    }), 60));
     // An answer that is not a page, such as while a new version starts, would cover everything with an empty white box.
     router.on('httpException', (event) => {
         const { status } = event.detail.response;
