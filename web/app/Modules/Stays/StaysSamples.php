@@ -122,7 +122,10 @@ final readonly class StaysSamples implements AddsSamples, ProvidesSamples
     /** One trip that is over, one that is confirmed, and one that waits for the owner. */
     private function trips(User $guest): void
     {
-        Stay::query()->whereNull('guide')->where('street', 'Sample Street')->get()->each(fn (Stay $one): bool => $one->update(['guide' => ['way' => 'Turn left after the bakery. The gate is blue.', 'door' => 'The key box is beside the door. The code is 4711.', 'wifi' => 'SampleStay / sunshine', 'tips' => 'Bins go out on Tuesday evening.']]));
+        Stay::query()->whereNull('guide')->where('street', 'Sample Street')->get()->each(fn (Stay $one): bool => $one->update(['guide' => ['way' => 'Turn left after the bakery. The gate is blue.', 'door' => 'The key box is beside the door. The code is 4711.', 'wifi' => 'SampleStay / sunshine', 'tips' => 'Bins go out on Tuesday evening.', 'out' => 'Put the keys back in the box. Take the rubbish out. Close the windows.']]));
+        Stay::query()->where('street', 'Sample Street')->whereNull('early_price')->whereHas('user', fn ($user) => $user->where('name', 'Emily Stone'))->update(['early_from' => '12:00', 'early_price' => 40, 'late_until' => '14:00', 'late_price' => 50]);
+        // Made before there were words for the last day.
+        Stay::query()->where('street', 'Sample Street')->get()->filter(fn (Stay $one): bool => ($one->guide['tips'] ?? null) === 'Bins go out on Tuesday evening.' && blank($one->guide['out'] ?? null))->each(fn (Stay $one): bool => $one->update(['guide' => [...($one->guide ?? []), 'out' => 'Put the keys back in the box. Take the rubbish out. Close the windows.']]));
 
         if (StayTrip::query()->where('guest_id', $guest->id)->exists()) {
             return;

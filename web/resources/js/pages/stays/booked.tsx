@@ -8,7 +8,7 @@ import { guestWords, type Price, type Trip } from './ticket';
 
 type Way = 'card' | 'home';
 type Props = {
-    stay: { slug: string; name: string; place: string; photo: string | null; host: string; rules: string | null; cancelWords: string | null; arrive: string; leave: string };
+    stay: { slug: string; name: string; place: string; photo: string | null; host: string; rules: string | null; keeps: boolean; cancelWords: string | null; arrive: string; leave: string };
     trip: Trip; price: Price | null; isFree: boolean; terms: string[]; ways: Record<Way, boolean>; way: Way; part: number | null; hours: number; signedIn: boolean;
 };
 
@@ -38,7 +38,7 @@ export default function Booked({ stay, trip, price, isFree, terms, ways, way, pa
                     <div className="p-5 sm:p-7">
                         {!isFree && !form.errors.trip && <p className="mb-4 rounded-2xl bg-warn-soft p-3 text-warn">Some of these nights are taken. Please go back and choose other days.</p>}
                         <fieldset><legend className="mb-2.5 text-xl font-bold">How do you pay?</legend><div className="grid gap-2.5">{choices.map(([key, title, words]) => <label key={key} className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line-strong p-4 has-checked:border-stay has-checked:bg-stay-soft has-focus-visible:outline-3 has-focus-visible:outline-stay"><input type="radio" name="way" aria-label={title} checked={form.data.way === key} onChange={() => form.setData('way', key)} className="mt-0.5 size-6 shrink-0 accent-stay" /><span><strong className="block text-lg leading-snug">{title}</strong><span className="text-ink-soft">{words}</span></span></label>)}</div></fieldset>
-                        <h2 className="mt-5 font-bold">The rules of {stay.host}</h2><ul className="mt-1.5 list-disc space-y-1 pl-5">{stay.cancelWords && <li>If you cancel: {stay.cancelWords.charAt(0).toLowerCase() + stay.cancelWords.slice(1)}</li>}{stay.rules && <li className="whitespace-pre-line">{stay.rules}</li>}</ul>
+                        <h2 className="mt-5 font-bold">The rules of {stay.host}</h2><ul className="mt-1.5 list-disc space-y-1 pl-5">{stay.cancelWords && <li>If you cancel: {stay.cancelWords.charAt(0).toLowerCase() + stay.cancelWords.slice(1)}</li>}{stay.keeps ? <li>If you do not come: nothing that you paid by card goes back</li> : <li>If you do not come: the rule above counts too</li>}{stay.rules && <li className="whitespace-pre-line">{stay.rules}</li>}</ul>
                         <details className="mt-3"><summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-stay-dark">What you agree to</summary><ol className="list-decimal space-y-1.5 rounded-2xl bg-canvas p-4 pl-9">{terms.map((one) => <li key={one}>{one}</li>)}</ol></details>
                         {signedIn ? <>
                             <label className="mt-2 flex min-h-11 cursor-pointer items-start gap-3"><input type="checkbox" checked={form.data.agree} onChange={(event) => form.setData('agree', event.target.checked)} className="mt-0.5 size-6 shrink-0 accent-stay" /><span>I read the rules and what I agree to. I say yes to both.</span></label>

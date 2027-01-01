@@ -68,7 +68,7 @@ final class HostController
         abort_if($stay->status === 'waiting', 409, 'SRE looks at it now. You can change it after that.');
         $input = $request->validate($this->rules(), [
             'title.required' => 'Give it a name.', 'title.max' => 'Use 60 letters or fewer.', 'street_number.regex' => 'Type the number of the house.', 'about.max' => 'Use 5,000 letters or fewer.', 'site_link.*' => 'Use the whole address, such as https://www.yourhome.com.au', 'pay_link.*' => 'Use the whole address, such as https://buy.stripe.com/your-link',
-            'video.*' => 'Use the whole address, starting with https://', 'tour.*' => 'Use the whole address, starting with https://', 'prices.*.min' => 'Use a price of $10 or more.', 'prices.*.integer' => 'Use whole dollars.', 'part.between' => 'Use a number from 5 to 95.', 'now_off.between' => 'Use a number from 1 to 50.', 'cancel_words.required_if' => 'Write your rule.',
+            'video.*' => 'Use the whole address, starting with https://', 'tour.*' => 'Use the whole address, starting with https://', 'prices.*.min' => 'Use a price of $10 or more.', 'prices.*.integer' => 'Use whole dollars.', 'part.between' => 'Use a number from 5 to 95.', 'now_off.between' => 'Use a number from 1 to 50.', 'cancel_words.required_if' => 'Write your rule.', 'early_from.before' => 'Use a time before your usual one.', 'early_from.required_with' => 'Say from when.', 'late_until.after' => 'Use a time after your usual one.', 'late_until.required_with' => 'Say until when.',
         ]);
 
         if (isset($input['prices'])) {
@@ -210,7 +210,7 @@ final class HostController
             'features' => ['sometimes', 'array', 'max:120'], 'features.*' => ['string', 'distinct', Rule::in(Lists::features())],
             'prices' => ['sometimes', 'array:1,2,3,4,5,7'], 'prices.*' => ['nullable', 'integer', 'min:10', 'max:200000'], 'asks_longer' => ['sometimes', 'boolean'], 'cleaning' => $count(0, 5000), 'bond' => $count(0, 50000), 'min_nights' => ['sometimes', 'integer', 'between:1,28'],
             'pays' => ['sometimes', 'nullable', Rule::in(array_keys(Lists::PAYS))], 'pay_at_home' => ['sometimes', 'boolean'], 'part' => ['exclude_unless:pays,part', 'required', 'integer', 'between:5,95'], 'now_off' => ['sometimes', 'nullable', 'integer', 'between:1,50'], 'cancel' => ['sometimes', 'nullable', Rule::in(array_keys(Lists::CANCEL))], 'cancel_words' => ['sometimes', 'nullable', 'required_if:cancel,own', 'string', 'max:1000'],
-            'site_link' => $link, 'pay_link' => $link, 'video' => $link, 'tour' => $link, 'arrive' => ['sometimes', 'date_format:H:i'], 'leave' => ['sometimes', 'date_format:H:i'], 'house_rules' => ['sometimes', 'nullable', 'string', 'max:3000'],
+            'site_link' => $link, 'pay_link' => $link, 'video' => $link, 'tour' => $link, 'arrive' => ['sometimes', 'date_format:H:i'], 'leave' => ['sometimes', 'date_format:H:i'], 'early_from' => ['sometimes', 'nullable', 'required_with:early_price', 'date_format:H:i', 'before:arrive'], 'early_price' => $count(0, 2000), 'late_until' => ['sometimes', 'nullable', 'required_with:late_price', 'date_format:H:i', 'after:leave'], 'late_price' => $count(0, 2000), 'house_rules' => ['sometimes', 'nullable', 'string', 'max:3000'],
             'registration' => ['sometimes', 'nullable', 'string', 'max:60', 'regex:/^[\w \-\/.]+$/'], 'private_notes' => ['sometimes', 'nullable', 'string', 'max:2000'], 'right' => ['sometimes', 'nullable', Rule::in(array_keys(Lists::RIGHTS))],
         ];
     }

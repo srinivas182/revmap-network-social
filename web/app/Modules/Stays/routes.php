@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Stays\AdminController;
+use App\Modules\Stays\AfterController;
 use App\Modules\Stays\CalendarController;
 use App\Modules\Stays\FeesController;
 use App\Modules\Stays\GuestsController;
@@ -33,6 +34,13 @@ Route::middleware(['auth', 'module:module.stays'])->group(function (): void {
         Route::post('/{id}/cancel', 'cancel')->middleware('throttle:form');
         Route::post('/{id}/longer', 'longer')->middleware('throttle:form');
         Route::post('/{id}/pay', 'pay')->middleware('throttle:form');
+        Route::controller(AfterController::class)->group(function (): void {
+            Route::get('/{id}/price', 'price')->middleware('throttle:places');
+            Route::post('/{id}/wish', 'wish')->middleware('throttle:form');
+            Route::post('/{id}/wish/{wish}/back', 'takeBack')->whereNumber('wish')->middleware('throttle:form');
+            Route::post('/{id}/problem', 'problem')->middleware('throttle:form');
+            Route::post('/{id}/there', 'there')->middleware('throttle:form');
+        });
         Route::post('/{id}/review', [ReviewsController::class, 'guest'])->middleware('throttle:form');
     });
     Route::post('/report/stay-review/{id}', [ReviewsController::class, 'report'])->whereNumber('id')->middleware('throttle:form');
@@ -46,6 +54,9 @@ Route::middleware(['auth', 'module:module.stays'])->group(function (): void {
             Route::post('/guests/{id}', 'answer')->middleware('throttle:form');
             Route::post('/guests/{id}/cancel', 'cancel')->middleware('throttle:form');
             Route::post('/guests/{id}/back', 'back')->middleware('throttle:form');
+            Route::post('/guests/{id}/solved', [AfterController::class, 'solved'])->middleware('throttle:form');
+            Route::post('/guests/{id}/missed', [AfterController::class, 'missed'])->middleware('throttle:form');
+            Route::post('/wishes/{id}', [AfterController::class, 'answer'])->middleware('throttle:form');
             Route::put('/stays/{id}/guide', 'guide')->middleware('throttle:form');
             Route::post('/guests/{id}/review', [ReviewsController::class, 'owner'])->middleware('throttle:form');
             Route::post('/reviews/{id}/answer', [ReviewsController::class, 'answer'])->middleware('throttle:form');

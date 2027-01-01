@@ -6,6 +6,7 @@ namespace App\Modules\Inbox\Contracts;
 
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
 
 /** Lets the module that takes a question put it in the inbox of both people. */
 interface Conversations
@@ -50,6 +51,13 @@ interface Conversations
      * @return int|null the conversation, or null while the inbox is off
      */
     public function room(int $tripId, string $about, User $guest, User $owner, string $words, CarbonImmutable $ends): ?int;
+
+    /**
+     * One of the two writes, with photos, from another page than the chat.
+     *
+     * @param  list<UploadedFile>  $files
+     */
+    public function say(int $threadId, User $who, string $words, array $files): void;
 
     public function endRoom(int $threadId, CarbonImmutable $ends): void;
 

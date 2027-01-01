@@ -71,7 +71,7 @@ final class TripsController
         $byCard = $this->mayPay($stay, $price);
 
         return Inertia::render('stays/booked', [
-            'stay' => ['slug' => $stay->slug, 'name' => $stay->name(), 'place' => "{$stay->suburb} {$stay->state}", 'photo' => $stay->photos->first()?->url('l'), 'host' => $stay->user->firstName(), 'rules' => $stay->house_rules, 'cancelWords' => $stay->cancel === 'own' ? $stay->cancel_words : (Lists::CANCEL[$stay->cancel] ?? null), 'arrive' => $stay->arrive, 'leave' => $stay->leave],
+            'stay' => ['slug' => $stay->slug, 'name' => $stay->name(), 'place' => "{$stay->suburb} {$stay->state}", 'photo' => $stay->photos->first()?->url('l'), 'host' => $stay->user->firstName(), 'rules' => $stay->house_rules, 'keeps' => $stay->cancel !== 'own', 'cancelWords' => $stay->cancel === 'own' ? $stay->cancel_words : (Lists::CANCEL[$stay->cancel] ?? null), 'arrive' => $stay->arrive, 'leave' => $stay->leave],
             'trip' => $trip->view(), 'price' => $price, 'isFree' => $nights->isFree($stay, $trip->arrive, $trip->leave), 'terms' => Terms::now('guest')['points'], 'ways' => ['card' => $byCard, 'home' => $this->mayPayThere($stay, $byCard)], 'way' => $request->query('way') === 'home' ? 'home' : 'card', 'part' => $stay->pays === 'part' ? $stay->part : null, 'hours' => Trips::ANSWER, 'signedIn' => $user !== null,
         ]);
     }
@@ -108,7 +108,7 @@ final class TripsController
         return Inertia::location($this->stripe->page($one->load(['stay', 'guest']), $cents));
     }
 
-    public function show(#[CurrentUser] User $user, Reviews $reviews, int $id): Response|RedirectResponse
+    public function show(#[CurrentUser] User $user, Reviews $reviews, Nights $nights, int $id): Response|RedirectResponse
     {
         $trip = StayTrip::query()->with(['stay.photos', 'stay.user'])->where('guest_id', $user->id)->findOrFail($id);
 
@@ -138,12 +138,15 @@ final class TripsController
         $guide = $isSure ? ($stay->guide ?? []) : [];
 
         return Inertia::render('stays/trip', [
-            'trip' => [...$this->card($trip), 'words' => $trip->words, 'paid' => $trip->paid, 'thread' => $trip->thread_id, 'isNear' => $trip->isNear(), 'rest' => $this->money->rest($trip), 'kept' => $trip->paid === null ? 0 : $this->money->kept($trip), 'endedByOwner' => $trip->ended_by_owner],
+            'trip' => [...$this->card($trip), 'words' => $trip->words, 'paid' => $trip->paid, 'thread' => $trip->thread_id, 'isNear' => $trip->isNear(), 'rest' => $this->money->rest($trip), 'kept' => $trip->paid === null ? 0 : $this->money->kept($trip), 'endedByOwner' => $trip->ended_by_owner, 'early' => $trip->early_at, 'late' => $trip->late_at, 'isHere' => $trip->isHere(), 'problem' => StayTrip::WRONG[$trip->problem] ?? null, 'wasThere' => $trip->there_at !== null],
+            'wishes' => $isSure ? Wish::query()->where(['stay_trip_id' => $trip->id, 'status' => 'asked'])->get()->map(fn (Wish $one): array => ['id' => $one->id, 'kind' => $one->kind, 'arrive' => $one->arrive?->toDateString(), 'leave' => $one->leave?->toDateString(), 'extra' => $one->extra])->values() : [],
+            'offers' => ['early' => $isSure && $stay->early_price !== null && $trip->early_at === null && $trip->arrive->greaterThanOrEqualTo(Nights::today()) ? ['at' => $stay->early_from, 'price' => $stay->early_price] : null, 'late' => $isSure && $stay->late_price !== null && $trip->late_at === null && $trip->leave->greaterThanOrEqualTo(Nights::today()) ? ['at' => $stay->late_until, 'price' => $stay->late_price] : null],
+            'taken' => $isSure && $trip->arrive->greaterThan(Nights::today()) ? array_values(array_filter($nights->taken($stay), fn (string $day): bool => $day < $trip->arrive->toDateString() || $day >= $trip->leave->toDateString())) : [], 'wrong' => StayTrip::WRONG,
             'longer' => ['asked' => $asks === null ? null : ['id' => $asks->id, 'leave' => $asks->leave->toDateString(), 'extra' => $asks->total], 'until' => $until?->toDateString(), 'isOpenEnd' => $until !== null && $until->greaterThanOrEqualTo($trip->leave->addDays(28)),
                 'prices' => (object) ($until === null ? [] : $this->prices($trip, $until))],
             'stay' => ['slug' => $stay->status === 'live' ? $stay->slug : null, 'host' => $stay->user->firstName(), 'arrive' => $stay->arrive, 'leave' => $stay->leave, 'rules' => $stay->house_rules, 'cancelWords' => $stay->cancel === 'own' ? $stay->cancel_words : (Lists::CANCEL[$stay->cancel] ?? null), 'address' => $isSure ? $stay->address() : null],
             // How to get in comes on the day before. An account that somebody else opens weeks ahead has no code.
-            'guide' => ['way' => $guide['way'] ?? null, 'tips' => $guide['tips'] ?? null, 'door' => $trip->isNear() ? ($guide['door'] ?? null) : null, 'wifi' => $trip->isNear() ? ($guide['wifi'] ?? null) : null, 'hasDoor' => filled($guide['door'] ?? null)],
+            'guide' => ['way' => $guide['way'] ?? null, 'tips' => $guide['tips'] ?? null, 'door' => $trip->isNear() ? ($guide['door'] ?? null) : null, 'wifi' => $trip->isNear() ? ($guide['wifi'] ?? null) : null, 'hasDoor' => filled($guide['door'] ?? null), 'out' => $trip->leave->subDay()->lessThanOrEqualTo(Nights::today()) ? ($guide['out'] ?? null) : null],
             'review' => ['mayWrite' => $reviews->isOpen($trip) && ! $wrote->has('guest'), 'mine' => $wrote->get('guest')?->only(['stars', 'words']), 'theirs' => $wrote->get('owner')?->shown_at === null || $wrote->get('owner')->hidden_at !== null ? null : $wrote->get('owner')->only(['stars', 'words'])],
             'today' => Nights::today()->toDateString(), 'terms' => Terms::now('guest')['points'],
         ]);

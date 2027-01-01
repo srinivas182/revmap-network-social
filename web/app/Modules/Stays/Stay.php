@@ -43,6 +43,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $pays
  * @property int|null $part
  * @property bool $pay_at_home guests may pay when they arrive
+ * @property string|null $early_from
+ * @property int|null $early_price dollars
+ * @property string|null $late_until
+ * @property int|null $late_price dollars
  * @property int|null $now_off
  * @property string|null $cancel
  * @property string|null $cancel_words
@@ -55,7 +59,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $registration
  * @property string|null $video
  * @property string|null $tour
- * @property array{way?: string, door?: string, wifi?: string, tips?: string}|null $guide for guests with a confirmed stay
+ * @property array{way?: string, door?: string, wifi?: string, tips?: string, out?: string}|null $guide for guests with a confirmed stay
  * @property string|null $private_notes
  * @property string|null $right
  * @property list<array{path: string, name: string, mime: string, size: int}> $proof
@@ -78,7 +82,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 final class Stay extends Model
 {
     /** What the owner writes, and the form shows again. */
-    public const ABOUT = ['title', 'about', 'kind', 'is_room', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'guests', 'bedrooms', 'beds', 'baths', 'cars', 'features', 'prices', 'asks_longer', 'cleaning', 'bond', 'min_nights', 'pays', 'pay_at_home', 'part', 'now_off', 'cancel', 'cancel_words', 'site_link', 'pay_link', 'arrive', 'leave', 'house_rules', 'registration', 'video', 'tour', 'private_notes', 'right'];
+    public const ABOUT = ['title', 'about', 'kind', 'is_room', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'guests', 'bedrooms', 'beds', 'baths', 'cars', 'features', 'prices', 'asks_longer', 'cleaning', 'bond', 'min_nights', 'pays', 'pay_at_home', 'part', 'now_off', 'cancel', 'cancel_words', 'site_link', 'pay_link', 'arrive', 'leave', 'early_from', 'early_price', 'late_until', 'late_price', 'house_rules', 'registration', 'video', 'tour', 'private_notes', 'right'];
 
     /** Who the home is, as SRE checked it. */
     public const ADDRESS = ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode'];
