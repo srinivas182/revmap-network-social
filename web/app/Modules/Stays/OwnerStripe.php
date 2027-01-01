@@ -1,0 +1,118 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Stays;
+
+use App\Models\User;
+use App\Modules\Integrations\Contracts\Credentials;
+use App\Modules\Integrations\Contracts\StripeVersion;
+use App\Platform\Features\Features;
+use Illuminate\Foundation\Application;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+/**
+ * The guest pays on the page of the owner's own Stripe account, and comes back to us by itself.
+ * The payment is made in the owner's account: SRE is not the seller, takes no part of it, and never holds it.
+ * Off until a lawyer says that showing it keeps SRE an advertiser.
+ */
+final readonly class OwnerStripe
+{
+    /** Minutes that the nights wait for a guest who is paying. Stripe allows no less than thirty. */
+    public const HOLD = 32;
+
+    public function __construct(private Credentials $credentials, private Features $features, private Application $app) {}
+
+    public function isOn(): bool
+    {
+        $key = $this->credentials->for('stripe')['secret_key'] ?? null;
+
+        // A test server never moves real money.
+        return $this->features->enabled('stays.pay-path') && $key !== null && ($this->app->isProduction() || ! str_contains($key, '_live_'));
+    }
+
+    public function isReady(int $ownerId): bool
+    {
+        return $this->isOn() && DB::table('stay_accounts')->where(['user_id' => $ownerId, 'is_ready' => true])->exists();
+    }
+
+    /** The page of Stripe where the owner opens an own account, or finishes it. */
+    public function connect(User $owner): string
+    {
+        $id = DB::table('stay_accounts')->where('user_id', $owner->id)->value('stripe_id');
+
+        if (! is_string($id)) {
+            $id = (string) $this->http()->withHeaders(['Idempotency-Key' => "stay-owner-{$owner->id}-".substr(hash('sha256', (string) config('app.key')), 0, 8)])->asForm()->post('https://api.stripe.com/v1/accounts', ['type' => 'standard', 'country' => 'AU', 'email' => $owner->email, 'metadata' => ['stay_owner' => (string) $owner->id]])->throw()->json('id');
+            DB::table('stay_accounts')->insertOrIgnore(['user_id' => $owner->id, 'stripe_id' => $id, 'created_at' => now(), 'updated_at' => now()]);
+        }
+
+        return (string) $this->http()->asForm()->post('https://api.stripe.com/v1/account_links', ['account' => $id, 'type' => 'account_onboarding', 'refresh_url' => url('/host/guests?stripe=again'), 'return_url' => url('/host/guests?stripe=back')])->throw()->json('url');
+    }
+
+    /** Asks Stripe whether this owner can take payments now. */
+    public function look(int $ownerId): bool
+    {
+        $id = DB::table('stay_accounts')->where('user_id', $ownerId)->value('stripe_id');
+
+        if (! is_string($id) || ! $this->isOn()) {
+            return false;
+        }
+
+        $isReady = $this->http()->get("https://api.stripe.com/v1/accounts/{$id}")->json('charges_enabled') === true;
+        DB::table('stay_accounts')->where('user_id', $ownerId)->update(['is_ready' => $isReady, 'looked_at' => now(), 'updated_at' => now()]);
+
+        return $isReady;
+    }
+
+    /** The page to pay, in the owner's account. Its address. */
+    public function page(StayTrip $trip, int $cents): string
+    {
+        try {
+            $session = $this->http($this->account($trip))->withHeaders(['Idempotency-Key' => "stay-trip-{$trip->id}-".substr(hash('sha256', (string) config('app.key')), 0, 8)])->asForm()->post('https://api.stripe.com/v1/checkout/sessions', [
+                'mode' => 'payment', 'client_reference_id' => "stay-trip-{$trip->id}", 'customer_email' => $trip->guest->email, 'expires_at' => now()->addMinutes(self::HOLD - 1)->getTimestamp(),
+                'success_url' => url("/trips/{$trip->id}?paid=1"), 'cancel_url' => url("/stays/{$trip->stay->slug}?arrive={$trip->arrive->toDateString()}&leave={$trip->leave->toDateString()}&guests={$trip->guests}"),
+                'line_items' => [['quantity' => 1, 'price_data' => ['currency' => 'aud', 'unit_amount' => $cents, 'product_data' => ['name' => "{$trip->stay->name()}, {$trip->days()}"]]]],
+                'metadata' => ['stay_trip' => (string) $trip->id],
+            ])->throw()->json();
+        } catch (Throwable $problem) {
+            report($problem);
+            $trip->delete();
+
+            throw ValidationException::withMessages(['trip' => 'The payment page of the owner does not open now. Please try again, or book on the page of the owner.']);
+        }
+
+        $trip->update(['session' => (string) $session['id']]);
+
+        return (string) $session['url'];
+    }
+
+    /** @return array{state: 'paid'|'open'|'gone', cents: int} what Stripe says, never what the address of a page says */
+    public function check(StayTrip $trip): array
+    {
+        $session = $this->http($this->account($trip))->get("https://api.stripe.com/v1/checkout/sessions/{$trip->session}")->throw()->json();
+        $isOurs = ($session['client_reference_id'] ?? null) === "stay-trip-{$trip->id}" && ($session['currency'] ?? null) === 'aud';
+
+        return ['state' => $isOurs && ($session['payment_status'] ?? '') === 'paid' ? 'paid' : (($session['status'] ?? '') === 'open' ? 'open' : 'gone'), 'cents' => (int) ($session['amount_total'] ?? 0)];
+    }
+
+    public function close(StayTrip $trip): bool
+    {
+        return $this->http($this->account($trip))->asForm()->post("https://api.stripe.com/v1/checkout/sessions/{$trip->session}/expire")->json('status') === 'expired';
+    }
+
+    private function account(StayTrip $trip): string
+    {
+        return (string) DB::table('stay_accounts')->where('user_id', $trip->stay->user_id)->value('stripe_id');
+    }
+
+    private function http(?string $as = null): PendingRequest
+    {
+        $key = $this->credentials->for('stripe')['secret_key'] ?? abort(503);
+
+        return Http::withToken($key)->withHeaders(['Stripe-Version' => StripeVersion::NOW, ...($as === null ? [] : ['Stripe-Account' => $as])])->timeout(25)->connectTimeout(6)->withoutRedirecting();
+    }
+}

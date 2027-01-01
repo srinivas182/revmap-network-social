@@ -12,19 +12,20 @@ import { KpiGrid } from '@/ui/kpi';
 type Place = { spot: number; taken: number; price: number | null; own: boolean };
 type Row = { postcode: string; suburb: string | null; homes: number; taken: number; empty: number; income: number; waits: number; places: Place[] };
 type SpotInfo = { value: number; label: string; price: number | null; isOn: boolean };
-type Props = { search: string; sort: string; spots: SpotInfo[]; rows: Row[]; total: number; share: number; mayPrice: boolean; numbers: { income: number; taken: number; places: number; none: number; waits: number }; months: { at: string; total: number }[] };
+type Props = { for: 'homes' | 'stays'; mayStays: boolean; search: string; sort: string; spots: SpotInfo[]; rows: Row[]; total: number; share: number; mayPrice: boolean; numbers: { income: number; taken: number; places: number; none: number; waits: number }; months: { at: string; total: number }[] };
 type Pricing = { spot: number; postcode: string | null; price: number | null; own: boolean };
 
-export default function Places({ search, sort, spots, rows, total, share, mayPrice, numbers, months }: Props) {
+export default function Places({ for: on, mayStays, search, sort, spots, rows, total, share, mayPrice, numbers, months }: Props) {
     const [text, setText] = useState(search);
     const [pricing, setPricing] = useState<Pricing | null>(null);
     const label = (spot: number) => spots.find((one) => one.value === spot)?.label ?? '';
-    const go = (find: string, order: string) => router.get('/admin/adverts/places', { ...(find && { search: find }), ...(order !== 'chance' && { sort: order }) }, { preserveState: true, preserveScroll: true });
+    const go = (find: string, order: string) => router.get('/admin/adverts/places', { ...(on === 'stays' && { for: on }), ...(find && { search: find }), ...(order !== 'chance' && { sort: order }) }, { preserveState: true, preserveScroll: true });
     return (
         <>
             <Head title="Places and income" />
             <Link href="/admin/adverts" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Adverts</Link>
             <PageTitle title={numbers.none > 0 ? `${formatNumber(numbers.none)} ${numbers.none === 1 ? 'postcode has' : 'postcodes have'} homes and no adverts` : 'Places and income'}>First comes where most people look and most places are empty.</PageTitle>
+            {mayStays && <div role="group" aria-label="Which pages" className="mb-4 flex gap-2">{([['homes', 'Properties'], ['stays', 'Stays']] as const).map(([key, label]) => <Link key={key} href={`/admin/adverts/places${key === 'stays' ? '?for=stays' : ''}`} aria-current={on === key ? 'page' : undefined} className="grid min-h-11 place-items-center rounded-pill border border-line-strong px-6 font-medium aria-[current=page]:border-action aria-[current=page]:bg-action aria-[current=page]:text-white">{label}</Link>)}</div>}
             <KpiGrid items={[
                 { label: 'Income', value: formatMoney(numbers.income), note: 'Last 12 months', tone: 'good' }, { label: 'Places taken', value: `${numbers.places ? Math.round((numbers.taken * 100) / numbers.places) : 0}%`, note: `${formatNumber(numbers.taken)} of ${formatNumber(numbers.places)}`, tone: 'plain' },
                 { label: 'No adverts yet', value: formatNumber(numbers.none), note: 'Postcodes with homes', tone: numbers.none ? 'warn' : 'good' }, { label: 'Waiting for a place', value: formatNumber(numbers.waits), note: 'Businesses in line', tone: 'plain' },
@@ -37,7 +38,7 @@ export default function Places({ search, sort, spots, rows, total, share, mayPri
                 <form onSubmit={(event) => { event.preventDefault(); go(text, sort); }} className="mb-3 grid gap-2.5 sm:grid-cols-[1fr_220px_auto] sm:items-end"><TextField label="Postcode or suburb" type="search" value={text} onChange={(event) => setText(event.target.value)} /><SelectField label="First" options={[{ value: 'chance', label: 'Best chance to sell' }, { value: 'income', label: 'Most income' }, { value: 'homes', label: 'Most homes' }]} value={sort} onChange={(event) => go(text, event.target.value)} /><Button type="submit" className="min-h-12">Search</Button></form>
                 {rows.length === 0 ? <Empty title="Nothing found">Try another postcode.</Empty> : <ul>{rows.map((row) => (
                     <li key={row.postcode} className="grid gap-x-6 gap-y-3 border-t border-line py-4 xl:grid-cols-[15rem_1fr] xl:items-center">
-                        <div><p className="text-lg font-semibold">{row.postcode}{row.suburb && ` ${row.suburb}`}</p><p className="text-ink-soft">{formatNumber(row.homes)} {row.homes === 1 ? 'home' : 'homes'}, {formatMoney(row.income)} in 12 months</p><p className="mt-1 flex flex-wrap gap-1.5"><Badge tone={row.empty === 0 ? 'good' : row.taken === 0 ? 'warn' : 'plain'}>{row.empty === 0 ? 'Full' : `${row.empty} empty`}</Badge>{row.waits > 0 && <Badge tone="info">{row.waits} in line</Badge>}</p></div>
+                        <div><p className="text-lg font-semibold">{row.postcode}{row.suburb && ` ${row.suburb}`}</p><p className="text-ink-soft">{formatNumber(row.homes)} {on === 'stays' ? (row.homes === 1 ? 'stay' : 'stays') : row.homes === 1 ? 'home' : 'homes'}, {formatMoney(row.income)} in 12 months</p><p className="mt-1 flex flex-wrap gap-1.5"><Badge tone={row.empty === 0 ? 'good' : row.taken === 0 ? 'warn' : 'plain'}>{row.empty === 0 ? 'Full' : `${row.empty} empty`}</Badge>{row.waits > 0 && <Badge tone="info">{row.waits} in line</Badge>}</p></div>
                         <ul className="grid grid-cols-2 gap-2 md:grid-cols-3">{row.places.map((one) => {
                             const inside = <><span className="block text-sm text-ink-soft">{label(one.spot)}</span><span className="my-1.5 flex gap-1" aria-hidden>{Array.from({ length: share }, (_, at) => <span key={at} className={`h-2 flex-1 rounded-pill ${at < one.taken ? 'bg-action' : 'bg-line'}`} />)}</span><span className="block font-semibold">{one.price === null ? 'No price' : formatMoney(one.price)}{one.own && <span className="font-normal text-ink-soft"> own</span>}</span><span className="block text-sm text-ink-soft">{one.taken} of {share} taken</span></>;
                             const look = 'block h-full w-full rounded-control border border-line px-3 py-2 text-left';

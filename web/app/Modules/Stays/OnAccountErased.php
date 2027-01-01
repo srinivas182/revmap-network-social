@@ -12,6 +12,7 @@ final readonly class OnAccountErased
 
     public function handle(RecordedEvent $event): void
     {
+        StayTrip::query()->where('guest_id', (int) $event->payload['user_id'])->delete();
         Stay::query()->where('user_id', (int) $event->payload['user_id'])->get()->each($this->desk->remove(...));
     }
 }

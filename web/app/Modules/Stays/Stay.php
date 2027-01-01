@@ -54,6 +54,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $registration
  * @property string|null $video
  * @property string|null $tour
+ * @property array{way?: string, door?: string, wifi?: string, tips?: string}|null $guide for guests with a confirmed stay
  * @property string|null $private_notes
  * @property string|null $right
  * @property list<array{path: string, name: string, mime: string, size: int}> $proof
@@ -89,7 +90,7 @@ final class Stay extends Model
 
     protected function casts(): array
     {
-        return ['is_room' => 'boolean', 'asks_longer' => 'boolean', 'features' => 'array', 'prices' => 'array', 'next_links' => 'array', 'proof' => 'array', 'private_notes' => 'encrypted', 'featured_until' => 'immutable_date', 'boosted_until' => 'immutable_date', 'sent_at' => 'immutable_datetime', 'decided_at' => 'immutable_datetime', 'live_at' => 'immutable_datetime'];
+        return ['is_room' => 'boolean', 'asks_longer' => 'boolean', 'features' => 'array', 'prices' => 'array', 'next_links' => 'array', 'proof' => 'array', 'private_notes' => 'encrypted', 'guide' => 'encrypted:array', 'featured_until' => 'immutable_date', 'boosted_until' => 'immutable_date', 'sent_at' => 'immutable_datetime', 'decided_at' => 'immutable_datetime', 'live_at' => 'immutable_datetime'];
     }
 
     /** @return BelongsTo<User, $this> */

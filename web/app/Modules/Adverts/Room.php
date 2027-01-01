@@ -14,7 +14,7 @@ final class Room
     /** Two people may ask for the last place at the same moment. Call this inside a transaction. */
     public static function lock(string $postcode, Spot $spot): void
     {
-        DB::select('select pg_advisory_xact_lock(?, ?)', [6_001, (int) $postcode * 10 + $spot->value]);
+        DB::select('select pg_advisory_xact_lock(?, ?)', [6_001, (int) $postcode * 100 + $spot->value]);
     }
 
     public static function isFull(string $postcode, Spot $spot, CarbonImmutable $from, CarbonImmutable $to, ?int $except = null): bool

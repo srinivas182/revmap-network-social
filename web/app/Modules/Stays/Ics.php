@@ -47,12 +47,13 @@ final class Ics
     }
 
     /** @param list<array{key: string, starts: CarbonImmutable, ends: CarbonImmutable}> $blocks */
-    public static function write(array $blocks): string
+    public static function write(array $blocks, string $title = 'Not available'): string
     {
+        $title = addcslashes((string) preg_replace('/\s+/', ' ', $title), ',;\\');
         $lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Social Real Estate//Stays//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
 
         foreach ($blocks as $one) {
-            array_push($lines, 'BEGIN:VEVENT', "UID:{$one['key']}@socialrealestate.ai", 'DTSTAMP:'.now('UTC')->format('Ymd\THis\Z'), 'DTSTART;VALUE=DATE:'.$one['starts']->format('Ymd'), 'DTEND;VALUE=DATE:'.$one['ends']->format('Ymd'), 'SUMMARY:Not available', 'END:VEVENT');
+            array_push($lines, 'BEGIN:VEVENT', "UID:{$one['key']}@socialrealestate.ai", 'DTSTAMP:'.now('UTC')->format('Ymd\THis\Z'), 'DTSTART;VALUE=DATE:'.$one['starts']->format('Ymd'), 'DTEND;VALUE=DATE:'.$one['ends']->format('Ymd'), "SUMMARY:{$title}", 'END:VEVENT');
         }
 
         return implode("\r\n", [...$lines, 'END:VCALENDAR'])."\r\n";

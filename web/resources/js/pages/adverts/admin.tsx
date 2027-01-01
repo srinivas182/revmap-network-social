@@ -23,7 +23,7 @@ export default function Adverts(props: Props) {
     const [open, setOpen] = useState<'add' | 'pause' | null>(null);
     const [typed, setTyped] = useState(postcode);
     const once = (some: Row[]) => some.filter((one, at) => one.campaign === null || some.findIndex((other) => other.campaign === one.campaign) === at);
-    const codes = (one: Row, some: Row[]) => (one.campaign === null ? one.postcode : some.filter((other) => other.campaign === one.campaign).map((other) => other.postcode).join(', '));
+    const codes = (one: Row, some: Row[]) => (one.campaign === null ? one.postcode : [...new Set(some.filter((other) => other.campaign === one.campaign).map((other) => other.postcode))].join(', '));
     const allWaiting = adverts.filter((one) => one.state === 'waiting');
     const waiting = once(allWaiting);
     const [no, setNo] = useState<Row | null>(null);

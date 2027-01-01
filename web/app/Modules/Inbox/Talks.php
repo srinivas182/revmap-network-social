@@ -10,6 +10,7 @@ use App\Modules\Inbox\Contracts\Question;
 use App\Modules\Sellers\Contracts\HomeOwners;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -125,6 +126,31 @@ final class Talks implements Conversations
         });
     }
 
+    public function room(int $tripId, string $about, User $guest, User $owner, string $words, CarbonImmutable $ends): ?int
+    {
+        if (! $this->features->enabled('inbox.on')) {
+            return null;
+        }
+
+        $thread = Thread::query()->where(['topic' => Thread::STAY, 'subject_id' => $tripId])->first();
+
+        if ($thread === null) {
+            $thread = Thread::query()->create(['kind' => 'chat', 'topic' => Thread::STAY, 'subject_id' => $tripId, 'about' => Str::limit($about, 190, ''), 'name' => $guest->name, 'last_at' => now()]);
+            $thread->join($guest->id, Side::Asker);
+            $thread->join($owner->id, Side::Agent);
+            $this->post->write($thread, Side::Agent, $owner, $words, "stay.{$tripId}", isTold: true);
+            // After the first words, so an owner who says yes late still makes a chat that can be read.
+            $thread->update(['ends_at' => $ends]);
+        }
+
+        return $thread->id;
+    }
+
+    public function endRoom(int $threadId, CarbonImmutable $ends): void
+    {
+        Thread::query()->where('topic', Thread::STAY)->whereKey($threadId)->update(['ends_at' => $ends]);
+    }
+
     /** Why a first message cannot go. It never says who blocked whom. */
     public function whyNot(User $from, User $to): ?string
     {
@@ -164,7 +190,7 @@ final class Talks implements Conversations
     /** The part of them that somebody asked about a home, an agent or an advert of this person, or that this person asked. */
     public function unreadAsked(int $userId, Side $side = Side::Agent): int
     {
-        return DB::table('thread_people as me')->join('threads', 'threads.id', '=', 'me.thread_id')->where('me.user_id', $userId)->whereNull('threads.closed_at')->whereColumn('threads.last_id', '>', 'me.read_to')->whereColumn('threads.last_side', '!=', 'me.side')->where('threads.kind', 'chat')->where('threads.topic', '<>', Thread::PERSON)->where('me.side', $side->value)->count();
+        return DB::table('thread_people as me')->join('threads', 'threads.id', '=', 'me.thread_id')->where('me.user_id', $userId)->whereNull('threads.closed_at')->whereColumn('threads.last_id', '>', 'me.read_to')->whereColumn('threads.last_side', '!=', 'me.side')->where('threads.kind', 'chat')->whereNotIn('threads.topic', [Thread::PERSON, Thread::STAY])->where('me.side', $side->value)->count();
     }
 
     public function mayWrite(int $userId): bool

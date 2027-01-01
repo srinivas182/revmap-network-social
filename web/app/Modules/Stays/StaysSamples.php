@@ -14,6 +14,7 @@ use App\Platform\Samples\AddsSamples;
 use App\Platform\Samples\Cast;
 use App\Platform\Samples\ProvidesSamples;
 use App\Platform\Samples\StockPhoto;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** A guest, and three owners with twenty stays on the site, one that SRE looks at, and a draft. */
@@ -55,7 +56,7 @@ final readonly class StaysSamples implements AddsSamples, ProvidesSamples
         ['host3', 'live', 'Pool house under the palms', 'Villa', 'Broome', 'WA', '6725', 6, 3, 610, '1566073771259-6a8506099945', ['Pool', 'Air conditioning', 'Outdoor shower'], null],
     ];
 
-    public function __construct(private Memberships $people, private PictureMaker $pictures, private Features $features, private Spot $spot) {}
+    public function __construct(private Memberships $people, private PictureMaker $pictures, private Features $features, private Spot $spot, private Trips $trips) {}
 
     public function order(): int
     {
@@ -73,7 +74,7 @@ final readonly class StaysSamples implements AddsSamples, ProvidesSamples
 
         $this->features->isTouched('stays.fee') || $this->features->change('stays.fee', Audience::Everyone, 'Test site, sprint 108.5');
 
-        $this->person('guest', 'Mia Holiday', Role::Guest);
+        $guest = $this->person('guest', 'Mia Holiday', Role::Guest);
         $owners = ['host' => $this->person('host', 'Emily Stone', Role::Host), 'host2' => $this->person('host2', 'David Lake', Role::Host), 'host3' => $this->person('host3', 'Grace Palmer', Role::Host)];
         Stay::query()->whereIn('user_id', array_column($owners, 'id'))->where('status', 'live')->whereNull('near_lat')->get()->each(fn (Stay $one) => $this->spot->mark($one));
         Stay::query()->whereIn('user_id', array_column($owners, 'id'))->where('status', 'live')->whereDoesntHave('blocks')->get()->each(fn (Stay $one) => $this->close($one));
@@ -84,6 +85,74 @@ final readonly class StaysSamples implements AddsSamples, ProvidesSamples
         }
 
         $this->fees();
+        $this->trips($guest);
+        $this->reviews();
+        $this->numbers();
+    }
+
+    /** People who looked in the last two months, so the numbers of an owner have something to show. */
+    private function numbers(): void
+    {
+        foreach (Stay::query()->where(['street' => 'Sample Street', 'status' => 'live'])->pluck('id') as $at => $id) {
+            if (DB::table('stay_days')->where('stay_id', $id)->where('day', '<', Nights::today()->subDays(20)->toDateString())->exists()) {
+                continue;
+            }
+
+            DB::table('stay_days')->insertOrIgnore(array_map(function (int $ago) use ($id, $at): array {
+                $seen = 6 + ($ago * 7 + $at * 5) % 13 + intdiv(59 - $ago, 8);
+
+                return ['stay_id' => $id, 'day' => Nights::today()->subDays($ago)->toDateString(), 'seen' => $seen, 'went' => intdiv($seen, 7)];
+            }, range(1, 59)));
+        }
+    }
+
+    /** One trip that is over, one that is confirmed, and one that waits for the owner. */
+    private function trips(User $guest): void
+    {
+        Stay::query()->whereNull('guide')->where('street', 'Sample Street')->get()->each(fn (Stay $one): bool => $one->update(['guide' => ['way' => 'Turn left after the bakery. The gate is blue.', 'door' => 'The key box is beside the door. The code is 4711.', 'wifi' => 'SampleStay / sunshine', 'tips' => 'Bins go out on Tuesday evening.']]));
+
+        if (StayTrip::query()->where('guest_id', $guest->id)->exists()) {
+            return;
+        }
+
+        foreach ([['Forest cabin with a fire', -6, -3, true], ['Loft with a view of the bay', 9, 12, true], ['Quiet garden home near the surf', 40, 43, false]] as [$title, $in, $out, $isSure]) {
+            $stay = Stay::query()->with('user')->where(['title' => $title, 'street' => 'Sample Street', 'status' => 'live'])->first();
+
+            if ($stay === null || $guest->id === 0) {
+                continue;
+            }
+
+            [$arrive, $leave] = [Nights::today()->addDays($in), Nights::today()->addDays($out)];
+            Block::query()->where('stay_id', $stay->id)->whereNull('calendar_id')->where('starts', '<', $leave->toDateString())->where('ends', '>', $arrive->toDateString())->delete();
+            $trip = StayTrip::query()->create(['stay_id' => $stay->id, 'guest_id' => $guest->id, 'arrive' => $arrive->toDateString(), 'leave' => $leave->toDateString(), 'guests' => 2, 'total' => Price::whole($stay, 3)['total'] ?? null, 'status' => 'asked', 'terms' => 1]);
+            $isSure && $this->trips->confirm($trip);
+        }
+    }
+
+    /** What earlier guests said, for most of the homes. The made-up guests cannot sign in. */
+    private function reviews(): void
+    {
+        if (Review::query()->exists()) {
+            return;
+        }
+
+        $friends = User::query()->where('email', 'buyer'.Cast::DOMAIN)->value('id');
+        $guests = array_map(function (string $name) use ($friends): User {
+            $one = User::query()->firstOrNew(['email' => Str::lower($name).'.stays'.Cast::DOMAIN]);
+            $one->exists || $one->forceFill(['name' => "{$name} Sample", 'email_verified_at' => now(), 'introduced_by' => $friends])->save();
+
+            return $one;
+        }, ['Sam', 'Priya', 'Lena']);
+        $words = [[5, 'Just as in the photos. We slept well and walked to the water before breakfast.'], [4, 'A lovely place for a family. The kitchen has all you need. Bring your own beach towels.'], [5, 'The owner answered at once, and the way in was easy to find.'], [3, 'Nice home. The street is busier than we thought.'], [5, 'We want to come back in winter.']];
+
+        foreach (Stay::query()->where(['status' => 'live', 'street' => 'Sample Street'])->orderBy('id')->get() as $at => $stay) {
+            for ($one = 0; $one < $at % 4; $one++) {
+                $leave = Nights::today()->subDays(30 + $at * 3 + $one * 40);
+                $trip = StayTrip::query()->create(['stay_id' => $stay->id, 'guest_id' => $guests[($at + $one) % 3]->id, 'arrive' => $leave->subDays(3)->toDateString(), 'leave' => $leave->toDateString(), 'guests' => 2, 'status' => 'confirmed', 'terms' => 1, 'decided_at' => now(), 'asked_review_at' => now(), 'shows_friends' => $at % 2 === 0]);
+                [$stars, $said] = $words[($at + $one) % 5];
+                Review::query()->create(['stay_trip_id' => $trip->id, 'stay_id' => $stay->id, 'side' => 'guest', 'stars' => $stars, 'words' => $said, 'shown_at' => $leave->addDays(4), 'answer' => $stars === 3 ? 'Thank you. We tell guests now about the street, and put in new windows.' : null]);
+            }
+        }
     }
 
     /** Every live home has its free month. One is featured, and two are boosted. */

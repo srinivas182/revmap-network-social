@@ -14,12 +14,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $stay_id
  * @property int|null $user_id
+ * @property int|null $review_id
  * @property string $why
  * @property string|null $words
  * @property CarbonImmutable|null $done_at
  * @property int|null $done_by
  * @property CarbonImmutable $created_at
  * @property-read Stay $stay
+ * @property-read Review|null $review
  */
 final class Report extends Model
 {
@@ -34,6 +36,17 @@ final class Report extends Model
     protected function casts(): array
     {
         return ['done_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime'];
+    }
+
+    /** @return BelongsTo<Review, $this> */
+    public function review(): BelongsTo
+    {
+        return $this->belongsTo(Review::class);
+    }
+
+    public function reason(): string
+    {
+        return ($this->review_id === null ? self::WHY[$this->why] ?? null : Review::WHY[$this->why] ?? null) ?? $this->why;
     }
 
     /** @return BelongsTo<Stay, $this> */

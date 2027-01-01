@@ -1,0 +1,94 @@
+import { Head, router, useForm } from '@inertiajs/react';
+import { useState } from 'react';
+import { formatMoney } from '@/lib/format';
+import { Button, ButtonLink } from '@/ui/button';
+import { Badge } from '@/ui/card';
+import { Dialog } from '@/ui/dialog';
+import { SelectField, TextField } from '@/ui/field';
+import { Check, KeyRound, Luggage } from '@/ui/icons';
+import { StarRow, type StarCount } from '@/ui/public/stars';
+import { TextArea } from '@/ui/text-area';
+import { TextButton } from '@/ui/text-button';
+import { dayWords } from './days';
+import { dollars, StayHead, stayButton } from './parts';
+import { Stars, WriteReview } from './reviews';
+import { guestWords } from './ticket';
+
+type One = { id: number; stay: string; photo: string | null; guest: string; arrive: string; leave: string; nights: number; guests: number; total: number | null; paid: number | null; status: 'asked' | 'confirmed' | 'cancelled'; thread: number | null; mayRate: boolean; stars: StarCount };
+type Review = { id: number; name: string; stay: string; stars: number; words: string | null; answer: string | null };
+type Guide = { way: string; door: string; wifi: string; tips: string };
+type Props = { reviews: Review[]; today: string; trips: One[]; stays: { id: number; name: string; guide: Guide }[]; stripe: 'ready' | 'open' | null };
+
+/** The guests of an owner: who waits for a yes, who comes next, and what everybody needs to get in. */
+export default function Guests({ reviews, today, trips, stays, stripe }: Props) {
+    const asked = trips.filter((one) => one.status === 'asked');
+    const coming = trips.filter((one) => one.status === 'confirmed' && one.leave >= today);
+    const before = trips.filter((one) => one.status === 'cancelled' || (one.status === 'confirmed' && one.leave < today)).reverse();
+    return (
+        <>
+            <Head title="Guests" />
+            <StayHead title="Guests">{asked.length > 0 ? `${asked.length} ${asked.length === 1 ? 'guest waits' : 'guests wait'} for your yes` : coming.length > 0 ? `${coming.length} ${coming.length === 1 ? 'stay' : 'stays'} to come` : 'Guests book and pay with you. Here you say yes.'}</StayHead>
+            {asked.length > 0 && <section className="mb-7"><h2 className="mb-3 text-2xl font-bold">Did they book with you?</h2><ul className="grid gap-4">{asked.map((one) => <li key={one.id}><Asked one={one} /></li>)}</ul></section>}
+            <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr] xl:items-start">
+                <div>{coming.length > 0 ? <section><h2 className="mb-3 text-2xl font-bold">Who comes</h2><ul className="grid gap-3">{coming.map((one) => <li key={one.id}><Coming one={one} today={today} /></li>)}</ul></section> : asked.length === 0 && <section className="rounded-3xl bg-surface p-8 text-center shadow-sm"><span className="mx-auto grid size-16 place-items-center rounded-3xl bg-stay-soft text-stay"><Luggage size={34} aria-hidden /></span><p className="mt-3 text-lg font-bold">No guests yet</p><p className="text-ink-soft">When somebody booked with you and tells us, you say yes or no here.</p></section>}
+                    {before.length > 0 && <section className="mt-7"><h2 className="mb-3 text-xl font-bold">Before</h2><ul className="divide-y divide-line rounded-3xl bg-surface px-5 shadow-sm">{before.slice(0, 30).map((one) => <li key={one.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><span><strong>{one.guest}</strong>, {one.stay}<span className="block text-ink-soft">{dayWords(one.arrive)} to {dayWords(one.leave)}</span></span>{one.status === 'cancelled' ? <Badge>Cancelled</Badge> : one.mayRate && <Rate one={one} />}</li>)}</ul></section>}
+                    {reviews.length > 0 && <section className="mt-7"><h2 className="mb-3 text-xl font-bold">What guests say</h2><ul className="grid gap-3">{reviews.map((one) => <li key={one.id} className="rounded-3xl bg-surface p-5 shadow-sm"><Answer one={one} /></li>)}</ul></section>}</div>
+                <div className="grid gap-5">{stays.length > 0 && <GetIn stays={stays} />}{stripe && <section className="rounded-3xl bg-surface p-5 shadow-sm"><h2 className="text-xl font-bold">Get paid right here</h2>{stripe === 'ready' ? <p className="mt-2 flex items-start gap-2"><Check size={20} aria-hidden className="mt-0.5 shrink-0 text-good" />Guests can pay you with a card. The money goes to your own Stripe account, and the nights close by themselves.</p> : <><p className="mt-1">Guests choose their days, pay you with a card, and come back here booked. The money goes straight to your own Stripe account. SRE takes nothing of it.</p><Button className={`${stayButton} mt-3 w-full`} onClick={() => router.post('/host/guests/stripe')}>Connect my Stripe account</Button></>}</section>}</div>
+            </div>
+        </>
+    );
+}
+
+function Asked({ one }: { one: One }) {
+    const [no, setNo] = useState(false);
+    const form = useForm<{ yes: boolean; words: string; trip?: string }>({ yes: true, words: '' });
+    const answer = (yes: boolean) => { form.transform((data) => ({ yes, ...(yes ? {} : { words: data.words }) }) as typeof data); form.post(`/host/guests/${one.id}`, { preserveScroll: true, onSuccess: () => setNo(false) }); };
+    return (
+        <section aria-label={`${one.guest}, ${one.stay}`} className="flex flex-wrap items-center gap-4 rounded-3xl bg-surface p-4 shadow-[0_8px_28px_rgb(19_37_68/0.12)] ring-3 ring-stay sm:p-5">{one.photo && <img src={one.photo} alt="" className="h-20 w-30 rounded-2xl object-cover max-sm:hidden" />}<div className="min-w-0 flex-1 basis-60"><p className="text-xl font-bold">{one.guest} says: I booked this</p><p>{one.stay}</p><p className="font-semibold">{dayWords(one.arrive)} to {dayWords(one.leave)}, {guestWords(one.guests)}{one.total !== null && `, ${dollars(one.total)}`}</p>{one.stars && <p className="mt-1">Other owners: <Stars stars={one.stars} /></p>}</div>
+            <div className="flex gap-2 max-sm:w-full [&>*]:max-sm:flex-1"><Button look="line" className="min-h-13 rounded-2xl! px-6" onClick={() => setNo(true)}>No</Button><Button className={`${stayButton} px-6`} busy={form.processing} onClick={() => answer(true)}>Yes, confirm</Button></div>{form.errors.trip && <p role="alert" className="w-full font-medium text-bad">{form.errors.trip}</p>}
+            <Dialog title="They did not book" open={no} onClose={() => setNo(false)}><div className="space-y-4"><TextArea label={`What ${one.guest} reads`} rows={3} maxLength={300} placeholder="Such as: I do not see a payment from you" value={form.data.words} onChange={(event) => form.setData('words', event.target.value)} error={form.errors.words} /><Button className={`${stayButton} w-full`} busy={form.processing} onClick={() => answer(false)}>Send</Button></div></Dialog>
+        </section>
+    );
+}
+
+function Rate({ one }: { one: One }) {
+    const [open, setOpen] = useState(false);
+    const first = one.guest.split(' ')[0] ?? one.guest;
+    return <><Button look="line" className="min-h-12 rounded-2xl!" onClick={() => setOpen(true)}>Rate {first}</Button><Dialog title={`${first} as a guest`} open={open} onClose={() => setOpen(false)}><p className="mb-3 text-center text-ink-soft">Only other owners see it. {first} reads it after both of you wrote.</p><WriteReview address={`/host/guests/${one.id}/review`} about="What should other owners know?" place="Such as: kind, and left it clean" done={() => setOpen(false)} /></Dialog></>;
+}
+
+function Answer({ one }: { one: Review }) {
+    const [open, setOpen] = useState(false);
+    const form = useForm({ answer: '' });
+    return <><p className="flex flex-wrap items-center justify-between gap-2"><strong>{one.name}, {one.stay}</strong><StarRow value={one.stars} size={16} /></p>{one.words && <p className="mt-1.5 whitespace-pre-line wrap-anywhere">{one.words}</p>}{one.answer ? <p className="mt-2 border-l-4 border-stay/40 pl-3"><strong>You answered:</strong> {one.answer}</p> : open ? <form className="mt-3 space-y-3" onSubmit={(event) => { event.preventDefault(); form.post(`/host/reviews/${one.id}/answer`, { preserveScroll: true }); }}><TextArea label="Your answer, for everybody" help="You can answer once." rows={3} maxLength={600} value={form.data.answer} onChange={(event) => form.setData('answer', event.target.value)} error={form.errors.answer} /><Button type="submit" className={stayButton} busy={form.processing}>Send</Button></form> : <TextButton onClick={() => setOpen(true)}>Answer</TextButton>}</>;
+}
+
+function Coming({ one, today }: { one: One; today: string }) {
+    const [ending, setEnding] = useState(false);
+    const isHere = one.arrive <= today;
+    return (
+        <section aria-label={`${one.guest}, ${one.stay}`} className="rounded-3xl bg-surface p-4 shadow-sm sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><p className="flex flex-wrap items-center gap-2 text-lg font-bold">{one.guest}{isHere ? <Badge tone="good">Here now</Badge> : one.paid !== null && <Badge tone="good">{formatMoney(one.paid)} paid</Badge>}</p><p className="text-ink-soft">{one.stay}</p><p className="font-semibold">{dayWords(one.arrive)} to {dayWords(one.leave)}, {guestWords(one.guests)}</p></div>{one.thread !== null && <ButtonLink look="line" href={`/messages/${one.thread}`} className="min-h-12 rounded-2xl! max-sm:w-full">Write to {one.guest.split(' ')[0]}</ButtonLink>}</div><TextButton className="text-bad" onClick={() => setEnding(true)}>Cancel this stay</TextButton>
+            <Dialog title="Cancel this stay?" open={ending} onClose={() => setEnding(false)}><p>{one.guest.split(' ')[0]} hears it at once, and the nights are open again. You give the money back yourself, as you agreed.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" className="min-h-13 rounded-2xl!" onClick={() => setEnding(false)}>Keep it</Button><Button look="danger" className="min-h-13 rounded-2xl!" onClick={() => router.post(`/host/guests/${one.id}/cancel`, {}, { preserveScroll: true, onSuccess: () => setEnding(false) })}>Cancel it</Button></div></Dialog>
+        </section>
+    );
+}
+
+/** Written once for each home, and every guest gets it at the right time. */
+function GetIn({ stays }: { stays: Props['stays'] }) {
+    const [id, setId] = useState(stays[0]?.id ?? 0);
+    const stay = stays.find((one) => one.id === id);
+    return <section className="rounded-3xl bg-surface p-5 shadow-sm"><h2 className="flex items-center gap-2.5 text-xl font-bold"><KeyRound size={22} aria-hidden className="text-stay" />Get there, and get in</h2><p className="mt-1 mb-4 text-ink-soft">Write it once. Every confirmed guest gets it by themselves.</p>{stays.length > 1 && <div className="mb-4"><SelectField label="Home" value={String(id)} options={stays.map((one) => ({ value: String(one.id), label: one.name }))} onChange={(event) => setId(Number(event.target.value))} /></div>}{stay && <GuideForm key={id} id={id} guide={stay.guide} />}</section>;
+}
+
+function GuideForm({ id, guide }: { id: number; guide: Guide }) {
+    const form = useForm(guide);
+    return (
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.put(`/host/stays/${id}/guide`, { preserveScroll: true }); }}>
+            <TextArea label="The way there" rows={2} maxLength={1500} placeholder="Such as: the blue gate after the bakery" value={form.data.way} onChange={(event) => form.setData('way', event.target.value)} error={form.errors.way} />
+            <TextArea label="How to get in" help="Guests see this and the wifi from the day before." rows={2} maxLength={1500} placeholder="Such as: the key box is on the left" value={form.data.door} onChange={(event) => form.setData('door', event.target.value)} error={form.errors.door} />
+            <TextField label="Wifi, name and password" maxLength={200} value={form.data.wifi} onChange={(event) => form.setData('wifi', event.target.value)} error={form.errors.wifi} />
+            <TextArea label="Good to know" rows={2} maxLength={1500} placeholder="Such as: bins go out on Tuesday" value={form.data.tips} onChange={(event) => form.setData('tips', event.target.value)} error={form.errors.tips} />
+            <Button type="submit" className={`${stayButton} w-full`} busy={form.processing}>Save</Button>
+        </form>
+    );
+}

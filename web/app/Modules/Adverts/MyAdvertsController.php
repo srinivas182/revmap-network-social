@@ -15,6 +15,7 @@ use App\Modules\Files\Contracts\PictureMaker;
 use App\Modules\Listings\Contracts\HomeCounts;
 use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Places\Contracts\Suburb;
+use App\Modules\Stays\Contracts\StayCounts;
 use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Settings\Settings;
@@ -48,7 +49,7 @@ final class MyAdvertsController
     private const RULES = 'You write short adverts for Australian local businesses, shown on a page about a home. Use only the facts given. Never invent a price, discount, award, number, promise, licence or area. No emojis, no capitals for effect, no exclamation marks. '
         .'First line: a headline of at most 8 words, no full stop. Then a blank line. Then one sentence of at most 22 words. Output nothing else.';
 
-    public function __construct(private readonly CurrentRole $current, private readonly Till $till, private readonly FileStore $files, private readonly Settings $settings) {}
+    public function __construct(private readonly CurrentRole $current, private readonly Till $till, private readonly FileStore $files, private readonly Settings $settings, private readonly Features $features, private readonly StayCounts $stays) {}
 
     public function index(#[CurrentUser] User $user, Results $results, Features $features): Response
     {
@@ -76,12 +77,15 @@ final class MyAdvertsController
         $again = Advert::query()->where('user_id', $user->id)->whereKey($request->integer('again'))->first();
         $postcode = preg_match('/^\d{4}$/', (string) $request->string('postcode')) === 1 ? (string) $request->string('postcode') : (string) $again?->postcode;
 
+        $mayStays = $this->features->enabled('module.stays', $user);
+        $asked = $request->string('for')->toString() ?: ($again?->spot->isStay() || $request->integer('spot') > 10 ? 'stays' : 'homes');
+        $for = $mayStays && in_array($asked, ['stays', 'both'], true) ? $asked : 'homes';
         $isKnown = $postcode === '' || self::hasHomes($postcode);
 
         return Inertia::render('adverts/buy', [
-            'isKnown' => $isKnown, 'postcode' => $postcode, 'spot' => $request->integer('spot') ?: $again?->spot->value, 'ai' => $desk->offer($user, null), 'categories' => Advert::CATEGORIES, 'licensed' => Advert::LICENSED,
-            'spots' => $postcode === '' || ! $isKnown ? [] : $this->spots($postcode, $again), 'open' => $this->till->isOpen($user), 'approved' => $this->current->get()->approved ?? false, 'bundle' => ['from' => (int) $this->settings->get('adverts.bundle-from'), 'percent' => (int) $this->settings->get('adverts.bundle-percent'), 'most' => self::MOST], 'mayRenew' => (bool) $this->settings->get('adverts.may-renew'),
-            'ideas' => $postcode !== '' ? [] : $where->best(4, not: array_values(Advert::query()->where(['user_id' => $user->id, 'status' => 'live'])->where('ends_on', '>=', today())->pluck('postcode')->unique()->all())),
+            'for' => $for, 'mayStays' => $mayStays, 'isKnown' => $isKnown, 'postcode' => $postcode, 'spot' => $request->integer('spot') ?: $again?->spot->value, 'ai' => $desk->offer($user, null), 'categories' => Advert::CATEGORIES, 'licensed' => Advert::LICENSED,
+            'spots' => $postcode === '' || ! $isKnown ? [] : $this->spots($postcode, $again, $for), 'open' => $this->till->isOpen($user), 'approved' => $this->current->get()->approved ?? false, 'bundle' => ['from' => (int) $this->settings->get('adverts.bundle-from'), 'percent' => (int) $this->settings->get('adverts.bundle-percent'), 'most' => self::MOST], 'mayRenew' => (bool) $this->settings->get('adverts.may-renew'),
+            'ideas' => $postcode !== '' ? [] : $where->best(4, not: array_values(Advert::query()->where(['user_id' => $user->id, 'status' => 'live'])->where('ends_on', '>=', today())->pluck('postcode')->unique()->all()), forStays: $for === 'stays'),
             'again' => $again === null ? null : [...$again->only(['id', 'business', 'category', 'title', 'words', 'website', 'phone', 'licence']), 'picture' => $this->picture($again)],
         ]);
     }
@@ -90,10 +94,13 @@ final class MyAdvertsController
     {
         $input = $request->validate([
             ...Advert::rules($request->input('category')), 'starts_on' => ['required', 'date_format:Y-m-d', 'after:today', 'before:'.today()->addYear()->toDateString()], 'months' => ['required', Rule::in([1, 3, 6, 12])], 'again' => ['nullable', 'integer'],
-            'more' => ['nullable', 'array', 'max:'.(self::MOST - 1)], 'more.*' => ['digits:4', 'distinct', 'different:postcode'], 'renews' => ['nullable', 'boolean'],
+            'more' => ['nullable', 'array', 'max:'.(self::MOST - 1)], 'more.*' => ['digits:4', 'distinct', 'different:postcode'], 'renews' => ['nullable', 'boolean'], 'both' => ['nullable', 'boolean'],
         ], Advert::SAY);
         $spot = Spot::from((int) $input['spot']);
-        $offer = collect($this->till->shelf('advert'))->firstWhere('rule.spot', $spot->value);
+        abort_if(! $this->features->enabled('module.stays', $user) && ($spot->isStay() || ($input['both'] ?? false)), 409);
+        $spots = ($input['both'] ?? false) ? [$spot, $spot->twin()] : [$spot];
+        $offers = array_map(fn (Spot $one): ?array => $this->offer($one), $spots);
+        $offer = $offers[0];
         $file = $request->file('picture');
         $old = Advert::query()->where('user_id', $user->id)->whereKey($input['again'] ?? 0)->first();
         $codes = [$input['postcode'], ...array_values($input['more'] ?? [])];
@@ -104,7 +111,7 @@ final class MyAdvertsController
             self::hasHomes((string) $code) || throw ValidationException::withMessages(['postcode' => "There are no homes in {$code}. Please check the four numbers."]);
         }
 
-        if ($offer === null) {
+        if ($offer === null || in_array(null, $offers, true)) {
             throw ValidationException::withMessages(['spot' => 'This spot is not on sale now.']);
         }
 
@@ -114,22 +121,24 @@ final class MyAdvertsController
 
         $from = CarbonImmutable::parse($input['starts_on']);
         $to = $from->addDays((int) $offer['rule']['days'] * (int) $input['months'] - 1);
-        $campaign = count($codes) > 1 ? (string) Str::ulid() : null;
-        $adverts = DB::transaction(function () use ($user, $input, $spot, $from, $to, $old, $codes, $campaign, $renews): Collection {
+        $campaign = count($codes) * count($spots) > 1 ? (string) Str::ulid() : null;
+        $adverts = DB::transaction(function () use ($user, $input, $spots, $from, $to, $old, $codes, $campaign, $renews): Collection {
             // Always in the same order, so two people never wait for each other.
             foreach (collect($codes)->sort() as $code) {
-                Room::lock($code, $spot);
+                foreach (collect($spots)->sortBy(fn (Spot $one): int => $one->value) as $spot) {
+                    Room::lock($code, $spot);
+                }
             }
 
             // A second try takes the place of the first, so nobody blocks a spot against themselves.
-            Advert::query()->where(['user_id' => $user->id, 'spot' => $spot->value, 'status' => 'unpaid'])->whereNull('renews_of')->whereIn('postcode', $codes)->update(['held_until' => null]);
-            $full = array_values(array_filter($codes, fn (string $code): bool => Room::isFull($code, $spot, $from, $to)));
+            Advert::query()->where(['user_id' => $user->id, 'status' => 'unpaid'])->whereIn('spot', $spots)->whereNull('renews_of')->whereIn('postcode', $codes)->update(['held_until' => null]);
+            $full = array_values(array_filter($codes, fn (string $code): bool => $this->isFull($code, $spots, $from, $to)));
 
             if ($full !== []) {
                 throw ValidationException::withMessages([$full[0] === $input['postcode'] ? 'spot' : 'more' => count($codes) === 1 ? 'The last place was just taken for these days. Choose another day or spot.' : 'No place for these days in '.implode(', ', $full).'. Take it away, or choose another day.']);
             }
 
-            return collect($codes)->map(fn (string $code): Advert => Advert::query()->create([...Arr::except($input, ['picture', 'again', 'more', 'renews']), 'postcode' => $code, 'campaign' => $campaign, 'renews' => $renews, 'user_id' => $user->id, 'status' => 'unpaid', 'starts_on' => $from, 'ends_on' => $to, 'held_until' => now()->addMinutes(self::HOLD), 'picture' => $old?->picture]));
+            return collect($codes)->crossJoin($spots)->map(fn (array $one): Advert => Advert::query()->create([...Arr::except($input, ['picture', 'again', 'more', 'renews', 'both']), 'postcode' => $one[0], 'spot' => $one[1], 'campaign' => $campaign, 'renews' => $renews, 'user_id' => $user->id, 'status' => 'unpaid', 'starts_on' => $from, 'ends_on' => $to, 'held_until' => now()->addMinutes(self::HOLD), 'picture' => $old?->picture]));
         });
 
         if ($file instanceof UploadedFile) {
@@ -143,15 +152,16 @@ final class MyAdvertsController
             }
         }
 
-        return $this->pay($user, $adverts, (int) $offer['id']);
+        return $this->pay($user, $adverts);
     }
 
     /** Postcodes close to this one with a place on these days, for the same advert. */
     public function near(Request $request, PlaceFinder $places, HomeCounts $homes): JsonResponse
     {
-        $input = $request->validate(['postcode' => ['required', 'digits:4'], 'spot' => ['required', Rule::enum(Spot::class)], 'starts_on' => ['required', 'date_format:Y-m-d'], 'months' => ['required', Rule::in([1, 3, 6, 12])], 'code' => ['nullable', 'digits:4']]);
+        $input = $request->validate(['postcode' => ['required', 'digits:4'], 'spot' => ['required', Rule::enum(Spot::class)], 'starts_on' => ['required', 'date_format:Y-m-d'], 'months' => ['required', Rule::in([1, 3, 6, 12])], 'code' => ['nullable', 'digits:4'], 'both' => ['nullable', 'boolean']]);
         $spot = Spot::from((int) $input['spot']);
-        $offer = collect($this->till->shelf('advert'))->firstWhere('rule.spot', $spot->value);
+        $spots = ($input['both'] ?? false) ? [$spot, $spot->twin()] : [$spot];
+        $offer = $this->offer($spot);
         $one = $places->suburbs($input['code'] ?? $input['postcode'], 1)[0] ?? null;
 
         if ($offer === null || $one === null) {
@@ -161,10 +171,10 @@ final class MyAdvertsController
         $from = CarbonImmutable::parse($input['starts_on']);
         $to = $from->addDays((int) $offer['rule']['days'] * (int) $input['months'] - 1);
         $list = collect(isset($input['code']) ? [$one] : $places->near($one, 40))->groupBy(fn (Suburb $some): string => $some->postcode)->forget($input['postcode']);
-        $counts = $homes->byPostcode();
+        $counts = $spot->isStay() ? $this->stays->byPostcode() : $homes->byPostcode();
         // Close by, and the most homes first: that is where people move.
 
-        return response()->json(['places' => $list->map(fn (Collection $some, int|string $code): array => ['postcode' => (string) $code, 'names' => $some->take(2)->map(fn (Suburb $place): string => $place->name)->join(', '), 'price' => $this->till->price((int) $offer['id'], postcode: (string) $code), 'free' => ! Room::isFull((string) $code, $spot, $from, $to), 'homes' => $counts[(string) $code]['homes'] ?? 0])->sortBy([['free', 'desc'], ['homes', 'desc']])->take(12)->values()]);
+        return response()->json(['places' => $list->map(fn (Collection $some, int|string $code): array => ['postcode' => (string) $code, 'names' => $some->take(2)->map(fn (Suburb $place): string => $place->name)->join(', '), 'price' => $this->price((string) $code, $spots), 'free' => ! $this->isFull((string) $code, $spots, $from, $to), 'homes' => $counts[(string) $code]['homes'] ?? 0])->sortBy([['free', 'desc'], ['homes', 'desc']])->take(12)->values()]);
     }
 
     /** Starts an advert from the website of the business. Nothing is saved: they read it, change it and send it, and SRE looks at it. */
@@ -211,7 +221,6 @@ final class MyAdvertsController
     public function payAgain(#[CurrentUser] User $user, int $id): HttpResponse
     {
         $advert = Advert::query()->where(['user_id' => $user->id, 'status' => 'unpaid'])->whereNull('renews_of')->findOrFail($id);
-        $offer = collect($this->till->shelf('advert'))->firstWhere('rule.spot', $advert->spot->value);
         $all = $this->together($advert);
         DB::transaction(function () use ($all): void {
             foreach ($all->sortBy('postcode') as $advert) {
@@ -225,7 +234,7 @@ final class MyAdvertsController
             }
         });
 
-        return $this->pay($user, $all, (int) ($offer['id'] ?? 0));
+        return $this->pay($user, $all);
     }
 
     /** Ask for a quote only, or offer the website too. */
@@ -305,10 +314,10 @@ final class MyAdvertsController
     }
 
     /** @param Collection<int, Advert> $adverts */
-    private function pay(User $user, Collection $adverts, int $product): HttpResponse
+    private function pay(User $user, Collection $adverts): HttpResponse
     {
-        $off = Renewals::off($adverts->count(), $this->settings);
-        $orders = array_values($adverts->map(fn (Advert $one): Order => new Order($product, $one->id, Renewals::words($one), postcode: $one->postcode, times: $one->months, off: $off))->all());
+        $off = Renewals::off($adverts->unique('postcode')->count(), $this->settings);
+        $orders = array_values($adverts->map(fn (Advert $one): Order => new Order((int) ($this->offer($one->spot)['id'] ?? 0), $one->id, Renewals::words($one), postcode: $one->postcode, times: $one->months, off: $off))->all());
 
         try {
             return Inertia::location($this->till->buy($user, $this->current->get(), $orders, '/my-adverts', keep: $adverts->contains(fn (Advert $one): bool => $one->renews)));
@@ -330,16 +339,45 @@ final class MyAdvertsController
         return $one->renews || $this->settings->get('adverts.may-renew') && in_array($one->state(), ['live', 'planned', 'waiting', 'resting'], true) && $this->till->keepsCard('advert', $one->id);
     }
 
-    /** @return list<array<string, mixed>> */
-    private function spots(string $postcode, ?Advert $again): array
+    /** @return array<string, mixed>|null what is on sale for this place */
+    private function offer(Spot $spot): ?array
     {
-        return array_map(function (array $offer) use ($postcode, $again): array {
+        return array_find($this->till->shelf('advert'), fn (array $one): bool => (int) $one['rule']['spot'] === $spot->value);
+    }
+
+    /** @param list<Spot> $spots */
+    private function isFull(string $code, array $spots, CarbonImmutable $from, CarbonImmutable $to): bool
+    {
+        return array_any($spots, fn (Spot $one): bool => Room::isFull($code, $one, $from, $to));
+    }
+
+    /** @param list<Spot> $spots */
+    private function price(string $code, array $spots): ?int
+    {
+        $all = array_map(fn (Spot $one): ?int => $this->till->price((int) ($this->offer($one)['id'] ?? 0), postcode: $code), $spots);
+
+        return in_array(null, $all, true) ? null : (int) array_sum($all);
+    }
+
+    /**
+     * For both kinds of pages, each place stands with its twin: one price, and the first day on which both are free.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function spots(string $postcode, ?Advert $again, string $for): array
+    {
+        $both = $for === 'both';
+        $shelf = array_values(array_filter($this->till->shelf('advert'), fn (array $one): bool => in_array((int) $one['rule']['spot'], Spot::values($for === 'stays'), true) && (! $both || $this->offer(Spot::from((int) $one['rule']['spot'])->twin()) !== null)));
+
+        return array_map(function (array $offer) use ($postcode, $again, $both): array {
             $spot = Spot::from((int) $offer['rule']['spot']);
             $isSame = $again !== null && $again->postcode === $postcode && $again->spot === $spot && in_array($again->state(), ['live', 'planned', 'paused', 'resting'], true);
             $room = Room::first($postcode, $spot, (int) $offer['rule']['days'], $isSame ? $again->ends_on->addDay() : null);
+            $twin = $both ? Room::first($postcode, $spot->twin(), (int) $offer['rule']['days'], $room['from']) : null;
+            [$from, $sharing] = [$twin['from'] ?? $room['from'], max($room['sharing'], $twin['sharing'] ?? 0)];
 
-            return ['value' => $spot->value, 'label' => $spot->label(), 'needsPicture' => ! $spot->isStrip(), 'days' => (int) $offer['rule']['days'], 'price' => $this->till->price((int) $offer['id'], postcode: $postcode), 'from' => $room['from']->toDateString(), 'sharing' => $room['sharing'], 'soon' => $room['from']->lte(today()->addDays(7)) || $isSame];
-        }, $this->till->shelf('advert'));
+            return ['value' => $spot->value, 'label' => $spot->label(), 'needsPicture' => ! $spot->isStrip(), 'days' => (int) $offer['rule']['days'], 'price' => $this->price($postcode, $both ? [$spot, $spot->twin()] : [$spot]), 'from' => $from->toDateString(), 'sharing' => $sharing, 'soon' => $from->lte(today()->addDays(7)) || $isSame];
+        }, $shelf);
     }
 
     /** Homes stand in 0800 to 0899 and in 2000 to 7999. The other numbers are post boxes and large companies, or do not exist. */

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Stays;
 
+use App\Modules\Adverts\Contracts\AdvertSpots;
+use App\Modules\Adverts\Contracts\SiteBanners;
 use App\Modules\Integrations\Contracts\MapSource;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
@@ -25,7 +27,7 @@ final class StayController
         'Breakfast' => 'It is part of the stay', 'EV charger' => 'Charge at the home', 'Home theatre' => 'A film night', 'Pool table' => 'For a rainy day', 'BBQ grill' => 'Cook outside', 'Outdoor playground' => 'For the children', 'Garden view' => 'Green all around', 'Walk to shops' => 'No car needed', 'Gym' => 'Keep moving', 'Air conditioning' => 'Cool on a hot day', 'Self check-in' => 'Arrive when you like', 'Free parking' => 'At the home', 'Backyard' => 'Room to run', 'Wifi' => 'Stay in touch',
     ];
 
-    public function show(Request $request, MapSource $maps, CurrentRole $roles, Shown $shown, Nights $nights, string $slug): Response
+    public function show(Request $request, MapSource $maps, CurrentRole $roles, Shown $shown, Nights $nights, OwnerStripe $stripe, Reviews $reviews, AdvertSpots $adverts, SiteBanners $banners, string $slug): Response
     {
         $stay = Stay::query()->with(['photos', 'user'])->where('slug', $slug)->firstOrFail();
         $user = $request->user();
@@ -52,8 +54,11 @@ final class StayController
             'special' => $this->special($stay), 'features' => $this->features($stay),
             'photos' => $stay->photos->map->view()->values(), 'host' => $stay->user->firstName(),
             'trip' => $trip->view(), 'price' => $price, 'isFree' => $trip->arrive === null || $trip->leave === null || $nights->isFree($stay, $trip->arrive, $trip->leave), 'taken' => $nights->taken($stay), 'weekends' => $nights->weekends($stay),
+            'adverts' => (object) ($stay->status === 'live' && $stay->postcode !== null ? $adverts->forStay($stay->postcode) : []), 'banners' => (object) $banners->forStay(),
             'map' => $maps->current(), 'near' => $stay->near_lat === null || $stay->near_lng === null ? null : ['lat' => (float) $stay->near_lat, 'lng' => (float) $stay->near_lng],
-            'terms' => Terms::now('guest')['points'], 'wrong' => Report::WHY, 'isMine' => $isMine, 'isStaff' => $isStaff,
+            'stars' => $reviews->stars([$stay->id])[$stay->id] ?? null, 'friends' => $reviews->friends($user, [$stay->id])[$stay->id] ?? [], 'signedIn' => $user !== null, 'whyReview' => Review::WHY,
+            'reviews' => Review::open()->with('trip.guest')->where('stay_id', $stay->id)->orderByDesc('shown_at')->limit(30)->get()->map(fn (Review $one): array => ['id' => $one->id, 'name' => $one->trip->guest->firstName(), 'when' => $one->trip->leave->format('F Y'), 'stars' => $one->stars, 'words' => $one->words, 'answer' => $one->answer])->values(),
+            'terms' => Terms::now('guest')['points'], 'wrong' => Report::WHY, 'canPay' => $price !== null && in_array($stay->pays, ['now', 'part'], true) && $stripe->isReady($stay->user_id), 'isMine' => $isMine, 'isStaff' => $isStaff,
         ])->withViewData(['seo' => [
             'title' => "{$stay->name()}, {$place}", 'description' => Str::limit(trim((string) preg_replace('/\s+/', ' ', "{$stay->kind} for {$stay->guests} guests in {$place}. {$stay->about}")), 158), 'url' => url("/stays/{$stay->slug}"),
             'picture' => $first === null ? url('/share-picture.jpg') : url($first->url('l')), 'list' => $stay->status === 'live',
