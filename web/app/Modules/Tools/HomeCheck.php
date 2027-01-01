@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $price
  * @property string|null $words
  * @property bool $is_shown people in the same folder may read it
+ * @property bool $counts the agent and the seller may see these marks in a total, without a name
  * @property int $version
  * @property CarbonImmutable|null $sent_at
  * @property CarbonImmutable $updated_at
@@ -30,11 +31,11 @@ final class HomeCheck extends Model
 {
     protected $guarded = [];
 
-    protected $attributes = ['items' => '{}', 'stars' => null, 'verdict' => null, 'price' => null, 'words' => null, 'is_shown' => true, 'version' => 0, 'listing_id' => null, 'seen_id' => null, 'sent_at' => null];
+    protected $attributes = ['items' => '{}', 'stars' => null, 'verdict' => null, 'price' => null, 'words' => null, 'is_shown' => true, 'counts' => false, 'version' => 0, 'listing_id' => null, 'seen_id' => null, 'sent_at' => null];
 
     protected function casts(): array
     {
-        return ['items' => 'array', 'stars' => 'integer', 'is_shown' => 'boolean', 'version' => 'integer', 'sent_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime'];
+        return ['items' => 'array', 'stars' => 'integer', 'is_shown' => 'boolean', 'counts' => 'boolean', 'version' => 'integer', 'sent_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime'];
     }
 
     /** @return BelongsTo<User, $this> */

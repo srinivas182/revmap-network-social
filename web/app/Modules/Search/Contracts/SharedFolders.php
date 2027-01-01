@@ -27,6 +27,12 @@ interface SharedFolders
     /** A folder of their own, or one they may add to. A new name makes a new folder. Null when they may not. */
     public function choose(User $user, ?int $folderId, ?string $newName = null): ?int;
 
+    /** Puts a home in this folder, when the person may add to it. */
+    public function put(User $user, int $folderId, int $listingId): void;
+
+    /** One of their own folders with this home in it. */
+    public function with(User $user, int $listingId): ?int;
+
     /** @return list<int> the other people who see this folder now */
     public function companions(User $user, int $folderId): array;
 

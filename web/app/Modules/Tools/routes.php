@@ -39,3 +39,5 @@ Route::middleware(['auth', 'staff:pages'])->prefix('admin/duty')->controller(Adm
     Route::get('/', 'index');
     Route::put('/{id}', 'update')->whereNumber('id');
 });
+
+Route::get('/admin/assessments', [AdminRatedController::class, 'index'])->middleware(['auth', 'staff:listings', 'module:tools.checks']);

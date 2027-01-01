@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badOf, fitOf, inWords, scoreOf, thingsOf, type Parts } from './look';
+import { apart, badOf, fitOf, inWords, scoreOf, thingsOf, together, type Parts } from './look';
 
 const thing = (weight: number) => ({ question: '', name: '', weight, best: '', worst: '', ask: '' });
 const parts: Parts = { street: { title: 'Street', items: { damp: thing(3), home: thing(1), trees: thing(1) } }, rooms: { title: 'Rooms', items: { hall: thing(1) } } };
@@ -20,6 +20,11 @@ describe('looking at a home', () => {
         expect(inWords(4.4, 1)).toBe('Nice, but check one thing');
         expect(inWords(4.4, 0)).toBe('A good home');
         expect(inWords(null, 0)).toBe('Not looked at yet');
+    });
+    it('shows where two people do not agree, and what they think together', () => {
+        const things = thingsOf('street', parts, {});
+        expect(apart(things, { damp: { mark: 5 }, home: { mark: 4 }, trees: { mark: 'unknown' } }, { damp: 2, home: 3, trees: 1 })).toEqual([{ name: '', mine: 5, theirs: 2 }]);
+        expect(together([{ sun: 5, quiet: null }, { sun: 2, quiet: 4 }, undefined])).toEqual({ sun: 3.5, quiet: 4 });
     });
     it('lets what matters decide', () => {
         const sunny = { sun: 5, quiet: 2, garden: null };

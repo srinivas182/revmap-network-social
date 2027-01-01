@@ -10,6 +10,7 @@ use App\Modules\Files\Contracts\PictureMaker;
 use App\Modules\Leads\Contracts\VisitLeads;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Search\Contracts\SharedFolders;
+use App\Modules\Tools\Contracts\BuyerTotals;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,6 +26,11 @@ use Inertia\Response;
 /** Looking at a home on a phone, and homes beside each other. */
 final class ChecksController
 {
+    /** How ready a buyer is. Only they say it, and only with their yes. */
+    private const WHEN = ['now' => 'as soon as possible', 'soon' => 'in the next three months', 'later' => 'later, still looking'];
+
+    private const LOAN = ['yes' => 'approved', 'soon' => 'asked for', 'no' => 'not yet', 'none' => 'not needed'];
+
     public function __construct(private readonly Places $places, private readonly SharedFolders $folders) {}
 
     public function show(#[CurrentUser] User $user, OpenTimes $times, string $at): Response
@@ -36,9 +42,11 @@ final class ChecksController
         return Inertia::render('tools/check', [
             'at' => $at, 'home' => $place->card, 'isHere' => $place->listingId !== null,
             'parts' => array_map(fn (array $part): array => ['title' => $part['title'], 'items' => array_map(fn (array $one): array => ['question' => $one[0], 'name' => $one[1], 'weight' => $one[2], 'best' => $one[3], 'worst' => $one[4], 'ask' => $one[5]], $part['items'])], Items::PARTS),
-            'check' => [...$check->only(['stars', 'verdict', 'price', 'words', 'is_shown', 'version']), 'items' => (object) $check->items, 'photos' => $check->photos->map(fn (CheckPhoto $one): array => ['key' => $one->key, 'item' => $one->item])->all(), 'sentAt' => $check->sent_at?->toIso8601String()],
+            'check' => [...$check->only(['stars', 'verdict', 'price', 'words', 'is_shown', 'counts', 'version']), 'items' => (object) $check->items, 'photos' => $check->photos->map(fn (CheckPhoto $one): array => ['key' => $one->key, 'item' => $one->item])->all(), 'sentAt' => $check->sent_at?->toIso8601String()],
             'agreement' => $place->listingId === null ? '' : $this->agreement($times->home($place->listingId)->host ?? 'the agent'), 'mayTell' => $place->mayTell, 'others' => $this->others($user, $place),
             'own' => $seen === null ? null : [...$seen->only(['id', 'link', 'price', 'beds', 'baths', 'cars', 'land']), 'folder' => $seen->folder_id, 'mine' => $seen->user_id === $user->id, 'by' => $seen->user->firstName()],
+            // Two people rate it together when they share a folder.
+            'shareIn' => $seen === null ? ($place->listingId === null ? null : $this->folders->with($user, $place->listingId)) : ($seen->user_id === $user->id ? $seen->folder_id : null), 'enough' => BuyerTotals::ENOUGH,
             'folders' => $seen?->user_id === $user->id ? $this->folders->choices($user) : [],
         ]);
     }
@@ -49,7 +57,7 @@ final class ChecksController
         $place = $this->place($user, $at);
         $input = $request->validate([
             'version' => ['required', 'integer', 'min:1'], 'items' => ['present', 'array', 'max:60'], 'items.*' => ['array'], 'items.*.mark' => ['nullable', Rule::in([1, 2, 3, 4, 5, ...array_keys(Items::SKIPS), ...array_keys(Items::BEFORE)])], 'items.*.note' => ['nullable', 'string', 'max:300'], 'items.*.name' => ['nullable', 'string', 'max:40'],
-            'stars' => ['nullable', 'integer', 'between:1,5'], 'verdict' => ['nullable', Rule::in(['yes', 'maybe', 'no'])], 'price' => ['nullable', Rule::in(['low', 'right', 'high'])], 'words' => ['nullable', 'string', 'max:2000'], 'is_shown' => ['required', 'boolean'],
+            'stars' => ['nullable', 'integer', 'between:1,5'], 'verdict' => ['nullable', Rule::in(['yes', 'maybe', 'no'])], 'price' => ['nullable', Rule::in(['low', 'right', 'high'])], 'words' => ['nullable', 'string', 'max:2000'], 'is_shown' => ['required', 'boolean'], 'counts' => ['sometimes', 'boolean'],
         ]);
         $check = $this->mine($user, $place);
 
@@ -124,16 +132,16 @@ final class ChecksController
         $place = $this->place($user, $at);
         $id = $place->listingId ?? abort(404);
         $home = $times->home($id) ?? abort(404);
-        $input = $request->validate(['agree' => ['accepted'], 'words' => ['nullable', 'string', 'max:600'], 'asks' => ['array', 'max:8'], 'asks.*' => [Rule::in(array_keys(Items::all()))]], ['agree.accepted' => 'Tick the box first.']);
+        $input = $request->validate(['agree' => ['accepted'], 'words' => ['nullable', 'string', 'max:600'], 'asks' => ['array', 'max:8'], 'asks.*' => [Rule::in(array_keys(Items::all()))], 'when' => ['nullable', Rule::in(array_keys(self::WHEN))], 'loan' => ['nullable', Rule::in(array_keys(self::LOAN))]], ['agree.accepted' => 'Tick the box first.']);
         $check = $this->mine($user, $place);
         abort_unless($check->exists, 422, 'Look at the home first.');
         $all = Items::all();
         $words = implode("\n", array_filter([
-            ['yes' => 'Likes it', 'maybe' => 'Not sure yet', 'no' => 'Not for them'][$check->verdict] ?? null, $check->price === null ? null : 'Price: '.['high' => 'too high', 'right' => 'about right', 'low' => 'low'][$check->price], $input['words'] ?? null,
+            ['yes' => 'Likes it', 'maybe' => 'Not sure yet', 'no' => 'Not for them'][$check->verdict] ?? null, $check->price === null ? null : 'Price: '.['high' => 'too high', 'right' => 'about right', 'low' => 'low'][$check->price], isset($input['when']) ? 'Wants to buy: '.self::WHEN[$input['when']] : null, isset($input['loan']) ? 'Loan: '.self::LOAN[$input['loan']] : null, $input['words'] ?? null,
             ...array_map(fn (string $key): string => $all[$key][5], array_values($input['asks'] ?? [])),
         ]));
         $asks = ($input['asks'] ?? []) !== [];
-        $leads->note($id, ['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone], $user->id, 'feedback', $words, $this->agreement($home->host), needsAnswer: $asks || $check->verdict === 'yes');
+        $leads->note($id, ['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone], $user->id, 'feedback', $words, $this->agreement($home->host), needsAnswer: $asks || $check->verdict === 'yes' || ($input['when'] ?? null) === 'now');
         $check->update(['sent_at' => now()]);
 
         return response()->json(['ok' => true, 'at' => now()->toIso8601String()]);
@@ -213,7 +221,7 @@ final class ChecksController
     /** @return array<string, mixed> */
     private function brief(HomeCheck $check): array
     {
-        return ['score' => $check->score(), 'done' => $check->done(), 'stars' => $check->stars, 'verdict' => $check->verdict, 'words' => $check->words, 'parts' => $check->parts(), 'tastes' => Items::tastes($check->items), 'bad' => array_map(fn (string $key): string => Items::name($key, $check->items), Items::bad($check->items)), 'photos' => $check->photos->pluck('key')->all()];
+        return ['score' => $check->score(), 'done' => $check->done(), 'marks' => (object) array_filter(array_map(fn (array $one): int|string|null => $one['mark'] ?? null, $check->items), is_int(...)), 'stars' => $check->stars, 'verdict' => $check->verdict, 'words' => $check->words, 'parts' => $check->parts(), 'tastes' => Items::tastes($check->items), 'bad' => array_map(fn (string $key): string => Items::name($key, $check->items), Items::bad($check->items)), 'photos' => $check->photos->pluck('key')->all()];
     }
 
     private function agreement(string $host): string

@@ -10,7 +10,7 @@ import { useBuyer } from './buyer';
 import { verdicts, type Brief, type Place } from './check';
 import { useCosts } from './cost-table';
 import { WhoBuys } from './cost-to-buy';
-import { fitOf } from './look';
+import { fitOf, together } from './look';
 import { dollars, Slide } from './sum-parts';
 
 type Row = { at: string; home: Place; isHere: boolean; market: string | null; mine: Brief | null; others: (Brief & { name: string })[] };
@@ -32,10 +32,15 @@ export default function Compare({ rows, homes, chosen, titles, tastes }: Props) 
     const [choosing, setChoosing] = useState(false);
     const [picked, setPicked] = useState(chosen);
     const [loved, love] = useLoved();
-    const fits = rows.map((one) => fitOf(one.mine?.tastes, loved));
+    const mates = [...new Set(rows.flatMap((one) => one.others.map((two) => two.name)))];
+    const [whose, setWhose] = useState('me');
+    // My own marks, those of one other person, or all of us together.
+    const tasteOf = (one: Row): Record<string, number | null> | undefined => whose === 'me' ? one.mine?.tastes : whose === 'all' ? together([one.mine?.tastes, ...one.others.map((two) => two.tastes)]) : one.others.find((two) => two.name === whose)?.tastes;
+    const views = rows.map(tasteOf);
+    const fits = views.map((one) => fitOf(one, loved));
     const top = Math.max(-1, ...fits.map((one) => one ?? -1));
     const known = fits.filter((one) => one !== null).length;
-    const order = Object.entries(tastes).sort(([one], [two]) => Number(loved.includes(two)) - Number(loved.includes(one))).filter(([key]) => loved.includes(key) || rows.some((one) => one.mine?.tastes[key] != null));
+    const order = Object.entries(tastes).sort(([one], [two]) => Number(loved.includes(two)) - Number(loved.includes(one))).filter(([key]) => loved.includes(key) || views.some((one) => one?.[key] != null));
     const grid = { gridTemplateColumns: `repeat(${Math.max(1, rows.length)}, minmax(0, 1fr))` };
     const go = () => { setChoosing(false); router.get('/compare', { homes: picked.join(',') }); };
     return (
@@ -43,6 +48,7 @@ export default function Compare({ rows, homes, chosen, titles, tastes }: Props) 
             <Head title="Which home fits me?" />
             <div className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-3xl font-bold tracking-tight">Which one fits you?</h1><p className="mt-1 text-ink-soft">Press what matters most to you.</p></div><Button look="line" className="min-h-12 rounded-2xl max-sm:w-full" onClick={() => setChoosing(true)}><Plus size={19} aria-hidden />Choose homes</Button></div>
             <div role="group" aria-label="What matters most" className="mt-4 flex flex-wrap gap-2">{Object.entries(tastes).map(([key, label]) => <button key={key} type="button" aria-pressed={loved.includes(key)} onClick={() => love(key)} className={`min-h-11 rounded-pill px-4.5 font-semibold ${loved.includes(key) ? 'bg-side text-white' : 'bg-surface ring-1 ring-line hover:bg-line'}`}>{label}</button>)}</div>
+            {mates.length > 0 && <div role="group" aria-label="Whose marks" className="mt-4 inline-flex max-w-full overflow-x-auto rounded-pill bg-surface p-1 ring-1 ring-line">{[['me', 'Mine'], ...mates.slice(0, 4).map((name) => [name, name]), ['all', mates.length === 1 ? 'Both of us' : 'All of us']].map(([key = '', label]) => <button key={key} type="button" aria-pressed={whose === key} onClick={() => setWhose(key)} className={`min-h-11 shrink-0 rounded-pill px-4.5 font-semibold ${whose === key ? 'bg-action text-white' : 'hover:bg-canvas'}`}>{label}</button>)}</div>}
             {rows.length === 0 ? (
                 <section className="mt-5 rounded-3xl bg-linear-to-br from-[#1b3f6e] to-[#0b6cf0] px-6 py-12 text-center text-white"><House size={64} aria-hidden className="mx-auto opacity-80" /><h2 className="mt-4 text-2xl font-bold">No homes to compare yet</h2><p className="mx-auto mt-2 max-w-md text-white/90">Add two homes, on SRE or not, and rate each in about two minutes.</p><ButtonLink href="/my-homes" look="line" className="mt-6 min-h-13 rounded-2xl border-0">Add a home</ButtonLink></section>
             ) : <>
@@ -54,7 +60,7 @@ export default function Compare({ rows, homes, chosen, titles, tastes }: Props) 
                             {(best || !one.isHere) && <span className={`absolute top-2 left-2 rounded-pill px-2.5 py-1 text-sm font-semibold sm:top-3.5 sm:left-3.5 sm:px-3.5 ${best ? 'bg-action' : 'bg-white text-ink'}`}>{best ? <>Best<span className="max-sm:sr-only"> match</span></> : 'Not on SRE'}</span>}
                             <span className="absolute inset-x-2.5 bottom-2.5 sm:inset-x-4.5 sm:bottom-4"><strong className="line-clamp-3 text-sm leading-tight font-semibold sm:text-lg">{one.home.address}</strong><span className="mt-1 block text-2xl leading-none font-bold tabular-nums sm:text-4xl">{fit === null ? <span className="text-base sm:text-xl">Look at it first</span> : <>{fit}%</>}</span></span>
                         </Link>); })}</div>
-                    {order.map(([key, label]) => <div key={key} className="mt-4"><p className={`text-sm font-semibold sm:text-base ${loved.includes(key) ? '' : 'text-ink-soft'}`}>{label}{loved.includes(key) && <span className="sr-only">, matters to you</span>}</p><div className="mt-1.5 grid gap-2 sm:gap-4" style={grid}>{rows.map((one) => <Cell key={one.at} score={one.mine?.tastes[key] ?? null} />)}</div></div>)}
+                    {order.map(([key, label]) => <div key={key} className="mt-4"><p className={`text-sm font-semibold sm:text-base ${loved.includes(key) ? '' : 'text-ink-soft'}`}>{label}{loved.includes(key) && <span className="sr-only">, matters to you</span>}</p><div className="mt-1.5 grid gap-2 sm:gap-4" style={grid}>{rows.map((one, at) => <Cell key={one.at} score={views[at]?.[key] ?? null} />)}</div></div>)}
                     <div className="mt-4"><p className="text-sm font-semibold sm:text-base">Check first</p><div className="mt-1.5 grid items-start gap-2 max-sm:text-sm sm:gap-4" style={grid}>{rows.map((one) => <p key={one.at} className="wrap-anywhere">{one.mine === null ? '–' : one.mine.bad.length === 0 ? <span className="inline-flex items-center gap-1.5 font-medium text-good"><CircleCheck size={16} aria-hidden />Nothing bad</span> : <span className="font-medium text-bad"><TriangleAlert size={15} aria-hidden className="mr-1 inline" />{one.mine.bad.slice(0, 3).join(', ')}{one.mine.bad.length > 3 && ` and ${one.mine.bad.length - 3} more`}</span>}</p>)}</div></div>
                 </section>
                 <More rows={rows} titles={titles} />

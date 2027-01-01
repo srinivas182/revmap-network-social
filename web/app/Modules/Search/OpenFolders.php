@@ -55,6 +55,17 @@ final class OpenFolders implements SharedFolders
         return $folderId === null ? Folder::firstOf($user)->id : Folder::query()->addableBy($user)->whereKey($folderId)->value('id');
     }
 
+    public function put(User $user, int $folderId, int $listingId): void
+    {
+        $folder = Folder::query()->addableBy($user)->whereKey($folderId)->value('id') ?? Folder::firstOf($user)->id;
+        DB::table('saved_homes')->insertOrIgnore(['folder_id' => $folder, 'listing_id' => $listingId, 'user_id' => $user->id, 'created_at' => now()]);
+    }
+
+    public function with(User $user, int $listingId): ?int
+    {
+        return Folder::query()->where('user_id', $user->id)->whereIn('id', DB::table('saved_homes')->where('listing_id', $listingId)->select('folder_id'))->orderBy('id')->value('id');
+    }
+
     public function companions(User $user, int $folderId): array
     {
         $folder = Folder::query()->openTo($user)->with('people:id')->find($folderId);

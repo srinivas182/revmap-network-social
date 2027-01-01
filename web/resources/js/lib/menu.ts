@@ -28,7 +28,7 @@ const parts: [string, string[]][] = [
     ['My business', ['/team', '/reviews', '/my-adverts', '/results', '/reports', '/subscription', '/billing', '/billing?show=early', '/billing?show=subscription', '/crm']],
     ['AI and automation', ['/campaigns', '/workflows', '/helper', '/my-assistant', '/admin/ai', '/ai-credits']],
     ['Website and emails', ['/admin/pages', '/admin/enquiry-types', '/admin/help', '/admin/mail-reports', '/admin/emails', '/admin/ideas']],
-    ['Data and connections', ['/admin/integrations', '/admin/feeds', '/admin/addresses', '/admin/schools', '/admin/market', '/admin/duty']],
+    ['Data and connections', ['/admin/integrations', '/admin/feeds', '/admin/addresses', '/admin/schools', '/admin/market', '/admin/assessments', '/admin/duty']],
     ['Platform', ['/admin/launch', '/admin/modules', '/admin/health', '/admin/trials', '/admin/security', '/admin/backups', '/admin/activity', '/admin/design-guide']],
     ['My account', ['/profile', '/account/security', '/reviews', '/calculators', '/ideas', '/help']],
 ];
