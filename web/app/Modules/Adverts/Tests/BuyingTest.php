@@ -325,3 +325,29 @@ it('sells no place where no home can be', function (string $postcode): void {
 it('sells places in every state', function (string $postcode): void {
     $this->actingAs($this->me)->get("/my-adverts/new?postcode={$postcode}")->assertInertia(fn (AssertableInertia $page) => $page->where('isKnown', true)->has('spots', 1));
 })->with(['0800', '2000', '2600', '3000', '4000', '5000', '6000', '7000']);
+
+it('sells the same place on properties, on stays, or on both', function (): void {
+    $product = Product::query()->create(['kind' => 'advert', 'name' => 'Stays, end of the page', 'is_on' => true, 'rule' => (new Rule(days: 30, spot: 11))->toArray()]);
+    $product->prices()->create(['starts_on' => '2027-01-01', 'rows' => [['amount' => 5000]]]);
+
+    // Nobody can buy a place on a page that is not there yet.
+    $this->actingAs($this->me)->get('/my-adverts/new?postcode=3220&for=both')->assertInertia(fn ($page) => $page->where('mayStays', false)->where('for', 'homes')->has('spots', 1));
+    ($this->order)(null, ['both' => '1']);
+    ($this->order)(null, ['spot' => 11]);
+    expect(Advert::query()->count())->toBe(0);
+
+    app(Features::class)->change('module.stays', Audience::Everyone, 'test');
+    $this->get('/my-adverts/new?postcode=3220&for=stays')->assertInertia(fn ($page) => $page->has('spots', 1)->where('spots.0.value', 11)->where('spots.0.price', 5000));
+    $this->get('/my-adverts/new?postcode=3220&for=both')->assertInertia(fn ($page) => $page->has('spots', 1)->where('spots.0.value', 1)->where('spots.0.price', 17000));
+    ($this->order)(null, ['both' => '1', 'months' => '1', 'more' => ['3000']])->assertStatus(409);
+    $all = Advert::query()->orderBy('id')->get();
+    // Two postcodes on two pages are four adverts, with one payment and no discount for many postcodes.
+    expect($all->map(fn (Advert $one): string => "{$one->postcode}-{$one->spot->value}")->all())->toBe(['3220-1', '3220-11', '3000-1', '3000-11'])->and($all->pluck('campaign')->unique()->count())->toBe(1)->and(Bill::query()->sole()->total)->toBe(12000 + 5000 + 9000 + 5000);
+    ($this->pay)();
+    expect(Advert::query()->where('status', 'waiting')->count())->toBe(4);
+    Advert::query()->update(['status' => 'live', 'starts_on' => '2027-02-01']);
+    $spots = app(AdvertSpots::class);
+    expect(array_keys($spots->forPage('3220')))->toBe([1])->and(array_keys($spots->forStay('3220')))->toBe([1])->and($spots->forStay('3220')[1]['id'])->toBe($all[1]->id)->and($spots->forStaySearch('3220'))->toBeNull()->and($spots->local('3220'))->toHaveCount(1);
+    Advert::query()->whereKey($all[1]->id)->update(['spot' => 15]);
+    expect($spots->forStaySearch('3220')['id'])->toBe($all[1]->id)->and($spots->forStay('3220'))->toBe([]);
+});

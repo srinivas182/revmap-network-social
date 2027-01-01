@@ -17,14 +17,39 @@ final class Adverts implements AdvertSpots
 
     public function forPage(string $postcode): array
     {
-        $bySpot = $this->live($postcode)->shuffle()->groupBy(fn (Advert $one): int => $one->spot->value);
+        return $this->on($postcode, false);
+    }
+
+    public function forStay(string $postcode): array
+    {
+        // The pages of a stay know the places by the same numbers as the page of a home.
+        $found = [];
+
+        foreach ($this->on($postcode, true) as $spot => $advert) {
+            $found[Spot::from($spot)->twin()->value] = $advert;
+        }
+
+        return $found;
+    }
+
+    public function forStaySearch(string $postcode): ?array
+    {
+        $one = $this->live($postcode)->filter(fn (Advert $one): bool => $one->spot === Spot::StaySearch)->shuffle()->first();
+
+        return $one === null ? null : $this->show($one);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function on(string $postcode, bool $stays): array
+    {
+        $bySpot = $this->live($postcode)->filter(fn (Advert $one): bool => $one->spot->isStay() === $stays && $one->spot !== Spot::StaySearch)->shuffle()->groupBy(fn (Advert $one): int => $one->spot->value);
 
         return array_map($this->show(...), $this->fill($bySpot->map(fn (Collection $some): array => array_values($some->take(Spot::SHARED_BY)->all()))->all()));
     }
 
     public function local(string $postcode): array
     {
-        return array_values($this->live($postcode)->shuffle()->unique('business')->take(12)->map($this->show(...))->all());
+        return array_values($this->live($postcode)->filter(fn (Advert $one): bool => ! $one->spot->isStay())->shuffle()->unique('business')->take(12)->map($this->show(...))->all());
     }
 
     public function forQuote(int $id): ?array

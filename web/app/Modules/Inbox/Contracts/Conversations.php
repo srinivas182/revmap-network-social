@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Inbox\Contracts;
 
 use App\Models\User;
+use Carbon\CarbonImmutable;
 
 /** Lets the module that takes a question put it in the inbox of both people. */
 interface Conversations
@@ -40,6 +41,17 @@ interface Conversations
      * @return int|null the conversation, or null when it may not start
      */
     public function between(User $from, User $to, string $words): ?int;
+
+    /**
+     * The chat of a guest and the owner of a holiday home, after the owner confirmed. One for each trip.
+     *
+     * @param  string  $words  the first message, in the name of the owner
+     * @param  CarbonImmutable  $ends  after this it can only be read
+     * @return int|null the conversation, or null while the inbox is off
+     */
+    public function room(int $tripId, string $about, User $guest, User $owner, string $words, CarbonImmutable $ends): ?int;
+
+    public function endRoom(int $threadId, CarbonImmutable $ends): void;
 
     /**
      * Conversations that this member already has with these members.

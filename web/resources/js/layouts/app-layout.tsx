@@ -88,7 +88,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 {tabs.map((item) => {
                     const Icon = icons[item.icon] ?? House;
                     const active = item.href === here?.href;
-                    return <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} aria-label={item.label} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-sm ${active ? 'font-semibold text-action-dark' : 'text-ink-soft'}`}><span className="relative"><Icon size={22} aria-hidden /><span className="absolute -top-2.5 left-3.5">{dot(item)}</span></span>{item.href === '/host/calendar' ? 'Calendar' : (shortName[item.icon] ?? item.label)}</Link>;
+                    return <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} aria-label={item.label} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-sm ${active ? 'font-semibold text-action-dark' : 'text-ink-soft'}`}><span className="relative"><Icon size={22} aria-hidden /><span className="absolute -top-2.5 left-3.5">{dot(item)}</span></span>{item.href.startsWith('/host/') ? item.label : (shortName[item.icon] ?? item.label)}</Link>;
                 })}
                 <button type="button" onClick={() => setMore(true)} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-sm ${here && !tabs.includes(here) ? 'font-semibold text-action-dark' : 'text-ink-soft'}`}><Menu size={22} aria-hidden />More</button>
             </nav>

@@ -98,6 +98,7 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
         }
 
         $this->adverts();
+        $this->stayAdverts();
         $this->priceList();
         $this->founding();
         $this->lender();
@@ -112,8 +113,21 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
             return;
         }
 
-        $spots->whereHas('prices')->get()->each(fn (Product $one) => $one->update(['is_on' => true]));
+        $spots->whereRaw("(rule->>'spot')::int < 10")->whereHas('prices')->get()->each(fn (Product $one) => $one->update(['is_on' => true]));
         $this->audit->record('package.adverts-on', 'products');
+    }
+
+    /** The same for the six spots on stays, which came later. */
+    private function stayAdverts(): void
+    {
+        $spots = Product::query()->where('kind', Kind::Advert->value)->whereRaw("(rule->>'spot')::int > 10");
+
+        if (! (clone $spots)->exists() || AuditEntry::query()->where('action', 'package.stay-adverts-on')->exists()) {
+            return;
+        }
+
+        $spots->whereHas('prices')->get()->each(fn (Product $one) => $one->update(['is_on' => true]));
+        $this->audit->record('package.stay-adverts-on', 'products');
     }
 
     /** The package price list of Wes (13 November 2026), and his offer plans, in place of the first examples. Only once, and never over a price that HQ typed. */

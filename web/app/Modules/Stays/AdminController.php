@@ -27,8 +27,8 @@ final class AdminController
         return Inertia::render('stays/admin', [
             'numbers' => ['waiting' => (int) ($counts['waiting'] ?? 0), 'live' => (int) ($counts['live'] ?? 0), 'drafts' => (int) ($counts['draft'] ?? 0), 'links' => Stay::query()->whereNotNull('next_links')->count(), 'hosts' => Stay::query()->distinct()->count('user_id')],
             'stays' => $stays->map(fn (Stay $one): array => ['id' => $one->id, 'name' => $one->name(), 'place' => "{$one->suburb} {$one->state}", 'host' => $one->user->name, 'status' => $one->status, 'newLink' => $one->next_links !== null, 'photo' => $one->photos->first()?->url('s'), 'at' => ($one->sent_at ?? $one->created_at)->toIso8601String()])->values(),
-            'reports' => Report::query()->with('stay')->whereNull('done_at')->orderBy('id')->limit(100)->get()->map(fn (Report $one): array => ['id' => $one->id, 'why' => Report::WHY[$one->why] ?? $one->why, 'words' => $one->words, 'stay' => $one->stay->name(), 'stayId' => $one->stay_id, 'at' => $one->created_at->toIso8601String()])->values(),
-            'terms' => ['owner' => Terms::now('owner'), 'guest' => Terms::now('guest')],
+            'reports' => Report::query()->with(['stay', 'review'])->whereNull('done_at')->orderBy('id')->limit(100)->get()->map(fn (Report $one): array => ['id' => $one->id, 'why' => $one->reason(), 'review' => $one->review === null ? null : ['stars' => $one->review->stars, 'words' => $one->review->words], 'words' => $one->words, 'stay' => $one->stay->name(), 'stayId' => $one->stay_id, 'at' => $one->created_at->toIso8601String()])->values(),
+            'whyOff' => Review::WHY, 'terms' => ['owner' => Terms::now('owner'), 'guest' => Terms::now('guest')],
         ]);
     }
 
@@ -68,8 +68,18 @@ final class AdminController
     }
 
     /** A report was read. The home stays, or a person takes it off the site. */
-    public function reportDone(#[CurrentUser] User $user, Request $request, Desk $desk, int $id): RedirectResponse
+    public function reportDone(#[CurrentUser] User $user, Request $request, Desk $desk, Reviews $reviews, int $id): RedirectResponse
     {
+        $about = Report::query()->with('review.trip.stay.user')->whereNull('done_at')->whereNotNull('review_id')->find($id);
+
+        if ($about?->review !== null) {
+            $input = $request->validate(['off' => ['required', 'boolean'], 'reason' => ['required_if:off,true', 'nullable', Rule::in(array_keys(Review::WHY))]], ['reason.*' => 'Choose one of the four reasons. A bad review is none.']);
+            $input['off'] && $reviews->takeOff($user, $about->review, (string) $input['reason']);
+            Report::query()->where('review_id', $about->review_id)->whereNull('done_at')->update(['done_at' => now(), 'done_by' => $user->id]);
+
+            return back()->with('message', $input['off'] ? 'The review is off the site.' : 'Done. The review stays.');
+        }
+
         $input = $request->validate(['off' => ['required', 'boolean'], 'reason' => ['required_if:off,true', 'nullable', 'string', 'min:5', 'max:300']], ['reason.required_if' => 'Tell the owner why.']);
         $report = Report::query()->with('stay')->whereNull('done_at')->findOrFail($id);
         $input['off'] && $desk->takeOff($user, $report->stay, (string) $input['reason']);

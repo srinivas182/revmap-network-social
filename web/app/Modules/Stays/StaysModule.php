@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Stays;
 
+use App\Modules\Stays\Contracts\StayCounts;
 use App\Modules\Stays\Contracts\StayPages;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
@@ -34,7 +35,10 @@ final class StaysModule extends Module
 
     public function features(): array
     {
-        return [new Feature('stays.fee', 'Monthly fee for stays', 'Owners pay for each home by the month. While this is off, stays are free and nobody is asked.')];
+        return [
+            new Feature('stays.fee', 'Monthly fee for stays', 'Owners pay for each home by the month. While this is off, stays are free and nobody is asked.'),
+            new Feature('stays.pay-path', 'Guests pay on the owner’s own Stripe page', 'The guest pays the owner and comes back by itself. SRE takes no part and never holds the money. Ask the lawyer before this is on for real guests.'),
+        ];
     }
 
     public function settings(): array
@@ -55,7 +59,7 @@ final class StaysModule extends Module
     public function menuFor(RoleContext $role): array
     {
         return match ($role->role) {
-            Role::Host => [new MenuItem('My stays', '/host', 'stays', 10), new MenuItem('Calendar', '/host/calendar', 'visits', 11), ...(app(Features::class)->enabled('stays.fee', auth()->user()) ? [new MenuItem('Fees and boost', '/host/fees', 'boosts', 12)] : [])],
+            Role::Host => [new MenuItem('My stays', '/host', 'stays', 10), new MenuItem('Guests', '/host/guests', 'people', 10), new MenuItem('Calendar', '/host/calendar', 'visits', 11), new MenuItem('Numbers', '/host/numbers', 'reports', 13), ...(app(Features::class)->enabled('stays.fee', auth()->user()) ? [new MenuItem('Fees and boost', '/host/fees', 'boosts', 12)] : [])],
             Role::Guest => [new MenuItem('My trips', '/trips', 'stays', 10)],
             Role::Admin => [new MenuItem('Stays', '/admin/stays', 'stays', 17, StaffArea::Listings)],
             default => [],
@@ -69,17 +73,19 @@ final class StaysModule extends Module
 
     public function bindings(): array
     {
-        return [StayPages::class => Pages::class];
+        return [StayPages::class => Pages::class, StayCounts::class => Counts::class];
     }
 
     public function commands(): array
     {
-        return [ReadCalendarsCommand::class, LookAtFeesCommand::class];
+        return [ReadCalendarsCommand::class, LookAtFeesCommand::class, LookAtTripsCommand::class, SendNumbersCommand::class];
     }
 
     public function schedule(Schedule $schedule): void
     {
         $schedule->command('stays:calendars')->everyFifteenMinutes()->withoutOverlapping(10)->onOneServer();
+        $schedule->command('stays:trips')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
+        $schedule->command('stays:numbers')->monthlyOn(2, '09:40')->timezone('Australia/Sydney')->onOneServer();
         $schedule->command('stays:fees')->dailyAt('08:20')->timezone('Australia/Sydney')->onOneServer();
     }
 

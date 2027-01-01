@@ -16,12 +16,16 @@ final readonly class Trip
 
     public static function from(Request $request): self
     {
-        $arrive = self::day($request->query('arrive'));
-        $leave = self::day($request->query('leave'));
-        $isGood = $arrive !== null && $leave !== null && $leave->greaterThan($arrive) && $arrive->greaterThanOrEqualTo(now('Australia/Perth')->startOfDay()->subDay()->toDateString()) && $arrive->diffInDays($leave) <= self::MOST_NIGHTS && $arrive->lessThan(now()->addYears(2));
-        $guests = $request->query('guests');
+        return self::of($request->query('arrive'), $request->query('leave'), $request->query('guests'));
+    }
 
-        return new self($isGood ? $arrive : null, $isGood ? $leave : null, is_string($guests) && ctype_digit($guests) ? max(1, min(50, (int) $guests)) : 2);
+    public static function of(mixed $arrive, mixed $leave, mixed $guests): self
+    {
+        $arrive = self::day($arrive);
+        $leave = self::day($leave);
+        $isGood = $arrive !== null && $leave !== null && $leave->greaterThan($arrive) && $arrive->greaterThanOrEqualTo(now('Australia/Perth')->startOfDay()->subDay()->toDateString()) && $arrive->diffInDays($leave) <= self::MOST_NIGHTS && $arrive->lessThan(now()->addYears(2));
+
+        return new self($isGood ? $arrive : null, $isGood ? $leave : null, is_scalar($guests) && ctype_digit((string) $guests) ? max(1, min(50, (int) $guests)) : 2);
     }
 
     public function nights(): int

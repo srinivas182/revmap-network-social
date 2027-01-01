@@ -60,8 +60,8 @@ function Back({ results, adverts }: { results: Results; adverts: Row[] }) {
         const before = map.get(key);
         const back = { leads: 0, won: 0, value: 0, used: 0 };
         for (const some of [before?.back, one.back]) if (some) for (const part of ['leads', 'won', 'value', 'used'] as const) back[part] += some[part];
-        return map.set(key, { ...(before ?? one), back, places: (before?.places ?? 0) + 1 });
-    }, new Map<string, Row & { places: number }>()).values()];
+        return map.set(key, { ...(before ?? one), back, codes: [...new Set([...(before?.codes ?? []), one.postcode])], spot: before && before.spot !== one.spot ? `${before.spot.split(' and ')[0]} and on stays` : one.spot });
+    }, new Map<string, Row & { codes: string[] }>()).values()];
     const rows = all.filter((one) => one.back && (one.back.leads > 0 || one.back.used > 0)).sort((a, b) => (b.back?.leads ?? 0) - (a.back?.leads ?? 0));
     return (
         <>
@@ -74,7 +74,7 @@ function Back({ results, adverts }: { results: Results; adverts: Row[] }) {
             ]} />
             {rows.length > 0 && <div className="mb-5 grid gap-4 xl:grid-cols-[1.5fr_1fr] xl:items-start xl:gap-5">
                 <Card title="What each advert brings"><DataTable caption="Each advert, what it cost and what came back" rows={rows} rowKey={(one) => one.id} empty={null} columns={[
-                    { key: 'advert', label: 'Advert', cell: (one) => <><strong className="block">{one.places === 1 ? one.postcode : `${one.places} postcodes`}, {one.spot}</strong><span className="text-ink-soft">{one.title}</span></> },
+                    { key: 'advert', label: 'Advert', cell: (one) => <><strong className="block">{one.codes.length === 1 ? one.postcode : `${one.codes.length} postcodes`}, {one.spot}</strong><span className="text-ink-soft">{one.title}</span></> },
                     { key: 'spent', label: 'Spent', right: true, cell: (one) => formatMoney(one.back?.used ?? 0) }, { key: 'leads', label: 'Leads', right: true, cell: (one) => formatNumber(one.back?.leads ?? 0) },
                     { key: 'each', label: 'For one lead', right: true, cell: (one) => (one.back?.leads ? formatMoney(Math.round(one.back.used / one.back.leads)) : '–') }, { key: 'won', label: 'Won', right: true, cell: (one) => formatNumber(one.back?.won ?? 0) },
                     { key: 'value', label: 'Came back', right: true, cell: (one) => (one.back?.value ? `$${formatNumber(one.back.value)}` : '–') },
@@ -89,10 +89,12 @@ function Back({ results, adverts }: { results: Results; adverts: Row[] }) {
 function together(adverts: Row[]): Row[][] {
     const groups = new Map<string, Row[]>();
     for (const one of adverts) { const key = one.campaign === null ? `one-${one.id}` : `${one.campaign}${one.starts}${one.state}`; groups.set(key, [...(groups.get(key) ?? []), one]); }
-    return [...groups.values()].map((some) => some.sort((a, b) => a.postcode.localeCompare(b.postcode)));
+    return [...groups.values()].map((some) => some.sort((a, b) => a.postcode.localeCompare(b.postcode) || Number(a.spot.startsWith('Stays')) - Number(b.spot.startsWith('Stays'))));
 }
 
 function One({ all, open }: { all: Row[]; open: boolean }) {
+    const codes = new Set(all.map((some) => some.postcode)).size;
+    const both = new Set(all.map((some) => some.spot)).size > 1;
     const one = all[0] as Row;
     const sum = (key: 'views' | 'clicks' | 'visits') => all.reduce((total, some) => total + some[key], 0);
     const next = all.reduce((total, some) => total + (some.next?.price ?? 0), 0);
@@ -107,14 +109,14 @@ function One({ all, open }: { all: Row[]; open: boolean }) {
                     <div className="flex flex-wrap items-center gap-2"><Badge tone={tone}>{word}</Badge>{soon && <span className="font-semibold text-warn">{one.daysLeft === 1 ? 'Last day' : `${one.daysLeft} days left`}</span>}</div>
                     <h2 className="mt-1.5 text-lg font-bold wrap-anywhere">{one.title}</h2>
                     <p className="text-ink-soft">{one.business}</p>
-                    <p className="mt-1"><strong className="font-semibold">{all.length === 1 ? one.postcode : `${all.length} postcodes`}</strong>, {one.spot}. {formatDay(one.starts)} to {formatDay(one.ends)}</p>
+                    <p className="mt-1"><strong className="font-semibold">{codes === 1 ? one.postcode : `${codes} postcodes`}</strong>, {both ? `${one.spot}, and on stays` : one.spot}. {formatDay(one.starts)} to {formatDay(one.ends)}</p>
                 </div>
             </div>
             {one.offer && <p className="mt-3 rounded-control bg-good-soft px-4 py-2.5"><strong className="text-good">{one.offer}</strong>{one.offerUntil && ` until ${formatDay(one.offerUntil)}`}</p>}
             {one.isChecking && <div className="mt-3"><Notice>We are checking your change. This one shows until then.</Notice></div>}
             {one.state === 'resting' && <div className="mt-3"><Notice tone="warn">Not showing. Your place stays yours, and the days go on.</Notice></div>}
             {one.reason && <div className="mt-3"><Notice tone="warn">{one.reason}</Notice></div>}
-            {all.length > 1 ? <details className="mt-4 border-t border-line pt-1"><summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 font-medium"><span>{all.map((some) => some.postcode).slice(0, 4).join(', ')}{all.length > 4 && ` and ${all.length - 4} more`}</span><span className="text-action-dark underline">Compare them</span></summary><DataTable caption="Each postcode" rows={all} rowKey={(some) => some.id} empty={null} columns={[{ key: 'code', label: 'Postcode', cell: (some) => some.postcode }, { key: 'seen', label: 'Seen', right: true, cell: (some) => formatNumber(some.views) }, { key: 'opened', label: 'Opened', right: true, cell: (some) => formatNumber(some.clicks) }, { key: 'site', label: 'Website', right: true, cell: (some) => formatNumber(some.visits) }, { key: 'leads', label: 'Leads', right: true, cell: (some) => formatNumber(some.back?.leads ?? 0) }]} /></details> : null}
+            {all.length > 1 ? <details className="mt-4 border-t border-line pt-1"><summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 font-medium"><span>{[...new Set(all.map((some) => some.postcode))].slice(0, 4).join(', ')}{codes > 4 && ` and ${codes - 4} more`}</span><span className="text-action-dark underline">Compare them</span></summary><DataTable caption="Each postcode" rows={all} rowKey={(some) => some.id} empty={null} columns={[{ key: 'code', label: 'Postcode', cell: (some) => (both ? `${some.postcode}, ${some.spot.startsWith('Stays') ? 'stays' : 'properties'}` : some.postcode) }, { key: 'seen', label: 'Seen', right: true, cell: (some) => formatNumber(some.views) }, { key: 'opened', label: 'Opened', right: true, cell: (some) => formatNumber(some.clicks) }, { key: 'site', label: 'Website', right: true, cell: (some) => formatNumber(some.visits) }, { key: 'leads', label: 'Leads', right: true, cell: (some) => formatNumber(some.back?.leads ?? 0) }]} /></details> : null}
             {sum('views') > 0 && <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3">{([['Seen', sum('views')], ['Opened', sum('clicks')], ['Website', sum('visits')]] as const).map(([label, value]) => <div key={label}><dt className="text-ink-soft">{label}</dt><dd className="text-xl font-bold">{formatNumber(value)}</dd></div>)}</dl>}
             {one.mayRenew && <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-2"><span><span className="block font-medium">Go on by itself</span><span className="text-sm text-ink-soft">{one.next ? `${formatMoney(next)} on ${formatDay(one.next.on)}, from your card` : one.renews ? 'We tell you the price 7 days before the end' : `Ends on ${formatDay(one.ends)}`}</span></span><Toggle on={one.renews} label={`Go on by itself for ${one.title}`} onChange={(on) => router.put(`/my-adverts/${one.id}/renew`, { on }, { preserveScroll: true })} /></div>}
             {one.back && one.hasSite && ['live', 'planned', 'waiting', 'resting'].includes(one.state) && <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-2"><span><span className="block font-medium">Ask for a quote only</span><span className="text-sm text-ink-soft">{one.quoteOnly ? 'Your website is not offered' : 'People can choose your website too'}</span></span><Toggle on={one.quoteOnly} label={`Quote only for ${one.postcode}, ${one.spot}`} onChange={(only) => router.put(`/my-adverts/${one.id}/quote`, { only }, { preserveScroll: true })} /></div>}

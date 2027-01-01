@@ -58,7 +58,7 @@ final class Nights
         $table = [];
 
         foreach ($ids as $id) {
-            $table[$id] = array_map(fn (?int $calendar): ?string => $calendar === null ? null : ($names[$calendar] ?? null), $this->spread(array_values(($blocks->get($id) ?? collect())->all()), $from, $until));
+            $table[$id] = array_map(fn (?int $calendar): ?string => $calendar === null ? null : ($names[$calendar] ?? 'A guest'), $this->spread(array_values(($blocks->get($id) ?? collect())->all()), $from, $until));
         }
 
         return $table;
@@ -71,7 +71,7 @@ final class Nights
     {
         DB::transaction(function () use ($stay, $first, $leave, $open): void {
             Stay::query()->whereKey($stay->id)->lockForUpdate()->value('id');
-            $own = Block::query()->where('stay_id', $stay->id)->whereNull('calendar_id')->where('starts', '<=', $leave->toDateString())->where('ends', '>=', $first->toDateString())->orderBy('starts')->get();
+            $own = Block::query()->where('stay_id', $stay->id)->whereNull('calendar_id')->whereNull('trip_id')->where('starts', '<=', $leave->toDateString())->where('ends', '>=', $first->toDateString())->orderBy('starts')->get();
             $spans = [];
 
             foreach ($own as $one) {
@@ -142,7 +142,7 @@ final class Nights
 
         foreach ($blocks as $one) {
             for ($day = $one->starts->max($from); $day->lessThan($one->ends) && $day->lessThan($until); $day = $day->addDay()) {
-                $nights[$day->toDateString()] ??= $one->calendar_id;
+                $nights[$day->toDateString()] ??= $one->trip_id !== null ? 0 : $one->calendar_id;
             }
         }
 

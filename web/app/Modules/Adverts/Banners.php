@@ -16,17 +16,42 @@ final readonly class Banners implements SiteBanners
 
     public function forSearch(): array
     {
-        return array_values(Banner::showing()->whereJsonContains('places', BannerPlace::Search->value)->limit(self::SEARCH)->get()->map($this->show(...))->all());
+        return $this->list(BannerPlace::Search);
+    }
+
+    public function forStaySearch(): array
+    {
+        return $this->list(BannerPlace::StaySearch);
+    }
+
+    public function forStay(): array
+    {
+        return $this->first(['middle' => BannerPlace::StayMiddle, 'side' => BannerPlace::StaySide]);
+    }
+
+    /** @return list<array{id: int, title: string, picture: string, width: int, height: int}> */
+    private function list(BannerPlace $place): array
+    {
+        return array_values(Banner::showing()->whereJsonContains('places', $place->value)->limit(self::SEARCH)->get()->map($this->show(...))->all());
     }
 
     public function forHome(): array
     {
+        return $this->first(['middle' => BannerPlace::Middle, 'floor' => BannerPlace::Floor, 'side' => BannerPlace::Side]);
+    }
+
+    /**
+     * @param  array<string, BannerPlace>  $places
+     * @return array<string, array{id: int, title: string, picture: string, width: int, height: int}>
+     */
+    private function first(array $places): array
+    {
         $all = Banner::showing()->limit(100)->get();
         $found = [];
 
-        foreach ([BannerPlace::Middle, BannerPlace::Floor, BannerPlace::Side] as $place) {
+        foreach ($places as $name => $place) {
             $one = $all->first(fn (Banner $some): bool => in_array($place->value, $some->places, true));
-            $one === null || $found[$place->value] = $this->show($one);
+            $one === null || $found[$name] = $this->show($one);
         }
 
         return $found;

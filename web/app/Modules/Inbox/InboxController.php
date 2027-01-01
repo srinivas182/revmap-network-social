@@ -73,7 +73,7 @@ final class InboxController
         return Inertia::render('inbox/index', [
             ...$this->list($user, $request, $this->splits() ? $side === ($this->asks() ? Side::Asker : Side::Agent) && $thread->isEnquiry() : null),
             'thread' => [
-                'id' => $thread->id, 'kind' => $thread->kind, 'side' => $side->value, 'name' => $this->title($thread, $side), 'about' => $thread->about, 'isClosed' => $thread->closed_at !== null, 'isBlocked' => $thread->is_blocked, 'dueAt' => $thread->isSupport() && $thread->waits_since !== null ? $thread->due_at?->toIso8601String() : null, 'helped' => $thread->helped,
+                'id' => $thread->id, 'kind' => $thread->kind, 'side' => $side->value, 'name' => $this->title($thread, $side), 'about' => $thread->about, 'isClosed' => $thread->closed_at !== null, 'isBlocked' => $thread->is_blocked, 'hasEnded' => $thread->hasEnded(), 'dueAt' => $thread->isSupport() && $thread->waits_since !== null ? $thread->due_at?->toIso8601String() : null, 'helped' => $thread->helped,
                 'home' => $thread->topic === 'home' && $thread->subject_id !== null ? "/property/{$thread->subject_id}" : null, 'lead' => $isAgent && $thread->lead_id !== null && $features->enabled('leads.on', $user) ? "/leads/{$thread->lead_id}" : null, 'guest' => $isAgent ? $thread->guest_email : null, 'canBlock' => ! $thread->isSupport(), 'waitsForAnswer' => $thread->waitsForAnswer($side),
                 ...$this->bubbles->of($thread, $user, $side, $this->file(...)), 'seenTo' => $read === [] ? 0 : max(array_column($read, 'read')),
             ],
@@ -212,7 +212,7 @@ final class InboxController
         $like = '%'.addcslashes($search, '%_\\').'%';
         $rows = $this->door->threads($user)->leftJoin('thread_people as me', fn ($join) => $join->on('me.thread_id', '=', 'threads.id')->where('me.user_id', $user->id))
             ->when($isAsked !== null, function (Builder $query) use ($isAsked): void {
-                $enquiry = fn (Builder $one): Builder => $one->where('threads.kind', 'chat')->where('threads.topic', '<>', Thread::PERSON)->where(fn (Builder $any) => $this->asks() ? $any->where('me.side', 'asker') : $any->whereNull('me.side')->orWhere('me.side', 'agent'));
+                $enquiry = fn (Builder $one): Builder => $one->where('threads.kind', 'chat')->where('threads.topic', '<>', Thread::PERSON)->where('threads.topic', '<>', Thread::STAY)->where(fn (Builder $any) => $this->asks() ? $any->where('me.side', 'asker') : $any->whereNull('me.side')->orWhere('me.side', 'agent'));
                 $isAsked ? $query->where($enquiry) : $query->whereNot($enquiry);
             })
             ->when($show === 'done', fn (Builder $query) => $query->whereNotNull('closed_at'), fn (Builder $query) => $search === '' ? $query->whereNull('closed_at') : $query)

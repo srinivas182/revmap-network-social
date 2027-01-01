@@ -15,6 +15,8 @@ use Tests\Fixtures\Modules\Sender\HomeSold;
 
 beforeEach(function (): void {
     $this->app->instance(ModuleRegistry::class, new ModuleRegistry(base_path('tests/Fixtures/Modules'), 'Tests\\Fixtures\\Modules'));
+    // The first test of a run builds the tables, and that may have read the switches of the real modules.
+    $this->app->forgetInstance(Features::class);
     CountSales::$homes = [];
     CountSales::$broken = false;
     Queue::fake();
