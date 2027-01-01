@@ -50,7 +50,7 @@ final class EarlyController
             // People without a key read the suburb, the bedrooms and the day, when the agent wants that.
             'soon' => array_values(array_map(fn (PublicHome $home): array => ['suburb' => $home->suburb, 'state' => $home->state, 'beds' => $home->beds, 'opens' => (string) $phases->get($home->id)?->early_until->toIso8601String()], array_filter($all, fn (PublicHome $home): bool => $phases->get($home->id)?->is_teased === true && ! in_array($home->id, array_map(fn (PublicHome $one): int => $one->id, $mine), true)))),
             'isPro' => $isPro, 'areas' => $this->report->areas(), 'isFull' => $request->boolean('full'), 'seen' => count($friend), 'mostHomes' => Invite::HOMES, 'invites' => $user === null ? [] : $this->friends->mine($user), 'left' => $user === null ? 0 : $this->friends->left($user), 'usual' => app(Settings::class)->get('early.agent-days'),
-            'isMember' => $isMember, 'ends' => $isMember ? $pass->ends_at->toIso8601String() : null, 'signedIn' => $user !== null, 'canPay' => $this->till->isOpen($user), 'fits' => $fits,
+            'isMember' => $isMember, 'ends' => $isMember ? $pass->ends_at->toIso8601String() : null, 'signedIn' => $user !== null, 'canPay' => $this->till->isOpen($user) && $this->isWorth(count($all)), 'isEmpty' => ! $this->isWorth(count($all)), 'fits' => $fits,
             // The first three stand here. All of them are in the search, with the map and every filter.
             'mine' => count($mine),
             'homes' => array_map(fn (PublicHome $home): array => [...$home->card, 'visit' => $home->nextVisit, 'opens' => $phases->get($home->id)?->early_until->toIso8601String(), 'step' => $phases->get($home->id)?->step() ?? 'members', 'members' => $phases->get($home->id)?->agents_until?->toIso8601String()], array_slice($mine, 0, 3)),
@@ -58,6 +58,12 @@ final class EarlyController
             'days' => (int) app(Settings::class)->get('early.days'), 'packs' => array_map(fn (array $one): array => ['id' => $one['id'], 'name' => $one['name'], 'days' => (int) $one['rule']['days'], 'price' => $one['from'], 'later' => $one['later']], $this->till->shelf('early')),
             'wants' => ['places' => array_values(array_map(fn (Suburb $one): array => ['slug' => $one->slug, 'label' => $one->label()], $this->places->named($pass->wants['places'] ?? []))), 'most' => $pass->wants['most'] ?? null, 'beds' => $pass->wants['beds'] ?? null],
         ]);
+    }
+
+    /** Nobody pays for an empty page (Wes, 1 January 2027). */
+    private function isWorth(int $homes): bool
+    {
+        return $homes >= (int) app(Settings::class)->get('early.least-homes');
     }
 
     /** Where somebody goes after paying: the homes in the search, or the page that says when the next one opens. */
@@ -71,6 +77,7 @@ final class EarlyController
     public function buy(#[CurrentUser] User $user, Request $request): HttpResponse
     {
         abort_unless($this->early->isOn($user), 404);
+        abort_unless($this->isWorth(count($this->homes->allEarly(500))), 409, 'There are too few homes in Early Access now. Look again soon.');
         $id = (int) $request->validate(['product' => ['required', 'integer']])['product'];
         abort_unless(in_array($id, array_column($this->till->shelf('early'), 'id'), true), 404);
 

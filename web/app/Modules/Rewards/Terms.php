@@ -21,6 +21,9 @@ final readonly class Terms
     /** The checked activities of the reward model of Wes, version 6: only real steps earn, and looking does not. */
     public const TOP_POINTS = ['opened' => 0, 'asked' => 12, 'booked' => 20, 'came' => 32, 'offered' => 40, 'contract' => 45, 'bought' => 150];
 
+    /** More than this never fit when the least is 2% of all points. So 50 means: everyone who did real marketing. */
+    public const EVERYONE = 50;
+
     public const CREDITS = ['buyer', 'work', 'top'];
 
     public const STATES = ['VIC', 'NSW', 'QLD', 'SA', 'WA', 'TAS', 'ACT', 'NT'];
@@ -64,7 +67,7 @@ final readonly class Terms
     public static function read(array $input): array
     {
         $good = Validator::make($input, [
-            'name' => ['required', 'string', 'max:60'], 'kind' => ['required', Rule::in(['listing', 'advert', 'credits', 'offers'])], 'part' => ['required', Rule::in(['whole', 'fee', 'social'])],
+            'name' => ['required', 'string', 'max:60'], 'kind' => ['required', Rule::in(['listing', 'advert', 'credits', 'offers', 'early', RewardRule::ANY])], 'part' => ['required', Rule::in(['whole', 'fee', 'social'])],
             'shares' => ['required', 'array:'.implode(',', array_column(Who::cases(), 'value'))], 'shares.*' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
             'months' => ['nullable', 'integer', 'min:1', 'max:120'], 'release' => ['required', Rule::in(array_keys(self::RELEASES))], 'days' => ['required', 'integer', 'min:0', 'max:180'],
             'credit' => ['required', Rule::in(self::CREDITS)], 'points' => ['array:'.implode(',', array_keys(self::POINTS))], 'points.*' => ['nullable', 'integer', 'min:0', 'max:1000'], 'both' => ['required', Rule::in(['first', 'last', 'even'])], 'agency' => ['required', 'boolean'],
@@ -165,6 +168,12 @@ final readonly class Terms
         return ! isset($all[$sre]) || $people > $net ? Cents::divide($net, $this->shares) : [...$all, $sre => $net - $people];
     }
 
+    /** The same rule when nobody earns for sharing. That part stays with SRE. */
+    public function withoutSharers(): self
+    {
+        return self::from([...$this->toArray(), 'shares' => ['sre' => ($this->shares['sre'] ?? 0) + ($this->shares['sharer'] ?? 0), ...array_diff_key($this->shares, ['sre' => 1, 'sharer' => 1])]]);
+    }
+
     public function has(Who $who): bool
     {
         return ($this->shares[$who->value] ?? 0) > 0;
@@ -185,7 +194,7 @@ final readonly class Terms
     {
         $of = match ($part) {
             'fee' => 'the listing fee', 'social' => 'the social fee', default => match ($kind) {
-                'advert' => 'the price of a local advert', 'credits' => 'the price of AI credits', 'offers' => 'the price of an offer plan', default => 'the package price'
+                'advert' => 'the price of a local advert', 'credits' => 'the price of AI credits', 'offers' => 'the price of an offer plan', 'early' => 'the price of Early Access', RewardRule::ANY => 'everything else that a customer buys', default => 'the package price'
             }
         };
         $lines = [];
@@ -220,7 +229,7 @@ final readonly class Terms
         $points = implode(', ', array_filter(array_map(fn (string $step, int $points): string => $points === 0 ? '' : "{$step} {$points}", array_keys($this->points), $this->points)));
 
         return match ($this->credit) {
-            'buyer' => 'It goes to who brought the buyer.', 'top' => "It goes to the best {$this->top}, by points for every step of the people they brought: {$points}.", default => "It is divided by points, for each person they brought: {$points}.",
+            'buyer' => 'It goes to who brought the buyer.', 'top' => 'It goes to '.($this->top >= self::EVERYONE ? 'everyone who did real marketing' : "the best {$this->top}").", by points for every step of the people they brought: {$points}.", default => "It is divided by points, for each person they brought: {$points}.",
         };
     }
 

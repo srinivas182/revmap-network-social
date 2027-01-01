@@ -76,13 +76,16 @@ final class Engine
     {
         // A boost raises the bonus of a home, so the same rules divide it.
         $kind = $receipt->kind === 'boost' ? 'listing' : $receipt->kind;
-        $rules = RewardRule::query()->where(['status' => 'live', 'kind' => $kind])->orderBy('id')->get();
+        $rules = RewardRule::liveFor($kind);
         $chain = $rules->isEmpty() ? [] : $this->chain($receipt);
         $first = $rules->isEmpty() ? null : $this->receipts->firstPaid($receipt->payerId, $receipt->kind);
 
         foreach ($receipt->lines as $line) {
+            // The admin fee of a 30 day account is for the work of SRE. Nobody earns from it.
+            $own = fn (int $cents): int => intdiv($cents * 200 + 100 + ($line['fee'] ?? 0), 2 * (100 + ($line['fee'] ?? 0)));
+
             foreach ($rules as $rule) {
-                $base = $this->base($rule, $line['net'], $line['social']);
+                $base = $this->base($rule, $own($line['net']), $line['social']);
 
                 if ($base < 1) {
                     continue;
@@ -96,10 +99,13 @@ final class Engine
 
                 $terms = $rule->read()->forPackage($rule->part, $line['split'] ?? null);
                 $terms = $receipt->kind === 'boost' ? $terms->raised() : $terms;
-                $source = Source::query()->createOrFirst(['line_id' => $line['id'], 'rule_id' => $rule->id], ['terms' => ($line['split'] ?? null) === null ? null : $terms->toArray(), 'bill_id' => $receipt->billId, 'kind' => $kind, 'subject_id' => $line['subject'], 'about' => mb_substr($home === null ? $line['product'] : "{$line['product']}, {$home->fullAddress}", 0, 200), 'payer_id' => $receipt->payerId, 'user_id' => $receipt->userId, 'agency_id' => $receipt->agencyId, 'amount' => $base, 'paid_at' => $receipt->at]);
+                // Homes for rent are wanted more than they are there, so sharing one brings no bonus (Wes, 1 January 2027).
+                $isPlain = $home !== null && $home->isRental && ! $home->isBusiness && $terms->has(Who::Sharer) && ! (bool) $this->settings->get('rewards.rental-homes');
+                $terms = $isPlain ? $terms->withoutSharers() : $terms;
+                $source = Source::query()->createOrFirst(['line_id' => $line['id'], 'rule_id' => $rule->id], ['terms' => ($line['split'] ?? null) === null && ! $isPlain ? null : $terms->toArray(), 'bill_id' => $receipt->billId, 'kind' => $kind, 'subject_id' => $line['subject'], 'about' => mb_substr($home === null ? $line['product'] : "{$line['product']}, {$home->fullAddress}", 0, 200), 'payer_id' => $receipt->payerId, 'user_id' => $receipt->userId, 'agency_id' => $receipt->agencyId, 'amount' => $base, 'paid_at' => $receipt->at]);
 
                 if ($source->wasRecentlyCreated) {
-                    $full = $this->base($rule, $this->counted($line['net'], $line['gross']), $line['social']);
+                    $full = $this->base($rule, $this->counted($own($line['net']), $own($line['gross'])), $line['social']);
                     $rest = fn (int $of): int => $line['net'] === 0 ? 0 : intdiv($of * $line['rest'] + intdiv($line['net'], 2), $line['net']);
                     $this->share($source, $terms, $chain, $receipt, $first, $full, $rest($base), $rest($full));
                 }
@@ -384,25 +390,26 @@ final class Engine
     }
 
     /**
-     * Nobody shared the home, so SRE gives the bonus to one or two community groups near it (Wes, 30 December 2026).
+     * Nobody did marketing that counts. The bonus is paid all the same, in equal parts: to people whose link somebody opened, and to community groups near the home (Wes, 1 January 2027).
      *
+     * @param  list<int>  $people
      * @param  list<int>  $accounts
      */
-    public function give(Reward $pot, array $accounts, string $reason, User $by): void
+    public function give(Reward $pot, array $people, array $accounts, string $reason, User $by): void
     {
-        DB::transaction(function () use ($pot, $accounts, $reason, $by): void {
+        DB::transaction(function () use ($pot, $people, $accounts, $reason, $by): void {
             $pot = Reward::query()->with('source.rule')->where('status', 'check')->whereNull('user_id')->lockForUpdate()->findOrFail($pot->id);
             $pot->fill(['status' => 'divided', 'flags' => [], 'decided_by' => $by->id, 'decided_at' => now(), 'reason' => $reason])->save();
-            $even = array_fill_keys($accounts, 1);
+            $even = array_fill_keys([...$people, ...$accounts], 1);
             $rests = Cents::divide((int) $pot->rest, $even);
 
             foreach (Cents::divide($pot->amount - (int) $pot->rest, $even) as $account => $now) {
                 $cents = $now + $rests[$account];
-                $pot->source->rewards()->create(['parent_id' => $pot->id, 'who' => Who::Sharer, 'user_id' => $account, 'share' => intdiv($pot->share * $cents, max(1, $pot->amount)), 'amount' => $cents, 'rest' => $pot->rest === null ? null : $rests[$account], 'status' => 'ready', 'ready_on' => now(), 'ready_at' => now(), 'decided_by' => $by->id, 'decided_at' => now(), 'reason' => $reason, 'why' => ['Nobody shared this home, so SRE gives the bonus to a community group near it.']]);
+                $pot->source->rewards()->create(['parent_id' => $pot->id, 'who' => Who::Sharer, 'user_id' => $account, 'share' => intdiv($pot->share * $cents, max(1, $pot->amount)), 'amount' => $cents, 'rest' => $pot->rest === null ? null : $rests[$account], 'status' => 'ready', 'ready_on' => now(), 'ready_at' => now(), 'decided_by' => $by->id, 'decided_at' => now(), 'reason' => $reason, 'why' => [in_array($account, $people, true) ? 'You shared this home, and people opened your link. Nobody went further, so the bonus is divided equally.' : 'Nobody did more marketing for this home, so a part goes to a community group near it.']]);
             }
 
             $this->settle($pot->source);
-            $this->books->post($pot->source, 'ready', 'Given to a community group', $by->id);
+            $this->books->post($pot->source, 'ready', 'Divided equally', $by->id);
             $this->bonus((int) $pot->source->subject_id);
 
             foreach ($pot->source->rewards()->with(['user', 'source'])->where('parent_id', $pot->id)->get() as $one) {
@@ -432,7 +439,7 @@ final class Engine
         $this->events->record(new BonusChanged($listingId, intdiv($this->bonusNow($listingId), 100)));
     }
 
-    /** What the best five would share if the home were sold today, in cents. */
+    /** What the people who shared would get if the home were sold today, in cents. */
     public function bonusNow(int $listingId, bool $isWhole = false): int
     {
         $pots = Reward::query()->with('source.rule')->select('rewards.*')->orderBy('rewards.id')->join('reward_sources', 'reward_sources.id', '=', 'source_id')->where(['reward_sources.kind' => 'listing', 'subject_id' => $listingId, 'who' => Who::Sharer->value, 'status' => 'waiting'])->whereNull('parent_id')->get();

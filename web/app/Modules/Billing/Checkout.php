@@ -253,13 +253,14 @@ final class Checkout implements Packages, Till
             }
 
             $fee = intdiv($fee * $order->times * (100 - $order->off) + 50, 100);
-            $fee = $later ? self::later($fee, (int) $this->settings->get('billing.later-extra')) : $fee;
+            $extra = $later ? (int) $this->settings->get('billing.account-fee') : 0;
+            $fee = self::later($fee, $extra);
             $rule = $isWhole ? Rule::from([...$product->rules()->toArray(), 'first' => 100]) : $product->rules();
             $was += $rule->first($fee);
             $fee = $coupon?->percent !== null && in_array($coupon->product_id, [null, $product->id], true) ? intdiv($fee * (100 - $coupon->percent) + 50, 100) : $fee;
             $full = $rule->full($fee);
             $first = $rule->first($fee);
-            $lines[] = ['product_id' => $product->id, 'subject_id' => $order->subjectId, 'words' => mb_substr("{$product->name}: {$order->words}".($first < $full ? ' (first payment)' : ''), 0, 250), 'amount' => $first, 'full_amount' => $full, 'rule' => [...$rule->toArray(), ...($order->raise === null ? [] : ['raise' => $order->raise, 'base' => $order->base]), 'most' => $rule->full((int) ($product->kind === Kind::Listing ? $product->price()?->forHome((int) $order->value, $rule->campaign) : $fee)), ...($product->kind === Kind::Listing ? ['social' => $product->price()?->social((int) $order->value)] : [])]];
+            $lines[] = ['product_id' => $product->id, 'subject_id' => $order->subjectId, 'words' => mb_substr("{$product->name}: {$order->words}".($extra === 0 ? '' : ", with {$extra}% admin fee").($first < $full ? ' (first payment)' : ''), 0, 250), 'amount' => $first, 'full_amount' => $full, 'rule' => [...$rule->toArray(), ...($extra === 0 ? [] : ['fee' => $extra]), ...($order->raise === null ? [] : ['raise' => $order->raise, 'base' => $order->base]), 'most' => $rule->full((int) ($product->kind === Kind::Listing ? $product->price()?->forHome((int) $order->value, $rule->campaign) : $fee)), ...($product->kind === Kind::Listing ? ['social' => $product->price()?->social((int) $order->value)] : [])]];
         }
 
         // A fixed amount comes off what is paid now.
@@ -283,7 +284,7 @@ final class Checkout implements Packages, Till
         return $bill->load('lines');
     }
 
-    /** What it costs when somebody pays later, in cents. Whoever pays now pays less (Wes, 31 December 2026). */
+    /** What it costs when somebody pays later, in cents. An admin fee for the 30 day account, 5% (Wes, 1 January 2027). */
     public static function later(int $cents, int $extra): int
     {
         return intdiv($cents * (100 + $extra) + 50, 100);

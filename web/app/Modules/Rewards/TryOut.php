@@ -27,7 +27,7 @@ final class TryOut
         $sum = ['money' => 0, 'people' => 0, 'sre' => 0, 'unsold' => 0];
         $payments = 0;
 
-        foreach ($this->receipts->between(CarbonImmutable::now()->subDays($days), CarbonImmutable::now(), $rule->kind) as $receipt) {
+        foreach (array_merge(...array_map(fn (string $kind): array => $this->receipts->between(CarbonImmutable::now()->subDays($days), CarbonImmutable::now(), $kind), $rule->kinds())) as $receipt) {
             $chain = $this->engine->chain($receipt);
             $first = $terms->months === null ? null : $this->receipts->firstPaid($receipt->payerId, $receipt->kind);
             $over = $first !== null && $receipt->at->gte($first->addMonthsNoOverflow((int) $terms->months));

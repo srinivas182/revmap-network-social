@@ -167,7 +167,8 @@ final class Fees
 
             if ($full > $most) {
                 $plan->update(['rule' => [...$plan->rule, 'most' => $full]]);
-                $plan->parts()->create(['due_on' => Product::today(), 'amount' => $full - $most, 'why' => 'the difference, because the '.($rule->campaign?->isRental() ? 'rent' : 'price').' is now $'.number_format($value).': '.Bill::money($full).' less '.Bill::money($most)]);
+                $extra = (int) ($plan->rule['fee'] ?? 0);
+                $plan->parts()->create(['due_on' => Product::today(), 'amount' => Checkout::later($full - $most, $extra), 'why' => 'the difference, because the '.($rule->campaign?->isRental() ? 'rent' : 'price').' is now $'.number_format($value).': '.Bill::money($full).' less '.Bill::money($most).($extra === 0 ? '' : ", with {$extra}% admin fee")]);
             }
         }
     }

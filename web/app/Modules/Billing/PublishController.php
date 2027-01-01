@@ -55,7 +55,7 @@ final class PublishController
         $products = $every->filter(fn (Product $one): bool => $one->rules()->sells(self::buyer($role)));
         $values = $this->values($request);
         $payer = Payer::for($user, $role);
-        $extra = (int) app(Settings::class)->get('billing.later-extra');
+        $extra = (int) app(Settings::class)->get('billing.account-fee');
         // "Seller Paid" is for whoever sells a home for somebody else.
         $maySeller = ! $asked && in_array($role?->role, [Role::Agent, Role::Agency, Role::Staff], true) && $features->enabled('module.sellers', $user);
         $owners = $maySeller ? $sellers->sellers(array_column($homes, 'id')) : [];

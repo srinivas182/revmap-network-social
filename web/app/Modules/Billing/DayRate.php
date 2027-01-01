@@ -138,7 +138,9 @@ final readonly class DayRate implements UnusedDays
             $rule = Rule::from($plan->rule);
 
             if ($rule->campaign === Campaign::ExtendedSale && ! $rule->endsFree) {
-                $sum += (int) $plan->parts()->where('is_first', false)->where('status', '<>', 'dropped')->where(fn ($part) => $part->whereNull('bill_id')->orWhereNotIn('bill_id', Bill::query()->select('id')->whereNotNull('paid_at')))->sum('amount');
+                $part = (int) $plan->parts()->where('is_first', false)->where('status', '<>', 'dropped')->where(fn ($part) => $part->whereNull('bill_id')->orWhereNotIn('bill_id', Bill::query()->select('id')->whereNotNull('paid_at')))->sum('amount');
+                // Without the admin fee of a 30 day account, because nobody earns from it.
+                $sum += (int) round($part * 100 / (100 + (int) ($plan->rule['fee'] ?? 0)));
             }
         }
 

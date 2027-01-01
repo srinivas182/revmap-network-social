@@ -64,6 +64,7 @@ final class BoostsModule extends Module
             new SettingDefinition('boosts.helped', 'How many more people count as help, in %', 'Below this we say plainly that it did not help.', 'integer', 10, ['min:1', 'max:100'], normal: [5, 25]),
             new SettingDefinition('boosts.again', 'Same days again for free when it did not bring more people', 'Once for each purchase.', 'boolean', true),
             new SettingDefinition('early.campaign-days', 'Days of an Early Access campaign', 'All steps together. After them the home stays on the site until it is sold or taken off.', 'integer', 25, ['min:3', 'max:60'], normal: [14, 30]),
+            new SettingDefinition('early.least-homes', 'Sell Early Access only when this many homes are in it', 'With fewer homes nobody can buy it, so nobody pays for an empty page. 0 always sells.', 'integer', 1, ['min:0', 'max:1000'], normal: [0, 50]),
             new SettingDefinition('early.agent-days', 'Step 1: days for agents and buyers agents only', 'They see it as part of their subscription. The listing agent can change it for each home.', 'integer', 5, ['min:1', 'max:30'], normal: [2, 10]),
             new SettingDefinition('early.days', 'Step 2: days for paid members too', 'Then the home is open to everyone. The listing agent can change it for each home.', 'integer', 7, ['min:1', 'max:30'], normal: [3, 14]),
             new SettingDefinition('early.soon-days', 'Days in Coming soon after that', 'Then the home is live. 0 skips it, and then agents are not asked for it.', 'integer', 0, ['min:0', 'max:14']),

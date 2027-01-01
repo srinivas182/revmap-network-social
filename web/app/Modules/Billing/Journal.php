@@ -69,7 +69,7 @@ final class Journal implements Receipts
                 // A boost raises the bonus of a home, so it is divided like the package of that home.
                 $split = $read->split ?? ($bill->kind === Kind::Boost ? Rule::from(FeePlan::query()->where('listing_id', $line->subject_id)->latest('id')->first()->rule ?? [])->split : null);
 
-                return ['id' => $line->id, 'split' => $split, 'product' => (string) $line->product?->name, 'subject' => $line->subject_id, 'net' => $net[$line->id], 'gross' => $gross[$line->id], 'social' => $bill->kind === Kind::Boost ? 10_000 : (isset($rule['social']) ? (int) $rule['social'] : null), 'rest' => $rest, 'back' => (int) ($lines[$line->id] ?? 0)];
+                return ['id' => $line->id, 'fee' => (int) ($rule['fee'] ?? 0), 'split' => $split, 'product' => (string) $line->product?->name, 'subject' => $line->subject_id, 'net' => $net[$line->id], 'gross' => $gross[$line->id], 'social' => $bill->kind === Kind::Boost ? 10_000 : (isset($rule['social']) ? (int) $rule['social'] : null), 'rest' => $rest, 'back' => (int) ($lines[$line->id] ?? 0)];
             })->all()), $bill->paid_at ?? $bill->created_at);
     }
 }

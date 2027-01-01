@@ -36,10 +36,33 @@ final class RewardsSamples implements AddsSamples, ProvidesSamples
             }
 
             $old->update(['status' => 'ended', 'ended_at' => now()]);
-            RewardRule::query()->create(['series' => $old->series, 'version' => 1 + (int) $series->max('version'), 'name' => $old->part === 'social' ? 'Socialiser Network Bonus: the best five who shared' : $old->name, 'kind' => 'listing', 'part' => $old->part, 'status' => 'live', 'live_at' => now(), 'tried_at' => now(), 'terms' => self::quick($old->part)]);
+            RewardRule::query()->create(['series' => $old->series, 'version' => 1 + (int) $series->max('version'), 'name' => $old->part === 'social' ? 'Socialiser Network Bonus: everyone who did real marketing' : $old->name, 'kind' => 'listing', 'part' => $old->part, 'status' => 'live', 'live_at' => now(), 'tried_at' => now(), 'terms' => self::quick($old->part)]);
         }
 
         $this->answers();
+        $this->everyone();
+    }
+
+    /** What Wes answered on 1 January 2027: everyone who did real marketing, and the line of the introducer for everything that is bought. */
+    private function everyone(): void
+    {
+        foreach (RewardRule::query()->where('status', 'live')->whereIn('kind', ['listing', 'advert'])->get() as $old) {
+            $new = match (true) {
+                $old->kind === 'listing' && $old->read()->credit === 'top' && $old->read()->top === 5 => ['name' => 'Socialiser Network Bonus: everyone who did real marketing', 'terms' => ['top' => Terms::EVERYONE, 'empty' => 'hold']],
+                $old->kind === 'advert' && $old->read()->shares === ['sre' => 8000, 'introducer' => 2000] => ['name' => $old->name, 'terms' => ['shares' => Split::ADVERT, 'months' => null]],
+                default => null,
+            };
+
+            if ($new !== null) {
+                $old->update(['status' => 'ended', 'ended_at' => now()]);
+                RewardRule::query()->create(['series' => $old->series, 'version' => 1 + (int) RewardRule::query()->where('series', $old->series)->max('version'), 'name' => $new['name'], 'kind' => $old->kind, 'part' => $old->part, 'status' => 'live', 'live_at' => now(), 'tried_at' => now(), 'terms' => Terms::from([...$old->terms, ...$new['terms']])->toArray()]);
+            }
+        }
+
+        if (RewardRule::query()->where('status', 'live')->exists() && RewardRule::query()->where('kind', RewardRule::ANY)->doesntExist()) {
+            $rule = RewardRule::query()->create(['name' => 'Everything else: who introduced the customer', 'kind' => RewardRule::ANY, 'part' => 'whole', 'status' => 'live', 'live_at' => now(), 'tried_at' => now(), 'terms' => Terms::from(['shares' => Split::ELSE, 'release' => 'paid', 'days' => 14, 'check' => 'none'])->toArray()]);
+            $rule->update(['series' => $rule->id]);
+        }
     }
 
     /** What Hitesh found in the old admin (30 December 2026). A rule that HQ changed itself stays. */
@@ -75,8 +98,9 @@ final class RewardsSamples implements AddsSamples, ProvidesSamples
 
         foreach ([
             ['Seller side listing bonus: who referred the payer', 'listing', 'fee', self::quick('fee')],
-            ['Socialiser Network Bonus: the best five who shared', 'listing', 'social', self::quick('social')],
-            ['Local adverts: who introduced the business', 'advert', 'whole', ['shares' => ['sre' => 8000, 'introducer' => 2000], 'months' => 12, 'release' => 'paid', 'days' => 14, 'check' => 'none']],
+            ['Socialiser Network Bonus: everyone who did real marketing', 'listing', 'social', self::quick('social')],
+            ['Local adverts: who introduced the business', 'advert', 'whole', ['shares' => Split::ADVERT, 'release' => 'paid', 'days' => 14, 'check' => 'none']],
+            ['Everything else: who introduced the customer', RewardRule::ANY, 'whole', ['shares' => Split::ELSE, 'release' => 'paid', 'days' => 14, 'check' => 'none']],
         ] as [$name, $kind, $part, $terms]) {
             $rule = RewardRule::query()->create(['name' => $name, 'kind' => $kind, 'part' => $part, 'status' => 'live', 'live_at' => now()->subDays(80), 'tried_at' => now()->subDays(81), 'terms' => Terms::from($terms)->toArray()]);
             $rule->update(['series' => $rule->id]);

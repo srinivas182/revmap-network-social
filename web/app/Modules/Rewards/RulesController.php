@@ -26,8 +26,9 @@ final class RulesController
     /** From the business plan of 24 December, and for a listing the split of Wes of 30 December. They are drafts until someone approves them. */
     private const STARTERS = [
         ['Seller side listing bonus: who referred the payer', 'listing', 'fee', null],
-        ['Socialiser Network Bonus: the best five who shared', 'listing', 'social', null],
-        ['Local adverts: who introduced the business', 'advert', 'whole', ['shares' => ['sre' => 8000, 'introducer' => 2000], 'months' => 12, 'release' => 'paid', 'days' => 14]],
+        ['Socialiser Network Bonus: everyone who did real marketing', 'listing', 'social', null],
+        ['Local adverts: who introduced the business', 'advert', 'whole', ['shares' => Split::ADVERT, 'release' => 'paid', 'days' => 14]],
+        ['Everything else: who introduced the customer', RewardRule::ANY, 'whole', ['shares' => Split::ELSE, 'release' => 'paid', 'days' => 14]],
     ];
 
     public function index(Settings $settings, Features $features): Response

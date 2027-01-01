@@ -33,7 +33,7 @@ final class AdminPackagesController
         return Inertia::render('billing/admin-packages', [
             'campaigns' => array_map(fn (Campaign $one): array => ['value' => $one->value, 'label' => $one->label(), 'rental' => $one->isRental(), 'byDay' => $one->byDay()], Campaign::cases()),
             'kinds' => array_map(fn (HomeKind $one): array => ['value' => $one->value, 'label' => $one->label()], HomeKind::cases()),
-            'numbers' => ['homes' => self::numbers($settings, ['billing.later-extra' => '%', 'billing.back-days' => 'days']), 'seen' => $settings->get('boosts.by-snb') ? self::numbers($settings, ['boosts.least' => '$', 'boosts.featured-from' => '%', 'boosts.days' => 'days']) : []],
+            'numbers' => ['homes' => self::numbers($settings, ['billing.account-fee' => '%', 'billing.back-days' => 'days']), 'seen' => $settings->get('boosts.by-snb') ? self::numbers($settings, ['boosts.least' => '$', 'boosts.featured-from' => '%', 'boosts.days' => 'days']) : []],
             'codesOn' => $features->audience('billing.codes') !== Audience::Off,
             'codes' => Coupon::query()->latest('id')->limit(50)->get()->map(fn (Coupon $one): array => ['id' => $one->id, 'code' => $one->code, 'percent' => $one->percent, 'amount' => $one->amount, 'product' => $one->product_id, 'ends' => $one->ends_on?->toDateString(), 'most' => $one->most, 'used' => $one->used(), 'on' => $one->is_on && $one->problem() === null]),
             'products' => Product::query()->with('prices')->whereRaw("not (kind = 'boost' and (rule->>'days')::int = 0)")->orderBy('kind')->orderBy('position')->orderBy('id')->get()->map(fn (Product $one): array => [

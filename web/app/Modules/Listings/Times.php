@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Listings;
 
 use App\Models\User;
+use App\Modules\Listings\Contracts\Kind;
 use App\Modules\Listings\Contracts\OpenTime;
 use App\Modules\Listings\Contracts\OpenTimes;
 use App\Modules\Listings\Contracts\VisitHome;
@@ -111,7 +112,7 @@ final class Times implements OpenTimes
 
         return new VisitHome(
             $home->id, $home->show_address ? $home->address() : $suburb, $home->address() ?: $suburb, HomeTime::zone($home->state), $home->by_owner ? 'the owner' : (implode(' at ', array_filter([$agent['name'] ?? $home->crm_agent['name'] ?? null, $agency['name'] ?? null])) ?: 'the agent'), $home->agent_id, $home->agency_id,
-            $agent['phone'] ?? $home->crm_agent['phone'] ?? $agency['phone'] ?? null, $home->priceLabel(), $home->is_rental, ($home->isShown() || $home->isEarly()) && ! in_array($home->status, [Status::Sold, Status::Let], true), $home->fromCrm(), "/property/{$home->id}", $home->isEarly(), $home->by_owner ? [] : $home->with_agents, $home->status === Status::ComingSoon,
+            $agent['phone'] ?? $home->crm_agent['phone'] ?? $agency['phone'] ?? null, $home->priceLabel(), $home->is_rental, ($home->isShown() || $home->isEarly()) && ! in_array($home->status, [Status::Sold, Status::Let], true), $home->fromCrm(), "/property/{$home->id}", $home->isEarly(), $home->by_owner ? [] : $home->with_agents, $home->status === Status::ComingSoon, $home->kind === Kind::Commercial,
         );
     }
 }
