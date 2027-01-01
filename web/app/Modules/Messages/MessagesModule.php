@@ -16,6 +16,7 @@ use App\Platform\Modules\Module;
 use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Mail;
 use Inertia\Inertia;
 
@@ -93,6 +94,8 @@ final class MessagesModule extends Module
 
     public function boot(): void
     {
+        Broadcast::channel('person.{id}', fn (User $user, int $id): bool => $user->id === $id);
+
         Inertia::share('myNews', function (): ?array {
             $user = auth()->user();
 

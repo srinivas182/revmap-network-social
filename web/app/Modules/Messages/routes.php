@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Models\User;
 use App\Modules\Messages\AlertsController;
 use App\Modules\Messages\LettersController;
 use Illuminate\Support\Facades\Broadcast;
@@ -39,4 +38,4 @@ Route::middleware(['auth', 'staff:pages'])->prefix('admin/emails')->controller(L
 
 // Everyone listens to their own line only.
 Broadcast::routes(['middleware' => ['web', 'auth']]);
-Broadcast::channel('person.{id}', fn (User $user, int $id): bool => $user->id === $id);
+// Who may listen stands in MessagesModule::boot: a server keeps its routes ready made, and then this file is not read.
