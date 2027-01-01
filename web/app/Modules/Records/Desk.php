@@ -13,7 +13,7 @@ final readonly class Desk
 {
     public function __construct(private OwnerCards $cards) {}
 
-    /** @return array{Record, array{id: int, address: string, facts: array<string, mixed>, listing: int|null, isFixed: bool}} */
+    /** @return array{Record, array{id: int, address: string, facts: array<string, mixed>, listing: int|null, isFixed: bool, isForOther: bool}} */
     public function open(User $user, int $cardId): array
     {
         $card = $this->cards->find($user, $cardId) ?? abort(404);
@@ -29,7 +29,7 @@ final readonly class Desk
             $record = Record::query()->firstOrCreate(['card_id' => $card['id']], ['user_id' => $user->id, 'plan' => $card['facts']['hope'] === null ? 'keep' : 'sell']);
 
             if ($record->wasRecentlyCreated && $card['facts']['kind'] !== 'land') {
-                foreach (Lists::first($card['facts']['beds'], $card['facts']['baths']) as $at => [$kind, $name]) {
+                foreach ($card['facts']['kind'] === 'commercial' ? Lists::SHOP : Lists::first($card['facts']['beds'], $card['facts']['baths']) as $at => [$kind, $name]) {
                     $record->rooms()->create(['kind' => $kind, 'name' => $name, 'position' => $at]);
                 }
             }

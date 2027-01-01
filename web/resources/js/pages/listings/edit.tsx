@@ -252,7 +252,7 @@ function Details({ listing, options, zone }: { listing: Listing; options: Option
     const [open, setOpen] = useState<string | null>(options.features[0]?.label ?? null);
     const known = options.features.flatMap((group) => group.items);
     const others = [...new Set([...listing.features, ...form.data.features])].filter((one) => !known.includes(one));
-    const groups = [...options.features, ...(others.length > 0 ? [{ label: 'Also', items: others }] : [])];
+    const groups = [...options.features.filter((one) => one.label !== 'Commercial' || ['commercial', 'business'].includes(listing.kind)), ...(others.length > 0 ? [{ label: 'Also', items: others }] : [])];
     const flip = (feature: string) => form.setData('features', form.data.features.includes(feature) ? form.data.features.filter((one) => one !== feature) : [...form.data.features, feature]);
     return (
         <form {...step} className="space-y-6">

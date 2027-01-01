@@ -15,6 +15,7 @@ Route::prefix('calculators')->controller(CalculatorsController::class)->group(fu
 
 Route::middleware(['auth', 'module:tools.checks'])->group(function (): void {
     Route::controller(HomesController::class)->prefix('my-homes')->group(function (): void {
+        Route::post('/own/{card}', 'own')->whereNumber('card')->middleware('throttle:form');
         Route::get('/', 'index');
         Route::post('/', 'add')->middleware('throttle:form');
         Route::put('/{id}', 'update')->whereNumber('id')->middleware('throttle:form');

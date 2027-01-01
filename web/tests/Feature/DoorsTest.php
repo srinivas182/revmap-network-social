@@ -172,6 +172,8 @@ const OPEN_DOORS = [
     'GET papers/home/{home}', 'GET papers/{id}/file', 'GET papers/get/{home}', 'POST papers/join/{home}',
     // A helper of an owner: a link of 40 signs that ends, for the rooms that the owner chose, and only what the helper added.
     'GET property-card/help/{token}', 'GET property-card/help/{token}/photos/{key}', 'POST property-card/help/{token}/photos', 'DELETE property-card/help/{token}/photos/{key}', 'PUT property-card/help/{token}/rooms/{room}', 'POST property-card/help/{token}/things',
+    // Soldly sends the card of a seller, signed with the key of both sides. It opens nothing: the seller signs in to take it.
+    'POST soldly/cards', 'POST soldly/cards/{arrival}/photos',
     // Counts what a visitor does on the page of a home. It gives nothing back.
     'POST pulse/{home}',
 ];
@@ -237,5 +239,5 @@ it('takes changes only from our own pages', function (): void {
         ->reject(fn (Door $door): bool => array_filter(rules($door), fn (string $one): bool => str_contains($one, 'PreventRequestForgery') || str_contains($one, 'ValidateCsrfToken')) !== [])->map(named(...))->unique()->sort()->values()->all();
 
     // The first asks who you are and changes nothing. The others prove themselves with their own secret or signature. Stopping a campaign has 40 secret letters in its address, and can only stop emails.
-    expect($machines)->toBe(['GET broadcasting/auth', 'POST campaigns/stop/{token}', 'POST feeds-door', 'POST feeds/{token}', 'POST hooks/email/{key}', 'POST soldly/news', 'POST stripe/news']);
+    expect($machines)->toBe(['GET broadcasting/auth', 'POST campaigns/stop/{token}', 'POST feeds-door', 'POST feeds/{token}', 'POST hooks/email/{key}', 'POST soldly/cards', 'POST soldly/cards/{arrival}/photos', 'POST soldly/news', 'POST stripe/news']);
 });

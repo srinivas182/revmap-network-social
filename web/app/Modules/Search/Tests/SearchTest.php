@@ -262,7 +262,7 @@ it('counts the homes with each feature, whatever is ticked already', function ()
     ($this->home)(['features' => ['Pool', 'Wine cellar']]);
     ($this->home)(['street_number' => '5', 'features' => ['Pool']]);
     $this->getJson('/search/features?features=Wine%20cellar')->assertOk()->assertExactJson(['Pool' => 2, 'Wine cellar' => 1]);
-    $this->get('/search')->assertInertia(fn ($page) => $page->where('groups.0.label', 'General')->where('groups.5.label', 'Accessibility')->has('groups', 6)->has('spots', 2));
+    $this->get('/search')->assertInertia(fn ($page) => $page->where('groups.0.label', 'General')->where('groups.5.label', 'Accessibility')->where('groups.6.label', 'Commercial')->has('groups', 7)->has('spots', 2));
 });
 
 it('shows homes with some of the features when none has them all, and says which', function (): void {

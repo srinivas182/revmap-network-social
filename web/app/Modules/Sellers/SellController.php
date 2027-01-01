@@ -37,7 +37,7 @@ final class SellController
 
     public function index(#[CurrentUser] User $user, Numbers $numbers): Response
     {
-        $cards = Card::query()->with(['proofs', 'asks'])->where('user_id', $user->id)->orderByDesc('id')->get();
+        $cards = Card::query()->with(['proofs', 'asks'])->where(['user_id' => $user->id, 'is_for_other' => false])->orderByDesc('id')->get();
         $links = Seller::query()->where(['user_id' => $user->id, 'status' => 'active'])->orderByDesc('id')->pluck('listing_id')->map(fn (mixed $id): int => (int) $id)->all();
         $homes = $this->homes->of(array_values(array_unique([...$links, ...$cards->pluck('listing_id')->filter()->all()])));
         $agents = $this->people->agents(array_values(array_unique(array_filter(array_map(fn (SoldHome $one): ?int => $one->byOwner ? null : $one->agentId, $homes)))));
@@ -209,7 +209,7 @@ final class SellController
         $input = $request->validate(['version' => ['required', 'integer'], 'ticked' => ['array'], 'ticked.*' => ['integer', 'distinct']]);
 
         $listing = DB::transaction(function () use ($user, $input, $desk, $id): int {
-            $card = Card::query()->with(['proofs', 'asks'])->where('user_id', $user->id)->lockForUpdate()->findOrFail($id);
+            $card = Card::query()->with(['proofs', 'asks'])->where(['user_id' => $user->id, 'is_for_other' => false])->lockForUpdate()->findOrFail($id);
             $rule = StateRule::query()->findOrFail($card->state);
             $wrong = match (true) {
                 ! $rule->is_open => 'Selling without an agent is not open in your state now.', $rule->version !== (int) $input['version'] => 'The steps changed. Please read them again.', count($input['ticked'] ?? []) !== count($rule->before) => 'Tick each step first.',
@@ -308,7 +308,7 @@ final class SellController
 
     private function find(User $user, int $id): Card
     {
-        return Card::query()->with(['proofs', 'asks.agent:id,name'])->where('user_id', $user->id)->findOrFail($id);
+        return Card::query()->with(['proofs', 'asks.agent:id,name'])->where(['user_id' => $user->id, 'is_for_other' => false])->findOrFail($id);
     }
 
     private function own(User $user, int $id): Ask
