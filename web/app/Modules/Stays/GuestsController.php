@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as AnyResponse;
@@ -15,20 +16,20 @@ use Symfony\Component\HttpFoundation\Response as AnyResponse;
 /** The guests of an owner: who says that they booked, who comes, and what they need to get in. */
 final class GuestsController
 {
-    public function __construct(private readonly Desk $desk, private readonly Trips $trips, private readonly OwnerStripe $stripe) {}
+    public function __construct(private readonly Desk $desk, private readonly Trips $trips, private readonly OwnerStripe $stripe, private readonly TripMoney $money) {}
 
     public function index(#[CurrentUser] User $user, Request $request, Reviews $reviews): Response
     {
         $back = $request->query('stripe') !== null && $this->stripe->look($user->id);
         $stays = Stay::query()->where('user_id', $user->id)->whereNotNull('title')->orderBy('title')->get();
-        $trips = StayTrip::query()->with(['stay.photos', 'guest'])->whereIn('stay_id', $stays->modelKeys())->whereIn('status', ['asked', 'confirmed', 'cancelled'])->where('leave', '>=', Nights::today()->subDays(400)->toDateString())->orderBy('arrive')->limit(500)->get();
+        $trips = StayTrip::query()->with(['stay.photos', 'guest'])->whereIn('stay_id', $stays->modelKeys())->whereIn('status', ['asked', 'confirmed', 'cancelled'])->where(fn ($one) => $one->whereNull('extends_id')->orWhere('status', 'asked'))->where('leave', '>=', Nights::today()->subDays(400)->toDateString())->orderBy('arrive')->limit(500)->get();
 
         $wrote = array_flip(Review::query()->where('side', 'owner')->whereIn('stay_trip_id', $trips->modelKeys())->pluck('stay_trip_id')->all());
 
         return Inertia::render('stays/guests', [
             'reviews' => Review::open()->with(['trip.guest', 'trip.stay'])->whereIn('stay_id', $stays->modelKeys())->orderByDesc('shown_at')->limit(50)->get()->map(fn (Review $one): array => ['id' => $one->id, 'name' => $one->trip->guest->firstName(), 'stay' => $one->trip->stay->name(), 'stars' => $one->stars, 'words' => $one->words, 'answer' => $one->answer])->values(),
             'today' => Nights::today()->toDateString(),
-            'trips' => $trips->map(fn (StayTrip $one): array => ['id' => $one->id, 'stay' => $one->stay->name(), 'photo' => $one->stay->photos->first()?->url('s'), 'guest' => $one->status === 'asked' ? $one->guest->firstName() : $one->guest->name, 'arrive' => $one->arrive->toDateString(), 'leave' => $one->leave->toDateString(), 'nights' => $one->nights(), 'guests' => $one->guests, 'total' => $one->total, 'paid' => $one->paid, 'status' => $one->status, 'thread' => $one->thread_id, 'mayRate' => $reviews->isOpen($one) && ! isset($wrote[$one->id]), 'stars' => $one->status === 'asked' ? $reviews->guest($one->guest_id) : null])->values(),
+            'trips' => $trips->map(fn (StayTrip $one): array => ['id' => $one->id, 'stay' => $one->stay->name(), 'photo' => $one->stay->photos->first()?->url('s'), 'guest' => $one->status === 'asked' ? $one->guest->firstName() : $one->guest->name, 'arrive' => $one->arrive->toDateString(), 'leave' => $one->leave->toDateString(), 'nights' => $one->nights(), 'guests' => $one->guests, 'total' => $one->total, 'paid' => $one->paid, 'isLonger' => $one->extends_id !== null, 'endedByOwner' => $one->ended_by_owner, 'kept' => $one->paid === null ? 0 : $this->money->kept($one), 'byRule' => $one->status === 'cancelled' && $one->paid !== null ? $this->money->byRule($one) : null, 'status' => $one->status, 'thread' => $one->thread_id, 'mayRate' => $reviews->isOpen($one) && ! isset($wrote[$one->id]), 'stars' => $one->status === 'asked' ? $reviews->guest($one->guest_id) : null])->values(),
             'stays' => $stays->map(fn (Stay $one): array => ['id' => $one->id, 'name' => $one->name(), 'guide' => [...['way' => '', 'door' => '', 'wifi' => '', 'tips' => ''], ...($one->guide ?? [])]])->values(),
             'stripe' => $back ? 'ready' : $this->stripe->state($user->id),
         ]);
@@ -40,14 +41,46 @@ final class GuestsController
         $trip = $this->mine($user, $id);
         $input['yes'] ? $this->trips->confirm($trip) : $this->trips->refuse($trip, (string) $input['words']);
 
-        return back()->with('message', $input['yes'] ? 'Confirmed. The nights are closed, and you can write to each other.' : 'Your guest hears it from us.');
+        return back()->with('message', $input['yes'] ? ($trip->extends_id === null ? 'Confirmed. The nights are closed, and you can write to each other.' : 'Done. The stay is longer now.') : 'Your guest hears it from us.');
     }
 
-    public function cancel(#[CurrentUser] User $user, int $id): RedirectResponse
+    /** The guest reads why. What they paid by card goes back at once. */
+    public function cancel(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
-        $this->trips->cancel($this->mine($user, $id), $user);
+        $input = $request->validate(['words' => ['required', 'string', 'min:5', 'max:300']], ['words.*' => 'Tell your guest why, in a few words.']);
+        $trip = $this->mine($user, $id);
+        abort_if($trip->status !== 'confirmed' || $trip->leave->lessThan(Nights::today()), 409, 'This stay is over.');
+        $this->trips->cancel($trip, $user, $input['words']);
+        $kept = $this->money->kept($trip->refresh());
 
-        return back()->with('message', 'Cancelled. The nights are open again. Give the money back as you agreed.');
+        if ($kept === 0) {
+            return back()->with('message', 'Cancelled. Your guest hears it, and the nights are open again.');
+        }
+
+        try {
+            $this->money->giveBack($trip, $kept);
+        } catch (ValidationException) {
+            return back()->with(['message' => 'Cancelled, but Stripe did not send the money back. Press “Give money back” under Before.', 'tone' => 'bad']);
+        }
+
+        return back()->with('message', 'Cancelled. '.Fees::money($kept).' goes back to your guest.');
+    }
+
+    /** After a stay was cancelled. The rule of the owner gives the number, and the owner may give more. */
+    public function back(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $input = $request->validate(['dollars' => ['required', 'numeric', 'min:1', 'max:200000', 'decimal:0,2']], ['dollars.*' => 'Type how much goes back.']);
+        $trip = $this->mine($user, $id);
+        abort_unless($trip->status === 'cancelled', 409);
+        $cents = (int) round((float) $input['dollars'] * 100);
+
+        try {
+            $this->money->giveBack($trip, $cents);
+        } catch (ValidationException $problem) {
+            throw ValidationException::withMessages(['dollars' => $problem->getMessage()]);
+        }
+
+        return back()->with('message', Fees::money($cents).' goes back to your guest.');
     }
 
     /** What a guest needs to get there and get in. */
