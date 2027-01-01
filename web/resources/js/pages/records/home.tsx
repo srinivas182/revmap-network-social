@@ -11,15 +11,16 @@ import { say } from '@/ui/toast';
 import { addPhoto, photoAt, save, type Choices } from './parts';
 import { DoneRing, Pick } from './pick';
 import { ForOwner, MyAgent, type Agent, type Gift } from './agent';
+import { News, type Fresh } from './news';
 import { Share, type ShareProps } from './share';
 
 type Room = { id: number; kind: string; title: string; done: number; missing: string[]; area: number | null; photos: number; photo: string | null; things: number };
 type About = { plan: string; price_from: number | null; price_to: number | null; house_m2: number | null; garden: string | null; hot_water: string | null; hot_water_count: number | null; solar: string | null; electricity: string | null; gas: string | null; features: string[] };
 type Facts = { category: string; beds: number | null; baths: number | null; cars: number | null; land_m2: number | null; hope: number | null; sell_when: string };
 type Pick2 = Omit<ShareProps, 'at' | 'rooms' | 'listing'>;
-type Props = { home: { id: number; address: string; facts: Facts; listing: number | null; front: string | null }; about: About; done: number; rooms: Room[]; totals: { photos: number; things: number; receipts: number; paid: number }; kinds: string[]; choices: Choices; plans: Record<string, string>; whens: Record<string, string>; isOld: boolean; gift: Gift | null; agent: Agent | null; features: { label: string; items: string[] }[] } & Pick2;
+type Props = { home: { id: number; address: string; facts: Facts; listing: number | null; front: string | null }; about: About; done: number; rooms: Room[]; totals: { photos: number; things: number; receipts: number; paid: number }; kinds: string[]; choices: Choices; plans: Record<string, string>; whens: Record<string, string>; isOld: boolean; news: Fresh | null; gift: Gift | null; agent: Agent | null; features: { label: string; items: string[] }[] } & Pick2;
 
-export default function PropertyCard({ home, about, done, rooms, totals, kinds, choices, plans, whens, features, isOld, helpers, helps, draft, shots, canSell, isSeller, gift, agent }: Props) {
+export default function PropertyCard({ home, about, done, rooms, totals, kinds, choices, plans, whens, features, isOld, news, helpers, helps, draft, shots, canSell, isSeller, gift, agent }: Props) {
     const [adding, setAdding] = useState(false);
     const [going, setGoing] = useState(false);
     const [open, setOpen] = useState('');
@@ -41,6 +42,7 @@ export default function PropertyCard({ home, about, done, rooms, totals, kinds, 
                 <div className="relative flex w-full items-end gap-4 p-5 sm:p-7"><div className="min-w-0 flex-1"><p className="inline-flex items-center gap-1.5 rounded-pill bg-[#0b1220]/70 px-3 py-1 text-sm font-semibold"><Lock size={15} aria-hidden />{gift ? `For ${gift.name}` : 'Only you see this'}</p><h1 className="mt-2 text-2xl leading-tight font-bold sm:text-4xl">{home.address}</h1><p className="mt-1.5 text-white/90">{rooms.length} rooms, {totals.photos} photos, {totals.things} {totals.things === 1 ? 'thing' : 'things'}</p></div><DoneRing done={done} size={92} /></div>
             </section>
 
+            {news && <News card={home.id} news={news} />}
             {gift && <ForOwner at={at} gift={gift} rooms={rooms.length} photos={totals.photos} />}
             {!gift && isOld && <section className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-warn-soft px-4 py-3 sm:px-5"><p className="min-w-0 flex-1 basis-64"><strong className="block text-lg">Is your Property Card still right?</strong>A year has gone. Anything new, sold or broken?</p><Button onClick={() => router.post(`${at}/review`, {}, { preserveScroll: true })}>Yes, still right</Button></section>}
             {next && next.done < 100 && <Link href={`${at}/rooms/${next.id}`} className="mt-4 flex min-h-16 items-center gap-3 rounded-2xl bg-action-soft px-4 py-3 font-semibold text-action-dark sm:px-5"><span className="min-w-0 flex-1 text-lg">Next: {next.title}<span className="block text-base font-normal text-ink">Add {next.missing.slice(0, 2).join(' and ')}</span></span><ArrowRight size={24} aria-hidden /></Link>}

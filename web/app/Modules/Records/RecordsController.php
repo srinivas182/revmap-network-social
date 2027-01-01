@@ -43,7 +43,7 @@ final class RecordsController
 
                 return ['id' => $card['id'], 'address' => $card['address'], 'done' => $record?->done() ?? 0, 'rooms' => $record?->rooms->count() ?? 0, 'photos' => $record?->photos->where('kind', 'photo')->count() ?? 0, 'front' => $record === null ? null : self::front($record), 'for' => $card['isForOther'] ? ($gift->name ?? 'the owner') : null, 'sentAt' => $gift?->sent_at?->toIso8601String()];
             }, $this->cards->of($user)), 'isAgent' => $this->isAgent(), 'waiting' => OwnersController::waiting($user)->with('agent')->limit(10)->get()->map(fn (Gift $one): array => ['id' => $one->id, 'from' => $one->agent->name]),
-            'kinds' => [['label' => 'Home', 'items' => array_values(array_diff(Kind::Residential->categories(), ['Block of units']))], ['label' => 'Commercial', 'items' => self::commercial()]],
+            'kinds' => [['label' => 'Home', 'items' => array_values(array_diff(Kind::Residential->categories(), ['Block of units']))], ['label' => 'Commercial', 'items' => Lists::commercial()]],
         ]);
     }
 
@@ -51,11 +51,11 @@ final class RecordsController
     {
         $input = $request->validate([
             'unit' => ['nullable', 'string', 'max:20', 'regex:/^[\w \-\/.]{1,20}$/'], 'street_number' => ['required', 'string', 'max:30', 'regex:/\d/'], 'street' => ['required', 'string', 'max:120'], 'suburb' => ['required', 'string', 'max:80'], 'state' => ['required', Rule::in(['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'])], 'postcode' => ['required', 'digits:4', new PostcodeInState],
-            'category' => ['required', Rule::in([...Kind::Residential->categories(), ...self::commercial()])], ...OwnersController::rules(), 'beds' => ['nullable', 'integer', 'between:0,30'], 'baths' => ['nullable', 'integer', 'between:0,30'], 'cars' => ['nullable', 'integer', 'between:0,30'],
+            'category' => ['required', Rule::in([...Kind::Residential->categories(), ...Lists::commercial()])], ...OwnersController::rules(), 'beds' => ['nullable', 'integer', 'between:0,30'], 'baths' => ['nullable', 'integer', 'between:0,30'], 'cars' => ['nullable', 'integer', 'between:0,30'],
         ], ['street_number.*' => 'Type the number of the house.', 'street.required' => 'Type the street.', 'suburb.required' => 'Choose the suburb.']);
         $isFor = filled($input['owner_email'] ?? null);
         abort_if($isFor && ! $this->isAgent(), 403);
-        $input['kind'] = in_array($input['category'], self::commercial(), true) ? 'commercial' : 'residential';
+        $input['kind'] = in_array($input['category'], Lists::commercial(), true) ? 'commercial' : 'residential';
         $same = Arr::first($this->cards->of($user), fn (array $one): bool => $one['isForOther'] === $isFor && $this->plain($one['facts']) === $this->plain($input));
 
         $card = $same['id'] ?? DB::transaction(function () use ($user, $input, $isFor): int {
@@ -83,8 +83,9 @@ final class RecordsController
             'about' => $record->only(Record::ABOUT), 'done' => $record->done(),
             'rooms' => $record->rooms->map(fn (Room $one): array => ['id' => $one->id, 'kind' => $one->kind, 'title' => $one->title(), 'done' => $one->done($record->photos), 'missing' => $one->missing($record->photos), 'area' => $one->area(), 'photos' => (int) ($counts[$one->id] ?? 0), 'photo' => $record->photos->where('kind', 'photo')->firstWhere('room_id', $one->id)?->key, 'things' => $record->things->where('room_id', $one->id)->count()]),
             'totals' => ['photos' => $record->photos->where('kind', 'photo')->count(), 'things' => $record->things->count(), 'receipts' => $record->photos->where('kind', 'receipt')->count(), 'paid' => $record->things->sum(fn (Thing $one): float => (float) $one->paid)],
+            'news' => News::of($record),
             'helpers' => $record->helpers()->where('ends_at', '>', now())->get()->map(fn (Helper $one): array => ['id' => $one->id, 'name' => $one->name, 'kind' => $one->kind, 'rooms' => count($one->rooms), 'endsAt' => $one->ends_at->toIso8601String(), 'hasOpened' => $one->seen_at !== null, 'link' => url("/property-card/help/{$one->token}")]),
-            'helps' => ['kinds' => Helper::KINDS, 'days' => Helper::DAYS], 'isOld' => $record->isOld(), 'draft' => $this->draft($home['listing']), 'shots' => $home['listing'] === null ? [] : $record->photos->where('kind', 'photo')->map(fn (Photo $one): array => ['id' => $one->id, 'key' => $one->key, 'room' => $record->rooms->find($one->room_id)?->title() ?? 'The home'])->values(),
+            'helps' => ['kinds' => Helper::KINDS, 'days' => Helper::DAYS], 'isOld' => $record->isOld(), 'draft' => $this->draft($home['listing']), 'shots' => $home['listing'] === null ? [] : $record->photos->where('kind', 'photo')->where('is_new', false)->map(fn (Photo $one): array => ['id' => $one->id, 'key' => $one->key, 'room' => $record->rooms->find($one->room_id)?->title() ?? 'The home'])->values(),
             'gift' => $gift === null ? null : ['name' => $gift->name, 'email' => $gift->email, 'sentAt' => $gift->sent_at?->toIso8601String(), 'until' => $gift->created_at->addDays(Gift::DAYS)->toIso8601String()], 'agent' => OwnersController::of($record, $this->people),
             'canSell' => $gift === null && $this->features->enabled('module.sellers', $user), 'isSeller' => Arr::first($this->roles->all($user), fn (RoleContext $one): bool => $one->role === Role::Seller) !== null,
             'kinds' => Lists::ROOMS, 'choices' => Lists::CHOICES, 'plans' => Lists::PLANS, 'whens' => OwnerCards::WHEN, 'features' => HomeFeatures::groups($home['facts']['kind'] === 'commercial'),
@@ -141,12 +142,6 @@ final class RecordsController
         $now = $this->roles->get();
 
         return $now !== null && $now->wasApproved && in_array($now->role, [Role::Agent, Role::PropertyManager, Role::Agency], true);
-    }
-
-    /** @return list<string> without the types that a home has too */
-    private static function commercial(): array
-    {
-        return array_values(array_diff(Kind::Commercial->categories(), ['Other', 'Land / Development', 'Commercial farming']));
     }
 
     private function draft(?int $listing): bool

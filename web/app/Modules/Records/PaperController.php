@@ -24,6 +24,8 @@ final readonly class PaperController
     public function __invoke(#[CurrentUser] User $user, Request $request, Desk $desk, OwnerCards $cards, int $card): Response
     {
         [$record, $home] = $desk->open($user, $card);
+        // What a helper added goes into the file after the owner kept it.
+        $record->setRelation('photos', $record->photos->where('is_new', false)->values())->setRelation('things', $record->things->where('is_new', false)->values());
         $isPrivate = $request->boolean('prices');
         $each = max(1, min(3, intdiv(self::MOST_PHOTOS, max(1, $record->rooms->count()))));
         $pictures = $record->photos->where('kind', 'photo')->groupBy('room_id')->map(fn (Collection $some): array => array_values(array_filter($some->take($each)->map(self::picture(...))->all())));

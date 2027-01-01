@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Modules\Records\HelpersController;
 use App\Modules\Records\IntoListingController;
+use App\Modules\Records\News;
 use App\Modules\Records\OwnersController;
 use App\Modules\Records\PaperController;
 use App\Modules\Records\RecordsController;
@@ -44,6 +45,7 @@ Route::middleware(['auth', 'module:module.records'])->prefix('property-card')->g
         Route::get('/', [RecordsController::class, 'show']);
         Route::put('/', [RecordsController::class, 'update'])->middleware('throttle:places');
         Route::delete('/', [RecordsController::class, 'destroy'])->middleware('throttle:form');
+        Route::post('/news', News::class)->middleware('throttle:places');
         Route::post('/send', [OwnersController::class, 'send'])->middleware('throttle:form');
         Route::put('/agent', [OwnersController::class, 'choose'])->middleware('throttle:form');
         Route::post('/review', [RecordsController::class, 'review'])->middleware('throttle:form');

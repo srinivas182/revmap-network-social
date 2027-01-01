@@ -41,7 +41,7 @@ final class RoomsController
         $at = (int) $order->search($room);
 
         return Inertia::render('records/room', [
-            'home' => ['id' => $card, 'address' => $home['address']], 'room' => ['id' => $one->id, 'title' => $one->title(), 'area' => $one->area(), 'done' => $one->done($record->photos), 'missing' => $one->missing($record->photos), ...$one->only(Room::FACTS)],
+            'home' => ['id' => $card, 'address' => $home['address']], 'room' => ['id' => $one->id, 'title' => $one->title(), 'area' => $one->area(), 'done' => $one->done($record->photos), 'missing' => $one->missing($record->photos), 'changedBy' => $one->changed['by'] ?? null, 'before' => $one->changed['before'] ?? [], ...$one->only(Room::FACTS)],
             'photos' => $record->photos->where('room_id', $room)->map(fn (Photo $photo): array => $photo->view())->values(), 'things' => $record->things->where('room_id', $room)->map(fn (Thing $thing): array => $thing->view())->values(),
             'before' => $order->get($at - 1), 'next' => $order->get($at + 1), 'kinds' => Lists::ROOMS, 'choices' => Lists::CHOICES, 'hasBench' => in_array($one->kind, Lists::WET, true),
         ]);
@@ -49,7 +49,11 @@ final class RoomsController
 
     public function update(#[CurrentUser] User $user, Request $request, int $card, int $room): RedirectResponse
     {
-        $this->room($user, $card, $room)->update($request->validate(self::rules(), ['*.numeric' => 'Use a number, such as 4.2.', '*.between' => 'Please check this number.']));
+        $new = $request->validate(self::rules(), ['*.numeric' => 'Use a number, such as 4.2.', '*.between' => 'Please check this number.']);
+        $one = $this->room($user, $card, $room);
+        // What the owner types is theirs, so there is nothing left to decide about it.
+        $before = array_diff_key($one->changed['before'] ?? [], $new);
+        $one->update([...$new, 'changed' => $before === [] ? null : ['by' => $one->changed['by'] ?? '', 'before' => $before]]);
 
         return back();
     }
@@ -61,7 +65,7 @@ final class RoomsController
         $one = $record->rooms->find($room) ?? abort(404);
         $new = $one->replicate();
         // The photos and machines are of the other room. The size and the surfaces are often the same.
-        $new->fill(['name' => mb_substr($one->kind.' '.($record->rooms->where('kind', $one->kind)->count() + 1), 0, 40), 'notes' => null, 'position' => (int) $record->rooms->max('position') + 1])->save();
+        $new->fill(['name' => mb_substr($one->kind.' '.($record->rooms->where('kind', $one->kind)->count() + 1), 0, 40), 'notes' => null, 'changed' => null, 'position' => (int) $record->rooms->max('position') + 1])->save();
 
         return redirect("/property-card/{$card}/rooms/{$new->id}")->with('message', 'Copied, without the photos.');
     }
@@ -114,7 +118,7 @@ final class RoomsController
     public function changeThing(#[CurrentUser] User $user, Request $request, int $card, int $thing): RedirectResponse
     {
         [$record] = $this->desk->open($user, $card);
-        ($record->things->find($thing) ?? abort(404))->update($this->thing($request, $record));
+        ($record->things->find($thing) ?? abort(404))->update([...$this->thing($request, $record), 'is_new' => false]);
 
         return back()->with('message', 'Saved.');
     }

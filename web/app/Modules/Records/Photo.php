@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $small
  * @property string|null $by who added it, when it was not the owner
  * @property int|null $helper_id
+ * @property bool $is_new from a helper, and the owner has not decided
  * @property CarbonImmutable $created_at
  */
 final class Photo extends Model
@@ -35,7 +36,7 @@ final class Photo extends Model
 
     protected function casts(): array
     {
-        return ['created_at' => 'immutable_datetime'];
+        return ['is_new' => 'boolean', 'created_at' => 'immutable_datetime'];
     }
 
     protected static function booted(): void
@@ -51,6 +52,6 @@ final class Photo extends Model
     /** @return array<string, mixed> */
     public function view(): array
     {
-        return ['id' => $this->id, 'key' => $this->key, 'room' => $this->room_id, 'kind' => $this->kind, 'name' => $this->name, 'isPicture' => str_starts_with($this->mime, 'image/'), 'by' => $this->by, 'at' => $this->created_at->toIso8601String()];
+        return ['id' => $this->id, 'key' => $this->key, 'room' => $this->room_id, 'kind' => $this->kind, 'name' => $this->name, 'isPicture' => str_starts_with($this->mime, 'image/'), 'by' => $this->by, 'isNew' => $this->is_new ?? false, 'at' => $this->created_at->toIso8601String()];
     }
 }

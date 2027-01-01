@@ -18,7 +18,7 @@ final readonly class Desk
     {
         $card = $this->cards->find($user, $cardId) ?? abort(404);
 
-        return [$this->record($user, $card)->load(['rooms', 'photos', 'things']), $card];
+        return [$this->record($user, $card)->load(['rooms', 'photos', 'things.helper']), $card];
     }
 
     /** @param array{id: int, facts: array<string, mixed>} $card */
