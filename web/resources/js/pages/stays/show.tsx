@@ -16,11 +16,11 @@ import { TextArea } from '@/ui/text-area';
 import { dayWords, hourWords, spanWords } from './days';
 import { dollars, stayButton, type Shot } from './parts';
 import { Friends, GuestsSay, Stars, type Said } from './reviews';
-import { guestWords, Ticket, type Price, type Trip } from './ticket';
+import { FreeNights, guestWords, Ticket, type Price, type Trip } from './ticket';
 import { Walk, Whole } from './walk';
 
 type Stay = { id: number; slug: string; name: string; place: string; kind: string | null; isRoom: boolean; about: string | null; guests: number; bedrooms: number | null; beds: number | null; baths: number | null; cars: number | null; bond: number | null; min_nights: number; asks_longer: boolean; pays: string | null; part: number | null; now_off: number | null; arrive: string; leave: string; house_rules: string | null; registration: string | null; from: number | null; paysWords: string | null; cancelWords: string | null; site: string | null; video: string | null; tour: string | null; status: string };
-type Props = { stay: Stay; special: { name: string; words: string }[]; features: { group: string; names: string[] }[]; photos: Shot[]; host: string; trip: Trip; price: Price | null; isFree: boolean; taken: string[]; weekends: { arrive: string; leave: string; nights: number; total: number }[]; map: MapSpec | null; near: { lat: number; lng: number } | null; terms: string[]; wrong: Record<string, string>; stars: StarCount; friends: string[]; reviews: Said[]; signedIn: boolean; whyReview: Record<string, string>; canPay: boolean; isMine: boolean; isStaff: boolean; adverts: Record<number, Advert>; banners: Partial<Record<'middle' | 'side', SiteBanner>> };
+type Props = { stay: Stay; special: { name: string; words: string }[]; features: { group: string; names: string[] }[]; photos: Shot[]; host: string; trip: Trip; price: Price | null; isFree: boolean; taken: string[]; weekends: { arrive: string; leave: string; nights: number; total: number }[]; map: MapSpec | null; near: { lat: number; lng: number } | null; terms: string[]; wrong: Record<string, string>; stars: StarCount; friends: string[]; reviews: Said[]; signedIn: boolean; whyReview: Record<string, string>; canPay: boolean; isMine: boolean; isStaff: boolean; adverts: Record<number, Advert>; others: { isFree: boolean; stays: { slug: string; name: string; place: string; photo: string | null; price: number | null; isWhole: boolean }[] }; banners: Partial<Record<'middle' | 'side', SiteBanner>> };
 
 const colours = ['bg-stay text-white', 'bg-[#1e7f50] text-white', 'bg-[#0b5fd6] text-white', 'bg-[#f4a322] text-ink'];
 const box = 'mx-auto w-full max-w-6xl px-4 md:px-8';
@@ -28,7 +28,7 @@ const Title = ({ children }: { children: ReactNode }) => <h2 className="mb-3 tex
 const many = (count: number | null, one: string, more = `${one}s`) => (count ? `${count} ${count === 1 ? one : more}` : null);
 
 /** The page of a stay. It looks like a travel ticket and not like a home for sale, so nobody mixes them up. */
-export default function StayPage({ stay, special, features, photos, host, trip, price, isFree, taken, weekends, map, near, terms, wrong, stars, friends, reviews, signedIn, whyReview, canPay, isMine, isStaff, adverts, banners }: Props) {
+export default function StayPage({ stay, special, features, photos, host, trip, price, isFree, taken, weekends, map, near, terms, wrong, stars, friends, reviews, signedIn, whyReview, canPay, isMine, isStaff, adverts, banners, others }: Props) {
     const [booking, setBooking] = useState(false);
     const [went, setWent] = useState(false);
     const [sharing, setSharing] = useState(false);
@@ -65,13 +65,19 @@ export default function StayPage({ stay, special, features, photos, host, trip, 
                         {weekends.length > 0 && <section><Title>Next free weekends</Title><ul className="grid grid-cols-2 gap-3">{weekends.map((one) => <li key={one.arrive}><Link href={`/stays/${stay.slug}?arrive=${one.arrive}&leave=${one.leave}&guests=${trip.guests}`} preserveState className="block rounded-2xl border border-line-strong p-4 hover:border-stay hover:bg-stay-soft"><strong className="block text-lg leading-tight">{spanWords(one.arrive, one.leave)}</strong><span className="text-ink-soft">{many(one.nights, 'night')}, {dollars(one.total)}</span></Link></li>)}</ul></section>}
                         <section><Title>Good to know</Title><dl className="rounded-3xl border border-line px-5">{([['Arrive', `From ${hourWords(stay.arrive)}`], ['Leave', `By ${hourWords(stay.leave)}`], ['Shortest stay', many(stay.min_nights, 'night')], ['You pay', stay.pays === 'part' && stay.part ? `${stay.part}% to book, the rest before you arrive` : stay.pays === 'now' ? 'All when you book' : stay.paysWords], ['If you cancel', stay.cancelWords], ['Bond', stay.bond ? `${dollars(stay.bond)}. ${host} holds it and gives it back` : null], ['House rules', stay.house_rules]] as const).filter(([, words]) => words).map(([label, words]) => <div key={label} className="grid grid-cols-[8.5rem_1fr] gap-3 border-t border-line py-3 first:border-0"><dt className="text-ink-soft">{label}</dt><dd className="font-medium whitespace-pre-line">{words}</dd></div>)}</dl></section>
                         <AdvertWide advert={adverts[3]} />
-                        {map && near && <section><Title>Where it is</Title><PlaceMap map={map} place={{ ...near, exact: false }} name={stay.place} tall="h-64" /><p className="mt-2 text-ink-soft">Roughly here. You get the address after you book.</p></section>}
-                        {reviews.length > 0 && <section><Title>What guests say</Title><GuestsSay {...{ stars, reviews, host, signedIn }} why={whyReview} /></section>}
-                        <AdvertWide advert={adverts[4]} />{(!adverts[3] || !adverts[4]) && <Banner square banner={banners.side} />}
+                    </div>
+                </div>
+                {stay.status === 'live' && <section><Title>Free nights</Title><FreeNights trip={trip} price={price} taken={nights} isFree={isFree} leastNights={stay.min_nights} most={stay.guests} button={book} onBook={() => setBooking(true)} /></section>}
+                <div className={map && near ? 'grid gap-10 lg:grid-cols-[1.9fr_1fr]' : ''}>
+                    {map && near ? <section className="min-w-0"><Title>Where it is</Title><PlaceMap map={map} place={{ ...near, exact: false, around: 700 }} name={stay.place} tall="h-72 lg:h-100" /><p className="mt-2 text-ink-soft">Somewhere in the circle. You get the address after you book.</p></section> : null}
+                    <div className={`grid min-w-0 content-start gap-6 ${map && near ? 'lg:pt-12' : 'md:grid-cols-2'}`}>
                         <section className="flex items-center gap-4 rounded-3xl bg-canvas p-5"><span className="grid size-14 shrink-0 place-items-center rounded-pill bg-stay text-2xl font-bold text-white">{host[0]}</span><p className="min-w-0"><strong className="block text-lg">{host} is the owner</strong><span className="block text-ink-soft">SRE looked at a paper for this home.</span>{stay.registration && <span className="block text-ink-soft">Registration number: {stay.registration}</span>}</p></section>
+                        <AdvertWide advert={adverts[4]} />{(!adverts[3] || !adverts[4]) && <Banner square banner={banners.side} />}
                         {stay.status === 'live' && !isMine && !isStaff && <ReportStay id={stay.id} wrong={wrong} />}
                     </div>
                 </div>
+                {reviews.length > 0 && <section><Title>What guests say</Title><GuestsSay {...{ stars, reviews, host, signedIn }} why={whyReview} /></section>}
+                {others.stays.length > 0 && <section><Title>{others.isFree ? 'Free on your days, near here' : `More homes of ${host}`}</Title><ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{others.stays.map((one) => <li key={one.slug}><Link href={`/stays/${one.slug}?${new URLSearchParams({ ...(trip.arrive && trip.leave ? { arrive: trip.arrive, leave: trip.leave } : {}), guests: String(trip.guests) })}`} className="flex h-full items-center gap-4 rounded-3xl border border-line p-3 hover:border-stay hover:bg-stay-soft">{one.photo && <img src={one.photo} alt="" loading="lazy" className="h-22 w-30 shrink-0 rounded-2xl object-cover" />}<span className="min-w-0"><strong className="block leading-tight">{one.name}</strong><span className="block text-ink-soft">{one.place}</span>{one.price !== null && <span className="block font-medium">{one.isWhole ? `${dollars(one.price)} all in` : `from ${dollars(one.price)} a night`}</span>}</span></Link></li>)}</ul></section>}
                 {adverts[1] && <AdvertStrip advert={adverts[1]} />}
             </div>
             <Dialog title={book} open={booking} onClose={() => setBooking(false)}>

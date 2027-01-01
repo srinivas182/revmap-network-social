@@ -20,6 +20,11 @@ final readonly class Finder
 
     public function __construct(private Nights $nights, private PlaceFinder $places) {}
 
+    public function slug(Stay $stay): string
+    {
+        return $this->places->slug((string) $stay->suburb, (string) $stay->state, (string) $stay->postcode);
+    }
+
     public function place(?string $slug): ?Suburb
     {
         return $slug === null ? null : ($this->places->named([$slug])[$slug] ?? null);

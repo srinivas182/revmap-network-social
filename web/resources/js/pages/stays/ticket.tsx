@@ -14,12 +14,34 @@ export const guestWords = (many: number) => `${many} ${many === 1 ? 'guest' : 'g
 
 type Props = { trip: Trip; price: Price | null; from: number | null; arriveAt: string; leaveAt: string; most: number; leastNights: number; asksLonger: boolean; taken: ReadonlySet<string>; isFree: boolean; button: string; onBook: () => void };
 
+/** The page changes only what depends on the days. */
+const look = (pick: { arrive: string | null; leave: string | null; guests: number }) => router.get(window.location.pathname, { ...(pick.arrive && pick.leave ? { arrive: pick.arrive, leave: pick.leave } : {}), guests: pick.guests }, { preserveScroll: true, preserveState: true, replace: true, only: ['trip', 'price', 'isFree', 'others'] });
+
+/** The calendar on the page itself. Two presses, and the price stands beside it. */
+export function FreeNights({ trip, price, taken, isFree, leastNights, most, button, onBook }: Pick<Props, 'trip' | 'price' | 'taken' | 'isFree' | 'leastNights' | 'most' | 'button' | 'onBook'>) {
+    const [pick, setPick] = useState({ arrive: trip.arrive, leave: trip.leave });
+    // Days that were chosen elsewhere on the page show here too.
+    const [seen, setSeen] = useState(`${trip.arrive}${trip.leave}`);
+    if (seen !== `${trip.arrive}${trip.leave}`) { setSeen(`${trip.arrive}${trip.leave}`); setPick({ arrive: trip.arrive, leave: trip.leave }); }
+    const isSame = pick.arrive === trip.arrive && pick.leave === trip.leave;
+    const may = isSame && price !== null && isFree && trip.nights >= leastNights && trip.guests <= most;
+    return (
+        <div className="grid gap-6 rounded-3xl border border-line p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-center lg:gap-10">
+            <MonthPicker arrive={pick.arrive} leave={pick.leave} taken={taken} onPick={(arrive, leave) => { setPick({ arrive, leave }); if (arrive && leave) look({ arrive, leave, guests: trip.guests }); }} />
+            <div className="border-dashed border-line-strong max-lg:border-t-2 max-lg:pt-5 lg:border-l-2 lg:pl-8">
+                {pick.arrive && pick.leave ? <><p className="text-lg font-bold">{dayWords(pick.arrive)} to {dayWords(pick.leave)}</p><p className="text-ink-soft">{isSame && `${trip.nights} ${trip.nights === 1 ? 'night' : 'nights'}, `}{guestWords(trip.guests)}</p>{may ? <><strong className="mt-3 block text-[1.9rem] leading-tight">{dollars(price.total)}</strong><span className="block text-ink-soft">all in</span><Button look="search" className="mt-4 min-h-13 w-full rounded-2xl!" onClick={onBook}>{button}</Button></> : isSame && <p className="mt-3 font-medium">{!isFree ? 'Some of these nights are taken.' : trip.nights < leastNights ? `The owner lets it for ${leastNights} nights or more.` : trip.guests > most ? `There is room for ${guestWords(most)}.` : 'Ask the owner for a price.'}</p>}</>
+                    : <><p className="text-lg font-bold">{pick.arrive ? 'And the day you leave?' : 'Choose your days here'}</p><p className="mt-1 text-ink-soft">Crossed out is taken.{leastNights > 1 && ` ${leastNights} nights or more.`}</p></>}
+            </div>
+        </div>
+    );
+}
+
 /** The travel ticket: when, how many nights, and the whole price. Pressing the days opens the calendar. */
 export function Ticket({ trip, price, from, arriveAt, leaveAt, most, leastNights, asksLonger, taken, isFree, button, onBook }: Props) {
     const [open, setOpen] = useState(false);
     const [pick, setPick] = useState(trip);
     const show = () => { setPick(trip); setOpen(true); };
-    const use = () => { setOpen(false); router.get(window.location.pathname, { ...(pick.arrive && pick.leave ? { arrive: pick.arrive, leave: pick.leave } : {}), guests: pick.guests }, { preserveScroll: true, preserveState: true, replace: true, only: ['trip', 'price', 'isFree'] }); };
+    const use = () => { setOpen(false); look(pick); };
     const nights = trip.nights;
     const why = nights === 0 ? null : !isFree ? 'Some of these nights are taken.' : nights < leastNights ? `The owner lets it for ${leastNights} nights or more.` : trip.guests > most ? `There is room for ${guestWords(most)}.` : price === null ? (asksLonger && nights > 7 ? 'For more than 7 nights, ask the owner for a price.' : 'Ask the owner for a price.') : null;
     return (
