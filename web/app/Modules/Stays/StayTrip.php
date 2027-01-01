@@ -25,6 +25,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $thread_id
  * @property string|null $session
  * @property int|null $paid cents, to the owner's own account
+ * @property int|null $extends_id a question to stay longer, and the trip it belongs to
+ * @property bool $ended_by_owner
  * @property CarbonImmutable|null $decided_at
  * @property CarbonImmutable|null $asked_again_at
  * @property CarbonImmutable|null $told_way_at
@@ -43,7 +45,7 @@ final class StayTrip extends Model
 
     protected function casts(): array
     {
-        return [...array_fill_keys(['arrive', 'leave'], 'immutable_date'), ...array_fill_keys(['decided_at', 'asked_again_at', 'told_way_at', 'asked_review_at'], 'immutable_datetime'), 'shows_friends' => 'boolean'];
+        return [...array_fill_keys(['arrive', 'leave'], 'immutable_date'), ...array_fill_keys(['decided_at', 'asked_again_at', 'told_way_at', 'asked_review_at'], 'immutable_datetime'), 'shows_friends' => 'boolean', 'ended_by_owner' => 'boolean'];
     }
 
     /** @return BelongsTo<Stay, $this> */

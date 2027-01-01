@@ -10,6 +10,8 @@ use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
 use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -21,12 +23,12 @@ use Symfony\Component\HttpFoundation\Response as AnyResponse;
 /** The trips of a guest. */
 final class TripsController
 {
-    public function __construct(private readonly Trips $trips, private readonly OwnerStripe $stripe) {}
+    public function __construct(private readonly Trips $trips, private readonly OwnerStripe $stripe, private readonly TripMoney $money) {}
 
     public function index(#[CurrentUser] User $user, CurrentRole $roles): Response
     {
         $new = Stay::query()->with('photos')->where('status', 'live')->orderByDesc('live_at')->limit(12)->get();
-        $trips = StayTrip::query()->with(['stay.photos', 'stay.user'])->where('guest_id', $user->id)->where('status', '<>', 'paying')->orderByDesc('arrive')->limit(100)->get();
+        $trips = StayTrip::query()->with(['stay.photos', 'stay.user'])->where('guest_id', $user->id)->whereNull('extends_id')->where('status', '<>', 'paying')->orderByDesc('arrive')->limit(100)->get();
 
         return Inertia::render('stays/trips', [
             'firstName' => $user->firstName(), 'today' => Nights::today()->toDateString(), 'trips' => $trips->map($this->card(...))->values(),
@@ -110,6 +112,14 @@ final class TripsController
     {
         $trip = StayTrip::query()->with(['stay.photos', 'stay.user'])->where('guest_id', $user->id)->findOrFail($id);
 
+        if ($trip->extends_id !== null) {
+            return redirect("/trips/{$trip->extends_id}");
+        }
+
+        // Back from Stripe with the rest.
+        Payment::query()->where(['stay_trip_id' => $trip->id, 'status' => 'open'])->get()->each(fn (Payment $one): string => $this->money->settle($one));
+        $trip->refresh();
+
         if ($trip->status === 'paying') {
             $state = $this->trips->settle($trip);
 
@@ -123,10 +133,14 @@ final class TripsController
         $stay = $trip->stay;
         $isSure = $trip->status === 'confirmed';
         $wrote = Review::query()->where('stay_trip_id', $trip->id)->get()->keyBy('side');
+        $asks = StayTrip::query()->where(['extends_id' => $trip->id, 'status' => 'asked'])->first();
+        $until = $isSure && $asks === null && $trip->leave->greaterThanOrEqualTo(Nights::today()) ? $this->trips->mostLeave($trip) : null;
         $guide = $isSure ? ($stay->guide ?? []) : [];
 
         return Inertia::render('stays/trip', [
-            'trip' => [...$this->card($trip), 'words' => $trip->words, 'paid' => $trip->paid, 'thread' => $trip->thread_id, 'isNear' => $trip->isNear()],
+            'trip' => [...$this->card($trip), 'words' => $trip->words, 'paid' => $trip->paid, 'thread' => $trip->thread_id, 'isNear' => $trip->isNear(), 'rest' => $this->money->rest($trip), 'kept' => $trip->paid === null ? 0 : $this->money->kept($trip), 'endedByOwner' => $trip->ended_by_owner],
+            'longer' => ['asked' => $asks === null ? null : ['id' => $asks->id, 'leave' => $asks->leave->toDateString(), 'extra' => $asks->total], 'until' => $until?->toDateString(), 'isOpenEnd' => $until !== null && $until->greaterThanOrEqualTo($trip->leave->addDays(28)),
+                'prices' => (object) ($until === null ? [] : $this->prices($trip, $until))],
             'stay' => ['slug' => $stay->status === 'live' ? $stay->slug : null, 'host' => $stay->user->firstName(), 'arrive' => $stay->arrive, 'leave' => $stay->leave, 'rules' => $stay->house_rules, 'cancelWords' => $stay->cancel === 'own' ? $stay->cancel_words : (Lists::CANCEL[$stay->cancel] ?? null), 'address' => $isSure ? $stay->address() : null],
             // How to get in comes on the day before. An account that somebody else opens weeks ahead has no code.
             'guide' => ['way' => $guide['way'] ?? null, 'tips' => $guide['tips'] ?? null, 'door' => $trip->isNear() ? ($guide['door'] ?? null) : null, 'wifi' => $trip->isNear() ? ($guide['wifi'] ?? null) : null, 'hasDoor' => filled($guide['door'] ?? null)],
@@ -141,7 +155,42 @@ final class TripsController
         abort_if($trip->arrive->lessThanOrEqualTo(Nights::today()) && $trip->status === 'confirmed', 409, 'Your stay has started. Speak with the owner.');
         $this->trips->cancel($trip, $user);
 
-        return back()->with('message', $trip->paid === null ? 'Cancelled. The owner knows it.' : 'Cancelled. Speak with the owner about the money.');
+        return back()->with('message', $trip->paid === null ? 'Cancelled. The owner knows it.' : 'Cancelled. The owner sends the money back by the rule.');
+    }
+
+    public function longer(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    {
+        $input = $request->validate(['leave' => ['required', 'date_format:Y-m-d']], ['leave.*' => 'Choose the day on which you leave.']);
+        $trip = StayTrip::query()->with(['stay.user', 'guest'])->where('guest_id', $user->id)->whereNull('extends_id')->findOrFail($id);
+        $this->trips->askLonger($trip, CarbonImmutable::parse($input['leave'], 'UTC'));
+
+        return back()->with('message', "{$trip->stay->user->firstName()} has your question. We keep the nights until you hear it.");
+    }
+
+    /** What is still to pay, on the page of the owner's Stripe account. */
+    public function pay(#[CurrentUser] User $user, int $id): AnyResponse
+    {
+        $trip = StayTrip::query()->with(['stay.user', 'guest'])->where(['guest_id' => $user->id, 'status' => 'confirmed'])->findOrFail($id);
+
+        try {
+            return Inertia::location($this->money->page($trip));
+        } catch (RequestException|ConnectionException $problem) {
+            report($problem);
+
+            throw ValidationException::withMessages(['pay' => 'The payment page does not open now. Please try again in a minute.']);
+        }
+    }
+
+    /** @return array<string, int|null> each day on which the guest could leave, with the dollars that it costs more */
+    private function prices(StayTrip $trip, CarbonImmutable $until): array
+    {
+        $prices = [];
+
+        for ($day = $trip->leave->addDay(); $day->lessThanOrEqualTo($until) && count($prices) < 14; $day = $day->addDay()) {
+            $prices[$day->toDateString()] = $this->trips->extra($trip, $day);
+        }
+
+        return $prices;
     }
 
     /** For the calendar of the guest. */

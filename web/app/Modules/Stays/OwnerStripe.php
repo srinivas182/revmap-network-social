@@ -89,16 +89,11 @@ final readonly class OwnerStripe
         return $isReady;
     }
 
-    /** The page to pay, in the owner's account. Its address. */
+    /** The page to pay for a booking, in the owner's account. Its address. */
     public function page(StayTrip $trip, int $cents): string
     {
         try {
-            $session = $this->http($this->account($trip))->withHeaders(['Idempotency-Key' => "stay-trip-{$trip->id}-".substr(hash('sha256', (string) config('app.key')), 0, 8)])->asForm()->post('https://api.stripe.com/v1/checkout/sessions', [
-                'mode' => 'payment', 'client_reference_id' => "stay-trip-{$trip->id}", 'customer_email' => $trip->guest->email, 'expires_at' => now()->addMinutes(self::HOLD - 1)->getTimestamp(),
-                'success_url' => url("/trips/{$trip->id}?paid=1"), 'cancel_url' => url("/stays/{$trip->stay->slug}?arrive={$trip->arrive->toDateString()}&leave={$trip->leave->toDateString()}&guests={$trip->guests}"),
-                'line_items' => [['quantity' => 1, 'price_data' => ['currency' => 'aud', 'unit_amount' => $cents, 'product_data' => ['name' => "{$trip->stay->name()}, {$trip->days()}"]]]],
-                'metadata' => ['stay_trip' => (string) $trip->id],
-            ])->throw()->json();
+            $session = $this->open($trip, $cents, "stay-trip-{$trip->id}", url("/stays/{$trip->stay->slug}?arrive={$trip->arrive->toDateString()}&leave={$trip->leave->toDateString()}&guests={$trip->guests}"));
         } catch (Throwable $problem) {
             report($problem);
             $trip->delete();
@@ -106,23 +101,47 @@ final readonly class OwnerStripe
             throw ValidationException::withMessages(['trip' => 'The payment page of the owner does not open now. Please try again in a minute.']);
         }
 
-        $trip->update(['session' => (string) $session['id']]);
+        $trip->update(['session' => $session['id']]);
 
-        return (string) $session['url'];
+        return $session['url'];
+    }
+
+    /**
+     * @param  string  $once  the same words never make a second page
+     * @return array{id: string, url: string}
+     */
+    public function open(StayTrip $trip, int $cents, string $once, string $back): array
+    {
+        $session = $this->http($this->account($trip))->withHeaders(['Idempotency-Key' => "{$once}-".substr(hash('sha256', (string) config('app.key')), 0, 8)])->asForm()->post('https://api.stripe.com/v1/checkout/sessions', [
+            'mode' => 'payment', 'client_reference_id' => "stay-trip-{$trip->id}", 'customer_email' => $trip->guest->email, 'expires_at' => now()->addMinutes(self::HOLD - 1)->getTimestamp(),
+            'success_url' => url("/trips/{$trip->id}?paid=1"), 'cancel_url' => $back,
+            'line_items' => [['quantity' => 1, 'price_data' => ['currency' => 'aud', 'unit_amount' => $cents, 'product_data' => ['name' => "{$trip->stay->name()}, {$trip->days()}"]]]],
+            'metadata' => ['stay_trip' => (string) $trip->id],
+        ])->throw()->json();
+
+        return ['id' => (string) $session['id'], 'url' => (string) $session['url']];
     }
 
     /** @return array{state: 'paid'|'open'|'gone', cents: int} what Stripe says, never what the address of a page says */
-    public function check(StayTrip $trip): array
+    public function ask(StayTrip $trip, string $id): array
     {
-        $session = $this->http($this->account($trip))->get("https://api.stripe.com/v1/checkout/sessions/{$trip->session}")->throw()->json();
+        $session = $this->http($this->account($trip))->get("https://api.stripe.com/v1/checkout/sessions/{$id}")->throw()->json();
         $isOurs = ($session['client_reference_id'] ?? null) === "stay-trip-{$trip->id}" && ($session['currency'] ?? null) === 'aud';
 
         return ['state' => $isOurs && ($session['payment_status'] ?? '') === 'paid' ? 'paid' : (($session['status'] ?? '') === 'open' ? 'open' : 'gone'), 'cents' => (int) ($session['amount_total'] ?? 0)];
     }
 
-    public function close(StayTrip $trip): bool
+    public function close(StayTrip $trip, string $id): bool
     {
-        return $this->http($this->account($trip))->asForm()->post("https://api.stripe.com/v1/checkout/sessions/{$trip->session}/expire")->json('status') === 'expired';
+        return $this->http($this->account($trip))->asForm()->post("https://api.stripe.com/v1/checkout/sessions/{$id}/expire")->json('status') === 'expired';
+    }
+
+    /** Back to the card that paid. A second press for the same money sends nothing twice. */
+    public function refund(StayTrip $trip, Payment $payment, int $cents): void
+    {
+        $account = $this->account($trip);
+        $intent = $this->http($account)->get("https://api.stripe.com/v1/checkout/sessions/{$payment->session}")->throw()->json('payment_intent');
+        $this->http($account)->withHeaders(['Idempotency-Key' => "stay-back-{$payment->id}-{$payment->back}-{$cents}-".substr(hash('sha256', (string) config('app.key')), 0, 8)])->asForm()->post('https://api.stripe.com/v1/refunds', ['payment_intent' => $intent, 'amount' => $cents, 'metadata' => ['stay_trip' => (string) $trip->id]])->throw();
     }
 
     /** Null is our own test account, and only for a made-up owner on a test server. */
