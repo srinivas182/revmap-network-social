@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { clockDate } from '@/lib/clock';
 import { formatNumber } from '@/lib/format';
 import { Badge, Notice } from '@/ui/card';
@@ -88,10 +88,7 @@ export type DetailsTab = (typeof tabs)[number];
 export const tabOf = (key: string): DetailsTab => (key === 'tells' ? 'Notifications' : ['day', 'time', 'startDay', 'startTime'].includes(key) || /^options\.(starts|label|run|near|hour|endless|after)/.test(key) ? 'Countdown' : key === 'shows' || /^options\.(buyers|public)/.test(key) ? 'Visibility' : key === 'options.firm' || key.startsWith('conditions') ? 'Unconditional' : 'Requirements');
 
 export function TabRow({ value, onChange, open = tabs.length - 1 }: { value: DetailsTab; onChange: (tab: DetailsTab) => void; open?: number }) {
-    const row = useRef<HTMLDivElement>(null);
-    // On a phone the tab of now moves into sight.
-    useEffect(() => { const one = row.current?.children[tabs.indexOf(value)] as HTMLElement | undefined; if (one && row.current) row.current.scrollTo({ left: one.offsetLeft - 16, behavior: 'smooth' }); }, [value]);
-    return <div ref={row} role="tablist" aria-label="Offer details" className="relative mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">{tabs.map((one, at) => <button key={one} type="button" role="tab" aria-selected={one === value} disabled={at > open} onClick={() => onChange(one)} className={`min-h-11 shrink-0 rounded-control border px-4 font-medium disabled:opacity-50 ${one === value ? 'border-action bg-action text-white' : 'border-line bg-canvas hover:border-line-strong'}`}>{one}</button>)}</div>;
+    return <div role="tablist" aria-label="Offer details" className="relative mb-6 flex flex-wrap gap-2 border-b border-line pb-3">{tabs.map((one, at) => <button key={one} type="button" role="tab" aria-selected={one === value} disabled={at > open} onClick={() => onChange(one)} className={`min-h-11 rounded-control border px-3.5 font-medium sm:px-4 disabled:opacity-50 ${one === value ? 'border-action bg-action text-white' : 'border-line bg-canvas hover:border-line-strong'}`}>{one}</button>)}</div>;
 }
 
 type Details = Step & { tab: DetailsTab; now: string; zone: string; address: string; agency: string; late: number; labels: string[]; conditions: Record<string, string>; mayShowBest: boolean; sees: Record<string, string>; launch?: ReactNode };

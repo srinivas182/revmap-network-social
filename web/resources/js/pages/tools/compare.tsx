@@ -96,9 +96,9 @@ function More({ rows, titles }: { rows: Row[]; titles: Record<string, string> })
     ];
     return (
         <div className="mt-5"><Card title="More to compare"><div className="mb-5 grid gap-4 lg:grid-cols-2 lg:items-center lg:gap-8"><WhoBuys /><Slide label="Your deposit" value={buyer.part} onChange={(part) => setBuyer({ part })} min={5} max={60} step={1} show={(value) => `${value}%`} /></div>
-            <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"><table className="w-full border-separate border-spacing-0 text-left"><caption className="sr-only">Homes side by side in numbers</caption>
-                <thead><tr><td className="sticky left-0 z-10 w-28 bg-surface sm:w-44" />{rows.map((one) => <th key={one.at} scope="col" className="min-w-36 px-2.5 pb-3 align-bottom leading-tight font-semibold sm:min-w-48">{one.home.address}</th>)}</tr></thead>
-                <tbody>{lines.map(([label, show]) => <tr key={label} className="*:border-t *:border-line *:py-3 *:align-top"><th scope="row" className="sticky left-0 z-10 bg-surface pr-2 text-sm font-medium text-ink-soft sm:text-base">{label}</th>{rows.map((one) => <td key={one.at} className="px-2.5 wrap-anywhere">{show(one)}</td>)}</tr>)}</tbody>
+            <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"><table className="w-full border-separate border-spacing-0 text-left max-sm:table-fixed"><caption className="sr-only">Homes side by side in numbers</caption>
+                <thead><tr><td className="sticky left-0 z-10 w-44 bg-surface max-sm:hidden" />{rows.map((one) => <th key={one.at} scope="col" className="px-2.5 pb-3 align-bottom leading-tight font-semibold wrap-anywhere max-sm:px-1.5 max-sm:text-sm sm:min-w-48">{one.home.address}</th>)}</tr></thead>
+                <tbody>{lines.map(([label, show]) => <tr key={label} className="*:border-t *:border-line *:py-3 *:align-top"><th scope="row" className="sticky left-0 z-10 bg-surface pr-2 font-medium text-ink-soft max-sm:hidden">{label}</th>{rows.map((one) => <td key={one.at} className="px-2.5 wrap-anywhere max-sm:px-1.5"><span aria-hidden className="block text-sm text-ink-soft sm:hidden">{label}</span>{show(one)}</td>)}</tr>)}</tbody>
             </table></div></Card></div>
     );
 }

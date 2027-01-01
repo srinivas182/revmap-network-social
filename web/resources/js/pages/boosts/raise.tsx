@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Badge, Card } from '@/ui/card';
+import { ChooseField, homeChoice } from '@/ui/choose-field';
 import { Dialog } from '@/ui/dialog';
-import { SelectField, TextField } from '@/ui/field';
+import { TextField } from '@/ui/field';
 
 export type Raise = { least: number; percent: number; days: number; base: number; raised: number; featured: boolean; share: number | null; top: number; others: number };
 type Home = { id: number; address: string; suburb: string; postcode: string; bonus: number | null; early: boolean };
@@ -32,7 +33,7 @@ export function RaiseSnb({ homes, home, raise, canPay }: { homes: Record<string,
     return (
         <div className="mb-4 grid gap-4 lg:mb-5 lg:grid-cols-[1.2fr_1fr] lg:items-start lg:gap-5">
             <Card title="Raise the SNB of a home"><div className="grid gap-4">
-                <SelectField label="Select property" options={Object.entries(homes).map(([value, label]) => ({ value, label }))} value={String(home.id)} onChange={(event) => router.get('/boosts', { home: event.target.value }, { preserveScroll: true })} />
+                <ChooseField label="Select property" required choices={Object.entries(homes).map(([value, label]) => homeChoice(value, label))} value={String(home.id)} onChange={(value) => router.get('/boosts', { home: value }, { preserveScroll: true })} />
                 <div className="grid gap-4 sm:grid-cols-2">{row('Current SNB', home.bonus === null ? 'None yet' : dollars(home.bonus))}{row('Raised so far', raise.raised === 0 ? 'Not yet' : dollars(raise.raised))}</div>
                 <TextField label="Raise the SNB by ($)" required inputMode="numeric" placeholder={`From ${raise.least}`} value={typed === '' ? '' : formatNumber(Number(typed))} onChange={(event) => setTyped(event.target.value.replace(/\D/g, '').slice(0, 6))} error={small ? `The smallest raise is ${dollars(raise.least)}.` : wrong} />
                 <div role="group" aria-label="Quick choices" className="flex flex-wrap gap-2">{picks.map((one) => <button key={one} type="button" aria-pressed={sum === one} onClick={() => setTyped(String(one))} className={`min-h-11 rounded-control border px-4 font-medium ${sum === one ? 'border-action bg-action-soft text-action-dark' : 'border-line-strong hover:bg-canvas'}`}>{dollars(one)}{one === line - raise.raised && !raise.featured ? ', Featured' : one === raise.top - raise.raised + 1 ? ', first place' : ''}</button>)}</div>
