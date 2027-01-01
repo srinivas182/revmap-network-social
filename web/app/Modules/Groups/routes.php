@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::controller(PublicGroupController::class)->group(function (): void {
     Route::get('/groups', 'index');
+    Route::get('/groups/places', 'places')->middleware('throttle:map');
     Route::get('/groups/{slug}', 'show')->where('slug', '[a-z0-9-]{1,160}');
     Route::post('/groups/{id}/support', 'support')->whereNumber('id')->middleware(['auth', 'throttle:form']);
 });

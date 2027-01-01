@@ -235,3 +235,20 @@ it('answers a club that asks how it works, without a promise', function (): void
     $answer = app(GroupAnswers::class)->look('Can our footy club raise money here?', new Asker);
     expect($answer?->text)->toContain('Two managers')->toContain('cannot say how much')->and(app(GroupAnswers::class)->look('Homes near a school in Lara', new Asker))->toBeNull();
 });
+
+it('puts live groups on the map, in the right state, and never one that waits for SRE', function (): void {
+    $suburb = fn (string $name, string $state, string $postcode, float $lat, int $homes): array => ['slug' => str("{$name} {$state} {$postcode}")->slug()->toString(), 'name' => $name, 'state' => $state, 'postcode' => $postcode, 'lat' => $lat, 'lng' => 144.3, 'homes' => $homes];
+    DB::table('place_suburbs')->insert([$suburb('Torquay', 'VIC', '3228', -38.3, 900), $suburb('Torquay', 'QLD', '4655', -25.2, 400), $suburb('Lara', 'VIC', '3212', -38.0, 300)]);
+    $make = function (string $name, ?string $suburb, string $status = 'live'): void {
+        $account = User::factory()->create();
+        Group::query()->create(['account_id' => $account->id, 'legal_name' => "{$name} Inc", 'abn' => (string) (50000000000 + $account->id), 'name' => $name, 'status' => $status, 'page' => ['cause' => 'Something good', 'aim' => null, 'goal' => null, 'suburb' => $suburb, 'picture' => null]]);
+    };
+    $make('Surf Club', 'Torquay');
+    $make('Football Club', 'torquay, VIC 3228');
+    $make('Whale Watchers', 'Torquay QLD');
+    $make('Waiting', 'Lara', 'draft');
+    $make('Nowhere', 'Atlantis');
+    $make('No place', null);
+    $signs = collect($this->getJson('/groups/places')->assertOk()->json());
+    expect($signs)->toHaveCount(2)->and($signs->firstWhere('lat', -38.3)['groups'])->toHaveCount(2)->and(array_column($signs->firstWhere('lat', -25.2)['groups'], 'name'))->toBe(['Whale Watchers']);
+});

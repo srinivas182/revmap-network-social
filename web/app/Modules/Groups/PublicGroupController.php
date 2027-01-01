@@ -8,12 +8,16 @@ use App\Models\User;
 use App\Modules\Files\Contracts\FileStore;
 use App\Modules\Groups\Contracts\GroupAccounts;
 use App\Modules\Ledger\Contracts\Ledger;
+use App\Modules\Places\Contracts\PlaceFinder;
+use App\Modules\Places\Contracts\Suburb;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Modules\Sharing\Contracts\ShareTrail;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -31,6 +35,36 @@ final class PublicGroupController
 
         return Inertia::render('groups/all', ['find' => $words, 'groups' => array_map(fn (Group $one): array => $this->card($one, (int) $one->getAttribute('supporters')), $rows->items()), 'older' => $rows->nextPageUrl(), 'newer' => $rows->previousPageUrl()])
             ->withViewData($this->seo('Community groups', 'Clubs, schools and charities that raise money when people share homes on Social Real Estate.', '/groups', null));
+    }
+
+    /** Where the groups are, for the map of homes. Groups of one suburb share a sign. */
+    public function places(PlaceFinder $places): JsonResponse
+    {
+        return new JsonResponse(Cache::remember('groups.places', 300, function () use ($places): array {
+            $groups = Group::query()->where('status', 'live')->whereNotNull('page')->withCount(['people as supporters' => fn (Builder $one) => $one->where('status', 'active')])->orderByDesc('supporters')->orderBy('id')->limit(500)->get()->filter(fn (Group $one): bool => filled($one->page['suburb'] ?? null));
+            $known = $places->called(array_values(array_unique($groups->map(fn (Group $one): string => self::suburb((string) ($one->page['suburb'] ?? ''))['name'])->all())));
+            $signs = [];
+
+            foreach ($groups as $one) {
+                $typed = self::suburb((string) ($one->page['suburb'] ?? ''));
+                $place = array_find($known, fn (Suburb $place): bool => mb_strtolower($place->name) === mb_strtolower($typed['name']) && ($typed['state'] === null || $place->state === $typed['state']) && ($typed['postcode'] === null || $place->postcode === $typed['postcode']));
+
+                if ($place !== null) {
+                    $signs[$place->slug] ??= ['lat' => $place->lat, 'lng' => $place->lng, 'suburb' => $place->name, 'groups' => []];
+                    $signs[$place->slug]['groups'][] = ['name' => $one->name, 'slug' => $one->slug(), 'aim' => $one->page['aim'] ?? null, 'picture' => $this->picture($one, 's'), 'supporters' => (int) $one->getAttribute('supporters')];
+                }
+            }
+
+            return array_values($signs);
+        }));
+    }
+
+    /** @return array{name: string, state: string|null, postcode: string|null} from "Torquay", "Torquay VIC" or "Torquay, VIC 3228" */
+    private static function suburb(string $typed): array
+    {
+        preg_match('/^(.+?)[,\s]*(?:\b(VIC|NSW|QLD|SA|WA|TAS|NT|ACT)\b)?[,\s]*(\d{4})?$/i', Str::squish($typed), $part);
+
+        return ['name' => trim($part[1] ?? $typed), 'state' => ($part[2] ?? '') === '' ? null : Str::upper($part[2]), 'postcode' => ($part[3] ?? '') === '' ? null : $part[3]];
     }
 
     public function show(Request $request, ShareTrail $trail, HomeLists $lists, string $slug): Response|RedirectResponse

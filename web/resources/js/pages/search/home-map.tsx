@@ -1,3 +1,4 @@
+import { Link } from '@inertiajs/react';
 import type { Map as MapView, Marker } from 'maplibre-gl';
 import { fetchMap, openMap, type MapSpec } from '@/lib/map';
 import { Check, LocateFixed, PencilLine, X } from '@/ui/icons';
@@ -7,6 +8,8 @@ import { HomeCard } from './home-card';
 import { toQuery, type Card, type Filters } from './types';
 
 type Pin = { lng: number; lat: number; count: number; id: number; price: string };
+type Club = { name: string; slug: string; aim: string | null; picture: string | null; supporters: number };
+type Sign = { lat: number; lng: number; suburb: string; groups: Club[] };
 type Point = { x: number; y: number };
 const json = <Answer,>(address: string) => fetch(address, { headers: { Accept: 'application/json' } }).then((answer) => (answer.ok ? (answer.json() as Promise<Answer>) : null)).catch(() => null);
 const australia: [number, number, number, number] = [113, -44, 154, -10];
@@ -96,7 +99,6 @@ export default function HomeMap({ map: spec, filters, onArea, picked = null, onS
         sign.className = 'z-10';
         sign.setAttribute('aria-label', 'The home you chose. Open it');
         sign.addEventListener('click', async (event) => { event.stopPropagation(); setNear((await json<Card[]>(`/search/near?id=${picked.id}&box=0,0,1,1${filters.early ? '&early=1' : ''}`)) ?? []); });
-        const draw = (name: string, all: Record<string, string>) => { const part = document.createElementNS('http://www.w3.org/2000/svg', name); Object.entries(all).forEach(([key, value]) => part.setAttribute(key, value)); return part; };
         const picture = draw('svg', { width: '38', height: '48', viewBox: '0 0 38 48', 'aria-hidden': 'true' });
         picture.append(draw('path', { d: 'M19 1C9 1 1 9 1 19c0 13 18 28 18 28s18-15 18-28C37 9 29 1 19 1z', fill: '#dc3545', stroke: '#fff', 'stroke-width': '2' }), draw('circle', { cx: '19', cy: '18.5', r: '6.5', fill: '#fff' }));
         sign.append(picture);
@@ -104,6 +106,36 @@ export default function HomeMap({ map: spec, filters, onArea, picked = null, onS
         ready.view.easeTo({ center: picked.at, zoom: Math.max(ready.view.getZoom(), 14) });
         return () => { pin.remove(); };
     }, [ready, picked, filters.early]);
+
+    // Community groups have a green sign of their own, over the middle of their suburb.
+    const [clubs, setClubs] = useState<Sign | null>(null);
+    useEffect(() => {
+        if (!ready) return;
+        let gone = false;
+        let signs: Marker[] = [];
+        void json<Sign[]>('/groups/places').then((all) => {
+            if (gone) return;
+            signs = (all ?? []).map((one) => {
+                const sign = document.createElement('button');
+                sign.type = 'button';
+                sign.className = 'z-[5] grid h-14 w-11 justify-items-center';
+                sign.setAttribute('aria-label', `Community, ${one.suburb}: ${one.groups.length === 1 ? one.groups[0]?.name : `${one.groups.length} groups`}`);
+                const picture = draw('svg', { width: '44', height: '56', viewBox: '0 0 44 56', 'aria-hidden': 'true' });
+                picture.append(draw('path', { d: 'M22 2C11 2 3 10 3 21c0 14 19 33 19 33s19-19 19-33C41 10 33 2 22 2z', fill: '#1a7f56', stroke: '#fff', 'stroke-width': '2.5' }), ...[['22', '15', '4'], ['13.5', '18', '3'], ['30.5', '18', '3']].map(([cx, cy, r]) => draw('circle', { cx: cx ?? '', cy: cy ?? '', r: r ?? '', fill: '#fff' })), draw('path', { d: 'M15.5 29v-2.5a6.5 6.5 0 0 1 13 0V29zM8.5 28v-1.5a5 5 0 0 1 6.3-4.8 9 9 0 0 0-1.8 5V28zM35.5 28v-1.5a5 5 0 0 0-6.3-4.8 9 9 0 0 1 1.8 5V28z', fill: '#fff' }));
+                sign.append(picture);
+                sign.addEventListener('click', (event) => { event.stopPropagation(); setNear([]); setClubs(one); });
+                // A little higher, so the sign never covers the number of homes at the same place.
+                return new ready.Pin({ element: sign, anchor: 'bottom', offset: [0, -20] }).setLngLat([one.lng, one.lat]).addTo(ready.view);
+            });
+            // From far away the signs of a whole state would lie over the homes.
+            const show = () => signs.forEach((one) => { one.getElement().style.visibility = ready.view.getZoom() < 7.5 ? 'hidden' : 'visible'; });
+            show();
+            ready.view.on('zoomend', show);
+        });
+        const close = () => setClubs(null);
+        ready.view.on('click', close);
+        return () => { gone = true; signs.forEach((one) => one.remove()); setClubs(null); };
+    }, [ready]);
 
     const point = (event: PointerEvent<HTMLElement>): Point => { const edge = event.currentTarget.getBoundingClientRect(); return { x: event.clientX - edge.left, y: event.clientY - edge.top }; };
     const finish = () => {
@@ -130,6 +162,12 @@ export default function HomeMap({ map: spec, filters, onArea, picked = null, onS
             </div>
             {line && line.length === 0 && <p role="status" className="pointer-events-none absolute inset-x-4 bottom-6 z-20 mx-auto max-w-sm rounded-pill bg-strip px-4 py-2.5 text-center font-medium text-white">Draw around the streets you like with one finger</p>}
             {problem && <p role="status" className="absolute inset-x-3 bottom-3 z-20 rounded-control bg-warn-soft px-4 py-3 text-warn">{problem}</p>}
+            {clubs && near.length === 0 && (
+                <div role="region" aria-label={`Community in ${clubs.suburb}`} className="absolute inset-x-0 bottom-0 z-20 max-h-[80%] overflow-y-auto p-3 pb-24 sm:left-auto sm:w-96">
+                    <div className="mb-2 flex justify-end"><Button look="line" onClick={() => setClubs(null)}><X size={18} aria-hidden />Close</Button></div>
+                    <ul className="grid gap-3">{clubs.groups.map((one) => <li key={one.slug}><Link href={`/groups/${one.slug}`} className="flex gap-3 overflow-hidden rounded-card border border-line bg-surface p-3 shadow-lg hover:border-[#1a7f56]">{one.picture && <img src={one.picture} alt="" className="size-20 shrink-0 rounded-control object-cover" />}<span className="min-w-0"><span className="block text-sm font-semibold text-[#1a7f56]">Community, {clubs.suburb}</span><strong className="block text-lg leading-snug">{one.name}</strong>{one.aim && <span className="block text-ink-soft">{one.aim}</span>}<span className="block text-sm">{one.supporters} {one.supporters === 1 ? 'person helps' : 'people help'}</span></span></Link></li>)}</ul>
+                </div>
+            )}
             {near.length > 0 && (
                 <div className="absolute inset-x-0 bottom-0 z-20 max-h-[80%] overflow-y-auto p-3 pb-24 sm:left-auto sm:w-96">
                     <div className="mb-2 flex justify-end"><Button look="line" onClick={() => setNear([])}><Check size={18} aria-hidden />Close</Button></div>
@@ -139,6 +177,9 @@ export default function HomeMap({ map: spec, filters, onArea, picked = null, onS
         </section>
     );
 }
+
+/** A part of a small drawing. Never from text, so nothing in it can run. */
+const draw = (name: string, all: Record<string, string>) => { const part = document.createElementNS('http://www.w3.org/2000/svg', name); Object.entries(all).forEach(([key, value]) => part.setAttribute(key, value)); return part; };
 
 /** Joins markers that would touch on this screen, so a finger always hits the right one. */
 function apart(view: MapView, pins: Pin[]): Pin[] {

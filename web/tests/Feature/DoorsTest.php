@@ -51,6 +51,7 @@ const OPEN_DOORS = [
     'GET early',
     'GET for/{who}',
     'GET groups',
+    'GET groups/places',
     'GET groups/{slug}',
     'GET help',
     'GET help/find',
