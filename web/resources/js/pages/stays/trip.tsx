@@ -1,0 +1,54 @@
+import { Head, Link, router } from '@inertiajs/react';
+import { useState, type ReactNode } from 'react';
+import { formatMoney } from '@/lib/format';
+import { Button, ButtonLink } from '@/ui/button';
+import { Notice } from '@/ui/card';
+import { CopyButton } from '@/ui/copy-button';
+import { Dialog } from '@/ui/dialog';
+import { ArrowLeft, CalendarDays, CircleCheck, KeyRound, MapPin, MessageCircle, type LucideIcon } from '@/ui/icons';
+import { StarRow } from '@/ui/public/stars';
+import { dayWords, hourWords } from './days';
+import { dollars, stayButton } from './parts';
+import { WriteReview } from './reviews';
+import { guestWords } from './ticket';
+import { tripWords, type TripCard } from './trips';
+
+type Wrote = { stars: number; words: string | null };
+type Props = {
+    trip: TripCard & { words: string | null; paid: number | null; thread: number | null; isNear: boolean };
+    stay: { slug: string | null; host: string; arrive: string; leave: string; rules: string | null; cancelWords: string | null; address: string | null };
+    guide: { way: string | null; tips: string | null; door: string | null; wifi: string | null; hasDoor: boolean }; review: { mayWrite: boolean; mine: Wrote | null; theirs: Wrote | null }; today: string; terms: string[];
+};
+const Part = ({ sign: Sign, title, children }: { sign: LucideIcon; title: string; children: ReactNode }) => <section className="rounded-3xl bg-surface p-5 shadow-sm"><h2 className="mb-2 flex items-center gap-2.5 text-lg font-bold"><Sign size={22} aria-hidden className="text-stay" />{title}</h2>{children}</section>;
+
+/** One trip: when, where, how to get in, and a chat with the owner. */
+export default function TripPage({ trip, stay, guide, review, today, terms }: Props) {
+    const [ending, setEnding] = useState(false);
+    const isSure = trip.status === 'confirmed';
+    const isOver = trip.leave < today;
+    const mayEnd = (trip.status === 'asked' || isSure) && trip.arrive > today;
+    return (
+        <>
+            <Head title={trip.name} />
+            <Link href="/trips" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-stay-dark hover:underline"><ArrowLeft size={18} aria-hidden />My trips</Link>
+            <section className="overflow-hidden rounded-3xl bg-surface shadow-[0_10px_34px_rgb(19_37_68/0.12)]">
+                {trip.photo && <img src={trip.photo} alt="" className="aspect-3/2 max-h-96 w-full object-cover sm:aspect-5/2" />}
+                <div className="p-5 sm:p-7"><p className={`flex items-center gap-2 text-lg font-bold ${isSure ? 'text-good' : trip.status === 'asked' ? 'text-stay-dark' : 'text-bad'}`}>{isSure && <CircleCheck size={23} aria-hidden />}{tripWords(trip, today)}</p><h1 className="mt-1 text-3xl font-bold">{trip.name}</h1><p className="text-ink-soft">{trip.place}</p>
+                    <div className="mt-5 grid grid-cols-2 gap-4 border-t-2 border-dashed border-line-strong pt-5 sm:grid-cols-4"><Fact label="You arrive" strong={dayWords(trip.arrive)} words={`from ${hourWords(stay.arrive)}`} /><Fact label="You leave" strong={dayWords(trip.leave)} words={`by ${hourWords(stay.leave)}`} /><Fact label="Who" strong={guestWords(trip.guests)} words={`${trip.nights} ${trip.nights === 1 ? 'night' : 'nights'}`} />{trip.total !== null && <Fact label="All in" strong={dollars(trip.total)} words={trip.paid === null ? `to ${stay.host}` : `${formatMoney(trip.paid)} paid`} />}</div></div>
+            </section>
+            {trip.status === 'asked' && <div className="mt-4"><Notice>{stay.host} looks at the booking and says yes here. You hear it by email.</Notice></div>}
+            {trip.status === 'refused' && <div className="mt-4"><Notice tone="warn"><strong>{stay.host} says:</strong> {trip.words} If you paid, speak with the owner on the page where you booked, and keep the proof.</Notice></div>}
+            {(review.mayWrite || review.mine || review.theirs) && <section className="mt-5 rounded-3xl bg-surface p-5 shadow-sm sm:p-7">{review.mayWrite ? <div className="mx-auto max-w-xl"><h2 className="text-center text-2xl font-bold">You were at {trip.name}</h2><p className="mb-4 text-center text-ink-soft">{stay.host} reads it only after both of you wrote.</p><WriteReview address={`/trips/${trip.id}/review`} about="What should the next guest know?" place="Such as: warm pool, five minutes to the beach" asksFriends /></div> : <div className="grid gap-5 md:grid-cols-2">{review.mine && <div><h2 className="font-bold">You wrote</h2><StarRow value={review.mine.stars} /><p className="mt-1 whitespace-pre-line">{review.mine.words}</p></div>}{review.theirs ? <div><h2 className="font-bold">{stay.host} wrote about you</h2><StarRow value={review.theirs.stars} /><p className="mt-1 whitespace-pre-line">{review.theirs.words}</p></div> : review.mine && <p className="text-ink-soft">You can read what {stay.host} says when both of you wrote, or after 14 days.</p>}</div>}</section>}
+            {isSure && <div className="mt-5 grid gap-4 lg:grid-cols-2">
+                <Part sign={MapPin} title="The way there"><p className="text-lg font-semibold">{stay.address}</p>{guide.way && <p className="mt-2 whitespace-pre-line">{guide.way}</p>}<a href={`https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: stay.address ?? '' })}`} target="_blank" rel="noopener noreferrer" className={`mt-4 flex min-h-13 items-center justify-center rounded-2xl bg-stay px-5 font-semibold text-white hover:bg-stay-dark hover:text-white`}>Open the map</a></Part>
+                <Part sign={KeyRound} title="Get in">{trip.isNear ? (guide.door || guide.wifi ? <>{guide.door && <p className="text-lg whitespace-pre-line">{guide.door}</p>}{guide.wifi && <div className="mt-3 rounded-2xl bg-canvas p-3.5"><p><span className="text-ink-soft">Wifi:</span> <strong>{guide.wifi}</strong></p><CopyButton text={guide.wifi} name="the wifi" className="mt-2" /></div>}</> : <p>Ask {stay.host} how to get in.</p>) : <p>{isOver ? 'This stay is over.' : guide.hasDoor ? 'You see this from the day before you arrive.' : `${stay.host} tells you how to get in. Ask in the chat.`}</p>}</Part>
+                {trip.thread !== null && <Part sign={MessageCircle} title={`Write to ${stay.host}`}><p>The chat is open until two days after you leave. Never send card or bank numbers there.</p><ButtonLink href={`/messages/${trip.thread}`} className={`${stayButton} mt-4 w-full`}>Open the chat</ButtonLink></Part>}
+                <Part sign={CalendarDays} title="Good to know">{guide.tips && <p className="mb-3 whitespace-pre-line">{guide.tips}</p>}{stay.rules && <p className="mb-3 whitespace-pre-line"><strong>House rules:</strong> {stay.rules}</p>}{stay.cancelWords && <p><strong>If you cancel:</strong> {stay.cancelWords}</p>}{!isOver && <a href={`/trips/${trip.id}/calendar.ics`} className="mt-4 flex min-h-12 items-center justify-center rounded-2xl border border-line-strong px-5 font-semibold hover:bg-canvas">Put it in my calendar</a>}</Part>
+            </div>}
+            <div className="mt-5 flex flex-wrap items-center gap-x-6">{stay.slug && <Link href={`/stays/${stay.slug}`} className="inline-flex min-h-11 items-center font-semibold text-stay-dark hover:underline">See the home again</Link>}{mayEnd && <button type="button" onClick={() => setEnding(true)} className="min-h-11 font-medium text-bad hover:underline">{isSure ? 'I cannot come' : 'Take it back'}</button>}</div>
+            <details className="mt-3"><summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-ink-soft">What you agreed to</summary><ol className="list-decimal space-y-1.5 pl-5 text-ink-soft">{terms.map((one) => <li key={one}>{one}</li>)}</ol></details>
+            <Dialog title={isSure ? 'You cannot come?' : 'Take it back?'} open={ending} onClose={() => setEnding(false)}><p>{isSure ? `We tell ${stay.host}, and the nights are open again.` : 'We do not ask the owner any more.'}</p>{isSure && <p className="mt-3"><strong>Your money:</strong> speak with {stay.host}. {stay.cancelWords && <>The rule is: {stay.cancelWords.toLowerCase()}.</>}</p>}<div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" className="min-h-13 rounded-2xl!" onClick={() => setEnding(false)}>Keep it</Button><Button look="danger" className="min-h-13 rounded-2xl!" onClick={() => router.post(`/trips/${trip.id}/cancel`, {}, { onSuccess: () => setEnding(false) })}>Cancel it</Button></div></Dialog>
+        </>
+    );
+}
+const Fact = ({ label, strong, words }: { label: string; strong: string; words: string }) => <p><span className="block text-sm text-ink-soft">{label}</span><strong className="block text-xl">{strong}</strong><span className="block text-sm text-ink-soft">{words}</span></p>;

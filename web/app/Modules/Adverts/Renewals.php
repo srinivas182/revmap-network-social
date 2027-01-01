@@ -42,7 +42,7 @@ final readonly class Renewals
                 continue;
             }
 
-            $off = self::off($next->count(), $this->settings);
+            $off = self::off($next->unique('postcode')->count(), $this->settings);
             $next->each(fn (Advert $one) => $one->update(['renew_price' => intdiv((int) $one->renew_price * (100 - $off) + 50, 100)]));
             $total = '$'.number_format($next->sum('renew_price') / 100, 2);
             $day = $first->ends_on->subDays(self::TAKE)->format('j F');
@@ -66,7 +66,7 @@ final readonly class Renewals
 
             $go->each(fn (Advert $one) => $one->update(['renew_tried_at' => now(), 'held_until' => $one->starts_on]));
             $shelf = collect($this->till->shelf('advert'));
-            $off = self::off($go->count(), $this->settings);
+            $off = self::off($go->unique('postcode')->count(), $this->settings);
             $first = $go->firstOrFail();
             $orders = array_values($go->map(fn (Advert $one): Order => new Order((int) ($shelf->firstWhere('rule.spot', $one->spot->value)['id'] ?? 0), $one->id, self::words($one), postcode: $one->postcode, times: $one->months, off: $off))->all());
 

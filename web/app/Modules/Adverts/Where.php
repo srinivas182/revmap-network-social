@@ -6,22 +6,24 @@ namespace App\Modules\Adverts;
 
 use App\Modules\Billing\Contracts\Till;
 use App\Modules\Listings\Contracts\HomeCounts;
+use App\Modules\Stays\Contracts\StayCounts;
 
 /** Where an advert reaches the most people: homes on the site now, a free place and the price. */
 final readonly class Where
 {
-    public function __construct(private HomeCounts $homes, private Till $till) {}
+    public function __construct(private HomeCounts $homes, private StayCounts $stays, private Till $till) {}
 
     /**
      * @param  list<string>|null  $only  just these postcodes
      * @param  list<string>  $not
      * @return list<array{postcode: string, suburb: string, homes: int, spot: int, label: string, price: int, sharing: int}> the most homes first
      */
-    public function best(int $most, ?array $only = null, array $not = []): array
+    public function best(int $most, ?array $only = null, array $not = [], bool $forStays = false): array
     {
-        $counts = array_diff_key($only === null ? $this->homes->byPostcode() : array_intersect_key($this->homes->byPostcode(), array_flip($only)), array_flip($not));
+        $all = $forStays ? $this->stays->byPostcode() : $this->homes->byPostcode();
+        $counts = array_diff_key($only === null ? $all : array_intersect_key($all, array_flip($only)), array_flip($not));
         uasort($counts, fn (array $a, array $b): int => $b['homes'] <=> $a['homes']);
-        $shelf = $this->till->shelf('advert');
+        $shelf = array_filter($this->till->shelf('advert'), fn (array $one): bool => in_array((int) $one['rule']['spot'], Spot::values($forStays), true));
         $found = [];
 
         foreach ($counts as $code => $one) {

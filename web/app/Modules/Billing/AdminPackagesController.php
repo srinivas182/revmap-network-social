@@ -92,19 +92,19 @@ final class AdminPackagesController
         return back()->with('message', 'The packages are here. Set the price of each, then switch it on.');
     }
 
-    /** One product for each place on the property page. Each has its own price by postcode. */
+    /** One product for each place on the page of a home and of a stay. Each has its own price by postcode. */
     public function spots(Audit $audit): RedirectResponse
     {
         abort_if(Product::query()->where('kind', Kind::Advert->value)->exists(), 409, 'The advert spots are there already.');
 
-        foreach ([1 => 'End of the page', 2 => 'Middle of the page', 3 => 'Right side, top', 4 => 'Right side, below', 5 => 'In the photo list', 6 => 'After the last photo'] as $spot => $name) {
+        foreach ([1 => 'End of the page', 2 => 'Middle of the page', 3 => 'Right side, top', 4 => 'Right side, below', 5 => 'In the photo list', 6 => 'After the last photo', 11 => 'Stays, end of the page', 12 => 'Stays, under the photos', 13 => 'Stays, right side, top', 14 => 'Stays, right side, below', 15 => 'Stays, between homes in a search', 16 => 'Stays, after the last room'] as $spot => $name) {
             $product = Product::query()->create(['kind' => Kind::Advert, 'name' => $name, 'position' => 100 + $spot, 'rule' => (new PackageRule(days: 30, spot: $spot))->toArray()]);
-            $product->prices()->create(['starts_on' => Product::today()->toDateString(), 'rows' => [['amount' => $spot > 4 ? 6000 : 9000]]]);
+            $product->prices()->create(['starts_on' => Product::today()->toDateString(), 'rows' => [['amount' => $spot % 10 > 4 ? 6000 : 9000]]]);
         }
 
         $audit->record('adverts.started', 'packages');
 
-        return back()->with('message', 'The six spots are here, with a usual price. Look at each price, then switch it on.');
+        return back()->with('message', 'The spots for homes and for stays are here, with a usual price. Look at each price, then switch it on.');
     }
 
     /** The usual ways to be seen first. No price is guessed, so none can be sold before Admin sets it. */

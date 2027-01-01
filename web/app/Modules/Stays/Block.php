@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $id
  * @property int $stay_id
  * @property int|null $calendar_id
+ * @property int|null $trip_id a guest who booked
  * @property CarbonImmutable $starts the first night
  * @property CarbonImmutable $ends the day of leaving, which is free again
  */

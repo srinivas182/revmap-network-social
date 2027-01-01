@@ -5,7 +5,10 @@ declare(strict_types=1);
 use App\Modules\Stays\AdminController;
 use App\Modules\Stays\CalendarController;
 use App\Modules\Stays\FeesController;
+use App\Modules\Stays\GuestsController;
+use App\Modules\Stays\HelpController;
 use App\Modules\Stays\HostController;
+use App\Modules\Stays\ReviewsController;
 use App\Modules\Stays\SearchController;
 use App\Modules\Stays\StayController;
 use App\Modules\Stays\TripsController;
@@ -13,6 +16,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware('module:module.stays')->controller(StayController::class)->group(function (): void {
     Route::get('/stays', SearchController::class)->middleware('throttle:places');
+    Route::post('/stays/words', [HelpController::class, 'words'])->middleware('throttle:places');
     Route::get('/stays/calendar/{key}.ics', [CalendarController::class, 'file'])->where('key', '[A-Za-z0-9]{40}')->middleware('throttle:places');
     Route::get('/stays/{slug}', 'show')->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/stays/{slug}/go', 'go')->where('slug', '[a-z0-9-]{1,120}')->middleware('throttle:places');
@@ -20,11 +24,32 @@ Route::middleware('module:module.stays')->controller(StayController::class)->gro
 });
 
 Route::middleware(['auth', 'module:module.stays'])->group(function (): void {
-    Route::get('/trips', TripsController::class)->middleware('role:guest');
+    Route::get('/trips', [TripsController::class, 'index'])->middleware('role:guest');
+    Route::prefix('trips')->whereNumber('id')->controller(TripsController::class)->group(function (): void {
+        Route::get('/new', 'start');
+        Route::post('/', 'store')->middleware('throttle:form');
+        Route::get('/{id}', 'show');
+        Route::get('/{id}/calendar.ics', 'file');
+        Route::post('/{id}/cancel', 'cancel')->middleware('throttle:form');
+        Route::post('/{id}/review', [ReviewsController::class, 'guest'])->middleware('throttle:form');
+    });
+    Route::post('/report/stay-review/{id}', [ReviewsController::class, 'report'])->whereNumber('id')->middleware('throttle:form');
 
     Route::middleware('role:host')->prefix('host')->controller(HostController::class)->group(function (): void {
         Route::get('/', 'index');
         Route::post('/stays', 'store')->middleware('throttle:form');
+        Route::controller(GuestsController::class)->whereNumber('id')->group(function (): void {
+            Route::get('/guests', 'index');
+            Route::post('/guests/stripe', 'stripe')->middleware('throttle:form');
+            Route::post('/guests/{id}', 'answer')->middleware('throttle:form');
+            Route::post('/guests/{id}/cancel', 'cancel')->middleware('throttle:form');
+            Route::put('/stays/{id}/guide', 'guide')->middleware('throttle:form');
+            Route::post('/guests/{id}/review', [ReviewsController::class, 'owner'])->middleware('throttle:form');
+            Route::post('/reviews/{id}/answer', [ReviewsController::class, 'answer'])->middleware('throttle:form');
+        });
+        Route::get('/numbers', [HelpController::class, 'numbers']);
+        Route::post('/stays/{id}/draft', [HelpController::class, 'draft'])->whereNumber('id')->middleware('throttle:form');
+        Route::post('/stays/{id}/improve', [HelpController::class, 'improve'])->whereNumber('id')->middleware('throttle:form');
         Route::get('/fees', [FeesController::class, 'index']);
         Route::post('/stays/{id}/pay', [FeesController::class, 'pay'])->whereNumber('id')->middleware('throttle:form');
         Route::post('/stays/{id}/stop', [FeesController::class, 'stop'])->whereNumber('id')->middleware('throttle:form');

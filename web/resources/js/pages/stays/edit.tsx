@@ -1,9 +1,11 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { formatDateTime } from '@/lib/format';
+import { postJson } from '@/lib/post-json';
 import { newKey } from '@/lib/waiting-list';
 import { ask } from '@/pages/records/parts';
 import { Button, ButtonLink } from '@/ui/button';
+import { AiTools, type AiOffer, type AiWay } from '@/ui/ai-tools';
 import { Badge, Card, Notice } from '@/ui/card';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField, Toggle } from '@/ui/field';
@@ -23,7 +25,7 @@ type Stay = {
     pays: string | null; part: number | null; now_off: number | null; cancel: string | null; cancel_words: string | null; site_link: string | null; pay_link: string | null; arrive: string; leave: string; house_rules: string | null; registration: string | null; video: string | null; tour: string | null; private_notes: string | null; right: string | null;
 };
 type Lists = { kinds: string[]; rooms: string[]; features: Record<string, string[]>; pays: Words; cancel: Words; rights: Words };
-type Props = { stay: Stay; photos: Shot[]; missing: Record<string, string[]>; lists: Lists; terms: Terms; agreed: string | null; me: string };
+type Props = { stay: Stay; photos: Shot[]; missing: Record<string, string[]>; lists: Lists; terms: Terms; agreed: string | null; me: string; ai: AiOffer };
 
 const steps = [['place', 'The place'], ['photos', 'Photos'], ['features', 'What it has'], ['price', 'Price'], ['rules', 'Booking'], ['check', 'Send']] as const;
 type Step = (typeof steps)[number][0];
@@ -99,12 +101,26 @@ function useStep<Data extends Record<string, unknown>>(stay: Stay, start: Data, 
 type Found = { id: string; unit: string; street_number: string; street: string; suburb: string; state: string; postcode: string };
 const line = (one: Pick<Found, 'unit' | 'street_number' | 'street' | 'suburb' | 'state' | 'postcode'>) => `${one.unit ? `${one.unit}/` : ''}${one.street_number} ${one.street}, ${one.suburb} ${one.state} ${one.postcode}`;
 
-function PlaceStep({ stay, lists, back, next }: StepProps) {
+function PlaceStep({ stay, photos, lists, back, next, ai }: StepProps) {
     const isKnown = !['draft', 'more'].includes(stay.status);
     const form = useStep(stay, { title: text(stay.title), kind: text(stay.kind), is_room: stay.is_room, about: text(stay.about), unit: text(stay.unit), street_number: text(stay.street_number), street: text(stay.street), suburb: text(stay.suburb), state: text(stay.state), postcode: text(stay.postcode), guests: text(stay.guests), bedrooms: text(stay.bedrooms), beds: text(stay.beds), baths: text(stay.baths), cars: text(stay.cars), video: text(stay.video), tour: text(stay.tour) }, next);
     const [find, setFind] = useState('');
     const [byHand, setByHand] = useState(false);
     const { data } = form;
+    const [busy, setBusy] = useState(false);
+    const [left, setLeft] = useState(ai.left);
+    const [older, setOlder] = useState<{ title: string; about: string } | null>(null);
+    const [said, setSaid] = useState<{ tone: 'info' | 'warn'; text: string } | null>(null);
+    // The AI gets these facts, never the street, a name or the notes for guests.
+    const write = async (way: string, body: Record<string, unknown>) => {
+        setBusy(true);
+        const mine = { title: data.title, about: data.about };
+        const answer = await postJson<{ headline: string | null; description: string | null; byAi?: boolean; left: number | null; problem: string | null }>(`/host/stays/${stay.id}/${way}`, { ...body, kind: data.kind, is_room: data.is_room, suburb: data.suburb, state: data.state, guests: data.guests, bedrooms: data.bedrooms || null, beds: data.beds || null, baths: data.baths || null });
+        if (answer?.left != null) setLeft(answer.left);
+        if (answer?.description) { form.setData((was) => ({ ...was, title: answer.headline || was.title, about: answer.description ?? was.about })); if (mine.about.trim() !== '') setOlder(mine); }
+        setSaid(answer === null ? { tone: 'warn', text: 'That did not work. Please try again.' } : answer.problem ? { tone: 'warn', text: answer.problem } : { tone: 'info', text: answer.byAi === false ? 'A simple start from your facts. Add what makes it special.' : 'Written by AI from your facts. Read it and change anything that is not right.' });
+        setBusy(false);
+    };
     const picked = data.street !== '' && !byHand;
     return (
         <form noValidate className="space-y-5" onSubmit={form.submit}>
@@ -117,6 +133,7 @@ function PlaceStep({ stay, lists, back, next }: StepProps) {
                         : <div><PlaceBox<Found> label="Address" must placeholder="Such as 14 Station Street" value={find} onChange={setFind} address="/places/addresses" none="Not in our list. Type it in by hand." words={line} onPick={(one) => { setFind(''); form.setData((was) => ({ ...was, unit: one.unit, street_number: one.street_number, street: one.street, suburb: one.suburb, state: one.state, postcode: one.postcode })); }} /><TextButton onClick={() => setByHand(true)}>Type it in by hand</TextButton></div>}
             <p className="-mt-2 text-sm text-ink-soft">Guests see the town and the area on a map. They get the street after they booked.</p>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">{([['guests', 'Guests', true], ['bedrooms', 'Bedrooms', false], ['beds', 'Beds', true], ['baths', 'Bathrooms', false], ['cars', 'Cars', false]] as const).map(([key, label, must]) => <TextField key={key} label={label} required={must} maxLength={2} {...form.number(key)} />)}</div>
+            {data.kind !== '' && data.suburb !== '' && data.guests !== '' && <><AiTools offer={ai} task="listing" hasText={data.about.trim().split(/\s+/).length >= 5} busy={busy} left={left} seen={photos.length > 0 ? () => write('draft', { photos: true }) : null} draft={() => write('draft', {})} improve={(how: AiWay) => write('improve', { how, title: data.title, about: data.about })} undo={older && (() => { form.setData((was) => ({ ...was, ...older })); setOlder(null); setSaid(null); })} />{said && <Notice tone={said.tone}>{said.text}</Notice>}</>}
             <TextArea label="About the place" required rows={7} maxLength={5000} placeholder="What makes it special? What can people do near by?" help={data.about.length < 50 ? `${50 - data.about.length} more letters, or more` : `${data.about.length.toLocaleString('en-AU')} of 5,000`} {...form.box('about')} />
             <div className="grid gap-4 sm:grid-cols-2"><TextField label="Video" type="url" placeholder="https://" {...form.box('video')} /><TextField label="Online tour" type="url" placeholder="https://" {...form.box('tour')} /></div>
             <Foot back={back} busy={form.processing} />

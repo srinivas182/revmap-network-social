@@ -31,6 +31,11 @@ final class Post
     {
         $words = $words === null || trim($words) === '' ? null : trim($words);
 
+        if ($thread->topic === Thread::STAY && in_array($side, [Side::Asker, Side::Agent], true)) {
+            abort_if($thread->hasEnded(), 422, 'This chat is closed. You can still read it.');
+            abort_if(self::hasBankNumbers($words), 422, 'Do not send bank or card numbers here. Pay only on the page of the owner, so your money is protected.');
+        }
+
         [$message, $isNew] = DB::transaction(function () use ($thread, $side, $by, $words, $key, $files, $byEmail, $isAuto): array {
             $thread->setRawAttributes(Thread::query()->whereKey($thread->id)->lockForUpdate()->firstOrFail()->getAttributes(), true);
             $old = $thread->messages()->where('key', $key)->first();
@@ -68,6 +73,32 @@ final class Post
         $isNew && $side !== Side::Note && $this->tell($thread, $message, $by, $isTold);
 
         return $message;
+    }
+
+    /** A BSB with an account number, or a card number. A phone number or a date is none of these. */
+    private static function hasBankNumbers(?string $words): bool
+    {
+        $words = (string) $words;
+
+        if (preg_match('/\b(?:bsb|account\s*(?:no|number|#))\b\D{0,12}\d{3}/i', $words) === 1 || preg_match('/(?<!\d)\d{3}[- ]\d{3}\D{1,12}\d{6,10}(?!\d)/', $words) === 1) {
+            return true;
+        }
+
+        preg_match_all('/(?<![\d+])(?:\d[ -]?){13,19}(?!\d)/', $words, $found);
+
+        foreach ($found[0] as $one) {
+            $sum = 0;
+
+            foreach (array_reverse(str_split((string) preg_replace('/\D/', '', $one))) as $at => $digit) {
+                $sum += $at % 2 === 0 ? (int) $digit : array_sum(str_split((string) ((int) $digit * 2)));
+            }
+
+            if ($sum % 10 === 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** SRE Support is ready with a question. The person who asked hears it, and can say that it did not help. */

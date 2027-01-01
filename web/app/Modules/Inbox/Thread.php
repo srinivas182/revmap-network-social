@@ -26,6 +26,7 @@ use stdClass;
  * @property CarbonImmutable|null $waits_since
  * @property CarbonImmutable|null $due_at
  * @property int|null $first_answer
+ * @property CarbonImmutable|null $ends_at
  * @property CarbonImmutable|null $closed_at
  * @property bool $is_blocked
  * @property bool|null $helped
@@ -40,13 +41,16 @@ final class Thread extends Model
     /** The topic of a conversation between two members, not about a home or a question. */
     public const PERSON = 'person';
 
+    /** A guest and the owner of a holiday home, after the booking. */
+    public const STAY = 'stay';
+
     protected $guarded = [];
 
-    protected $attributes = ['subject_id' => null, 'lead_id' => null, 'agency_id' => null, 'guest_email' => null, 'guest_due_at' => null, 'guest_sent_to' => 0, 'staff_id' => null, 'waits_since' => null, 'due_at' => null, 'first_answer' => null, 'closed_at' => null, 'is_blocked' => false, 'helped' => null, 'last_id' => 0, 'last_side' => null, 'last_words' => null];
+    protected $attributes = ['subject_id' => null, 'lead_id' => null, 'agency_id' => null, 'guest_email' => null, 'guest_due_at' => null, 'guest_sent_to' => 0, 'staff_id' => null, 'waits_since' => null, 'due_at' => null, 'first_answer' => null, 'ends_at' => null, 'closed_at' => null, 'is_blocked' => false, 'helped' => null, 'last_id' => 0, 'last_side' => null, 'last_words' => null];
 
     protected function casts(): array
     {
-        return ['is_blocked' => 'boolean', 'helped' => 'boolean', ...array_fill_keys(['guest_due_at', 'waits_since', 'due_at', 'closed_at', 'last_at', 'created_at'], 'immutable_datetime')];
+        return ['is_blocked' => 'boolean', 'helped' => 'boolean', ...array_fill_keys(['guest_due_at', 'waits_since', 'due_at', 'ends_at', 'closed_at', 'last_at', 'created_at'], 'immutable_datetime')];
     }
 
     /** @return HasMany<Message, $this> */
@@ -68,13 +72,19 @@ final class Thread extends Model
 
     public function isPersonal(): bool
     {
-        return $this->topic === self::PERSON;
+        return in_array($this->topic, [self::PERSON, self::STAY], true);
+    }
+
+    /** It can be read, and nobody can write any more. */
+    public function hasEnded(): bool
+    {
+        return $this->ends_at !== null && $this->ends_at->isPast();
     }
 
     /** Someone who writes to a member they do not know yet gets one message, until there is an answer. */
     public function waitsForAnswer(Side $side): bool
     {
-        return $this->isPersonal() && $side === Side::Asker && $this->last_id > 0 && $this->messages()->where('side', Side::Agent->value)->doesntExist();
+        return $this->topic === self::PERSON && $side === Side::Asker && $this->last_id > 0 && $this->messages()->where('side', Side::Agent->value)->doesntExist();
     }
 
     /** @return array<int, array{side: string, read: int}> */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Stays;
 
 use App\Models\User;
+use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Files\Contracts\BadPicture;
 use App\Modules\Files\Contracts\PictureMaker;
 use App\Modules\Places\Contracts\PostcodeInState;
@@ -49,7 +50,7 @@ final class HostController
         return redirect('/host/stays/'.($empty ?? $this->desk->start($user))->id);
     }
 
-    public function edit(#[CurrentUser] User $user, int $id): Response
+    public function edit(#[CurrentUser] User $user, AiDesk $ai, int $id): Response
     {
         $stay = $this->desk->mine($user, $id);
 
@@ -57,7 +58,7 @@ final class HostController
             'stay' => ['id' => $stay->id, 'slug' => $stay->slug, 'name' => $stay->name(), 'status' => $stay->status, 'reason' => $stay->reason, 'address' => $stay->address(), 'nextLinks' => $stay->next_links, 'proof' => array_column($stay->proof, 'name'), 'needsNumber' => $stay->needsNumber(), ...$stay->only(Stay::ABOUT)],
             'photos' => $stay->photos->map->view()->values(), 'missing' => (object) $stay->missing(),
             'lists' => ['kinds' => Lists::KINDS, 'rooms' => Lists::ROOMS, 'features' => Lists::FEATURES, 'pays' => Lists::PAYS, 'cancel' => Lists::CANCEL, 'rights' => Lists::RIGHTS],
-            'terms' => Terms::now('owner'), 'agreed' => Agreement::query()->where('stay_id', $stay->id)->latest('id')->first()?->created_at->toIso8601String(), 'me' => $user->name,
+            'terms' => Terms::now('owner'), 'agreed' => Agreement::query()->where('stay_id', $stay->id)->latest('id')->first()?->created_at->toIso8601String(), 'me' => $user->name, 'ai' => $ai->offer($user, null),
         ]);
     }
 
