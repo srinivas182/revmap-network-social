@@ -7,10 +7,14 @@ import type { Shot } from './parts';
 export function Walk({ photos, last }: { photos: Shot[]; last?: Advert }) {
     const [at, setAt] = useState<number | null>(null);
     const rooms = photos.filter((one, index) => photos.findIndex((first) => first.room === one.room) === index);
+    // As many tiles in a row as leave the fewest gaps in the last one.
+    const tiles = rooms.length + Number(last !== undefined);
+    const gap = (many: number) => (many - (tiles % many)) % many;
+    const row = [4, 5, 3].reduce((best, many) => (gap(many) < gap(best) ? many : best));
     return (
         <>
             <div className="mb-3 flex items-center justify-between gap-4"><h2 className="text-2xl font-bold sm:text-[1.7rem]">Walk through the home</h2><button type="button" onClick={() => setAt(0)} className="min-h-11 shrink-0 font-semibold text-stay-dark hover:underline">See all {photos.length}<span className="max-sm:hidden"> photos</span></button></div>
-            <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:gap-x-4 md:grid-cols-3 lg:grid-cols-4">{rooms.map((one) => { const many = photos.filter((other) => other.room === one.room).length; return <li key={one.id}><button type="button" onClick={() => setAt(photos.indexOf(one))} className="group block w-full text-center"><img src={one.s} alt="" loading="lazy" className="aspect-3/2 w-full rounded-xl object-cover ring-stay transition group-hover:ring-4 group-focus-visible:ring-4" /><span className="mt-1.5 block font-semibold">{one.room}{many > 1 && <span className="font-normal text-ink-soft"> {many}</span>}</span></button></li>; })}{last && <li><AdvertRoom advert={last} /></li>}</ul>
+            <ul className={`grid grid-cols-2 gap-x-3 gap-y-4 sm:gap-x-4 md:grid-cols-3 ${{ 3: '', 4: 'lg:grid-cols-4', 5: 'lg:grid-cols-5' }[row]}`}>{rooms.map((one) => { const many = photos.filter((other) => other.room === one.room).length; return <li key={one.id}><button type="button" onClick={() => setAt(photos.indexOf(one))} className="group block w-full text-center"><img src={one.s} alt="" loading="lazy" className="aspect-3/2 w-full rounded-xl object-cover ring-stay transition group-hover:ring-4 group-focus-visible:ring-4" /><span className="mt-1.5 block font-semibold">{one.room}{many > 1 && <span className="font-normal text-ink-soft"> {many}</span>}</span></button></li>; })}{last && <li className={tiles % 2 === 1 ? 'max-md:col-span-2 max-md:[&_img]:aspect-5/2' : ''}><AdvertRoom advert={last} /></li>}</ul>
             {at !== null && <Whole photos={photos} start={at} close={() => setAt(null)} />}
         </>
     );

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\People\Contracts\Memberships;
+use App\Modules\Places\Contracts\PlaceFinder;
+use App\Modules\Places\Contracts\Suburb;
 use App\Modules\Stays\Numbers;
 use App\Modules\Stays\Stay;
 use App\Modules\Stays\StayWords;
@@ -67,4 +69,19 @@ it('lets an owner in when HQ closed stays, and brings everything back', function
     $this->get('/dashboard')->assertRedirect('/host');
     $this->get('/host')->assertOk();
     $this->get('/stays/cliff')->assertOk();
+});
+
+it('shows other homes of the owner, and homes near by only when this one cannot be had', function (): void {
+    $make = fn (User $owner, string $slug): Stay => Stay::query()->create([...$this->stay->only(['status', 'live_at', 'kind', 'street_number', 'street', 'suburb', 'state', 'postcode', 'guests', 'bedrooms', 'beds', 'features', 'prices', 'arrive', 'leave']), 'user_id' => $owner->id, 'slug' => $slug, 'title' => $slug]);
+    $other = User::factory()->create();
+    $make($this->emily, 'hers');
+    $make($other, 'rival');
+    $this->mock(PlaceFinder::class, function ($places): void {
+        $places->shouldReceive('slug')->andReturn('torquay-vic-3228');
+        $places->shouldReceive('named')->andReturn(['torquay-vic-3228' => new Suburb('torquay-vic-3228', 'Torquay', 'VIC', '3228', -38.33, 144.32)]);
+    })->shouldIgnoreMissing();
+    $days = '/stays/cliff?arrive=2027-03-05&leave=2027-03-07&guests=2';
+    $this->get($days)->assertInertia(fn ($page) => $page->where('others.isFree', false)->has('others.stays', 1)->where('others.stays.0.slug', 'hers'));
+    DB::table('stay_blocks')->insert(['stay_id' => $this->stay->id, 'starts' => '2027-03-04', 'ends' => '2027-03-08', 'created_at' => now()]);
+    $this->get($days)->assertInertia(fn ($page) => $page->where('others.isFree', true)->where('isFree', false)->where('others.stays', fn ($stays): bool => collect($stays)->pluck('slug')->sort()->values()->all() === ['hers', 'rival']));
 });
