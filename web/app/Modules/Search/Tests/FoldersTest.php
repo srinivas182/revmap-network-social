@@ -10,6 +10,7 @@ use App\Modules\Listings\Listings;
 use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\Search\Folder;
 use App\Modules\Search\FolderFile;
+use App\Modules\Search\Invited;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use Illuminate\Http\UploadedFile;
@@ -111,4 +112,21 @@ it('closes for the others now, on a day, or for one person', function (): void {
     expect($sees())->toBe(404);
     $this->actingAs($this->mia)->delete("{$this->at}/people")->assertSessionHasNoErrors();
     expect(DB::table('saved_folder_people')->count())->toBe(0);
+});
+
+it('shows an invitation inside SRE to who has this email, and to nobody else', function (): void {
+    [$ann, $tom, $eve] = User::factory()->count(3)->create()->all();
+    $folder = Folder::query()->create(['user_id' => $ann->id, 'name' => 'Weekend', 'token' => Str::random(32)]);
+    DB::table('saved_folder_invites')->insert(['folder_id' => $folder->id, 'by_id' => $ann->id, 'name' => 'Tom', 'email' => Str::lower($tom->email), 'level' => 'add', 'token_hash' => hash('sha256', 'x'), 'expires_at' => now()->addDay(), 'created_at' => now()]);
+    $invite = (int) DB::table('saved_folder_invites')->value('id');
+    $this->actingAs($eve)->get('/saved')->assertInertia(fn ($page) => $page->where('invited', []));
+    $this->post("/saved/invited/{$invite}")->assertStatus(410);
+    // An email that nobody proved opens nothing.
+    $tom->forceFill(['email_verified_at' => null])->save();
+    expect(Invited::of($tom))->toBe([]);
+    $tom->forceFill(['email_verified_at' => now()])->save();
+    $this->actingAs($tom->refresh())->get('/saved')->assertInertia(fn ($page) => $page->where('invited.0.folder', 'Weekend')->where('invited.0.by', $ann->name));
+    $this->post("/saved/invited/{$invite}")->assertRedirect("/saved/folders/{$folder->id}");
+    $this->get("/saved/folders/{$folder->id}")->assertOk();
+    $this->post("/saved/invited/{$invite}")->assertStatus(410);
 });

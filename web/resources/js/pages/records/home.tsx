@@ -1,7 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useRef, useState, type ReactNode } from 'react';
 import { formatNumber } from '@/lib/format';
-import { Button, ButtonLink } from '@/ui/button';
+import { Button } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
 import { Fold } from '@/ui/fold';
@@ -10,13 +10,15 @@ import { TextButton } from '@/ui/text-button';
 import { say } from '@/ui/toast';
 import { addPhoto, photoAt, save, type Choices } from './parts';
 import { DoneRing, Pick } from './pick';
+import { Share, type ShareProps } from './share';
 
 type Room = { id: number; kind: string; title: string; done: number; missing: string[]; area: number | null; photos: number; photo: string | null; things: number };
 type About = { plan: string; price_from: number | null; price_to: number | null; house_m2: number | null; garden: string | null; hot_water: string | null; hot_water_count: number | null; solar: string | null; electricity: string | null; gas: string | null; features: string[] };
 type Facts = { category: string; beds: number | null; baths: number | null; cars: number | null; land_m2: number | null; hope: number | null; sell_when: string };
-type Props = { home: { id: number; address: string; facts: Facts; listing: number | null; front: string | null }; about: About; done: number; rooms: Room[]; totals: { photos: number; things: number; receipts: number; paid: number }; kinds: string[]; choices: Choices; plans: Record<string, string>; whens: Record<string, string>; features: { label: string; items: string[] }[] };
+type Pick2 = Omit<ShareProps, 'at' | 'rooms' | 'listing'>;
+type Props = { home: { id: number; address: string; facts: Facts; listing: number | null; front: string | null }; about: About; done: number; rooms: Room[]; totals: { photos: number; things: number; receipts: number; paid: number }; kinds: string[]; choices: Choices; plans: Record<string, string>; whens: Record<string, string>; isOld: boolean; features: { label: string; items: string[] }[] } & Pick2;
 
-export default function PropertyCard({ home, about, done, rooms, totals, kinds, choices, plans, whens, features }: Props) {
+export default function PropertyCard({ home, about, done, rooms, totals, kinds, choices, plans, whens, features, isOld, helpers, helps, draft, shots, canSell, isSeller }: Props) {
     const [adding, setAdding] = useState(false);
     const [going, setGoing] = useState(false);
     const [open, setOpen] = useState('');
@@ -38,6 +40,7 @@ export default function PropertyCard({ home, about, done, rooms, totals, kinds, 
                 <div className="relative flex w-full items-end gap-4 p-5 sm:p-7"><div className="min-w-0 flex-1"><p className="inline-flex items-center gap-1.5 rounded-pill bg-[#0b1220]/70 px-3 py-1 text-sm font-semibold"><Lock size={15} aria-hidden />Only you see this</p><h1 className="mt-2 text-2xl leading-tight font-bold sm:text-4xl">{home.address}</h1><p className="mt-1.5 text-white/90">{rooms.length} rooms, {totals.photos} photos, {totals.things} {totals.things === 1 ? 'thing' : 'things'}</p></div><DoneRing done={done} size={92} /></div>
             </section>
 
+            {isOld && <section className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-warn-soft px-4 py-3 sm:px-5"><p className="min-w-0 flex-1 basis-64"><strong className="block text-lg">Is your Property Card still right?</strong>A year has gone. Anything new, sold or broken?</p><Button onClick={() => router.post(`${at}/review`, {}, { preserveScroll: true })}>Yes, still right</Button></section>}
             {next && next.done < 100 && <Link href={`${at}/rooms/${next.id}`} className="mt-4 flex min-h-16 items-center gap-3 rounded-2xl bg-action-soft px-4 py-3 font-semibold text-action-dark sm:px-5"><span className="min-w-0 flex-1 text-lg">Next: {next.title}<span className="block text-base font-normal text-ink">Add {next.missing.slice(0, 2).join(' and ')}</span></span><ArrowRight size={24} aria-hidden /></Link>}
 
             <h2 className="mt-7 mb-3 text-2xl font-bold">Rooms</h2>
@@ -51,6 +54,9 @@ export default function PropertyCard({ home, about, done, rooms, totals, kinds, 
                 <li><button type="button" onClick={() => setAdding(true)} className="grid h-44 w-full place-items-center rounded-3xl border-2 border-dashed border-line-strong bg-surface font-semibold text-action-dark hover:border-action sm:h-52"><span><Plus size={34} aria-hidden className="mx-auto mb-1" />Add a room</span></button></li>
             </ul>
 
+            <h2 className="mt-8 mb-3 text-2xl font-bold">Use it</h2>
+            <Share at={at} rooms={rooms} listing={home.listing} {...{ helpers, helps, draft, shots, canSell, isSeller }} />
+
             <h2 className="mt-8 mb-3 text-2xl font-bold">The home <span className="text-base font-normal text-ink-soft">saves by itself</span></h2>
             <div className="grid items-start gap-3 lg:grid-cols-2">
                 {part('size', 'Size', [about.house_m2 && `House ${formatNumber(about.house_m2)} m²`, home.facts.land_m2 && `Land ${formatNumber(home.facts.land_m2)} m²`].filter(Boolean).join(', '), <><div className="grid grid-cols-3 gap-3"><Box at={at} name="beds" label="Bedrooms" value={home.facts.beds} isNumber /><Box at={at} name="baths" label="Bathrooms" value={home.facts.baths} isNumber /><Box at={at} name="cars" label="Cars" value={home.facts.cars} isNumber /></div><div className="grid grid-cols-2 gap-3"><Box at={at} name="house_m2" label="House, m²" value={about.house_m2} isNumber /><Box at={at} name="land_m2" label="Land, m²" value={home.facts.land_m2} isNumber /></div><Box at={at} name="garden" label="Garden" value={about.garden} most={200} placeholder="Such as lawn, natives, drip watering" /></>)}
@@ -58,7 +64,7 @@ export default function PropertyCard({ home, about, done, rooms, totals, kinds, 
                 {part('features', 'Features', about.features.length || '', features.map((group) => <fieldset key={group.label}><legend className="font-semibold">{group.label}</legend><div className="mt-2 flex flex-wrap gap-2">{group.items.map((one) => { const on = about.features.includes(one); return <button key={one} type="button" aria-pressed={on} onClick={() => save(at, { features: on ? about.features.filter((two) => two !== one) : [...about.features, one] })} className={`min-h-11 rounded-pill px-4 ${on ? 'bg-action font-semibold text-white' : 'ring-1 ring-line-strong hover:bg-canvas'}`}>{one}</button>; })}</div></fieldset>))}
                 {part('plan', 'My plan', plans[about.plan], <><div role="group" aria-label="My plan" className="grid grid-cols-3 gap-2">{Object.entries(plans).map(([key, label]) => <button key={key} type="button" aria-pressed={about.plan === key} onClick={() => save(at, { plan: key })} className={`min-h-13 rounded-2xl font-semibold ${about.plan === key ? 'bg-action text-white' : 'ring-1 ring-line-strong hover:bg-canvas'}`}>{label}</button>)}</div>
                     {about.plan !== 'keep' && <><div><p className="font-semibold">When?</p><div className="mt-2 flex flex-wrap gap-2">{Object.entries(whens).map(([key, label]) => <button key={key} type="button" aria-pressed={home.facts.sell_when === key} onClick={() => save(at, { sell_when: key })} className={`min-h-11 rounded-pill px-4 ${home.facts.sell_when === key ? 'bg-action font-semibold text-white' : 'ring-1 ring-line-strong hover:bg-canvas'}`}>{label}</button>)}</div></div><div className="grid grid-cols-2 gap-3"><Box at={at} name="price_from" label={about.plan === 'lease' ? 'Rent a week from, $' : 'Price from, $'} value={about.price_from} isNumber /><Box at={at} name="price_to" label="To, $" value={about.price_to} isNumber /></div><p className="text-ink-soft">Your own idea of it. We never say what a home is worth.</p></>}
-                    {about.plan === 'sell' && <ButtonLink href="/sell" className="min-h-13 rounded-2xl">See my ways to sell</ButtonLink>}</>)}
+                    </>)}
             </div>
             <p className="mt-6 text-center"><TextButton className="text-bad" onClick={() => setGoing(true)}>Take this home away</TextButton></p>
             <Dialog title="Add a room" open={adding} onClose={() => setAdding(false)}><AddRoom at={at} kinds={kinds} /></Dialog>

@@ -10,6 +10,7 @@ use App\Modules\Listings\Contracts\OwnerHomes;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Listings\Contracts\SoldHome;
 use App\Platform\Support\HomeTime;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 final readonly class SellerHomes implements OwnerHomes
@@ -39,6 +40,35 @@ final readonly class SellerHomes implements OwnerHomes
     public function forAgent(int $agentId, ?int $agencyId, array $fields, User $by, bool $isRental = false): int
     {
         return $this->listings->save(new Listing(['agent_id' => $agentId, 'agency_id' => $agencyId, 'created_by' => $by->id, 'is_rental' => $isRental]), $fields, $by)->id;
+    }
+
+    public function fill(int $id, User $by, ?int $building, array $features, array $words): void
+    {
+        $home = $this->draft($id);
+        $text = (string) $home->description;
+        $new = array_filter($words, fn (string $one): bool => ! str_contains($text, $one));
+        $this->listings->save($home, ['building_m2' => $home->building_m2 ?? $building, 'features' => array_values(array_unique([...$home->features, ...$features])), 'description' => mb_substr(trim($text."\n\n".implode("\n\n", $new)), 0, 10000) ?: null], $by);
+    }
+
+    public function addPhoto(int $id, string $bytes, ?string $caption): void
+    {
+        $home = $this->draft($id);
+        $key = hash('sha256', $bytes);
+
+        if ($home->media()->where('source_key', $key)->exists() || $home->media()->count() >= 100) {
+            return;
+        }
+
+        Storage::disk('local')->put($path = 'listing-uploads/'.Str::random(40).'.webp', $bytes);
+        MakePhoto::dispatch($home->media()->create(['kind' => 'photo', 'source' => "upload:{$path}", 'source_key' => $key, 'caption' => $caption, 'position' => (int) $home->media()->max('position') + 1])->id);
+    }
+
+    private function draft(int $id): Listing
+    {
+        $home = Listing::query()->findOrFail($id);
+        abort_unless($home->status === Status::Draft, 409, 'This listing is no draft any more.');
+
+        return $home;
     }
 
     public function hand(int $id, int $agentId, ?int $agencyId, User $by): void

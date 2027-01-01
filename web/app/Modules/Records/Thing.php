@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int|null $spot_y
  * @property int|null $label_id
  * @property int|null $receipt_id
+ * @property int|null $helper_id
  */
 final class Thing extends Model
 {

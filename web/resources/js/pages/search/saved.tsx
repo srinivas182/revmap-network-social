@@ -19,7 +19,7 @@ type View = (typeof views)[number][0];
 const kinds = [['all', 'All folders'], ['mine', 'My folders'], ['shared', 'Shared']] as const;
 
 /** Folders first, each on one card. Homes, searches and costs have a place of their own, so the page stays short. */
-export default function SavedPage({ folders, searches, often }: { folders: Folder[]; searches: Search[]; often: Record<string, string> }) {
+export default function SavedPage({ folders, searches, often, invited }: { invited: { id: number; folder: string; by: string }[]; folders: Folder[]; searches: Search[]; often: Record<string, string> }) {
     const { sums } = (usePage().props as unknown as { tools: { checks: boolean; sums: boolean } }).tools;
     const [view, setView] = useState<View>('folders');
     const [kind, setKind] = useState<(typeof kinds)[number][0]>('all');
@@ -35,6 +35,7 @@ export default function SavedPage({ folders, searches, often }: { folders: Folde
         <>
             <Head title="Saved" />
             <PageTitle title="Saved" actions={<><Button look="line" onClick={() => setAdding(true)}><FolderPlus size={19} aria-hidden />New folder</Button><ButtonLink href="/search"><Search size={19} aria-hidden />Search</ButtonLink></>}>Homes you like, in folders that you can share.</PageTitle>
+            {invited.map((one) => <section key={one.id} className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-action-soft px-4 py-3 sm:px-5"><p className="min-w-0 flex-1 basis-60"><strong className="block text-lg">{one.by} shares a folder with you</strong>{one.folder}</p><Button onClick={() => router.post(`/saved/invited/${one.id}`)}>Open the folder</Button></section>)}
             <KpiGrid items={[
                 { label: 'Homes', value: String(cards.length), note: `In ${folders.length} ${folders.length === 1 ? 'folder' : 'folders'}`, tone: 'plain' }, { label: 'Shared', value: String(folders.filter(isShared).length), note: 'Folders with others', tone: 'plain' },
                 { label: 'Documents', value: String(folders.reduce((sum, one) => sum + one.files, 0)), note: 'Only for who may see them', tone: 'plain' }, { label: 'New homes', value: String(searches.reduce((sum, one) => sum + one.new, 0)), note: `From ${searches.length} ${searches.length === 1 ? 'search' : 'searches'}, in 7 days`, tone: 'good' },

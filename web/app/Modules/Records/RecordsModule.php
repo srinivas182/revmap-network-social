@@ -9,6 +9,7 @@ use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
+use Illuminate\Console\Scheduling\Schedule;
 use Inertia\Inertia;
 
 final class RecordsModule extends Module
@@ -41,6 +42,16 @@ final class RecordsModule extends Module
     public function boot(): void
     {
         Inertia::share('records', fn (): bool => auth()->user() !== null && app(Features::class)->enabled('module.records', auth()->user()));
+    }
+
+    public function commands(): array
+    {
+        return [Yearly::class];
+    }
+
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->command('records:yearly')->timezone('Australia/Melbourne')->dailyAt('10:10')->onOneServer();
     }
 
     public function samples(): string
