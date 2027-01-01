@@ -78,6 +78,60 @@ it('keeps a helper out of every other room, and out when the link ended', functi
     expect(Photo::query()->count())->toBe(0);
 });
 
+it('lets the owner keep what a helper added, or take it out and have the old sizes back', function (): void {
+    $this->put("/property-card/{$this->card}/rooms/{$this->kitchen}", ['long_m' => 4, 'floor' => 'Timber']);
+    $add = function (): void {
+        $at = ($this->help)([$this->kitchen]);
+        $this->postJson("{$at}/photos", [...($this->file)(), 'room' => $this->kitchen])->assertOk();
+        $this->put("{$at}/rooms/{$this->kitchen}", ['long_m' => 9]);
+        $this->put("{$at}/rooms/{$this->kitchen}", ['long_m' => 8, 'wide_m' => 3]);
+        $this->post("{$at}/things", ['room_id' => $this->kitchen, 'name' => 'Fridge']);
+        $this->actingAs($this->ann);
+    };
+    $room = fn () => $this->home->rooms()->find($this->kitchen);
+    $say = fn (array $with) => $this->post("/property-card/{$this->card}/news", $with)->assertSessionHasNoErrors();
+    $add();
+    $this->get("/property-card/{$this->card}")->assertInertia(fn ($page) => $page->where('news', ['photos' => 1, 'things' => 1, 'rooms' => 1, 'by' => ['Tom']]));
+    $this->get("/property-card/{$this->card}/rooms/{$this->kitchen}")->assertInertia(fn ($page) => $page->where('photos.0.isNew', true)->where('things.0.by', 'Tom')->where('room.changedBy', 'Tom')->where('room.before.long_m', 4));
+    // Nobody else decides.
+    $this->actingAs(User::factory()->create())->post("/property-card/{$this->card}/news", ['keep' => false, 'what' => 'all'])->assertNotFound();
+    $this->actingAs($this->ann);
+    // It waits outside the PDF.
+    $seen = [];
+    View::composer('paper.home', function ($view) use (&$seen): void {
+        $seen[] = $view->getData()['record']->things->count();
+    });
+    $this->get("/property-card/{$this->card}/pdf");
+    $say(['keep' => false, 'what' => 'all']);
+    expect($room()->long_m)->toBe(4.0)->and($room()->wide_m)->toBeNull()->and($room()->changed)->toBeNull()->and(Photo::query()->count())->toBe(0)->and(Thing::query()->count())->toBe(0);
+
+    $add();
+    $say(['keep' => true, 'what' => 'thing', 'id' => Thing::query()->sole()->id]);
+    $this->get("/property-card/{$this->card}/pdf");
+    expect($seen)->toBe([0, 1])->and(Photo::query()->sole()->is_new)->toBeTrue();
+    // The owner types the length, so only the width is left to decide.
+    $this->put("/property-card/{$this->card}/rooms/{$this->kitchen}", ['long_m' => 5]);
+    $say(['keep' => false, 'what' => 'room', 'id' => $this->kitchen]);
+    expect($room()->long_m)->toBe(5.0)->and($room()->wide_m)->toBeNull();
+    $say(['keep' => true, 'what' => 'all']);
+    $this->get("/property-card/{$this->card}")->assertInertia(fn ($page) => $page->where('news', null)->where('totals.photos', 1));
+});
+
+it('tells the owner 30 days before a warranty ends, once for each month', function (): void {
+    foreach ([['Oven', '2027-03'], ['Cooktop', '2027-03'], ['Fridge', '2028-01'], ['Lamp', '2026-12']] as [$name, $month]) {
+        $this->post("/property-card/{$this->card}/things", ['name' => $name, 'stays' => true, 'warranty_until' => $month]);
+    }
+    $said = fn (): array => DB::table('alerts')->where('user_id', $this->ann->id)->orderBy('id')->pluck('title')->all();
+    $this->travelTo('2027-02-27 03:00:00');
+    $this->artisan('records:warranties');
+    expect($said())->toBe([]);
+    $this->travelTo('2027-03-01 03:00:00');
+    $this->artisan('records:warranties');
+    $this->travelTo('2027-03-20 03:00:00');
+    $this->artisan('records:warranties');
+    expect($said())->toBe(['2 warranties end soon'])->and(DB::table('alerts')->value('words'))->toContain('Oven, Cooktop')->toContain('31 March');
+});
+
 it('keeps the link encrypted in the database', function (): void {
     $at = ($this->help)([$this->kitchen]);
     expect(json_encode(DB::table('record_helpers')->first()))->not->toContain(Str::afterLast($at, '/'));

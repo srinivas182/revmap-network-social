@@ -19,7 +19,7 @@ final readonly class IntoListingController
         [$record, $home] = $desk->open($user, $card);
         $listing = $home['listing'] === null ? null : ($homes->of([$home['listing']])[$home['listing']] ?? null);
         abort_if($listing === null || ! $listing->isDraft, 409, 'Your home has no draft of a listing now.');
-        $input = $request->validate(['photos' => ['present', 'array', 'max:40'], 'photos.*' => ['integer', 'distinct', Rule::in($record->photos->where('kind', 'photo')->pluck('id')->all())], 'features' => ['required', 'boolean'], 'sizes' => ['required', 'boolean'], 'stays' => ['required', 'boolean']]);
+        $input = $request->validate(['photos' => ['present', 'array', 'max:40'], 'photos.*' => ['integer', 'distinct', Rule::in($record->photos->where('kind', 'photo')->where('is_new', false)->pluck('id')->all())], 'features' => ['required', 'boolean'], 'sizes' => ['required', 'boolean'], 'stays' => ['required', 'boolean']]);
 
         $homes->fill($listing->id, $user, $record->house_m2, $input['features'] ? $record->features : [], self::words($record, (bool) $input['sizes'], (bool) $input['stays']));
 
@@ -36,7 +36,7 @@ final readonly class IntoListingController
     private static function words(Record $record, bool $hasSizes, bool $hasStays): array
     {
         $sizes = $record->rooms->filter(fn (Room $one): bool => $one->area() !== null)->map(fn (Room $one): string => $one->title().' '.($one->long_m !== null && $one->wide_m !== null ? "{$one->long_m} x {$one->wide_m} m" : "{$one->area()} m²"));
-        $stays = $record->things->where('stays', true)->map(fn (Thing $one): string => $one->name.($one->brand === null ? '' : " ({$one->brand})"))->unique();
+        $stays = $record->things->where('stays', true)->where('is_new', false)->map(fn (Thing $one): string => $one->name.($one->brand === null ? '' : " ({$one->brand})"))->unique();
 
         return array_values(array_filter([$hasSizes && $sizes->isNotEmpty() ? 'Room sizes: '.$sizes->implode(', ').'.' : null, $hasStays && $stays->isNotEmpty() ? 'Stays with the home: '.$stays->implode(', ').'.' : null]));
     }

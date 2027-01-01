@@ -58,12 +58,13 @@ final class RecordsModule extends Module
 
     public function commands(): array
     {
-        return [Yearly::class, Tidy::class];
+        return [Yearly::class, Tidy::class, Warranties::class];
     }
 
     public function schedule(Schedule $schedule): void
     {
         $schedule->command('records:yearly')->timezone('Australia/Melbourne')->dailyAt('10:10')->onOneServer();
+        $schedule->command('records:warranties')->timezone('Australia/Melbourne')->dailyAt('10:20')->onOneServer();
         $schedule->command('records:tidy')->timezone('Australia/Melbourne')->dailyAt('03:50')->onOneServer();
     }
 

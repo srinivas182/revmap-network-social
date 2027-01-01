@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $storage
  * @property list<array{name: string, value: string}> $extras
  * @property string|null $notes
+ * @property array{by: string, before: array<string, mixed>}|null $changed by a helper, until the owner decides
  */
 final class Room extends Model
 {
@@ -43,7 +44,7 @@ final class Room extends Model
 
     protected function casts(): array
     {
-        return ['long_m' => 'float', 'wide_m' => 'float', 'area_m2' => 'float', 'ceiling_m' => 'float', 'window_locks' => 'boolean', 'extras' => 'array', 'position' => 'integer'];
+        return ['long_m' => 'float', 'wide_m' => 'float', 'area_m2' => 'float', 'ceiling_m' => 'float', 'window_locks' => 'boolean', 'extras' => 'array', 'changed' => 'array', 'position' => 'integer'];
     }
 
     public function title(): string

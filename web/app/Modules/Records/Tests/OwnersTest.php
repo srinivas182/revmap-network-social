@@ -155,6 +155,10 @@ it('takes a card from Soldly only with the right key, and only for the seller wh
     app()->instance(SoldlyDoor::class, $door);
     $sent = ['id' => 'card-9', 'email' => 'Ann@example.test', 'agreed_at' => now()->toIso8601String(), 'home' => $this->address + ['house_m2' => 180], 'rooms' => [['kind' => 'Kitchen', 'long_m' => 5, 'wide_m' => 4, 'floor' => 'Timber'], ['kind' => 'Living']], 'things' => [['room' => 0, 'name' => 'Oven', 'serial' => 'SN-5', 'paid' => 900, 'stays' => true]]];
     $this->postJson('/soldly/cards', $sent, ['Soldly-Signature' => 'bad'])->assertUnauthorized();
+    // An office, with own lines of a room.
+    $this->postJson('/soldly/cards', [...$sent, 'id' => 'card-8', 'email' => 'shop@example.test', 'home' => ['category' => 'Offices'] + $sent['home'], 'rooms' => [['kind' => 'Office', 'extras' => [['name' => 'Desk places', 'value' => '12']]]], 'things' => []], ['Soldly-Signature' => 'good'])->assertCreated();
+    expect(Arrival::query()->where('remote_id', 'card-8')->sole()->payload['rooms'][0]['extras'][0]['value'])->toBe('12');
+    Arrival::query()->get()->each->delete();
     $this->postJson('/soldly/cards', [...$sent, 'home' => []], ['Soldly-Signature' => 'good'])->assertUnprocessable();
     $answer = $this->postJson('/soldly/cards', $sent, ['Soldly-Signature' => 'good'])->assertCreated()->json();
     $photo = base64_encode((string) UploadedFile::fake()->image('a.jpg', 900, 600)->get());
