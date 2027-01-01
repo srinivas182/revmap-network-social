@@ -42,7 +42,7 @@ function Kpi({ label, value, note, tone, href, trend }: KpiData) {
     const [, Icon, colour] = signOf(label);
     const body = (
         <>
-            <span className="flex items-center gap-2.5"><span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-xl ${colour}`}><Icon size={19} /></span><span className="min-w-0 flex-1 leading-tight font-medium wrap-anywhere text-ink-soft">{label}</span>{href && <ChevronRight size={16} aria-hidden className="shrink-0 max-sm:absolute max-sm:top-3 max-sm:right-2 text-line-strong transition group-hover:translate-x-0.5 group-hover:text-action" />}</span>
+            <span className="flex items-center gap-2.5"><span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-xl ${colour}`}><Icon size={19} /></span><span className="min-w-0 flex-1 leading-tight font-medium break-words hyphens-auto text-ink-soft max-sm:text-sm max-sm:leading-tight">{label}</span>{href && <ChevronRight size={16} aria-hidden className="shrink-0 max-sm:absolute max-sm:top-3 max-sm:right-2 text-line-strong transition group-hover:translate-x-0.5 group-hover:text-action" />}</span>
             <span className="mt-3 block text-2xl leading-none font-bold tracking-tight text-ink sm:text-3xl">{value}</span>
             {part !== null && <span aria-hidden className="mt-3 block h-1.5 overflow-hidden rounded-pill bg-line"><span className={`block h-full rounded-pill ${barTone[tone]}`} style={{ width: `${part * 100}%` }} /></span>}
             <span className={`mt-2 block text-sm ${toneText[tone]} ${tone === 'plain' ? '' : 'font-semibold'} ${hasTrend ? 'xl:pr-20' : ''}`}>{note}</span>

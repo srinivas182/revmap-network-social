@@ -47,6 +47,8 @@
     @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #c3cbd6 transparent; } .bg-side, .bg-side * { scrollbar-color: #3d4a61 transparent; } }
     :focus-visible { outline: 3px solid var(--color-action); outline-offset: 2px; }
     h1, h2, h3 { text-wrap: balance; }
+    /* A name in a table that leads somewhere: on a phone a finger hits it. */
+    @media (width < 48rem) { td a:not([class*='min-h']) { display: inline-block; padding-block: 0.625rem; } }
 }
 
 /* Map buttons are drawn by MapLibre at 29px. Fingers need 44. */
@@ -80,3 +82,11 @@
 /* A slider that a thumb can hold. */
 .slide::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; border-radius: 999px; border: 3px solid white; background: var(--color-action); box-shadow: 0 1px 6px rgb(16 24 38 / 0.35); }
 .slide::-moz-range-thumb { width: 24px; height: 24px; border-radius: 999px; border: 3px solid white; background: var(--color-action); box-shadow: 0 1px 6px rgb(16 24 38 / 0.35); }
+
+/* A row of tabs that goes on to the side fades out there, so nobody thinks that the last word is broken. */
+@property --fade-l { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-r { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes strip { 0% { --fade-l: 0px; --fade-r: 44px; } 8% { --fade-l: 44px; --fade-r: 44px; } 92% { --fade-l: 44px; --fade-r: 44px; } 100% { --fade-l: 44px; --fade-r: 0px; } }
+@supports (animation-timeline: scroll()) {
+    :is(nav, ol, [role='group'], [role='tablist']).overflow-x-auto { mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); animation: strip linear !important; animation-duration: auto !important; animation-timeline: scroll(self x) !important; }
+}

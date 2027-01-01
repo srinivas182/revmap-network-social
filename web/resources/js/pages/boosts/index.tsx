@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { formatDay, formatMoney, formatNumber, formatDateTime } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
+import { ChooseField, homeChoice } from '@/ui/choose-field';
 import { Dialog } from '@/ui/dialog';
-import { SelectField } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 import { RaiseSnb, type Raise } from './raise';
 import { BeforeNow, daysLeft, part, Verdict, type Before, type Row } from './parts';
@@ -41,7 +41,7 @@ export default function Boosts({ raise, homes, home, shelf, canPay, again, boost
                 {!raise && <div className="mb-4 grid gap-4 lg:mb-5 lg:grid-cols-[1.1fr_1fr] lg:items-start lg:gap-5">
                     <Card title="Raise the bonus of a home">
                         <div className="grid gap-4">
-                            <SelectField label="Select property" options={list.map(([value, label]) => ({ value, label }))} value={String(home.id)} onChange={(event) => { setChosen(null); router.get('/boosts', { home: event.target.value }, { preserveScroll: true }); }} />
+                            <ChooseField label="Select property" required choices={list.map(([value, label]) => homeChoice(value, label))} value={String(home.id)} onChange={(value) => { setChosen(null); router.get('/boosts', { home: value }, { preserveScroll: true }); }} />
                             <Line label="Current social network bonus (SNB)" value={home.bonus === null ? 'None yet' : formatMoney(home.bonus * 100)} />
                             {shelf.running.includes('boost') ? <p className="rounded-control bg-good-soft px-4 py-3 font-medium text-good">Boosted until {formatDateTime(shelf.until.boost ?? '')}. You can boost it again after that.</p> : shelf.boosts.length === 0 ? <Notice>No boost is on sale yet. SRE sets the prices.</Notice> : <>
                                 <fieldset><legend className="mb-1.5 font-medium">Boost social engagement ($)</legend><div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">{shelf.boosts.map((one) => <button key={one.id} type="button" aria-pressed={pick?.id === one.id} onClick={() => setChosen(one.id)} className={`min-h-14 rounded-control border px-3 py-2 text-center ${pick?.id === one.id ? 'border-action bg-action-soft font-semibold text-action-dark' : 'border-line-strong hover:bg-canvas'}`}><span className="block text-lg font-semibold">{formatMoney(one.price)}</span><span className="block text-sm">{one.days} days</span></button>)}</div></fieldset>

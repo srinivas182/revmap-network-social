@@ -11,9 +11,20 @@ export function Photos({ listing, media, locked, needed = 1 }: { listing: number
     return <><Some listing={listing} media={photos} all={media} kind="photo" locked={locked} needed={needed} />{(plans.length > 0 || !locked) && <section className="mt-6 border-t border-line pt-5"><h3 className="mb-3 font-semibold">Floor plan</h3><Some listing={listing} media={plans} all={media} kind="floorplan" locked={locked} needed={0} /></section>}</>;
 }
 
+/** Smaller than 1200 x 800, either way round. A picture that the browser cannot open is left to the site. */
+async function isSmall(file: File): Promise<boolean> {
+    try {
+        const picture = await createImageBitmap(file);
+        const [long, short] = [Math.max(picture.width, picture.height), Math.min(picture.width, picture.height)];
+        picture.close();
+        return long < 1200 || short < 800;
+    } catch { return false; }
+}
+
 function Some({ listing, media, all, kind, locked, needed }: { listing: number; media: Photo[]; all: Photo[]; kind: Photo['kind']; locked: boolean; needed: number }) {
     const [progress, setProgress] = useState<number | null>(null);
     const [problem, setProblem] = useState<string | null>(null);
+    const [small, setSmall] = useState(0);
     const input = useRef<HTMLInputElement>(null);
     const waiting = media.some((one) => one.status === 'waiting');
     useEffect(() => {
@@ -24,6 +35,8 @@ function Some({ listing, media, all, kind, locked, needed }: { listing: number; 
     const add = (files: FileList | null) => {
         if (!files?.length) return;
         setProblem(null);
+        setSmall(0);
+        if (kind === 'photo') void Promise.all([...files].map(isSmall)).then((all) => setSmall(all.filter(Boolean).length));
         router.post(`/listings/${listing}/photos`, { photos: [...files], kind }, {
             forceFormData: true, preserveScroll: true, preserveState: true, onProgress: (event) => setProgress(event?.percentage ?? 0), onFinish: () => { setProgress(null); if (input.current) input.current.value = ''; },
             onError: (errors) => setProblem(Object.values(errors)[0] ?? 'Please try again.'),
@@ -44,11 +57,12 @@ function Some({ listing, media, all, kind, locked, needed }: { listing: number; 
         <div>
             {!locked && (
                 <label className="relative flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-line-strong bg-canvas p-5 text-center focus-within:border-action hover:border-action">
-                    <ImagePlus size={30} aria-hidden className="text-action" /><span className="text-lg font-semibold">{progress === null ? (kind === 'photo' ? 'Add photos' : 'Add a floor plan') : `Sending ${Math.round(progress)}%`}</span><span className="text-ink-soft">{kind === 'photo' ? `Choose many at once, or drop them here. The first one is the main photo.${needed > 1 ? ` Add ${needed} or more: one large photo, and three beside it.` : ''}` : 'A picture of the plan: JPG, PNG or WebP.'}</span>
+                    <ImagePlus size={30} aria-hidden className="text-action" /><span className="text-lg font-semibold">{progress === null ? (kind === 'photo' ? 'Add photos' : 'Add a floor plan') : `Sending ${Math.round(progress)}%`}</span><span className="text-ink-soft">{kind === 'photo' ? `Choose many at once, or drop them here. The first one is the main photo.${needed > 1 ? ` Add ${needed} or more: one large photo, and three beside it.` : ''} Best is 1600 x 1200 or larger, and at least 1200 x 800.` : 'A picture of the plan: JPG, PNG or WebP.'}</span>
                     <input ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp" className="absolute inset-0 cursor-pointer opacity-0" onChange={(event) => add(event.target.files)} />
                 </label>
             )}
             {problem && <p role="alert" className="mt-2 font-medium text-bad">{problem}</p>}
+            {small > 0 && <p role="status" className="mt-2 font-medium text-warn">{small === 1 ? 'One photo is' : `${small} photos are`} smaller than 1200 x 800. It is saved, but it can look unsharp on a large screen.</p>}
             {!locked && media.length > 1 && <p className="mt-3 text-ink-soft">Drag one to another place, or use the arrows.</p>}
             <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
                 {media.map((one, index) => (
