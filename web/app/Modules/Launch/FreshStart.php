@@ -27,7 +27,7 @@ final class FreshStart extends Command
         'passkeys', 'authenticators', 'backup_codes',
     ];
 
-    private const FOLDERS = ['listings', 'people', 'adverts', 'groups', 'proofs', 'renters', 'authorities', 'checks', 'documents', 'folders', 'mails', 'home-checks'];
+    private const FOLDERS = ['listings', 'people', 'adverts', 'groups', 'proofs', 'renters', 'authorities', 'checks', 'documents', 'folders', 'mails', 'home-checks', 'home-records'];
 
     private const WORDS = 'CLEAR PEOPLE AND HOMES';
 

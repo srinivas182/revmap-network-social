@@ -49,7 +49,7 @@ final class Credits implements AiDesk
         return new Reply('done', $answer['text'], $this->purse($user, $agencyId)->left());
     }
 
-    public function free(Task $task, string $rules, string $facts, int $words): ?string
+    public function free(Task $task, string $rules, string $facts, int $words, array $pictures = []): ?string
     {
         $today = now('Australia/Melbourne')->toDateString();
         Cache::add("assistant.free.{$today}", 0, now()->addDays(2));
@@ -58,7 +58,7 @@ final class Credits implements AiDesk
             return null;
         }
 
-        $answer = $this->writer->write($rules, $facts, $words);
+        $answer = $pictures === [] ? $this->writer->write($rules, $facts, $words) : $this->writer->write($rules, $facts, $words, $pictures);
 
         if ($answer === null || (in_array($task, [Task::Ask, Task::DeskSummary], true) && Numbers::madeUp($answer['text'], $facts) !== [])) {
             $answer !== null && $this->spend($task, $answer);

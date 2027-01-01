@@ -15,6 +15,7 @@ use App\Modules\People\Contracts\PublicPeople;
 use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Places\Contracts\PostcodeInState;
 use App\Modules\Search\Contracts\HomeLists;
+use App\Platform\Events\EventRecorder;
 use App\Platform\Features\Features;
 use App\Platform\Support\PhoneNumber;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -89,13 +90,16 @@ final class SellController
         return redirect("/sell/cards/{$card->id}")->with('message', 'Saved.');
     }
 
-    public function destroy(#[CurrentUser] User $user, Papers $papers, PrepaidPackages $shelf, int $id): RedirectResponse
+    public function destroy(#[CurrentUser] User $user, Papers $papers, PrepaidPackages $shelf, EventRecorder $events, int $id): RedirectResponse
     {
         $card = $this->find($user, $id);
         abort_if($shelf->of($user->id, $this->homes->place($card->only(Card::ADDRESS))) !== null, 409, 'You have a paid package for this home. Use it, or take your money back first.');
         abort_if($card->listing_id !== null || $card->asks->contains('status', 'chosen'), 409, 'This home has a listing. End that first.');
         $card->proofs->whereNull('files_gone_at')->each($papers->drop(...));
-        $card->delete();
+        DB::transaction(function () use ($card, $events, $user): void {
+            $events->record(new CardDropped($user->id, $card->id));
+            $card->delete();
+        });
 
         return redirect('/sell')->with('message', 'The card is gone.');
     }
