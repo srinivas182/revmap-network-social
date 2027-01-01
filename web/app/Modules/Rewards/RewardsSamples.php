@@ -46,9 +46,13 @@ final class RewardsSamples implements AddsSamples, ProvidesSamples
     /** What Wes answered on 1 January 2027: everyone who did real marketing, and the line of the introducer for everything that is bought. */
     private function everyone(): void
     {
+        // Testers tried other rules, such as only who brought the buyer. The answer of Wes comes once in place of them, and what HQ changes after it stays.
+        $name = 'Socialiser Network Bonus: everyone who did real marketing';
+        $isAnswered = RewardRule::query()->where('kind', 'listing')->get()->contains(fn (RewardRule $one): bool => $one->read()->credit === 'top' && $one->read()->top >= Terms::EVERYONE && $one->read()->raise === 5000);
+
         foreach (RewardRule::query()->where('status', 'live')->whereIn('kind', ['listing', 'advert'])->get() as $old) {
             $new = match (true) {
-                $old->kind === 'listing' && $old->read()->credit === 'top' && $old->read()->top === 5 => ['name' => 'Socialiser Network Bonus: everyone who did real marketing', 'terms' => ['top' => Terms::EVERYONE, 'empty' => 'hold']],
+                $old->kind === 'listing' && ! $isAnswered && $old->read()->has(Who::Sharer) => ['name' => $name, 'terms' => $old->part === 'social' ? self::quick('social') : [...self::quick('social'), 'shares' => $old->read()->shares]],
                 $old->kind === 'advert' && $old->read()->shares === ['sre' => 8000, 'introducer' => 2000] => ['name' => $old->name, 'terms' => ['shares' => Split::ADVERT, 'months' => null]],
                 default => null,
             };

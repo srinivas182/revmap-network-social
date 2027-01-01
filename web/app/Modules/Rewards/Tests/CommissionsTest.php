@@ -29,6 +29,7 @@ use App\Modules\Rewards\Contracts\BonusPlan;
 use App\Modules\Rewards\Credit;
 use App\Modules\Rewards\Reward;
 use App\Modules\Rewards\RewardRule;
+use App\Modules\Rewards\RewardsSamples;
 use App\Modules\Rewards\Source;
 use App\Modules\Rewards\Split;
 use App\Modules\Rewards\Terms;
@@ -495,4 +496,16 @@ it('says why nothing is here while the agency has not paid its monthly bill', fu
     $this->mock(Receipts::class)->shouldReceive('notPaidYet')->andReturn([$home->id => 'Phased Release: 1 Bay Road, Geelong VIC 3220']);
     app(Features::class)->change('rewards.on', Audience::Everyone, 'test');
     $this->actingAs($sam)->get('/rewards')->assertOk()->assertInertia(fn ($page) => $page->has('coming', 1)->where('coming.0.state', 'Waits for the agency')->where('coming.0.about', '1 Bay Road, Geelong VIC 3220'));
+});
+
+it('puts the answer of Wes in place of a rule that a tester tried, once', function (): void {
+    RewardRule::query()->where('kind', 'listing')->where('part', 'social')->get()->each(fn (RewardRule $one) => $one->update(['series' => $one->id, 'terms' => Terms::from([...$one->terms, 'credit' => 'buyer', 'raise' => null, 'top' => 5])->toArray()]));
+    app(RewardsSamples::class)->add();
+    $live = fn (): RewardRule => RewardRule::query()->where(['kind' => 'listing', 'part' => 'social', 'status' => 'live'])->sole();
+    expect($live()->read()->credit)->toBe('top')->and($live()->read()->top)->toBe(50)->and($live()->read()->raise)->toBe(5000)->and(app(BonusPlan::class)->raise(9091, 10000, null, true))->toBe(5000);
+    // What HQ changes after that stays.
+    $live()->update(['terms' => Terms::from([...$live()->terms, 'top' => 7])->toArray()]);
+    RewardRule::query()->create([...$live()->only(['name', 'kind', 'part', 'terms', 'series']), 'version' => 90, 'status' => 'ended', 'terms' => Terms::from([...$live()->terms, 'top' => 50])->toArray()]);
+    app(RewardsSamples::class)->add();
+    expect($live()->read()->top)->toBe(7)->and(RewardRule::query()->where('kind', RewardRule::ANY)->count())->toBe(1);
 });
