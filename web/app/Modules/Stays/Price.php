@@ -28,7 +28,7 @@ final class Price
         return $longest === null ? null : (int) round($under[$longest] / (int) $longest * $nights);
     }
 
-    /** @return array{nights: int, cleaning: int, total: int, now: int|null, off: int}|null now is what the guest pays to book, off is what is saved by paying all at once */
+    /** @return array{nights: int, cleaning: int, total: int, now: int|null, off: int}|null total is the price at the property, now is what a card pays to book, and off is what is saved by that */
     public static function whole(Stay $stay, int $nights): ?array
     {
         $price = self::nights($stay, $nights);
@@ -38,9 +38,14 @@ final class Price
         }
 
         $total = $price + (int) $stay->cleaning;
-        $off = $stay->pays === 'now' && $stay->now_off !== null ? (int) round($price * $stay->now_off / 100) : 0;
+        $off = in_array($stay->pays, ['now', null], true) && $stay->now_off !== null ? (int) round($price * $stay->now_off / 100) : 0;
 
-        return ['nights' => $price, 'cleaning' => (int) $stay->cleaning, 'total' => $total - $off, 'now' => $stay->pays === 'part' && $stay->part !== null ? (int) ceil($total * $stay->part / 100) : null, 'off' => $off];
+        return ['nights' => $price, 'cleaning' => (int) $stay->cleaning, 'total' => $total, 'now' => match (true) {
+            $stay->pays === 'part' && $stay->part !== null => (int) ceil($total * $stay->part / 100),
+            $stay->pays === 'arrival' => null,
+            // An owner who chose nothing and takes cards is paid all at once.
+            default => $total - $off,
+        }, 'off' => $off];
     }
 
     /** The lowest price for one night, for a card without dates. */

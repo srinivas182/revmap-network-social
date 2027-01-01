@@ -6,7 +6,7 @@ namespace App\Modules\Stays;
 
 use Illuminate\Support\Facades\DB;
 
-/** Counts who looked at a stay and who went on to the owner. Only a number for each day: no names and no addresses. */
+/** Counts who looked at a stay and who started to book. Only a number for each day: no names and no addresses. */
 final class Shown
 {
     /** @param 'seen'|'went' $what */

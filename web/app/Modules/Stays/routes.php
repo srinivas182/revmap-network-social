@@ -18,15 +18,15 @@ Route::middleware('module:module.stays')->controller(StayController::class)->gro
     Route::get('/stays', SearchController::class)->middleware('throttle:places');
     Route::post('/stays/words', [HelpController::class, 'words'])->middleware('throttle:places');
     Route::get('/stays/calendar/{key}.ics', [CalendarController::class, 'file'])->where('key', '[A-Za-z0-9]{40}')->middleware('throttle:places');
+    Route::get('/trips/in', [TripsController::class, 'in'])->middleware('throttle:places');
+    Route::get('/trips/new', [TripsController::class, 'start'])->middleware('throttle:places');
     Route::get('/stays/{slug}', 'show')->where('slug', '[a-z0-9-]{1,120}');
-    Route::get('/stays/{slug}/go', 'go')->where('slug', '[a-z0-9-]{1,120}')->middleware('throttle:places');
     Route::post('/report/stay/{id}', 'report')->whereNumber('id')->middleware('throttle:form');
 });
 
 Route::middleware(['auth', 'module:module.stays'])->group(function (): void {
     Route::get('/trips', [TripsController::class, 'index'])->middleware('role:guest');
     Route::prefix('trips')->whereNumber('id')->controller(TripsController::class)->group(function (): void {
-        Route::get('/new', 'start');
         Route::post('/', 'store')->middleware('throttle:form');
         Route::get('/{id}', 'show');
         Route::get('/{id}/calendar.ics', 'file');

@@ -12,7 +12,7 @@ const Moon = () => <svg width="17" height="17" viewBox="0 0 24 24" fill="current
 const End = ({ label, day, time }: { label: string; day: string | null; time: string }) => <span className="text-left"><span className="block text-sm text-ink-soft">{label}</span><strong className="block text-[1.05rem] whitespace-nowrap sm:text-xl">{day ? dayWords(day) : 'Choose'}</strong><span className="block text-sm text-ink-soft">{time}</span></span>;
 export const guestWords = (many: number) => `${many} ${many === 1 ? 'guest' : 'guests'}`;
 
-type Props = { trip: Trip; price: Price | null; from: number | null; arriveAt: string; leaveAt: string; most: number; leastNights: number; asksLonger: boolean; taken: ReadonlySet<string>; isFree: boolean; button: string; onBook: () => void };
+type Props = { trip: Trip; price: Price | null; from: number | null; arriveAt: string; leaveAt: string; most: number; leastNights: number; asksLonger: boolean; taken: ReadonlySet<string>; isFree: boolean; button: string; how: string; onBook: () => void };
 
 /** The page changes only what depends on the days. */
 const look = (pick: { arrive: string | null; leave: string | null; guests: number }) => router.get(window.location.pathname, { ...(pick.arrive && pick.leave ? { arrive: pick.arrive, leave: pick.leave } : {}), guests: pick.guests }, { preserveScroll: true, preserveState: true, replace: true, only: ['trip', 'price', 'isFree', 'others'] });
@@ -37,13 +37,13 @@ export function FreeNights({ trip, price, taken, isFree, leastNights, most, butt
 }
 
 /** The travel ticket: when, how many nights, and the whole price. Pressing the days opens the calendar. */
-export function Ticket({ trip, price, from, arriveAt, leaveAt, most, leastNights, asksLonger, taken, isFree, button, onBook }: Props) {
+export function Ticket({ trip, price, from, arriveAt, leaveAt, most, leastNights, asksLonger, taken, isFree, button, how, onBook }: Props) {
     const [open, setOpen] = useState(false);
     const [pick, setPick] = useState(trip);
     const show = () => { setPick(trip); setOpen(true); };
     const use = () => { setOpen(false); look(pick); };
     const nights = trip.nights;
-    const why = nights === 0 ? null : !isFree ? 'Some of these nights are taken.' : nights < leastNights ? `The owner lets it for ${leastNights} nights or more.` : trip.guests > most ? `There is room for ${guestWords(most)}.` : price === null ? (asksLonger && nights > 7 ? 'For more than 7 nights, ask the owner for a price.' : 'Ask the owner for a price.') : null;
+    const why = nights === 0 ? null : !isFree ? 'Some of these nights are taken.' : nights < leastNights ? `The owner lets it for ${leastNights} nights or more.` : trip.guests > most ? `There is room for ${guestWords(most)}.` : price === null ? (asksLonger && nights > 7 ? 'For more than 7 nights the owner tells you the price.' : 'Ask the owner for a price.') : null;
     return (
         <div className="grid rounded-3xl bg-surface shadow-[0_14px_40px_rgb(19_37_68/0.15)] md:grid-cols-[1fr_auto]">
             <button type="button" onClick={show} aria-label="Change your days and guests" className="flex min-w-0 items-center gap-3 rounded-3xl p-4 hover:bg-stay-soft/50 sm:gap-5 sm:p-6">
@@ -52,7 +52,7 @@ export function Ticket({ trip, price, from, arriveAt, leaveAt, most, leastNights
                 <End label="You leave" day={trip.leave} time={`by ${hourWords(leaveAt)}`} />
             </button>
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-dashed border-line-strong p-4 max-md:border-t-2 sm:p-6 md:border-l-2">
-                <div className="min-w-0">{why ? <p role="status" className="max-w-56 font-medium">{why}</p> : price ? <><strong className="block text-[1.7rem] leading-tight">{dollars(price.total)}</strong><span className="block text-sm text-ink-soft">all in, for {guestWords(trip.guests)}</span>{price.now !== null && <span className="block text-sm text-ink-soft">{dollars(price.now)} to book now</span>}{price.off > 0 && <span className="block text-sm font-medium text-good">{dollars(price.off)} off for paying now</span>}</> : from !== null && <><span className="block text-sm text-ink-soft">from</span><strong className="block text-[1.7rem] leading-tight">{dollars(from)}</strong><span className="block text-sm text-ink-soft">a night</span></>}</div>
+                <div className="min-w-0">{why ? <p role="status" className="max-w-56 font-medium">{why}</p> : price ? <><strong className="block text-[1.7rem] leading-tight">{dollars(price.total)}</strong><span className="block text-sm text-ink-soft">all in, for {guestWords(trip.guests)}</span><span className="block text-sm text-ink-soft">{how}</span></> : from !== null && <><span className="block text-sm text-ink-soft">from</span><strong className="block text-[1.7rem] leading-tight">{dollars(from)}</strong><span className="block text-sm text-ink-soft">a night</span></>}</div>
                 {nights === 0 ? <Button className={`${stayButton} px-6 max-sm:w-full`} onClick={show}>Choose your days</Button> : why && !(price === null && isFree && nights >= leastNights && trip.guests <= most) ? <Button className={`${stayButton} px-6 max-sm:w-full`} onClick={show}>Change</Button> : <Button look="search" className="min-h-13 rounded-2xl! px-6 max-sm:flex-1" onClick={onBook}>{button}</Button>}
             </div>
             <Dialog title="When do you come?" open={open} onClose={() => setOpen(false)} wide>

@@ -24,6 +24,7 @@ export default function StaysMap({ map, points, chosen, onChoose, tall }: { map:
     const choose = useRef(onChoose);
     const [failed, setFailed] = useState(false);
     useEffect(() => { choose.current = onChoose; });
+    const spec = JSON.stringify(map);
     const key = points.map((one) => one.id).join();
     useEffect(() => {
         const target = box.current;
@@ -31,7 +32,7 @@ export default function StaysMap({ map, points, chosen, onChoose, tall }: { map:
         let gone = false;
         let end: (() => void) | undefined;
         const [lngs, lats] = [points.map((one) => one.near[0]), points.map((one) => one.near[1])];
-        openMap(target, map, { bounds: [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)], fitBoundsOptions: { padding: 55, maxZoom: 12.5 }, cooperativeGestures: true }).then(({ view, Pin }: { view: MapView; Pin: typeof Marker }) => {
+        openMap(target, JSON.parse(spec) as MapSpec, { bounds: [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)], fitBoundsOptions: { padding: 55, maxZoom: 12.5 }, cooperativeGestures: true }).then(({ view, Pin }: { view: MapView; Pin: typeof Marker }) => {
             if (gone) { view.remove(); return; }
             end = () => view.remove();
             const all = pins.current;
@@ -45,12 +46,14 @@ export default function StaysMap({ map, points, chosen, onChoose, tall }: { map:
                 new Pin({ element: pin, anchor: 'bottom' }).setLngLat(one.near).addTo(view);
                 all.set(one.id, pin);
             }
-            view.on('error', () => { if (!view.isStyleLoaded()) setFailed(true); });
+            let drawn = false;
+            view.once('style.load', () => { drawn = true; });
+            view.on('error', () => { if (!drawn) setFailed(true); });
         }).catch(() => setFailed(true));
         const all = pins.current;
         return () => { gone = true; all.clear(); end?.(); };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [map, key]);
+    }, [spec, key]);
     useEffect(() => { pins.current.forEach((pin, id) => pin.setAttribute('aria-pressed', String(id === chosen))); }, [chosen, key]);
     return <div role="region" aria-label="Map of these stays" className={`relative ${tall} overflow-hidden rounded-3xl border border-line bg-canvas`}><div ref={box} className="size-full" />{failed && <p role="status" className="absolute inset-x-3 bottom-3 rounded-control bg-warn-soft px-4 py-3 text-warn">The map did not load. The list is complete.</p>}</div>;
 }

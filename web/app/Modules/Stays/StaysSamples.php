@@ -84,10 +84,23 @@ final readonly class StaysSamples implements AddsSamples, ProvidesSamples
             in_array($home[2], $there, true) || $this->stay($owners[$home[0]], $at, $home);
         }
 
+        $this->cards($owners['host']);
         $this->fees();
         $this->trips($guest);
         $this->reviews();
         $this->numbers();
+    }
+
+    /** Emily takes cards, so a test server shows both ways to pay. The other owners are paid at the property. */
+    private function cards(User $owner): void
+    {
+        if (app()->isProduction() || DB::table('stay_accounts')->where(['user_id' => $owner->id, 'is_ready' => true])->exists()) {
+            return;
+        }
+
+        DB::table('stay_accounts')->where('user_id', $owner->id)->delete();
+        DB::table('stay_accounts')->insert(['user_id' => $owner->id, 'stripe_id' => OwnerStripe::SAMPLE.$owner->id, 'is_ready' => true, 'created_at' => now(), 'updated_at' => now()]);
+        Stay::query()->where(['user_id' => $owner->id, 'street' => 'Sample Street', 'pays' => 'now'])->whereNull('now_off')->update(['now_off' => 5]);
     }
 
     /** People who looked in the last two months, so the numbers of an owner have something to show. */
@@ -197,7 +210,7 @@ final readonly class StaysSamples implements AddsSamples, ProvidesSamples
             'about' => "A made-up stay for testing, in {$suburb}. Room for {$guests} at one table, good beds, and a calm place to sit outside in the evening.", 'guests' => $guests, 'bedrooms' => $bedrooms, 'beds' => max(1, intdiv($guests, 2)), 'baths' => max(1, intdiv($bedrooms, 2)), 'cars' => min(3, $bedrooms),
             'features' => array_values(array_unique(['Wifi', 'Kitchen', 'Coffee maker', 'Heating', 'TV', 'BBQ grill', 'Free parking', 'Smoke alarm', ...$special])), 'prices' => $price === 0 ? [] : [1 => $price, 2 => (int) round($price * 1.92), 3 => (int) round($price * 2.82), 7 => $price * 6],
             'cleaning' => 60 + $bedrooms * 25, 'min_nights' => $at % 3 === 0 ? 2 : 1, 'pays' => ['part', 'now', 'arrival'][$at % 3], 'part' => $at % 3 === 0 ? 30 : null, 'cancel' => ['week', 'flexible', 'fortnight', 'none'][$at % 4],
-            'site_link' => 'https://www.socialrealestate.ai', 'house_rules' => 'No parties. Quiet after 10 pm.', 'right' => 'owner', 'sent_at' => $status === 'draft' ? null : now()->subHours(5), 'live_at' => $status === 'live' ? now()->subDays($at + 1) : null, 'decided_at' => $status === 'live' ? now()->subDays($at + 1) : null,
+            'house_rules' => 'No parties. Quiet after 10 pm.', 'right' => 'owner', 'sent_at' => $status === 'draft' ? null : now()->subHours(5), 'live_at' => $status === 'live' ? now()->subDays($at + 1) : null, 'decided_at' => $status === 'live' ? now()->subDays($at + 1) : null,
         ]);
 
         $photos = ['Outside' => $front, ...($status === 'draft' ? [] : array_replace(array_map(fn (array $ids): string => $ids[$at % count($ids)], self::ROOMS), ['Bedroom 2' => self::ROOMS['Bedroom 2'][($at + 1) % 3]])), ...($near === null ? [] : ['Nearby' => $near])];

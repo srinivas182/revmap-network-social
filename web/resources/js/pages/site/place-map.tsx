@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { MapPinned, RotateCw } from 'lucide-react';
 import { openMap, type MapSpec } from '@/lib/map';
+
+/** How often we try by ourselves before we say that the map does not open. */
+const TRIES = 2;
 
 /** A circle on the ground, so it keeps its size in metres when somebody zooms. */
 function ring(lng: number, lat: number, metres: number) {
@@ -12,18 +16,33 @@ function ring(lng: number, lat: number, metres: number) {
 export default function PlaceMap({ map, place, name, tall = 'h-80' }: { map: MapSpec; place: { lat: number; lng: number; exact?: boolean; /** Metres. The home stands somewhere in this circle, and nobody sees where. */ around?: number }; name: string; tall?: string }) {
     const box = useRef<HTMLDivElement>(null);
     const [failed, setFailed] = useState(false);
+    const [round, setRound] = useState(0);
     const { lat, lng, exact = true, around } = place;
+    // Inertia sends a new object with each answer. The map is opened again only when its content is another one.
+    const spec = JSON.stringify(map);
     useEffect(() => {
         const target = box.current;
         if (!target) return;
         let gone = false;
         let end: (() => void) | undefined;
-        const watch = new IntersectionObserver(([entry]) => {
-            if (!entry?.isIntersecting) return;
-            watch.disconnect();
-            openMap(target, map, { center: [lng, lat], zoom: exact ? 15 : around ? 13.3 : 12.5, cooperativeGestures: true }).then(({ view, Pin }) => {
+        let wait: number | undefined;
+        let tries = 0;
+        const again = () => {
+            if (gone) return;
+            end?.();
+            end = undefined;
+            target.replaceChildren();
+            if (++tries < TRIES) wait = window.setTimeout(start, 1500);
+            else setFailed(true);
+        };
+        const start = () => {
+            openMap(target, JSON.parse(spec) as MapSpec, { center: [lng, lat], zoom: exact ? 15 : around ? 13.3 : 12.5, cooperativeGestures: true }).then(({ view, Pin }) => {
                 if (gone) { view.remove(); return; }
                 end = () => view.remove();
+                let drawn = false;
+                view.once('style.load', () => { drawn = true; });
+                // One missing picture of a street is no reason to close the map.
+                view.on('error', () => { if (!drawn) again(); });
                 if (exact) new Pin({ color: '#eb0000' }).setLngLat([lng, lat]).addTo(view);
                 if (around) {
                     const sign = document.createElement('span');
@@ -40,11 +59,31 @@ export default function PlaceMap({ map, place, name, tall = 'h-80' }: { map: Map
                         view.addLayer({ id: 'around-line', type: 'line', source: 'around', paint: { 'line-color': '#7c3aed', 'line-width': 2 } });
                     });
                 }
-                view.on('error', () => { if (!view.isStyleLoaded()) setFailed(true); });
-            }).catch(() => setFailed(true));
+            }).catch(again);
+        };
+        const watch = new IntersectionObserver(([entry]) => {
+            if (!entry?.isIntersecting) return;
+            watch.disconnect();
+            start();
         }, { rootMargin: '300px' });
         watch.observe(target);
-        return () => { gone = true; watch.disconnect(); end?.(); };
-    }, [map, lat, lng, exact, around]);
-    return <div role="region" aria-label={`Map of ${name}`} className={`relative ${tall} overflow-hidden rounded-card border border-line bg-canvas`}><div ref={box} className="size-full" />{failed && <p role="status" className="absolute inset-x-3 bottom-3 rounded-control bg-warn-soft px-4 py-3 text-warn">The map did not load. Directions still works.</p>}</div>;
+        return () => { gone = true; window.clearTimeout(wait); watch.disconnect(); end?.(); };
+    }, [spec, lat, lng, exact, around, round]);
+    const outside = `https://www.openstreetmap.org/${exact ? `?mlat=${lat}&mlon=${lng}` : ''}#map=${exact ? 17 : 13}/${lat}/${lng}`;
+    return (
+        <div role="region" aria-label={`Map of ${name}`} className={`relative ${tall} overflow-hidden rounded-card border border-line bg-canvas`}>
+            <div ref={box} className="size-full" />
+            {failed && (
+                <div role="status" className="absolute inset-0 grid content-center justify-items-center gap-3 p-5 text-center">
+                    <span className={`grid size-14 place-items-center rounded-pill text-white ${around ? 'bg-stay' : 'bg-action'}`}><MapPinned size={26} aria-hidden /></span>
+                    <strong className="text-lg">{name}</strong>
+                    <p className="max-w-96 text-ink-soft">This browser did not open the map. Try again, or look at it in a new window.</p>
+                    <div className="flex flex-wrap justify-center gap-2">
+                        <button type="button" onClick={() => { setFailed(false); setRound(round + 1); }} className="flex min-h-11 items-center gap-2 rounded-control border border-line-strong bg-white px-4 font-semibold hover:bg-canvas"><RotateCw size={18} aria-hidden />Try again</button>
+                        <a href={outside} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center rounded-control border border-line-strong bg-white px-4 font-semibold hover:bg-canvas">Open the map</a>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
 }

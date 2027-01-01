@@ -10,7 +10,6 @@ use App\Modules\Integrations\Contracts\MapSource;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -68,9 +67,9 @@ final class StayController
 
         return Inertia::render('stays/show', [
             'stay' => [
-                'id' => $stay->id, 'slug' => $stay->slug, 'name' => $stay->name(), 'place' => $place, 'kind' => $stay->kind, 'isRoom' => $stay->is_room, ...$stay->only(['about', 'guests', 'bedrooms', 'beds', 'baths', 'cars', 'bond', 'min_nights', 'asks_longer', 'pays', 'part', 'now_off', 'arrive', 'leave', 'house_rules', 'registration']),
-                'from' => Price::from($stay), 'paysWords' => Lists::PAYS[$stay->pays] ?? null, 'cancelWords' => $stay->cancel === 'own' ? $stay->cancel_words : (Lists::CANCEL[$stay->cancel] ?? null),
-                'site' => $this->site($stay), 'video' => $stay->video, 'tour' => $stay->tour, 'status' => $stay->status,
+                'id' => $stay->id, 'slug' => $stay->slug, 'name' => $stay->name(), 'place' => $place, 'kind' => $stay->kind, 'isRoom' => $stay->is_room, ...$stay->only(['about', 'guests', 'bedrooms', 'beds', 'baths', 'cars', 'bond', 'min_nights', 'asks_longer', 'pays', 'pay_at_home', 'part', 'now_off', 'arrive', 'leave', 'house_rules', 'registration']),
+                'from' => Price::from($stay), 'cancelWords' => $stay->cancel === 'own' ? $stay->cancel_words : (Lists::CANCEL[$stay->cancel] ?? null),
+                'video' => $stay->video, 'tour' => $stay->tour, 'status' => $stay->status,
             ],
             'special' => $this->special($stay), 'features' => $this->features($stay),
             'photos' => $stay->photos->map->view()->values(), 'host' => $stay->user->firstName(),
@@ -80,28 +79,13 @@ final class StayController
             'map' => $maps->current(), 'near' => $stay->near_lat === null || $stay->near_lng === null ? null : ['lat' => (float) $stay->near_lat, 'lng' => (float) $stay->near_lng],
             'stars' => $reviews->stars([$stay->id])[$stay->id] ?? null, 'friends' => $reviews->friends($user, [$stay->id])[$stay->id] ?? [], 'signedIn' => $user !== null, 'whyReview' => Review::WHY,
             'reviews' => Review::open()->with('trip.guest')->where('stay_id', $stay->id)->orderByDesc('shown_at')->limit(30)->get()->map(fn (Review $one): array => ['id' => $one->id, 'name' => $one->trip->guest->firstName(), 'when' => $one->trip->leave->format('F Y'), 'stars' => $one->stars, 'words' => $one->words, 'answer' => $one->answer])->values(),
-            'terms' => Terms::now('guest')['points'], 'wrong' => Report::WHY, 'canPay' => $price !== null && in_array($stay->pays, ['now', 'part'], true) && $stripe->isReady($stay->user_id), 'isMine' => $isMine, 'isStaff' => $isStaff,
+            'wrong' => Report::WHY, 'canPay' => $stay->pays !== 'arrival' && $stripe->isReady($stay->user_id), 'isMine' => $isMine, 'isStaff' => $isStaff,
         ])->withViewData(['seo' => [
             'title' => "{$stay->name()}, {$place}", 'description' => Str::limit(trim((string) preg_replace('/\s+/', ' ', "{$stay->kind} for {$stay->guests} guests in {$place}. {$stay->about}")), 158), 'url' => url("/stays/{$stay->slug}"),
             'picture' => $first === null ? url('/share-picture.jpg') : url($first->url('l')), 'list' => $stay->status === 'live',
             'data' => [['@context' => 'https://schema.org', '@type' => 'VacationRental', 'name' => $stay->name(), 'identifier' => "stay-{$stay->id}", 'url' => url("/stays/{$stay->slug}"), 'image' => $stay->photos->take(8)->map(fn (Photo $one): string => url($one->url('l')))->values()->all(), 'description' => (string) $stay->about,
                 'address' => ['@type' => 'PostalAddress', 'addressLocality' => $stay->suburb, 'addressRegion' => $stay->state, 'postalCode' => $stay->postcode, 'addressCountry' => 'AU'], 'containsPlace' => ['@type' => 'Accommodation', 'occupancy' => ['@type' => 'QuantitativeValue', 'value' => $stay->guests], 'numberOfBedrooms' => $stay->bedrooms ?? 0]]],
         ]]);
-    }
-
-    /** On to the owner. We count it, and we send the guest only to a link that a person at SRE has seen. */
-    public function go(Request $request, CurrentRole $roles, Shown $shown, string $slug): RedirectResponse
-    {
-        $stay = Stay::query()->where('slug', $slug)->where('status', 'live')->firstOrFail();
-        $link = ($request->query('to') === 'pay' ? $stay->pay_link : $stay->site_link) ?? $stay->site_link ?? $stay->pay_link ?? abort(404);
-        $user = $request->user();
-
-        if (($user === null || ($user->id !== $stay->user_id && $roles->get()?->role !== Role::Admin)) && ! $request->session()->has("stay-went.{$stay->id}")) {
-            $request->session()->put("stay-went.{$stay->id}", true);
-            $shown->count($stay, 'went');
-        }
-
-        return redirect()->away($link)->withHeaders(['X-Robots-Tag' => 'noindex', 'Referrer-Policy' => 'strict-origin-when-cross-origin', 'Cache-Control' => 'no-store']);
     }
 
     public function report(Request $request, int $id): JsonResponse
@@ -115,14 +99,6 @@ final class StayController
         }
 
         return new JsonResponse(['ok' => true]);
-    }
-
-    /** The name of the site a guest goes to, so nobody is surprised by it. */
-    private function site(Stay $stay): ?string
-    {
-        $host = parse_url((string) ($stay->site_link ?? $stay->pay_link), PHP_URL_HOST);
-
-        return is_string($host) ? (string) preg_replace('/^www\./', '', $host) : null;
     }
 
     /** @return list<array{name: string, words: string}> */

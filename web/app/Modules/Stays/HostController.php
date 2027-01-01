@@ -50,7 +50,7 @@ final class HostController
         return redirect('/host/stays/'.($empty ?? $this->desk->start($user))->id);
     }
 
-    public function edit(#[CurrentUser] User $user, AiDesk $ai, int $id): Response
+    public function edit(#[CurrentUser] User $user, AiDesk $ai, OwnerStripe $stripe, int $id): Response
     {
         $stay = $this->desk->mine($user, $id);
 
@@ -58,7 +58,7 @@ final class HostController
             'stay' => ['id' => $stay->id, 'slug' => $stay->slug, 'name' => $stay->name(), 'status' => $stay->status, 'reason' => $stay->reason, 'address' => $stay->address(), 'nextLinks' => $stay->next_links, 'proof' => array_column($stay->proof, 'name'), 'needsNumber' => $stay->needsNumber(), ...$stay->only(Stay::ABOUT)],
             'photos' => $stay->photos->map->view()->values(), 'missing' => (object) $stay->missing(),
             'lists' => ['kinds' => Lists::KINDS, 'rooms' => Lists::ROOMS, 'features' => Lists::FEATURES, 'pays' => Lists::PAYS, 'cancel' => Lists::CANCEL, 'rights' => Lists::RIGHTS],
-            'terms' => Terms::now('owner'), 'agreed' => Agreement::query()->where('stay_id', $stay->id)->latest('id')->first()?->created_at->toIso8601String(), 'me' => $user->name, 'ai' => $ai->offer($user, null),
+            'terms' => Terms::now('owner'), 'agreed' => Agreement::query()->where('stay_id', $stay->id)->latest('id')->first()?->created_at->toIso8601String(), 'me' => $user->name, 'ai' => $ai->offer($user, null), 'stripe' => $stripe->state($user->id),
         ]);
     }
 
@@ -209,7 +209,7 @@ final class HostController
             'guests' => $count(1, 50), 'bedrooms' => $count(0, 30), 'beds' => $count(1, 60), 'baths' => $count(0, 30), 'cars' => $count(0, 30),
             'features' => ['sometimes', 'array', 'max:120'], 'features.*' => ['string', 'distinct', Rule::in(Lists::features())],
             'prices' => ['sometimes', 'array:1,2,3,4,5,7'], 'prices.*' => ['nullable', 'integer', 'min:10', 'max:200000'], 'asks_longer' => ['sometimes', 'boolean'], 'cleaning' => $count(0, 5000), 'bond' => $count(0, 50000), 'min_nights' => ['sometimes', 'integer', 'between:1,28'],
-            'pays' => ['sometimes', 'nullable', Rule::in(array_keys(Lists::PAYS))], 'part' => ['exclude_unless:pays,part', 'required', 'integer', 'between:5,95'], 'now_off' => ['sometimes', 'nullable', 'integer', 'between:1,50'], 'cancel' => ['sometimes', 'nullable', Rule::in(array_keys(Lists::CANCEL))], 'cancel_words' => ['sometimes', 'nullable', 'required_if:cancel,own', 'string', 'max:1000'],
+            'pays' => ['sometimes', 'nullable', Rule::in(array_keys(Lists::PAYS))], 'pay_at_home' => ['sometimes', 'boolean'], 'part' => ['exclude_unless:pays,part', 'required', 'integer', 'between:5,95'], 'now_off' => ['sometimes', 'nullable', 'integer', 'between:1,50'], 'cancel' => ['sometimes', 'nullable', Rule::in(array_keys(Lists::CANCEL))], 'cancel_words' => ['sometimes', 'nullable', 'required_if:cancel,own', 'string', 'max:1000'],
             'site_link' => $link, 'pay_link' => $link, 'video' => $link, 'tour' => $link, 'arrive' => ['sometimes', 'date_format:H:i'], 'leave' => ['sometimes', 'date_format:H:i'], 'house_rules' => ['sometimes', 'nullable', 'string', 'max:3000'],
             'registration' => ['sometimes', 'nullable', 'string', 'max:60', 'regex:/^[\w \-\/.]+$/'], 'private_notes' => ['sometimes', 'nullable', 'string', 'max:2000'], 'right' => ['sometimes', 'nullable', Rule::in(array_keys(Lists::RIGHTS))],
         ];
