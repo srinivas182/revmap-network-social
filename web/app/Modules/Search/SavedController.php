@@ -44,7 +44,7 @@ final class SavedController
                 ];
             }),
             'searches' => $searches->map(fn (SavedSearch $one): array => ['id' => $one->id, 'name' => $one->name, 'often' => $one->often, 'link' => '/search?'.http_build_query($one->filters), 'new' => (int) ($new[$one->id] ?? 0), 'sentAt' => $one->sent_at?->toIso8601String()]),
-            'often' => SavedSearch::OFTEN,
+            'often' => SavedSearch::OFTEN, 'invited' => Invited::of($user),
         ]);
     }
 

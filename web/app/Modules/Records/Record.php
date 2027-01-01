@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Collection<int, Room> $rooms
  * @property-read Collection<int, Photo> $photos
  * @property-read Collection<int, Thing> $things
+ * @property-read Collection<int, Helper> $helpers
  */
 final class Record extends Model
 {
@@ -64,6 +65,17 @@ final class Record extends Model
     public function things(): HasMany
     {
         return $this->hasMany(Thing::class)->orderBy('id');
+    }
+
+    /** @return HasMany<Helper, $this> */
+    public function helpers(): HasMany
+    {
+        return $this->hasMany(Helper::class)->orderByDesc('id');
+    }
+
+    public function isOld(): bool
+    {
+        return ($this->reviewed_at ?? $this->created_at)->lt(now()->subYear());
     }
 
     public function folder(): string

@@ -66,25 +66,34 @@ final readonly class ToolsSamples implements AddsSamples, ProvidesSamples
         $address = '14 Example Street, Belmont VIC 3216';
         $plain = TypedAddress::plain($address).' VIC';
 
-        if (SeenHome::query()->where(['user_id' => $buyer->id, 'plain' => $plain])->exists()) {
+        $seen = SeenHome::query()->where(['user_id' => $buyer->id, 'plain' => $plain])->first();
+
+        if ($seen !== null) {
+            $this->partner($seen);
+
             return;
         }
 
         $home = SeenHome::query()->create(['user_id' => $buyer->id, 'folder_id' => $this->folders->choose($buyer, null, 'Weekend inspections'), 'address' => $address, 'plain' => $plain, 'suburb' => 'Belmont', 'state' => 'VIC', 'postcode' => '3216', 'price' => '$780,000 to $840,000', 'beds' => 3, 'baths' => 2, 'cars' => 2, 'land' => 612]);
         $check = HomeCheck::query()->create(['user_id' => $buyer->id, 'seen_id' => $home->id, 'version' => 1, 'verdict' => 'yes', 'items' => ['noise' => ['mark' => 4], 'light' => ['mark' => 5, 'note' => 'Sun in the living room at ten'], 'land' => ['mark' => 4], 'damp' => ['mark' => 2, 'note' => 'Dark marks under the verandah'], 'cracks' => ['mark' => 4], 'trees' => ['mark' => 3], 'parking' => ['mark' => 5], 'privacy' => ['mark' => 3], 'fences' => ['mark' => 4], 'home' => ['mark' => 5], 'kitchen' => ['mark' => 4], 'living' => ['mark' => 5], 'bathrooms' => ['mark' => 3], 'garden' => ['mark' => 5]]]);
-        $mate = User::query()->where('email', 'buyer2'.Cast::DOMAIN)->first();
-
-        if ($mate !== null && $home->folder_id !== null) {
-            // The partner sees a few things differently.
-            DB::table('saved_folder_people')->insertOrIgnore(['folder_id' => $home->folder_id, 'user_id' => $mate->id, 'level' => 'add', 'kin' => 'family', 'created_at' => now()]);
-            HomeCheck::query()->create(['user_id' => $mate->id, 'seen_id' => $home->id, 'version' => 1, 'verdict' => 'maybe', 'words' => 'Nice, but the damp worries me.', 'items' => ['noise' => ['mark' => 2], 'light' => ['mark' => 5], 'land' => ['mark' => 4], 'damp' => ['mark' => 1], 'cracks' => ['mark' => 4], 'parking' => ['mark' => 3], 'fences' => ['mark' => 4], 'home' => ['mark' => 3], 'kitchen' => ['mark' => 2], 'garden' => ['mark' => 5]]]);
-        }
+        $this->partner($home);
 
         $photo = StockPhoto::home('1570129477492-45c003edd2be');
 
         if ($photo !== null) {
             Storage::disk('local')->put($path = "home-checks/{$buyer->id}/".Str::random(40), Crypt::encryptString($this->pictures->clean($photo, 1600)));
             $check->photos()->create(['key' => (string) Str::uuid(), 'item' => 'front', 'path' => $path]);
+        }
+    }
+
+    private function partner(SeenHome $home): void
+    {
+        $mate = User::query()->where('email', 'buyer2'.Cast::DOMAIN)->first();
+
+        if ($mate !== null && $home->folder_id !== null && ! HomeCheck::query()->where(['user_id' => $mate->id, 'seen_id' => $home->id])->exists()) {
+            // The partner sees a few things differently.
+            DB::table('saved_folder_people')->insertOrIgnore(['folder_id' => $home->folder_id, 'user_id' => $mate->id, 'level' => 'add', 'kin' => 'family', 'created_at' => now()]);
+            HomeCheck::query()->create(['user_id' => $mate->id, 'seen_id' => $home->id, 'version' => 1, 'verdict' => 'maybe', 'words' => 'Nice, but the damp worries me.', 'items' => ['noise' => ['mark' => 2], 'light' => ['mark' => 5], 'land' => ['mark' => 4], 'damp' => ['mark' => 1], 'cracks' => ['mark' => 4], 'parking' => ['mark' => 3], 'fences' => ['mark' => 4], 'home' => ['mark' => 3], 'kitchen' => ['mark' => 2], 'garden' => ['mark' => 5]]]);
         }
     }
 

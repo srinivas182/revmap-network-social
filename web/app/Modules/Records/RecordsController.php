@@ -7,8 +7,13 @@ namespace App\Modules\Records;
 use App\Models\User;
 use App\Modules\Listings\Contracts\HomeFeatures;
 use App\Modules\Listings\Contracts\Kind;
+use App\Modules\Listings\Contracts\OwnerHomes;
 use App\Modules\Places\Contracts\PostcodeInState;
 use App\Modules\Sellers\Contracts\OwnerCards;
+use App\Platform\Features\Features;
+use App\Platform\Roles\CurrentRole;
+use App\Platform\Roles\Role;
+use App\Platform\Roles\RoleContext;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,7 +26,7 @@ use Inertia\Response;
 /** The Property Card of an owner: their home in photos, room by room. */
 final class RecordsController
 {
-    public function __construct(private readonly Desk $desk, private readonly OwnerCards $cards) {}
+    public function __construct(private readonly Desk $desk, private readonly OwnerCards $cards, private readonly OwnerHomes $homes, private readonly Features $features, private readonly CurrentRole $roles) {}
 
     public function index(#[CurrentUser] User $user): Response
     {
@@ -58,6 +63,9 @@ final class RecordsController
             'about' => $record->only(Record::ABOUT), 'done' => $record->done(),
             'rooms' => $record->rooms->map(fn (Room $one): array => ['id' => $one->id, 'kind' => $one->kind, 'title' => $one->title(), 'done' => $one->done($record->photos), 'missing' => $one->missing($record->photos), 'area' => $one->area(), 'photos' => (int) ($counts[$one->id] ?? 0), 'photo' => $record->photos->where('kind', 'photo')->firstWhere('room_id', $one->id)?->key, 'things' => $record->things->where('room_id', $one->id)->count()]),
             'totals' => ['photos' => $record->photos->where('kind', 'photo')->count(), 'things' => $record->things->count(), 'receipts' => $record->photos->where('kind', 'receipt')->count(), 'paid' => $record->things->sum(fn (Thing $one): float => (float) $one->paid)],
+            'helpers' => $record->helpers()->where('ends_at', '>', now())->get()->map(fn (Helper $one): array => ['id' => $one->id, 'name' => $one->name, 'kind' => $one->kind, 'rooms' => count($one->rooms), 'endsAt' => $one->ends_at->toIso8601String(), 'hasOpened' => $one->seen_at !== null, 'link' => url("/property-card/help/{$one->token}")]),
+            'helps' => ['kinds' => Helper::KINDS, 'days' => Helper::DAYS], 'isOld' => $record->isOld(), 'draft' => $this->draft($home['listing']), 'shots' => $home['listing'] === null ? [] : $record->photos->where('kind', 'photo')->map(fn (Photo $one): array => ['id' => $one->id, 'key' => $one->key, 'room' => $record->rooms->find($one->room_id)?->title() ?? 'The home'])->values(),
+            'canSell' => $this->features->enabled('module.sellers', $user), 'isSeller' => Arr::first($this->roles->all($user), fn (RoleContext $one): bool => $one->role === Role::Seller) !== null,
             'kinds' => Lists::ROOMS, 'choices' => Lists::CHOICES, 'plans' => Lists::PLANS, 'whens' => OwnerCards::WHEN, 'features' => HomeFeatures::groups(),
         ]);
     }
@@ -83,6 +91,15 @@ final class RecordsController
         return back();
     }
 
+    /** Yes, all of this is still right. Asked again in a year. */
+    public function review(#[CurrentUser] User $user, int $card): RedirectResponse
+    {
+        [$record] = $this->desk->open($user, $card);
+        $record->update(['reviewed_at' => now()]);
+
+        return back()->with('message', 'Good. We ask again in a year.');
+    }
+
     public function destroy(#[CurrentUser] User $user, int $card): RedirectResponse
     {
         $this->cards->remove($user, $card);
@@ -96,6 +113,11 @@ final class RecordsController
         $photos = $record->photos->where('kind', 'photo');
 
         return ($photos->firstWhere('room_id', null) ?? $photos->first())?->key;
+    }
+
+    private function draft(?int $listing): bool
+    {
+        return $listing !== null && (($this->homes->of([$listing])[$listing] ?? null)->isDraft ?? false);
     }
 
     /** @param array<string, mixed> $facts */

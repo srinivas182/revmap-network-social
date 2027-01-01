@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Storage;
  * @property string $path
  * @property string|null $small
  * @property string|null $by who added it, when it was not the owner
+ * @property int|null $helper_id
  * @property CarbonImmutable $created_at
  */
 final class Photo extends Model

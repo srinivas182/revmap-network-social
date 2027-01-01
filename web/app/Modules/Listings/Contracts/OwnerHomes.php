@@ -28,6 +28,17 @@ interface OwnerHomes
      */
     public function forAgent(int $agentId, ?int $agencyId, array $fields, User $by, bool $isRental = false): int;
 
+    /**
+     * Adds to a draft what the owner knows of the home. Words and facts that are there already stay as they are.
+     *
+     * @param  list<string>  $features
+     * @param  list<string>  $words  a few lines for the end of the description
+     */
+    public function fill(int $id, User $by, ?int $building, array $features, array $words): void;
+
+    /** One photo for a draft. The same photo twice is one photo. */
+    public function addPhoto(int $id, string $bytes, ?string $caption): void;
+
     /** The home goes from the owner to an agent, with its photos, its package and its visitors. */
     public function hand(int $id, int $agentId, ?int $agencyId, User $by): void;
 

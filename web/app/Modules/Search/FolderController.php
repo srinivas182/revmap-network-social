@@ -173,6 +173,27 @@ final class FolderController
             return redirect('/saved')->with('message', 'This invitation is for another email. Sign in with the email that got it.')->with('tone', 'bad');
         }
 
+        $this->letIn($user, $invite);
+
+        return $this->into($user, (int) $invite->folder_id);
+    }
+
+    private function into(User $user, int $folder): RedirectResponse
+    {
+        return Folder::query()->openTo($user)->whereKey($folder)->exists() ? redirect("/saved/folders/{$folder}")->with('message', 'The folder is yours to see.') : redirect('/saved')->with('message', 'You are in. The owner has closed the folder for now.');
+    }
+
+    /** The same yes, without looking for the email: the invitation shows under Saved, for who has this email. */
+    public function takeUp(#[CurrentUser] User $user, int $invite): RedirectResponse
+    {
+        $one = Invited::query($user)->where('saved_folder_invites.id', $invite)->first('saved_folder_invites.*') ?? abort(410, 'This invitation has ended, or was used already. Ask for a new one.');
+        $this->letIn($user, $one);
+
+        return $this->into($user, (int) $one->folder_id);
+    }
+
+    private function letIn(User $user, stdClass $invite): void
+    {
         DB::transaction(function () use ($invite, $user): void {
             if (! Folder::query()->whereKey($invite->folder_id)->where('user_id', $user->id)->exists()) {
                 DB::table('saved_folder_people')->upsert([['folder_id' => $invite->folder_id, 'user_id' => $user->id, 'level' => $invite->level, 'kin' => $invite->kin, 'ends_at' => null, 'created_at' => now()]], ['folder_id', 'user_id'], ['level', 'kin', 'ends_at']);
@@ -180,8 +201,6 @@ final class FolderController
 
             DB::table('saved_folder_invites')->where('id', $invite->id)->delete();
         });
-
-        return Folder::query()->openTo($user)->whereKey($invite->folder_id)->exists() ? redirect("/saved/folders/{$invite->folder_id}")->with('message', 'The folder is yours to see.') : redirect('/saved')->with('message', 'You are in. The owner has closed the folder for now.');
     }
 
     public function endInvite(#[CurrentUser] User $user, int $id, int $invite): RedirectResponse

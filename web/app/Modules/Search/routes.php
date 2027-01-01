@@ -33,6 +33,7 @@ Route::middleware('module:search.site')->group(function (): void {
             Route::delete('/saved/folders/{id}', 'removeFolder')->whereNumber('id');
             Route::get('/saved/join/{token}', 'join')->where('token', '[A-Za-z0-9]{32}');
             Route::controller(FolderController::class)->prefix('saved')->group(function (): void {
+                Route::post('/invited/{invite}', 'takeUp')->whereNumber('invite')->middleware('throttle:form');
                 Route::get('/invite/{token}', 'accept')->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:form');
                 Route::get('/files/{id}', 'download')->whereNumber('id');
                 Route::put('/files/{id}', 'changeFile')->whereNumber('id');
