@@ -20,7 +20,7 @@ final class TripsController
 
         return Inertia::render('stays/trips', [
             'firstName' => $user->firstName(),
-            'stays' => $new->map(fn (Stay $one): array => ['id' => $one->id, 'name' => $one->name(), 'place' => "{$one->suburb} {$one->state}", 'photo' => $one->photos->first()?->url('l'), 'price' => $one->prices[1] ?? null, 'guests' => $one->guests, 'bedrooms' => $one->bedrooms])->values(),
+            'stays' => $new->map(fn (Stay $one): array => ['id' => $one->id, 'slug' => $one->slug, 'name' => $one->name(), 'place' => "{$one->suburb} {$one->state}", 'photo' => $one->photos->first()?->url('l'), 'price' => Price::from($one), 'guests' => $one->guests, 'bedrooms' => $one->bedrooms])->values(),
             'isHost' => array_filter($roles->all($user), fn ($one): bool => $one->role === Role::Host) !== [],
         ]);
     }

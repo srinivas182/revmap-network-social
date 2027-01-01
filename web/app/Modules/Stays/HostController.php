@@ -36,7 +36,7 @@ final class HostController
 
         return Inertia::render('stays/host', [
             'firstName' => $user->firstName(),
-            'stays' => $stays->map(fn (Stay $one): array => ['id' => $one->id, 'name' => $one->name(), 'place' => $one->suburb === null ? null : "{$one->suburb} {$one->state}", 'status' => $one->status, 'photo' => $one->photos->first()?->url('s'), 'price' => $one->prices[1] ?? null, 'guests' => $one->guests, 'left' => array_sum(array_map(count(...), $one->status === 'draft' ? $one->missing() : [])), 'reason' => $one->reason, 'newLink' => $one->next_links !== null])->values(),
+            'stays' => $stays->map(fn (Stay $one): array => ['id' => $one->id, 'name' => $one->name(), 'place' => $one->suburb === null ? null : "{$one->suburb} {$one->state}", 'slug' => $one->status === 'live' ? $one->slug : null, 'status' => $one->status, 'photo' => $one->photos->first()?->url('s'), 'price' => $one->prices[1] ?? null, 'guests' => $one->guests, 'left' => array_sum(array_map(count(...), $one->status === 'draft' ? $one->missing() : [])), 'reason' => $one->reason, 'newLink' => $one->next_links !== null])->values(),
         ]);
     }
 
@@ -54,7 +54,7 @@ final class HostController
         $stay = $this->desk->mine($user, $id);
 
         return Inertia::render('stays/edit', [
-            'stay' => ['id' => $stay->id, 'name' => $stay->name(), 'status' => $stay->status, 'reason' => $stay->reason, 'address' => $stay->address(), 'nextLinks' => $stay->next_links, 'proof' => array_column($stay->proof, 'name'), 'needsNumber' => $stay->needsNumber(), ...$stay->only(Stay::ABOUT)],
+            'stay' => ['id' => $stay->id, 'slug' => $stay->slug, 'name' => $stay->name(), 'status' => $stay->status, 'reason' => $stay->reason, 'address' => $stay->address(), 'nextLinks' => $stay->next_links, 'proof' => array_column($stay->proof, 'name'), 'needsNumber' => $stay->needsNumber(), ...$stay->only(Stay::ABOUT)],
             'photos' => $stay->photos->map->view()->values(), 'missing' => (object) $stay->missing(),
             'lists' => ['kinds' => Lists::KINDS, 'rooms' => Lists::ROOMS, 'features' => Lists::FEATURES, 'pays' => Lists::PAYS, 'cancel' => Lists::CANCEL, 'rights' => Lists::RIGHTS],
             'terms' => Terms::now('owner'), 'agreed' => Agreement::query()->where('stay_id', $stay->id)->latest('id')->first()?->created_at->toIso8601String(), 'me' => $user->name,
@@ -164,14 +164,19 @@ final class HostController
     }
 
     /** Off the site, and back on. Nothing is lost. */
-    public function turn(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
+    public function turn(#[CurrentUser] User $user, Request $request, Fees $fees, int $id): RedirectResponse
     {
         $stay = $this->desk->mine($user, $id);
         $isOn = $request->validate(['on' => ['required', 'boolean']])['on'];
         abort_unless($stay->status === ($isOn ? 'off' : 'live'), 409);
-        $stay->update(['status' => $isOn ? 'live' : 'off']);
 
-        return back()->with('message', $isOn ? 'Your stay is on the site again.' : 'Your stay is off the site. Nothing is lost.');
+        if (! $isOn) {
+            $fees->pause($stay);
+
+            return back()->with('message', 'Paused. It costs nothing now, and the paid days wait for you.');
+        }
+
+        return $fees->begin($stay) ? back()->with('message', 'Your stay is on the site again.') : redirect('/host/fees')->with(['message' => 'Pay the month, and it is on the site at once.', 'tone' => 'bad']);
     }
 
     public function copy(#[CurrentUser] User $user, int $id): RedirectResponse

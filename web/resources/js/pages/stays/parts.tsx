@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import type { Tone } from '@/ui/tone';
 
-export type Status = 'draft' | 'waiting' | 'more' | 'live' | 'off';
-export const statusWords: Record<Status, [string, Tone]> = { draft: ['Draft', 'plain'], waiting: ['SRE looks at it', 'info'], more: ['Needs something', 'warn'], live: ['On the site', 'good'], off: ['Off the site', 'plain'] };
+export type Status = 'draft' | 'waiting' | 'more' | 'live' | 'unpaid' | 'off';
+export const statusWords: Record<Status, [string, Tone]> = { draft: ['Draft', 'plain'], waiting: ['SRE looks at it', 'info'], more: ['Needs something', 'warn'], live: ['On the site', 'good'], unpaid: ['Hidden, not paid', 'bad'], off: ['Paused', 'plain'] };
 export type Shot = { id: number; key: string; room: string; s: string; l: string; isSmall: boolean };
 export type Terms = { version: number; points: string[] };
 export const dollars = (sum: number) => `$${sum.toLocaleString('en-AU')}`;

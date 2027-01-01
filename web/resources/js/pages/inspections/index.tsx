@@ -1,4 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
+import { ChooseField, homeChoice } from '@/ui/choose-field';
 import { Clock3, Navigation, Phone, Plus, Webcam } from '@/ui/icons';
 import { useState } from 'react';
 import { clockDate, clockSpan, clockTime, plainDay } from '@/lib/clock';
@@ -99,7 +100,7 @@ function AddTime({ homes, done }: { homes: Props['homes']; done: () => void }) {
     if (Object.keys(homes).length === 0) return <p>Homes from your CRM get their open times from the CRM. Add the time there, and it shows here by itself. Homes that you typed in here can have a time here.</p>;
     return (
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post('/inspections/times', { preserveScroll: true, onSuccess: done }); }}>
-            <SelectField label="Home" options={Object.entries(homes).map(([value, label]) => ({ value, label }))} value={form.data.home} onChange={(event) => form.setData('home', event.target.value)} error={form.errors.home} help="Homes from your CRM get their times there" />
+            <ChooseField label="Home" choices={Object.entries(homes).map(([value, label]) => homeChoice(value, label))} value={form.data.home} onChange={(value) => form.setData('home', value)} error={form.errors.home} help="Homes from your CRM get their times there" />
             <TextField label="Day" type="date" required min={firstDay()} max={lastDay()} value={form.data.day} onChange={(event) => form.setData('day', event.target.value)} error={form.errors.day} />
             <div className="grid grid-cols-2 gap-3"><TextField label="Starts" type="time" required value={form.data.start} onChange={(event) => form.setData('start', event.target.value)} error={form.errors.start} help="By the clock at the home" /><SelectField label="For" options={lengths} value={form.data.minutes} onChange={(event) => form.setData('minutes', event.target.value)} /></div>
             <SelectField label="Repeat" options={[{ value: '1', label: 'Once' }, ...[2, 3, 4, 6, 8].map((one) => ({ value: String(one), label: `Each week, ${one} times` }))]} value={form.data.weeks} onChange={(event) => form.setData('weeks', event.target.value)} />

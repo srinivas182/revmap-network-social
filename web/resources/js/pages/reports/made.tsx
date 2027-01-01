@@ -1,4 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { ChooseField, homeChoice } from '@/ui/choose-field';
 import { ChartColumn, FileText, House } from '@/ui/icons';
 import { useState } from 'react';
 import { formatDateTime } from '@/lib/format';
@@ -37,7 +38,7 @@ function HomeForm({ homes, periods }: { homes: Record<string, string>; periods: 
     const list = Object.entries(homes);
     const form = useForm({ home: list[0]?.[0] ?? '', days: '30' });
     if (list.length === 0) return <p>You have no home on the site now.</p>;
-    return <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); form.post('/reports/home'); }}><SelectField label="Home" options={list.map(([value, label]) => ({ value, label }))} value={form.data.home} onChange={(event) => form.setData('home', event.target.value)} error={form.errors.home} /><SelectField label="Time" options={times(periods)} value={form.data.days} onChange={(event) => form.setData('days', event.target.value)} /><p className="text-ink-soft">It has no names of buyers, so you can give it to your seller.</p><Button type="submit" busy={form.processing}>Make the report</Button></form>;
+    return <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); form.post('/reports/home'); }}><ChooseField label="Home" choices={list.map(([value, label]) => homeChoice(value, label))} value={form.data.home} onChange={(value) => form.setData('home', value)} error={form.errors.home} /><SelectField label="Time" options={times(periods)} value={form.data.days} onChange={(event) => form.setData('days', event.target.value)} /><p className="text-ink-soft">It has no names of buyers, so you can give it to your seller.</p><Button type="submit" busy={form.processing}>Make the report</Button></form>;
 }
 
 function TeamForm({ periods }: { periods: number[] }) {

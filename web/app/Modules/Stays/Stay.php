@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $id
  * @property int $user_id
  * @property string $slug
- * @property string $status draft, waiting, more, live or off
+ * @property string $status draft, waiting, more, live, unpaid or off
  * @property string|null $title
  * @property string|null $about
  * @property string|null $kind
@@ -58,6 +58,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $right
  * @property list<array{path: string, name: string, mime: string, size: int}> $proof
  * @property string|null $reason
+ * @property CarbonImmutable|null $featured_until
+ * @property CarbonImmutable|null $boosted_until
+ * @property int $boost dollars on top of the fee
+ * @property string|null $calendar_key
+ * @property string|null $near_lat
+ * @property string|null $near_lng
  * @property CarbonImmutable|null $sent_at
  * @property CarbonImmutable|null $decided_at
  * @property int|null $decided_by
@@ -83,7 +89,7 @@ final class Stay extends Model
 
     protected function casts(): array
     {
-        return ['is_room' => 'boolean', 'asks_longer' => 'boolean', 'features' => 'array', 'prices' => 'array', 'next_links' => 'array', 'proof' => 'array', 'private_notes' => 'encrypted', 'sent_at' => 'immutable_datetime', 'decided_at' => 'immutable_datetime', 'live_at' => 'immutable_datetime'];
+        return ['is_room' => 'boolean', 'asks_longer' => 'boolean', 'features' => 'array', 'prices' => 'array', 'next_links' => 'array', 'proof' => 'array', 'private_notes' => 'encrypted', 'featured_until' => 'immutable_date', 'boosted_until' => 'immutable_date', 'sent_at' => 'immutable_datetime', 'decided_at' => 'immutable_datetime', 'live_at' => 'immutable_datetime'];
     }
 
     /** @return BelongsTo<User, $this> */
@@ -96,6 +102,23 @@ final class Stay extends Model
     public function photos(): HasMany
     {
         return $this->hasMany(Photo::class)->orderBy('position')->orderBy('id');
+    }
+
+    /** @return HasMany<Block, $this> */
+    public function blocks(): HasMany
+    {
+        return $this->hasMany(Block::class);
+    }
+
+    public function isFeatured(): bool
+    {
+        return $this->featured_until !== null && $this->featured_until->greaterThan(Nights::today());
+    }
+
+    /** What the owner adds to the fee now, in dollars. More stands higher. */
+    public function lift(): int
+    {
+        return $this->boosted_until !== null && $this->boosted_until->greaterThan(Nights::today()) ? $this->boost : 0;
     }
 
     public function address(): string

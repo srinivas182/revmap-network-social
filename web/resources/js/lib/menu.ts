@@ -13,7 +13,7 @@ const daily: Record<string, string[]> = {
     community: ['/dashboard', '/group', '/share', '/messages', '/mail', '/contacts', '/tasks'],
     socialiser: ['/dashboard', '/share', '/shares', '/wallet', '/rewards', '/enquiries/chats', '/messages', '/mail', '/contacts', '/tasks'],
     guest: ['/trips', '/messages'],
-    host: ['/host', '/messages', '/mail', '/contacts', '/tasks'],
+    host: ['/host', '/host/calendar', '/host/fees', '/messages', '/mail', '/contacts', '/tasks'],
     advertiser: ['/dashboard', '/my-adverts', '/enquiries', '/leads', '/contacts', '/messages', '/mail', '/tasks'],
 };
 
@@ -26,7 +26,7 @@ const parts: [string, string[]][] = [
     ['Marketing and promotion', ['/boosts', '/offers/campaigns', '/share/canva']],
     ['Money', ['/admin/money', '/admin/rewards', '/engagement', '/admin/adverts', '/admin/adverts/banners', '/admin/ledger', '/admin/payouts', '/admin/reports']],
     ['Revenue settings', ['/admin/lead-values', '/admin/seller-bonus', '/admin/tenant-bonus', '/admin/packages?show=homes', '/admin/subscriptions', '/admin/packages/plan/early', '/admin/rewards/rules', '/admin/packages?show=adverts', '/admin/packages?show=offers', '/admin/packages?show=seen', '/admin/packages?show=credits']],
-    ['Invoices', ['/admin/invoices', '/admin/invoices?kind=subscription', '/admin/invoices?kind=property', '/admin/invoices?kind=seller', '/admin/invoices?kind=early']],
+    ['Invoices', ['/admin/invoices', '/admin/invoices?kind=subscription', '/admin/invoices?kind=property', '/admin/invoices?kind=seller', '/admin/invoices?kind=early', '/admin/invoices?kind=stay']],
     ['My business', ['/team', '/reviews', '/my-adverts', '/results', '/reports', '/subscription', '/billing', '/billing?show=early', '/billing?show=subscription', '/crm']],
     ['AI and automation', ['/campaigns', '/workflows', '/helper', '/my-assistant', '/admin/ai', '/ai-credits']],
     ['Website and emails', ['/admin/pages', '/admin/enquiry-types', '/admin/help', '/admin/mail-reports', '/admin/emails', '/admin/ideas']],
@@ -60,7 +60,7 @@ const first: Record<string, string[]> = {
     community: ['/dashboard', '/group', '/share', '/messages'],
     socialiser: ['/dashboard', '/share', '/shares', '/messages'],
     guest: ['/trips', '/messages', '/profile', '/help'],
-    host: ['/host', '/messages', '/mail', '/tasks'],
+    host: ['/host', '/host/calendar', '/messages', '/tasks'],
     advertiser: ['/dashboard', '/my-adverts', '/enquiries', '/billing'],
 };
 
