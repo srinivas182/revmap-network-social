@@ -17,7 +17,13 @@ final readonly class TripMoney
     /** Cents that the guest can still pay by card, or 0. */
     public function rest(StayTrip $trip): int
     {
-        return $trip->status !== 'confirmed' || $trip->total === null || $trip->stay->pays === 'arrival' || ! $this->stripe->isReady($trip->stay->user_id) ? 0 : max(0, $trip->total * 100 - (int) $trip->paid);
+        return $trip->status !== 'confirmed' || $trip->total === null || $trip->stay->pays === 'arrival' || ! $this->stripe->isReady($trip->stay->user_id) ? 0 : max(0, $trip->total * 100 - $this->kept($trip));
+    }
+
+    /** Cents that a guest paid too much by card, after the days changed. */
+    public function over(StayTrip $trip): int
+    {
+        return $trip->status !== 'confirmed' || $trip->total === null ? 0 : max(0, $this->kept($trip) - $trip->total * 100);
     }
 
     /** The page of Stripe for the rest. A page that is still open is closed first, so nobody pays twice. */
@@ -88,6 +94,8 @@ final readonly class TripMoney
 
         return match (true) {
             $trip->ended_by_owner => $this->kept($trip),
+            $trip->status === 'confirmed' => $this->over($trip),
+            // Who did not come gets nothing back, unless the owner wrote an own rule.
             $trip->stay->cancel === 'none' => 0,
             $least === null => null,
             default => $days >= $least ? $this->kept($trip) : 0,

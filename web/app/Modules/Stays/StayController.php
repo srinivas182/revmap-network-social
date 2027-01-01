@@ -67,7 +67,7 @@ final class StayController
 
         return Inertia::render('stays/show', [
             'stay' => [
-                'id' => $stay->id, 'slug' => $stay->slug, 'name' => $stay->name(), 'place' => $place, 'kind' => $stay->kind, 'isRoom' => $stay->is_room, ...$stay->only(['about', 'guests', 'bedrooms', 'beds', 'baths', 'cars', 'bond', 'min_nights', 'asks_longer', 'pays', 'pay_at_home', 'part', 'now_off', 'arrive', 'leave', 'house_rules', 'registration']),
+                'id' => $stay->id, 'slug' => $stay->slug, 'name' => $stay->name(), 'place' => $place, 'kind' => $stay->kind, 'isRoom' => $stay->is_room, ...$stay->only(['about', 'guests', 'bedrooms', 'beds', 'baths', 'cars', 'bond', 'min_nights', 'asks_longer', 'pays', 'pay_at_home', 'part', 'now_off', 'arrive', 'leave', 'early_from', 'early_price', 'late_until', 'late_price', 'house_rules', 'registration']),
                 'from' => Price::from($stay), 'cancelWords' => $stay->cancel === 'own' ? $stay->cancel_words : (Lists::CANCEL[$stay->cancel] ?? null),
                 'video' => $stay->video, 'tour' => $stay->tour, 'status' => $stay->status,
             ],

@@ -6,9 +6,9 @@ import { dollars, StayHead } from './parts';
 import { guestWords } from './ticket';
 
 type One = { id: number; slug: string; name: string; place: string; photo: string | null; price: number | null; guests: number | null; bedrooms: number | null };
-export type TripCard = { id: number; name: string; place: string; photo: string | null; host: string; arrive: string; leave: string; nights: number; guests: number; total: number | null; status: 'asked' | 'confirmed' | 'refused' | 'cancelled'; left: number };
+export type TripCard = { id: number; name: string; place: string; photo: string | null; host: string; arrive: string; leave: string; nights: number; guests: number; total: number | null; status: 'asked' | 'confirmed' | 'refused' | 'cancelled' | 'missed'; left: number };
 /** Where a trip stands, in a few words. */
-export const tripWords = (one: TripCard, today: string) => one.status === 'asked' ? `Waits for ${one.host}` : one.status === 'refused' ? 'Not booked' : one.status === 'cancelled' ? 'Cancelled' : one.leave < today ? 'You were there' : one.arrive <= today ? 'You are there now' : one.left === 1 ? 'Tomorrow you go' : `You are booked, ${one.left} days to go`;
+export const tripWords = (one: TripCard, today: string) => one.status === 'asked' ? `Waits for ${one.host}` : one.status === 'refused' ? 'Not booked' : one.status === 'cancelled' ? 'Cancelled' : one.status === 'missed' ? 'You did not come' : one.leave < today ? 'You were there' : one.arrive <= today ? 'You are there now' : one.left === 1 ? 'Tomorrow you go' : `You are booked, ${one.left} days to go`;
 
 /** The first page of a guest: the trips, and new places. */
 export default function Trips({ firstName, today, trips, stays, isHost }: { firstName: string; today: string; trips: TripCard[]; stays: One[]; isHost: boolean }) {

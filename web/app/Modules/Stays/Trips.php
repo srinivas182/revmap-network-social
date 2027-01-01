@@ -22,7 +22,10 @@ final readonly class Trips
 
     private const MOST_WAITING = 3;
 
-    public function __construct(private Conversations $talks, private TripNews $news, private Nights $nights, private OwnerStripe $stripe, private TripMoney $money) {}
+    /** Hours without an answer to a problem, before SRE looks at it. */
+    private const PROBLEM = 12;
+
+    public function __construct(private Conversations $talks, private TripNews $news, private Nights $nights, private OwnerStripe $stripe, private TripMoney $money, private Wishes $wishes) {}
 
     /** A booking that waits for the owner, or for the payment. The nights are kept for it. */
     public function ask(User $guest, Stay $stay, Trip $trip, string $status = 'asked'): StayTrip
@@ -126,7 +129,8 @@ final readonly class Trips
             $wasSure = $one->status === 'confirmed';
             $isGuest = $by->id === $one->guest_id;
 
-            // A question to stay longer ends with the stay.
+            // Every open question ends with the stay.
+            Wish::query()->where(['stay_trip_id' => $one->id, 'status' => 'asked'])->update(['status' => 'gone', 'updated_at' => now()]);
             foreach ([$one->id, ...StayTrip::query()->where(['extends_id' => $one->id, 'status' => 'asked'])->pluck('id')->all()] as $id) {
                 Block::query()->where('trip_id', $id)->delete();
                 StayTrip::query()->whereKey($id)->update(['status' => 'cancelled', 'decided_at' => now(), 'updated_at' => now(), 'words' => $why, 'ended_by_owner' => ! $isGuest]);
@@ -188,6 +192,7 @@ final readonly class Trips
                 $one->status !== 'confirmed' || $one->leave->lessThan(Nights::today()) => 'This stay is over.',
                 $leave->lessThanOrEqualTo($one->leave) => 'Choose a later day.',
                 StayTrip::query()->where(['extends_id' => $one->id, 'status' => 'asked'])->exists() => 'You asked already. Please wait for the answer.',
+                Wish::query()->where(['stay_trip_id' => $one->id, 'kind' => 'dates', 'status' => 'asked'])->exists() => 'You asked for other days. Please wait for that answer first.',
                 $leave->greaterThan($this->mostLeave($one)) => 'Somebody else has these nights now. Choose an earlier day.',
                 $extra === null => 'The owner tells you the price for so many nights. Please write in the chat.',
                 default => null,
@@ -201,6 +206,95 @@ final readonly class Trips
             Block::query()->create(['stay_id' => $one->stay_id, 'trip_id' => $more->id, 'starts' => $one->leave->toDateString(), 'ends' => $leave->toDateString()]);
             $this->news->toOwner($more->load(['stay.user', 'guest']), 'longer', "{$one->guest->firstName()} wants to stay longer", ["{$one->stay->name()}, until {$leave->format('D j M')} and not {$one->leave->format('D j M')}. ".Fees::money((int) $extra * 100).' more.', 'The nights are free. Say yes or no with one press.']);
         });
+    }
+
+    /** Something is wrong while the guest is there. */
+    public function wrong(StayTrip $trip, string $why, string $words): void
+    {
+        $trip->update(['problem' => $why, 'problem_at' => now(), 'problem_told_at' => null]);
+        $this->news->toOwner($trip, 'wrong.'.now()->getTimestamp(), "{$trip->guest->firstName()} needs you now", [StayTrip::WRONG[$why].". {$words}", "{$trip->stay->name()}. Write to your guest at once. After ".self::PROBLEM.' hours without “It is solved” a person at SRE looks at it.']);
+    }
+
+    public function solved(StayTrip $trip): void
+    {
+        if ($trip->problem === null) {
+            return;
+        }
+
+        $trip->update(['problem' => null, 'problem_at' => null]);
+        $this->news->toGuest($trip, 'solved.'.now()->getTimestamp(), "{$trip->stay->user->firstName()} says it is solved", ["{$trip->stay->name()}.", 'Is it not? Then press “Something is wrong” with your trip once more.']);
+    }
+
+    /** The guest did not come. The rule of the owner says what happens with the money, and the nights that are left are free. */
+    public function missed(StayTrip $trip): void
+    {
+        DB::transaction(function () use ($trip): void {
+            $one = StayTrip::query()->with(['stay.user', 'guest'])->where('status', 'confirmed')->lockForUpdate()->findOrFail($trip->id);
+            $today = Nights::today();
+            abort_if($one->there_at !== null || ! $one->arrive->lessThan($today) || $one->leave->addDays(3)->lessThan($today), 409, 'You can say this from the day after they should arrive.');
+            Wish::query()->where(['stay_trip_id' => $one->id, 'status' => 'asked'])->update(['status' => 'gone', 'updated_at' => now()]);
+
+            foreach ([$one->id, ...StayTrip::query()->where(['extends_id' => $one->id, 'status' => 'asked'])->pluck('id')->all()] as $id) {
+                Block::query()->where('trip_id', $id)->delete();
+            }
+
+            StayTrip::query()->where(['extends_id' => $one->id, 'status' => 'asked'])->update(['status' => 'cancelled']);
+            Block::query()->create(['stay_id' => $one->stay_id, 'trip_id' => $one->id, 'starts' => $one->arrive->toDateString(), 'ends' => $one->leave->min($today)->toDateString()]);
+            $one->update(['status' => 'missed', 'decided_at' => now(), 'problem' => null]);
+            $host = $one->stay->user->firstName();
+            $this->news->toGuest($one, 'missed', "{$host} says that you did not come", ["{$one->stay->name()}, {$one->days()}.", $one->paid === null ? 'You paid nothing by card.' : 'The rule that you agreed to says what happens with your money.', 'Were you there? Open your trip, and press “I was there”.']);
+        });
+    }
+
+    /** The guest says the owner is wrong. The stay counts again, so both can write a review, and a person at SRE looks at it. */
+    public function there(StayTrip $trip): void
+    {
+        DB::transaction(function () use ($trip): void {
+            $one = StayTrip::query()->with(['stay.user', 'guest'])->where('status', 'missed')->lockForUpdate()->findOrFail($trip->id);
+            abort_if($one->leave->addDays(14)->lessThan(Nights::today()), 409, 'This stay is too long ago.');
+            $one->update(['status' => 'confirmed', 'there_at' => now()]);
+            $from = $one->arrive->max(Nights::today());
+            $from->lessThan($one->leave) && $this->nights->isFree($one->stay, $from, $one->leave) && Block::query()->where('trip_id', $one->id)->update(['ends' => $one->leave->toDateString()]);
+            Report::query()->create(['stay_id' => $one->stay_id, 'user_id' => $one->guest_id, 'why' => 'other', 'words' => "The owner says that {$one->guest->firstName()} did not come, {$one->days()}. The guest says: I was there."]);
+            $this->news->toOwner($one, 'there', "{$one->guest->firstName()} says: I was there", ["{$one->stay->name()}, {$one->days()}.", 'A person at SRE looks at it, and may ask both of you.']);
+        });
+    }
+
+    /** Messages that come by themselves between the booking and the last day. */
+    private function remind(): int
+    {
+        $today = Nights::today();
+        $hour = now('Australia/Sydney')->hour;
+        $count = 0;
+        $sure = fn () => StayTrip::query()->with(['stay.user', 'guest'])->where('status', 'confirmed')->limit(500);
+
+        // After a deposit: what is left, a week before.
+        foreach ($hour < 9 ? [] : $sure()->whereNull('told_rest_at')->whereNotNull('paid')->whereBetween('arrive', [$today->addDay()->toDateString(), $today->addDays(7)->toDateString()])->get() as $one) {
+            $one->update(['told_rest_at' => now()]);
+            $rest = $this->money->rest($one);
+
+            if ($rest > 0) {
+                $this->news->toGuest($one, 'rest', Fees::money($rest).' left to pay', ["{$one->stay->name()}, {$one->days()}.", 'Pay it by card with your trip now, or at the property.']);
+                $count++;
+            }
+        }
+
+        // The evening before the last day.
+        foreach ($hour < 17 ? [] : $sure()->whereNull('told_out_at')->where('leave', $today->addDay()->toDateString())->get() as $one) {
+            $one->update(['told_out_at' => now()]);
+            $isMore = $this->mostLeave($one)->greaterThan($one->leave);
+            $this->news->toGuest($one, 'out', 'Tomorrow you leave', ["{$one->stay->name()}, by ".($one->late_at ?? $one->stay->leave).'.', filled($one->stay->guide['out'] ?? null) ? 'What to do before you go stands with your trip.' : 'Take everything with you, and close the windows.', ...($isMore ? ['The next night is free. You can still ask to stay longer.'] : [])]);
+            $count++;
+        }
+
+        // Something is wrong, and nobody solved it.
+        foreach ($sure()->whereNotNull('problem')->whereNull('problem_told_at')->where('problem_at', '<', now()->subHours(self::PROBLEM))->get() as $one) {
+            $one->update(['problem_told_at' => now()]);
+            Report::query()->create(['stay_id' => $one->stay_id, 'user_id' => $one->guest_id, 'why' => 'other', 'words' => "{$one->guest->firstName()} is there and waits since ".self::PROBLEM.' hours: '.(StayTrip::WRONG[$one->problem] ?? 'something is wrong').'.']);
+            $count++;
+        }
+
+        return $count;
     }
 
     /** The owner said yes: the trip gets the nights and the price of the question. */
@@ -274,10 +368,10 @@ final readonly class Trips
 
         foreach ($near as $one) {
             $one->update(['told_way_at' => now()]);
-            $this->news->toGuest($one, 'way', 'Tomorrow you arrive', ["{$one->stay->name()}, from {$one->stay->arrive}.", 'The address, the way in and the wifi are with your trip.']);
+            $this->news->toGuest($one, 'way', 'Tomorrow you arrive', ["{$one->stay->name()}, from ".($one->early_at ?? $one->stay->arrive).'.', 'The address, the way in and the wifi are with your trip.']);
         }
 
-        return $asked->count() + $near->count();
+        return $asked->count() + $near->count() + $this->remind() + $this->wishes->look();
     }
 
     private function check(User $guest, Stay $stay, Trip $trip): void

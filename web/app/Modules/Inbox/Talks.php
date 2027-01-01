@@ -16,7 +16,7 @@ use Illuminate\Support\Str;
 
 final class Talks implements Conversations
 {
-    public function __construct(private readonly Features $features, private readonly Post $post, private readonly HomeOwners $owners, private readonly Settings $settings) {}
+    public function __construct(private readonly Features $features, private readonly Post $post, private readonly HomeOwners $owners, private readonly Settings $settings, private readonly PrivateFiles $files) {}
 
     public function open(Question $question, bool $isOpening = true): ?int
     {
@@ -144,6 +144,13 @@ final class Talks implements Conversations
         }
 
         return $thread->id;
+    }
+
+    public function say(int $threadId, User $who, string $words, array $files): void
+    {
+        $thread = Thread::query()->where('topic', Thread::STAY)->findOrFail($threadId);
+        $side = DB::table('thread_people')->where(['thread_id' => $threadId, 'user_id' => $who->id])->value('side');
+        $thread->hasEnded() || ! is_string($side) || $this->post->write($thread, Side::from($side), $who, $words, 'say.'.Str::random(12), $this->files->read($files), isTold: true);
     }
 
     public function endRoom(int $threadId, CarbonImmutable $ends): void

@@ -11,10 +11,12 @@ use App\Modules\Stays\Review;
 use App\Modules\Stays\Reviews;
 use App\Modules\Stays\Stay;
 use App\Modules\Stays\StayTrip;
+use App\Modules\Stays\Wish;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Roles\Role;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -403,4 +405,126 @@ it('leaves the stay as it is after a no, and says when another guest comes', fun
     $this->actingAs($this->mia);
     expect((array) ($this->props)("/trips/{$trip->id}")['longer']['prices'])->toBe([]);
     $this->actingAs(User::factory()->create())->post("/trips/{$trip->id}/longer", ['leave' => '2027-01-19'])->assertNotFound();
+});
+
+/** Mia has a booking from 15 to 18 January that Emily confirmed. */
+function sureTrip(object $test): StayTrip
+{
+    ($test->book)($test->mia);
+    $trip = StayTrip::query()->sole();
+    $test->actingAs($test->emily)->post("/host/guests/{$trip->id}", ['yes' => true]);
+
+    return $trip->refresh();
+}
+
+it('asks to come early and to leave late, and only a yes changes the price', function (): void {
+    $this->stay->update(['early_from' => '12:00', 'early_price' => 40, 'late_until' => '14:00', 'late_price' => 50]);
+    $trip = sureTrip($this);
+    $this->actingAs($this->mia)->post("/trips/{$trip->id}/wish", ['kind' => 'early'])->assertSessionHasNoErrors();
+    $this->post("/trips/{$trip->id}/wish", ['kind' => 'early'])->assertSessionHasErrors('wish');
+    $this->post("/trips/{$trip->id}/wish", ['kind' => 'late']);
+    [$early, $late] = Wish::query()->orderBy('id')->get()->all();
+    expect(($this->alerts)($this->emily))->toContain('Mia asks: arrive at 12:00')->and($trip->refresh()->total)->toBe(700);
+    $this->post("/host/wishes/{$early->id}", ['yes' => true])->assertNotFound();
+
+    $this->actingAs($this->emily);
+    expect(($this->props)('/host/guests')['wishes'])->toHaveCount(2);
+    $this->post("/host/wishes/{$early->id}", ['yes' => false, 'words' => 'The cleaner is there'])->assertSessionHasNoErrors();
+    $this->post("/host/wishes/{$late->id}", ['yes' => true])->assertSessionHasNoErrors();
+    expect($trip->refresh()->only(['early_at', 'late_at', 'total']))->toBe(['early_at' => null, 'late_at' => '14:00', 'total' => 750])->and(($this->alerts)($this->mia))->toContain('Emily says no this time', 'Emily says yes');
+    $this->post("/host/wishes/{$late->id}", ['yes' => true]);
+    expect($trip->refresh()->total)->toBe(750);
+
+    // After a no the guest may ask once more. Nobody answers, so it ends by itself.
+    $this->actingAs($this->mia)->post("/trips/{$trip->id}/wish", ['kind' => 'early'])->assertSessionHasNoErrors();
+    $this->travel(25)->hours();
+    $this->artisan('stays:trips');
+    expect(Wish::query()->latest('id')->value('status'))->toBe('gone')->and(($this->alerts)($this->mia))->toContain('Emily did not answer in time');
+    $this->stay->update(['early_price' => null]);
+    $this->post("/trips/{$trip->id}/wish", ['kind' => 'early'])->assertSessionHasErrors('wish');
+});
+
+it('moves a stay to other free days, keeps both until the answer, and gives back what was paid too much', function (): void {
+    stripeForStays($this);
+    $this->stay->update(['pays' => 'now', 'part' => null]);
+    ($this->book)($this->mia, ['pay' => true]);
+    $trip = StayTrip::query()->sole();
+    $this->get("/trips/{$trip->id}");
+    $leo = User::factory()->create(['name' => 'Leo Marsh']);
+    ($this->book)($leo, ['arrive' => '2027-01-22', 'leave' => '2027-01-24']);
+    $this->actingAs($this->mia);
+    $this->getJson("/trips/{$trip->id}/price?arrive=2027-01-21&leave=2027-01-23")->assertJson(['why' => 'Some of these nights are taken. Please choose other days.', 'extra' => null]);
+    // One night less, over nights that are partly the old ones.
+    $this->getJson("/trips/{$trip->id}/price?arrive=2027-01-17&leave=2027-01-19")->assertJson(['why' => null, 'extra' => -200]);
+    $this->post("/trips/{$trip->id}/wish", ['kind' => 'dates', 'arrive' => '2027-01-21', 'leave' => '2027-01-23'])->assertSessionHasErrors('wish');
+    $this->post("/trips/{$trip->id}/wish", ['kind' => 'dates', 'arrive' => '2027-01-17', 'leave' => '2027-01-19'])->assertSessionHasNoErrors();
+    $this->post("/trips/{$trip->id}/longer", ['leave' => '2027-01-19'])->assertSessionHasErrors('leave');
+    expect(app(Nights::class)->taken($this->stay))->toBe(['2027-01-15', '2027-01-16', '2027-01-17', '2027-01-18', '2027-01-22', '2027-01-23']);
+    $wish = Wish::query()->sole();
+    $this->post("/trips/{$trip->id}/wish/{$wish->id}/back");
+    expect(app(Nights::class)->taken($this->stay))->not->toContain('2027-01-18');
+
+    $this->post("/trips/{$trip->id}/wish", ['kind' => 'dates', 'arrive' => '2027-01-17', 'leave' => '2027-01-19']);
+    $this->actingAs($this->emily)->post('/host/wishes/'.Wish::query()->max('id'), ['yes' => true])->assertSessionHasNoErrors();
+    expect($trip->refresh()->arrive->toDateString())->toBe('2027-01-17')->and($trip->total)->toBe(500)->and(app(Nights::class)->taken($this->stay))->toBe(['2027-01-17', '2027-01-18', '2027-01-22', '2027-01-23'])
+        ->and(($this->alerts)($this->mia))->toContain('Emily says yes', 'Emily gave back $200');
+    $this->actingAs($this->mia);
+    expect(($this->props)("/trips/{$trip->id}")['trip'])->toMatchArray(['rest' => 0, 'kept' => 50000]);
+});
+
+it('reminds about the rest a week before, and says goodbye on the last evening', function (): void {
+    stripeForStays($this);
+    $this->stay->update(['guide' => ['out' => 'Keys in the box']]);
+    ($this->book)($this->mia, ['pay' => true]);
+    $trip = StayTrip::query()->sole();
+    $this->get("/trips/{$trip->id}");
+    $this->artisan('stays:trips');
+    expect(($this->alerts)($this->mia))->not->toContain('$490 left to pay');
+    $this->travelTo(CarbonImmutable::parse('2027-01-08 10:00', 'Australia/Sydney'));
+    $this->artisan('stays:trips');
+    $this->artisan('stays:trips');
+    expect(array_count_values(($this->alerts)($this->mia))['$490 left to pay'])->toBe(1)->and(($this->props)("/trips/{$trip->id}")['guide']['out'])->toBeNull();
+    $this->travelTo(CarbonImmutable::parse('2027-01-17 18:00', 'Australia/Sydney'));
+    $this->artisan('stays:trips');
+    $this->artisan('stays:trips');
+    expect(array_count_values(($this->alerts)($this->mia))['Tomorrow you leave'])->toBe(1)->and(($this->props)("/trips/{$trip->id}")['guide']['out'])->toBe('Keys in the box');
+});
+
+it('tells the owner at once when something is wrong, and SRE when nobody solves it', function (): void {
+    $trip = sureTrip($this);
+    $this->actingAs($this->mia)->post("/trips/{$trip->id}/problem", ['why' => 'broken', 'words' => 'No hot water'])->assertStatus(409);
+    $this->travelTo(CarbonImmutable::parse('2027-01-15 18:00', 'Australia/Sydney'));
+    $this->post("/trips/{$trip->id}/problem", ['why' => 'broken', 'words' => 'x'])->assertSessionHasErrors('words');
+    $this->post("/trips/{$trip->id}/problem", ['why' => 'broken', 'words' => 'No hot water', 'files' => [UploadedFile::fake()->image('tap.jpg', 400, 300)]])->assertSessionHasNoErrors();
+    expect(DB::table('thread_messages')->where('thread_id', $trip->thread_id)->latest('id')->value('words'))->toBe('Something is broken. No hot water')->and(DB::table('thread_files')->count())->toBe(1)->and(($this->alerts)($this->emily))->toContain('Mia needs you now');
+    $this->actingAs($this->emily)->post("/host/guests/{$trip->id}/solved");
+    expect(($this->alerts)($this->mia))->toContain('Emily says it is solved');
+    $this->travel(13)->hours();
+    $this->artisan('stays:trips');
+    expect(Report::query()->count())->toBe(0);
+
+    $this->actingAs($this->mia)->post("/trips/{$trip->id}/problem", ['why' => 'broken', 'words' => 'Still no hot water']);
+    $this->travel(13)->hours();
+    $this->artisan('stays:trips');
+    $this->artisan('stays:trips');
+    expect(Report::query()->count())->toBe(1);
+});
+
+it('notes a guest who did not come, keeps the money by the rule, and hears the guest', function (): void {
+    stripeForStays($this);
+    ($this->book)($this->mia, ['pay' => true]);
+    $trip = StayTrip::query()->sole();
+    $this->get("/trips/{$trip->id}");
+    $this->travelTo(CarbonImmutable::parse('2027-01-15 20:00', 'Australia/Sydney'));
+    $this->actingAs($this->emily)->post("/host/guests/{$trip->id}/missed")->assertStatus(409);
+    $this->travelTo(CarbonImmutable::parse('2027-01-16 10:00', 'Australia/Sydney'));
+    $this->post("/host/guests/{$trip->id}/missed")->assertSessionHasNoErrors();
+    expect($trip->refresh()->status)->toBe('missed')->and(app(Nights::class)->taken($this->stay))->toBe([])->and(($this->props)('/host/guests')['trips'][0])->toMatchArray(['kept' => 21000, 'byRule' => 0]);
+    // The owner may still be kind.
+    $this->post("/host/guests/{$trip->id}/back", ['dollars' => '50'])->assertSessionHasNoErrors();
+
+    $this->actingAs($this->mia)->get("/trips/{$trip->id}")->assertOk();
+    $this->post("/trips/{$trip->id}/there")->assertSessionHasNoErrors();
+    expect($trip->refresh()->status)->toBe('confirmed')->and(Report::query()->count())->toBe(1)->and(app(Nights::class)->taken($this->stay))->toBe(['2027-01-16', '2027-01-17']);
+    $this->actingAs($this->emily)->post("/host/guests/{$trip->id}/missed")->assertStatus(409);
 });

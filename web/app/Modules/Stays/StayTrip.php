@@ -25,6 +25,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $thread_id
  * @property string|null $session
  * @property int|null $paid cents, to the owner's own account
+ * @property string|null $early_at a time before the usual one, after a yes of the owner
+ * @property string|null $late_at
+ * @property string|null $problem a key of WRONG, while nobody solved it
+ * @property CarbonImmutable|null $problem_at
+ * @property CarbonImmutable|null $problem_told_at
+ * @property CarbonImmutable|null $told_rest_at
+ * @property CarbonImmutable|null $told_out_at
+ * @property CarbonImmutable|null $there_at the guest says they were there, after the owner said they did not come
  * @property int|null $extends_id a question to stay longer, and the trip it belongs to
  * @property bool $ended_by_owner
  * @property CarbonImmutable|null $decided_at
@@ -41,11 +49,14 @@ final class StayTrip extends Model
     /** Days after leaving in which guest and owner can still write, such as for something left behind. */
     public const CHAT_AFTER = 2;
 
+    /** What can be wrong while somebody is there. */
+    public const WRONG = ['in' => 'I cannot get in', 'broken' => 'Something is broken', 'clean' => 'It is not clean', 'other-home' => 'It is not as it was shown', 'safe' => 'I do not feel safe', 'other' => 'Something else'];
+
     protected $guarded = [];
 
     protected function casts(): array
     {
-        return [...array_fill_keys(['arrive', 'leave'], 'immutable_date'), ...array_fill_keys(['decided_at', 'asked_again_at', 'told_way_at', 'asked_review_at'], 'immutable_datetime'), 'shows_friends' => 'boolean', 'ended_by_owner' => 'boolean'];
+        return [...array_fill_keys(['arrive', 'leave'], 'immutable_date'), ...array_fill_keys(['decided_at', 'asked_again_at', 'told_way_at', 'asked_review_at', 'problem_at', 'problem_told_at', 'told_rest_at', 'told_out_at', 'there_at'], 'immutable_datetime'), 'shows_friends' => 'boolean', 'ended_by_owner' => 'boolean'];
     }
 
     /** @return BelongsTo<Stay, $this> */
@@ -68,6 +79,11 @@ final class StayTrip extends Model
     public function days(): string
     {
         return $this->arrive->format('D j M').' to '.$this->leave->format('D j M');
+    }
+
+    public function isHere(): bool
+    {
+        return $this->status === 'confirmed' && Nights::today()->betweenIncluded($this->arrive, $this->leave->addDay());
     }
 
     /** How to get in is shown from the day before, and not weeks ahead. */
