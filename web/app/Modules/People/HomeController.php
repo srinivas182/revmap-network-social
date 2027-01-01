@@ -31,6 +31,11 @@ final class HomeController
 
         // Who came for a holiday starts with stays.
         if ($role->role === Role::Guest || $role->role === Role::Host) {
+            // HQ can close stays. Their account and everything in it stays, so they can still come in.
+            if (! $features->enabled('module.stays', $user)) {
+                return redirect('/profile')->with('message', 'Stays are closed for now. Everything of yours is kept.');
+            }
+
             return redirect($role->role === Role::Guest ? '/trips' : '/host');
         }
 

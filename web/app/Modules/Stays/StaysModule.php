@@ -37,7 +37,7 @@ final class StaysModule extends Module
     {
         return [
             new Feature('stays.fee', 'Monthly fee for stays', 'Owners pay for each home by the month. While this is off, stays are free and nobody is asked.'),
-            new Feature('stays.pay-path', 'Guests pay on the owner’s own Stripe page', 'The guest pays the owner and comes back by itself. SRE takes no part and never holds the money. Ask the lawyer before this is on for real guests.'),
+            new Feature('stays.pay-path', 'Guests pay on the owner’s own Stripe page', 'The guest pays the owner and comes back by itself. SRE takes no part and never holds the money.'),
         ];
     }
 

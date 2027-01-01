@@ -56,3 +56,15 @@ it('shows real numbers and writes once a month', function (): void {
     expect(app(Numbers::class)->send())->toBe(1)->and(app(Numbers::class)->send())->toBe(1)
         ->and(DB::table('alerts')->where('user_id', $this->emily->id)->where('title', 'Your stays in December')->count())->toBe(1);
 });
+
+it('lets an owner in when HQ closed stays, and brings everything back', function (): void {
+    app(Features::class)->change('module.stays', Audience::Off, 'test');
+    $this->actingAs($this->emily)->get('/dashboard')->assertRedirect('/profile')->assertSessionHas('message', 'Stays are closed for now. Everything of yours is kept.');
+    $this->get('/profile')->assertOk();
+    $this->get('/host')->assertNotFound();
+    $this->get('/stays/cliff')->assertNotFound();
+    app(Features::class)->change('module.stays', Audience::Everyone, 'test');
+    $this->get('/dashboard')->assertRedirect('/host');
+    $this->get('/host')->assertOk();
+    $this->get('/stays/cliff')->assertOk();
+});
