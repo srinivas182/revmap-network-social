@@ -86,7 +86,7 @@ it('takes a stay from a draft to the site, with a look by SRE', function (): voi
 it('sends nothing that is not finished, and needs a yes to the terms of today', function (): void {
     $this->actingAs($this->emily)->post('/host/stays');
     $stay = Stay::query()->sole();
-    ($this->send)($stay)->assertSessionHasErrors(['agree' => 'Still needed: the name, the kind of home, the address, the number of guests, the beds, a few words about it, 5 more photos, what the home has, the price for a night, how guests pay you, what happens when they cancel, the link where guests book, your right to let it, a paper that shows it.']);
+    ($this->send)($stay)->assertSessionHasErrors(['agree' => 'Still needed: the name, the kind of home, the address, the number of guests, the beds, a few words about it, 5 more photos, what the home has, the price for a night, what happens when they cancel, your right to let it, a paper that shows it.']);
     // An empty draft is opened again, and not made twice.
     $this->post('/host/stays')->assertRedirect("/host/stays/{$stay->id}");
 
@@ -179,7 +179,7 @@ it('shows the page of a stay, with the whole price and without the street', func
     $slug = $stay->refresh()->slug;
     $days = fn (int $from, int $nights): string => 'arrive='.now()->addDays($from)->toDateString().'&leave='.now()->addDays($from + $nights)->toDateString();
     $seen = $this->get("/stays/{$slug}?{$days(20, 3)}&guests=4");
-    $seen->assertOk()->assertInertia(fn ($page) => $page->where('price', ['nights' => 1690, 'cleaning' => 120, 'total' => 1810, 'now' => 543, 'off' => 0])->where('trip.nights', 3)->where('trip.guests', 4)->where('host', 'Emily')->where('terms.0', Terms::FIRST['guest'][0])->where('stay.site', 'quietgarden.com.au'));
+    $seen->assertOk()->assertInertia(fn ($page) => $page->where('price', ['nights' => 1690, 'cleaning' => 120, 'total' => 1810, 'now' => 543, 'off' => 0])->where('trip.nights', 3)->where('trip.guests', 4)->where('host', 'Emily')->where('canPay', false)->missing('stay.site'));
     expect($seen->getContent())->not->toContain('Example Street')->not->toContain('The key is')->not->toContain('Stone')->not->toContain($this->emily->email);
     // Four nights: as much for each night as in the three.
     $this->get("/stays/{$slug}?{$days(20, 4)}")->assertInertia(fn ($page) => $page->where('price.nights', 2253));
@@ -187,8 +187,9 @@ it('shows the page of a stay, with the whole price and without the street', func
     $this->get("/stays/{$slug}?arrive=2020-01-01&leave=2020-01-03")->assertInertia(fn ($page) => $page->where('trip.nights', 0)->where('price', null));
     $this->get("/stays/{$slug}?arrive[]=x&leave=2027-02-31&guests=-4")->assertOk();
 
-    $this->get("/stays/{$slug}/go?to=pay")->assertRedirect('https://www.quietgarden.com.au/book');
-    $this->get("/stays/{$slug}/go");
+    // Booking is open to read for everybody, and opening it counts once.
+    $this->get("/trips/new?stay={$slug}&{$days(20, 3)}")->assertOk()->assertInertia(fn ($page) => $page->where('signedIn', false)->where('ways', ['card' => false, 'home' => true])->where('terms.0', Terms::FIRST['guest'][0]));
+    $this->get("/trips/new?stay={$slug}&{$days(20, 3)}");
     expect((array) DB::table('stay_days')->sole(['seen', 'went']))->toBe(['seen' => 1, 'went' => 1]);
 });
 

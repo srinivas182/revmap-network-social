@@ -30,7 +30,7 @@ final class StaysModule extends Module
 
     public function description(): string
     {
-        return 'Homes for a holiday. SRE advertises them for a fixed fee a month. Guests book and pay with the owner.';
+        return 'Homes for a holiday. SRE advertises them for a fixed fee a month. Guests book here, and pay the owner.';
     }
 
     public function features(): array

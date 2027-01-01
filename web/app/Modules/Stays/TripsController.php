@@ -13,6 +13,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as AnyResponse;
@@ -34,21 +35,42 @@ final class TripsController
         ]);
     }
 
-    /** "I booked this", or the way to the owner's own payment page. */
-    public function start(#[CurrentUser] User $user, Request $request, Nights $nights): Response|RedirectResponse
+    /** To sign in, or to make an account as a guest. After both the same booking opens again. */
+    public function in(Request $request): RedirectResponse
     {
+        $back = url('/trips/new').'?'.http_build_query($request->only(['stay', 'arrive', 'leave', 'guests', 'way']));
+
+        if ($request->user() !== null) {
+            return redirect($back);
+        }
+
+        $request->session()->put('url.intended', $back);
+
+        return redirect($request->boolean('new') ? '/join?role=guest' : '/login');
+    }
+
+    /** The one page to book. Everyone may read it, and sending it needs an account. */
+    public function start(Request $request, Nights $nights, Shown $shown): Response|RedirectResponse
+    {
+        $user = $request->user();
         $stay = Stay::query()->with(['photos', 'user'])->where('status', 'live')->where('slug', (string) $request->string('stay'))->firstOrFail();
         $trip = Trip::from($request);
 
-        if ($trip->arrive === null || $trip->leave === null || $stay->user_id === $user->id) {
+        if ($trip->arrive === null || $trip->leave === null || $stay->user_id === $user?->id) {
             return redirect("/stays/{$stay->slug}");
         }
 
+        if (! $request->session()->has("stay-went.{$stay->id}")) {
+            $request->session()->put("stay-went.{$stay->id}", true);
+            $shown->count($stay, 'went');
+        }
+
         $price = Price::whole($stay, $trip->nights());
+        $byCard = $this->mayPay($stay, $price);
 
         return Inertia::render('stays/booked', [
             'stay' => ['slug' => $stay->slug, 'name' => $stay->name(), 'place' => "{$stay->suburb} {$stay->state}", 'photo' => $stay->photos->first()?->url('l'), 'host' => $stay->user->firstName(), 'rules' => $stay->house_rules, 'cancelWords' => $stay->cancel === 'own' ? $stay->cancel_words : (Lists::CANCEL[$stay->cancel] ?? null), 'arrive' => $stay->arrive, 'leave' => $stay->leave],
-            'trip' => $trip->view(), 'price' => $price, 'isFree' => $nights->isFree($stay, $trip->arrive, $trip->leave), 'terms' => Terms::now('guest')['points'], 'canPay' => $request->boolean('pay') && $this->mayPay($stay, $price),
+            'trip' => $trip->view(), 'price' => $price, 'isFree' => $nights->isFree($stay, $trip->arrive, $trip->leave), 'terms' => Terms::now('guest')['points'], 'ways' => ['card' => $byCard, 'home' => $this->mayPayThere($stay, $byCard)], 'way' => $request->query('way') === 'home' ? 'home' : 'card', 'part' => $stay->pays === 'part' ? $stay->part : null, 'hours' => Trips::ANSWER, 'signedIn' => $user !== null,
         ]);
     }
 
@@ -58,7 +80,13 @@ final class TripsController
         $stay = Stay::query()->with('user')->where('status', 'live')->where('slug', $input['stay'])->firstOrFail();
         $trip = Trip::of($request->input('arrive'), $request->input('leave'), $request->input('guests'));
         $price = Price::whole($stay, $trip->nights());
-        $pays = ($input['pay'] ?? false) && $this->mayPay($stay, $price);
+        $byCard = $this->mayPay($stay, $price);
+        $pays = (bool) ($input['pay'] ?? false);
+
+        if ($pays ? ! $byCard : ! $this->mayPayThere($stay, $byCard)) {
+            throw ValidationException::withMessages(['trip' => $pays ? 'Paying by card is not open for this home now. Load the page again.' : 'This owner takes bookings only with a card.']);
+        }
+
         $this->trips->clear($user, $stay);
         $one = $this->trips->ask($user, $stay, $trip, $pays ? 'paying' : 'asked');
 
@@ -70,11 +98,10 @@ final class TripsController
         }
 
         if (! $pays) {
-            return redirect("/trips/{$one->id}")->with('message', "{$stay->user->firstName()} gets a message and says yes.");
+            return redirect("/trips/{$one->id}")->with('message', "{$stay->user->firstName()} has your booking. You get an answer in ".Trips::ANSWER.' hours.');
         }
 
-        $cents = 100 * ($price['now'] ?? $price['total'] ?? 0);
-        Block::query()->create(['stay_id' => $stay->id, 'trip_id' => $one->id, 'starts' => $one->arrive->toDateString(), 'ends' => $one->leave->toDateString()]);
+        $cents = 100 * ($price['now'] ?? 0);
 
         return Inertia::location($this->stripe->page($one->load(['stay', 'guest']), $cents));
     }
@@ -114,7 +141,7 @@ final class TripsController
         abort_if($trip->arrive->lessThanOrEqualTo(Nights::today()) && $trip->status === 'confirmed', 409, 'Your stay has started. Speak with the owner.');
         $this->trips->cancel($trip, $user);
 
-        return back()->with('message', 'Cancelled here. Speak with the owner about the money.');
+        return back()->with('message', $trip->paid === null ? 'Cancelled. The owner knows it.' : 'Cancelled. Speak with the owner about the money.');
     }
 
     /** For the calendar of the guest. */
@@ -128,7 +155,12 @@ final class TripsController
     /** @param array{nights: int, cleaning: int, total: int, now: int|null, off: int}|null $price */
     private function mayPay(Stay $stay, ?array $price): bool
     {
-        return $price !== null && in_array($stay->pays, ['now', 'part'], true) && $this->stripe->isReady($stay->user_id);
+        return ($price['now'] ?? null) !== null && $this->stripe->isReady($stay->user_id);
+    }
+
+    private function mayPayThere(Stay $stay, bool $byCard): bool
+    {
+        return ! $byCard || $stay->pay_at_home;
     }
 
     /** @return array<string, mixed> */

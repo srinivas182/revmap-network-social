@@ -54,6 +54,6 @@ final class SearchController
             ]),
             'count' => $all->count(), 'page' => $page, 'pages' => $pages, 'place' => $named, 'trip' => $trip->view(), 'wish' => $wish, 'firstDot' => $first?->toDateString(),
             'quick' => self::QUICK, 'kinds' => Lists::KINDS, 'features' => Lists::FEATURES, 'advert' => $place === null ? null : $adverts->forStaySearch($place->postcode), 'banners' => $banners->forStaySearch(), 'heard' => $request->session()->get('stayWords'), 'mayAsk' => $features->enabled('search.plain-words', $request->user()), 'towns' => $finder->towns(), 'map' => $maps->current(),
-        ])->withViewData(['seo' => ['title' => $title, 'description' => 'Holiday homes with the whole price, and real free days. Book with the owner, without a fee from us.', 'url' => url('/stays'.($named === null ? '' : "?place={$named['slug']}")), 'picture' => url('/share-picture.jpg'), 'list' => $trip->nights() === 0 && $wish['has'] === [] && $page === 1, 'data' => []]]);
+        ])->withViewData(['seo' => ['title' => $title, 'description' => 'Holiday homes with the whole price, and real free days. Book here, without a booking fee.', 'url' => url('/stays'.($named === null ? '' : "?place={$named['slug']}")), 'picture' => url('/share-picture.jpg'), 'list' => $trip->nights() === 0 && $wish['has'] === [] && $page === 1, 'data' => []]]);
     }
 }

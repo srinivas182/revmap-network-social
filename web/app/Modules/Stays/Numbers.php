@@ -12,10 +12,10 @@ use App\Modules\Messages\Contracts\Notifier;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
-/** What the fee brought: who looked, who went to the owner's page, and which stays came of it. Real numbers, also when they are small. */
+/** What the fee brought: who looked, who started to book, and which stays came of it. Real numbers, also when they are small. */
 final readonly class Numbers
 {
-    public function __construct(private Notifier $notifier) {}
+    public function __construct(private Notifier $notifier, private OwnerStripe $stripe) {}
 
     /**
      * @param  list<int>  $ids
@@ -55,7 +55,7 @@ final readonly class Numbers
             [! Calendar::query()->where('stay_id', $stay->id)->exists(), 'No other calendar is connected. Then somebody can ask for nights that are taken elsewhere.', 'Connect one', "/host/calendar?stay={$stay->id}"],
             [! isset($stay->prices['7']) && ! $stay->asks_longer, 'There is no price for a week. Many guests look for seven nights.', 'Add a price', "/host/stays/{$stay->id}"],
             [$stay->cancel === 'none', 'Guests get no money back when they cancel. A kinder rule makes it easier to say yes.', 'Look at the rule', "/host/stays/{$stay->id}"],
-            [$stay->pay_link === null && $stay->pays !== 'arrival', 'Guests have no link to pay you at once.', 'Add a link', "/host/stays/{$stay->id}"],
+            [$this->stripe->state($stay->user_id) === 'open', 'Guests can pay you only at the property. With a card they are booked at once.', 'Take cards', '/host/guests'],
             [blank($stay->guide), 'Write the way in once, and every guest gets it by itself.', 'Write it', '/host/guests'],
         ];
 
@@ -74,8 +74,8 @@ final readonly class Numbers
             $now = $this->between(array_values($stays->modelKeys()), $from, $to);
             $month = $from->format('F');
             $title = "Your stays in {$month}";
-            $lines = [number_format($now['seen']).($now['seen'] === 1 ? ' person' : ' people').' looked at '.($stays->count() === 1 ? $stays->first()?->name() : "your {$stays->count()} homes").', and '.number_format($now['went']).' went on to your own page.',
-                $now['stays'] === 0 ? 'No guest told us about a booking. Ask your guests to press “I booked this”, then they get the way in from us.' : "{$now['stays']} ".($now['stays'] === 1 ? 'stay' : 'stays').", {$now['nights']} nights".($now['worth'] > 0 ? ', worth $'.number_format($now['worth']).' to you' : '').'.'];
+            $lines = [number_format($now['seen']).($now['seen'] === 1 ? ' person' : ' people').' looked at '.($stays->count() === 1 ? $stays->first()?->name() : "your {$stays->count()} homes").', and '.number_format($now['went']).' started to book.',
+                $now['stays'] === 0 ? 'No stay came of it in this month. Look at the tips beside your numbers.' : "{$now['stays']} ".($now['stays'] === 1 ? 'stay' : 'stays').", {$now['nights']} nights".($now['worth'] > 0 ? ', worth $'.number_format($now['worth']).' to you' : '').'.'];
             $this->notifier->tell($owner, new Alert(AlertKind::Stay, "stay-month.{$owner->id}.{$from->format('Y-m')}", $title, $lines[0], '/host/numbers', new Letter($title, $title, $owner->firstName(), $lines, button: 'See the numbers', link: url('/host/numbers'), key: 'stays.news')));
             $count++;
         }

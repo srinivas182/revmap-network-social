@@ -16,18 +16,21 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * From "I booked this" to the last day. The booking itself is made and paid on the owner's side.
- * With the yes of the owner the nights close, the address opens, and both can write to each other.
+ * From the booking to the last day. Who pays by card pays the owner's own account and is booked at once. Who pays at the
+ * property waits for the yes of the owner, and the nights are kept until then. With the yes the address and the chat open.
  */
 final readonly class Trips
 {
+    /** Hours that an owner has to answer, and bookings of one guest that may wait at one time. */
+    public const ANSWER = 24;
+
+    private const MOST_WAITING = 3;
+
     public function __construct(private Conversations $talks, private Notifier $notifier, private Nights $nights, private OwnerStripe $stripe) {}
 
-    /** The guest says that they booked. */
+    /** A booking that waits for the owner, or for the payment. The nights are kept for it. */
     public function ask(User $guest, Stay $stay, Trip $trip, string $status = 'asked'): StayTrip
     {
-        $this->check($guest, $stay, $trip);
-
         return DB::transaction(function () use ($guest, $stay, $trip, $status): StayTrip {
             Stay::query()->whereKey($stay->id)->lockForUpdate()->value('id');
             $same = StayTrip::query()->where(['stay_id' => $stay->id, 'guest_id' => $guest->id, 'arrive' => $trip->arrive?->toDateString(), 'leave' => $trip->leave?->toDateString()])->whereIn('status', ['asked', 'confirmed'])->first();
@@ -36,8 +39,17 @@ final readonly class Trips
                 return $same;
             }
 
-            $one = StayTrip::query()->create(['stay_id' => $stay->id, 'guest_id' => $guest->id, 'arrive' => $trip->arrive?->toDateString(), 'leave' => $trip->leave?->toDateString(), 'guests' => $trip->guests, 'total' => Price::whole($stay, $trip->nights())['total'] ?? null, 'status' => $status, 'terms' => Terms::now('guest')['version']]);
-            $status === 'asked' && $this->toOwner($one, 'asked', "Did {$guest->firstName()} book {$stay->name()}?", ["{$guest->firstName()} says: I booked {$one->days()}, for {$one->guests} ".($one->guests === 1 ? 'guest' : 'guests').'.', 'Look at your own bookings, and say yes or no. Say yes only when it is paid as you asked.']);
+            $this->check($guest, $stay, $trip);
+            $price = Price::whole($stay, $trip->nights());
+
+            $one = StayTrip::query()->create(['stay_id' => $stay->id, 'guest_id' => $guest->id, 'arrive' => $trip->arrive?->toDateString(), 'leave' => $trip->leave?->toDateString(), 'guests' => $trip->guests, 'total' => $price === null ? null : $price['total'] - ($status === 'paying' ? $price['off'] : 0), 'status' => $status, 'terms' => Terms::now('guest')['version']]);
+            Block::query()->create(['stay_id' => $stay->id, 'trip_id' => $one->id, 'starts' => $one->arrive->toDateString(), 'ends' => $one->leave->toDateString()]);
+
+            if ($status === 'asked') {
+                $who = "{$one->days()}, {$one->guests} ".($one->guests === 1 ? 'guest' : 'guests').'.';
+                $this->toOwner($one, 'asked', "{$guest->firstName()} wants to book {$stay->name()}", [$who.($one->total === null ? ' You tell the price in the chat.' : ' '.Fees::money($one->total * 100).', paid at the property.'), 'Say yes or no in '.self::ANSWER.' hours. We keep the nights until then.']);
+                $this->toGuest($one, 'asked', "{$stay->user->firstName()} has your booking", ["{$stay->name()}, {$who}", 'You get an answer in '.self::ANSWER.' hours. We keep the nights for you until then. You have paid nothing.'], 'Open my trip');
+            }
 
             return $one;
         });
@@ -57,7 +69,7 @@ final readonly class Trips
 
             // Money that came in is a booking, and then the owner must know. Without money the owner cannot say yes twice.
             if ($other && $paid === null) {
-                throw ValidationException::withMessages(['trip' => 'You confirmed another guest for some of these nights.']);
+                throw ValidationException::withMessages(['trip' => 'You said yes to another guest for some of these nights.']);
             }
 
             Block::query()->where('trip_id', $one->id)->delete();
@@ -69,10 +81,18 @@ final readonly class Trips
         });
     }
 
-    public function refuse(StayTrip $trip, string $words): void
+    /** The owner says no, or did not answer in time. */
+    public function refuse(StayTrip $trip, ?string $words): void
     {
-        $isDone = StayTrip::query()->whereKey($trip->id)->where('status', 'asked')->update(['status' => 'refused', 'words' => $words, 'decided_at' => now(), 'updated_at' => now()]) === 1;
-        $isDone && $this->toGuest($trip->refresh(), 'refused', "{$trip->stay->user->firstName()} does not find your booking", ["{$trip->stay->name()}, {$trip->days()}.", "{$trip->stay->user->firstName()} says: {$words}", 'You booked and paid? Speak with the owner on the page where you booked, and keep the proof that you paid.'], 'Open my trip');
+        DB::transaction(function () use ($trip, $words): void {
+            if (StayTrip::query()->whereKey($trip->id)->where('status', 'asked')->update(['status' => 'refused', 'words' => $words, 'decided_at' => now(), 'updated_at' => now()]) !== 1) {
+                return;
+            }
+
+            Block::query()->where('trip_id', $trip->id)->delete();
+            $host = $trip->stay->user->firstName();
+            $this->toGuest($trip->refresh(), 'refused', $words === null ? "{$host} did not answer in time" : "{$host} cannot take you on these days", array_values(array_filter(["{$trip->stay->name()}, {$trip->days()}.", $words === null ? null : "{$host} says: {$words}", 'You paid nothing. Try other days, or look at other homes.'])), 'Open my trip');
+        });
     }
 
     /** One of them ends it. What goes back is between them, by the rule of the owner. */
@@ -90,7 +110,7 @@ final readonly class Trips
             $one->update(['status' => 'cancelled', 'decided_at' => now()]);
             $one->thread_id === null || $this->talks->endRoom($one->thread_id, CarbonImmutable::now()->addDays(14));
             $isGuest = $by->id === $one->guest_id;
-            $words = ["{$one->stay->name()}, {$one->days()}.", 'Speak with each other about the money. The rule was: '.($one->stay->cancel === 'own' ? $one->stay->cancel_words : (Lists::CANCEL[$one->stay->cancel] ?? 'ask the owner')).'.'];
+            $words = ["{$one->stay->name()}, {$one->days()}.", $one->paid === null ? 'Nothing was paid on SRE.' : 'Speak with each other about the money. The rule was: '.($one->stay->cancel === 'own' ? $one->stay->cancel_words : (Lists::CANCEL[$one->stay->cancel] ?? 'ask the owner')).'.'];
 
             if ($isGuest) {
                 $wasSure && $this->toOwner($one, 'cancelled', "{$one->guest->firstName()} does not come", [...$words, 'The nights are open again here.']);
@@ -131,14 +151,18 @@ final readonly class Trips
         }
     }
 
-    /** Every hour: asks an owner again who did not answer, and sends the way there on the day before. */
+    /** Every few minutes: lets go what nobody answered, asks an owner again after half the time, and sends the way there on the day before. */
     public function look(): int
     {
-        $asked = StayTrip::query()->with(['stay.user', 'guest'])->where('status', 'asked')->whereNull('asked_again_at')->where('created_at', '<', now()->subDay())->limit(500)->get();
+        foreach (StayTrip::query()->with(['stay.user', 'guest'])->where('status', 'asked')->where(fn ($late) => $late->where('created_at', '<', now()->subHours(self::ANSWER))->orWhere('arrive', '<', Nights::today()->toDateString()))->limit(500)->get() as $one) {
+            $this->refuse($one, null);
+        }
+
+        $asked = StayTrip::query()->with(['stay.user', 'guest'])->where('status', 'asked')->whereNull('asked_again_at')->where('created_at', '<', now()->subHours(intdiv(self::ANSWER, 2)))->limit(500)->get();
 
         foreach ($asked as $one) {
             $one->update(['asked_again_at' => now()]);
-            $this->toOwner($one, 'again', "{$one->guest->firstName()} waits for your answer", ["Did {$one->guest->firstName()} book {$one->stay->name()}, {$one->days()}?", 'It takes one press.']);
+            $this->toOwner($one, 'again', "{$one->guest->firstName()} waits for your answer", ["{$one->stay->name()}, {$one->days()}.", 'Say yes or no with one press. After '.self::ANSWER.' hours the nights are free again.']);
         }
 
         $near = now('Australia/Sydney')->hour < 9 ? collect() : StayTrip::query()->with(['stay.user', 'guest'])->where('status', 'confirmed')->whereNull('told_way_at')->where('arrive', Nights::today()->addDay()->toDateString())->limit(500)->get();
@@ -157,8 +181,8 @@ final readonly class Trips
             $trip->arrive === null || $trip->leave === null => 'Choose the days first.',
             $stay->user_id === $guest->id => 'This is your own home.',
             $trip->guests > (int) $stay->guests => "There is room for {$stay->guests}.",
-            ! $this->nights->isFree($stay, $trip->arrive, $trip->leave) => 'Some of these nights are taken. Did you book them? Then write to the owner on the page where you booked.',
-            StayTrip::query()->where('guest_id', $guest->id)->where('status', 'asked')->count() >= 10 => 'Ten of your trips wait for an answer. Please wait for those first.',
+            ! $this->nights->isFree($stay, $trip->arrive, $trip->leave) => 'Some of these nights are taken. Please choose other days.',
+            StayTrip::query()->where('guest_id', $guest->id)->where('status', 'asked')->count() >= self::MOST_WAITING => 'Three of your bookings wait for an answer. Please wait for those first.',
             default => null,
         };
 

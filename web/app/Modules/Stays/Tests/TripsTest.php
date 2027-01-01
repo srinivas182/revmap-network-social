@@ -38,13 +38,13 @@ beforeEach(function (): void {
     $this->props = fn (string $path): array => $this->get($path)->assertOk()->viewData('page')['props'];
 });
 
-it('goes from "I booked this" to the address, the chat and the way in', function (): void {
-    $this->actingAs($this->mia)->get('/trips/new?stay=garden&arrive=2027-01-15&leave=2027-01-18&guests=2')->assertOk()->assertInertia(fn ($page) => $page->component('stays/booked')->where('canPay', false)->where('price.total', 700));
+it('goes from a booking to the address, the chat and the way in', function (): void {
+    $this->actingAs($this->mia)->get('/trips/new?stay=garden&arrive=2027-01-15&leave=2027-01-18&guests=2')->assertOk()->assertInertia(fn ($page) => $page->component('stays/booked')->where('ways', ['card' => false, 'home' => true])->where('price.total', 700));
     ($this->book)($this->mia, ['agree' => false])->assertSessionHasErrors('agree');
     ($this->book)($this->mia)->assertSessionHasNoErrors();
     ($this->book)($this->mia);
     $trip = StayTrip::query()->sole();
-    expect($trip->status)->toBe('asked')->and($trip->total)->toBe(700)->and(($this->alerts)($this->emily))->toBe(['Did Mia book Garden?'])->and(app(Nights::class)->taken($this->stay))->toBe([]);
+    expect($trip->status)->toBe('asked')->and($trip->total)->toBe(700)->and(($this->alerts)($this->emily))->toBe(['Mia wants to book Garden'])->and(($this->alerts)($this->mia))->toBe(['Emily has your booking'])->and(count(app(Nights::class)->taken($this->stay)))->toBe(3);
     $before = $this->get("/trips/{$trip->id}")->assertOk()->getContent();
     expect($before)->not->toContain('Example Street')->not->toContain('bakery')->not->toContain('4711');
 
@@ -89,13 +89,14 @@ it('keeps the chat open until two days after they leave, and takes no bank numbe
 it('confirms no two guests for one night, and opens the nights when one cancels', function (): void {
     $leo = User::factory()->create(['name' => 'Leo Marsh']);
     ($this->book)($this->mia);
-    ($this->book)($leo, ['arrive' => '2027-01-17', 'leave' => '2027-01-19'])->assertSessionHasNoErrors();
+    // The nights are kept while Emily decides.
+    ($this->book)($leo, ['arrive' => '2027-01-17', 'leave' => '2027-01-19'])->assertSessionHasErrors('trip');
+    ($this->book)($leo, ['arrive' => '2027-01-18', 'leave' => '2027-01-19'])->assertSessionHasNoErrors();
     [$one, $two] = StayTrip::query()->orderBy('id')->get()->all();
     $this->actingAs($this->emily)->post("/host/guests/{$one->id}", ['yes' => true]);
-    $this->post("/host/guests/{$two->id}", ['yes' => true])->assertSessionHasErrors('trip');
     $this->post("/host/guests/{$two->id}", ['yes' => false])->assertSessionHasErrors('words');
-    $this->post("/host/guests/{$two->id}", ['yes' => false, 'words' => 'I see no payment from you']);
-    expect($two->refresh()->status)->toBe('refused')->and(($this->alerts)($leo))->toBe(['Emily does not find your booking']);
+    $this->post("/host/guests/{$two->id}", ['yes' => false, 'words' => 'I need these days']);
+    expect($two->refresh()->status)->toBe('refused')->and(($this->alerts)($leo))->toBe(['Emily has your booking', 'Emily cannot take you on these days'])->and(count(app(Nights::class)->taken($this->stay)))->toBe(3);
     // The nights are taken now, for the page and for a new guest.
     ($this->book)($leo, ['arrive' => '2027-01-16', 'leave' => '2027-01-17'])->assertSessionHasErrors('trip');
     $this->actingAs($this->mia)->post("/trips/{$one->id}/cancel")->assertSessionHasNoErrors();
@@ -106,12 +107,61 @@ it('confirms no two guests for one night, and opens the nights when one cancels'
     expect(app(Memberships::class)->owns($leo))->toBeNull()->and(DB::table('memberships')->where(['user_id' => $leo->id, 'role' => 'guest'])->count())->toBe(1);
 });
 
-it('asks the owner again after a day, once', function (): void {
+it('asks the owner again after half a day, and lets the nights go after a day', function (): void {
     ($this->book)($this->mia);
-    $this->travel(25)->hours();
+    $this->travel(13)->hours();
     $this->artisan('stays:trips');
     $this->artisan('stays:trips');
-    expect(($this->alerts)($this->emily))->toBe(['Did Mia book Garden?', 'Mia waits for your answer']);
+    expect(($this->alerts)($this->emily))->toBe(['Mia wants to book Garden', 'Mia waits for your answer'])->and(count(app(Nights::class)->taken($this->stay)))->toBe(3);
+    $this->travel(12)->hours();
+    $this->artisan('stays:trips');
+    $this->artisan('stays:trips');
+    $trip = StayTrip::query()->sole();
+    expect($trip->status)->toBe('refused')->and($trip->words)->toBeNull()->and(app(Nights::class)->taken($this->stay))->toBe([])->and(array_count_values(($this->alerts)($this->mia))['Emily did not answer in time'])->toBe(1);
+    // A yes that comes too late changes nothing, and the guest may book again.
+    $this->actingAs($this->emily)->post("/host/guests/{$trip->id}", ['yes' => true]);
+    expect($trip->refresh()->status)->toBe('refused');
+    ($this->book)($this->mia)->assertSessionHasNoErrors();
+});
+
+it('lets a guest choose between a card and the property, by the rules of the owner', function (): void {
+    $key = 'sk_test_1';
+    $this->mock(Credentials::class)->shouldReceive('for')->andReturnUsing(function (string $service) use (&$key): ?array {
+        return $service === 'stripe' ? ['secret_key' => $key] : null;
+    });
+    app(Features::class)->change('stays.pay-path', Audience::Everyone, 'test');
+    DB::table('stay_accounts')->insert(['user_id' => $this->emily->id, 'stripe_id' => 'sample-1', 'is_ready' => true]);
+    $heads = [];
+    Http::fake(function ($request) use (&$heads) {
+        $heads[] = [$request->header('Stripe-Account'), (int) ($request->data()['line_items'][0]['price_data']['unit_amount'] ?? 0)];
+
+        return Http::response(['id' => 'cs_1', 'url' => 'https://checkout.stripe.com/c/1']);
+    });
+    $page = '/trips/new?stay=garden&arrive=2027-01-15&leave=2027-01-18&guests=2';
+    $this->get($page)->assertInertia(fn ($page) => $page->where('ways', ['card' => true, 'home' => true])->where('price.now', 210)->where('signedIn', false));
+    $this->get('/trips/in?stay=garden&arrive=2027-01-15&leave=2027-01-18&guests=2&way=home')->assertRedirect('/login')->assertSessionHas('url.intended', url("{$page}&way=home"));
+    $this->get('/trips/in?stay=garden&new=1')->assertRedirect('/join?role=guest');
+    $this->actingAs($this->mia)->get('/trips/in?stay=garden&arrive=2027-01-15&leave=2027-01-18&guests=2&way=home&other=1')->assertRedirect(url("{$page}&way=home"));
+
+    // All now, with 5% off the nights. At the property it is the whole price.
+    $this->stay->update(['pays' => 'now', 'part' => null, 'now_off' => 5]);
+    ($this->book)($this->mia, ['pay' => true]);
+    // A made-up owner has no account of their own, so our own test account takes the test card.
+    expect($heads)->toBe([[[], 67000]])->and(StayTrip::query()->sole()->total)->toBe(670);
+    StayTrip::query()->delete();
+    ($this->book)($this->mia)->assertSessionHasNoErrors();
+    expect(StayTrip::query()->sole()->total)->toBe(700);
+    StayTrip::query()->delete();
+
+    // Only by card.
+    $this->stay->update(['pay_at_home' => false]);
+    $this->get($page)->assertInertia(fn ($page) => $page->where('ways', ['card' => true, 'home' => false]));
+    ($this->book)($this->mia)->assertSessionHasErrors('trip');
+
+    // With real keys a made-up owner takes no money, and then the property is the way.
+    $key = 'sk_live_1';
+    $this->get($page)->assertInertia(fn ($page) => $page->where('ways', ['card' => false, 'home' => true]));
+    ($this->book)($this->mia, ['pay' => true])->assertSessionHasErrors('trip');
 });
 
 it('lets a guest pay the owner on Stripe, and comes back booked', function (): void {
@@ -161,7 +211,7 @@ it('lets the nights go when nobody paid, and finds a guest who paid and did not 
     expect(count(app(Nights::class)->taken($this->stay)))->toBe($nights)->and(StayTrip::query()->where('status', 'paying')->count())->toBe(0);
 })->with([['expired', 'unpaid', 0], ['complete', 'paid', 3]]);
 
-it('lets an owner say yes after the stay, with a chat that can only be read', function (): void {
+it('closes the chat of a stay that is over', function (): void {
     ($this->book)($this->mia);
     $trip = StayTrip::query()->sole();
     $this->travelTo(CarbonImmutable::parse('2027-02-10 10:00', 'Australia/Sydney'));

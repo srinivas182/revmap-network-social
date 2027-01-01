@@ -30,7 +30,7 @@ final class GuestsController
             'today' => Nights::today()->toDateString(),
             'trips' => $trips->map(fn (StayTrip $one): array => ['id' => $one->id, 'stay' => $one->stay->name(), 'photo' => $one->stay->photos->first()?->url('s'), 'guest' => $one->status === 'asked' ? $one->guest->firstName() : $one->guest->name, 'arrive' => $one->arrive->toDateString(), 'leave' => $one->leave->toDateString(), 'nights' => $one->nights(), 'guests' => $one->guests, 'total' => $one->total, 'paid' => $one->paid, 'status' => $one->status, 'thread' => $one->thread_id, 'mayRate' => $reviews->isOpen($one) && ! isset($wrote[$one->id]), 'stars' => $one->status === 'asked' ? $reviews->guest($one->guest_id) : null])->values(),
             'stays' => $stays->map(fn (Stay $one): array => ['id' => $one->id, 'name' => $one->name(), 'guide' => [...['way' => '', 'door' => '', 'wifi' => '', 'tips' => ''], ...($one->guide ?? [])]])->values(),
-            'stripe' => $this->stripe->isOn() ? ($back || $this->stripe->isReady($user->id) ? 'ready' : 'open') : null,
+            'stripe' => $back ? 'ready' : $this->stripe->state($user->id),
         ]);
     }
 

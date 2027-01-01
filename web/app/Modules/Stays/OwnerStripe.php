@@ -25,6 +25,9 @@ final readonly class OwnerStripe
     /** Minutes that the nights wait for a guest who is paying. Stripe allows no less than thirty. */
     public const HOLD = 32;
 
+    /** The start of an account number of a made-up owner. Its guests pay into our own test account of Stripe, with a test card. */
+    public const SAMPLE = 'sample-';
+
     public function __construct(private Credentials $credentials, private Features $features, private Application $app) {}
 
     public function isOn(): bool
@@ -37,7 +40,20 @@ final readonly class OwnerStripe
 
     public function isReady(int $ownerId): bool
     {
-        return $this->isOn() && DB::table('stay_accounts')->where(['user_id' => $ownerId, 'is_ready' => true])->exists();
+        $id = $this->isOn() ? DB::table('stay_accounts')->where(['user_id' => $ownerId, 'is_ready' => true])->value('stripe_id') : null;
+
+        return is_string($id) && (! str_starts_with($id, self::SAMPLE) || $this->isTest());
+    }
+
+    /** @return 'ready'|'open'|null what the owner sees: takes cards, can connect, or nothing at all */
+    public function state(int $ownerId): ?string
+    {
+        return $this->isOn() ? ($this->isReady($ownerId) ? 'ready' : 'open') : null;
+    }
+
+    private function isTest(): bool
+    {
+        return ! $this->app->isProduction() && str_contains($this->credentials->for('stripe')['secret_key'] ?? '', '_test_');
     }
 
     /** The page of Stripe where the owner opens an own account, or finishes it. */
@@ -45,7 +61,8 @@ final readonly class OwnerStripe
     {
         $id = DB::table('stay_accounts')->where('user_id', $owner->id)->value('stripe_id');
 
-        if (! is_string($id)) {
+        if (! is_string($id) || str_starts_with($id, self::SAMPLE)) {
+            DB::table('stay_accounts')->where('user_id', $owner->id)->delete();
             $id = (string) $this->http()->withHeaders(['Idempotency-Key' => "stay-owner-{$owner->id}-".substr(hash('sha256', (string) config('app.key')), 0, 8)])->asForm()->post('https://api.stripe.com/v1/accounts', ['type' => 'standard', 'country' => 'AU', 'email' => $owner->email, 'metadata' => ['stay_owner' => (string) $owner->id]])->throw()->json('id');
             DB::table('stay_accounts')->insertOrIgnore(['user_id' => $owner->id, 'stripe_id' => $id, 'created_at' => now(), 'updated_at' => now()]);
         }
@@ -60,6 +77,10 @@ final readonly class OwnerStripe
 
         if (! is_string($id) || ! $this->isOn()) {
             return false;
+        }
+
+        if (str_starts_with($id, self::SAMPLE)) {
+            return $this->isReady($ownerId);
         }
 
         $isReady = $this->http()->get("https://api.stripe.com/v1/accounts/{$id}")->json('charges_enabled') === true;
@@ -82,7 +103,7 @@ final readonly class OwnerStripe
             report($problem);
             $trip->delete();
 
-            throw ValidationException::withMessages(['trip' => 'The payment page of the owner does not open now. Please try again, or book on the page of the owner.']);
+            throw ValidationException::withMessages(['trip' => 'The payment page of the owner does not open now. Please try again in a minute.']);
         }
 
         $trip->update(['session' => (string) $session['id']]);
@@ -104,9 +125,14 @@ final readonly class OwnerStripe
         return $this->http($this->account($trip))->asForm()->post("https://api.stripe.com/v1/checkout/sessions/{$trip->session}/expire")->json('status') === 'expired';
     }
 
-    private function account(StayTrip $trip): string
+    /** Null is our own test account, and only for a made-up owner on a test server. */
+    private function account(StayTrip $trip): ?string
     {
-        return (string) DB::table('stay_accounts')->where('user_id', $trip->stay->user_id)->value('stripe_id');
+        $id = (string) DB::table('stay_accounts')->where('user_id', $trip->stay->user_id)->value('stripe_id');
+        $isSample = str_starts_with($id, self::SAMPLE);
+        abort_if($id === '' || ($isSample && ! $this->isTest()), 503);
+
+        return $isSample ? null : $id;
     }
 
     private function http(?string $as = null): PendingRequest

@@ -42,6 +42,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $min_nights
  * @property string|null $pays
  * @property int|null $part
+ * @property bool $pay_at_home guests may pay when they arrive
  * @property int|null $now_off
  * @property string|null $cancel
  * @property string|null $cancel_words
@@ -77,7 +78,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 final class Stay extends Model
 {
     /** What the owner writes, and the form shows again. */
-    public const ABOUT = ['title', 'about', 'kind', 'is_room', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'guests', 'bedrooms', 'beds', 'baths', 'cars', 'features', 'prices', 'asks_longer', 'cleaning', 'bond', 'min_nights', 'pays', 'part', 'now_off', 'cancel', 'cancel_words', 'site_link', 'pay_link', 'arrive', 'leave', 'house_rules', 'registration', 'video', 'tour', 'private_notes', 'right'];
+    public const ABOUT = ['title', 'about', 'kind', 'is_room', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'guests', 'bedrooms', 'beds', 'baths', 'cars', 'features', 'prices', 'asks_longer', 'cleaning', 'bond', 'min_nights', 'pays', 'pay_at_home', 'part', 'now_off', 'cancel', 'cancel_words', 'site_link', 'pay_link', 'arrive', 'leave', 'house_rules', 'registration', 'video', 'tour', 'private_notes', 'right'];
 
     /** Who the home is, as SRE checked it. */
     public const ADDRESS = ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode'];
@@ -90,7 +91,7 @@ final class Stay extends Model
 
     protected function casts(): array
     {
-        return ['is_room' => 'boolean', 'asks_longer' => 'boolean', 'features' => 'array', 'prices' => 'array', 'next_links' => 'array', 'proof' => 'array', 'private_notes' => 'encrypted', 'guide' => 'encrypted:array', 'featured_until' => 'immutable_date', 'boosted_until' => 'immutable_date', 'sent_at' => 'immutable_datetime', 'decided_at' => 'immutable_datetime', 'live_at' => 'immutable_datetime'];
+        return ['is_room' => 'boolean', 'asks_longer' => 'boolean', 'pay_at_home' => 'boolean', 'features' => 'array', 'prices' => 'array', 'next_links' => 'array', 'proof' => 'array', 'private_notes' => 'encrypted', 'guide' => 'encrypted:array', 'featured_until' => 'immutable_date', 'boosted_until' => 'immutable_date', 'sent_at' => 'immutable_datetime', 'decided_at' => 'immutable_datetime', 'live_at' => 'immutable_datetime'];
     }
 
     /** @return BelongsTo<User, $this> */
@@ -149,7 +150,7 @@ final class Stay extends Model
             'photos' => $photos < self::LEAST_PHOTOS ? [(self::LEAST_PHOTOS - $photos).' more '.(self::LEAST_PHOTOS - $photos === 1 ? 'photo' : 'photos')] : [],
             'features' => $this->features === [] ? ['what the home has'] : [],
             'price' => array_keys(array_filter(['the price for a night' => ! isset($this->prices[max(1, $this->min_nights)]) && ! isset($this->prices[1])])),
-            'rules' => array_keys(array_filter(['how guests pay you' => $this->pays === null, 'what happens when they cancel' => $this->cancel === null || $this->cancel === 'own' && blank($this->cancel_words), 'the link where guests book' => $this->site_link === null && $this->pay_link === null])),
+            'rules' => array_keys(array_filter(['what happens when they cancel' => $this->cancel === null || $this->cancel === 'own' && blank($this->cancel_words)])),
             'check' => array_keys(array_filter(['your right to let it' => $this->right === null, 'a paper that shows it' => $this->proof === [], 'the registration number' => $this->needsNumber() && blank($this->registration)])),
         ]);
     }

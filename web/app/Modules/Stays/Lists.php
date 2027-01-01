@@ -29,7 +29,7 @@ final class Lists
         'Not included' => ['No smoking', 'No parties', 'No children under 12', 'No linen'],
     ];
 
-    public const PAYS = ['now' => 'All now', 'part' => 'A part now, the rest before they arrive', 'arrival' => 'When they arrive'];
+    public const PAYS = ['now' => 'All of it, to book', 'part' => 'A part to book, the rest at the property', 'arrival' => 'Only at the property'];
 
     public const CANCEL = ['flexible' => 'Money back until 1 day before', 'week' => 'Money back until 7 days before', 'fortnight' => 'Money back until 14 days before', 'none' => 'No money back', 'own' => 'My own rule'];
 
