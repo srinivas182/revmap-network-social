@@ -55,7 +55,7 @@ final readonly class StaysSamples implements AddsSamples, ProvidesSamples
         ['host3', 'live', 'Pool house under the palms', 'Villa', 'Broome', 'WA', '6725', 6, 3, 610, '1566073771259-6a8506099945', ['Pool', 'Air conditioning', 'Outdoor shower'], null],
     ];
 
-    public function __construct(private Memberships $people, private PictureMaker $pictures, private Features $features) {}
+    public function __construct(private Memberships $people, private PictureMaker $pictures, private Features $features, private Spot $spot) {}
 
     public function order(): int
     {
@@ -73,6 +73,7 @@ final readonly class StaysSamples implements AddsSamples, ProvidesSamples
 
         $this->person('guest', 'Mia Holiday', Role::Guest);
         $owners = ['host' => $this->person('host', 'Emily Stone', Role::Host), 'host2' => $this->person('host2', 'David Lake', Role::Host), 'host3' => $this->person('host3', 'Grace Palmer', Role::Host)];
+        Stay::query()->whereIn('user_id', array_column($owners, 'id'))->where('status', 'live')->whereNull('near_lat')->get()->each(fn (Stay $one) => $this->spot->mark($one));
         $there = Stay::query()->whereIn('user_id', array_column($owners, 'id'))->pluck('title')->all();
 
         foreach (self::HOMES as $at => $home) {
@@ -113,6 +114,7 @@ final readonly class StaysSamples implements AddsSamples, ProvidesSamples
             $photo === null || $stay->photos()->create([...$this->pictures->make("stays/{$stay->id}", $photo, Photo::SIZES), 'key' => (string) Str::uuid(), 'room' => $room, 'position' => $position]);
         }
 
+        $status === 'live' && $this->spot->mark($stay);
         $terms = Terms::now('owner');
         $status === 'draft' || Agreement::query()->create(['stay_id' => $stay->id, 'user_id' => $host->id, 'name' => $host->name, ...$terms]);
     }

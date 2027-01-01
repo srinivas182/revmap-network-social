@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Stays;
 
+use App\Modules\Stays\Contracts\StayPages;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
 use App\Platform\Roles\Role;
@@ -46,6 +47,11 @@ final class StaysModule extends Module
     public function listeners(): array
     {
         return ['account.erased' => [OnAccountErased::class]];
+    }
+
+    public function bindings(): array
+    {
+        return [StayPages::class => Pages::class];
     }
 
     public function work(): string

@@ -58,6 +58,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $right
  * @property list<array{path: string, name: string, mime: string, size: int}> $proof
  * @property string|null $reason
+ * @property string|null $near_lat
+ * @property string|null $near_lng
  * @property CarbonImmutable|null $sent_at
  * @property CarbonImmutable|null $decided_at
  * @property int|null $decided_by
