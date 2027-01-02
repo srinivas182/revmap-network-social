@@ -42,7 +42,11 @@ final class StripeController
         }
 
         try {
-            return Inertia::location($this->stripe->join($profile, $user));
+            $page = $this->stripe->join($profile, $user);
+            // An older no does not stand there for ever.
+            $this->notes->has('stripe-connect') && $this->notes->write('stripe-connect', 'Members can open Stripe. The last one did on '.now('Australia/Melbourne')->format('j F Y, g:i a').'.');
+
+            return Inertia::location($page);
         } catch (Refused $no) {
             report($no);
             // HQ reads the words of Stripe on the page of this connection. The member only hears what they can do.

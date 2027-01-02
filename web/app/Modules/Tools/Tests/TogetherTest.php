@@ -114,3 +114,12 @@ it('tells the agent how ready a buyer is only when the buyer says so', function 
     expect($said)->toContain('Wants to buy: as soon as possible')->toContain('Loan: approved');
     $this->postJson("/home-check/{$home->id}/tell", ['agree' => true, 'when' => 'rich'])->assertUnprocessable();
 });
+
+it('goes from the score to the person who rates it too, with one press', function (): void {
+    $home = ($this->add)('81');
+    $buyer = User::factory()->create();
+    $this->actingAs($buyer)->get("/home-check/{$home->id}")->assertInertia(fn ($page) => $page->where('mayInvite', true));
+    $to = $this->post("/home-check/{$home->id}/invite")->assertRedirectContains('/saved/folders/')->headers->get('Location');
+    expect($to)->toEndWith('?tab=people');
+    $this->get((string) $to)->assertOk();
+});

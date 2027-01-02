@@ -15,6 +15,7 @@ use App\Modules\Messages\Contracts\AlertKind;
 use App\Modules\Messages\Contracts\Letter;
 use App\Modules\Messages\Contracts\Notifier;
 use App\Modules\People\Contracts\AgencyDirectory;
+use App\Modules\People\Contracts\Memberships;
 use App\Platform\Features\Features;
 use App\Platform\Settings\Settings;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +34,7 @@ final readonly class Bonuses
 
     private const DUE_DAYS = 14;
 
-    public function __construct(private Features $features, private Settings $settings, private Invoices $invoices, private Receipts $receipts, private Ledger $ledger, private AgencyDirectory $agencies, private Notifier $notifier) {}
+    public function __construct(private Features $features, private Settings $settings, private Invoices $invoices, private Receipts $receipts, private Ledger $ledger, private AgencyDirectory $agencies, private Memberships $memberships, private Notifier $notifier) {}
 
     public function isOn(): bool
     {
@@ -112,9 +113,11 @@ final readonly class Bonuses
             return false;
         }
 
+        // Who pays the packages with the own money pays this too.
+        $agencyId = $one->agency_id !== null && $this->memberships->paysOwn($agent->id, $one->agency_id) ? null : $one->agency_id;
         $name = $one->agency_id === null ? '' : ($this->agencies->names([$one->agency_id])[$one->agency_id] ?? 'Agency');
         $words = $bonus->kind === 'seller' ? "Referral fee for the sale of {$one->place()}: ".self::percent($bonus->rate).' of $'.number_format($bonus->price) : ($one->kind === Kind::Tenant ? "Referral fee for the tenant {$one->name}".($one->home_words === null ? '' : ": {$one->home_words}") : "Referral fee for the letting of {$one->place()}: one week of $".number_format($bonus->price).' a year');
-        $id = $this->invoices->raise($agent, $one->agency_id, $name, $words, $bonus->amount, $one->id, self::DUE_DAYS);
+        $id = $this->invoices->raise($agent, $agencyId, $name, $words, $bonus->amount, $one->id, self::DUE_DAYS);
 
         if ($id === null) {
             return false;
@@ -123,7 +126,7 @@ final readonly class Bonuses
         $bonus->update(['bill_id' => $id, 'status' => 'billed']);
 
         // An agent in an agency does not pay it, so the agent hears who has the invoice.
-        if ($one->agency_id !== null) {
+        if ($agencyId !== null) {
             $title = 'The invoice for your lead went to '.$name;
             $sum = '$'.number_format($bonus->amount / 100, 2);
             $this->notifier->tell($agent, new Alert(AlertKind::Lead, "referral.{$one->id}.billed.{$id}", $title, "{$sum} for {$one->name}. Your agency pays it.", '/refer', new Letter($title, $title, $agent->firstName(), ["{$sum} for {$one->name}.", 'Your agency pays it in 14 days. You pay nothing yourself.'], button: 'Open my leads', link: url('/refer'), key: 'referrals.billed')));

@@ -27,7 +27,7 @@ use stdClass;
 /** Admin: every reward, who earned it and why. */
 final class RewardsController
 {
-    public function index(Request $request): Response
+    public function index(Request $request, Receipts $receipts): Response
     {
         $show = array_key_exists($key = (string) $request->string('show'), Reward::STATES) && $key !== 'divided' ? $key : 'check';
         $page = Reward::query()->with(['source.rewards', 'user:id,name'])->where('status', $show)->when($show === 'waiting', fn ($query) => $query->orderByRaw('ready_on asc nulls last'))->orderByDesc('id')->paginate(30)->withQueryString();
@@ -45,7 +45,7 @@ final class RewardsController
                 return ['at' => $at, 'sre' => (int) ($weeks[$at]->sre ?? 0), 'people' => (int) ($weeks[$at]->people ?? 0)];
             }, range(0, 11)),
             'who' => Reward::query()->toBase()->whereNotNull('user_id')->whereIn('status', ['waiting', 'check', 'ready'])->selectRaw('who, sum(amount - back) as value')->groupBy('who')->orderByDesc('value')->get()->map(fn (stdClass $one): array => ['label' => Who::from($one->who)->label(), 'value' => (int) round($one->value / 100)]),
-            'rewards' => array_map(self::card(...), $page->items()), 'older' => $page->nextPageUrl(), 'newer' => $page->previousPageUrl(), 'rules' => RewardRule::query()->where('status', 'live')->count(),
+            'rewards' => self::told(array_values($page->items()), $receipts), 'older' => $page->nextPageUrl(), 'newer' => $page->previousPageUrl(), 'rules' => RewardRule::query()->where('status', 'live')->count(),
         ]);
     }
 
@@ -171,6 +171,27 @@ final class RewardsController
         $groups = $gifts->groups($home);
 
         return ['state' => $ask?->state() ?? 'nobody', 'money' => $gifts->money($home), 'groups' => $groups, 'group' => array_column($groups, 'name', 'account')[$ask?->account_id] ?? null, 'wish' => $ask?->wish, 'name' => $ask?->name, 'byPhone' => $ask->by_phone ?? false, 'askedAt' => $ask?->asked_at?->toIso8601String(), 'chosenAt' => $ask?->chosen_at?->toIso8601String()];
+    }
+
+    /**
+     * Each line says what the money is for: the kind and the level, the percent of which sum, which payment, and the invoice (Hitesh, 2 January 2027).
+     *
+     * @param  list<Reward>  $rewards
+     * @return list<array<string, mixed>>
+     */
+    private static function told(array $rewards, Receipts $receipts): array
+    {
+        $sources = collect($rewards)->map(fn (Reward $one): Source => $one->source);
+        $numbers = $receipts->numbers(array_values($sources->pluck('bill_id')->unique()->all()));
+        $payments = $receipts->payments(array_values($sources->pluck('line_id')->unique()->all()));
+
+        return array_map(function (Reward $one) use ($numbers, $payments): array {
+            $full = $one->source->full();
+
+            return [...self::card($one), 'type' => match ($one->who) {
+                Who::Sre => 'Part of SRE', Who::Sharer => 'Marketing (SNB)', default => "Introduction, level {$one->who->level()}",
+            }, 'of' => $one->who === Who::Sre || $full === 0 ? null : Terms::percent((int) round($one->amount * 10_000 / $full)).' of '.Reward::money($full), 'payment' => implode(', ', array_filter([$payments[$one->source->line_id] ?? null, isset($one->why[1]) && str_starts_with((string) $one->why[1], 'The part for ') ? lcfirst(rtrim(substr((string) $one->why[1], 4), '.')) : null])) ?: null, 'invoice' => $numbers[$one->source->bill_id] ?? null];
+        }, $rewards);
     }
 
     /** @return array<string, mixed> */

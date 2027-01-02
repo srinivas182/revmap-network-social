@@ -19,18 +19,16 @@ use Symfony\Component\HttpFoundation\HeaderUtils;
 /** One room: its photos, size and surfaces, and what stands in it. */
 final class RoomsController
 {
-    private const MOST = 60;
-
     public function __construct(private readonly Desk $desk) {}
 
     public function add(#[CurrentUser] User $user, Request $request, int $card): RedirectResponse
     {
         [$record] = $this->desk->open($user, $card);
         $input = $request->validate(['kind' => ['required', 'string', 'max:30'], 'name' => ['nullable', 'string', 'max:40']], ['kind.required' => 'Choose a room.']);
-        abort_if($record->rooms->count() >= self::MOST, 422, 'A home can have '.self::MOST.' rooms here.');
+        abort_if($record->rooms->count() >= Record::MOST_ROOMS, 422, 'A home can have '.Record::MOST_ROOMS.' rooms here.');
         $room = $record->rooms()->create([...$input, 'position' => (int) $record->rooms->max('position') + 1]);
 
-        return redirect("/property-card/{$card}/rooms/{$room->id}");
+        return $request->boolean('stay') ? back() : redirect("/property-card/{$card}/rooms/{$room->id}");
     }
 
     public function show(#[CurrentUser] User $user, int $card, int $room): Response
@@ -61,7 +59,7 @@ final class RoomsController
     public function copy(#[CurrentUser] User $user, int $card, int $room): RedirectResponse
     {
         [$record] = $this->desk->open($user, $card);
-        abort_if($record->rooms->count() >= self::MOST, 422, 'A home can have '.self::MOST.' rooms here.');
+        abort_if($record->rooms->count() >= Record::MOST_ROOMS, 422, 'A home can have '.Record::MOST_ROOMS.' rooms here.');
         $one = $record->rooms->find($room) ?? abort(404);
         $new = $one->replicate();
         // The photos and machines are of the other room. The size and the surfaces are often the same.
@@ -85,6 +83,8 @@ final class RoomsController
         $input = $request->validate(self::photoRules(), self::PHOTO_WORDS);
         $room = isset($input['room']) ? ($record->rooms->find((int) $input['room']) ?? abort(404)) : null;
         $photo = $store->add($record, $room, $request->file('photo'), $input['key'], $input['kind'] ?? 'photo');
+        // The last one goes to the end of its room.
+        $photo->wasRecentlyCreated && $photo->kind === 'photo' && $photo->placeIn($room);
 
         return response()->json(['photo' => $photo->view()]);
     }
@@ -148,7 +148,7 @@ final class RoomsController
     /** @return array<string, list<mixed>> */
     public static function photoRules(): array
     {
-        return ['key' => ['required', 'uuid'], 'room' => ['nullable', 'integer'], 'kind' => ['nullable', Rule::in(['photo', 'label', 'receipt'])], 'photo' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:20480']];
+        return ['key' => ['required', 'uuid'], 'room' => ['nullable', 'integer'], 'kind' => ['nullable', Rule::in(['photo', 'loose', 'label', 'receipt'])], 'photo' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:20480']];
     }
 
     /** @return array<string, list<mixed>> */

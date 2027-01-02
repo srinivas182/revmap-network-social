@@ -54,6 +54,17 @@ final class Journal implements Receipts
         return Bill::query()->where(['payer_id' => $payerId, 'kind' => $kind, 'status' => 'paid'])->where('total', '>', 0)->orderBy('paid_at')->first()?->paid_at;
     }
 
+    public function payments(array $lineIds): array
+    {
+        return BillLine::query()->with('bill')->whereKey($lineIds)->get()->mapWithKeys(fn (BillLine $one): array => [$one->id => match ($one->bill->kind) {
+            Kind::Listing => match (true) {
+                str_contains($one->words, '(first payment)') => 'First payment', str_contains($one->words, 'up from Basic') => 'Upgrade from Basic',
+                str_contains($one->words, 'the difference, because') => 'Difference, as the price went up', str_contains($one->words, 'the rest') => 'Last payment', default => 'Full payment',
+            },
+            Kind::Boost => 'Raise of the SNB', default => $one->bill->kind->label(),
+        }])->all();
+    }
+
     private function read(Bill $bill): Receipt
     {
         $net = Cents::divide($bill->total - $bill->gst, $bill->lines->pluck('amount', 'id')->all());

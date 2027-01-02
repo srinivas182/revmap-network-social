@@ -9,6 +9,7 @@ import { Card, Notice, PageTitle } from '@/ui/card';
 import { Must, SelectField, TextField, Toggle, useShownError } from '@/ui/field';
 import { PlaceBox } from '@/ui/place-box';
 import { PlaceFields } from '@/ui/place-fields';
+import { StreetField } from '@/ui/street-field';
 import { HomePapers } from '../papers/host';
 import { Photos } from './photos';
 import { Owner } from './owner';
@@ -213,7 +214,7 @@ function AddressFields({ data, set, fill, errors, states }: { fill: (address: Ad
             <PlaceBox<AddressData & { id: string }> label="Find the address" placeholder="Start with the number, such as 12 Sample" value={find} onChange={(words) => { setFind(words); setLocked(false); setFilled(false); }} onNone={takeApart} address="/places/addresses" words={line} none={filled ? 'Not in the official list. We filled the boxes below for you. Please check them.' : 'Not in the list. Type the whole address with suburb and state, or fill the boxes below.'}
                 onPick={(one) => { const home = { unit: one.unit, street_number: one.street_number, street: one.street, suburb: one.suburb, state: one.state, postcode: one.postcode }; setFind(line(home)); setLocked(true); fill(home); }} />
             {locked && <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-good-soft px-3.5 py-1"><span className="flex items-center gap-2"><Lock size={17} aria-hidden className="text-good" />This is the official address.</span><button type="button" onClick={() => setLocked(false)} className="min-h-11 font-semibold text-action-dark hover:underline">Change it myself</button></div>}
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-[110px_110px_1fr]">{field('unit', 'Unit', { placeholder: 'Only flats', ...(locked && data.unit !== '' ? lock : {}) })}{field('street_number', 'Number', lock)}<div className="col-span-2 sm:col-span-1">{field('street', 'Street', { required: true, autoComplete: 'off', ...lock })}</div></div>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-[110px_110px_1fr]">{field('unit', 'Unit', { placeholder: 'Only flats', ...(locked && data.unit !== '' ? lock : {}) })}{field('street_number', 'Number', lock)}<div className="col-span-2 sm:col-span-1">{locked ? field('street', 'Street name', { required: true, ...lock }) : <StreetField required maxLength={120} value={data.street} suburb={data.suburb} onChange={(parts) => fill({ ...data, ...parts })} error={errors.street} />}</div></div>
             {locked ? <div className="grid grid-cols-2 gap-4 sm:grid-cols-[130px_1fr_130px]">{field('state', 'State', lock)}<div className="max-sm:order-3 max-sm:col-span-2">{field('suburb', 'Suburb', lock)}</div>{field('postcode', 'Postcode', lock)}</div>
                 : <PlaceFields required states={states} value={data} errors={errors} onChange={(place) => fill({ ...data, ...place })} />}
         </>

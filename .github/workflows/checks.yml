@@ -75,7 +75,7 @@ jobs:
       - run: cp .env.example .env && php artisan key:generate
       - run: npm run build
       - name: Tests, part ${{ matrix.part }} of 5
-        run: vendor/bin/pest --compact --shard=${{ matrix.part }}/5
+        run: ./test-part.sh ${{ matrix.part }} 5
 
   # The name that the merge and the gate wait for. Green only when every part above is green.
   code:

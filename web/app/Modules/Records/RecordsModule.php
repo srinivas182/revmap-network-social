@@ -38,7 +38,7 @@ final class RecordsModule extends Module
 
     public function features(): array
     {
-        return [new Feature('records.soldly', 'Property Cards from Soldly', 'A seller on Soldly sends their card here with one yes, and takes it with their own sign-in. Needs the Soldly keys in Integrations.')];
+        return [new Feature(Sorter::SWITCH, 'AI sorts the photos of a Property Card', 'After the owner says so, AI looks at new photos and puts each one into its room. It sees the photos only: no address and no names. The owner can move each photo.'), new Feature('records.soldly', 'Property Cards from Soldly', 'A seller on Soldly sends their card here with one yes, and takes it with their own sign-in. Needs the Soldly keys in Integrations.')];
     }
 
     public function bindings(): array

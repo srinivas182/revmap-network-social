@@ -9,13 +9,25 @@ use App\Modules\Listings\Contracts\Kind;
 /** What someone can choose, from the form of Wes (1 January 2027). Every box also takes words of their own. */
 final class Lists
 {
-    public const ROOMS = ['Entrance', 'Living', 'Dining', 'Kitchen', "Butler's pantry", 'Primary bedroom', 'Bedroom', 'Ensuite', 'Bathroom', 'Powder room', 'Laundry', 'Study', 'Theatre', 'Rumpus', 'Hallway', 'Stairwell', 'Walk-in robe', 'Garage', 'Alfresco', 'Balcony', 'Deck', 'Office', 'Boardroom', 'Storage'];
+    /** In groups, so a long list stays easy. A room can have any other name too (Wes, 2 January 2027). */
+    public const GROUPS = [
+        ['label' => 'Living', 'items' => ['Entrance', 'Living', 'Family room', 'Lounge', 'Dining', 'Theatre', 'Rumpus', 'Study', 'Library', 'Sunroom']],
+        ['label' => 'Kitchen and laundry', 'items' => ['Kitchen', "Butler's pantry", 'Kitchenette', 'Laundry', 'Mudroom']],
+        ['label' => 'Bedrooms and bathrooms', 'items' => ['Primary bedroom', 'Bedroom', 'Guest bedroom', 'Nursery', 'Ensuite', 'Bathroom', 'Powder room', 'Walk-in robe']],
+        ['label' => 'Rest of the home', 'items' => ['Hallway', 'Stairwell', 'Storage', 'Gym', 'Cellar', 'Attic', 'Basement', 'Granny flat']],
+        ['label' => 'Outside', 'items' => ['Front garden', 'Back garden', 'Alfresco', 'Balcony', 'Deck', 'Patio', 'Verandah', 'Courtyard', 'Pool', 'Garage', 'Carport', 'Driveway', 'Shed', 'Workshop', 'Tennis court']],
+        ['label' => 'Office or shop', 'items' => ['Reception', 'Office', 'Boardroom', 'Shop floor', 'Warehouse', 'Loading dock']],
+    ];
+
+    public const ROOMS = [
+        ...self::GROUPS[0]['items'], ...self::GROUPS[1]['items'], ...self::GROUPS[2]['items'], ...self::GROUPS[3]['items'], ...self::GROUPS[4]['items'], ...self::GROUPS[5]['items'],
+    ];
 
     /** The first rooms of an office or a shop */
     public const SHOP = [['Entrance', null], ['Office', null], ['Boardroom', null], ['Kitchen', null], ['Bathroom', null], ['Storage', null]];
 
     /** Rooms where benches and machines stand. */
-    public const WET = ['Kitchen', "Butler's pantry", 'Laundry', 'Bathroom', 'Ensuite', 'Powder room'];
+    public const WET = ['Kitchen', "Butler's pantry", 'Kitchenette', 'Laundry', 'Bathroom', 'Ensuite', 'Powder room'];
 
     public const CHOICES = [
         'floor' => ['Polished tile', 'Matte tile', 'Timber', 'Engineered timber', 'Carpet', 'Vinyl plank', 'Laminate', 'Polished concrete'],

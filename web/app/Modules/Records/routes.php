@@ -7,6 +7,7 @@ use App\Modules\Records\IntoListingController;
 use App\Modules\Records\News;
 use App\Modules\Records\OwnersController;
 use App\Modules\Records\PaperController;
+use App\Modules\Records\PhotosController;
 use App\Modules\Records\RecordsController;
 use App\Modules\Records\RoomsController;
 use App\Modules\Records\SoldlyController;
@@ -25,6 +26,9 @@ Route::middleware(['module:module.records', 'throttle:places'])->prefix('propert
     Route::get('/photos/{key}', 'photo')->whereUuid('key');
     Route::post('/photos', 'addPhoto');
     Route::delete('/photos/{key}', 'dropPhoto')->whereUuid('key');
+    Route::put('/photos/{key}', 'movePhoto')->whereUuid('key');
+    Route::post('/sort', 'sort')->withoutMiddleware('throttle:places')->middleware('throttle:form');
+    Route::post('/rooms', 'addRoom');
     Route::put('/rooms/{room}', 'update')->whereNumber('room');
     Route::post('/things', 'addThing');
 });
@@ -41,7 +45,7 @@ Route::middleware(['auth', 'module:module.records'])->prefix('property-card')->g
     Route::get('/photos/{key}', [RoomsController::class, 'photo'])->whereUuid('key');
     Route::delete('/photos/{key}', [RoomsController::class, 'dropPhoto'])->whereUuid('key')->middleware('throttle:places');
 
-    Route::prefix('{card}')->whereNumber(['card', 'room', 'thing', 'helper'])->group(function (): void {
+    Route::prefix('{card}')->whereNumber(['card', 'room', 'thing', 'helper', 'photo'])->group(function (): void {
         Route::get('/', [RecordsController::class, 'show']);
         Route::put('/', [RecordsController::class, 'update'])->middleware('throttle:places');
         Route::delete('/', [RecordsController::class, 'destroy'])->middleware('throttle:form');
@@ -53,6 +57,12 @@ Route::middleware(['auth', 'module:module.records'])->prefix('property-card')->g
         Route::post('/listing', IntoListingController::class)->middleware('throttle:form');
         Route::post('/helpers', [HelpersController::class, 'add'])->middleware('throttle:form');
         Route::delete('/helpers/{helper}', [HelpersController::class, 'end'])->middleware('throttle:form');
+        Route::controller(PhotosController::class)->group(function (): void {
+            Route::get('/photos', 'index');
+            Route::post('/sort', 'sort')->middleware('throttle:form');
+            Route::put('/photos/{photo}', 'move')->middleware('throttle:places');
+            Route::put('/rooms', 'orderRooms')->middleware('throttle:places');
+        });
         Route::controller(RoomsController::class)->group(function (): void {
             Route::post('/photos', 'addPhoto')->middleware('throttle:places');
             Route::post('/label', 'label')->middleware('throttle:form');

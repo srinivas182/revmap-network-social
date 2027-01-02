@@ -26,6 +26,9 @@ interface Memberships
      */
     public function working(int $userId, array $roles): array;
 
+    /** In this agency the person pays with the own money, and the agency does not. The owner of the agency sets it. */
+    public function paysOwn(int $userId, int $agencyId): bool;
+
     /** The agency this person runs, by name. */
     public function owns(User $user): ?string;
 

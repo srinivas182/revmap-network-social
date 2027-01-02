@@ -88,7 +88,7 @@ final readonly class SellersToday implements ProvidesPanels, ProvidesToday
         $days = $this->views->days($first->id, 28);
 
         return [
-            new Panel('People who looked at your home', 'columns', Panel::days($days), note: 'last 28 days', action: 'My home', href: '/sell', order: 10),
+            new Panel('People who looked at your home', 'columns', Panel::days($days), note: 'last 28 days', action: 'Sell my home', href: '/sell', order: 10),
             new Panel('How far buyers came', 'bars', [['label' => 'Looked in 7 days', 'value' => $now['people']], ['label' => 'Saved it', 'value' => $now['saves']], ['label' => 'Asked', 'value' => $now['all']], ['label' => 'Booked a visit', 'value' => $now['booked']], ['label' => 'Came', 'value' => $now['came']]], note: Str::before($first->address, ','), order: 11),
         ];
     }

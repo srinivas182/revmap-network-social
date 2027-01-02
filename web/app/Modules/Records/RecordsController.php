@@ -15,6 +15,7 @@ use App\Platform\Features\Features;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
+use App\Platform\Support\StreetName;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,7 +51,7 @@ final class RecordsController
     public function store(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
         $input = $request->validate([
-            'unit' => ['nullable', 'string', 'max:20', 'regex:/^[\w \-\/.]{1,20}$/'], 'street_number' => ['required', 'string', 'max:30', 'regex:/\d/'], 'street' => ['required', 'string', 'max:120'], 'suburb' => ['required', 'string', 'max:80'], 'state' => ['required', Rule::in(['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'])], 'postcode' => ['required', 'digits:4', new PostcodeInState],
+            'unit' => ['nullable', 'string', 'max:20', 'regex:/^[\w \-\/.]{1,20}$/'], 'street_number' => ['required', 'string', 'max:30', 'regex:/\d/'], 'street' => ['required', 'string', 'max:120', new StreetName], 'suburb' => ['required', 'string', 'max:80'], 'state' => ['required', Rule::in(['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'])], 'postcode' => ['required', 'digits:4', new PostcodeInState],
             'category' => ['required', Rule::in([...Kind::Residential->categories(), ...Lists::commercial()])], ...OwnersController::rules(), 'beds' => ['nullable', 'integer', 'between:0,30'], 'baths' => ['nullable', 'integer', 'between:0,30'], 'cars' => ['nullable', 'integer', 'between:0,30'],
         ], ['street_number.*' => 'Type the number of the house.', 'street.required' => 'Type the street.', 'suburb.required' => 'Choose the suburb.']);
         $isFor = filled($input['owner_email'] ?? null);
@@ -84,11 +85,11 @@ final class RecordsController
             'rooms' => $record->rooms->map(fn (Room $one): array => ['id' => $one->id, 'kind' => $one->kind, 'title' => $one->title(), 'done' => $one->done($record->photos), 'missing' => $one->missing($record->photos), 'area' => $one->area(), 'photos' => (int) ($counts[$one->id] ?? 0), 'photo' => $record->photos->where('kind', 'photo')->firstWhere('room_id', $one->id)?->key, 'things' => $record->things->where('room_id', $one->id)->count()]),
             'totals' => ['photos' => $record->photos->where('kind', 'photo')->count(), 'things' => $record->things->count(), 'receipts' => $record->photos->where('kind', 'receipt')->count(), 'paid' => $record->things->sum(fn (Thing $one): float => (float) $one->paid)],
             'news' => News::of($record),
-            'helpers' => $record->helpers()->where('ends_at', '>', now())->get()->map(fn (Helper $one): array => ['id' => $one->id, 'name' => $one->name, 'kind' => $one->kind, 'rooms' => count($one->rooms), 'endsAt' => $one->ends_at->toIso8601String(), 'hasOpened' => $one->seen_at !== null, 'link' => url("/property-card/help/{$one->token}")]),
+            'helpers' => $record->helpers()->where('ends_at', '>', now())->get()->map(fn (Helper $one): array => ['id' => $one->id, 'name' => $one->name, 'kind' => $one->kind, 'rooms' => $one->whole ? null : count($one->rooms), 'endsAt' => $one->ends_at->toIso8601String(), 'hasOpened' => $one->seen_at !== null, 'link' => url("/property-card/help/{$one->token}")]),
             'helps' => ['kinds' => Helper::KINDS, 'days' => Helper::DAYS], 'isOld' => $record->isOld(), 'draft' => $this->draft($home['listing']), 'shots' => $home['listing'] === null ? [] : $record->photos->where('kind', 'photo')->where('is_new', false)->map(fn (Photo $one): array => ['id' => $one->id, 'key' => $one->key, 'room' => $record->rooms->find($one->room_id)?->title() ?? 'The home'])->values(),
             'gift' => $gift === null ? null : ['name' => $gift->name, 'email' => $gift->email, 'sentAt' => $gift->sent_at?->toIso8601String(), 'until' => $gift->created_at->addDays(Gift::DAYS)->toIso8601String()], 'agent' => OwnersController::of($record, $this->people),
             'canSell' => $gift === null && $this->features->enabled('module.sellers', $user), 'isSeller' => Arr::first($this->roles->all($user), fn (RoleContext $one): bool => $one->role === Role::Seller) !== null,
-            'kinds' => Lists::ROOMS, 'choices' => Lists::CHOICES, 'plans' => Lists::PLANS, 'whens' => OwnerCards::WHEN, 'features' => HomeFeatures::groups($home['facts']['kind'] === 'commercial'),
+            'loose' => $record->photos->where('kind', 'loose')->count(), 'canSort' => app(Sorter::class)->isOn(), 'kinds' => Lists::GROUPS, 'choices' => Lists::CHOICES, 'plans' => Lists::PLANS, 'whens' => OwnerCards::WHEN, 'features' => HomeFeatures::groups($home['facts']['kind'] === 'commercial'),
         ]);
     }
 

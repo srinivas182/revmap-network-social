@@ -212,18 +212,25 @@ final readonly class StripeWay implements Way
         }
 
         $with = [
-            'type' => 'express', 'country' => 'AU', 'email' => $user->email, 'business_type' => $profile->kind === 'person' ? 'individual' : 'company', 'capabilities' => ['transfers' => ['requested' => 'true']],
+            'type' => 'express', 'country' => 'AU', 'email' => $user->email, 'business_type' => $profile->kind === 'person' ? 'individual' : 'company',
             // We start each payout ourselves, so one withdrawal is one payment at their bank.
             'settings' => ['payouts' => ['schedule' => ['interval' => 'manual']]], 'metadata' => ['member' => (string) $user->id],
         ];
-        $recipient = [...$with, 'tos_acceptance' => ['service_agreement' => 'recipient']];
+        // An account in Australia takes transfers in one of two ways: as a recipient only, or together with card payments, which nobody uses here.
+        $recipient = [...$with, 'capabilities' => ['transfers' => ['requested' => 'true']], 'tos_acceptance' => ['service_agreement' => 'recipient']];
+        $full = [...$with, 'capabilities' => ['card_payments' => ['requested' => 'true'], 'transfers' => ['requested' => 'true']]];
         $once = "member-{$profile->id}-".now()->getTimestamp();
 
         try {
-            return (string) $this->stripe->post('accounts', $isAustralian ? $with : $recipient, "{$once}-a")['id'];
-        } catch (Refused) {
-            // Which of the two agreements fits depends on the countries, and Stripe says it only by trying.
-            return (string) $this->stripe->post('accounts', $isAustralian ? $recipient : $with, "{$once}-b")['id'];
+            return (string) $this->stripe->post('accounts', $isAustralian ? $full : $recipient, "{$once}-a")['id'];
+        } catch (Refused $first) {
+            // Which of the two fits depends on the countries, and Stripe says it only by trying.
+            try {
+                return (string) $this->stripe->post('accounts', $isAustralian ? $recipient : $full, "{$once}-b")['id'];
+            } catch (Refused $second) {
+                // Both answers, so HQ sees the real reason and not only the last one.
+                throw new Refused(mb_substr($first->getMessage(), 0, 115).' | '.mb_substr($second->getMessage(), 0, 115), 'accounts');
+            }
         }
     }
 
