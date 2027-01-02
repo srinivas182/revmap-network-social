@@ -16,9 +16,9 @@ import { ComingBill, type Coming } from './coming';
 type Payer = { name: string; email: string; abn: string | null };
 type Show = 'all' | 'homes' | 'early' | 'subscription' | 'other';
 const tabs: [Show, string][] = [['all', 'All'], ['homes', 'Homes'], ['early', 'Early Access'], ['subscription', 'Subscription'], ['other', 'Other']];
-type Props = { coming: Coming[]; refused: { id: number; lender: string; words: string; reason: string | null; on: string }[]; show: Show; kinds: Record<Show, number>; self: boolean; monthly: { limit: number; used: number; on: string; next: number } | null; payer: Payer; method: string | null; owed: number; owedCount: number; late: number; months: { at: string; total: number }[]; next: { id: number; on: string; amount: number; words: string; home: string | null; mayChange: boolean }[]; bills: (Bill & { payer: string | null; back: { number: string; amount: number }[] })[]; older: string | null; newer: string | null };
+type Props = { coming: Coming[]; refused: { id: number; lender: string; words: string; reason: string | null; on: string }[]; agencyRole: { id: string; name: string } | null; show: Show; kinds: Record<Show, number>; self: boolean; monthly: { limit: number; used: number; on: string; next: number } | null; payer: Payer; method: string | null; owed: number; owedCount: number; late: number; months: { at: string; total: number }[]; next: { id: number; on: string; amount: number; words: string; home: string | null; mayChange: boolean }[]; bills: (Bill & { payer: string | null; back: { number: string; amount: number }[] })[]; older: string | null; newer: string | null };
 
-export default function Billing({ coming, refused, show, kinds, self, monthly, payer, method, owed, owedCount, late, months, next, bills, older, newer }: Props) {
+export default function Billing({ coming, refused, agencyRole, show, kinds, self, monthly, payer, method, owed, owedCount, late, months, next, bills, older, newer }: Props) {
     const mayOpen = useMayOpen();
     const [open, setOpen] = useState<'details' | 'forget' | null>(null);
     const year = months.reduce((sum, one) => sum + one.total, 0);
@@ -27,6 +27,7 @@ export default function Billing({ coming, refused, show, kinds, self, monthly, p
         <>
             <Head title="Invoices" />
             <PageTitle title={show === 'early' ? 'Early Access invoices' : show === 'subscription' ? 'Subscription invoices' : 'Invoices'} actions={mayOpen('/listings') || mayOpen('/sell') ? <ButtonLink href="/publish">Choose a package</ButtonLink> : undefined}>What you paid, what comes next, and every invoice.</PageTitle>
+            {agencyRole && <div className="mb-4"><Notice><strong className="block">Looking for the invoices of {agencyRole.name}?</strong>You are here as yourself now. <button type="button" onClick={() => router.post('/roles/switch', { id: agencyRole.id }, { onSuccess: () => router.visit('/billing') })} className="min-h-11 font-semibold underline">Change to the agency</button></Notice></div>}
             {self && <div className="mb-4"><Notice>Here is what you pay yourself, and the invoices of your homes that the agency pays. The agency owner sees all of them.</Notice></div>}
             {refused.map((one) => <div key={one.id} className="mb-4"><Notice tone="warn"><strong className="block">{one.lender} did not say yes on {formatDay(one.on)}.</strong>{one.words}. Their reason: {(one.reason ?? '').replace(/[.!?]\s*$/, '')}. Nothing was paid. <Link href={`/billing/${one.id}`} className="font-semibold underline">See the order</Link></Notice></div>)}
             {late > 0 && <div className="mb-4"><Notice tone="bad"><strong className="block">{late === 1 ? 'One invoice is' : `${late} invoices are`} overdue.</strong>Your homes stay on the site. New ones wait until it is paid.</Notice></div>}
@@ -38,7 +39,6 @@ export default function Billing({ coming, refused, show, kinds, self, monthly, p
             ]} />
             <div className="grid gap-4 2xl:grid-cols-[1.7fr_1fr] 2xl:items-start xl:gap-5">
                 <div className="grid min-w-0 gap-4 xl:gap-5">
-                    <ComingBill rows={coming} />
                     <Card title="Every invoice">
                         <nav aria-label="Kind of invoice" className="mb-4 flex flex-wrap gap-2">{tabs.filter(([key]) => key === 'all' || key === show || kinds[key] > 0).map(([key, label]) => <Link key={key} href={key === 'all' ? '/billing' : `/billing?show=${key}`} preserveScroll aria-current={show === key ? 'page' : undefined} className={`flex min-h-11 items-center gap-1.5 rounded-pill border px-4 font-medium ${show === key ? 'border-action bg-action text-white' : 'border-line-strong bg-surface hover:bg-canvas'}`}>{label}<span className={show === key ? '' : 'text-ink-soft'}>{kinds[key]}</span></Link>)}</nav>
                         <DataTable caption="Invoices" rows={bills} rowKey={(one) => one.id} empty={<Empty title="No invoices yet">They appear here when you buy something.</Empty>} columns={[
@@ -48,6 +48,7 @@ export default function Billing({ coming, refused, show, kinds, self, monthly, p
                         ]} />
                         {(older || newer) && <div className="mt-4 flex justify-between gap-3">{newer ? <ButtonLink look="line" href={newer}>Newer</ButtonLink> : <span />}{older && <ButtonLink look="line" href={older}>Older</ButtonLink>}</div>}
                     </Card>
+                    <ComingBill rows={coming} />
                     <Card title="Paid by month"><ColumnChart title="Paid by month, in dollars" name="Dollars" height={200} labels={months.map((one) => formatMonth(one.at))} values={months.map((one) => Math.round(one.total / 100))} /></Card>
                 </div>
                 <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-1 xl:gap-5">

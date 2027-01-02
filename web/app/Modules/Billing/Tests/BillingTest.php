@@ -9,6 +9,7 @@ use App\Modules\Billing\Bill;
 use App\Modules\Billing\BillingSamples;
 use App\Modules\Billing\Campaign;
 use App\Modules\Billing\Checkout;
+use App\Modules\Billing\Contracts\HomeBills;
 use App\Modules\Billing\Contracts\Receipts;
 use App\Modules\Billing\Contracts\Till;
 use App\Modules\Billing\Coupon;
@@ -328,6 +329,40 @@ it('opens a window after paying, with the listing and the invoice', function ():
     $home = ($this->home)();
     $bill = ($this->paid)(($this->buy)($home, 'extended_sale'));
     $this->actingAs($this->owner)->get("/billing/{$bill->id}/done")->assertRedirect('/listings')->assertSessionHas('live', fn (array $live): bool => $live['title'] === 'Your listing is live' && $live['link'] === "/property/{$home->id}");
+});
+
+it('shows on the page of a home the invoices that this person may read, and no others', function (): void {
+    ($this->sell)('extended_sale');
+    $mia = User::factory()->create();
+    $leo = User::factory()->create();
+    foreach ([$mia, $leo] as $agent) {
+        $agent->forceFill(['last_role' => (string) app(People::class)->add($agent, Role::Agent, $this->agency, 'active', ['listings'])->id])->save();
+    }
+    $home = ($this->home)(['agent_id' => $mia->id]);
+    $bill = ($this->paid)(($this->buy)($home, 'extended_sale'));
+    ($this->paid)(($this->buy)(($this->home)(), 'extended_sale'));
+    foreach ([$this->owner, $mia] as $person) {
+        $this->actingAs($person->refresh())->get("/listings/{$home->id}")->assertOk()->assertInertia(fn ($page) => $page->has('bills', 1)->where('bills.0.id', $bill->id)->where('bills.0.status', 'paid'));
+    }
+    expect(app(HomeBills::class)->of($leo, $home->id))->toBe([]);
+});
+
+it('comes back to the invoice when a home was live before, and to the listings when it goes live now', function (): void {
+    ($this->sell)('extended_sale');
+    $home = ($this->home)();
+    ($this->paid)(($this->buy)($home, 'extended_sale'));
+    $payer = Payer::query()->where('agency_id', $this->agency->id)->sole();
+    $rest = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $this->owner->id, 'kind' => 'listing', 'status' => 'paid', 'total' => 5030, 'gst' => 457, 'number' => 'SRE-X9', 'issued_on' => today(), 'due_on' => today(), 'paid_at' => now(), 'seller' => [], 'buyer' => []]);
+    $rest->lines()->create(['subject_id' => $home->id, 'words' => 'The difference', 'amount' => 5030]);
+    $this->actingAs($this->owner)->get("/billing/{$rest->id}/done")->assertRedirect("/billing/{$rest->id}")->assertSessionMissing('live');
+});
+
+it('tells an owner who looks as a member where the invoices of the agency are', function (): void {
+    $agency = $this->owner->last_role;
+    $this->actingAs($this->owner)->get('/billing')->assertInertia(fn ($page) => $page->where('agencyRole', null));
+    $member = app(People::class)->add($this->owner, Role::Buyer, null, 'active');
+    $this->owner->forceFill(['last_role' => (string) $member->id])->save();
+    $this->actingAs($this->owner->refresh())->get('/billing')->assertInertia(fn ($page) => $page->where('agencyRole', ['id' => $agency, 'name' => 'Bay Realty']));
 });
 
 it('takes a rental fee once', function (): void {

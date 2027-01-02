@@ -1,7 +1,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, Pencil, Activity } from '@/ui/icons';
 import { useState } from 'react';
-import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
+import { formatDate, formatDateTime, formatDay, formatMoney, formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
 import { Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { DayRate, type Rate } from '@/ui/day-rate';
@@ -10,6 +10,7 @@ import { SelectField, TextField, Toggle } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 import { EarlyCard } from '@/pages/boosts/early-card';
 import { OffersCard, type OnPage } from '@/pages/offers/parts';
+import { BillStatus, type Bill } from '@/pages/billing/bill-status';
 import { ListingStatus } from '@/ui/listing-status';
 import { PriceGuide, Sellers, type SellersOf } from './extras';
 import { Helper } from './helper';
@@ -23,7 +24,7 @@ type Event = { id: number; kind: string; at: string; who: string; changes: Recor
 const names: Record<string, string> = { price_text: 'Price words', rent_week: 'Rent a week', land_m2: 'Land size', building_m2: 'Building size', is_rental: 'For rent', street_number: 'Number', show_price: 'Show price', show_costs: 'Show the cost to buy', show_address: 'Show address', sold_price: 'Sold price', sold_on: 'Sold on', available_on: 'Free from' };
 const name = (key: string) => names[key] ?? key.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
 
-export default function Show({ listing, moves, history, needsPackage, life, package: chosen, helper, offers, zone, sellers: people, guide, needsGuide, asked, buyer, winner, rated }: { rated: Rated; winner: Winner; asked: Record<string, string>; buyer: Buyer | null; life: Life | null; sellers: SellersOf | null; guide: { name: string; on: string; link: string } | null; needsGuide: boolean; offers: OnPage; zone: string; helper: boolean; needsPackage: boolean; package: string | null; listing: Listing; moves: { key: string; label: string }[]; history: Event[] }) {
+export default function Show({ listing, moves, history, needsPackage, life, package: chosen, helper, offers, zone, sellers: people, guide, needsGuide, asked, buyer, winner, rated, bills }: { bills: Bill[]; rated: Rated; winner: Winner; asked: Record<string, string>; buyer: Buyer | null; life: Life | null; sellers: SellersOf | null; guide: { name: string; on: string; link: string } | null; needsGuide: boolean; offers: OnPage; zone: string; helper: boolean; needsPackage: boolean; package: string | null; listing: Listing; moves: { key: string; label: string }[]; history: Event[] }) {
     const [selling, setSelling] = useState(false);
     const errors = usePage().props.errors as Record<string, string>;
     const { pulse, papers, sellers, offering, boosting } = usePage().props as unknown as { pulse: boolean; papers?: boolean; sellers: boolean; offering: boolean; boosting: boolean };
@@ -63,6 +64,7 @@ export default function Show({ listing, moves, history, needsPackage, life, pack
                     {listing.publishedAt !== null && <EarlyCard key={listing.status} home={listing.id} zone={zone} isEarly={listing.status === 'early_access'} />}
                     <RatedCard rated={rated} />
                     {boosting && !listing.is_rental && ['active', 'coming_soon', 'under_offer'].includes(listing.status) && <Card title="Be seen first"><p>Show this home on top of search, and see each day what it did.</p><ButtonLink href={`/boosts?home=${listing.id}`} look="line" className="mt-4 w-full">Boost it</ButtonLink></Card>}
+                    {bills.length > 0 && <Card title="Invoices of this home"><ul>{bills.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line py-2.5 first:border-0 first:pt-0"><Link href={`/billing/${one.id}`} className="inline-flex min-h-11 min-w-0 flex-1 flex-col justify-center text-action-dark hover:underline"><strong className="font-semibold">{one.number}, {formatMoney(one.total)}</strong><span className="text-sm text-ink-soft">{formatDay(one.on)}</span></Link><BillStatus bill={one} /><ButtonLink plain look="line" href={`/billing/${one.id}/pdf`} className="px-3">PDF<span className="sr-only"> of {one.number}</span></ButtonLink></li>)}</ul></Card>}
                     {offering && !listing.is_rental && listing.publishedAt !== null && !['sold', 'draft', 'withdrawn', 'off_market'].includes(listing.status) && <OffersCard home={listing.id} offers={offers} zone={zone} />}
                     {sellers && !listing.byOwner && !listing.is_rental && !isOff && !isOver && <Owner key={listing.id} id={listing.id} />}
                     {people && !isOff && !isOver && <Sellers key={`${people.first}-${people.with.join()}`} id={listing.id} sellers={people} isCard />}

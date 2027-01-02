@@ -6,6 +6,7 @@ namespace App\Modules\Listings;
 
 use App\Models\User;
 use App\Modules\Assistant\Contracts\AiDesk;
+use App\Modules\Billing\Contracts\HomeBills;
 use App\Modules\Billing\Contracts\PackageLife;
 use App\Modules\Billing\Contracts\Packages;
 use App\Modules\Files\Contracts\FileStore;
@@ -130,7 +131,7 @@ final class ListingsController
         return Inertia::render('listings/show', [
             'asked' => $listing->is_rental ? (object) [] : (object) app(HomeBuyers::class)->asked($listing->id), 'buyer' => app(HomeBuyers::class)->of($listing->id),
             'helper' => app(Features::class)->enabled('listings.helper', $user), 'rated' => $listing->published_at === null ? null : app(BuyerTotals::class)->of($listing->id),
-            'sellers' => $this->sellers($listing, $user),
+            'sellers' => $this->sellers($listing, $user), 'bills' => app(HomeBills::class)->of($user, $listing->id),
             'guide' => $listing->guide === null ? null : ['name' => $listing->guide['name'], 'on' => $listing->guide['on'], 'link' => $this->files->url($listing->guide['place'], $listing->guide['path'])], 'needsGuide' => $listing->guide === null && $listing->state === 'VIC' && $listing->kind === Kind::Residential && ! $listing->is_rental && in_array($listing->status, [Status::Active, Status::ComingSoon, Status::Draft], true),
             'offers' => app(HomeOffers::class)->of($listing->id, null), 'winner' => app(HomeOffers::class)->winner($listing->id), 'zone' => HomeTime::zone($listing->state), 'listing' => $this->full($listing), 'needsPackage' => $this->listings->needsPackage($listing), 'life' => app(PackageLife::class)->of([$listing->id])[$listing->id] ?? null, 'package' => $listing->package === null ? null : ($packages->names([$listing->package])[$listing->package] ?? null),
             'moves' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label()], $this->moves($listing)),
