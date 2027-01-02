@@ -308,7 +308,7 @@ final class Engine
             // Nobody loses a reward because an agent forgot to say who bought it.
             $holds = $asked && $terms->credit === 'buyer' && $pot->decided_by === null;
             $asks = ! $holds && $terms->empty === 'hold' && $pot->decided_by === null;
-            $asks ? $pot->update(['status' => 'check', 'flags' => ['nobody'], 'why' => ['Nobody did marketing that counts. A person at SRE decides.']]) : ($holds ? $pot->update(['status' => 'check', 'flags' => ['buyer'], 'why' => ['People came through shared links, but nobody is marked as the buyer.']]) : $pot->update(['status' => 'kept', 'flags' => [], 'why' => [$brought === [] ? 'Nobody came through a shared link.' : 'Nobody who shared brought '.($terms->credit === 'buyer' ? 'the buyer.' : 'anyone who counts.')]]));
+            $asks ? $pot->update(['status' => 'check', 'flags' => ['nobody'], 'why' => ['Nobody did marketing that counts. The seller chooses a community group.']]) : ($holds ? $pot->update(['status' => 'check', 'flags' => ['buyer'], 'why' => ['People came through shared links, but nobody is marked as the buyer.']]) : $pot->update(['status' => 'kept', 'flags' => [], 'why' => [$brought === [] ? 'Nobody came through a shared link.' : 'Nobody who shared brought '.($terms->credit === 'buyer' ? 'the buyer.' : 'anyone who counts.')]]));
             $this->books->post($source, $holds || $asks ? 'check' : 'kept', $holds ? 'Nobody is marked as the buyer' : 'Nobody earned the part for sharing');
             $this->bonus($home);
 
@@ -389,32 +389,17 @@ final class Engine
         });
     }
 
-    /**
-     * Nobody did marketing that counts. The bonus is paid all the same, in equal parts: to people whose link somebody opened, and to community groups near the home (Wes, 1 January 2027).
-     *
-     * @param  list<int>  $people
-     * @param  list<int>  $accounts
-     */
-    public function give(Reward $pot, array $people, array $accounts, string $reason, User $by): void
+    /** Nobody did marketing that counts. The bonus is paid all the same, to the community group that the seller chose (Wes, 2 January 2027). */
+    public function give(Reward $pot, int $account, string $why, string $reason, User $by): void
     {
-        DB::transaction(function () use ($pot, $people, $accounts, $reason, $by): void {
+        DB::transaction(function () use ($pot, $account, $why, $reason, $by): void {
             $pot = Reward::query()->with('source.rule')->where('status', 'check')->whereNull('user_id')->lockForUpdate()->findOrFail($pot->id);
             $pot->fill(['status' => 'divided', 'flags' => [], 'decided_by' => $by->id, 'decided_at' => now(), 'reason' => $reason])->save();
-            $even = array_fill_keys([...$people, ...$accounts], 1);
-            $rests = Cents::divide((int) $pot->rest, $even);
-
-            foreach (Cents::divide($pot->amount - (int) $pot->rest, $even) as $account => $now) {
-                $cents = $now + $rests[$account];
-                $pot->source->rewards()->create(['parent_id' => $pot->id, 'who' => Who::Sharer, 'user_id' => $account, 'share' => intdiv($pot->share * $cents, max(1, $pot->amount)), 'amount' => $cents, 'rest' => $pot->rest === null ? null : $rests[$account], 'status' => 'ready', 'ready_on' => now(), 'ready_at' => now(), 'decided_by' => $by->id, 'decided_at' => now(), 'reason' => $reason, 'why' => [in_array($account, $people, true) ? 'You shared this home, and people opened your link. Nobody went further, so the bonus is divided equally.' : 'Nobody did more marketing for this home, so a part goes to a community group near it.']]);
-            }
-
+            $part = $pot->source->rewards()->create(['parent_id' => $pot->id, 'who' => Who::Sharer, 'user_id' => $account, 'share' => $pot->share, 'amount' => $pot->amount, 'rest' => $pot->rest, 'status' => 'ready', 'ready_on' => now(), 'ready_at' => now(), 'decided_by' => $by->id, 'decided_at' => now(), 'reason' => $reason, 'why' => [$why]]);
             $this->settle($pot->source);
-            $this->books->post($pot->source, 'ready', 'Divided equally', $by->id);
+            $this->books->post($pot->source, 'ready', 'Given to a community group', $by->id);
             $this->bonus((int) $pot->source->subject_id);
-
-            foreach ($pot->source->rewards()->with(['user', 'source'])->where('parent_id', $pot->id)->get() as $one) {
-                $this->tell($one, 'ready');
-            }
+            $this->tell($part->refresh()->load(['user', 'source']), 'ready');
         });
     }
 

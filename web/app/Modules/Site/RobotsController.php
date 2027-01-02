@@ -77,7 +77,7 @@ final class RobotsController
 
     public function pages(HomeLists $lists): Response
     {
-        $paths = ['/', '/agents', ...($this->features->enabled('billing.on') ? ['/prices'] : []), ...array_map(fn (string $who): string => "/for/{$who}", FrontController::PEOPLE), ...array_map(fn (SitePage $one): string => "/{$one->value}", SitePage::cases()), ...array_map(fn (array $one): string => "/suburb/{$one['slug']}", $lists->suburbs(self::EACH))];
+        $paths = ['/', '/agents', ...($this->features->enabled('billing.on') ? ['/prices'] : []), ...array_map(fn (string $who): string => "/for/{$who}", array_diff(FrontController::PEOPLE, $this->features->enabled('module.stays') ? [] : ['stays'])), ...array_map(fn (SitePage $one): string => "/{$one->value}", SitePage::cases()), ...array_map(fn (array $one): string => "/suburb/{$one['slug']}", $lists->suburbs(self::EACH))];
 
         return $this->list(array_map(fn (string $path): array => [$path, null], $paths));
     }

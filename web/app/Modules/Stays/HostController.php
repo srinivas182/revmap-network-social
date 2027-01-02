@@ -55,9 +55,9 @@ final class HostController
         $stay = $this->desk->mine($user, $id);
 
         return Inertia::render('stays/edit', [
-            'stay' => ['id' => $stay->id, 'slug' => $stay->slug, 'name' => $stay->name(), 'status' => $stay->status, 'reason' => $stay->reason, 'address' => $stay->address(), 'nextLinks' => $stay->next_links, 'proof' => array_column($stay->proof, 'name'), 'needsNumber' => $stay->needsNumber(), ...$stay->only(Stay::ABOUT)],
+            'stay' => ['id' => $stay->id, 'slug' => $stay->slug, 'name' => $stay->name(), 'status' => $stay->status, 'reason' => $stay->reason, 'address' => $stay->address(), 'nextLinks' => $stay->next_links, 'proof' => array_column($stay->proof, 'name'), 'needsNumber' => $stay->needsNumber(), ...$stay->only(Stay::ABOUT), 'distances' => (object) $stay->distances],
             'photos' => $stay->photos->map->view()->values(), 'missing' => (object) $stay->missing(),
-            'lists' => ['kinds' => Lists::KINDS, 'rooms' => Lists::ROOMS, 'features' => Lists::FEATURES, 'pays' => Lists::PAYS, 'cancel' => Lists::CANCEL, 'rights' => Lists::RIGHTS],
+            'lists' => ['kinds' => Lists::KINDS, 'rooms' => Lists::ROOMS, 'features' => Lists::FEATURES, 'near' => Lists::NEAR, 'pays' => Lists::PAYS, 'cancel' => Lists::CANCEL, 'rights' => Lists::RIGHTS],
             'terms' => Terms::now('owner'), 'agreed' => Agreement::query()->where('stay_id', $stay->id)->latest('id')->first()?->created_at->toIso8601String(), 'me' => $user->name, 'ai' => $ai->offer($user, null), 'stripe' => $stripe->state($user->id),
         ]);
     }
@@ -74,6 +74,10 @@ final class HostController
         if (isset($input['prices'])) {
             $input['prices'] = array_filter($input['prices'], fn (mixed $one): bool => $one !== null);
             $this->checkPrices($input['prices']);
+        }
+
+        if (isset($input['distances'])) {
+            $input['distances'] = (object) array_filter(array_map(fn (mixed $one): string => trim((string) $one, ' .'), $input['distances']));
         }
 
         if ($stay->live_at !== null) {
@@ -207,7 +211,7 @@ final class HostController
             'title' => ['sometimes', 'required', 'string', 'min:3', 'max:60'], 'about' => ['sometimes', 'nullable', 'string', 'max:5000'], 'kind' => ['sometimes', 'nullable', Rule::in(Lists::KINDS)], 'is_room' => ['sometimes', 'boolean'],
             'unit' => ['sometimes', 'nullable', 'string', 'max:20', 'regex:/^[\w \-\/.]{1,20}$/'], 'street_number' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/\d/'], 'street' => ['sometimes', 'nullable', 'string', 'max:120'], 'suburb' => ['sometimes', 'nullable', 'string', 'max:80'], 'state' => ['sometimes', 'nullable', 'required_with:postcode', Rule::in(['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'])], 'postcode' => ['sometimes', 'nullable', 'digits:4', new PostcodeInState],
             'guests' => $count(1, 50), 'bedrooms' => $count(0, 30), 'beds' => $count(1, 60), 'baths' => $count(0, 30), 'cars' => $count(0, 30),
-            'features' => ['sometimes', 'array', 'max:120'], 'features.*' => ['string', 'distinct', Rule::in(Lists::features())],
+            'features' => ['sometimes', 'array', 'max:120'], 'features.*' => ['string', 'distinct', Rule::in(Lists::features())], 'distances' => ['sometimes', 'array:'.implode(',', Lists::NEAR)], 'distances.*' => ['nullable', 'string', 'max:60'],
             'prices' => ['sometimes', 'array:1,2,3,4,5,7'], 'prices.*' => ['nullable', 'integer', 'min:10', 'max:200000'], 'asks_longer' => ['sometimes', 'boolean'], 'cleaning' => $count(0, 5000), 'bond' => $count(0, 50000), 'min_nights' => ['sometimes', 'integer', 'between:1,28'],
             'pays' => ['sometimes', 'nullable', Rule::in(array_keys(Lists::PAYS))], 'pay_at_home' => ['sometimes', 'boolean'], 'part' => ['exclude_unless:pays,part', 'required', 'integer', 'between:5,95'], 'now_off' => ['sometimes', 'nullable', 'integer', 'between:1,50'], 'cancel' => ['sometimes', 'nullable', Rule::in(array_keys(Lists::CANCEL))], 'cancel_words' => ['sometimes', 'nullable', 'required_if:cancel,own', 'string', 'max:1000'],
             'site_link' => $link, 'pay_link' => $link, 'video' => $link, 'tour' => $link, 'arrive' => ['sometimes', 'date_format:H:i'], 'leave' => ['sometimes', 'date_format:H:i'], 'early_from' => ['sometimes', 'nullable', 'required_with:early_price', 'date_format:H:i', 'before:arrive'], 'early_price' => $count(0, 2000), 'late_until' => ['sometimes', 'nullable', 'required_with:late_price', 'date_format:H:i', 'after:leave'], 'late_price' => $count(0, 2000), 'house_rules' => ['sometimes', 'nullable', 'string', 'max:3000'],

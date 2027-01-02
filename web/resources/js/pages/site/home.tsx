@@ -8,10 +8,10 @@ import { PlaceBox } from '@/ui/place-box';
 import { Section, SiteShell } from '@/ui/public/site-shell';
 import { ListAStay, Seek } from '@/pages/stays/seek';
 import { Say } from '@/pages/stays/say';
-import { audiences } from './audiences';
+import { audiences, stays as holidays } from './audiences';
 
 type Place = { slug: string; label: string; school?: boolean };
-type Props = { homes: Card[]; saved: number[]; art: boolean; search: boolean; plain: boolean; suburbs: { slug: string; name: string; homes: number }[] };
+type Props = { stays: boolean; homes: Card[]; saved: number[]; art: boolean; search: boolean; plain: boolean; suburbs: { slug: string; name: string; homes: number }[] };
 /** On a phone the names are short, so the signs stand at even gaps. */
 const short: Record<string, string> = { residential: 'Resi', commercial: 'Comm' };
 const kinds: [string, string, LucideIcon, string][] = [['residential', 'Residential', HomeSign, 'bg-residential'], ['commercial', 'Commercial', ShopSign, 'bg-commercial'], ['rural', 'Rural', BarnSign, 'bg-rural']];
@@ -23,7 +23,7 @@ const apart: [LucideIcon, LucideIcon, string, string, string][] = [
     [HouseFull, Search, 'bg-[linear-gradient(135deg,#ef4444,#dc2626)]', 'Houses Have Features, Homes Have Feeling: Search for Both', 'Let’s face it, any portal will return a 3 bed / 2 bath result if that’s what you search. But what if you want to be close to a golf course and walking distance to the beach or public transport? Our search puts your lifestyle priorities front and centre, because a home is more than just walls and a roof.'],
 ];
 
-export default function Home({ homes, saved, art, search, plain, suburbs }: Props) {
+export default function Home({ stays: hasStays, homes, saved, art, search, plain, suburbs }: Props) {
     return (
         <SiteShell title="" large>
             <div className="relative grid min-h-[34rem] place-items-center overflow-hidden bg-[#252b30] bg-[url(/brand/hero.webp)] bg-cover bg-center px-4 py-12 max-md:bg-left md:min-h-[35rem]">
@@ -34,10 +34,10 @@ export default function Home({ homes, saved, art, search, plain, suburbs }: Prop
                 </div>
             </div>
 
-            <Section title="How to get the most out of Social Real Estate" text="Whether you’re an agent, buyer, seller, socialiser, or community group, here’s how to make the platform work for you.">
-                <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">{audiences.map((one) => (
+            <Section title="How to get the most out of Social Real Estate" text={hasStays ? 'Whether you’re an agent, buyer, seller, socialiser or community group, have a holiday home or look for one, here’s how to make the platform work for you.' : 'Whether you’re an agent, buyer, seller, socialiser, or community group, here’s how to make the platform work for you.'}>
+                <ul className={`grid gap-4 sm:grid-cols-2 ${hasStays ? 'lg:grid-cols-3 xl:grid-cols-6' : 'lg:grid-cols-5'}`}>{(hasStays ? [...audiences, holidays] : audiences).map((one) => (
                     <li key={one.key} className="relative flex flex-col rounded-2xl border border-line p-4 text-center shadow-sm transition hover:border-action">
-                        {art ? <img src={`/brand/home/${one.key}.webp`} alt="" loading="lazy" className="mx-auto aspect-3/2 w-full max-w-64 object-contain" /> : <span aria-hidden className={`mx-auto my-3 grid size-20 place-items-center rounded-pill text-white ${one.colour}`}><one.icon size={38} /></span>}
+                        {art && one.key !== 'stays' ? <img src={`/brand/home/${one.key}.webp`} alt="" loading="lazy" className="mx-auto aspect-3/2 w-full max-w-64 object-contain" /> : <span aria-hidden className={`mx-auto my-1.5 grid size-24 place-items-center rounded-pill text-white ${one.colour}`}><one.icon size={38} /></span>}
                         <h3 className="mt-2 text-lg font-bold">{one.name}</h3>
                         <p className="mt-1 mb-4 flex-1 text-ink-soft">{one.line}</p>
                         <p className="border-t border-line pt-3">Have questions?<Link href={`/for/${one.key}`} className="block min-h-11 pt-1 font-semibold text-search after:absolute after:inset-0">Get answers here.<span className="sr-only"> For {one.name}</span></Link></p>

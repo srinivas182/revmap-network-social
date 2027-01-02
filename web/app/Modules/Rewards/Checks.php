@@ -22,7 +22,7 @@ final class Checks
         'suspended' => ['Account is stopped', 'SRE stopped this account.'],
         'disputed' => ['Payment is disputed', 'A bank asks for the payment back.'],
         'known' => ['The agent knew this buyer', 'The buyer wrote to this agent before they opened the shared link.'],
-        'nobody' => ['Nobody earned it', 'Nobody did marketing that counts. Divide it equally among people whose link was opened and community groups near the home, or look again for people who shared.'],
+        'nobody' => ['Nobody earned it', 'Nobody did marketing that counts. The seller of the home chooses a community group, and the bonus goes there as a gift from the seller and SRE.'],
         'buyer' => ['Who bought it?', 'People came through shared links, but nobody is marked as the buyer.'],
     ];
 

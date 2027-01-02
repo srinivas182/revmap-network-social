@@ -61,7 +61,7 @@ final class StaysModule extends Module
     public function menuFor(RoleContext $role): array
     {
         return match ($role->role) {
-            Role::Host => [new MenuItem('My stays', '/host', 'stays', 10), new MenuItem('Guests', '/host/guests', 'people', 10), new MenuItem('Calendar', '/host/calendar', 'visits', 11), new MenuItem('Numbers', '/host/numbers', 'reports', 13), ...(app(Features::class)->enabled('stays.fee', auth()->user()) ? [new MenuItem('Fees and boost', '/host/fees', 'boosts', 12)] : [])],
+            Role::Host => [new MenuItem('My stays', '/host', 'stays', 10), new MenuItem('Guests', '/host/guests', 'people', 10), new MenuItem('Questions', '/host/questions', 'messages', 10), new MenuItem('Calendar', '/host/calendar', 'visits', 11), new MenuItem('Numbers', '/host/numbers', 'reports', 13), ...(app(Features::class)->enabled('stays.fee', auth()->user()) ? [new MenuItem('Fees and boost', '/host/fees', 'boosts', 12)] : [])],
             Role::Guest => [new MenuItem('My trips', '/trips', 'stays', 10)],
             Role::Admin => [new MenuItem('Stays', '/admin/stays', 'stays', 17, StaffArea::Listings), new MenuItem('Stays prices', '/admin/stays/prices', 'rewards', 32, StaffArea::Money)],
             default => [],
@@ -89,6 +89,11 @@ final class StaysModule extends Module
         $schedule->command('stays:trips')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
         $schedule->command('stays:numbers')->monthlyOn(2, '09:40')->timezone('Australia/Sydney')->onOneServer();
         $schedule->command('stays:fees')->dailyAt('08:20')->timezone('Australia/Sydney')->onOneServer();
+    }
+
+    public function answers(): string
+    {
+        return StayAnswers::class;
     }
 
     public function finds(): string

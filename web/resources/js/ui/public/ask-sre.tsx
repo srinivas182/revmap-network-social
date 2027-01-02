@@ -7,19 +7,20 @@ import { ChatMark } from '@/ui/chat-mark';
 import { Dialog } from '@/ui/dialog';
 import { AskDialog } from './ask';
 import { AskDesk } from './ask-desk';
+import { OwnerDialog, type OwnerOf } from './ask-owner';
 import { BookDialog } from './book';
 import { useVoice, VoiceButton, VoiceOn } from './speak';
 import { CallDialog, Face, type CallTo } from './call-dialog';
 
-type Step = { kind: 'link' | 'book' | 'ask'; label: string; href?: string };
+type Step = { kind: 'link' | 'book' | 'ask' | 'owner'; label: string; href?: string };
 type Home = { id: number; slug: string; address: string; price: string; beds: number | null; baths: number | null; cars: number | null; photo: string | null };
 type Answer = { id: number; state: 'found' | 'answered' | 'unknown' | 'refused'; text: string; ai: boolean; sources: { title: string; href: string }[]; points: string[]; items: { title: string; detail: string; action: string; href: string }[]; homes: Home[]; steps: Step[]; search: Record<string, unknown>; note?: string | null; call?: (CallTo & { label: string }) | null; invite?: { text: string; label: string; href: string } | null; next?: string[]; plans?: Plan[] };
 /** What will happen, before it happens. */
 type Plan = { token: string; title: string; lines: { label: string; value: string }[]; button: string };
 type Done = { text: string; label: string | null; href: string | null };
 type Person = CallTo & { name: string; photo: string | null };
-type Turn = { question: string; answer: Answer | null; problem?: string; vote?: boolean; home: number | null; done?: Done | 'no' };
-type Shared = { assistant: boolean; assistantCalls: boolean; assistantVoice: boolean; agent?: { id: number; name: string }; help: boolean; auth: { user: { email: string } | null }; myRole: { key: string } | null; home?: { id: number; address: string }; market?: string; menu?: { href: string }[] };
+type Turn = { question: string; answer: Answer | null; problem?: string; vote?: boolean; home: number | null; stay?: number | null; done?: Done | 'no' };
+type Shared = { assistant: boolean; assistantCalls: boolean; assistantVoice: boolean; agent?: { id: number; name: string }; help: boolean; auth: { user: { email: string } | null }; myRole: { key: string } | null; home?: { id: number; address: string }; stay?: OwnerOf; market?: string; menu?: { href: string }[] };
 
 const KEEP = 'ask-sre';
 const TIP = 'ask-sre-tip';
@@ -51,6 +52,7 @@ export function AskSre({ menu = false }: { menu?: boolean }) {
     if (!props.assistant) return null;
     const home = component === 'site/property' && props.home ? props.home : null;
     const page = component === 'site/agent' && props.agent ? props.agent : null;
+    const stay = component === 'stays/show' && props.stay ? { id: props.stay.id, name: props.stay.name, host: String(props.host) } : null;
     const show = () => { hideTip(); setOpen(true); };
     const place = `ask-sre fixed z-20 transition duration-200 print:hidden ${away ? 'max-lg:pointer-events-none max-lg:scale-75 max-lg:opacity-0' : ''}`;
     return (
@@ -60,10 +62,10 @@ export function AskSre({ menu = false }: { menu?: boolean }) {
                 {!tip && <span aria-hidden className="pointer-events-none absolute right-18 rounded-control bg-ink px-3 py-1.5 text-sm font-semibold whitespace-nowrap opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100 max-lg:hidden">Ask SRE</span>}
             </button>
             {tip && !open && <div data-ask={menu ? 'menu' : 'page'} className={`${place} right-21 mb-2 flex items-center rounded-2xl rounded-br-sm border border-line bg-surface text-ink shadow-lg lg:right-24`}>
-                <button type="button" onClick={show} className="min-h-11 pl-4 text-left font-semibold">{home ? 'Questions about this home?' : page ? `Questions for ${page.name.split(' ')[0]}?` : 'Need help? Ask me.'}</button>
+                <button type="button" onClick={show} className="min-h-11 pl-4 text-left font-semibold">{home || stay ? 'Questions about this home?' : page ? `Questions for ${page.name.split(' ')[0]}?` : 'Need help? Ask me.'}</button>
                 <button type="button" onClick={hideTip} aria-label="Hide this tip" className="grid size-11 place-items-center text-ink-soft hover:text-ink"><X size={16} aria-hidden /></button>
             </div>}
-            {open && <Panel home={home} page={page} rental={props.market === 'rent' || props.market === 'let'} office={menu} close={() => setOpen(false)} />}
+            {open && <Panel home={home} page={page} stay={stay} inStays={component.startsWith('stays/')} rental={props.market === 'rent' || props.market === 'let'} office={menu} close={() => setOpen(false)} />}
         </>
     );
 }
@@ -101,7 +103,7 @@ function useStepAside(): boolean {
     return away;
 }
 
-function Panel({ home, page, rental, office, close }: { home: { id: number; address: string } | null; page: { id: number; name: string } | null; rental: boolean; office: boolean; close: () => void }) {
+function Panel({ home, page, stay, inStays, rental, office, close }: { home: { id: number; address: string } | null; page: { id: number; name: string } | null; stay: OwnerOf | null; inStays: boolean; rental: boolean; office: boolean; close: () => void }) {
     const { auth, myRole: role, help, assistantCalls, assistantVoice, menu } = usePage<Shared & Record<string, unknown>>().props;
     const who = auth.user?.email ?? '';
     const box = useRef<HTMLDialogElement>(null);
@@ -116,8 +118,8 @@ function Panel({ home, page, rental, office, close }: { home: { id: number; addr
     // What someone typed before stays; what they said comes after it.
     const voice = useVoice((words) => { setTyped((now) => `${now} ${words}`.trim().slice(0, 500)); setTimeout(() => field.current?.focus(), 0); });
     const speaks = assistantVoice && voice.can;
-    const [form, setForm] = useState<{ kind: 'book' | 'ask' | 'desk'; words: string } | null>(null);
-    const place = { home: home?.id ?? null, page: page?.id ?? null };
+    const [form, setForm] = useState<{ kind: 'book' | 'ask' | 'desk' | 'owner'; words: string } | null>(null);
+    const place = { home: home?.id ?? null, page: page?.id ?? null, stay: stay?.id ?? null };
     const query = `${home ? `home=${home.id}` : ''}${page ? `page=${page.id}` : ''}`;
     useEffect(() => {
         if (!assistantCalls) return;
@@ -138,7 +140,7 @@ function Panel({ home, page, rental, office, close }: { home: { id: number; addr
         const before = turns.at(-1);
         setTyped('');
         setBusy(true);
-        setTurns((now) => [...now, { question: words, answer: null, home: home?.id ?? null }]);
+        setTurns((now) => [...now, { question: words, answer: null, home: home?.id ?? null, stay: stay?.id ?? null }]);
         const answer = await sendForm<Answer>('/assistant/ask', { question: words, ...place, chat, office, at: office ? window.location.pathname.slice(0, 200) : null, before: before?.question ?? null, search: before?.answer?.search ?? {}, talk: turns.filter((one) => one.answer).slice(-6).map((one) => ({ q: one.question, a: (one.answer?.text ?? '').slice(0, 1400) })) });
         setBusy(false);
         setTurns((now) => now.map((one, index) => (index === now.length - 1 ? { ...one, answer: answer.ok ? answer.answer : null, problem: answer.ok ? undefined : Object.values(answer.errors)[0] } : one)));
@@ -155,8 +157,8 @@ function Panel({ home, page, rental, office, close }: { home: { id: number; addr
         router.reload();
         return null;
     };
-    const hand = (turn: Turn, kind: 'book' | 'ask' | 'desk') => { if (turn.answer) void postJson(`/assistant/answers/${turn.answer.id}`, kind === 'book' ? { visit: true } : { handed: true }); setForm({ kind, words: turn.question }); };
-    const ideas = office ? jobs.filter(([href]) => menu?.some((one) => one.href === href)).map(([, words]) => words) : home ? ['When can I see it?', 'What is the price?', 'How big is the land?'] : page ? [`What homes does ${page.name.split(' ')[0]} have?`, 'I want to sell my home', 'Can someone call me?'] : works.includes(role?.key ?? '') ? ['Who should I call first?', 'What do I do today?', 'How do I connect my CRM?'] : role?.key === 'admin' ? ['How do refunds work?', 'What does it cost to list a home?'] : assistantCalls ? ['3 bed homes under $800k', 'I want to sell my home', 'How do I join?'] : ['3 bed homes under $800k', 'What does it cost to list a home?', 'How do I book a visit?'];
+    const hand = (turn: Turn, kind: 'book' | 'ask' | 'desk' | 'owner') => { if (turn.answer) void postJson(`/assistant/answers/${turn.answer.id}`, kind === 'book' ? { visit: true } : { handed: true }); setForm({ kind, words: turn.question }); };
+    const ideas = office ? jobs.filter(([href]) => menu?.some((one) => one.href === href)).map(([, words]) => words) : stay ? ['How far is the beach?', 'Is there parking?', 'Can I bring my dog?'] : home ? ['When can I see it?', 'What is the price?', 'How big is the land?'] : page ? [`What homes does ${page.name.split(' ')[0]} have?`, 'I want to sell my home', 'Can someone call me?'] : works.includes(role?.key ?? '') ? ['Who should I call first?', 'What do I do today?', 'How do I connect my CRM?'] : role?.key === 'admin' ? ['How do refunds work?', 'What does it cost to list a home?'] : assistantCalls ? ['3 bed homes under $800k', 'I want to sell my home', 'How do I join?'] : ['3 bed homes under $800k', 'What does it cost to list a home?', 'How do I book a visit?'];
     // What fits after the last answer; otherwise what they did not ask yet.
     // While a button waits for a yes or a no, nothing else asks for attention.
     const waits = (turns.at(-1)?.answer?.plans ?? []).length > 0 && !turns.at(-1)?.done;
@@ -166,30 +168,31 @@ function Panel({ home, page, rental, office, close }: { home: { id: number; addr
     return (
         <>
             <dialog ref={box} aria-label="Ask SRE" onClose={(event) => { if (event.target === box.current) close(); }} className="m-0 mt-auto flex h-[92dvh] max-h-none w-full max-w-none flex-col overflow-hidden rounded-t-2xl bg-surface text-ink shadow-2xl backdrop:bg-black/50 sm:mr-6 sm:mb-6 sm:ml-auto sm:h-[min(41rem,calc(100dvh-3rem))] sm:w-[24.5rem] sm:rounded-2xl sm:backdrop:bg-black/25">
-                <div className="flex items-center gap-3 bg-[linear-gradient(115deg,#0b4fc4,#0d6efd)] px-4 py-3 text-white"><span aria-hidden className="relative grid size-10 shrink-0 place-items-center rounded-pill bg-white text-action"><ChatMark size={23} /><span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-pill border-2 border-[#0b5bd6] bg-[#35c98a]" /></span><div className="min-w-0 flex-1"><h2 className="text-[1.0625rem] leading-tight font-bold">Ask SRE</h2><p className="truncate text-[0.8125rem] text-white/90">{home ? `About ${home.address}` : office ? 'Answers, and does it for you' : 'AI assistant, with people behind it'}</p></div>{turns.length > 0 && <button type="button" onClick={() => setKept(fresh(who))} aria-label="Start again" title="Start again" className="grid size-11 place-items-center rounded-control hover:bg-white/15"><RotateCcw size={19} aria-hidden /></button>}<button type="button" onClick={() => box.current?.close()} aria-label="Close" className="-mr-2 grid size-11 place-items-center rounded-control hover:bg-white/15"><X size={22} aria-hidden /></button></div>
+                <div className="flex items-center gap-3 bg-[linear-gradient(115deg,#0b4fc4,#0d6efd)] px-4 py-3 text-white"><span aria-hidden className="relative grid size-10 shrink-0 place-items-center rounded-pill bg-white text-action"><ChatMark size={23} /><span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-pill border-2 border-[#0b5bd6] bg-[#35c98a]" /></span><div className="min-w-0 flex-1"><h2 className="text-[1.0625rem] leading-tight font-bold">Ask SRE</h2><p className="truncate text-[0.8125rem] text-white/90">{stay ? `About ${stay.name}` : home ? `About ${home.address}` : office ? 'Answers, and does it for you' : 'AI assistant, with people behind it'}</p></div>{turns.length > 0 && <button type="button" onClick={() => setKept(fresh(who))} aria-label="Start again" title="Start again" className="grid size-11 place-items-center rounded-control hover:bg-white/15"><RotateCcw size={19} aria-hidden /></button>}<button type="button" onClick={() => box.current?.close()} aria-label="Close" className="-mr-2 grid size-11 place-items-center rounded-control hover:bg-white/15"><X size={22} aria-hidden /></button></div>
                 <div ref={last} className="min-h-0 flex-1 scroll-py-4 overflow-y-auto overscroll-contain px-4 py-4 text-[0.9375rem] leading-normal [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]" role="log" aria-live="polite" aria-busy={busy}>
-                    {turns.length === 0 && <div className="mb-4 flex items-end gap-2"><Speaker /><Bubble><p>{home ? 'Hi. Ask me anything about this home.' : page ? `Hi. Ask me about ${page.name} and the homes they sell.` : office || works.includes(role?.key ?? '') || role?.key === 'admin' ? 'Hi. Ask me about your work, or tell me what to do.' : 'Hi. Ask me about homes, prices, or how something here works.'}</p></Bubble></div>}
-                    {turns.map((turn, index) => <Said key={index} turn={turn} here={home?.id ?? null} help={help} vote={vote} act={(plan) => act(index, plan)} person={hand} call={(to) => setCalling({ ...to, words: turn.question })} />)}
+                    {turns.length === 0 && <div className="mb-4 flex items-end gap-2"><Speaker /><Bubble><p>{stay ? `Hi. Ask me anything about this home. What I do not know goes to ${stay.host}, the owner.` : home ? 'Hi. Ask me anything about this home.' : page ? `Hi. Ask me about ${page.name} and the homes they sell.` : office || works.includes(role?.key ?? '') || role?.key === 'admin' ? 'Hi. Ask me about your work, or tell me what to do.' : 'Hi. Ask me about homes, prices, or how something here works.'}</p></Bubble></div>}
+                    {turns.map((turn, index) => <Said key={index} turn={turn} here={home?.id ?? null} stay={stay?.id ?? null} help={help} vote={vote} act={(plan) => act(index, plan)} person={hand} call={(to) => setCalling({ ...to, words: turn.question })} />)}
                     {!busy && !waits && (turns.length === 0 || next.length > 0) && <ul className="flex flex-wrap justify-end gap-2" aria-label={turns.length === 0 ? 'Questions to start with' : 'Ask next'}>{next.map((one) => <li key={one}><button type="button" onClick={() => void ask(one)} className="min-h-11 rounded-2xl border border-action bg-surface px-3.5 py-1.5 text-left text-sm font-medium text-action-dark transition hover:bg-action hover:text-white">{one}</button></li>)}</ul>}
                 </div>
                 {person && <div className="flex items-center gap-3 border-t border-line bg-canvas px-4 py-2.5"><Face name={person.name} photo={person.photo} /><p className="min-w-0 flex-1 leading-tight"><strong className="block truncate">{person.name}</strong><span className="text-sm text-ink-soft">can call you</span></p><Button className="shrink-0 px-4" onClick={() => setCalling({ kind: person.kind, id: person.id, about: person.about, words: turns.at(-1)?.question ?? '' })}>Book a call</Button></div>}
                 <form onSubmit={send} className="border-t border-line px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{voice.state === 'on' || voice.state === 'wait' ? <VoiceOn voice={voice} /> : <div className="relative"><textarea ref={field} rows={1} aria-label="Your question" maxLength={500} value={typed} onChange={(event) => { setTyped(event.target.value); voice.clear(); }} placeholder={office ? 'Ask, or tell me what to do' : 'Ask anything'} className="block max-h-36 min-h-12 w-full resize-none overflow-y-auto rounded-3xl py-3 leading-6 [field-sizing:content] border border-line-strong bg-canvas pr-14 [&:has(+[aria-label=Speak])]:pr-25 pl-4.5 text-base placeholder:text-ink-soft focus:bg-surface sm:text-[0.9375rem]" onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void ask(typed); } }} />{speaks && <VoiceButton voice={voice} disabled={busy} />}<button type="submit" disabled={busy || typed.trim().length < 2} aria-label="Send" className="absolute right-1 bottom-1 grid size-10 place-items-center rounded-pill bg-action text-white disabled:opacity-40"><ArrowUp size={20} aria-hidden /></button></div>}{voice.problem && <p role="alert" className="mt-1.5 text-center text-sm font-medium text-bad">{voice.problem}</p>}<p className="mt-1.5 text-center text-xs text-ink-soft">{voice.state !== 'off' ? 'OpenAI turns your voice into words. We do not keep the sound.' : home || page ? 'AI can be wrong. The agent may see questions, without your name.' : 'AI can be wrong. Never type a password or a card number.'}{speaks && voice.state === 'off' && ' Speech goes to OpenAI.'}</p></form>
             </dialog>
             {home && <><BookDialog home={home.id} address={home.address} first={null} open={form?.kind === 'book'} onClose={() => setForm(null)} /><AskDialog open={form?.kind === 'ask'} onClose={() => setForm(null)} title={home.address} kind="home" id={home.id} rental={rental} words={form?.words} /></>}
+            {stay && form?.kind === 'owner' && <OwnerDialog stay={stay} words={form.words} open onClose={() => setForm(null)} />}
             <CallDialog to={calling} words={calling?.words} onClose={() => setCalling(null)} {...place} chat={chat} />
-            <Dialog title="Ask a person at SRE" open={form?.kind === 'desk'} onClose={() => setForm(null)}><AskDesk title={form?.words} done={() => setForm(null)} /></Dialog>
+            <Dialog title="Ask a person at SRE" open={form?.kind === 'desk'} onClose={() => setForm(null)}><AskDesk title={form?.words} inStays={inStays} toOwner={stay ? (words) => setForm({ kind: 'owner', words }) : undefined} done={() => setForm(null)} /></Dialog>
         </>
     );
 }
 
-function Said({ turn, here, help, vote, act, person, call }: { turn: Turn; here: number | null; help: boolean; vote: (id: number, helped: boolean) => void; act: (plan: Plan | null) => Promise<string | null>; person: (turn: Turn, kind: 'book' | 'ask' | 'desk') => void; call: (to: CallTo) => void }) {
+function Said({ turn, here, stay, help, vote, act, person, call }: { turn: Turn; here: number | null; stay: number | null; help: boolean; vote: (id: number, helped: boolean) => void; act: (plan: Plan | null) => Promise<string | null>; person: (turn: Turn, kind: 'book' | 'ask' | 'desk' | 'owner') => void; call: (to: CallTo) => void }) {
     const { answer } = turn;
     // A button for another home would open the wrong form, so it goes when that page goes.
-    const steps = answer?.steps.filter((one) => one.kind === 'link' || turn.home === here) ?? [];
+    const steps = answer?.steps.filter((one) => one.kind === 'link' || (one.kind === 'owner' ? turn.stay === stay : turn.home === here)) ?? [];
     // One page to read more, and only when it says more than the answer did. No list of links.
     const read = answer?.sources.find((one) => one.href.startsWith('/help/') || (answer.state === 'found' && answer.homes.length === 0 && one.href.startsWith('/faqs'))) ?? null;
     const wish = answer?.call ?? null;
-    const desk = help && wish?.kind !== 'sre' && answer?.state !== 'found' && !answer?.note && !steps.some((one) => one.kind === 'ask');
+    const desk = help && wish?.kind !== 'sre' && answer?.state !== 'found' && !answer?.note && !steps.some((one) => one.kind === 'ask' || one.kind === 'owner');
     return (
         <div data-turn className="mb-4">
             <p className="ml-auto w-fit max-w-[82%] rounded-2xl rounded-br-md bg-action px-3.5 py-2 text-white wrap-anywhere">{turn.question}</p>
@@ -206,7 +209,7 @@ function Said({ turn, here, help, vote, act, person, call }: { turn: Turn; here:
                     {answer.items.length > 0 && <ol className="mt-2">{answer.items.map((one) => <li key={one.href + one.title}><Link href={one.href} className="flex min-h-12 items-center gap-3 border-t border-line py-2 first:border-0 hover:text-action-dark"><span className="min-w-0 flex-1"><strong className="block font-semibold wrap-anywhere">{one.title}</strong><span className="block text-sm text-ink-soft">{one.detail}</span></span><span className="shrink-0 text-sm font-semibold text-action-dark">{one.action}</span></Link></li>)}</ol>}
                     {(steps.length > 0 || desk || wish || read) && <div className="mt-2.5 flex flex-wrap gap-2">
                         {wish && <button type="button" onClick={() => call(wish)} className={`${pill} border-action bg-action text-white hover:bg-action-dark`}>{wish.label}</button>}
-                        {steps.map((one, index) => { const look = `${pill} ${index === 0 && !wish ? 'border-action bg-action text-white hover:bg-action-dark' : quiet}`; return one.kind !== 'link' ? <button key={one.label} type="button" onClick={() => person(turn, one.kind as 'book' | 'ask')} className={look}>{one.label}</button> : one.href?.startsWith('http') ? <a key={one.label} href={one.href} target="_blank" rel="noopener" className={look}>{one.label}</a> : <Link key={one.label} href={one.href ?? '/'} className={look}>{one.label}</Link>; })}
+                        {steps.map((one, index) => { const look = `${pill} ${index === 0 && !wish ? 'border-action bg-action text-white hover:bg-action-dark' : quiet}`; return one.kind !== 'link' ? <button key={one.label} type="button" onClick={() => person(turn, one.kind as 'book' | 'ask' | 'owner')} className={look}>{one.label}</button> : one.href?.startsWith('http') ? <a key={one.label} href={one.href} target="_blank" rel="noopener" className={look}>{one.label}</a> : <Link key={one.label} href={one.href ?? '/'} className={look}>{one.label}</Link>; })}
                         {read && <Link href={read.href} className={`${pill} ${quiet}`}>Read more</Link>}
                         {desk && <button type="button" onClick={() => person(turn, 'desk')} className={`${pill} ${quiet}`}>Ask a person</button>}
                     </div>}

@@ -21,10 +21,10 @@ type Words = Record<string, string>;
 type Stay = {
     id: number; slug: string; name: string; status: Status; reason: string | null; address: string; nextLinks: { site_link: string | null; pay_link: string | null } | null; proof: string[]; needsNumber: boolean;
     title: string | null; about: string | null; kind: string | null; is_room: boolean; unit: string | null; street_number: string | null; street: string | null; suburb: string | null; state: string | null; postcode: string | null;
-    guests: number | null; bedrooms: number | null; beds: number | null; baths: number | null; cars: number | null; features: string[]; prices: Record<string, number>; asks_longer: boolean; cleaning: number | null; bond: number | null; min_nights: number;
+    guests: number | null; bedrooms: number | null; beds: number | null; baths: number | null; cars: number | null; features: string[]; distances: Record<string, string>; prices: Record<string, number>; asks_longer: boolean; cleaning: number | null; bond: number | null; min_nights: number;
     pays: string | null; pay_at_home: boolean; part: number | null; now_off: number | null; cancel: string | null; cancel_words: string | null; site_link: string | null; pay_link: string | null; arrive: string; leave: string; early_from: string | null; early_price: number | null; late_until: string | null; late_price: number | null; house_rules: string | null; registration: string | null; video: string | null; tour: string | null; private_notes: string | null; right: string | null;
 };
-type Lists = { kinds: string[]; rooms: string[]; features: Record<string, string[]>; pays: Words; cancel: Words; rights: Words };
+type Lists = { kinds: string[]; rooms: string[]; features: Record<string, string[]>; near: string[]; pays: Words; cancel: Words; rights: Words };
 type Props = { stay: Stay; photos: Shot[]; missing: Record<string, string[]>; lists: Lists; terms: Terms; agreed: string | null; me: string; ai: AiOffer; stripe: 'ready' | 'open' | null };
 
 const steps = [['place', 'The place'], ['photos', 'Photos'], ['features', 'What it has'], ['price', 'Price'], ['rules', 'Booking'], ['check', 'Send']] as const;
@@ -74,9 +74,9 @@ export default function EditStay(props: Props) {
             <div className="mt-5 flex flex-wrap gap-2.5">
                 {(stay.status === 'live' || stay.status === 'off' || stay.status === 'unpaid') && <ButtonLink look="line" href="/host/fees">{stay.status === 'live' ? 'Fee, boost and pause' : stay.status === 'off' ? 'Bring it back' : 'Pay and show it again'}</ButtonLink>}
                 {stay.title !== null && <Button look="line" onClick={() => router.post(`/host/stays/${stay.id}/copy`)}>Make a copy</Button>}
-                <Button look="line" className="text-bad" onClick={() => setLeaving(true)}>Delete</Button>
+                <Button look="line" className="text-bad" onClick={() => setLeaving(true)}>Delete this property</Button>
             </div>
-            <Dialog title="Delete this stay?" open={leaving} onClose={() => setLeaving(false)}><p>The stay goes away with its photos and papers, for good. To stop for a while, take it off the site instead.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setLeaving(false)}>Keep it</Button><Button look="danger" onClick={() => router.delete(`/host/stays/${stay.id}`)}>Delete</Button></div></Dialog>
+            <Dialog title="Delete this property?" open={leaving} onClose={() => setLeaving(false)}><p>It goes away with its photos and papers, for good. To stop for a while, take it off the site instead.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setLeaving(false)}>Keep it</Button><Button look="danger" onClick={() => router.delete(`/host/stays/${stay.id}`)}>Delete</Button></div></Dialog>
         </>
     );
 }
@@ -179,12 +179,13 @@ function PhotoStep({ stay, photos, lists, back, next }: StepProps) {
 }
 
 function FeatureStep({ stay, lists, back, next }: StepProps) {
-    const form = useStep(stay, { features: stay.features }, next);
+    const form = useStep(stay, { features: stay.features, distances: Object.fromEntries(lists.near.map((one) => [one, stay.distances[one] ?? ''])) as Record<string, string> }, next);
     const [find, setFind] = useState('');
     const { features } = form.data;
     const groups = Object.entries(lists.features).map(([group, all]) => [group, all.filter((one) => one.toLowerCase().includes(find.trim().toLowerCase()))] as const).filter(([, all]) => all.length > 0);
     return (
         <form className="space-y-5" onSubmit={form.submit}>
+            <fieldset><legend className="text-lg font-bold">How far is it?</legend><p className="mb-3 text-ink-soft">Guests ask this most. What you write here, Ask SRE answers for you. Leave out what does not fit.</p><div className="grid gap-4 sm:grid-cols-2">{lists.near.map((one, at) => <TextField key={one} label={one} maxLength={60} placeholder={at === 0 ? 'Such as 5 minutes on foot' : at === 4 ? 'Such as 1 hour by car' : undefined} value={form.data.distances[one] ?? ''} onChange={(event) => form.setData('distances', { ...form.data.distances, [one]: event.target.value })} error={form.errors[`distances.${one}`]} />)}</div></fieldset>
             <label className="relative block"><span className="sr-only">Find a feature</span><Search size={20} aria-hidden className="absolute top-3.5 left-3.5 text-ink-soft" /><input value={find} onChange={(event) => setFind(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }} placeholder="Find, such as pool" className="min-h-12 w-full rounded-control border border-line-strong bg-surface pr-3 pl-11" /></label>
             <p role="status" className="font-medium">{features.length} chosen</p>
             {groups.length === 0 && <p className="py-4 text-center text-ink-soft">Nothing found. Write it in the words about the place.</p>}

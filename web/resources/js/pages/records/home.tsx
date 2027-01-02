@@ -71,9 +71,9 @@ export default function PropertyCard({ home, about, done, rooms, totals, kinds, 
                     {about.plan !== 'keep' && <><div><p className="font-semibold">When?</p><div className="mt-2 flex flex-wrap gap-2">{Object.entries(whens).map(([key, label]) => <button key={key} type="button" aria-pressed={home.facts.sell_when === key} onClick={() => save(at, { sell_when: key })} className={`min-h-11 rounded-pill px-4 ${home.facts.sell_when === key ? 'bg-action font-semibold text-white' : 'ring-1 ring-line-strong hover:bg-canvas'}`}>{label}</button>)}</div></div><div className="grid grid-cols-2 gap-3"><Box at={at} name="price_from" label={about.plan === 'lease' ? 'Rent a week from, $' : 'Price from, $'} value={about.price_from} isNumber /><Box at={at} name="price_to" label="To, $" value={about.price_to} isNumber /></div><p className="text-ink-soft">Your own idea of it. We never say what a home is worth.</p></>}
                     </>)}
             </div>
-            <p className="mt-6 text-center"><TextButton className="text-bad" onClick={() => setGoing(true)}>Take this home away</TextButton></p>
+            <p className="mt-6 text-center"><TextButton className="text-bad" onClick={() => setGoing(true)}>Delete this property</TextButton></p>
             <Dialog title="Add a room" open={adding} onClose={() => setAdding(false)}><AddRoom at={at} kinds={kinds} /></Dialog>
-            <Dialog title="Take this home away?" open={going} onClose={() => setGoing(false)}><p>All rooms, photos and receipts of {home.address} go too. Nobody can bring them back.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setGoing(false)}>Keep it</Button><Button look="danger" onClick={() => router.delete(at, { onFinish: () => setGoing(false) })}>Take it away</Button></div></Dialog>
+            <Dialog title="Delete this property?" open={going} onClose={() => setGoing(false)}><p>All rooms, photos and receipts of {home.address} go too. Nobody can bring them back.</p><div className="mt-5 grid grid-cols-2 gap-2.5"><Button look="line" onClick={() => setGoing(false)}>Keep it</Button><Button look="danger" onClick={() => router.delete(at, { onFinish: () => setGoing(false) })}>Delete</Button></div></Dialog>
         </>
     );
 }

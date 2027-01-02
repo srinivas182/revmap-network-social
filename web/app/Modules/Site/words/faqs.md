@@ -46,6 +46,40 @@ Open Integrations in your account and connect your CRM, or add a ReaXML file. La
 
 Yes. Press Add listing, and follow six short steps.
 
+## Stays
+
+### What is a stay?
+
+A holiday home, or a room in one, for a few nights or longer. Its owner advertises it here.
+
+### What does Social Real Estate do, and what not?
+
+We advertise the home. We do not own, manage, insure or guard it, and we are not the police. The owner answers for the home, the price, refunds and the bond. In danger, call 000.
+
+### How do I book?
+
+Choose your nights on the page of the home. You see the whole price, and then you book. With a card you are booked at once. When you pay at the property, the owner says yes first.
+
+### Who do I pay?
+
+The owner. We never hold the money.
+
+### I have a question about a home. Who answers?
+
+Its owner. Press "Ask the owner" on the page. You need no account.
+
+### What if I cancel?
+
+The owner sets the rule, and the page shows it before you book. A refund comes from the owner. Your rights under Australian consumer law stay the same.
+
+### What does it cost to advertise my holiday home?
+
+A fixed price a week for each home. The [price page](/prices) shows it. We take no commission from your bookings.
+
+### What do I need before my home goes on the site?
+
+Five photos, a paper that shows your right to let it, and a registration number where your state asks for one. Please check the rules of your state and council, and your insurance.
+
 ## Adverts
 
 ### Who can advertise?

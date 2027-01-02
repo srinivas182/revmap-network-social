@@ -53,6 +53,7 @@ final class PeopleModule extends Module
         return [
             new MenuItem('Approvals', '/admin/approvals', 'checks', 13, StaffArea::Approvals),
             new MenuItem('People', '/admin/people', 'people', 14, StaffArea::People),
+            new MenuItem('Agencies', '/admin/agencies', 'team', 14, StaffArea::People),
             new MenuItem('Role rules', '/admin/modules?only=people', 'switches', 14, StaffArea::Switches),
             new MenuItem('SRE team', '/admin/team', 'team', 65, StaffArea::Team),
         ];

@@ -10,6 +10,7 @@ use App\Modules\Stays\GuestsController;
 use App\Modules\Stays\HelpController;
 use App\Modules\Stays\HostController;
 use App\Modules\Stays\PricesController;
+use App\Modules\Stays\QuestionsController;
 use App\Modules\Stays\ReviewsController;
 use App\Modules\Stays\SearchController;
 use App\Modules\Stays\StayController;
@@ -23,6 +24,7 @@ Route::middleware('module:module.stays')->controller(StayController::class)->gro
     Route::get('/trips/in', [TripsController::class, 'in'])->middleware('throttle:places');
     Route::get('/trips/new', [TripsController::class, 'start'])->middleware('throttle:places');
     Route::get('/stays/{slug}', 'show')->where('slug', '[a-z0-9-]{1,120}');
+    Route::post('/stays/{id}/ask', [QuestionsController::class, 'ask'])->whereNumber('id')->middleware('throttle:form');
     Route::post('/report/stay/{id}', 'report')->whereNumber('id')->middleware('throttle:form');
 });
 
@@ -62,6 +64,9 @@ Route::middleware(['auth', 'module:module.stays'])->group(function (): void {
             Route::post('/guests/{id}/review', [ReviewsController::class, 'owner'])->middleware('throttle:form');
             Route::post('/reviews/{id}/answer', [ReviewsController::class, 'answer'])->middleware('throttle:form');
         });
+        Route::get('/questions', [QuestionsController::class, 'index']);
+        Route::post('/questions/{id}', [QuestionsController::class, 'answer'])->whereNumber('id')->middleware('throttle:form');
+        Route::delete('/questions/{id}', [QuestionsController::class, 'close'])->whereNumber('id')->middleware('throttle:form');
         Route::get('/numbers', [HelpController::class, 'numbers']);
         Route::post('/stays/{id}/draft', [HelpController::class, 'draft'])->whereNumber('id')->middleware('throttle:form');
         Route::post('/stays/{id}/improve', [HelpController::class, 'improve'])->whereNumber('id')->middleware('throttle:form');
