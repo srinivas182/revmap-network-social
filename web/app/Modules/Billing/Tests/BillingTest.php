@@ -25,6 +25,7 @@ use App\Modules\Billing\Product;
 use App\Modules\Billing\Refunds;
 use App\Modules\Billing\Rule;
 use App\Modules\Integrations\Contracts\Credentials;
+use App\Modules\Integrations\Contracts\ServiceNotes;
 use App\Modules\Listings\Contracts\IncomingListing;
 use App\Modules\Listings\Contracts\ListingIntake;
 use App\Modules\Listings\Contracts\PublicHomes;
@@ -1010,4 +1011,16 @@ it('shows an agent and HQ what waits for the monthly bill of the agency, since n
     expect($this->actingAs($this->admin)->get('/admin/invoices')->inertiaProps('coming'))->toHaveCount(3)->and($this->get('/admin/invoices?search=nobody')->inertiaProps('coming'))->toBe([])->and($this->get('/admin/invoices?kind=early')->inertiaProps('coming'))->toBe([]);
     ($this->on)('2027-03-01');
     expect($this->get('/admin/invoices')->inertiaProps('coming'))->toBe([])->and(Bill::query()->whereNotNull('number')->sole()->total)->toBe(77000);
+});
+
+it('says nothing about the secret while Stripe is switched off', function (): void {
+    app()->instance(Credentials::class, new class implements Credentials
+    {
+        public function for(string $service): ?array
+        {
+            return null;
+        }
+    });
+    $this->call('POST', '/stripe/news', server: ['HTTP_STRIPE_SIGNATURE' => 't='.now()->getTimestamp().',v1='.str_repeat('a', 64)], content: '{}')->assertStatus(503);
+    expect(app(ServiceNotes::class)->has('stripe'))->toBeFalse();
 });

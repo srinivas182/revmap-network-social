@@ -50,6 +50,30 @@ final class Record extends Model
         return ['features' => 'array', 'price_from' => 'integer', 'price_to' => 'integer', 'house_m2' => 'integer', 'hot_water_count' => 'integer', 'reviewed_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime'];
     }
 
+    public const MOST_ROOMS = 60;
+
+    /** One more room at the end, or null when the home is full. A second one of a kind gets a number. */
+    public function addRoom(string $kind, ?string $name = null): ?Room
+    {
+        if ($this->rooms->count() >= self::MOST_ROOMS || $kind === '') {
+            return null;
+        }
+
+        $same = $this->rooms->where('kind', $kind)->count();
+        $room = $this->rooms()->create(['kind' => mb_substr($kind, 0, 30), 'name' => $name ?? ($same === 0 ? null : mb_substr($kind.' '.($same + 1), 0, 40)), 'position' => (int) $this->rooms->max('position') + 1]);
+        $this->rooms->push($room);
+
+        return $room;
+    }
+
+    /** @param list<int> $ids as they stand on the page, the first one first */
+    public function orderPhotos(array $ids): void
+    {
+        foreach ($ids as $at => $id) {
+            $this->photos()->whereKey($id)->update(['position' => $at + 1]);
+        }
+    }
+
     /** @return HasMany<Room, $this> */
     public function rooms(): HasMany
     {
@@ -59,7 +83,7 @@ final class Record extends Model
     /** @return HasMany<Photo, $this> */
     public function photos(): HasMany
     {
-        return $this->hasMany(Photo::class)->orderBy('id');
+        return $this->hasMany(Photo::class)->orderBy('position')->orderBy('id');
     }
 
     /** @return HasMany<Thing, $this> */

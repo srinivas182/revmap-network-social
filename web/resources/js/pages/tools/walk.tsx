@@ -4,13 +4,13 @@ import { MarkFace, markWords } from '@/ui/mark-face';
 import { Button } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
 import type { Mark } from './keep';
-import { isOwnRoom, mayBeMissing, spotOf, thingsOf, type Parts } from './look';
+import { isOwnRoom, mayBeMissing, thingsOf, type Parts } from './look';
 import { Talk } from './talk';
 import { photoOf, type Keeper } from './use-check';
 
 type Props = { at: string; address: string; photos: string[]; parts: Parts; part: string; first?: string; keeper: Keeper; done: () => void };
 
-/** One question on each screen, over a photo that moves to what it asks about. One press, and it goes on by itself. */
+/** One question on each screen, over one photo of the home that stands still (Wes, 2 January 2027). One press, and it goes on by itself. */
 export function Walk({ at, address, photos, parts, part, first, keeper, done }: Props) {
     const { now, put, took } = keeper;
     const things = thingsOf(part, parts, now.items);
@@ -29,10 +29,8 @@ export function Walk({ at, address, photos, parts, part, first, keeper, done }: 
     const one = now.items[key];
     const own = keeper.photos.filter((photo) => photo.item === key);
     const front = keeper.photos.find((photo) => photo.item === 'front');
-    const last = own[own.length - 1];
-    // The buyer's own photo of this thing is better than any other.
-    const picture = last ? photoOf(last) : (front ? photoOf(front) : photos[0]);
-    const [x, y, near] = own.length > 0 ? [50, 50, 1] : spotOf(key);
+    // The same photo for every question, so only the words change. What the buyer takes stands below as small photos.
+    const picture = front ? photoOf(front) : photos[0];
     const go = (to: number) => { if (wait.current) clearTimeout(wait.current); setNoting(false); if (to >= things.length) done(); else { setStep(Math.max(0, to)); title.current?.focus({ preventScroll: true }); } };
     const mark = (value: Mark) => {
         const again = one?.mark === value;
@@ -46,7 +44,7 @@ export function Walk({ at, address, photos, parts, part, first, keeper, done }: 
         <section data-full aria-label={`${parts[part]?.title}: ${address}`} className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-surface lg:static lg:z-auto lg:grid lg:h-[calc(100dvh-9.5rem)] lg:min-h-150 lg:grid-cols-[1fr_27rem] lg:rounded-3xl lg:border lg:border-line lg:shadow-sm">
             <input ref={camera} type="file" accept="image/*" capture="environment" multiple className="hidden" aria-hidden tabIndex={-1} onChange={(event) => { void took(event.target.files, shooting.current).then(() => { if (camera.current) camera.current.value = ''; }); }} />
             <div className="relative min-h-0 flex-1 overflow-hidden bg-[#14263f] lg:h-full">
-                {picture ? <img src={picture} alt="" className="absolute inset-0 size-full object-cover transition-[transform,object-position] duration-700 ease-out" style={{ objectPosition: `${x}% ${y}%`, transformOrigin: `${x}% ${y}%`, transform: `scale(${near})` }} />
+                {picture ? <img src={picture} alt="" className="absolute inset-0 size-full object-cover" />
                     : <div className="absolute inset-0 grid place-items-center bg-linear-to-b from-[#1b3f6e] to-[#14263f] text-center text-white"><div><House size={76} aria-hidden className="mx-auto opacity-60" /><button type="button" onClick={() => shoot('front')} className="mt-4 inline-flex min-h-12 items-center gap-2.5 rounded-pill bg-white px-5 font-semibold text-ink"><Camera size={20} aria-hidden />Take a photo of the front</button></div></div>}
                 <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-linear-to-b from-[#0b1220]/75 to-transparent" />
                 <div className="absolute inset-x-4 top-[max(0.9rem,env(safe-area-inset-top))] text-white">

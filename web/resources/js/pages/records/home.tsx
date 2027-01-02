@@ -1,14 +1,15 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useRef, useState, type ReactNode } from 'react';
 import { formatNumber } from '@/lib/format';
-import { Button } from '@/ui/button';
+import { Button, ButtonLink } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
 import { Fold } from '@/ui/fold';
-import { ArrowLeft, ArrowRight, Camera, Check, House, Lock, Plug, Plus } from '@/ui/icons';
+import { ArrowLeft, ArrowRight, Camera, Check, Grip, House, Images, Lock, Plug, Plus } from '@/ui/icons';
 import { TextButton } from '@/ui/text-button';
 import { say } from '@/ui/toast';
-import { addPhoto, photoAt, save, type Choices } from './parts';
+import { addPhoto, photoAt, save, type Choices, type Kinds } from './parts';
+import { KindPicker } from './kinds';
 import { DoneRing, Pick } from './pick';
 import { ForOwner, MyAgent, type Agent, type Gift } from './agent';
 import { News, type Fresh } from './news';
@@ -18,9 +19,9 @@ type Room = { id: number; kind: string; title: string; done: number; missing: st
 type About = { plan: string; price_from: number | null; price_to: number | null; house_m2: number | null; garden: string | null; hot_water: string | null; hot_water_count: number | null; solar: string | null; electricity: string | null; gas: string | null; features: string[] };
 type Facts = { category: string; beds: number | null; baths: number | null; cars: number | null; land_m2: number | null; hope: number | null; sell_when: string };
 type Pick2 = Omit<ShareProps, 'at' | 'rooms' | 'listing'>;
-type Props = { home: { id: number; address: string; facts: Facts; listing: number | null; front: string | null }; about: About; done: number; rooms: Room[]; totals: { photos: number; things: number; receipts: number; paid: number }; kinds: string[]; choices: Choices; plans: Record<string, string>; whens: Record<string, string>; isOld: boolean; news: Fresh | null; gift: Gift | null; agent: Agent | null; features: { label: string; items: string[] }[] } & Pick2;
+type Props = { home: { id: number; address: string; facts: Facts; listing: number | null; front: string | null }; about: About; done: number; rooms: Room[]; totals: { photos: number; things: number; receipts: number; paid: number }; kinds: Kinds; loose: number; canSort: boolean; choices: Choices; plans: Record<string, string>; whens: Record<string, string>; isOld: boolean; news: Fresh | null; gift: Gift | null; agent: Agent | null; features: { label: string; items: string[] }[] } & Pick2;
 
-export default function PropertyCard({ home, about, done, rooms, totals, kinds, choices, plans, whens, features, isOld, news, helpers, helps, draft, shots, canSell, isSeller, gift, agent }: Props) {
+export default function PropertyCard({ home, about, done, rooms, totals, kinds, choices, plans, whens, features, isOld, news, helpers, helps, draft, shots, canSell, isSeller, gift, agent, loose, canSort }: Props) {
     const [adding, setAdding] = useState(false);
     const [going, setGoing] = useState(false);
     const [open, setOpen] = useState('');
@@ -47,7 +48,8 @@ export default function PropertyCard({ home, about, done, rooms, totals, kinds, 
             {!gift && isOld && <section className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-warn-soft px-4 py-3 sm:px-5"><p className="min-w-0 flex-1 basis-64"><strong className="block text-lg">Is your Property Card still right?</strong>A year has gone. Anything new, sold or broken?</p><Button onClick={() => router.post(`${at}/review`, {}, { preserveScroll: true })}>Yes, still right</Button></section>}
             {next && next.done < 100 && <Link href={`${at}/rooms/${next.id}`} className="mt-4 flex min-h-16 items-center gap-3 rounded-2xl bg-action-soft px-4 py-3 font-semibold text-action-dark sm:px-5"><span className="min-w-0 flex-1 text-lg">Next: {next.title}<span className="block text-base font-normal text-ink">Add {next.missing.slice(0, 2).join(' and ')}</span></span><ArrowRight size={24} aria-hidden /></Link>}
 
-            <h2 className="mt-7 mb-3 text-2xl font-bold">Rooms</h2>
+            <div className="mt-7 mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="text-2xl font-bold">Rooms</h2><div className="flex flex-wrap gap-2.5 max-sm:w-full max-sm:*:flex-1"><ButtonLink href={`${at}/photos`} className="min-h-12 rounded-2xl"><Images size={20} aria-hidden />Add many photos</ButtonLink><ButtonLink href={`${at}/photos#rooms`} look="line" className="min-h-12 rounded-2xl"><Grip size={19} aria-hidden />Sort</ButtonLink></div></div>
+            {loose > 0 && <Link href={`${at}/photos`} className="mb-3 flex min-h-14 items-center gap-3 rounded-2xl bg-warn-soft px-4 py-3 font-semibold"><span className="flex-1">{loose === 1 ? 'One photo has' : `${loose} photos have`} no room yet</span><ArrowRight size={21} aria-hidden /></Link>}
             <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">{rooms.map((one) => <li key={one.id}><Link href={`${at}/rooms/${one.id}`} className="group relative block h-44 overflow-hidden rounded-3xl bg-linear-to-b from-[#34587f] to-[#14263f] text-white outline-offset-3 sm:h-52">
                 {one.photo ? <img src={photoAt(one.photo, true)} alt="" loading="lazy" className="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-104" /> : <Camera size={42} aria-hidden className="absolute top-2/5 left-1/2 -translate-1/2 opacity-60" />}
                 <span aria-hidden className="absolute inset-x-0 bottom-0 h-3/4 bg-linear-to-t from-[#0b1220]/90 to-transparent" />
@@ -59,7 +61,7 @@ export default function PropertyCard({ home, about, done, rooms, totals, kinds, 
             </ul>
 
             <h2 className="mt-8 mb-3 text-2xl font-bold">Use it</h2>
-            <Share at={at} rooms={rooms} listing={home.listing} {...{ helpers, helps, draft, shots, canSell, isSeller }} />
+            <Share at={at} canSort={canSort} rooms={rooms} listing={home.listing} {...{ helpers, helps, draft, shots, canSell, isSeller }} />
             {!gift && <MyAgent at={at} agent={agent} />}
 
             <h2 className="mt-8 mb-3 text-2xl font-bold">The home <span className="text-base font-normal text-ink-soft">saves by itself</span></h2>
@@ -87,8 +89,6 @@ function Box({ at, name, label, value, isNumber = false, most = 60, placeholder 
     return <TextField label={label} maxLength={most} inputMode={isNumber ? 'numeric' : undefined} placeholder={placeholder} value={typed} onChange={(event) => setTyped(event.target.value)} onBlur={leave} error={error} />;
 }
 
-function AddRoom({ at, kinds }: { at: string; kinds: string[] }) {
-    const [name, setName] = useState('');
-    const add = (kind: string) => router.post(`${at}/rooms`, { kind, name: name.trim() || null });
-    return <><TextField label="Its name, if you like" maxLength={40} placeholder="Such as Tom's room" value={name} onChange={(event) => setName(event.target.value)} /><p className="mt-4 font-semibold">What is it?</p><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{kinds.map((one) => <button key={one} type="button" onClick={() => add(one)} className="min-h-12 rounded-2xl px-3 font-medium ring-1 ring-line-strong hover:bg-action-soft">{one}</button>)}</div>{name.trim() !== '' && <Button className="mt-4 min-h-12 w-full" onClick={() => add(name.trim().slice(0, 30))}>Something else: {name.trim().slice(0, 30)}</Button>}</>;
+function AddRoom({ at, kinds }: { at: string; kinds: Kinds }) {
+    return <KindPicker kinds={kinds} onPick={(kind, name) => router.post(`${at}/rooms`, { kind, name })} />;
 }

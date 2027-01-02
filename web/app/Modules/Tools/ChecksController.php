@@ -13,6 +13,7 @@ use App\Modules\Search\Contracts\SharedFolders;
 use App\Modules\Tools\Contracts\BuyerTotals;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Crypt;
@@ -46,9 +47,31 @@ final class ChecksController
             'agreement' => $place->listingId === null ? '' : $this->agreement($times->home($place->listingId)->host ?? 'the agent'), 'mayTell' => $place->mayTell, 'others' => $this->others($user, $place),
             'own' => $seen === null || $seen->card_id !== null ? null : [...$seen->only(['id', 'link', 'price', 'beds', 'baths', 'cars', 'land']), 'folder' => $seen->folder_id, 'mine' => $seen->user_id === $user->id, 'by' => $seen->user->firstName()],
             // Two people rate it together when they share a folder.
-            'shareIn' => $seen === null ? ($place->listingId === null ? null : $this->folders->with($user, $place->listingId)) : ($seen->user_id === $user->id ? $seen->folder_id : null), 'enough' => BuyerTotals::ENOUGH,
+            'mayInvite' => $this->mayInvite($user, $place), 'enough' => BuyerTotals::ENOUGH,
             'folders' => $seen?->user_id === $user->id ? $this->folders->choices($user) : [],
         ]);
+    }
+
+    /** One press from the score to the person who rates it too. The home goes into a folder first, if it is in none (Wes, 2 January 2027). */
+    public function invite(#[CurrentUser] User $user, string $at): RedirectResponse
+    {
+        $place = $this->place($user, $at);
+        abort_unless($this->mayInvite($user, $place), 403);
+
+        if ($place->seen !== null) {
+            return redirect("/saved/folders/{$place->seen->folder_id}?tab=people");
+        }
+
+        $this->folders->keep($user, (int) $place->listingId);
+        $folder = $this->folders->with($user, (int) $place->listingId);
+
+        // In a folder of someone else already: that one is for both of them.
+        return redirect($folder === null ? '/saved/folders' : "/saved/folders/{$folder}?tab=people");
+    }
+
+    private function mayInvite(User $user, Place $place): bool
+    {
+        return $place->seen === null ? $place->listingId !== null : $place->seen->user_id === $user->id && $place->seen->folder_id !== null;
     }
 
     /** Saves everything at once. A save that waited on the phone never takes the place of a newer one. */

@@ -9,6 +9,7 @@ use App\Modules\Billing\Contracts\Order;
 use App\Modules\Billing\Contracts\Packages;
 use App\Modules\Billing\Contracts\Till;
 use App\Platform\Features\Features;
+use App\Platform\Roles\Role;
 use App\Platform\Roles\RoleContext;
 use App\Platform\Settings\Settings;
 use Illuminate\Support\Collection;
@@ -73,14 +74,17 @@ final class Checkout implements Packages, Till
             throw ValidationException::withMessages(['order' => 'Pay at settlement is not open now. Please pay by card.']);
         }
 
-        $isShared = Product::query()->whereKey($orders[0]->productId ?? 0)->value('kind') === Kind::Credits;
+        // An agent who pays by card in the own login pays alone, so the invoice has the name of the agent (Hitesh, 2 January 2027). A package says who pays before.
+        $kind = Product::query()->whereKey($orders[0]->productId ?? 0)->value('kind');
+        $isShared = $kind === Kind::Credits;
+        $isAgents = in_array($kind, [Kind::Boost, Kind::Featured], true) || ($orders[0]->up ?? null) !== null;
+        $role = $isAgents && ! $monthly && $role?->agencyId !== null && in_array($role->role, [Role::Agent, Role::PropertyManager], true) ? $role->paying() : $role;
         $payer = Payer::for($user, $role, $isShared);
 
         if (Bill::query()->where(['payer_id' => $payer->id, 'status' => 'late'])->exists()) {
             throw ValidationException::withMessages(['order' => 'An earlier invoice is overdue. Please pay it first, in Billing.']);
         }
 
-        $kind = Product::query()->whereKey($orders[0]->productId ?? 0)->first()?->kind;
         // Before the new order starts to be written: what Stripe tells us here must stay, also when this order stops.
         $kind === null || $this->clear($kind, array_values(array_filter(array_map(fn (Order $one): ?int => $one->subjectId, $orders))));
 

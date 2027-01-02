@@ -59,6 +59,10 @@ beforeEach(function (): void {
                     return $no('', 'You can only create new accounts if you have signed up for Connect.');
                 }
                 expect($request['country'])->toBe('AU');
+                // The rule of Stripe for an account in Australia, in its own words (2 January 2027).
+                if (($request['tos_acceptance']['service_agreement'] ?? '') !== 'recipient' && ! isset($request['capabilities']['card_payments'])) {
+                    return $no('', 'When requesting the `transfers` capability for accounts in AU, you must either specify the `recipient` service agreement, or request the `card_payments` capability along with `transfers`.');
+                }
                 $id = 'acct_'.(count($bank->accounts) + 1);
 
                 return [200, $bank->accounts[$id] = ['id' => $id]];

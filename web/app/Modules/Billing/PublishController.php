@@ -115,7 +115,7 @@ final class PublishController
 
         // An agent may take the bill of their own homes. The invoice then has their name, and the agency owes nothing.
         if ($request->input('who') === 'me' && self::mayChoose($role)) {
-            $role = new RoleContext($role->id, $role->role, $role->approved, $role->status, $role->agencyId, $role->agencyName, $role->permissions, true, $role->wasApproved);
+            $role = $role->paying();
         }
 
         $input = $request->validate(['homes' => ['required', 'array', 'min:1', 'max:100'], 'homes.*' => ['integer', 'distinct'], 'code' => ['nullable', 'string', 'max:30'], 'monthly' => ['nullable', 'boolean'], 'settlement' => ['nullable', 'boolean'], 'campaign' => ['required', Rule::enum(Campaign::class)], 'agent_days' => ['nullable', 'integer', 'min:1', 'max:30'], 'early_days' => ['nullable', 'integer', 'min:1', 'max:30'], 'tease' => ['nullable', 'boolean'], 'soon_days' => ['nullable', 'integer', 'min:0', 'max:14']]);

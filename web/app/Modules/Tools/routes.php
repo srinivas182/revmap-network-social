@@ -29,6 +29,7 @@ Route::middleware(['auth', 'module:tools.checks'])->group(function (): void {
         Route::prefix('home-check/{at}')->where(['at' => 's?[0-9]{1,10}'])->group(function (): void {
             Route::get('/', 'show');
             Route::put('/', 'save')->middleware('throttle:places');
+            Route::post('/invite', 'invite')->middleware('throttle:form');
             Route::post('/hear', 'hear')->middleware('throttle:form');
             Route::post('/photos', 'addPhoto')->middleware('throttle:places');
             Route::post('/tell', 'tell')->middleware('throttle:form');

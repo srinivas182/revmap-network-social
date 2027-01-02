@@ -58,6 +58,13 @@ it('saves Basic as so many percent less than the normal package, and follows its
     $this->post("/admin/packages/{$one()->id}/prices", ['starts_on' => '2027-01-20', 'table' => '300000 1'])->assertConflict();
 });
 
+it('reads the rent of a shop by the year, and of a home by the week', function (string $kind, int $typed, int $week, int $cents): void {
+    $this->post('/admin/packages/home', ($this->form)(['name' => 'Extended Rent', 'campaign' => 'extended_rent', 'kinds' => [$kind], 'way' => 'fee', 'rows' => [['upto' => $typed, 'fee' => '200'], ['upto' => $typed * 2, 'fee' => '300']]]))->assertSessionHasNoErrors();
+    $one = Product::query()->sole();
+    expect($one->price()->forHome($week, Campaign::ExtendedRent))->toBe($cents);
+    $this->get("/admin/packages/home/{$one->id}")->assertInertia(fn ($page) => $page->where($kind === 'commercial' ? 'product.rows.0.year' : 'product.rows.0.upto', $typed));
+})->with([['commercial', 52000, 1000, 20000], ['commercial', 52000, 1001, 30000], ['commercial', 60000, 1154, 20000], ['residential', 1000, 1000, 20000], ['residential', 1000, 1001, 30000]]);
+
 it('keeps the start fee of a package by the day as the part that never goes back', function (): void {
     $this->post('/admin/packages/home', ($this->form)(['campaign' => 'phased_release', 'start' => 50, 'days' => 25]))->assertSessionHasNoErrors();
     expect(Product::query()->sole()->rules())->toMatchObject(['first' => 100, 'open' => 50, 'days' => 25])->and(Product::query()->sole()->rules()->byRate())->toBeTrue();

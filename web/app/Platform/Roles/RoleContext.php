@@ -30,6 +30,12 @@ final readonly class RoleContext
         public bool $wasApproved = true,
     ) {}
 
+    /** The same role, for something that this person pays alone. */
+    public function paying(): self
+    {
+        return new self($this->id, $this->role, $this->approved, $this->status, $this->agencyId, $this->agencyName, $this->permissions, true, $this->wasApproved);
+    }
+
     public function can(Permission|StaffArea $what): bool
     {
         $fits = $what instanceof StaffArea ? $this->role === Role::Admin : $this->role !== Role::Admin;

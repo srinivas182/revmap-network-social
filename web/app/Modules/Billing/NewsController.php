@@ -16,6 +16,9 @@ final class NewsController
 {
     public function __invoke(Request $request, Stripe $stripe, Book $book, Refunds $refunds, Audit $audit, ServiceNotes $notes): JsonResponse
     {
+        // Switched off, as after saving new keys. We cannot check anything now, and Stripe tries again later by itself.
+        abort_unless($stripe->isReady(), 503);
+
         $news = $stripe->news($request->getContent(), (string) $request->header('Stripe-Signature'));
 
         if ($news === null || ! isset($news['id'], $news['type'])) {

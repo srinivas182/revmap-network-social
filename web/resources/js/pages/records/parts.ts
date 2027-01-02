@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import { newKey } from '@/lib/waiting-list';
 
-export type Photo = { id: number; key: string; room: number | null; kind: 'photo' | 'label' | 'receipt'; name: string | null; isPicture: boolean; by: string | null; isNew: boolean; at: string };
+export type Photo = { id: number; key: string; room: number | null; kind: 'photo' | 'loose' | 'label' | 'receipt'; name: string | null; isPicture: boolean; by: string | null; isNew: boolean; byAi: boolean; at: string };
 export type Thing = { id: number; by: string | null; isNew: boolean; room: number | null; name: string; brand: string | null; model: string | null; power: string | null; serial: string | null; paid: string | null; bought_on: string | null; warranty_until: string | null; stays: boolean; notes: string | null; photo_id: number | null; spot_x: number | null; spot_y: number | null; label_id: number | null; receipt_id: number | null };
 export type Choices = Record<'floor' | 'walls' | 'ceiling' | 'bench' | 'window_type' | 'window_cover' | 'heating' | 'power' | 'hot_water' | 'thing', string[]>;
 
@@ -27,10 +27,42 @@ export async function addPhoto(card: number, file: File, room: number | null, ki
     return typeof answer === 'string' ? answer : answer.photo;
 }
 
+export type Kinds = { label: string; items: string[] }[];
+
+/** Sends many photos one by one, so a weak signal loses one and not all of them. Answers with the keys that arrived. */
+export async function sendMany(address: string, files: File[], more: Record<string, string>, tell: (words: string) => void): Promise<{ keys: string[]; problem: string | null }> {
+    const keys: string[] = [];
+    for (const [index, file] of files.entries()) {
+        tell(`Sending ${index + 1} of ${files.length}`);
+        const key = newKey();
+        const form = new FormData();
+        form.append('key', key); form.append('photo', file);
+        for (const [name, value] of Object.entries(more)) form.append(name, value);
+        const answer = await ask(address, 'POST', form);
+        if (typeof answer === 'string') return { keys, problem: answer };
+        keys.push(key);
+    }
+    return { keys, problem: null };
+}
+
+/** AI finds the room of each photo, eight at a time. */
+export async function sortMany(address: string, keys: string[], tell: (words: string) => void): Promise<number> {
+    let placed = 0;
+    for (let at = 0; at < keys.length; at += 8) {
+        tell(`AI finds the rooms: ${Math.min(at + 8, keys.length)} of ${keys.length}`);
+        const form = new FormData();
+        for (const key of keys.slice(at, at + 8)) form.append('keys[]', key);
+        const answer = await ask<{ placed: number }>(address, 'POST', form);
+        if (typeof answer === 'string') break;
+        placed += answer.placed;
+    }
+    return placed;
+}
+
 /** Saves one change at once, without a button and without moving the page. */
 export const save = (address: string, data: Record<string, unknown>, onError?: (errors: Record<string, string>) => void) => router.put(address, data as never, { async: true, preserveScroll: true, preserveState: true, showProgress: false, onError });
 
-/** The owner keeps what a helper added, or takes it out. Sizes go back, so the boxes of a room are filled again. */
+/** The owner keeps what a helper added, or removes it. Sizes go back, so the boxes of a room are filled again. */
 export const decide = (card: number, keep: boolean, what: 'all' | 'photo' | 'thing' | 'room', id?: number, done?: () => void) => router.post(`/property-card/${card}/news`, { keep, what, id }, { preserveScroll: true, preserveState: what !== 'room', onSuccess: done });
 
 /** How a surface looks, drawn with colours only. */

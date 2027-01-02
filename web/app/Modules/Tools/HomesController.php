@@ -9,6 +9,7 @@ use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Listings\Contracts\TypedAddress;
 use App\Modules\Records\Contracts\OwnHomes;
 use App\Modules\Search\Contracts\SharedFolders;
+use App\Platform\Support\StreetName;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -63,7 +64,7 @@ final class HomesController
     public function add(#[CurrentUser] User $user, Request $request, PublicHomes $homes): RedirectResponse
     {
         $input = $request->validate([
-            'unit' => ['nullable', 'string', 'max:20'], 'street_number' => ['required', 'string', 'max:20'], 'street' => ['required', 'string', 'max:80'], 'suburb' => ['required', 'string', 'max:100'], 'state' => ['required', Rule::in(['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'])], 'postcode' => ['required', 'digits:4'],
+            'unit' => ['nullable', 'string', 'max:20'], 'street_number' => ['required', 'string', 'max:20'], 'street' => ['required', 'string', 'max:80', new StreetName], 'suburb' => ['required', 'string', 'max:100'], 'state' => ['required', Rule::in(['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'])], 'postcode' => ['required', 'digits:4'],
             'link' => $this->link(), 'folder' => ['nullable', 'integer'], 'name' => ['nullable', 'string', 'max:60'],
         ], ['street_number.required' => 'Type the number of the house.', 'street.required' => 'Type the street.', 'suburb.required' => 'Choose the suburb.', 'link.*' => 'This is not a link. It starts with https://']);
         $address = ($input['unit'] ?? '' ? "{$input['unit']}/" : '')."{$input['street_number']} {$input['street']}, {$input['suburb']} {$input['state']} {$input['postcode']}";

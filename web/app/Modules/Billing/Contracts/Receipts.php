@@ -17,6 +17,14 @@ interface Receipts
      */
     public function numbers(array $billIds): array;
 
+    /**
+     * Which payment each line was, in a few words, such as "First payment" or "Difference, as the price went up".
+     *
+     * @param  list<int>  $lineIds
+     * @return array<int, string>
+     */
+    public function payments(array $lineIds): array;
+
     /** @return list<Receipt> oldest first */
     public function between(CarbonImmutable $from, CarbonImmutable $to, string $kind, int $most = 500): array;
 

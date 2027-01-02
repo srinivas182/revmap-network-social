@@ -21,8 +21,8 @@ export default function MyHome({ cards, homes, months, invites }: { invites: Inv
     if (cards.length === 0 && homes.length === 0) return <>{invites.length > 0 && <div className="mx-auto max-w-3xl"><Invites list={invites} /></div>}<Start months={months} /></>;
     return (
         <>
-            <Head title="My home" />
-            <PageTitle title="My home" actions={<ButtonLink href="/sell/cards/new" look="line"><Plus size={18} aria-hidden />Add a home</ButtonLink>}>Everything about your sale, in one place.</PageTitle>
+            <Head title="Sell my home" />
+            <PageTitle title="Sell my home" actions={<ButtonLink href="/sell/cards/new" look="line"><Plus size={18} aria-hidden />Add a home</ButtonLink>}>Everything about your sale, in one place.</PageTitle>
             <Invites list={invites} />
             {pay && <div className="mb-4 lg:mb-5"><Card title="Ready to go live"><p>{pay.agent ?? 'Your agent'} has {pay.address} ready. Choose a package and pay, and people can see it at once.</p><ButtonLink href={`/publish?homes=${pay.id}`} className="mt-4 w-full sm:w-60">Choose a package</ButtonLink></Card></div>}
             {live.length > 0 && <KpiGrid items={[{ label: 'People looked', value: formatNumber(sum('people')), note: 'In 7 days', tone: 'plain' }, { label: 'Asked', value: formatNumber(sum('questions')), note: 'In 7 days', tone: 'plain' }, { label: 'Visits booked', value: formatNumber(sum('booked')), note: `${formatNumber(sum('came'))} came`, tone: sum('booked') > 0 ? 'good' : 'plain' }, { label: 'Saved', value: formatNumber(sum('saves')), note: 'By buyers', tone: 'plain' }]} />}
@@ -45,7 +45,7 @@ function Start({ months }: { months: number | null }) {
     const plan = [['Add your home', 'A private card. Only you see it.'], ['Show it is yours', 'One paper, such as a rates notice.'], ['Compare', 'Ask up to 3 agents, or sell it yourself where that is open.'], ['Follow it live', 'Who looks, asks and visits, and a report each Monday.']];
     return (
         <div className="mx-auto max-w-3xl">
-            <Head title="My home" />
+            <Head title="Sell my home" />
             <PageTitle title="Sell your home your way">You see the whole cost before you choose.</PageTitle>
             <Card><ol className="grid gap-5 sm:grid-cols-2">{plan.map(([title, text], index) => <li key={title} className="flex gap-3.5"><span className="grid size-10 shrink-0 place-items-center rounded-pill bg-action font-bold text-white">{index + 1}</span><span><strong className="block text-lg font-semibold">{title}</strong><span className="text-ink-soft">{text}</span></span></li>)}</ol><ButtonLink href="/sell/cards/new" className="mt-7 min-h-13 w-full text-lg">Add my home</ButtonLink><p className="mt-3 flex items-center justify-center gap-2 text-ink-soft"><Lock size={17} aria-hidden />Free, and nobody else sees it.</p></Card>
             {months !== null && <Hook title="Not sold yet? You do not pay again" className="mt-4">Pay for the package yourself, and it is good for {months} months, also with another agent, until your home is sold.</Hook>}

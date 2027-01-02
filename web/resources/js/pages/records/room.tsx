@@ -38,7 +38,7 @@ function TheRoom({ home, room, photos, things, before, next, kinds, choices, has
     const pins = things.filter((one) => photo && one.photo_id === photo.id && one.spot_x !== null && one.spot_y !== null);
     const put = (some: Partial<Facts>) => { setFacts((was) => ({ ...was, ...some })); setErrors({}); save(at, some, setErrors); };
     const took = async (files: FileList | null) => {
-        const all = Array.from(files ?? []).slice(0, 12);
+        const all = Array.from(files ?? []).slice(0, 40);
         for (let left = all.length; left > 0; left--) { setBusy(left); const one = all[all.length - left]; const answer = one ? await addPhoto(home.id, one, room.id) : ''; if (typeof answer === 'string' && answer) { say(answer, 'bad'); break; } }
         setBusy(0);
         router.reload({ onSuccess: () => setShown(photos.length) });

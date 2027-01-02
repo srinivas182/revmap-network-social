@@ -55,6 +55,11 @@ final class PackageFormController
         $isPercent = $input['way'] === 'percent';
         $rows = array_map(fn (array $row): array => $isPercent ? ['upto' => (int) $row['upto'], 'list' => (float) $row['intro'], 'social' => (float) $row['social']] : ['upto' => (int) $row['upto'], 'amount' => (int) round((float) $row['fee'] * 100)], $input['rows'] ?? []);
         usort($rows, fn (array $a, array $b): int => $a['upto'] <=> $b['upto']);
+        // The rent of a shop or an office is said by the year. The search and the packages count by the week.
+        if ($campaign->isRental() && ($input['kinds'] ?? []) === [HomeKind::Commercial->value]) {
+            $rows = array_map(fn (array $row): array => [...$row, 'upto' => (int) ceil($row['upto'] / 52), 'year' => $row['upto']], $rows);
+        }
+
         $rows = $campaign->isPlain() ? [['less' => (int) $input['less']]] : $rows;
         $share = fn (mixed $one): int => (int) round((float) $one * 100);
         // By the day: all is paid at the start, and the start fee is the part that never goes back.

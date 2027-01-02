@@ -36,7 +36,7 @@ export default function Sell(props: Props) {
     return (
         <>
             <Head title={card.address} />
-            <Link href="/sell" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />My home</Link>
+            <Link href="/sell" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Sell my home</Link>
             <PageTitle title={card.address} actions={<>{home && <ButtonLink href={`/sell/homes/${home.id}`}>{home.isLive ? 'See it live' : 'Open the sale'}</ButtonLink>}<ButtonLink href={`/sell/cards/${card.id}/edit`} look="line"><Pencil size={18} aria-hidden />Edit</ButtonLink></>}>{[card.category, card.beds && `${card.beds} bed`, card.baths && `${card.baths} bath`, card.cars && `${card.cars} car`, card.land_m2 && `${card.land_m2} m²`].filter(Boolean).join(', ')}</PageTitle>
             <StepsLine label="Your sale" steps={[{ label: 'Your home', done: true }, { label: 'It is yours', done: proof?.status === 'ok' }, { label: 'Your way', done: Boolean(chosen) || card.way === 'alone' || home !== null }, { label: 'On the site', done: Boolean(home?.isLive || home?.isEnded) }, { label: 'Sold', done: Boolean(home?.isEnded) }]} />
             {wrong && <div className="mb-4"><Notice tone="bad">{wrong}</Notice></div>}

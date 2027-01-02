@@ -174,7 +174,7 @@ const OPEN_DOORS = [
     // Documents that the agent opened for everyone, and the way to join and get the others. Opening a link gives nothing away.
     'GET papers/home/{home}', 'GET papers/{id}/file', 'GET papers/get/{home}', 'POST papers/join/{home}',
     // A helper of an owner: a link of 40 signs that ends, for the rooms that the owner chose, and only what the helper added.
-    'GET property-card/help/{token}', 'GET property-card/help/{token}/photos/{key}', 'POST property-card/help/{token}/photos', 'DELETE property-card/help/{token}/photos/{key}', 'PUT property-card/help/{token}/rooms/{room}', 'POST property-card/help/{token}/things',
+    'GET property-card/help/{token}', 'GET property-card/help/{token}/photos/{key}', 'POST property-card/help/{token}/photos', 'PUT property-card/help/{token}/photos/{key}', 'POST property-card/help/{token}/sort', 'POST property-card/help/{token}/rooms', 'DELETE property-card/help/{token}/photos/{key}', 'PUT property-card/help/{token}/rooms/{room}', 'POST property-card/help/{token}/things',
     // Soldly sends the card of a seller, signed with the key of both sides. It opens nothing: the seller signs in to take it.
     'POST soldly/cards', 'POST soldly/cards/{arrival}/photos',
     // Counts what a visitor does on the page of a home. It gives nothing back.

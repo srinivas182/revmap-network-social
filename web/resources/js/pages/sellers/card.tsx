@@ -7,6 +7,7 @@ import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField } from '@/ui/field';
 import { PlaceBox } from '@/ui/place-box';
 import { PlaceFields } from '@/ui/place-fields';
+import { StreetField } from '@/ui/street-field';
 import { TextButton } from '@/ui/text-button';
 
 type Address = { unit: string; street_number: string; street: string; suburb: string; state: string; postcode: string };
@@ -32,7 +33,7 @@ export default function HomeCard({ card, options }: { card: Saved | null; option
                 <div className="grid gap-4 sm:grid-cols-2"><SelectField label="What is it?" options={options.kinds.map((one) => ({ value: one.key, label: one.label }))} value={data.kind} onChange={(event) => form.setData({ ...data, kind: event.target.value, category: options.kinds.find((one) => one.key === event.target.value)?.categories[0] ?? '' })} /><SelectField label="Type" options={(kind?.categories ?? []).map((one) => ({ value: one, label: one }))} value={data.category} onChange={(event) => form.setData('category', event.target.value)} error={errors.category} /></div>
                 {fixed ? <div><p className="font-medium">Address</p><p className="text-lg">{data.unit && `${data.unit}/`}{data.street_number} {data.street}, {data.suburb} {data.state} {data.postcode}</p><p className="text-sm text-ink-soft">It stays, because your papers are for this address.</p></div> : <>
                     <PlaceBox<Address & { id: string }> label="Find the address" placeholder="Start with the number, such as 12 Sample" value={find} onChange={setFind} address="/places/addresses" words={(one) => `${one.unit ? `${one.unit}/` : ''}${one.street_number} ${one.street}, ${one.suburb} ${one.state} ${one.postcode}`} onPick={(one) => { setFind(`${one.unit ? `${one.unit}/` : ''}${one.street_number} ${one.street}, ${one.suburb} ${one.state} ${one.postcode}`); form.setData({ ...data, unit: one.unit ?? '', street_number: one.street_number, street: one.street, suburb: one.suburb, state: one.state, postcode: one.postcode }); }} />
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-[110px_110px_1fr]">{field('unit', 'Unit')}{field('street_number', 'Number', { required: true })}<div className="col-span-2 sm:col-span-1">{field('street', 'Street', { autoComplete: 'off', required: true })}</div></div>
+                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-[110px_110px_1fr]">{field('unit', 'Unit')}{field('street_number', 'Number', { required: true })}<div className="col-span-2 sm:col-span-1"><StreetField required value={data.street} suburb={data.suburb} onChange={(parts) => form.setData((was) => ({ ...was, ...parts }))} error={errors.street} /></div></div>
                     <PlaceFields required states={options.states} value={data} errors={errors} onChange={(place) => form.setData((was) => ({ ...was, ...place }))} />
                 </>}
                 {kind?.rooms ? <div className="grid grid-cols-3 gap-4">{field('beds', 'Bedrooms', count)}{field('baths', 'Bathrooms', count)}{field('cars', 'Cars', count)}</div> : null}

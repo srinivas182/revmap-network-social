@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $full_amount
  * @property array<string, mixed> $rule
  * @property-read Product|null $product
+ * @property-read Bill $bill
  */
 final class BillLine extends Model
 {
@@ -29,6 +30,12 @@ final class BillLine extends Model
     protected function casts(): array
     {
         return ['rule' => 'array'];
+    }
+
+    /** @return BelongsTo<Bill, $this> */
+    public function bill(): BelongsTo
+    {
+        return $this->belongsTo(Bill::class);
     }
 
     /** @return BelongsTo<Product, $this> */

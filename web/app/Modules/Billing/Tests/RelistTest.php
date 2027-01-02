@@ -50,6 +50,8 @@ use Illuminate\Validation\ValidationException;
  * A package that an agent paid ends when the agent takes the home off.
  */
 beforeEach(function (): void {
+    // The price guide of Victoria has tests of its own.
+    app(Settings::class)->set('listings.guide-needed', false, 'test');
     $this->travelTo(CarbonImmutable::parse('2027-01-20 10:00', 'Australia/Melbourne'));
     Mail::fake();
     $this->mock(Credentials::class)->shouldReceive('for')->andReturnUsing(fn (string $service): ?array => $service === 'stripe' ? ['secret_key' => 'sk_test_1', 'webhook_secret' => 'whsec_1'] : null);
