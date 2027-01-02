@@ -14,6 +14,7 @@ use App\Modules\People\Contracts\Memberships;
 use App\Modules\People\People;
 use App\Modules\Referrals\Bonuses;
 use App\Modules\Referrals\Desk;
+use App\Modules\Referrals\Details;
 use App\Modules\Referrals\Referral;
 use App\Modules\Referrals\SellerBonus;
 use App\Platform\Features\Audience;
@@ -130,7 +131,7 @@ it('sends a seller to SRE first, then to an agent who says yes', function (): vo
     ($this->send)(['agree' => false])->assertSessionHasErrors('agree');
     ($this->send)(['phone' => null, 'email' => null])->assertSessionHasErrors(['email', 'phone']);
     ($this->send)()->assertSessionHasNoErrors();
-    ($this->send)()->assertSessionHasErrors(['name' => 'You sent this person already. You find them in the list below.']);
+    ($this->send)()->assertSessionHasErrors(['name' => 'You sent this person for this property already. You find it in the list below. Another property is fine.']);
     $one = Referral::query()->sole();
     expect($one->step)->toBe('new')->and(Lead::query()->count())->toBe(0);
 
@@ -441,3 +442,25 @@ it('gives the lead back to an agent whom the member invited, and calls a member 
     expect($one->refresh()->wish_id)->toBe($ruby->id);
     $this->get('/admin/work')->assertSee('Submit it to Ruby Lane');
 });
+
+it('takes one person for two properties, and the same property once', function (): void {
+    ($this->send)()->assertSessionHasNoErrors();
+    ($this->send)(['street' => '3 BAY RD.'])->assertSessionHasErrors('name');
+    ($this->send)(['street' => '5 Bay Road'])->assertSessionHasNoErrors();
+    ($this->send)(['suburb' => 'Geelong', 'postcode' => '3220'])->assertSessionHasNoErrors();
+    expect(Referral::query()->count())->toBe(3);
+
+    // A buyer without a home goes out once, and for each home once.
+    $buyer = ['kind' => 'buyer', 'details' => [], 'agreement' => Desk::agreement('Noah Reid'), 'street' => null, 'suburb' => null];
+    ($this->send)($buyer)->assertSessionHasNoErrors();
+    ($this->send)($buyer)->assertSessionHasErrors('name');
+    $home = app(Listings::class)->save(new Listing, ['kind' => 'residential', 'category' => 'House', 'status' => 'active', 'street_number' => '8', 'street' => 'Bay Rd', 'suburb' => 'Torquay', 'state' => 'VIC', 'postcode' => '3228', 'price' => 900000, 'agent_id' => $this->noah->id, 'agency_id' => $this->agency->id], $this->noah);
+    ($this->send)([...$buyer, 'home_id' => $home->id])->assertSessionHasNoErrors();
+    ($this->send)([...$buyer, 'home_id' => $home->id])->assertSessionHasErrors('name');
+});
+
+it('asks the rent of a shop for a year, and of a home for a week', function (string $type, string $label): void {
+    ($this->send)(['kind' => 'investor', 'details' => ['type' => $type, 'when' => 'three', 'value' => 52000, 'tenure' => 'empty']])->assertSessionHasNoErrors();
+    $one = Referral::query()->sole();
+    expect(array_column(Details::lines($one->kind, $one->details), 'value', 'label'))->toHaveKey($label, '$52,000');
+})->with([['commercial', 'Rent a year, about'], ['residential', 'Rent a week, about']]);

@@ -35,6 +35,17 @@ final class Details
         ];
     }
 
+    /**
+     * The rent of a shop or an office is said for a year, of a home for a week (Hitesh, 2 January 2027). It is written down, so an older lead keeps its meaning.
+     *
+     * @param  array<string, mixed>|null  $said
+     * @return array<string, mixed>|null
+     */
+    public static function measured(Kind $kind, ?array $said): ?array
+    {
+        return $kind === Kind::Investor && ($said['type'] ?? '') === 'commercial' ? [...$said, 'per' => 'year'] : $said;
+    }
+
     public const WORDS = ['details.type.required' => 'Choose the kind of property.', 'details.when.required' => 'Choose when.', 'details.value.required' => 'Write about how much.', 'details.tenure.required' => 'Choose how the home is now.', 'details.value.min' => 'Type a number above 0.', 'details.value.integer' => 'Type only numbers.'];
 
     /**
@@ -50,7 +61,7 @@ final class Details
         $lines = [
             'Kind of property' => self::TYPES[(string) ($said['type'] ?? '')] ?? null,
             match ($kind) {
-                Kind::Buyer => 'Budget, up to', Kind::Tenant => 'Rent a week, up to', Kind::Seller => 'Value, about', Kind::Investor => 'Rent a week, about'
+                Kind::Buyer => 'Budget, up to', Kind::Tenant => 'Rent a week, up to', Kind::Seller => 'Value, about', Kind::Investor => ($said['per'] ?? '') === 'year' ? 'Rent a year, about' : 'Rent a week, about'
             } => $money,
             $kind->goesToSre() ? ($kind === Kind::Seller ? 'Wants to sell' : 'Wants to let') : 'Wants to move' => self::WHEN[(string) ($said['when'] ?? '')] ?? null,
             'The home is now' => self::TENURE[(string) ($said['tenure'] ?? '')] ?? null,
