@@ -24,6 +24,10 @@ final readonly class SellerAnswers implements ProvidesAnswers
     {
         $words = Str::lower($question);
 
+        if ($this->features->enabled('module.sellers', $asker->user) && preg_match('/\b(rent|lease|let)\s+(out\s+)?(my|our)\b|\brent(ing)?\s+out\b|\blandlord\b/', $words) === 1) {
+            return new Found('Add your home, and choose Rent. Type the rent you hope for and the day it is free. Then ask up to '.Desk::MOST.' agents what they charge to find a tenant and to look after the home, compare the cost of a year, and choose one. The agent lists it, writes the lease and sends the bond. You pay SRE nothing.', 60, steps: [['kind' => 'link', 'label' => 'Add my home for rent', 'href' => '/sell/cards/new']]);
+        }
+
         if (! $this->features->enabled('module.sellers', $asker->user) || preg_match('/\b(sell|selling)\b/', $words) !== 1 || preg_match('/\b(my|our|a|the)?\s*(home|house|unit|apartment|property|land)\b|\bagent\b|\bmyself\b|\bprivately\b/', $words) !== 1) {
             return null;
         }

@@ -40,8 +40,8 @@ final class AgentController
         return Inertia::render('sellers/asks', [
             'chosen' => $request->integer('ask') ?: null, 'numbers' => ['waiting' => $all->where('status', 'asked')->count(), 'answered' => $all->where('status', 'answered')->count(), 'asked' => $year->clone()->count(), 'won' => $year->clone()->whereNotNull('chosen_at')->count()],
             'asks' => $all->map(fn (Ask $one): array => [
-                'paid' => in_array($one->status, ['asked', 'answered', 'chosen'], true) ? ($paid[$one->user_id.'#'.$this->homes->place($one->card->only(Card::ADDRESS))] ?? null) : null,
-                'id' => $one->id, 'status' => $one->status, 'agent' => $one->agent_id === $user->id ? null : $one->agent->name, 'address' => $one->card->address(), 'category' => $one->card->category, 'beds' => $one->card->beds, 'baths' => $one->card->baths, 'cars' => $one->card->cars, 'land' => $one->card->land_m2, 'when' => $one->card->sell_when,
+                'paid' => ! $one->card->is_rental && in_array($one->status, ['asked', 'answered', 'chosen'], true) ? ($paid[$one->user_id.'#'.$this->homes->place($one->card->only(Card::ADDRESS))] ?? null) : null,
+                'id' => $one->id, 'status' => $one->status, 'agent' => $one->agent_id === $user->id ? null : $one->agent->name, 'address' => $one->card->address(), 'category' => $one->card->category, 'beds' => $one->card->beds, 'baths' => $one->card->baths, 'cars' => $one->card->cars, 'land' => $one->card->land_m2, 'when' => $one->card->sell_when, 'isRental' => $one->card->is_rental, 'rent' => $one->card->rent, 'isYear' => $one->card->kind === 'commercial', 'freeOn' => $one->card->free_on?->toDateString(), 'weeks' => $one->weeks,
                 // Once it is closed, the details of someone who chose another agent are not needed.
                 'contact' => in_array($one->status, ['closed', 'no'], true) ? null : $one->contact, 'message' => $one->message, 'percent' => $one->percent, 'fixed' => $one->fixed, 'marketing' => $one->marketing, 'answer' => $one->answer, 'days' => $one->days, 'staysUntil' => $one->stays_until?->toDateString(), 'leave' => $one->leave_asked_at === null ? null : $one->leave_reason, 'reason' => $one->status === 'ended' ? $one->leave_reason : null, 'home' => $one->status === 'chosen' ? $one->listing_id : null, 'at' => $one->created_at->toIso8601String(),
             ]),
@@ -51,10 +51,20 @@ final class AgentController
     public function answer(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         $ask = $this->find($user, $id);
+
+        if ($ask->card->is_rental) {
+            $input = $request->validate([
+                'weeks' => ['required', 'numeric', 'min:0', 'max:12'], 'percent' => ['nullable', 'numeric', 'min:0', 'max:25'], 'marketing' => ['required', 'integer', 'min:0', 'max:100000'], 'days' => ['required', 'integer', 'min:0', 'max:180'], 'answer' => ['nullable', 'string', 'max:1000'],
+            ], ['weeks.required' => 'Type the weeks of rent, such as 1 or 1.5.', 'weeks.max' => 'Weeks of rent, such as 1.5. At most 12.', 'weeks.numeric' => 'Type a number, such as 1.5.', 'percent.max' => 'A part of the rent, such as 6. At most 25.', 'percent.numeric' => 'Type a number, such as 6.', 'marketing.required' => 'Type 0 when there is none.', 'days.required' => 'Type the days, or 0.']);
+            $this->desk->answer($ask, ['weeks' => (float) $input['weeks'], 'percent' => (float) ($input['percent'] ?? 0) > 0 ? (float) $input['percent'] : null, 'fixed' => null, 'marketing' => (int) $input['marketing'], 'days' => (int) $input['days'], 'answer' => $input['answer'] ?? null]);
+
+            return back()->with('message', 'Sent. The owner sees it now.');
+        }
+
         $input = $request->validate([
             'way' => ['required', Rule::in(['percent', 'fixed'])], 'percent' => ['nullable', 'required_if:way,percent', 'numeric', 'min:0.1', 'max:10'], 'fixed' => ['nullable', 'required_if:way,fixed', 'integer', 'min:1', 'max:1000000'], 'marketing' => ['required', 'integer', 'min:0', 'max:1000000'], 'days' => ['required', 'integer', 'min:0', 'max:180'], 'answer' => ['nullable', 'string', 'max:1000'],
         ], ['percent.required_if' => 'Type your part, such as 2.0.', 'fixed.required_if' => 'Type the amount.', 'marketing.required' => 'Type 0 when there is none.', 'days.required' => 'Type the days, or 0.', 'percent.max' => 'A fee is 10% at most. Such as 2 for two percent.', 'percent.min' => 'Type at least 0.1.', 'percent.numeric' => 'Type a number, such as 2.0.']);
-        $this->desk->answer($ask, ['percent' => $input['way'] === 'percent' ? (float) $input['percent'] : null, 'fixed' => $input['way'] === 'fixed' ? (int) $input['fixed'] : null, 'marketing' => (int) $input['marketing'], 'days' => (int) $input['days'], 'answer' => $input['answer'] ?? null]);
+        $this->desk->answer($ask, ['weeks' => null, 'percent' => $input['way'] === 'percent' ? (float) $input['percent'] : null, 'fixed' => $input['way'] === 'fixed' ? (int) $input['fixed'] : null, 'marketing' => (int) $input['marketing'], 'days' => (int) $input['days'], 'answer' => $input['answer'] ?? null]);
 
         return back()->with('message', 'Sent. The owner sees it now.');
     }
@@ -84,7 +94,7 @@ final class AgentController
 
         return response()->json([
             'sellers' => $sellers->map(fn (Seller $one): array => ['id' => $one->id, 'name' => $one->user?->name, 'email' => $one->user->email ?? $one->email, 'isActive' => $one->status === 'active']), 'reads' => (bool) ($extra->may_read ?? false), 'note' => $extra?->note,
-            'paid' => $paid = $home->isDraft ? app(PackageLife::class)->paid($id) : null, 'canPay' => $paid === null && $home->isDraft && $home->needsPackage && $sellers->contains('status', 'active'), 'ready' => $home->missing === [], 'asked' => $home->payBy !== null, 'report' => Report::query()->where('listing_id', $id)->orderByDesc('week')->first()?->week->toDateString(),
+            'paid' => $paid = $home->isDraft ? app(PackageLife::class)->paid($id) : null, 'canPay' => ! $home->isRental && $paid === null && $home->isDraft && $home->needsPackage && $sellers->contains('status', 'active'), 'ready' => $home->missing === [], 'asked' => $home->payBy !== null, 'report' => Report::query()->where('listing_id', $id)->orderByDesc('week')->first()?->week->toDateString(),
         ]);
     }
 
@@ -129,7 +139,7 @@ final class AgentController
 
         if ($on) {
             $wrong = match (true) {
-                $seller === null => 'Invite the owner first.', ! $home->isDraft || ! $home->needsPackage => 'This home does not need a package now.', app(PackageLife::class)->paid($id) !== null => 'The seller has paid for this home already. Press “Put it on the site”.', $home->missing !== [] => 'Still needed: '.implode('; ', $home->missing).'.', default => null,
+                $home->isRental => 'The agent pays the package of a home for rent.', $seller === null => 'Invite the owner first.', ! $home->isDraft || ! $home->needsPackage => 'This home does not need a package now.', app(PackageLife::class)->paid($id) !== null => 'The seller has paid for this home already. Press “Put it on the site”.', $home->missing !== [] => 'Still needed: '.implode('; ', $home->missing).'.', default => null,
             };
             $wrong === null || throw ValidationException::withMessages(['pay' => $wrong]);
         }
