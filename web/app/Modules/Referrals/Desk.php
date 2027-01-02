@@ -178,14 +178,16 @@ final readonly class Desk
             $email = isset($input['email']) ? Str::lower((string) $input['email']) : null;
             $phone = $input['phone'] ?? null;
             $same = Referral::query()->where('user_id', $by->id)->sent()->where('kind', $kind->value)->whereNull('ended_at')->where('created_at', '>', now()->subDays(90))
-                ->where(fn ($any) => $any->when($email !== null, fn ($query) => $query->orWhere('email', $email))->when($phone !== null, fn ($query) => $query->orWhere('phone', $phone)))->exists();
+                ->where(fn ($any) => $any->when($email !== null, fn ($query) => $query->orWhere('email', $email))->when($phone !== null, fn ($query) => $query->orWhere('phone', $phone)))
+                // One person can own or want more than one property. The same property twice would pay twice (Hitesh, 2 January 2027).
+                ->get(['id', 'street', 'suburb', 'postcode', 'home_id'])->contains(fn (Referral $was): bool => $kind->goesToSre() ? self::place($was->only(['street', 'suburb', 'postcode'])) === self::place($input) : $was->home_id === (isset($input['home_id']) ? (int) $input['home_id'] : null));
 
             if ($same) {
-                throw ValidationException::withMessages(['name' => 'You sent this person already. You find them in the list below.']);
+                throw ValidationException::withMessages(['name' => $kind->goesToSre() || isset($input['home_id']) ? 'You sent this person for this property already. You find it in the list below. Another property is fine.' : 'You sent this person already. You find them in the list below. Choose a property to send them for that one.']);
             }
 
             $one = $draft ?? new Referral(['user_id' => $by->id]);
-            $one->fill([...self::fields($input), 'wish_id' => $agentId, 'role' => $role->value, 'kind' => $kind, 'agreed' => $input['agreement'], 'step' => $asksCode ? 'code' : 'draft', 'created_at' => now()])->save();
+            $one->fill([...self::fields([...$input, 'details' => Details::measured($kind, $input['details'] ?? null)]), 'wish_id' => $agentId, 'role' => $role->value, 'kind' => $kind, 'agreed' => $input['agreement'], 'step' => $asksCode ? 'code' : 'draft', 'created_at' => now()])->save();
             $asksCode || $this->start($one);
 
             return $one;
@@ -193,6 +195,14 @@ final readonly class Desk
         $asksCode && $this->code($one, $ip);
 
         return $one;
+    }
+
+    /** @param array<string, mixed> $of "12 Bay Rd." and "12 bay road" are one place */
+    private static function place(array $of): string
+    {
+        $street = (string) preg_replace(['/[^a-z0-9\/]+/', '/\b(rd)\b/', '/\b(st)\b/', '/\b(ave|av)\b/', '/\b(dr)\b/', '/\b(ct)\b/', '/\b(pl)\b/', '/\b(hwy)\b/'], [' ', 'road', 'street', 'avenue', 'drive', 'court', 'place', 'highway'], Str::lower(Str::ascii((string) ($of['street'] ?? ''))));
+
+        return trim($street).'|'.Str::lower(trim((string) ($of['suburb'] ?? ''))).'|'.($of['postcode'] ?? '');
     }
 
     /** SRE passes it on to the agent whom the member chose. Only the suburb and the first name are shown until the agent says yes. */
