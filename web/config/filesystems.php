@@ -30,8 +30,9 @@ return [
 
     'disks' => [
 
+        // Private papers. The Files module puts a store behind it when one is connected.
         'local' => [
-            'driver' => 'local',
+            'driver' => 'kept', 'store' => 'local',
             'root' => storage_path('app/private'),
             'serve' => false,
             'throw' => false,
@@ -39,7 +40,7 @@ return [
         ],
 
         // Public listing photos, sent by the Files module.
-        'media' => ['driver' => 'local', 'root' => storage_path('app/media'), 'throw' => true],
+        'media' => ['driver' => 'kept', 'store' => 'media', 'root' => storage_path('app/media'), 'throw' => true],
 
         'public' => [
             'driver' => 'local',
