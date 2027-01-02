@@ -61,9 +61,9 @@ final class AdminLedgerController
         $data = ['id' => (string) Str::ulid(), 'user' => $member->id, 'cents' => $cents, 'reason' => $input['reason']];
 
         if ($second->isNeeded($user, StaffArea::Money)) {
-            $second->ask($user, StaffArea::Money, 'ledger.correct', $data, ($cents > 0 ? 'Give ' : 'Take ').'$'.number_format(abs($cents) / 100, 2).($cents > 0 ? ' to ' : ' from ').$member->name, 'A correction in the ledger. The member reads the reason.', $input['reason']);
+            $wait = $second->ask($user, StaffArea::Money, 'ledger.correct', $data, ($cents > 0 ? 'Give ' : 'Take ').'$'.number_format(abs($cents) / 100, 2).($cents > 0 ? ' to ' : ' from ').$member->name, 'A correction in the ledger. The member reads the reason.', $input['reason']);
 
-            return back()->with('message', 'Another person must agree. It is in their list.');
+            return back()->with('message', $wait);
         }
 
         return back()->with('message', $correct->apply($data, $user));

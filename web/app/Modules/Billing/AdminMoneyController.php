@@ -88,9 +88,9 @@ final class AdminMoneyController
         $isLarge = $bill->refunded + $amount >= 100 * (int) $settings->get('billing.second-person-from');
 
         if ($isLarge && $second->isNeeded($user, StaffArea::Money)) {
-            $second->ask($user, StaffArea::Money, 'billing.refund', $data, 'Send '.Bill::money($amount)." back to {$bill->payer->name}", "Invoice {$bill->number}, ".Str::limit($bill->words(), 200).'. '.Bill::money($bill->total).' was paid.', $input['reason']);
+            $wait = $second->ask($user, StaffArea::Money, 'billing.refund', $data, 'Send '.Bill::money($amount)." back to {$bill->payer->name}", "Invoice {$bill->number}, ".Str::limit($bill->words(), 200).'. '.Bill::money($bill->total).' was paid.', $input['reason']);
 
-            return back()->with('message', 'Another person must agree. It is in their list.');
+            return back()->with('message', $wait);
         }
 
         return back()->with('message', $give->apply($data, $user));
@@ -125,9 +125,9 @@ final class AdminMoneyController
         // Less credit is never a risk, so that is done at once.
         if ($limit !== null && $limit > (int) $before && $second->isNeeded($user, StaffArea::Money)) {
             $name = $directory->approved()[(int) $input['agency']];
-            $second->ask($user, StaffArea::Money, 'billing.monthly', $data, "One bill a month for {$name}, up to ".Bill::money($limit), $before === null ? 'Now they pay for each home at once. Their homes go live before they pay, so this is what SRE can lose.' : 'Now up to '.Bill::money((int) $before).'.', 'More credit');
+            $wait = $second->ask($user, StaffArea::Money, 'billing.monthly', $data, "One bill a month for {$name}, up to ".Bill::money($limit), $before === null ? 'Now they pay for each home at once. Their homes go live before they pay, so this is what SRE can lose.' : 'Now up to '.Bill::money((int) $before).'.', 'More credit');
 
-            return back()->with('message', 'Another person must agree. It is in their list.');
+            return back()->with('message', $wait);
         }
 
         return back()->with('message', $set->apply($data, $user));

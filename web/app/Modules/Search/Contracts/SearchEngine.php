@@ -78,6 +78,12 @@ interface SearchEngine
      */
     public function spots(array $ids): array;
 
+    /**
+     * @param  list<int>  $ids
+     * @return array<int, int> home => its agent
+     */
+    public function agentsOf(array $ids): array;
+
     /** @return array<string, int> how many of these homes have each feature */
     public function features(Filters $filters): array;
 

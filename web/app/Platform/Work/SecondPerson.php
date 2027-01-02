@@ -16,6 +16,7 @@ interface SecondPerson
     /**
      * @param  string  $action  a key from Module::sensitive()
      * @param  array<string, mixed>  $data  never a password or a key
+     * @return string what the person who asked reads: who can agree, and where
      */
-    public function ask(User $by, StaffArea $area, string $action, array $data, string $title, string $detail, string $reason): void;
+    public function ask(User $by, StaffArea $area, string $action, array $data, string $title, string $detail, string $reason): string;
 }

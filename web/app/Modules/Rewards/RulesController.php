@@ -118,9 +118,9 @@ final class RulesController
         $data = ['rule' => $rule->id, 'at' => $rule->updated_at->getTimestamp(), 'reason' => $reason];
 
         if ($second->isNeeded($user, StaffArea::Money)) {
-            $second->ask($user, StaffArea::Money, 'reward.live', $data, "Start the reward rule “{$rule->name}”", implode("\n", $rule->read()->words($rule->kind, $rule->part)), $reason);
+            $wait = $second->ask($user, StaffArea::Money, 'reward.live', $data, "Start the reward rule “{$rule->name}”", implode("\n", $rule->read()->words($rule->kind, $rule->part)), $reason);
 
-            return back()->with('message', 'Another person must agree. It is in their list.');
+            return back()->with('message', $wait);
         }
 
         return back()->with('message', $live->apply($data, $user));

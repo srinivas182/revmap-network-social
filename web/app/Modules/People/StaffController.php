@@ -80,9 +80,9 @@ final class StaffController
         $data['reason'] = $reason;
 
         if ($this->second->isNeeded($by, StaffArea::Team)) {
-            $this->second->ask($by, StaffArea::Team, 'people.staff', $data, $title, Str::limit($detail, 390), $reason);
+            $wait = $this->second->ask($by, StaffArea::Team, 'people.staff', $data, $title, Str::limit($detail, 390), $reason);
 
-            return back()->with('message', 'Another person must agree. It is in their list.');
+            return back()->with('message', $wait);
         }
 
         return back()->with('message', $desk->apply($data, $by));

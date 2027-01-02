@@ -92,7 +92,7 @@ final class IntegrationsController
 
         $input = $request->validate($rules, ['required' => 'Please fill this in.', 'regex' => 'This does not look right.']);
         $reason = "Changed on the page of {$service->name}";
-        $asked = false;
+        $asked = null;
 
         foreach (Guides::for($key)->settings ?? [] as $one) {
             $setting = $this->settings->definition($one);
@@ -104,14 +104,13 @@ final class IntegrationsController
             }
 
             if ($setting->isSensitive && $second->isNeeded($user, StaffArea::Switches)) {
-                $second->ask($user, StaffArea::Switches, 'control.setting', ['key' => $one, 'value' => $value, 'reason' => $reason], "{$setting->label}: ".($value ?? 'empty'), 'Now: '.($now ?? 'empty').". {$setting->help}", $reason);
-                $asked = true;
+                $asked = $second->ask($user, StaffArea::Switches, 'control.setting', ['key' => $one, 'value' => $value, 'reason' => $reason], "{$setting->label}: ".($value ?? 'empty'), 'Now: '.($now ?? 'empty').". {$setting->help}", $reason);
             } else {
                 $this->settings->set($one, $value, $reason);
             }
         }
 
-        return back()->with('message', $asked ? 'Saved. Another person must agree with some of it. It is in their list.' : 'Saved.');
+        return back()->with('message', $asked === null ? 'Saved.' : "Saved, but not all of it. {$asked}");
     }
 
     /** A dot in the name of a box means something else to Laravel. */

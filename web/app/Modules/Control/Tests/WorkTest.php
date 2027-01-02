@@ -16,7 +16,9 @@ use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Http\Middleware\EnsureRecentSignIn;
 use App\Platform\Roles\Role;
+use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\Settings;
+use App\Platform\Work\SecondPerson;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -199,4 +201,14 @@ it('finds people, agencies and homes for SRE, and nothing that someone may not o
     $this->getJson('/admin/find?q=%25%25')->assertJsonCount(0, 'parts');
     $this->actingAs($this->sam)->getJson('/admin/find?q=harbour')->assertOk()->assertJsonCount(0, 'parts');
     $this->actingAs($wes)->get('/admin/find?q=harbour')->assertNotFound();
+});
+
+it('names who must agree, and says it when that person never signed in', function (): void {
+    ($this->two)();
+    $ask = fn () => app(SecondPerson::class)->ask($this->boss, StaffArea::Team, 'people.staff', ['do' => 'add'], 'Give Ann access', 'x', 'She starts today');
+    User::query()->where('is_staff', true)->whereKeyNot($this->boss->id)->delete();
+    $two = User::factory()->staff()->create(['name' => 'Hana Two', 'last_seen_at' => null]);
+    expect($ask())->toBe('Not done yet. Hana Two must agree first, in My work. They have never signed in to SRE, so ask them to sign in.');
+    $two->forceFill(['last_seen_at' => now()])->save();
+    expect($ask())->toBe('Not done yet. Hana Two must agree first, in My work.');
 });

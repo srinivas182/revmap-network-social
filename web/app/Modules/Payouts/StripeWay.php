@@ -216,10 +216,19 @@ final readonly class StripeWay implements Way
             // We start each payout ourselves, so one withdrawal is one payment at their bank.
             'settings' => ['payouts' => ['schedule' => ['interval' => 'manual']]], 'metadata' => ['member' => (string) $user->id],
         ];
+        // What the member told us already, so Stripe asks less. The identity and the bank account stay between them and Stripe.
+        $known = self::known($profile, $user);
         // An account in Australia takes transfers in one of two ways: as a recipient only, or together with card payments, which nobody uses here.
         $recipient = [...$with, 'capabilities' => ['transfers' => ['requested' => 'true']], 'tos_acceptance' => ['service_agreement' => 'recipient']];
         $full = [...$with, 'capabilities' => ['card_payments' => ['requested' => 'true'], 'transfers' => ['requested' => 'true']]];
         $once = "member-{$profile->id}-".now()->getTimestamp();
+
+        try {
+            return (string) $this->stripe->post('accounts', [...($isAustralian ? $full : $recipient), ...$known], "{$once}-k")['id'];
+        } catch (Refused $no) {
+            // A phone or a postcode that Stripe does not like must never stop anyone: then Stripe asks it itself.
+            report($no);
+        }
 
         try {
             return (string) $this->stripe->post('accounts', $isAustralian ? $full : $recipient, "{$once}-a")['id'];
@@ -232,6 +241,19 @@ final readonly class StripeWay implements Way
                 throw new Refused(mb_substr($first->getMessage(), 0, 115).' | '.mb_substr($second->getMessage(), 0, 115), 'accounts');
             }
         }
+    }
+
+    /** @return array<string, mixed> */
+    private static function known(Profile $profile, User $user): array
+    {
+        $address = ['line1' => $profile->address['street'], 'city' => $profile->address['suburb'], 'state' => $profile->address['state'], 'postal_code' => $profile->address['postcode'], 'country' => 'AU'];
+        $words = preg_split('/\s+/', trim($profile->name)) ?: [];
+        $last = count($words) > 1 ? (string) array_pop($words) : '';
+        $shop = ['business_profile' => ['mcc' => '7311', 'product_description' => 'Shares homes for sale or rent on Social Real Estate, and gets a reward.']];
+
+        return $profile->kind === 'person'
+            ? [...$shop, 'individual' => array_filter(['first_name' => implode(' ', $words), 'last_name' => $last, 'email' => $user->email, 'address' => $address])]
+            : [...$shop, 'company' => array_filter(['name' => $profile->name, 'tax_id' => $profile->abn, 'address' => $address])];
     }
 
     /** @param array<string, mixed> $account */
