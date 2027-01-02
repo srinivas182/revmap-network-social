@@ -3,6 +3,7 @@ import { ArrowLeft } from '@/ui/icons';
 import { Button } from '@/ui/button';
 import { Card, Notice, PageTitle } from '@/ui/card';
 import { TextField } from '@/ui/field';
+import { FindAddress } from '@/ui/find-address';
 import { PlaceFields } from '@/ui/place-fields';
 
 type Props = { group: { id: number; name: string; legal: string; abn: string }; words: string; me: string; days: number; states: string[] };
@@ -21,6 +22,7 @@ export default function GroupBank({ group, words, days, states }: Props) {
                 <TextField label="Name on the account" help="An account of a person is refused." autoComplete="off" {...field('holder')} />
                 <div className="grid gap-4 sm:grid-cols-2"><TextField label="BSB" placeholder="000-000" inputMode="numeric" maxLength={7} autoComplete="off" {...field('bsb')} /><TextField label="Account number" inputMode="numeric" maxLength={12} autoComplete="off" {...field('number')} /></div>
                 <h2 className="mt-2 text-lg font-semibold">Address of the group</h2>
+                <FindAddress onPick={(place) => form.setData((was) => ({ ...was, ...place }))} />
                 <TextField label="Street and number" autoComplete="off" {...field('street')} />
                 <PlaceFields required states={states} value={form.data} errors={errors} onChange={(place) => form.setData((was) => ({ ...was, ...place }))} />
                 <h2 className="mt-2 text-lg font-semibold">Read and sign</h2>

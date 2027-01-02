@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $mime
  * @property int $size
  * @property string $tag
- * @property bool $is_shared everyone in the folder sees it; else only who added it, and who manages the folder
+ * @property bool $is_shared everyone in the folder sees it; else only who added it
  * @property string|null $source which paper of an agent this copy is
  * @property CarbonImmutable $created_at
  * @property-read User|null $user

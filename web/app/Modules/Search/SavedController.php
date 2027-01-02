@@ -38,7 +38,7 @@ final class SavedController
                 return [
                     'id' => $folder->id, 'name' => $folder->name, 'about' => $folder->about, 'mine' => $folder->user_id === $user->id, 'level' => $level, 'paused' => $folder->is_paused, 'until' => $folder->shared_until?->toIso8601String(), 'over' => $folder->shared_until?->isPast() ?? false,
                     'owner' => $folder->owner->name, 'people' => $folder->people->map(fn (User $one): array => ['id' => $one->id, 'name' => $one->name]), 'link' => $folder->user_id === $user->id ? url("/saved/join/{$folder->token}") : null,
-                    'notes' => (int) ($notes[$folder->id] ?? 0), 'files' => ($files[$folder->id] ?? collect())->filter(fn (FolderFile $one): bool => $one->is_shared || $one->user_id === $user->id || in_array($level, ['owner', 'manage'], true))->count(),
+                    'notes' => (int) ($notes[$folder->id] ?? 0), 'files' => ($files[$folder->id] ?? collect())->filter(fn (FolderFile $one): bool => $one->is_shared || $one->user_id === $user->id)->count(),
                     // A home that left the market keeps its place here, so nobody wonders where it went.
                     'homes' => ($homes[$folder->id] ?? collect())->map(self::home(...))->values(),
                 ];

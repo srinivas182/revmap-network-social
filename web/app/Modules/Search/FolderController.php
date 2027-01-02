@@ -46,7 +46,7 @@ final class FolderController
             'elsewhere' => $this->elsewhere->in($user, [$id])[$id] ?? [],
             'others' => Folder::query()->addableBy($user)->whereKeyNot($id)->orderBy('id')->limit(60)->get(['id', 'name']),
             'notes' => FolderNote::query()->with('user:id,name')->where('folder_id', $id)->latest('id')->limit(200)->get()->map(fn (FolderNote $one): array => ['id' => $one->id, 'body' => $one->body, 'by' => $one->user->name ?? 'Someone who left', 'isMine' => $one->user_id === $user->id, 'mayRemove' => $runs || $one->user_id === $user->id, 'home' => $one->listing_id === null ? null : ($named[$one->listing_id] ?? 'A home that is not in this folder any more'), 'at' => $one->created_at->toIso8601String()]),
-            'files' => FolderFile::query()->with('user:id,name')->where('folder_id', $id)->when(! $runs, fn ($query) => $query->where(fn ($any) => $any->where('is_shared', true)->orWhere('user_id', $user->id)))->latest('id')->get()->map(fn (FolderFile $one): array => ['id' => $one->id, 'name' => $one->name, 'size' => $one->size, 'tag' => FolderFile::TAGS[$one->tag] ?? 'General', 'shared' => $one->is_shared, 'by' => $one->source !== null ? 'From the agent' : $one->user->name ?? 'Someone who left', 'mayChange' => $runs || $one->user_id === $user->id, 'at' => $one->created_at->toIso8601String()]),
+            'files' => FolderFile::query()->with('user:id,name')->where('folder_id', $id)->where(fn ($any) => $any->where('is_shared', true)->orWhere('user_id', $user->id))->latest('id')->get()->map(fn (FolderFile $one): array => ['id' => $one->id, 'name' => $one->name, 'size' => $one->size, 'tag' => FolderFile::TAGS[$one->tag] ?? 'General', 'shared' => $one->is_shared, 'by' => $one->source !== null ? 'From the agent' : $one->user->name ?? 'Someone who left', 'mayChange' => $runs || $one->user_id === $user->id, 'at' => $one->created_at->toIso8601String()]),
             'people' => $folder->people->map(function (User $one) use ($runs): array {
                 $line = $one->getRelationValue('pivot');
                 $ends = $line?->getAttribute('ends_at');
@@ -102,12 +102,12 @@ final class FolderController
         $input = $request->validate(['file' => FolderFiles::RULES, 'name' => ['required', 'string', 'max:120'], 'tag' => ['required', Rule::in(array_keys(FolderFile::TAGS))], 'shared' => ['required', 'boolean']], ['file.required' => 'Choose a file.', 'file.mimes' => 'Use a PDF or a photo.', 'file.max' => 'Use a file under 10 MB.', 'name.required' => 'Give it a name.']);
         $this->files->add($folder, $user, $request->file('file'), $input['name'], $input['tag'], (bool) $input['shared']);
 
-        return back()->with('message', $input['shared'] ? 'Added. Everyone in this folder can open it.' : 'Added. Only you and who manages the folder can open it.');
+        return back()->with('message', $input['shared'] ? 'Added. Everyone in this folder can open it.' : 'Added. Only you can open it.');
     }
 
     public function changeFile(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
-        $file = FolderFile::query()->findOrFail($id);
+        $file = FolderFile::query()->where(fn ($any) => $any->where('is_shared', true)->orWhere('user_id', $user->id))->findOrFail($id);
         $this->mayChange($user, $file->folder_id, $file->user_id);
         $file->update(['is_shared' => (bool) $request->validate(['shared' => ['required', 'boolean']])['shared']]);
 
@@ -116,7 +116,7 @@ final class FolderController
 
     public function removeFile(#[CurrentUser] User $user, int $id): RedirectResponse
     {
-        $file = FolderFile::query()->findOrFail($id);
+        $file = FolderFile::query()->where(fn ($any) => $any->where('is_shared', true)->orWhere('user_id', $user->id))->findOrFail($id);
         $this->mayChange($user, $file->folder_id, $file->user_id);
         $this->files->drop($file);
 
@@ -126,8 +126,9 @@ final class FolderController
     public function download(#[CurrentUser] User $user, int $id): HttpResponse
     {
         $file = FolderFile::query()->findOrFail($id);
-        $folder = Folder::query()->openTo($user)->findOrFail($file->folder_id);
-        abort_unless($file->is_shared || $file->user_id === $user->id || in_array($folder->levelOf($user), ['owner', 'manage'], true), 404);
+        Folder::query()->openTo($user)->findOrFail($file->folder_id);
+        // Private is private: not even the owner of the folder, or who manages it, sees what somebody else added for themselves (Pooja, 2 January 2027).
+        abort_unless($file->is_shared || $file->user_id === $user->id, 404);
 
         return $this->files->open($file);
     }

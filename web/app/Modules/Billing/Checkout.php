@@ -261,7 +261,9 @@ final class Checkout implements Packages, Till
             $fee = intdiv($fee * $order->times * (100 - $order->off) + 50, 100);
             $extra = $later ? (int) $this->settings->get('billing.account-fee') : 0;
             $fee = self::later($fee, $extra);
-            $rule = $isWhole || $order->up !== null ? Rule::from([...$product->rules()->toArray(), 'first' => 100]) : $product->rules();
+            // Who sells the own home pays all of it at the start (Wes, 2 January 2027).
+            $isSeller = $kind === Kind::Listing && ($order->place !== null || $role?->role === Role::Seller);
+            $rule = $isWhole || $isSeller || $order->up !== null ? Rule::from([...$product->rules()->toArray(), 'first' => 100]) : $product->rules();
             $was += $rule->first($fee);
             $fee = $coupon?->percent !== null && in_array($coupon->product_id, [null, $product->id], true) ? intdiv($fee * (100 - $coupon->percent) + 50, 100) : $fee;
             $full = $rule->full($fee);

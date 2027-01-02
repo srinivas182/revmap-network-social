@@ -52,7 +52,7 @@ final class PublishController
         $wish = $asked ? Campaign::tryFrom((string) $request->string('asked')) : null;
         $homes = $asked ? array_values(array_filter($homes, fn (array $one): bool => in_array($one['id'], $chosen, true))) : $homes;
         $every = self::onSale();
-        $products = $every->filter(fn (Product $one): bool => $one->rules()->sells(self::buyer($role)));
+        $products = $every->filter(fn (Product $one): bool => $one->rules()->sells(self::buyer($role)))->map(fn (Product $one): Product => self::buyer($role) === 'seller' ? $one->forSeller() : $one);
         $values = $this->values($request);
         $payer = Payer::for($user, $role);
         $extra = (int) app(Settings::class)->get('billing.account-fee');
@@ -250,11 +250,13 @@ final class PublishController
      */
     public static function pick(Collection $products, Campaign $campaign, bool $rental, string $kind, ?string $for = null): ?Product
     {
-        return self::fitting($products->filter(fn (Product $one): bool => $one->rules()->campaign === $campaign && $one->rules()->sells($for)), $rental, $kind)->sortByDesc(fn (Product $one): int => ($one->rules()->kinds === [] ? 0 : 2) + ($one->rules()->for === null ? 0 : 1))->first();
+        $found = self::fitting($products->filter(fn (Product $one): bool => $one->rules()->campaign === $campaign && $one->rules()->sells($for)), $rental, $kind)->sortByDesc(fn (Product $one): int => ($one->rules()->kinds === [] ? 0 : 2) + ($one->rules()->for === null ? 0 : 1))->first();
+
+        return $for === 'seller' ? $found?->forSeller() : $found;
     }
 
     /**
-     * Land and rural homes use the packages for homes when they have none of their own. Otherwise nobody could list them.
+     * Land and rural homes use the packages for homes, and a business the ones for shops and offices, when they have none of their own. Otherwise nobody could list them.
      *
      * @param  Collection<int, Product>  $products
      * @return Collection<int, Product>
@@ -262,7 +264,7 @@ final class PublishController
     private static function fitting(Collection $products, bool $rental, string $kind): Collection
     {
         foreach (match ($kind) {
-            'land' => ['land', 'residential', 'commercial'], 'rural' => ['rural', 'residential'], default => [$kind],
+            'land' => ['land', 'residential', 'commercial'], 'rural' => ['rural', 'residential'], 'business' => ['business', 'commercial'], default => [$kind],
         } as $one) {
             $found = $products->filter(fn (Product $product): bool => $product->rules()->fits($rental, $one));
 

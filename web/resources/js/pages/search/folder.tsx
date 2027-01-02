@@ -11,6 +11,7 @@ import { FileField } from '@/ui/file-field';
 import { ArrowLeft, ArrowLeftRight, Copy, FileDown, FileText, Heart, Lock, PencilLine, Send, StickyNote, Trash2, Upload, Users } from '@/ui/icons';
 import { ScoreRing } from '@/ui/mark-face';
 import { TextArea } from '@/ui/text-area';
+import { CompareTray } from './compare-tray';
 import { HomeCard } from './home-card';
 import type { Card as Home } from './types';
 
@@ -78,6 +79,7 @@ export default function FolderPage({ tab: first, folder, homes, elsewhere, other
                 {runs && <div className="grid gap-4"><InviteForm {...{ folder, levels, kin, canEmail }} />{folder.link && <JoinLink link={folder.link} />}</div>}
             </div>}
 
+            <CompareTray />
             <Dialog title="Edit the folder" open={open === 'edit'} onClose={() => setOpen(null)}><Edit folder={folder} done={() => setOpen(null)} /></Dialog>
             <Dialog title="Who can open it, and until when" open={open === 'access'} onClose={() => setOpen(null)}><Access folder={folder} done={() => setOpen(null)} /></Dialog>
             <Dialog title="Note" open={noting !== null} onClose={() => setNoting(null)}>{noting && <HomeNote key={noting.id} home={noting} done={() => setNoting(null)} />}</Dialog>
@@ -103,7 +105,7 @@ function OnePerson({ one, folder, runs, levels }: { one: Person; folder: Folder;
 
 function InviteForm({ folder, levels, kin, canEmail }: { folder: Folder; levels: Words; kin: Words; canEmail: boolean }) {
     const form = useForm({ name: '', email: '', kin: '', level: 'view' });
-    const say: Words = { view: 'Sees the homes, notes and shared documents.', add: 'Also adds homes, notes and documents.', manage: 'Also sees private documents, and invites others.' };
+    const say: Words = { view: 'Sees the homes, notes and shared documents.', add: 'Also adds homes, notes and documents.', manage: 'Also invites others, and changes the folder.' };
     return (
         <Card title="Invite someone">
             <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post(`${now(folder.id)}/invites`, { preserveScroll: true, onSuccess: () => form.reset() }); }}>
@@ -137,7 +139,7 @@ function AddFile({ folder, tags }: { folder: number; tags: Words }) {
                 <FileField label="Choose a file" required help="PDF or photo, up to 10 MB" file={form.data.file} onChange={(file) => form.setData((data) => ({ ...data, file, name: data.name || (file?.name.replace(/\.[^.]+$/, '') ?? '') }))} error={form.errors.file} />
                 <TextField label="Name" required maxLength={120} placeholder="Such as Building report" value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} error={form.errors.name} />
                 <SelectField label="Kind" options={list(tags)} value={form.data.tag} onChange={(event) => form.setData('tag', event.target.value)} />
-                <fieldset><legend className="mb-1.5 font-medium">Who can open it?</legend><div className="grid grid-cols-2 gap-2">{([[false, 'Private', 'You, and who manages the folder'], [true, 'Shared', 'Everyone in this folder']] as const).map(([shared, label, words]) => <label key={label} className="flex min-h-18 cursor-pointer flex-col justify-center rounded-control border border-line-strong px-3 py-2 has-checked:border-action has-checked:bg-action-soft has-focus-visible:outline-3 has-focus-visible:outline-action"><input type="radio" name="shared" className="sr-only" checked={form.data.shared === shared} onChange={() => form.setData('shared', shared)} /><strong>{label}</strong><span className="text-sm text-ink-soft">{words}</span></label>)}</div></fieldset>
+                <fieldset><legend className="mb-1.5 font-medium">Who can open it?</legend><div className="grid grid-cols-2 gap-2">{([[false, 'Private', 'Only you'], [true, 'Shared', 'Everyone in this folder']] as const).map(([shared, label, words]) => <label key={label} className="flex min-h-18 cursor-pointer flex-col justify-center rounded-control border border-line-strong px-3 py-2 has-checked:border-action has-checked:bg-action-soft has-focus-visible:outline-3 has-focus-visible:outline-action"><input type="radio" name="shared" className="sr-only" checked={form.data.shared === shared} onChange={() => form.setData('shared', shared)} /><strong>{label}</strong><span className="text-sm text-ink-soft">{words}</span></label>)}</div></fieldset>
                 <Button type="submit" busy={form.processing} busyText="Sending" className="w-full"><Upload size={18} aria-hidden />Add it</Button>
             </form>
         </Card>

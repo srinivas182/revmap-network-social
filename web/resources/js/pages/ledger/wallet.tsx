@@ -19,6 +19,7 @@ export default function Wallet({ canMove, leaving, available, pending, check, pa
                 <p className="text-lg">Available</p>
                 <p className="mt-1 text-4xl font-bold sm:text-5xl">{formatMoney(available)}</p>
                 <p className="mt-2">{available < 0 ? 'A customer got money back after you were paid. We take this from your next rewards. You do not have to pay it.' : available > 0 ? (canMove ? 'Yours. Move it to your bank when you like.' : 'Yours. Soon you can move it to your bank from here.') : 'Money comes here when a reward is ready.'}</p>
+                <p className="mt-1 text-sm">Money back for an invoice does not come here. It goes to the card or bank you paid with. See <Link href="/billing" className="font-semibold underline">Invoices</Link>.</p>
                 {canMove && <Link href="/payout" className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-control bg-white px-5 font-semibold text-action-dark hover:bg-action-soft sm:w-64">Move to my bank</Link>}
             </section>
             <KpiGrid items={[

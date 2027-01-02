@@ -22,9 +22,12 @@ export default function Team({ people, offices, heirs, invitations, permissions,
     const [changing, setChanging] = useState<Person | null>(null);
     const [leaving, setLeaving] = useState<Person | null>(null);
     const [office, setOffice] = useState<Office | 'new' | null>(null);
+    const place = (id: number | null) => offices.find((one) => one.id === id)?.name;
+    const [find, setFind] = useState('');
+    const words = find.trim().toLowerCase();
+    const found = words === '' ? people : people.filter((person) => [person.name, person.email, person.role, place(person.office)].join(' ').toLowerCase().includes(words));
     const waiting = people.filter((person) => person.status !== 'active').length;
     const soon = people.filter((person) => person.leavesOn);
-    const place = (id: number | null) => offices.find((one) => one.id === id)?.name;
     return (
         <>
             <Head title="Team" />
@@ -39,7 +42,8 @@ export default function Team({ people, offices, heirs, invitations, permissions,
                 {asked.length > 0 && <Card title="They say they work for you"><ul>{asked.map((one) => <li key={one.id} className="flex flex-wrap items-center gap-3 border-t border-line py-3 first:border-0 first:pt-0 last:pb-0"><span className="min-w-0 flex-1 basis-56"><strong className="block font-semibold">{one.name}</strong><span className="block text-ink-soft wrap-anywhere">{one.role}, {one.email}. {one.licence ? `Licence ${one.licence[0]}, ends ${one.licence[1] ?? 'not said'}.` : 'They have not sent their licence yet.'} {one.approved ? 'Approved already.' : one.vouches ? 'Look the licence up first. Your yes opens their role at once.' : 'SRE still checks their licence.'}</span></span><span className="grid grid-cols-2 gap-2 max-sm:w-full"><Button look="line" className="sm:w-28" aria-label={`No to ${one.name}`} onClick={() => router.post(`/team/asked/${one.id}`, { yes: false }, { preserveScroll: true })}>No</Button><Button className="sm:w-28" aria-label={`Yes to ${one.name}`} onClick={() => router.post(`/team/asked/${one.id}`, { yes: true }, { preserveScroll: true })}>Yes</Button></span></li>)}</ul></Card>}
                 {soon.map((one) => <Notice key={one.id} tone="warn"><span className="flex flex-wrap items-center justify-between gap-3"><span><strong>{one.name} leaves after {formatDay(one.leavesOn ?? '')}.</strong> {one.homes + one.leads === 0 ? 'Nothing to hand over.' : `${one.homes} homes and ${one.leads} open leads go to ${one.heir ? (heirs[one.heir] ?? 'the owner') : 'the owner'}.`}</span><span className="flex gap-2"><Button look="line" className="px-3.5" onClick={() => setLeaving(one)}>Change</Button><Button look="line" className="px-3.5" onClick={() => router.post(`/team/${one.id}/stay`, {}, { preserveScroll: true })}>They stay</Button></span></span></Notice>)}
                 <Card title="People">
-                    <DataTable caption="Your team" rows={people} rowKey={(person) => person.id} empty="" columns={[
+                    {people.length > 3 && <div className="mb-3 max-w-md"><TextField label="Search" type="search" autoComplete="off" placeholder="Name, email, role or office" value={find} onChange={(event) => setFind(event.target.value)} /><p role="status" className="mt-1.5 text-sm text-ink-soft">{words === '' ? '' : `${found.length} of ${people.length}`}</p></div>}
+                    <DataTable caption="Your team" rows={found} rowKey={(person) => person.id} empty={<Empty title="Nobody found">Try a part of the name or email.</Empty>} columns={[
                         { key: 'name', label: 'Name', cell: (person) => <>{person.name}<span className="block font-normal text-ink-soft wrap-anywhere">{person.email}</span></> },
                         { key: 'role', label: 'Role', cell: (person) => <>{person.role}{place(person.office) && <span className="block text-ink-soft">{place(person.office)}</span>}</> },
                         { key: 'status', label: 'Status', cell: (person) => <Status value={person.status} /> },
