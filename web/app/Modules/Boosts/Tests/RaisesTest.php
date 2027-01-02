@@ -95,30 +95,36 @@ it('says what a raise costs before there is a listing', function (): void {
     expect(app(BoostPrice::class)->now())->toBeNull();
 });
 
-it('puts the highest raise first, and all others from new to old', function (): void {
+it('puts only Featured homes on top, the highest raise first, and a smaller raise keeps its place by date', function (): void {
     $homes = collect(range(1, 6))->map(fn (int $one): Listing => ($this->home)([], 30 - $one));
-    ($this->raise)($homes[0], 25, 500, 1);
-    ($this->raise)($homes[1], 60, 500, 2);
-    ($this->raise)($homes[2], 25, 500, 3);
-    // The same raise: the newer home first. More than three may stand on top.
-    ($this->raise)($homes[3], 40, 500, 4);
-    expect(($this->ids)())->toBe([$homes[1]->id, $homes[3]->id, $homes[2]->id, $homes[0]->id, $homes[5]->id, $homes[4]->id]);
-    // Raises of one home add up.
-    ($this->raise)($homes[0], 40, 500, 5);
-    expect(($this->ids)()[0])->toBe($homes[0]->id);
+    ($this->raise)($homes[0], 150, 500, 1);
+    ($this->raise)($homes[1], 200, 500, 2);
+    ($this->raise)($homes[2], 149, 500, 3);
+    ($this->raise)($homes[3], 25, 500, 4);
+    $of = fn (int ...$at): array => array_map(fn (int $one): int => $homes[$one]->id, $at);
+    $newest = $of(1, 0, 5, 4, 3, 2);
+    expect(($this->ids)())->toBe($newest)->and(($this->ids)('&sort=new'))->toBe($newest);
+    // Featured first, then the other raises from high to low, then by date. Boosted: the last raise first, then by date.
+    expect(($this->ids)('&sort=featured'))->toBe($of(1, 0, 3, 2, 5, 4))->and(($this->ids)('&sort=boosted'))->toBe($of(3, 2, 1, 0, 5, 4));
+    // A raise by less than that has no label on the card.
+    $marks = array_column($this->get('/search?market=buy&places=geelong-vic-3220&sort=boosted')->viewData('page')['props']['homes'], 'mark', 'id');
+    expect($marks)->toHaveCount(2)->toHaveKeys($of(0, 1));
+    // Raises of one home add up, and can make it Featured.
+    ($this->raise)($homes[3], 300, 500, 5);
+    expect(($this->ids)()[0])->toBe($homes[3]->id);
     // An order by price, and a search that it does not fit, stay as they are.
     $homes[5]->update(['price' => 900000]);
     app(Indexer::class)->refresh($homes[5]->id);
     expect(($this->ids)('&sort=high')[0])->toBe($homes[5]->id)->and(($this->ids)('&min=800000'))->toBe([$homes[5]->id]);
 });
 
-it('makes a home Featured above 30%, in every order, until it is sold', function (): void {
+it('makes a home Featured from 30%, in every order, until it is sold', function (): void {
     [$small, $big, $none] = [($this->home)([], 9), ($this->home)([], 8), ($this->home)([], 7)];
-    ($this->raise)($small, 150, 500, 1);
-    ($this->raise)($big, 151, 500, 2);
+    ($this->raise)($small, 149, 500, 1);
+    ($this->raise)($big, 150, 500, 2);
     ($this->raise)($none, 400, null, 3);
     $marks = fn (string $more = ''): array => array_column($this->get("/search?market=buy&places=geelong-vic-3220{$more}")->viewData('page')['props']['homes'], 'mark', 'id');
-    expect($marks())->toBe([$none->id => 'Boosted', $big->id => 'Featured', $small->id => 'Boosted'])->and($marks('&sort=low'))->toBe([$big->id => 'Featured']);
+    expect($marks())->toBe([$big->id => 'Featured'])->and($marks('&sort=low'))->toBe([$big->id => 'Featured']);
     // Two raises together pass the line.
     ($this->raise)($small, 25, 650, 4);
     expect($marks()[$small->id])->toBe('Featured');
@@ -128,12 +134,12 @@ it('makes a home Featured above 30%, in every order, until it is sold', function
     app(OnListingChanged::class)->handle(new RecordedEvent(['name' => 'listing.changed', 'payload' => ['listing_id' => $big->id, 'status' => 'sold', 'fields' => ['status']]]));
     expect(Boost::query()->where('listing_id', $big->id)->sole()->isLive())->toBeFalse();
     app(Settings::class)->set('boosts.featured-from', 90, 'test');
-    expect($marks()[$small->id])->toBe('Boosted');
+    expect($marks())->not->toHaveKey($small->id);
 });
 
 it('shows every home once, also with more raises than fit on a page', function (): void {
     $homes = collect(range(1, 50))->map(fn (int $one): Listing => ($this->home)([], 60 - $one));
-    $homes->take(30)->each(fn (Listing $home, int $at) => ($this->raise)($home, 25 + $at, 500, 100 + $at));
+    $homes->take(30)->each(fn (Listing $home, int $at) => ($this->raise)($home, 150 + $at, 500, 100 + $at));
     $all = [];
 
     for ($page = 1; ($ids = ($this->ids)("&page={$page}")) !== []; $page++) {
@@ -173,13 +179,13 @@ it('takes an order for the sum that was typed, once, and refuses what is wrong',
     $page()->assertInertia(fn ($page) => $page->where('raise.raised', 160)->where('raise.featured', true)->where('boosts.0.hasEnd', false));
 });
 
-it('keeps a home that was boosted by the day on top until its last day, below the raises', function (): void {
+it('finds a home that was boosted by the day under Boosted, and never on top', function (): void {
     [$day, $snb, $new] = [($this->home)([], 9), ($this->home)([], 8), ($this->home)([], 1)];
     ($this->paid)('boost', $day, $this->mia, 14, 22000, 1);
-    ($this->raise)($snb, 25, 500, 2);
-    expect(($this->ids)())->toBe([$snb->id, $day->id, $new->id]);
+    ($this->raise)($snb, 150, 500, 2);
+    expect(($this->ids)())->toBe([$snb->id, $new->id, $day->id])->and(($this->ids)('&sort=boosted'))->toBe([$snb->id, $day->id, $new->id]);
     $this->travel(15)->days();
-    expect(($this->ids)())->toBe([$snb->id, $new->id, $day->id]);
+    expect(($this->ids)('&sort=boosted'))->toBe([$snb->id, $new->id, $day->id]);
 });
 
 it('goes on when the agent brings the home back within the days for a mistake, and not later', function (): void {

@@ -58,8 +58,14 @@ final class SearchController
 
         // Homes with no price are counted apart, only when someone set a price.
         $unpriced = ! $isEarly && $filters->hasPrice() && ! $filters->unpriced ? Cache::flexible('unpriced:'.hash('xxh128', json_encode($filters->with(['page' => 1, 'sort' => 'new'])->toArray(), JSON_THROW_ON_ERROR)), [300, 3600], fn (): int => $engine->count($filters->with(['unpriced' => true]))) : 0;
-        // Paid places are only for the usual order, fit every filter, and are marked.
-        $tops = $filters->sort === 'new' && ! $isEarly ? array_slice($engine->among($filters, $this->paid->boosted()), 0, $this->paid->most()) : [];
+        // Paid places fit every filter, and never change an order by price or by date of the inspection.
+        $raised = $isEarly ? [] : $this->paid->raised();
+        $tops = $isEarly ? [] : match ($filters->sort) {
+            'new' => array_slice($engine->among($filters, $this->paid->boosted()), 0, $this->paid->most()),
+            'featured' => $engine->among($filters, array_values(array_unique([...$this->paid->boosted(), ...$raised]))),
+            'boosted' => $engine->among($filters, $raised === [] ? $this->paid->boosted() : $raised),
+            default => [],
+        };
         ['homes' => $homes, 'total' => $total] = $engine->page($filters, $tops);
 
         // No home has all of the wishes: show those that have some, the most first, and say so.
@@ -72,7 +78,7 @@ final class SearchController
         }
         $featured = null;
         $here = PostgresEngine::onPage($filters, $tops);
-        $homes = [...array_map(fn (array $one): array => [...$one, 'mark' => 'Boosted'], $this->lists->some($here)), ...$homes];
+        $homes = [...array_map(fn (array $one): array => in_array($one['id'], $raised, true) ? $one : [...$one, 'mark' => 'Boosted'], $this->lists->some($here)), ...$homes];
         // Featured stays with a home in every order, so it is said there too.
         $risen = $isEarly ? [] : $this->paid->risen(array_column($homes, 'id'));
         $homes = $risen === [] ? $homes : array_map(fn (array $one): array => in_array($one['id'], $risen, true) ? [...$one, 'mark' => 'Featured', 'large' => true] : $one, $homes);
@@ -93,7 +99,7 @@ final class SearchController
             'soon' => $isEarly || $filters->page > 1 || $filters->market !== 'buy' ? [] : $this->early->soon($user, $filters->places, 3),
             'early' => $this->features->enabled('early.on', $user) ? Cache::flexible('search:early', [300, 1800], fn (): int => count(app(PublicHomes::class)->allEarly(500))) : 0, 'keys' => count($mine), 'days' => (object) $days,
             'spots' => (object) $engine->spots($featured === null ? $ids : [...$ids, $featured]),
-            'filters' => (object) $filters->toArray(), 'homes' => $homes, 'offering' => (object) app(HomeOffers::class)->among(array_column($homes, 'id')), 'featured' => $featured === null ? null : (($card = $this->lists->some([$featured])[0] ?? null) === null ? null : [...$card, 'mark' => 'Featured']), 'total' => $total, 'countTo' => SearchEngine::COUNT_TO, 'page' => $filters->page, 'perPage' => Filters::PAGE, 'unpriced' => $unpriced,
+            'filters' => (object) $filters->toArray(), 'homes' => $homes, 'clocks' => (object) app(HomeOffers::class)->clocks(array_column($homes, 'id')), 'offering' => (object) app(HomeOffers::class)->among(array_column($homes, 'id')), 'featured' => $featured === null ? null : (($card = $this->lists->some([$featured])[0] ?? null) === null ? null : [...$card, 'mark' => 'Featured']), 'total' => $total, 'countTo' => SearchEngine::COUNT_TO, 'page' => $filters->page, 'perPage' => Filters::PAGE, 'unpriced' => $unpriced,
             'places' => array_map(fn (string $slug): array => ['slug' => $slug, 'label' => $names[$slug] ?? Str::upper($slug)], $filters->places),
             'name' => $filters->name(array_map(fn (string $slug): string => Str::before($names[$slug] ?? Str::upper($slug), ','), $filters->places), $school['name'] ?? null),
             'types' => ['residential' => Kind::Residential->categories(), 'land' => Kind::Land->categories(), 'rural' => Kind::Rural->categories(), 'commercial' => Kind::Commercial->categories(), 'business' => Kind::Business->categories(), 'holiday' => Kind::Holiday->categories()],

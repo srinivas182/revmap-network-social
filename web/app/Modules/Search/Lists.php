@@ -190,8 +190,10 @@ final class Lists implements HomeLists
     {
         $cards = array_values($query->limit($most)->pluck('card')->map(fn (string $card): array => json_decode($card, true, flags: JSON_THROW_ON_ERROR))->all());
         // The sign “Make an offer” stands on every card, wherever the card is.
-        $rounds = app(HomeOffers::class)->among(array_map(fn (array $one): int => (int) $one['id'], $cards));
+        $ids = array_map(fn (array $one): int => (int) $one['id'], $cards);
+        $rounds = app(HomeOffers::class)->among($ids);
+        $ends = $rounds === [] ? [] : app(HomeOffers::class)->clocks($ids);
 
-        return $rounds === [] ? $cards : array_map(fn (array $one): array => isset($rounds[$one['id']]) ? [...$one, 'offer' => $rounds[$one['id']]] : $one, $cards);
+        return $rounds === [] ? $cards : array_map(fn (array $one): array => isset($rounds[$one['id']]) ? [...$one, 'offer' => $rounds[$one['id']], ...(isset($ends[$one['id']]) ? ['offerEnds' => $ends[$one['id']]] : [])] : $one, $cards);
     }
 }

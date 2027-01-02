@@ -26,13 +26,20 @@ final readonly class Stage implements TopPlaces
             return [];
         }
 
-        // What was bought by the day before runs to its end, below the homes with a raise.
-        $raised = $this->raises->isOn() ? $this->raises->order() : [];
+        // Only a big raise of the SNB stands on top (Wes, 2 January 2027).
+        if ($this->raises->isOn()) {
+            return $this->raises->order();
+        }
 
-        // Who paid more stands first. The same price takes turns, by the hour.
+        // By the day: who paid more stands first. The same price takes turns, by the hour.
         $hour = now()->format('YmdH');
 
-        return array_values(array_unique([...$raised, ...Boost::live()->where('kind', 'boost')->when($this->raises->isOn(), fn ($query) => $query->whereNull('raise'))->limit(5000)->get(['listing_id', 'paid'])->sortBy(fn (Boost $one): array => [-$one->paid, crc32("{$one->listing_id}.{$hour}")])->pluck('listing_id')->unique()->all()]));
+        return array_values(Boost::live()->where('kind', 'boost')->limit(5000)->get(['listing_id', 'paid'])->sortBy(fn (Boost $one): array => [-$one->paid, crc32("{$one->listing_id}.{$hour}")])->pluck('listing_id')->unique()->all());
+    }
+
+    public function raised(): array
+    {
+        return $this->features->enabled('boosts.on') && $this->raises->isOn() ? $this->raises->latest() : [];
     }
 
     public function risen(array $ids): array
