@@ -37,9 +37,12 @@ final class Product extends Model
         return $this->hasMany(Price::class)->orderByDesc('starts_on')->orderByDesc('id');
     }
 
+    /** A rental is paid once, whatever the package said before. Homes that are paid already go on with their own rule. */
     public function rules(): Rule
     {
-        return Rule::from($this->rule);
+        $isRental = Campaign::tryFrom((string) ($this->rule['campaign'] ?? ''))?->isRental() === true;
+
+        return Rule::from($isRental ? [...$this->rule, 'first' => 100] : $this->rule);
     }
 
     public function price(): ?Price

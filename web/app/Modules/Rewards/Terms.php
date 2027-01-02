@@ -168,6 +168,21 @@ final readonly class Terms
         return ! isset($all[$sre]) || $people > $net ? Cents::divide($net, $this->shares) : [...$all, $sre => $net - $people];
     }
 
+    /** The same levels, in the same proportion, when this much of the money is paid out. */
+    public function paying(int $payout): self
+    {
+        $people = array_diff_key($this->shares, [Who::Sre->value => 1]);
+        $sum = array_sum($people);
+
+        if ($sum === 0) {
+            return $this;
+        }
+
+        $shares = array_filter(array_map(fn (int $one): int => intdiv($one * $payout, $sum), $people));
+
+        return self::from([...$this->toArray(), 'shares' => ['sre' => 10_000 - array_sum($shares), ...$shares]]);
+    }
+
     /** The same rule when nobody earns for sharing. That part stays with SRE. */
     public function withoutSharers(): self
     {

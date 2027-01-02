@@ -35,7 +35,7 @@ final class PackageFormController
         return Inertia::render('billing/package-form', [
             'campaigns' => array_map(fn (Campaign $one): array => ['value' => $one->value, 'label' => $one->label(), 'rental' => $one->isRental(), 'byDay' => $one->byDay()], Campaign::cases()),
             'kinds' => array_map(fn (HomeKind $one): array => ['value' => $one->value, 'label' => $one->label()], HomeKind::cases()),
-            'today' => Product::today()->toDateString(), 'own' => $rule?->split !== null, 'rentalBonus' => (bool) $settings->get('rewards.rental-homes'),
+            'today' => Product::today()->toDateString(), 'own' => $rule?->split !== null, 'rentalBonus' => (bool) $settings->get('rewards.rental-homes'), 'rentalPayout' => (int) $settings->get('rewards.rental-payout'),
             'product' => $product === null ? null : [
                 'id' => $product->id, 'name' => $product->name, 'summary' => $product->summary, 'points' => implode("\n", $product->points), 'on' => $product->is_on, 'for' => $rule->for, 'kinds' => $rule->kinds, 'campaign' => $rule->campaign?->value,
                 'start' => $rule->byRate() ? $rule->open : $rule->first, 'days' => $rule->days, 'credits' => $rule->credits, 'gift' => $rule->gift === null ? null : $rule->gift / 100, 'endsFree' => $rule->endsFree,
@@ -57,7 +57,7 @@ final class PackageFormController
         $share = fn (mixed $one): int => (int) round((float) $one * 100);
         // By the day: all is paid at the start, and the start fee is the part that never goes back.
         $isByDay = $campaign->byDay();
-        $rule = new PackageRule($campaign, $isByDay ? 100 : (int) $input['start'], $isByDay ? (int) $input['days'] : 0, array_values($input['kinds'] ?? []), (int) $input['credits'],
+        $rule = new PackageRule($campaign, $isByDay || $campaign->isRental() ? 100 : (int) $input['start'], $isByDay ? (int) $input['days'] : 0, array_values($input['kinds'] ?? []), (int) $input['credits'],
             endsFree: ! $campaign->isRental() && (bool) $input['endsFree'], gift: isset($input['gift']) ? $share($input['gift']) : null, open: $isByDay ? (int) $input['start'] : 50, for: $input['for'] ?? null,
             split: ['admin' => $share($input['admin']), 'levels' => array_map($share, array_values($input['levels'])), 'social' => $share($input['social']), 'raise' => $share($input['raise'])]);
 

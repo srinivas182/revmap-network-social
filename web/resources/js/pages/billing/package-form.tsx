@@ -12,7 +12,7 @@ import type { Campaign } from './packages';
 type Saved = { upto?: number; amount?: number; list?: number; social?: number };
 type Tier = { upto: string; intro: string; social: string; fee: string };
 type Props = {
-    campaigns: Campaign[]; kinds: { value: string; label: string }[]; today: string; own: boolean; rentalBonus: boolean;
+    campaigns: Campaign[]; kinds: { value: string; label: string }[]; today: string; own: boolean; rentalBonus: boolean; rentalPayout: number;
     product: { id: number; name: string; summary: string | null; points: string; on: boolean; for: string | null; kinds: string[]; campaign: string; start: number; days: number; credits: number; gift: number | null; endsFree: boolean; from: string | null; rows: Saved[] } | null;
     split: { admin: string; levels: string[]; social: string; raise: string };
 };
@@ -28,7 +28,7 @@ function toTier(row: Saved): Tier {
 }
 
 /** A listing package on one page, with the fields of the old admin. */
-export default function PackageForm({ campaigns, kinds, today, product, split, own, rentalBonus }: Props) {
+export default function PackageForm({ campaigns, kinds, today, product, split, own, rentalBonus, rentalPayout }: Props) {
     const rows = product?.rows ?? [];
     const form = useForm({
         name: product?.name ?? '', summary: product?.summary ?? '', points: product?.points ?? '', for: product?.for ?? '', kinds: (product?.kinds ?? []).join(','), campaign: product?.campaign ?? campaigns[0]?.value ?? '',
@@ -69,12 +69,14 @@ export default function PackageForm({ campaigns, kinds, today, product, split, o
     // The example: one row of the table, divided as it would be on the day the package is over.
     const row = data.rows[Math.min(tryAt, data.rows.length - 1)] ?? empty;
     const upto = number(row.upto);
-    const [intro, social] = isPercent ? [(upto * number(row.intro)) / 100, (upto * number(row.social)) / 100] : [number(row.fee) / 2, number(row.fee) / 2];
-    const forLine = (intro * (100 - number(data.admin))) / 100;
-    // Sharing a home for rent has no bonus, so that part stays with SRE. The setting stands under Rewards.
+    // A home for rent has no marketing part: a fixed part of the whole fee is paid out (Wes, 2 January 2027). Both settings stand under Rewards.
     const noSharing = isRental && !rentalBonus && data.kinds !== 'commercial';
+    const [half, other] = isPercent ? [(upto * number(row.intro)) / 100, (upto * number(row.social)) / 100] : [number(row.fee) / 2, number(row.fee) / 2];
+    const [intro, social] = noSharing ? [half + other, 0] : [half, other];
+    const sreFee = noSharing ? 100 - rentalPayout : number(data.admin);
+    const forLine = (intro * (100 - sreFee)) / 100;
     const forSharers = noSharing ? 0 : (social * (100 - number(data.social))) / 100;
-    const paid = levels.map((_, at) => (forLine * number(data.levels[at] ?? '')) / 100);
+    const paid = levels.map((_, at) => (forLine * number(data.levels[at] ?? '')) / (noSharing ? sum || 100 : 100));
     const total = intro + social;
     const gst = total / 11;
 
@@ -101,7 +103,7 @@ export default function PackageForm({ campaigns, kinds, today, product, split, o
                         <SelectField label="Package for" required options={[...(product && product.for === null ? [{ value: '', label: 'Agent and seller, as it is now' }] : product ? [] : [{ value: '', label: 'Choose' }]), { value: 'agent', label: 'Agent' }, { value: 'seller', label: 'Seller' }]} value={data.for} onChange={(event) => form.setData('for', event.target.value)} error={errors.for} help={product?.for === null && data.for !== '' ? `The ${data.for === 'agent' ? 'seller' : 'agent'} can no longer choose it. Add a package for them too` : 'Who may choose it and pays for it'} />
                         <SelectField label="Listing type" required options={[...(product ? [] : [{ value: 'sale:', label: 'Choose' }]), ...types]} value={type} onChange={(event) => pick(event.target.value)} error={errors.kinds} help={more.includes('') ? 'A package for one type wins over one for every type' : 'What kind of property, and whether it is for sale or for rent'} />
                         <SelectField label="Package type" required options={campaigns.filter((one) => one.rental === isRental).map((one) => ({ value: one.value, label: one.label }))} value={data.campaign} onChange={(event) => { const next = campaigns.find((one) => one.value === event.target.value); form.setData({ ...data, campaign: event.target.value, name: data.name === '' || campaigns.some((one) => one.label === data.name) ? (next?.label ?? data.name) : data.name }); }} error={errors.campaign} />
-                        <TextField label="Fair start fee (%)" required inputMode="numeric" {...text('start')} help={campaign?.byDay ? 'The part for the listing. It never goes back' : `Paid now. The rest after 30 days, or when it is ${campaign?.rental ? 'let' : 'sold'} or taken off`} />
+                        {isRental ? <div><p className="font-medium">Fair start fee</p><p className="mt-1.5 flex min-h-12 items-center rounded-control bg-canvas px-4 font-semibold">100%, all of it at the start</p><p className="mt-1.5 text-sm text-ink-soft">A rental is paid once</p></div> : <TextField label="Fair start fee (%)" required inputMode="numeric" {...text('start')} help={campaign?.byDay ? 'The part for the listing. It never goes back' : `Paid now. The rest after 30 days, or when it is ${campaign?.rental ? 'let' : 'sold'} or taken off`} />}
                         {campaign?.byDay && <TextField label="Days that the rest is counted over" required inputMode="numeric" {...text('days')} help="All is paid at the start. Unused days go back when it is sold" />}
                         <div className="sm:col-span-2"><TextField label="Increased Social Marketing Bonus distribution (%)" required inputMode="decimal" {...text('raise')} help="When an agent pays extra to raise the bonus: this part of the extra is for people who share" /></div>
                         <TextField label="Name" required maxLength={60} {...text('name')} /><TextField label="Short text" maxLength={160} {...text('summary')} help="Under the name, where people choose" />
@@ -124,6 +126,7 @@ export default function PackageForm({ campaigns, kinds, today, product, split, o
                     <Card title="Commission distribution">
                         {!own && product && <div className="mb-4"><Notice>This package uses the usual percentages now. After you save, it has its own, and you can change them for this package alone.</Notice></div>}
                         <h3 className="text-lg font-semibold">A. Agent’s introduction, network payouts</h3><p className="text-ink-soft">For whoever introduced the one who pays, and the people above them.</p>
+                        {noSharing && <p className="mt-3 rounded-control bg-action-soft px-4 py-3">For a home for rent SRE pays out <strong className="font-semibold">{rentalPayout}%</strong> of the whole fee, divided by the levels below. HQ sets it in Settings, under Rewards. The two admin fees count for commercial rentals only.</p>}
                         <div className="mt-3 max-w-sm"><TextField label="Agent’s network admin fee (%)" required inputMode="decimal" {...text('admin')} help="Stays with SRE" /></div>
                         <Bar sum={sum} /><div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">{levels.map((name, at) => <TextField key={name} label={`${name} (%)`} required={at === 0} inputMode="decimal" value={data.levels[at] ?? ''} onChange={(event) => form.setData('levels', data.levels.map((one, index) => (index === at ? event.target.value : one)))} error={errors[`levels.${at}`]} />)}</div>
                         {(errors.levels ?? (sum > 100 ? 'More than 100% cannot be divided.' : undefined)) && <p role="alert" className="mt-2 font-medium text-bad">{errors.levels ?? 'More than 100% cannot be divided.'}</p>}
@@ -139,10 +142,10 @@ export default function PackageForm({ campaigns, kinds, today, product, split, o
                     <SelectField label="Which row" options={data.rows.map((one, at) => ({ value: String(at), label: one.upto === '' ? `Row ${at + 1}` : `Up to $${one.upto}` }))} value={String(Math.min(tryAt, data.rows.length - 1))} onChange={(event) => setTryAt(Number(event.target.value))} />
                     <dl className="mt-4 grid gap-2"><Line name="The package costs" value={cents(total)} strong /><Line name="GST in it" value={cents(gst)} /></dl>
                     <h3 className="mt-4 border-t border-line pt-3 font-semibold">A. Introduction, {cents(intro)}</h3>
-                    <dl className="mt-2 grid gap-2"><Line name={`Network admin fee, ${plain(number(data.admin))}%`} value={cents(intro - forLine)} /><Line name="To the network" value={cents(paid.reduce((all, one) => all + one, 0))} strong /></dl>
+                    <dl className="mt-2 grid gap-2"><Line name={`${noSharing ? 'SRE keeps' : 'Network admin fee,'} ${plain(sreFee)}%`} value={cents(intro - forLine)} /><Line name="To the network" value={cents(paid.reduce((all, one) => all + one, 0))} strong /></dl>
                     <dl className="mt-2 grid gap-1.5 border-l-2 border-line pl-3 text-sm">{levels.map((name, at) => <Line key={name} name={name} value={cents(paid[at] ?? 0)} />)}</dl>
                     <h3 className="mt-4 border-t border-line pt-3 font-semibold">B. Marketing, {cents(social)}</h3>
-                    {noSharing ? <p className="mt-2 text-sm">Sharing a home for rent has no bonus, so this part stays with SRE.</p> : <dl className="mt-2 grid gap-2"><Line name={`Marketing admin fee, ${plain(number(data.social))}%`} value={cents(social - forSharers)} /><Line name="To the people who shared (SNB)" value={cents(forSharers)} strong /></dl>}
+                    {noSharing ? <p className="mt-2 text-sm">A home for rent has no marketing part. {rentalPayout}% of the whole fee is paid out. {data.kinds === '' && 'A shop or an office has both parts.'}</p> : <dl className="mt-2 grid gap-2"><Line name={`Marketing admin fee, ${plain(number(data.social))}%`} value={cents(social - forSharers)} /><Line name="To the people who shared (SNB)" value={cents(forSharers)} strong /></dl>}
                     <dl className="mt-4 grid gap-2 border-t-2 border-ink pt-3"><Line name="All that is paid out" value={cents(paid.reduce((all, one) => all + one, 0) + forSharers)} /><Line name="SRE keeps, after GST" value={cents(total - gst - paid.reduce((all, one) => all + one, 0) - forSharers)} strong /></dl>
                     <p className="mt-3 text-sm text-ink-soft">When every day is used and every level has somebody. A level with nobody stays with SRE.</p>
                 </Card>

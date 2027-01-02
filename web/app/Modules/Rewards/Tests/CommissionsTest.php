@@ -509,7 +509,7 @@ it('divides a rental, and only a commercial one has a bonus for sharing', functi
     ($this->later)(15);
     $of = fn (int $id): float => (int) Reward::query()->where('user_id', $id)->sum(DB::raw('amount - back')) / 100;
     expect([array_map(fn (int $level): float => $of($this->line[$level]->id), range(1, 6)), $of($ana->id)])->toEqual($want);
-})->with(['a shop' => [null, 'commercial', [[13, 2.4, 1.6, 1.2, 1, 0.8], 80]], 'a home' => [null, 'residential', [[13, 2.4, 1.6, 1.2, 1, 0.8], 0]], 'no bonus' => [0, 'commercial', [[26, 4.8, 3.2, 2.4, 2, 1.6], 0]]]);
+})->with(['a shop' => [null, 'commercial', [[13, 2.4, 1.6, 1.2, 1, 0.8], 80]], 'a home: 30% of the whole fee' => [null, 'residential', [[39, 7.2, 4.8, 3.6, 3, 2.4], 0]], 'a home with two parts' => [5000, 'residential', [[39, 7.2, 4.8, 3.6, 3, 2.4], 0]], 'no bonus' => [0, 'commercial', [[26, 4.8, 3.2, 2.4, 2, 1.6], 0]]]);
 
 it('divides by the percentages of the package itself, and a later change never touches a paid home', function (): void {
     $split = ['admin' => 7000, 'levels' => [5000, 2000, 1000, 1000, 500, 500], 'social' => 4000, 'raise' => 6000];
