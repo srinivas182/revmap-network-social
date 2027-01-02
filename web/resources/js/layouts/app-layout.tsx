@@ -1,5 +1,6 @@
 import { yearNow } from '@/lib/clock';
 import { IsItYou } from './is-it-you';
+import { FindAll } from './find-all';
 import { MyMenu } from './my-menu';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { Link, router, usePage } from '@inertiajs/react';
@@ -8,7 +9,7 @@ import { Globe, ArrowLeftRight, BedDouble, Calculator, Star, Gauge, MapPinned, C
 import { ChatMark } from '@/ui/chat-mark';
 import { useId, useState, type ReactNode } from 'react';
 import { useNews, type News } from '@/lib/live';
-import { groupMenu, tabsFor, type Item } from '@/lib/menu';
+import { fits, groupMenu, tabsFor, type Item } from '@/lib/menu';
 import { LiveDialog, type Live } from '@/pages/billing/live-dialog';
 import { Button } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
@@ -20,7 +21,7 @@ import { ThanksDialog, type Thank } from '@/pages/ideas/thanks';
 
 type Role = { id: string; key: string; label: string; agency: string | null; status: string; approved: boolean };
 type Purse = { left: number; used: number; all: number; on: boolean; isMoney: boolean };
-type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; myRole: Role | null; myRoles: Role[]; flash: { message: string | null; tone: 'good' | 'bad' | null; live?: Live | null }; myPhoto: string | null; myNews: News | null; trial: string[]; thanked: Thank | null; moment: Moment | null; todo: Record<string, number>; askNews?: number; mailNews?: number | null; roomNews?: number; poweredBy: string; myCredits: Purse | null };
+type Shared = { auth: { user: { name: string; email: string } | null }; menu: Item[]; myRole: Role | null; myRoles: Role[]; flash: { message: string | null; tone: 'good' | 'bad' | null; live?: Live | null }; myPhoto: string | null; myNews: News | null; trial: string[]; thanked: Thank | null; moment: Moment | null; todo: Record<string, number>; askNews?: number; canFind?: boolean; mailNews?: number | null; roomNews?: number; poweredBy: string; myCredits: Purse | null };
 
 const icons: Record<string, LucideIcon> = { pulse: Activity, refer: UserPlus, social: Share2, rooms: MessagesSquare, contacts: BookUser, campaigns: Send, reviews: Star, video: Webcam, duty: Calculator, compare: ArrowLeftRight, card: HouseHeart, stays: BedDouble, launch: Rocket, workflows: Kanban, moments: PartyPopper, helper: WandSparkles, clients: UserSearch, applications: ClipboardList, tasks: ListUl, market: ChartNoAxesCombined, reports: FileChartColumn, boosts: Rocket, early: Lock, offers: HandCoins, messages: MessageCircle, enquiries: MessageSquareText, sremail: Mail, RefreshCw, support: LifeBuoy, help: LifeBuoy, mail: Mail, visits: CalendarDays, results: ChartColumn, leads: Inbox, schools: GraduationCap, addresses: MapPinned, money: Wallet, subscriptions: RefreshCw, packages: Package, adverts: Megaphone, pages: FileText, profile: IdCard, joined: UserPlus, tree: Tree, invite: Megaphone, top: Trophy, shares: Share2, rewards: HandCoins, earn: HandCoins, groups: HeartHandshake, sellers: KeyRound, ledger: BookOpenCheck, payouts: Landmark, home: House, plug: Plug, switches: ToggleRight, health: HeartPulse, speed: Gauge, regions: MapPinned, backup: ArchiveRestore, activity: Activity, design: Palette, approvals: BadgeCheck, checks: BadgeCheck, listings: Building, feeds: RefreshCw, search: Search, saved: Heart, idea: Lightbulb, ideas: Lightbulb, ai: Sparkles, assistant: ChatMark as LucideIcon, people: Users, team: UsersRound, security: ShieldCheck, shield: ShieldAlert };
 
@@ -73,6 +74,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <header className="flex h-16 shrink-0 items-center gap-2 border-b border-line bg-surface px-4 sm:gap-3 lg:h-18 lg:px-7">
                     <Link href={home} className="grid min-h-11 min-w-11 place-items-center lg:hidden"><img src="/brand/mark.webp" alt="Home" width="36" height="32" className="h-8 w-auto" /></Link>
                     <p className="min-w-0 flex-1 leading-tight"><strong className="block truncate font-semibold">Hey {user?.name.split(' ')[0]}!</strong><span className="block truncate text-ink-soft">{[props.myRole?.label, props.myRole?.agency].filter(Boolean).join(', ')}</span></p>
+                    {props.canFind && <FindAll menu={props.menu} />}
                     <a href="/" aria-label="Open the website" className="group relative grid size-11 shrink-0 place-items-center rounded-control hover:bg-canvas max-sm:hidden"><img src="/brand/mark.webp" alt="" width="30" height="27" className="h-6.5 w-auto" /><span aria-hidden className="pointer-events-none absolute top-full z-20 mt-1 rounded-control bg-ink px-2.5 py-1 text-sm font-medium whitespace-nowrap text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">Open the website</span></a>
                     <Link href="/alerts" aria-label={count.alerts > 0 ? `Alerts, ${count.alerts} new` : 'Alerts'} className="relative grid size-11 shrink-0 place-items-center rounded-control hover:bg-canvas"><Bell size={22} aria-hidden />{count.alerts > 0 && <span aria-hidden className="absolute top-0.5 right-0 grid h-5.5 min-w-5.5 place-items-center rounded-pill bg-search px-1 text-sm font-semibold text-white">{count.alerts > 99 ? '99+' : count.alerts}</span>}</Link>
                     <button type="button" onClick={() => setSwitching(true)} className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-control border border-line-strong font-medium hover:bg-canvas sm:px-3"><Users size={20} aria-hidden className="shrink-0" /><span className="sr-only">Login As, now </span><span className="truncate max-sm:sr-only">{props.myRole?.label}</span><ChevronDown size={18} aria-hidden className="shrink-0 max-sm:hidden" /></button>
@@ -137,7 +139,7 @@ function MenuList({ role, menu, draw, here, waits, dark = false }: { role: strin
     const words = find.trim().toLowerCase();
     // One part at a time is open, at first the one with this page. So the whole menu fits on the screen.
     const [open, setOpen] = useState<string | null>(() => (here ? (groupMenu(role, menu).find((part) => part.items.includes(here))?.title ?? null) : null));
-    const parts = groupMenu(role, words === '' ? menu : menu.filter((item) => item.label.toLowerCase().includes(words)));
+    const parts = groupMenu(role, words === '' ? menu : menu.filter((item) => fits(item, words)));
     return (
         <>
             {menu.length > 14 && <form role="search" autoComplete="off" onSubmit={(event) => event.preventDefault()} className={`relative mb-2 ${dark ? 'pt-1' : ''}`}><Search size={18} aria-hidden className={`pointer-events-none absolute left-3 ${dark ? 'top-4.5' : 'top-1/2 -translate-y-1/2'} ${dark ? 'text-white/70' : 'text-ink-soft'}`} /><input type="search" name="find-a-page" autoComplete="off" data-lpignore="true" aria-label="Find a page" placeholder="Find a page" value={find} onChange={(event) => setFind(event.target.value)} className={`min-h-11 w-full rounded-control pr-3 pl-10 ${dark ? 'border border-white/35 bg-transparent text-white placeholder:text-white/70 focus:outline-2 focus:-outline-offset-2 focus:outline-white' : 'border border-line-strong bg-surface'}`} /></form>}

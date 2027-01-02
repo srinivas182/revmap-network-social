@@ -91,6 +91,11 @@ final class StaysModule extends Module
         $schedule->command('stays:fees')->dailyAt('08:20')->timezone('Australia/Sydney')->onOneServer();
     }
 
+    public function finds(): string
+    {
+        return StaysFinds::class;
+    }
+
     public function work(): string
     {
         return StaysWork::class;

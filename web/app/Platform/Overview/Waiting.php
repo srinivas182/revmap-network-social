@@ -38,6 +38,11 @@ final readonly class Waiting
                 }
             }
 
+            // The one list with everything that waits for SRE has the same number as its page.
+            if ($role->role === Role::Admin && in_array('/admin/work', $pages, true)) {
+                $found['/admin/work'] = $this->toDecide($role);
+            }
+
             return $found;
         });
     }
@@ -51,6 +56,19 @@ final readonly class Waiting
     private static function key(User $user, RoleContext $role): string
     {
         return "waiting:{$user->id}:{$role->id}";
+    }
+
+    private function toDecide(RoleContext $role): int
+    {
+        $keys = [];
+
+        foreach ($this->modules->all() as $module) {
+            foreach ($module->work() === null || ! $module->isCore() && $this->features->audience($module->switchKey()) === Audience::Off ? [] : $this->container->make($module->work())->waiting() as $item) {
+                $role->can($item->area) && $keys[$item->key] = true;
+            }
+        }
+
+        return count($keys);
     }
 
     /** @return list<Task> */

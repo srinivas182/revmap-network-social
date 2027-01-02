@@ -146,6 +146,11 @@ final class BillingModule extends Module
         return BillingOverview::class;
     }
 
+    public function finds(): string
+    {
+        return BillingFinds::class;
+    }
+
     public function work(): string
     {
         return BillingWork::class;

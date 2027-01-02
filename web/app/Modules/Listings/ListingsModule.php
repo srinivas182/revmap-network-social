@@ -98,6 +98,11 @@ final class ListingsModule extends Module
         return HomeAnswers::class;
     }
 
+    public function finds(): string
+    {
+        return ListingsFinds::class;
+    }
+
     public function work(): string
     {
         return ListingsWork::class;

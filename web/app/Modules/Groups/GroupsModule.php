@@ -83,6 +83,11 @@ final class GroupsModule extends Module
         $schedule->command('groups:gifts')->dailyAt('03:40')->withoutOverlapping(60)->onOneServer();
     }
 
+    public function finds(): string
+    {
+        return GroupsFinds::class;
+    }
+
     public function work(): string
     {
         return GroupsWork::class;

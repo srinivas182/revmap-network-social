@@ -51,6 +51,7 @@ final class PeopleModule extends Module
     public function menu(): array
     {
         return [
+            new MenuItem('Approvals', '/admin/approvals', 'checks', 13, StaffArea::Approvals),
             new MenuItem('People', '/admin/people', 'people', 14, StaffArea::People),
             new MenuItem('Role rules', '/admin/modules?only=people', 'switches', 14, StaffArea::Switches),
             new MenuItem('SRE team', '/admin/team', 'team', 65, StaffArea::Team),
@@ -130,6 +131,11 @@ final class PeopleModule extends Module
             new SettingDefinition('people.group-titles', 'Titles in a community group', 'With commas between them. A person chooses one when their group asks to be checked. Taking one away changes nothing for who has it.', 'text', 'President, Chairperson, Secretary, Treasurer, Committee member, Principal, Manager, Coordinator, Volunteer', ['max:600', 'regex:/^[^\d<>]+$/']),
             new SettingDefinition('people.role-order', 'The order of the roles, the highest first', 'It counts while “Open the highest role after sign-in” is on, and only for roles that are approved. Move a role up or down.', 'text', FirstRole::ORDER, ['regex:/^(?:'.str_replace(',', '|', FirstRole::ORDER).')(?: ?, ?(?:'.str_replace(',', '|', FirstRole::ORDER).'))*$/']),
         ];
+    }
+
+    public function finds(): string
+    {
+        return PeopleFinds::class;
     }
 
     public function work(): string

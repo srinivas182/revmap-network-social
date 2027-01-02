@@ -7,6 +7,7 @@ namespace App\Platform\Modules;
 use App\Platform\Answers\ProvidesAnswers;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Feature;
+use App\Platform\Find\ProvidesFinds;
 use App\Platform\Helper\ProvidesHelp;
 use App\Platform\Known\ProvidesKnown;
 use App\Platform\Launch\ProvidesGates;
@@ -133,6 +134,12 @@ abstract class Module
 
     /** @return class-string<ProvidesWork>|null what waits for a decision by SRE */
     public function work(): ?string
+    {
+        return null;
+    }
+
+    /** @return class-string<ProvidesFinds>|null what SRE can find here with the search at the top */
+    public function finds(): ?string
     {
         return null;
     }
