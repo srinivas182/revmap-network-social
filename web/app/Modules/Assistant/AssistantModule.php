@@ -9,6 +9,7 @@ use App\Modules\Assistant\Contracts\AiDesk;
 use App\Modules\Assistant\Contracts\CreditGifts;
 use App\Modules\Assistant\Contracts\Listener;
 use App\Modules\Assistant\Contracts\Task;
+use App\Modules\Assistant\Contracts\WebLook;
 use App\Modules\Assistant\Contracts\Writer;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
@@ -123,7 +124,7 @@ final class AssistantModule extends Module
 
     public function bindings(): array
     {
-        return [Writer::class => ClaudeWriter::class, AiDesk::class => Credits::class, Listener::class => OpenAiListener::class, CreditGifts::class => Gifts::class];
+        return [Writer::class => ClaudeWriter::class, AiDesk::class => Credits::class, Listener::class => OpenAiListener::class, CreditGifts::class => Gifts::class, WebLook::class => ClaudeSearch::class];
     }
 
     public function answers(): string

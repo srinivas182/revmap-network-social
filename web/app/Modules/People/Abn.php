@@ -9,6 +9,12 @@ final class Abn
 {
     private const WEIGHTS = [10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19];
 
+    /** As people write it: 51 824 753 556. */
+    public static function spaced(string $abn): string
+    {
+        return trim(substr($abn, 0, 2).' '.implode(' ', str_split(substr($abn, 2), 3)));
+    }
+
     /** Returns the 11 digits, or null when they cannot be an ABN. */
     public static function tidy(string $abn): ?string
     {

@@ -43,7 +43,7 @@ function roleOf(User $user, Role $role): Membership
 /** @return array<string, mixed> */
 function licence(array $change = []): array
 {
-    return [...['business_name' => 'Sample Realty', 'abn' => GOOD_ABN, 'works_in' => ['residential'], 'licence_number' => '012345', 'licence_state' => 'VIC', 'licence_expires_on' => now()->addYear()->toDateString(), 'licence' => UploadedFile::fake()->create('licence.pdf', 100, 'application/pdf')], ...$change];
+    return [...['business_name' => 'Sample Realty', 'abn' => GOOD_ABN, 'works_in' => ['residential'], 'licence_number' => '012345', 'licence_state' => 'VIC', 'licence_expires_on' => now()->addYear()->toDateString(), 'register_link' => 'https://www.consumer.vic.gov.au/businesses/licensed-businesses/estate-agents/public-register', 'portal_link' => 'https://www.realestate.com.au/agent/noah-reid-12345', 'website_link' => 'https://www.bayrealty.com.au/team/noah', 'licence' => UploadedFile::fake()->create('licence.pdf', 100, 'application/pdf')], ...$change];
 }
 
 it('knows a real ABN', function (string $abn, ?string $clean): void {
