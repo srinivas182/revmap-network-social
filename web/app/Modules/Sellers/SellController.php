@@ -44,7 +44,7 @@ final class SellController
 
         return Inertia::render('sellers/home', [
             'months' => app(PackageLife::class)->ownerMonths(), 'invites' => $this->invites($user),
-            'cards' => $cards->map(fn (Card $one): array => ['id' => $one->id, 'address' => $one->address(), 'category' => $one->category, 'beds' => $one->beds, 'baths' => $one->baths, 'cars' => $one->cars, 'hope' => $one->hope, 'photo' => $homes[$one->listing_id]->photo ?? null, 'home' => $one->listing_id, 'way' => $one->way, 'step' => self::step($one, $homes[$one->listing_id] ?? null), 'answers' => $one->asks->where('status', 'answered')->count()]),
+            'cards' => $cards->map(fn (Card $one): array => ['id' => $one->id, 'address' => $one->address(), 'category' => $one->category, 'beds' => $one->beds, 'baths' => $one->baths, 'cars' => $one->cars, 'hope' => $one->hope, 'isRental' => $one->is_rental, 'rent' => $one->rent, 'isYear' => $one->kind === 'commercial', 'photo' => $homes[$one->listing_id]->photo ?? null, 'home' => $one->listing_id, 'way' => $one->way, 'step' => self::step($one, $homes[$one->listing_id] ?? null), 'answers' => $one->asks->where('status', 'answered')->count()]),
             'homes' => array_values(array_map(fn (SoldHome $one): array => [...self::view($one), 'agent' => $agents[$one->agentId]['name'] ?? null, 'numbers' => $one->isLive ? $numbers->now($one->id) : null], array_filter($homes, fn (SoldHome $one): bool => in_array($one->id, $links, true)))),
         ]);
     }
@@ -66,7 +66,7 @@ final class SellController
 
     public function store(#[CurrentUser] User $user, Request $request): RedirectResponse
     {
-        $input = $request->validate(self::rules(), self::words());
+        $input = self::checked($request, $request->boolean('is_rental'));
         abort_if(Card::query()->where('user_id', $user->id)->count() >= 50, 422, 'You have 50 cards. Take one away first.');
         $card = Card::query()->create([...$input, 'user_id' => $user->id]);
 
@@ -77,13 +77,13 @@ final class SellController
     {
         $card = $this->find($user, $id);
 
-        return Inertia::render('sellers/card', ['card' => [...$card->only(['id', 'hope', 'sell_when', ...Card::HOME]), 'isFixed' => $this->isFixed($card)], 'options' => self::options()]);
+        return Inertia::render('sellers/card', ['card' => [...$card->only(['id', 'hope', 'sell_when', 'is_rental', 'rent', ...Card::HOME]), 'free_on' => $card->free_on?->toDateString(), 'isFixed' => $this->isFixed($card)], 'options' => self::options()]);
     }
 
     public function update(#[CurrentUser] User $user, Request $request, int $id): RedirectResponse
     {
         $card = $this->find($user, $id);
-        $input = $request->validate(self::rules(), self::words());
+        $input = self::checked($request, $card->is_rental);
         // SRE checked the papers of this address, so it stays.
         $card->update($this->isFixed($card) ? Arr::except($input, ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode']) : $input);
 
@@ -93,7 +93,7 @@ final class SellController
     public function destroy(#[CurrentUser] User $user, Papers $papers, PrepaidPackages $shelf, EventRecorder $events, int $id): RedirectResponse
     {
         $card = $this->find($user, $id);
-        abort_if($shelf->of($user->id, $this->homes->place($card->only(Card::ADDRESS))) !== null, 409, 'You have a paid package for this home. Use it, or take your money back first.');
+        abort_if(! $card->is_rental && $shelf->of($user->id, $this->homes->place($card->only(Card::ADDRESS))) !== null, 409, 'You have a paid package for this home. Use it, or take your money back first.');
         abort_if($card->listing_id !== null || $card->asks->contains('status', 'chosen'), 409, 'This home has a listing. End that first.');
         $card->proofs->whereNull('files_gone_at')->each($papers->drop(...));
         DB::transaction(function () use ($card, $events, $user): void {
@@ -113,6 +113,18 @@ final class SellController
         $asks = $card->asks->whereIn('status', ['asked', 'answered', 'no', 'chosen', 'ended'])->values();
         $people = $this->people->agents(array_values($asks->pluck('agent_id')->unique()->all()));
         $agencies = $this->people->agencies(array_values(array_unique(array_filter(array_column($people, 'agencyId')))));
+
+        if ($card->is_rental) {
+            return Inertia::render('sellers/let', [
+                'card' => [...$card->only(['id', 'category', 'beds', 'baths', 'cars', 'land_m2', 'rent']), 'address' => $card->address(), 'isYear' => $card->kind === 'commercial', 'freeOn' => $card->free_on?->toDateString()],
+                'proof' => $proof === null ? null : ['status' => $proof->status, 'reason' => $proof->reason, 'at' => $proof->created_at->toIso8601String()], 'relations' => Proof::RELATIONS, 'signing' => self::signing($card), 'home' => $home === null ? null : self::view($home),
+                'asks' => $asks->map(fn (Ask $one): array => [
+                    'id' => $one->id, 'status' => $one->status, 'name' => $people[$one->agent_id]['name'] ?? $one->agent->name, 'slug' => $people[$one->agent_id]['slug'] ?? null, 'photo' => $people[$one->agent_id]['photo'] ?? null, 'agency' => $agencies[$people[$one->agent_id]['agencyId'] ?? 0]['name'] ?? null,
+                    'weeks' => $one->weeks, 'percent' => $one->percent, 'marketing' => $one->marketing, 'cost' => $one->yearly($card->rentWeek()), 'answer' => $one->answer, 'days' => $one->days, 'staysUntil' => $one->stays_until?->toDateString(), 'isBound' => $one->isBound(), 'asksToLeave' => $one->leave_asked_at !== null, 'leaveAnswer' => $one->leave_answer,
+                ]),
+                'most' => Desk::MOST, 'me' => ['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone],
+            ]);
+        }
 
         return Inertia::render('sellers/show', [
             'card' => [...$card->only(['id', 'category', 'state', 'beds', 'baths', 'cars', 'land_m2', 'hope', 'way', 'costs']), 'address' => $card->address(), 'ticked' => ($card->steps['version'] ?? null) === $rule?->version && $card->steps !== null],
@@ -175,7 +187,7 @@ final class SellController
         $home = $card->listing_id === null ? null : ($this->homes->of([$card->listing_id])[$card->listing_id] ?? null);
         $life = $this->life($card);
         $wrong = match (true) {
-            ! $card->isProved() => 'First, show SRE that the home is yours.', $card->hope === null => 'Type what you hope to sell for. The price of the package goes by it.', $home !== null && ($home->isLive || $home->isEnded) => 'This home is on the site already.',
+            $card->is_rental => 'Your agent pays the package of a home for rent.', ! $card->isProved() => 'First, show SRE that the home is yours.', $card->hope === null => 'Type what you hope to sell for. The price of the package goes by it.', $home !== null && ($home->isLive || $home->isEnded) => 'This home is on the site already.',
             ($life['until'] ?? null) !== null => 'You have a paid package for this home already.', default => null,
         };
         $wrong === null || throw ValidationException::withMessages(['package' => $wrong]);
@@ -212,7 +224,7 @@ final class SellController
             $card = Card::query()->with(['proofs', 'asks'])->where(['user_id' => $user->id, 'is_for_other' => false])->lockForUpdate()->findOrFail($id);
             $rule = StateRule::query()->findOrFail($card->state);
             $wrong = match (true) {
-                ! $rule->is_open => 'Selling without an agent is not open in your state now.', $rule->version !== (int) $input['version'] => 'The steps changed. Please read them again.', count($input['ticked'] ?? []) !== count($rule->before) => 'Tick each step first.',
+                $card->is_rental => 'A home for rent goes through an agent.', ! $rule->is_open => 'Selling without an agent is not open in your state now.', $rule->version !== (int) $input['version'] => 'The steps changed. Please read them again.', count($input['ticked'] ?? []) !== count($rule->before) => 'Tick each step first.',
                 ! $card->isProved() => 'First, show SRE that the home is yours.', $card->asks->contains('status', 'chosen') => 'You have an agent for this home. End that first.', default => null,
             };
             $wrong === null || throw ValidationException::withMessages(['alone' => $wrong]);
@@ -240,11 +252,11 @@ final class SellController
         $agents = $this->people->agents($ids);
         $agencies = $this->people->agencies(array_values(array_unique(array_filter(array_column($agents, 'agencyId')))));
 
-        return response()->json(['near' => $find === '' && $ids !== [], 'agents' => array_values(array_filter(array_map(function (int $one) use ($agents, $agencies, $lists): ?array {
+        return response()->json(['near' => $find === '' && $ids !== [], 'agents' => array_values(array_filter(array_map(function (int $one) use ($agents, $agencies, $lists, $card): ?array {
             $agent = $agents[$one] ?? null;
             $counts = $agent === null ? [] : $lists->counts('agent', $one);
 
-            return $agent === null ? null : ['id' => $one, 'name' => $agent['name'], 'slug' => $agent['slug'], 'photo' => $agent['photo'], 'headline' => $agent['headline'], 'agency' => $agencies[$agent['agencyId'] ?? 0]['name'] ?? null, 'colour' => $agencies[$agent['agencyId'] ?? 0]['colour'] ?? null, 'now' => $counts['buy'] ?? 0, 'sold' => $counts['sold'] ?? 0, 'agreement' => Desk::agreement($agent['name'])];
+            return $agent === null ? null : ['id' => $one, 'name' => $agent['name'], 'slug' => $agent['slug'], 'photo' => $agent['photo'], 'headline' => $agent['headline'], 'agency' => $agencies[$agent['agencyId'] ?? 0]['name'] ?? null, 'colour' => $agencies[$agent['agencyId'] ?? 0]['colour'] ?? null, 'now' => $counts[$card->is_rental ? 'rent' : 'buy'] ?? 0, 'sold' => $counts[$card->is_rental ? 'let' : 'sold'] ?? 0, 'agreement' => Desk::agreement($agent['name'])];
         }, $ids)))]);
     }
 
@@ -285,7 +297,7 @@ final class SellController
     public static function step(Card $card, ?SoldHome $home): string
     {
         return match (true) {
-            $home !== null && $home->isEnded => 'sold', $home !== null && $home->isLive => 'live', $home !== null => 'draft', $card->proofs->first()?->status === 'waiting' => 'checking', $card->proofs->first()?->status === 'refused' => 'papers',
+            $home !== null && $home->isEnded => $home->isRental ? 'let' : 'sold', $home !== null && $home->isLive => 'live', $home !== null => 'draft', $card->proofs->first()?->status === 'waiting' => 'checking', $card->proofs->first()?->status === 'refused' => 'papers',
             $card->asks->contains('status', 'answered') => 'answers', $card->asks->contains('status', 'asked') => 'asked', $card->isProved() => 'choose', default => 'private',
         };
     }
@@ -293,12 +305,12 @@ final class SellController
     /** @return array<string, mixed> */
     public static function view(SoldHome $one): array
     {
-        return ['id' => $one->id, 'address' => $one->address, 'status' => $one->status, 'statusLabel' => $one->statusLabel, 'isDraft' => $one->isDraft, 'isLive' => $one->isLive, 'isEnded' => $one->isEnded, 'price' => $one->price, 'photo' => $one->photo, 'photos' => $one->photos, 'link' => $one->link, 'byOwner' => $one->byOwner, 'missing' => $one->byOwner || $one->payBy !== null ? $one->missing : [], 'needsPackage' => $one->needsPackage, 'askedToPay' => $one->payBy !== null && $one->needsPackage, 'days' => $one->daysOn];
+        return ['id' => $one->id, 'address' => $one->address, 'status' => $one->status, 'statusLabel' => $one->statusLabel, 'isDraft' => $one->isDraft, 'isLive' => $one->isLive, 'isEnded' => $one->isEnded, 'price' => $one->price, 'photo' => $one->photo, 'photos' => $one->photos, 'link' => $one->link, 'byOwner' => $one->byOwner, 'isRental' => $one->isRental, 'missing' => $one->byOwner || $one->payBy !== null ? $one->missing : [], 'needsPackage' => $one->needsPackage, 'askedToPay' => $one->payBy !== null && $one->needsPackage, 'days' => $one->daysOn];
     }
 
     private static function signing(Card $card): string
     {
-        return "I may sell {$card->address()}. What I send is true, and I tell Social Real Estate when it changes.";
+        return "I may {$card->verb()} {$card->address()}. What I send is true, and I tell Social Real Estate when it changes.";
     }
 
     private function isFixed(Card $card): bool
@@ -320,6 +332,25 @@ final class SellController
     private static function options(): array
     {
         return ['kinds' => array_map(fn (Kind $kind): array => ['key' => $kind->value, 'label' => $kind->label(), 'categories' => $kind->categories(), 'rooms' => $kind->hasRooms()], Kind::cases()), 'states' => StateRule::query()->orderBy('state')->pluck('state')];
+    }
+
+    /**
+     * What the form of a sale or of a rental asks, and nothing of the other one.
+     *
+     * @return array<string, mixed>
+     */
+    private static function checked(Request $request, bool $isRental): array
+    {
+        if (! $isRental) {
+            return $request->validate(self::rules(), self::words());
+        }
+
+        $input = $request->validate([
+            ...Arr::except(self::rules(), ['hope', 'sell_when']), 'kind' => ['required', Rule::in(['residential', 'commercial'])],
+            'rent' => ['required', 'integer', 'min:50', 'max:100000000'], 'free_on' => ['nullable', 'date_format:Y-m-d', 'after:'.now()->subYears(2)->toDateString(), 'before:'.now()->addYears(2)->toDateString()],
+        ], [...self::words(), 'rent.required' => 'Type the rent you hope for.', 'rent.min' => 'Type the whole rent, such as 520.', 'free_on.date_format' => 'Choose a day.', 'free_on.after' => 'Choose a day near now.', 'free_on.before' => 'Choose a day in the next two years.']);
+
+        return [...$input, 'is_rental' => true];
     }
 
     /** @return array<string, list<mixed>> */

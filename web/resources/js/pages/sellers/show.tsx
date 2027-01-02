@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, BadgeCheck, Clock3, ExternalLink, FileText, Pencil, UserRoundSearch, X } from '@/ui/icons';
+import { ArrowLeft, BadgeCheck, ExternalLink, Pencil, UserRoundSearch } from '@/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import { formatDate, formatMoney } from '@/lib/format';
 import { postJson } from '@/lib/post-json';
@@ -9,11 +9,11 @@ import { Badge, Card, Notice, PageTitle } from '@/ui/card';
 import { DayRate, type Rate } from '@/ui/day-rate';
 import { Dialog } from '@/ui/dialog';
 import { SelectField, TextField } from '@/ui/field';
-import { FileField, sending } from '@/ui/file-field';
 import { StepsLine } from '@/ui/steps-line';
 import { ReasonDialog } from '@/ui/reason-dialog';
 import { WhoPays, type Payer } from '@/ui/who-pays';
 import { Agents, Face } from './agents';
+import { Paper } from './paper';
 import { StopSelling } from './stop';
 import { dollars, type SoldHome } from './parts';
 
@@ -52,7 +52,7 @@ export default function Sell(props: Props) {
                 </div>
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     {life?.until && !home?.isEnded && <Card title="Your package"><p className="text-lg font-semibold">{life.name}</p><p>Paid, and good until <strong className="font-semibold">{formatDate(life.until)}</strong>.</p><p className="mt-2 text-ink-soft">You can pause, or change to another agent. You do not pay again until the home is sold{life.rest > 0 ? `. The part that is left, up to ${formatMoney(life.rest)}, goes on when it is back` : ''}.</p>{life.rate && <DayRate rate={life.rate} mine />}<StopSelling path={`/sell/cards/${card.id}/package/stop`} rate={life.rate} /></Card>}
-                    <Paper {...props} />
+                    <Paper card={card.id} proof={proof} relations={props.relations} signing={props.signing} />
                     {!chosen && card.way !== 'alone' && <ByMyself card={card} alone={alone} proved={proof?.status === 'ok'} />}
                     {past.length > 0 && <Card title="Before"><ul>{past.map((one) => <li key={one.id} className="border-t border-line py-3 first:border-0 first:pt-0"><div className="flex items-start justify-between gap-3"><strong className="font-semibold">{one.name}</strong><Badge tone="plain">{one.status === 'no' ? 'Cannot help' : 'Ended'}</Badge></div>{one.answer && one.status === 'no' && <p className="text-ink-soft">{one.answer}</p>}</li>)}</ul></Card>}
                 </div>
@@ -167,27 +167,5 @@ function Steps({ card, alone }: { card: TheCard; alone: Alone }) {
             <Button type="submit" busy={form.processing} disabled={ticked.length !== alone.before.length}>{card.way === 'alone' ? 'I read them again' : 'Sell it myself'}</Button>
             <p className="text-sm text-ink-soft">General information, not legal advice.</p>
         </form>
-    );
-}
-
-function Paper({ card, proof, relations, signing }: Props) {
-    const form = useForm<{ relation: string; files: File[]; signed: string; agree: boolean }>({ relation: 'owner', files: [], signed: '', agree: false });
-    const errors = form.errors as Record<string, string>;
-    if (proof?.status === 'ok') return <Card title="It is yours"><p className="flex items-center gap-2.5"><BadgeCheck size={24} aria-hidden className="shrink-0 text-good" />SRE checked your papers.</p></Card>;
-    if (proof?.status === 'waiting') return <Card title="We look at your papers"><p className="flex items-center gap-2.5"><Clock3 size={24} aria-hidden className="shrink-0 text-action-dark" />Usually within one working day. You get an email. You can ask agents now.</p></Card>;
-    return (
-        <Card title="Show that it is yours">
-            {proof?.reason ? <div className="mb-4"><Notice tone="warn">{proof.reason}</Notice></div> : <p className="mb-4">So nobody can sell a home that is not theirs.</p>}
-            <form className="grid grid-cols-1 gap-4" onSubmit={(event) => { event.preventDefault(); form.post(`/sell/cards/${card.id}/proof`, { preserveScroll: true, forceFormData: true, onSuccess: () => form.reset() }); }}>
-                <SelectField label="Who are you?" options={Object.entries(relations).map(([value, label]) => ({ value, label }))} value={form.data.relation} onChange={(event) => form.setData('relation', event.target.value)} error={errors.relation} />
-                <FileField label="Add a paper" help="Rates notice, title or land tax notice" file={null} onChange={(file) => file && form.setData('files', [...form.data.files, file].slice(0, 4))} error={errors.files ?? errors['files.0']} />
-                {form.data.files.length > 0 && <ul>{form.data.files.map((file, index) => <li key={`${file.name}${index}`} className="flex min-h-11 items-center gap-3"><FileText size={20} aria-hidden className="shrink-0 text-ink-soft" /><span className="min-w-0 flex-1 truncate">{file.name}</span><button type="button" aria-label={`Take away ${file.name}`} onClick={() => form.setData('files', form.data.files.filter((_, at) => at !== index))} className="grid size-11 place-items-center rounded-control hover:bg-canvas"><X size={19} aria-hidden /></button></li>)}</ul>}
-                <TextField required label="Type your full name to sign" autoComplete="off" value={form.data.signed} onChange={(event) => form.setData('signed', event.target.value)} error={errors.signed} />
-                <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1"><input type="checkbox" checked={form.data.agree} onChange={(event) => form.setData('agree', event.target.checked)} className="mt-0.5 size-6 shrink-0 accent-action" /><span>{signing}</span></label>
-                {errors.agree && <p role="alert" className="text-sm font-medium text-bad">{errors.agree}</p>}
-                <Button type="submit" busy={form.processing} busyText={sending(form.progress)}>Send to SRE</Button>
-                <p className="text-sm text-ink-soft">Locked, seen only by the person who checks, and gone after 30 days.</p>
-            </form>
-        </Card>
     );
 }

@@ -31,6 +31,7 @@ use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -321,4 +322,57 @@ it('is not there while the switch is off', function (): void {
     $this->actingAs($this->ann)->get('/sell')->assertNotFound();
     $this->actingAs($this->mia)->get('/sellers')->assertNotFound();
     $this->actingAs($this->staff)->get('/admin/sellers')->assertNotFound();
+});
+
+it('lets an owner rent out a home through an agent, who pays the package', function (): void {
+    $rent = [...Arr::except($this->input, ['hope', 'sell_when']), 'is_rental' => true, 'rent' => 520, 'free_on' => '2027-05-01'];
+    $this->actingAs($this->ann)->post('/sell/cards', [...$rent, 'rent' => null])->assertSessionHasErrors(['rent' => 'Type the rent you hope for.']);
+    $this->post('/sell/cards', [...$rent, 'kind' => 'land'])->assertSessionHasErrors('kind');
+    $this->post('/sell/cards', $rent)->assertSessionHasNoErrors();
+    $card = Card::query()->sole();
+    expect($card->only(['is_rental', 'rent', 'hope']))->toBe(['is_rental' => true, 'rent' => 520, 'hope' => null]);
+
+    // Never a package, and never without an agent.
+    $this->post("/sell/cards/{$card->id}/package", ['campaign' => 'extended'])->assertSessionHasErrors(['package' => 'Your agent pays the package of a home for rent.']);
+    StateRule::query()->update(['is_open' => true]);
+    $this->post("/sell/cards/{$card->id}/alone", ['version' => 1, 'ticked' => []])->assertSessionHasErrors(['alone' => 'A home for rent goes through an agent.']);
+
+    $this->getJson("/sell/cards/{$card->id}/agents?find=Mia")->assertOk()->assertJsonPath('agents.0.now', 0);
+    $one = ($this->ask)($card, $this->mia);
+    $two = ($this->ask)($card, $this->ben);
+    expect(DB::table('alerts')->where('user_id', $this->mia->id)->pluck('title')->all())->toContain('An owner asks you to rent out a home');
+    $this->actingAs($this->mia)->get('/sellers')->assertInertia(fn ($page) => $page->where('asks.0.isRental', true)->where('asks.0.rent', 520)->where('asks.0.freeOn', '2027-05-01')->where('asks.0.paid', null));
+    // The form of a sale does not fit here.
+    $this->post("/sellers/asks/{$one->id}/answer", $this->offer)->assertSessionHasErrors('weeks');
+    $this->post("/sellers/asks/{$one->id}/answer", ['weeks' => '1', 'percent' => '6', 'marketing' => 200, 'days' => 90])->assertSessionHasNoErrors();
+    $this->actingAs($this->ben)->post("/sellers/asks/{$two->id}/answer", ['weeks' => '1.5', 'percent' => null, 'marketing' => 0, 'days' => 0])->assertSessionHasNoErrors();
+
+    // 520 and 6% of 27,040 and 200; and 780.
+    $this->actingAs($this->ann)->get("/sell/cards/{$card->id}")->assertOk()->assertInertia(fn ($page) => $page->component('sellers/let')->where('card.rent', 520)->where('signing', fn (string $words): bool => str_starts_with($words, 'I may rent out 12 Bay Road'))
+        ->where('asks', fn ($asks): bool => collect($asks)->pluck('cost', 'name')->sortKeys()->all() === ['Ben Ford' => 780, 'Mia Chen' => 2342]));
+    $this->post("/sell/asks/{$one->id}/choose")->assertSessionHasErrors(['ask' => 'First, show SRE that the home is yours.']);
+    ($this->prove)($card);
+    $this->actingAs($this->ann)->post("/sell/asks/{$one->id}/choose")->assertSessionHasNoErrors();
+
+    $home = Listing::query()->sole();
+    expect($home->only(['is_rental', 'rent_week', 'price', 'agent_id', 'by_owner']))->toBe(['is_rental' => true, 'rent_week' => 520, 'price' => null, 'agent_id' => $this->mia->id, 'by_owner' => false])->and($home->available_on?->toDateString())->toBe('2027-05-01')->and($home->status)->toBe(Status::Draft);
+    expect($two->refresh()->status)->toBe('closed');
+
+    // The owner follows it, the agent cannot ask the owner to pay, and "Let" is the end.
+    $this->get("/sell/homes/{$home->id}")->assertOk();
+    $this->actingAs($this->mia)->getJson("/sellers/home/{$home->id}")->assertJsonPath('canPay', false);
+    $home->update(['status' => Status::Let]);
+    $this->actingAs($this->ann)->get('/sell')->assertInertia(fn ($page) => $page->where('cards.0.step', 'let')->where('homes.0.isRental', true)->where('homes.0.isEnded', true));
+});
+
+it('takes the rent of a year for a shop, and keeps a sale as it was', function (): void {
+    $this->actingAs($this->ann)->post('/sell/cards', [...$this->input, 'kind' => 'commercial', 'category' => 'Offices', 'is_rental' => true, 'rent' => 52000])->assertSessionHasNoErrors();
+    $shop = Card::query()->sole();
+    expect($shop->rentWeek())->toBe(1000)->and($shop->forListing()['terms'])->toBe(['rent_year' => 52000])->and($shop->forListing()['rent_week'])->toBe(1000);
+
+    // A sale ignores what belongs to a rental.
+    $sale = ($this->card)();
+    $this->put("/sell/cards/{$sale->id}", [...$this->input, 'is_rental' => true, 'rent' => 500])->assertSessionHasNoErrors();
+    expect($sale->refresh()->is_rental)->toBeFalse()->and($sale->rent)->toBeNull()->and($sale->forListing()['price'])->toBe(700000);
+    expect(app(SellerAnswers::class)->look('How do I rent out my home?', new Asker($this->ann))?->text)->toContain('choose Rent');
 });

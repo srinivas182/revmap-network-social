@@ -6,9 +6,9 @@ import { formatNumber } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Notice, PageTitle } from '@/ui/card';
 import { KpiGrid } from '@/ui/kpi';
-import { dollars, steps, type Numbers, type SoldHome } from './parts';
+import { dollars, rentWords, steps, type Numbers, type SoldHome } from './parts';
 
-type CardRow = { id: number; address: string; category: string; beds: number | null; baths: number | null; cars: number | null; hope: number | null; photo: string | null; home: number | null; way: string | null; step: string; answers: number };
+type CardRow = { id: number; address: string; category: string; beds: number | null; baths: number | null; cars: number | null; hope: number | null; isRental: boolean; rent: number | null; isYear: boolean; photo: string | null; home: number | null; way: string | null; step: string; answers: number };
 type Home = SoldHome & { agent: string | null; numbers: Numbers | null };
 
 type Invite = { token: string; address: string; from: string; pays: boolean };
@@ -22,13 +22,13 @@ export default function MyHome({ cards, homes, months, invites }: { invites: Inv
     return (
         <>
             <Head title="Sell my home" />
-            <PageTitle title="Sell my home" actions={<ButtonLink href="/sell/cards/new" look="line"><Plus size={18} aria-hidden />Add a home</ButtonLink>}>Everything about your sale, in one place.</PageTitle>
+            <PageTitle title="Sell my home" actions={<ButtonLink href="/sell/cards/new" look="line"><Plus size={18} aria-hidden />Add a home</ButtonLink>}>Everything about your home, for sale or for rent, in one place.</PageTitle>
             <Invites list={invites} />
             {pay && <div className="mb-4 lg:mb-5"><Card title="Ready to go live"><p>{pay.agent ?? 'Your agent'} has {pay.address} ready. Choose a package and pay, and people can see it at once.</p><ButtonLink href={`/publish?homes=${pay.id}`} className="mt-4 w-full sm:w-60">Choose a package</ButtonLink></Card></div>}
             {live.length > 0 && <KpiGrid items={[{ label: 'People looked', value: formatNumber(sum('people')), note: 'In 7 days', tone: 'plain' }, { label: 'Asked', value: formatNumber(sum('questions')), note: 'In 7 days', tone: 'plain' }, { label: 'Visits booked', value: formatNumber(sum('booked')), note: `${formatNumber(sum('came'))} came`, tone: sum('booked') > 0 ? 'good' : 'plain' }, { label: 'Saved', value: formatNumber(sum('saves')), note: 'By buyers', tone: 'plain' }]} />}
             <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 lg:gap-5">
-                {homes.map((one) => <li key={`h${one.id}`}><Tile href={`/sell/homes/${one.id}`} photo={one.photo} title={one.address} badge={<Badge tone={one.isLive || one.isEnded ? 'good' : 'info'}>{one.isDraft ? 'Being prepared' : one.statusLabel}</Badge>} detail={`${one.price}. ${one.byOwner ? 'You sell it yourself' : one.agent ? `With ${one.agent}` : ''}`} action={one.isLive ? 'See it live' : 'Open'} /></li>)}
-                {waiting.map((one) => { const [label, tone, action] = steps[one.step] ?? ['Private', 'plain' as const, 'Open']; return <li key={`c${one.id}`}><Tile href={`/sell/cards/${one.id}`} photo={one.photo} title={one.address} badge={<Badge tone={tone}>{one.step === 'answers' ? `${one.answers} ${one.answers === 1 ? 'answer' : 'answers'}` : label}</Badge>} detail={[one.category, one.beds && `${one.beds} bed`, one.hope && `you hope for ${dollars(one.hope)}`].filter(Boolean).join(', ')} action={action} /></li>; })}
+                {homes.map((one) => <li key={`h${one.id}`}><Tile href={`/sell/homes/${one.id}`} photo={one.photo} title={one.address} badge={<Badge tone={one.isLive || one.isEnded ? 'good' : 'info'}>{one.isDraft ? 'Being prepared' : one.statusLabel}</Badge>} detail={`${one.price}. ${one.isRental ? `For rent${one.agent ? `, with ${one.agent}` : ''}` : one.byOwner ? 'You sell it yourself' : one.agent ? `With ${one.agent}` : ''}`} action={one.isLive ? 'See it live' : 'Open'} /></li>)}
+                {waiting.map((one) => { const [label, tone, action] = steps[one.step] ?? ['Private', 'plain' as const, 'Open']; return <li key={`c${one.id}`}><Tile href={`/sell/cards/${one.id}`} photo={one.photo} title={one.address} badge={<Badge tone={tone}>{one.step === 'answers' ? `${one.answers} ${one.answers === 1 ? 'answer' : 'answers'}` : label}</Badge>} detail={[one.category, one.beds && `${one.beds} bed`, one.isRental ? `for rent${one.rent ? `, you hope for ${rentWords(one.rent, one.isYear)}` : ''}` : one.hope && `you hope for ${dollars(one.hope)}`].filter(Boolean).join(', ')} action={action} /></li>; })}
             </ul>
         </>
     );
@@ -42,7 +42,7 @@ const Tile = ({ href, photo, title, badge, detail, action }: { href: string; pho
 );
 
 function Start({ months }: { months: number | null }) {
-    const plan = [['Add your home', 'A private card. Only you see it.'], ['Show it is yours', 'One paper, such as a rates notice.'], ['Compare', 'Ask up to 3 agents, or sell it yourself where that is open.'], ['Follow it live', 'Who looks, asks and visits, and a report each Monday.']];
+    const plan = [['Add your home', 'A private card. Only you see it.'], ['Show it is yours', 'One paper, such as a rates notice.'], ['Compare', 'Ask up to 3 agents, for a sale or to rent it out. Or sell it yourself where that is open.'], ['Follow it live', 'Who looks, asks and visits, and a report each Monday.']];
     return (
         <div className="mx-auto max-w-3xl">
             <Head title="Sell my home" />

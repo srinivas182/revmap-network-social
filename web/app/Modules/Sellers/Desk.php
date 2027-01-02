@@ -37,24 +37,24 @@ final readonly class Desk
         $this->refuseIf($card->asks()->whereIn('status', ['asked', 'answered'])->count() >= self::MOST, 'You can ask '.self::MOST.' agents at a time. Say no to one first.');
         $this->refuseIf($card->asks()->where('agent_id', $agentId)->whereIn('status', ['asked', 'answered'])->exists(), 'You asked this agent already.');
         $ask = $card->asks()->create(['user_id' => $card->user_id, 'agent_id' => $agentId, 'agency_id' => $agencyId, 'contact' => $contact, 'agreed' => self::agreement($agent), 'message' => $message, 'status' => 'asked']);
-        $this->tell($agentId, "seller-ask.{$ask->id}", 'An owner asks you to sell a home', $card->address(), "/sellers?ask={$ask->id}", ["{$contact['name']} wants to sell {$card->address()}, and asks what you charge.", 'Answer with your fee, so they can compare. They see your answer at once.'], 'Answer');
+        $this->tell($agentId, "seller-ask.{$ask->id}", $card->is_rental ? 'An owner asks you to rent out a home' : 'An owner asks you to sell a home', $card->address(), "/sellers?ask={$ask->id}", ["{$contact['name']} wants to {$card->verb()} {$card->address()}, and asks what you charge.", 'Answer with your fee, so they can compare. They see your answer at once.'], 'Answer');
 
         return $ask;
     }
 
-    /** @param array{percent: float|null, fixed: int|null, marketing: int, days: int, answer: string|null} $offer */
+    /** @param array{percent: float|null, fixed: int|null, weeks: float|null, marketing: int, days: int, answer: string|null} $offer */
     public function answer(Ask $ask, array $offer): void
     {
         $this->refuseIf(! in_array($ask->status, ['asked', 'answered'], true), 'This request is closed.');
         $ask->update([...$offer, 'status' => 'answered', 'answered_at' => now()]);
-        $this->tell($ask->user_id, "seller-answer.{$ask->id}.".now()->getTimestamp(), "{$ask->agent->name} answered you", $ask->card->address(), "/sell/cards/{$ask->card_id}", ["{$ask->agent->name} tells you what it costs to sell {$ask->card->address()}.", 'You see the whole sum before you choose.'], 'See the answer');
+        $this->tell($ask->user_id, "seller-answer.{$ask->id}.".now()->getTimestamp(), "{$ask->agent->name} answered you", $ask->card->address(), "/sell/cards/{$ask->card_id}", ["{$ask->agent->name} tells you what it costs to {$ask->card->verb()} {$ask->card->address()}.", 'You see the whole sum before you choose.'], 'See the answer');
     }
 
     public function refuse(Ask $ask, ?string $why): void
     {
         $this->refuseIf(! in_array($ask->status, ['asked', 'answered'], true), 'This request is closed.');
         $ask->update(['status' => 'no', 'answer' => $why, 'answered_at' => now()]);
-        $this->tell($ask->user_id, "seller-answer.{$ask->id}.no", "{$ask->agent->name} cannot help now", $why ?? 'Ask another agent.', "/sell/cards/{$ask->card_id}", ["{$ask->agent->name} cannot sell {$ask->card->address()} now.", $why ?? 'You can ask another agent.'], 'Ask another agent');
+        $this->tell($ask->user_id, "seller-answer.{$ask->id}.no", "{$ask->agent->name} cannot help now", $why ?? 'Ask another agent.', "/sell/cards/{$ask->card_id}", ["{$ask->agent->name} cannot {$ask->card->verb()} {$ask->card->address()} now.", $why ?? 'You can ask another agent.'], 'Ask another agent');
     }
 
     public function drop(Ask $ask): void
@@ -77,7 +77,7 @@ final readonly class Desk
             if ($home !== null) {
                 $this->homes->hand($home, $ask->agent_id, $ask->agency_id, $by);
             } else {
-                $home = $this->homes->forAgent($ask->agent_id, $ask->agency_id, $card->forListing(), $by);
+                $home = $this->homes->forAgent($ask->agent_id, $ask->agency_id, $card->forListing(), $by, $card->is_rental);
             }
 
             $ask->update(['status' => 'chosen', 'chosen_at' => now(), 'stays_until' => today()->addDays($ask->days ?? 0), 'listing_id' => $home]);
@@ -88,9 +88,9 @@ final readonly class Desk
                 $this->drop($other);
             }
 
-            $bought = $this->packages->of($card->user_id, $this->homes->place($card->only(Card::ADDRESS)));
+            $bought = $card->is_rental ? null : $this->packages->of($card->user_id, $this->homes->place($card->only(Card::ADDRESS)));
             $this->audit->record('seller.chose-agent', "listing:{$home}", after: ['agent' => $ask->agent_id]);
-            $this->tell($ask->agent_id, "seller-chosen.{$ask->id}", 'You are chosen', $card->address(), "/listings/{$home}", ["{$ask->contact['name']} chose you to sell {$card->address()}.", 'Sign your own agency agreement with them first. It is between you two, and SRE is not part of it.', 'The home waits in My listings, with what the owner typed already.', ...($bought === null ? [] : ["Seller Paid: they bought the {$bought['name']} package. You list the home, and pay SRE nothing for it."])], 'Open the home');
+            $this->tell($ask->agent_id, "seller-chosen.{$ask->id}", 'You are chosen', $card->address(), "/listings/{$home}", ["{$ask->contact['name']} chose you to {$card->verb()} {$card->address()}.", 'Sign your own agency agreement with them first. It is between you two, and SRE is not part of it.', 'The home waits in My listings, with what the owner typed already.', ...($bought === null ? [] : ["Seller Paid: they bought the {$bought['name']} package. You list the home, and pay SRE nothing for it."])], 'Open the home');
 
             return $home;
         });
@@ -143,8 +143,8 @@ final readonly class Desk
 
             $this->audit->record('seller.parted', "card:{$ask->card_id}", after: ['agent' => $ask->agent_id], reason: $why);
             $address = $ask->card->address();
-            $this->tell($ask->user_id, "seller-parted.{$ask->id}", 'You can choose again', $address, "/sell/cards/{$ask->card_id}", ["You and {$ask->agent->name} ended for {$address}.", $isOff ? 'The home is off the site. Choose another agent, or sell it yourself where that is open.' : 'We asked the agent to take the home off in their own system. Choose another agent when you want.'], 'Choose again');
-            $this->tell($ask->agent_id, "seller-parted.{$ask->id}.agent", 'You and the owner ended', $address, "/sellers?ask={$ask->id}", ["The sale of {$address} with you has ended.", $isOff ? 'The home is off the site. Your leads stay with you.' : 'Please take the home off in your CRM today. SRE looks after 3 days.'], 'See it');
+            $this->tell($ask->user_id, "seller-parted.{$ask->id}", 'You can choose again', $address, "/sell/cards/{$ask->card_id}", ["You and {$ask->agent->name} ended for {$address}.", $isOff ? 'The home is off the site. Choose another agent'.($ask->card->is_rental ? '.' : ', or sell it yourself where that is open.') : 'We asked the agent to take the home off in their own system. Choose another agent when you want.'], 'Choose again');
+            $this->tell($ask->agent_id, "seller-parted.{$ask->id}.agent", 'You and the owner ended', $address, "/sellers?ask={$ask->id}", ["The work for {$address} with you has ended.", $isOff ? 'The home is off the site. Your leads stay with you.' : 'Please take the home off in your CRM today. SRE looks after 3 days.'], 'See it');
         });
     }
 
