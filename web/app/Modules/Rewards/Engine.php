@@ -84,14 +84,19 @@ final class Engine
             // The admin fee of a 30 day account is for the work of SRE. Nobody earns from it.
             $own = fn (int $cents): int => intdiv($cents * 200 + 100 + ($line['fee'] ?? 0), 2 * (100 + ($line['fee'] ?? 0)));
 
+            $home = $kind === 'listing' && $line['subject'] !== null ? $this->homes->home($line['subject']) : null;
+            // Homes for rent are wanted more than they are there, so sharing one brings no bonus (Wes, 1 January 2027).
+            $isPlain = $home !== null && $home->isRental && ! $home->isBusiness && ! (bool) $this->settings->get('rewards.rental-homes');
+            // Without that part, the whole fee is the introduction, and a fixed part of it is paid out, as the fee is small (Wes, 2 January 2027).
+            $isWhole = $isPlain && $receipt->kind === 'listing';
+            $social = $isWhole ? 0 : $line['social'];
+
             foreach ($rules as $rule) {
-                $base = $this->base($rule, $own($line['net']), $line['social']);
+                $base = $this->base($rule, $own($line['net']), $social);
 
                 if ($base < 1) {
                     continue;
                 }
-
-                $home = $kind === 'listing' && $line['subject'] !== null ? $this->homes->home($line['subject']) : null;
 
                 if (! $rule->read()->fits($home?->fullAddress)) {
                     continue;
@@ -99,13 +104,12 @@ final class Engine
 
                 $terms = $rule->read()->forPackage($rule->part, $line['split'] ?? null);
                 $terms = $receipt->kind === 'boost' ? $terms->raised() : $terms;
-                // Homes for rent are wanted more than they are there, so sharing one brings no bonus (Wes, 1 January 2027).
-                $isPlain = $home !== null && $home->isRental && ! $home->isBusiness && $terms->has(Who::Sharer) && ! (bool) $this->settings->get('rewards.rental-homes');
-                $terms = $isPlain ? $terms->withoutSharers() : $terms;
+                $terms = $isPlain && $terms->has(Who::Sharer) ? $terms->withoutSharers() : $terms;
+                $terms = $isWhole && $rule->part === 'fee' ? $terms->paying(100 * (int) $this->settings->get('rewards.rental-payout')) : $terms;
                 $source = Source::query()->createOrFirst(['line_id' => $line['id'], 'rule_id' => $rule->id], ['terms' => ($line['split'] ?? null) === null && ! $isPlain ? null : $terms->toArray(), 'bill_id' => $receipt->billId, 'kind' => $kind, 'subject_id' => $line['subject'], 'about' => mb_substr($home === null ? $line['product'] : "{$line['product']}, {$home->fullAddress}", 0, 200), 'payer_id' => $receipt->payerId, 'user_id' => $receipt->userId, 'agency_id' => $receipt->agencyId, 'amount' => $base, 'paid_at' => $receipt->at]);
 
                 if ($source->wasRecentlyCreated) {
-                    $full = $this->base($rule, $this->counted($own($line['net']), $own($line['gross'])), $line['social']);
+                    $full = $this->base($rule, $this->counted($own($line['net']), $own($line['gross'])), $social);
                     $rest = fn (int $of): int => $line['net'] === 0 ? 0 : intdiv($of * $line['rest'] + intdiv($line['net'], 2), $line['net']);
                     $this->share($source, $terms, $chain, $receipt, $first, $full, $rest($base), $rest($full));
                 }

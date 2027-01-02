@@ -288,21 +288,18 @@ it('asks for the difference when the price goes up, and once only', function ():
     expect(Bill::query()->latest('id')->first()->total)->toBe(40000)->and(Bill::query()->count())->toBe(2);
 });
 
-it('asks for the rest of a rental when it is let or taken off, and says why on the invoice', function (string $how, string $words): void {
+it('asks the whole fee of a rental at the start, also when the package said half, and then only the difference for a higher rent', function (string $how): void {
     ($this->sell)('extended_rent', "500\t150\n1000\t250", ['first' => 50]);
     $home = ($this->home)(['is_rental' => true, 'rent_week' => 500, 'price' => null]);
-    expect(($this->paid)(($this->buy)($home, 'extended_rent'))->total)->toBe(7500);
+    expect(($this->paid)(($this->buy)($home, 'extended_rent'))->total)->toBe(15000);
     // A higher rent: the whole difference, at once and on an invoice of its own.
     app(Listings::class)->save($home->refresh(), ['rent_week' => 1000], null);
     $more = Bill::query()->with('lines')->latest('id')->first();
     expect($more->total)->toBe(10000)->and($more->lines->sole()->words)->toContain('the difference, because the rent is now $1,000: $250 less $150');
     ($this->move)($home, Status::from($how));
-    $rest = Bill::query()->with('lines')->latest('id')->first();
-    expect($rest->total)->toBe(7500)->and($rest->number)->toBe('SRE-00003')->and($rest->lines->sole()->words)->toContain($words)->and(Bill::query()->count())->toBe(3);
-    // Nothing more comes later.
     ($this->on)('2027-06-01');
-    expect((int) Bill::query()->sum('total'))->toBe(25000);
-})->with([['let', 'the rest, the home is let'], ['withdrawn', 'the rest, the home is off the market']]);
+    expect(Bill::query()->count())->toBe(2)->and((int) Bill::query()->sum('total'))->toBe(25000);
+})->with(['let', 'withdrawn']);
 
 it('rents a home out again only as a new listing with a new package', function (): void {
     ($this->sell)('extended_rent', "1000\t195", ['first' => 100]);

@@ -9,20 +9,21 @@ import { SelectField, TextField } from '@/ui/field';
 import { PageNumbers } from '@/ui/page-numbers';
 
 type Row = { id: number; name: string; address: string; start: string; zone: string; isPrivate: boolean; came: boolean; cancelled: boolean; lead: number | null; likes: string | null };
-type Props = { rows: Row[]; page: number; pages: number; found: number; find: string; result: string; from: string; until: string };
+type Props = { rows: Row[]; page: number; pages: number; found: number; find: string; kind: string; result: string; from: string; until: string };
 
 /** Every visit that is over, with what came of it. */
-export default function PastVisits({ rows, page, pages, found, find, result, from, until }: Props) {
+export default function PastVisits({ rows, page, pages, found, find, kind, result, from, until }: Props) {
     const [text, setText] = useState(find);
-    const go = (more: Record<string, string | number>) => router.get('/inspections/past', Object.fromEntries(Object.entries<string | number>({ find: text, result, from, until, ...more }).filter(([, value]) => value !== '' && value !== 1)), { preserveState: true, preserveScroll: true });
+    const go = (more: Record<string, string | number>) => router.get('/inspections/past', Object.fromEntries(Object.entries<string | number>({ find: text, kind, result, from, until, ...more }).filter(([, value]) => value !== '' && value !== 1)), { preserveState: true, preserveScroll: true });
     return (
         <>
             <Head title="Past inspections" />
             <Link href="/inspections" className="mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><ArrowLeft size={18} aria-hidden />Inspections</Link>
             <PageTitle title="Past inspections">{formatNumber(found)} {found === 1 ? 'visit' : 'visits'}</PageTitle>
             <Card>
-                <form onSubmit={(event: FormEvent) => { event.preventDefault(); go({ page: 1 }); }} className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_auto] lg:items-end">
+                <form onSubmit={(event: FormEvent) => { event.preventDefault(); go({ page: 1 }); }} className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[1.5fr_1fr_1fr_1fr_1fr_auto] lg:items-end">
                     <TextField label="Address, name or phone" type="search" placeholder="Such as 12 Sample Street" value={text} onChange={(event) => setText(event.target.value)} />
+                    <SelectField label="Kind of visit" options={[{ value: '', label: 'Open and private' }, { value: 'open', label: 'Open homes' }, { value: 'private', label: 'Private visits' }]} value={kind} onChange={(event) => go({ kind: event.target.value, page: 1 })} />
                     <SelectField label="What came of it" options={[{ value: '', label: 'Everything' }, { value: 'came', label: 'Came' }, { value: 'missed', label: 'Did not come' }, { value: 'cancelled', label: 'Cancelled' }]} value={result} onChange={(event) => go({ result: event.target.value, page: 1 })} />
                     <TextField label="From" type="date" value={from} onChange={(event) => go({ from: event.target.value, page: 1 })} />
                     <TextField label="Until" type="date" value={until} onChange={(event) => go({ until: event.target.value, page: 1 })} />

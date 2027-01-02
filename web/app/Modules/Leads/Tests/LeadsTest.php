@@ -138,6 +138,7 @@ it('gives an inspection a day, and makes it a visit', function (): void {
     $this->travelTo(CarbonImmutable::parse('2027-02-05 01:00', 'UTC'));
     expect($this->get('/inspections/past?find='.urlencode(explode(' ', $lead->name)[0]))->assertOk()->inertiaProps('found'))->toBe(1);
     expect($this->get('/inspections/past?result=came')->inertiaProps('found'))->toBe(0);
+    expect($this->get('/inspections/past?kind=private')->inertiaProps('found') + $this->get('/inspections/past?kind=open')->inertiaProps('found'))->toBe(1);
 });
 
 it('lets the agency make its own stages, and loses nobody', function (): void {

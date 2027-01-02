@@ -58,20 +58,21 @@ final class AgentController
     /** What is over, with a search. The board of today stays short. */
     public function past(#[CurrentUser] User $user, Request $request): Response
     {
-        $input = $request->validate(['find' => ['nullable', 'string', 'max:80'], 'result' => ['nullable', Rule::in(['came', 'missed', 'cancelled'])], 'from' => ['nullable', 'date_format:Y-m-d'], 'until' => ['nullable', 'date_format:Y-m-d'], 'page' => ['nullable', 'integer', 'min:1']]);
+        $input = $request->validate(['find' => ['nullable', 'string', 'max:80'], 'result' => ['nullable', Rule::in(['came', 'missed', 'cancelled'])], 'kind' => ['nullable', Rule::in(['open', 'private'])], 'from' => ['nullable', 'date_format:Y-m-d'], 'until' => ['nullable', 'date_format:Y-m-d'], 'page' => ['nullable', 'integer', 'min:1']]);
         [$find, $result, $from, $until] = [trim($input['find'] ?? ''), $input['result'] ?? '', $input['from'] ?? '', $input['until'] ?? ''];
         $role = $this->current->get();
         $homes = $find === '' ? [] : array_keys(array_filter($this->times->homes($user, $role), fn (string $one): bool => str_contains(Str::lower($one), Str::lower($find))));
         $like = '%'.addcslashes($find, '%_\\').'%';
         $page = Booking::query()->ranBy($user, $role)->where('ends_at', '<', now())
             ->when($find !== '', fn ($query) => $query->where(fn ($any) => $any->whereLike('name', $like)->orWhereLike('phone', $like)->orWhereIn('listing_id', $homes)))
+            ->when(($input['kind'] ?? '') !== '', fn ($query) => $query->where('is_private', ($input['kind'] ?? '') === 'private'))
             ->when($result === 'came', fn ($query) => $query->whereNotNull('came_at'))->when($result === 'missed', fn ($query) => $query->where('status', '<>', 'cancelled')->whereNull('came_at'))->when($result === 'cancelled', fn ($query) => $query->where('status', 'cancelled'))
             ->when($from !== '', fn ($query) => $query->where('starts_at', '>=', CarbonImmutable::parse($from, 'Australia/Melbourne')))->when($until !== '', fn ($query) => $query->where('starts_at', '<', CarbonImmutable::parse($until, 'Australia/Melbourne')->addDay()))
             ->orderByDesc('starts_at')->orderByDesc('id')->paginate(20);
         $seen = [];
 
         return Inertia::render('inspections/past', [
-            'find' => $find, 'result' => $result, 'from' => $from, 'until' => $until, 'page' => $page->currentPage(), 'pages' => $page->lastPage(), 'found' => $page->total(),
+            'find' => $find, 'kind' => $input['kind'] ?? '', 'result' => $result, 'from' => $from, 'until' => $until, 'page' => $page->currentPage(), 'pages' => $page->lastPage(), 'found' => $page->total(),
             'rows' => array_map(function (Booking $one) use (&$seen): array {
                 $home = $seen[$one->listing_id] ??= $this->times->home($one->listing_id);
 
