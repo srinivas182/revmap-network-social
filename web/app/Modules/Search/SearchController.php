@@ -15,6 +15,7 @@ use App\Modules\Offers\Contracts\HomeOffers;
 use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Places\Contracts\Schools;
 use App\Modules\Places\Contracts\Suburb;
+use App\Modules\Reviews\Contracts\AgentStars;
 use App\Modules\Search\Contracts\HomeLists;
 use App\Modules\Search\Contracts\Marks;
 use App\Modules\Search\Contracts\SearchEngine;
@@ -99,7 +100,7 @@ final class SearchController
             'soon' => $isEarly || $filters->page > 1 || $filters->market !== 'buy' ? [] : $this->early->soon($user, $filters->places, 3),
             'early' => $this->features->enabled('early.on', $user) ? Cache::flexible('search:early', [300, 1800], fn (): int => count(app(PublicHomes::class)->allEarly(500))) : 0, 'keys' => count($mine), 'days' => (object) $days,
             'spots' => (object) $engine->spots($featured === null ? $ids : [...$ids, $featured]),
-            'filters' => (object) $filters->toArray(), 'homes' => $homes, 'clocks' => (object) app(HomeOffers::class)->clocks(array_column($homes, 'id')), 'offering' => (object) app(HomeOffers::class)->among(array_column($homes, 'id')), 'featured' => $featured === null ? null : (($card = $this->lists->some([$featured])[0] ?? null) === null ? null : [...$card, 'mark' => 'Featured']), 'total' => $total, 'countTo' => SearchEngine::COUNT_TO, 'page' => $filters->page, 'perPage' => Filters::PAGE, 'unpriced' => $unpriced,
+            'stars' => (object) $this->starsOf($engine, $homes), 'filters' => (object) $filters->toArray(), 'homes' => $homes, 'clocks' => (object) app(HomeOffers::class)->clocks(array_column($homes, 'id')), 'offering' => (object) app(HomeOffers::class)->among(array_column($homes, 'id')), 'featured' => $featured === null ? null : (($card = $this->lists->some([$featured])[0] ?? null) === null ? null : [...$card, 'mark' => 'Featured']), 'total' => $total, 'countTo' => SearchEngine::COUNT_TO, 'page' => $filters->page, 'perPage' => Filters::PAGE, 'unpriced' => $unpriced,
             'places' => array_map(fn (string $slug): array => ['slug' => $slug, 'label' => $names[$slug] ?? Str::upper($slug)], $filters->places),
             'name' => $filters->name(array_map(fn (string $slug): string => Str::before($names[$slug] ?? Str::upper($slug), ','), $filters->places), $school['name'] ?? null),
             'types' => ['residential' => Kind::Residential->categories(), 'land' => Kind::Land->categories(), 'rural' => Kind::Rural->categories(), 'commercial' => Kind::Commercial->categories(), 'business' => Kind::Business->categories(), 'holiday' => Kind::Holiday->categories()],
@@ -210,5 +211,19 @@ final class SearchController
         $filters = Filters::from($request->query());
 
         return response()->json($this->engine($filters, $request->user())->near($filters, $id, $box));
+    }
+
+    /**
+     * What people say about the agent, on the large cards only.
+     *
+     * @param  list<array<string, mixed>>  $homes
+     * @return array<int, array{average: float, count: int}> home => stars
+     */
+    private function starsOf(SearchEngine $engine, array $homes): array
+    {
+        $agents = $engine->agentsOf(array_column(array_filter($homes, fn (array $one): bool => ($one['large'] ?? false) === true), 'id'));
+        $stars = $agents === [] ? [] : app(AgentStars::class)->of(array_values(array_unique($agents)));
+
+        return array_filter(array_map(fn (int $agent): ?array => $stars[$agent] ?? null, $agents));
     }
 }

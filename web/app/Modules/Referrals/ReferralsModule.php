@@ -50,6 +50,7 @@ final class ReferralsModule extends Module
             new SettingDefinition('referrals.days', 'Days that an agent has to accept a lead', 'After that it goes back to the member, who chooses another agent.', 'integer', 3, ['min:1', 'max:30']),
             new SettingDefinition('referrals.hours', 'Hours to pass on a referred seller', 'Then it is late in the list of SRE. A member who has to choose another agent gets the same time, and then SRE calls them.', 'integer', 24, ['min:1', 'max:240']),
             new SettingDefinition('referrals.least', 'Lowest seller bonus, in hundredths of a percent of the sold price', 'Such as 15 for 0.15%. SRE can set another one for an agent. The agent can go higher, never lower.', 'integer', 15, ['min:1', 'max:500'], normal: [10, 100]),
+            new SettingDefinition('referrals.agency-pays', 'The agency pays the fee for a lead', 'Off: the agent who took the lead gets the invoice, and pays it. On: the agency of that agent gets it, unless the agent always pays alone. It counts for new invoices.', 'boolean', false),
             new SettingDefinition('referrals.wait-days', 'Days before a seller or tenant bonus is ready', 'Counted from the day the invoice is paid, in case money goes back.', 'integer', 14, ['min:0', 'max:120'], normal: [7, 60]),
         ];
     }

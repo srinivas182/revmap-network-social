@@ -59,6 +59,10 @@ beforeEach(function (): void {
                     return $no('', 'You can only create new accounts if you have signed up for Connect.');
                 }
                 expect($request['country'])->toBe('AU');
+                $bank->told[] = $request->data();
+                if (($bank->picky ?? false) && isset($request['business_profile'])) {
+                    return $no('', 'Invalid postcode.');
+                }
                 // The rule of Stripe for an account in Australia, in its own words (2 January 2027).
                 if (($request['tos_acceptance']['service_agreement'] ?? '') !== 'recipient' && ! isset($request['capabilities']['card_payments'])) {
                     return $no('', 'When requesting the `transfers` capability for accounts in AU, you must either specify the `recipient` service agreement, or request the `card_payments` capability along with `transfers`.');
@@ -599,3 +603,15 @@ it('tells HQ what Stripe says when a member cannot connect', function (): void {
     $this->actingAs($user)->post('/payout/stripe')->assertSessionHasErrors(['way' => 'Stripe is not ready yet, and SRE knows it. Your bank transfer works.']);
     expect(Profile::query()->sole()->way)->toBe('bank');
 });
+
+it('gives Stripe what the member typed already, and opens without it when Stripe does not take it', function (bool $picky): void {
+    $user = ($this->member)(10000);
+    $this->keys += ['stripe' => ['secret_key' => 'sk_test_1'], 'stripe-connect' => []];
+    $this->bank->picky = $picky;
+    $this->bank->told = [];
+    $this->actingAs($user)->post('/payout/stripe')->assertSessionHasNoErrors();
+
+    $first = $this->bank->told[0];
+    expect($first['business_profile']['mcc'])->toBe('7311')->and($first['individual'] ?? $first['company'])->toHaveKey('address')
+        ->and(json_encode($first))->not->toContain('account_number')->and($this->bank->told)->toHaveCount($picky ? 2 : 1)->and($this->bank->accounts)->toHaveCount(1);
+})->with([false, true]);

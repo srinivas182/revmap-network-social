@@ -113,9 +113,10 @@ final readonly class Bonuses
             return false;
         }
 
-        // Who pays the packages with the own money pays this too.
-        $agencyId = $one->agency_id !== null && $this->memberships->paysOwn($agent->id, $one->agency_id) ? null : $one->agency_id;
-        $name = $one->agency_id === null ? '' : ($this->agencies->names([$one->agency_id])[$one->agency_id] ?? 'Agency');
+        // The agent who took the lead gets the invoice and pays it (Hitesh, 2 January 2027). HQ can let the agencies pay.
+        $isAgency = (bool) $this->settings->get('referrals.agency-pays') && $one->agency_id !== null && ! $this->memberships->paysOwn($agent->id, $one->agency_id);
+        $agencyId = $isAgency ? $one->agency_id : null;
+        $name = $agencyId === null ? '' : ($this->agencies->names([$agencyId])[$agencyId] ?? 'Agency');
         $words = $bonus->kind === 'seller' ? "Referral fee for the sale of {$one->place()}: ".self::percent($bonus->rate).' of $'.number_format($bonus->price) : ($one->kind === Kind::Tenant ? "Referral fee for the tenant {$one->name}".($one->home_words === null ? '' : ": {$one->home_words}") : "Referral fee for the letting of {$one->place()}: one week of $".number_format($bonus->price).' a year');
         $id = $this->invoices->raise($agent, $agencyId, $name, $words, $bonus->amount, $one->id, self::DUE_DAYS);
 

@@ -57,6 +57,7 @@ beforeEach(function (): void {
 
 it('writes an invoice of one week of rent when a commercial property from a lead is let, and divides what was paid', function (): void {
     [$one, $home] = ($this->shop)(['terms' => ['rent_year' => 5000], 'rent_week' => 96]);
+    app(Settings::class)->set('referrals.agency-pays', true, 'test');
     expect(SellerBonus::query()->exists())->toBeFalse();
     app(Listings::class)->save($home, ['status' => 'let'], $this->noah);
     $bonus = SellerBonus::query()->sole();
@@ -64,7 +65,7 @@ it('writes an invoice of one week of rent when a commercial property from a lead
     // $5,000 divided by 52 is $96.15.
     expect($bonus->only(['kind', 'status', 'price', 'amount']))->toBe(['kind' => 'tenant-commercial', 'status' => 'billed', 'price' => 5000, 'amount' => 9615])->and((int) $bill->total)->toBe(9615)->and($one->refresh()->step)->toBe('won')->and((string) DB::table('bill_lines')->where('bill_id', $bill->id)->value('words'))->toContain('one week of $5,000 a year');
 
-    // The agency pays, so the agent reads who has the invoice.
+    // The agency pays here, because HQ set it so. The agent reads who has the invoice.
     $this->actingAs($this->noah)->get('/refer')->assertInertia(fn ($page) => $page->where('mine.0.bill', ['cents' => 9615, 'isPaid' => false])->where('mine.0.payer', $this->agency->name));
     expect(DB::table('alerts')->where('user_id', $this->noah->id)->pluck('title')->all())->toContain('The invoice for your lead went to '.$this->agency->name);
 
@@ -136,3 +137,15 @@ it('counts the seller bonus from the sold price', function (int $price, int $rat
     app(Bonuses::class)->sold($this->one->refresh(), $price);
     expect(SellerBonus::query()->sole()->amount)->toBe($cents)->and((int) DB::table('bills')->value('total'))->toBe($cents);
 })->with([[500000, 15, 75000], [900000, 25, 225000], [735500, 15, 110325]]);
+
+it('sends the invoice for a lead to the agent who took it, who pays it alone', function (): void {
+    [, $home] = ($this->shop)(['terms' => ['rent_year' => 5000], 'rent_week' => 96]);
+    app(Listings::class)->save($home, ['status' => 'let'], $this->noah);
+    $bill = DB::table('bills')->find(SellerBonus::query()->sole()->bill_id);
+    $payer = DB::table('payers')->find($bill->payer_id);
+    expect($payer->user_id)->toBe($this->noah->id)->and($payer->agency_id)->toBeNull();
+
+    $this->actingAs($this->noah)->get("/billing/{$bill->id}")->assertOk();
+    $this->get('/billing')->assertInertia(fn ($page) => $page->where('bills.0.id', $bill->id));
+    $this->actingAs($this->owner)->get("/billing/{$bill->id}")->assertNotFound();
+});

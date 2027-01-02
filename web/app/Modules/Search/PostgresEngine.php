@@ -181,6 +181,11 @@ final class PostgresEngine implements SearchEngine
             ->mapWithKeys(fn (stdClass $one): array => [(int) $one->listing_id => [round((float) $one->lng, 6), round((float) $one->lat, 6)]])->all();
     }
 
+    public function agentsOf(array $ids): array
+    {
+        return $this->rows()->whereIn('listing_id', $ids)->whereNotNull('agent_id')->pluck('agent_id', 'listing_id')->map(fn (mixed $one): int => (int) $one)->all();
+    }
+
     public function features(Filters $filters): array
     {
         return Cache::flexible('feature-counts:'.hash('xxh128', json_encode($filters->toArray(), JSON_THROW_ON_ERROR)), [300, 3600], fn (): array => DB::query()

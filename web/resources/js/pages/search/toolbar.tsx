@@ -49,7 +49,7 @@ export const KindSign = ({ kind, size = 18 }: { kind: string; size?: number }) =
 type Props = {
     early: number; /** How many of them this person may open. */ keys: number;
     now: Filters; set: (change: Partial<Filters>) => void; places: Place[]; setPlaces: (places: Place[]) => void; school: string | null; family: string; allTypes: Record<string, string[]>; plain: boolean; typed: string; setTyped: (value: string) => void;
-    changed: boolean; onSearch: () => void; onOrder: (sort: string) => void; onRank: (match: boolean) => void; onClear: () => void; onFilters: () => void; onRefine: () => void; onSnb: (on: boolean) => void; onHelp: (what: 'snb' | 'sort') => void; view: 'split' | 'list' | 'map'; onView: ((view: 'split' | 'list' | 'map') => void) | null; bell: ReactNode;
+    changed: boolean; /** Something is chosen, so Clear all has something to clear. */ some: boolean; onSearch: () => void; onOrder: (sort: string) => void; onRank: (match: boolean) => void; onClear: () => void; onFilters: () => void; onRefine: () => void; onSnb: (on: boolean) => void; onHelp: (what: 'snb' | 'sort') => void; view: 'split' | 'list' | 'map'; onView: ((view: 'split' | 'list' | 'map') => void) | null; bell: ReactNode;
 };
 
 /**
@@ -97,7 +97,7 @@ export function Toolbar(props: Props) {
                     <button type="button" onClick={props.onRefine} className={pill}>Add up to 6 feature categories<ChevronDown size={13} aria-hidden className="text-[#9ca3af]" /></button>
                     <button type="button" disabled={wishes.length === 0} aria-pressed={now.sort === 'match'} onClick={() => props.onRank(true)} className={`${pill} disabled:opacity-45 aria-pressed:bg-[#ddf4db]`}><ArrowDownUp size={14} aria-hidden />Sort</button>
                     <button type="button" disabled={wishes.length === 0} aria-pressed={wishes.length > 0 && now.sort !== 'match'} onClick={() => props.onRank(false)} className={`${pill} disabled:opacity-45 aria-pressed:bg-[#ddf4db]`}><Funnel size={14} aria-hidden />Filter</button>
-                    <button type="button" onClick={props.onClear} className={red}><X size={13} aria-hidden />Clear all</button>
+                    <button type="button" disabled={!props.some} onClick={props.onClear} className={props.some ? red : `${pill} disabled:opacity-45`}><X size={13} aria-hidden />Clear all</button>
                     <button type="button" onClick={() => props.onHelp('sort')} aria-label="What is the difference between Sort and Filter?" className="grid size-9 place-items-center text-ink-soft"><CircleHelp size={20} aria-hidden /></button>
                     {onView && <div className="ml-auto flex gap-1.5">{(['list', 'split'] as const).map((one) => { const Icon = one === 'list' ? Square : Split; return <button key={one} type="button" aria-pressed={(view === 'map' ? 'split' : view) === one} aria-label={one === 'list' ? 'One home in a row, with a big map' : 'Two homes in a row, with the map'} title={one === 'list' ? 'One in a row, big map' : 'Two in a row, with the map'} onClick={() => onView(one)} className={`${round} aria-pressed:border-[#334155] aria-pressed:bg-[#334155] aria-pressed:text-white`}><Icon size={17} aria-hidden /></button>; })}</div>}
                 </div>

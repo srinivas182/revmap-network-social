@@ -147,9 +147,9 @@ final class ModulesController
 
         // Nobody switches off the second person alone.
         if ($key === 'control.second-person' && $second->isNeeded($user, StaffArea::Switches)) {
-            $second->ask($user, StaffArea::Switches, 'control.setting', ['switch' => $key, 'audience' => $audience->value, 'reason' => $input['reason']], "{$features->definitions()[$key]->name}: {$audience->label()}", "Now: {$features->audience($key)->label()}.", $input['reason']);
+            $wait = $second->ask($user, StaffArea::Switches, 'control.setting', ['switch' => $key, 'audience' => $audience->value, 'reason' => $input['reason']], "{$features->definitions()[$key]->name}: {$audience->label()}", "Now: {$features->audience($key)->label()}.", $input['reason']);
 
-            return back()->with('message', 'Another person must agree. It is in their list.');
+            return back()->with('message', $wait);
         }
 
         $features->change($key, $audience, $input['reason'], $chosen);
@@ -164,9 +164,9 @@ final class ModulesController
         $value = $definition->cast($input['value'] ?? null);
 
         if ($definition->isSensitive && $value !== $settings->real($key) && $second->isNeeded($user, StaffArea::Switches)) {
-            $second->ask($user, StaffArea::Switches, 'control.setting', ['key' => $key, 'value' => $value, 'reason' => $input['reason']], "{$definition->label}: ".self::words($value), 'Now: '.self::words($settings->real($key)).". {$definition->help}", $input['reason']);
+            $wait = $second->ask($user, StaffArea::Switches, 'control.setting', ['key' => $key, 'value' => $value, 'reason' => $input['reason']], "{$definition->label}: ".self::words($value), 'Now: '.self::words($settings->real($key)).". {$definition->help}", $input['reason']);
 
-            return back()->with('message', 'Another person must agree. It is in their list.');
+            return back()->with('message', $wait);
         }
 
         $settings->set($key, $value, $input['reason']);
