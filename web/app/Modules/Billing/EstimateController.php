@@ -35,7 +35,7 @@ final class EstimateController
             'kinds' => array_map(fn (HomeKind $one): array => ['value' => $one->value, 'label' => $one->label()], HomeKind::cases()),
             // Only a home for sale has a bonus that an agent can raise.
             'boost' => $isRental ? null : app(BoostPrice::class)->now(),
-            'asked' => ['kind' => $kind->value, 'for' => $isRental ? 'rent' : 'sale', 'value' => $value], 'sides' => $sides, 'agent' => $user->name,
+            'asked' => ['kind' => $kind->value, 'for' => $isRental ? 'rent' : 'sale', 'value' => $value], 'sides' => $sides, 'months' => app(Again::class)->months(), 'agent' => $user->name,
         ]);
     }
 

@@ -41,7 +41,7 @@ final class LaunchSamples implements AddsSamples, ProvidesSamples
 
         $this->features->change('payouts.send', Audience::Off, 'Test server');
 
-        foreach (['listings.reports', 'module.watchover', 'access.app'] as $switch) {
+        foreach (['listings.reports', 'listings.photo-rooms', 'module.watchover', 'access.app'] as $switch) {
             $this->features->change($switch, Audience::Everyone, 'Test server');
         }
     }

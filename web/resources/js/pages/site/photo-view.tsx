@@ -6,7 +6,7 @@ import PlaceMap from './place-map';
 import { PhotoMark } from '@/ui/public/photo-mark';
 import { Watch, type Player } from './watch';
 
-export type Photo = { id: number; caption: string | null; urls: { s: string; m: string; l: string } | null };
+export type Photo = { id: number; caption: string | null; /** The room, and what the agent wrote. */ words?: string | null; urls: { s: string; m: string; l: string } | null };
 type Part = 'photos' | 'plan' | 'video' | 'tour' | 'map';
 type Layout = 'grid' | 'first' | 'list';
 export type ViewProps = {
@@ -31,7 +31,7 @@ export function PhotoView({ photos, name, start, close, plans, video, tour, map,
     const [layout, setLayout] = useState<Layout>('first');
     const slides = photos.length + (last ? 1 : 0);
     const turn = useCallback((by: number) => setAt((now) => (now + by + slides) % slides), [slides]);
-    const alt = (index: number) => photos[index]?.caption ?? `${name}, photo ${index + 1}`;
+    const alt = (index: number) => photos[index]?.words ?? `${name}, photo ${index + 1}`;
 
     useEffect(() => {
         const before = document.documentElement.style.overflow;
@@ -83,7 +83,7 @@ export function PhotoView({ photos, name, start, close, plans, video, tour, map,
                         {part === 'photos' ? <>
                             <div className="absolute inset-0 grid touch-pan-y place-items-center px-0 pt-2 pb-12 md:px-24" onPointerDown={(event) => { from.current = event.clientX; }} onPointerUp={(event) => { const by = from.current === null ? 0 : event.clientX - from.current; from.current = null; if (Math.abs(by) > 60) turn(by < 0 ? 1 : -1); }}>{last && at === photos.length ? <AdvertSlide advert={last} /> : <div className={mark ? 'relative' : 'contents'}><img key={at} src={photos[at]?.urls?.l} alt={alt(at)} draggable={false} className={`max-w-full object-contain select-none ${mark ? 'max-h-[calc(100dvh-7.5rem)]' : 'max-h-full min-h-0'}`} /><PhotoMark words={mark} /></div>}</div>
                             {slides > 1 && <><button type="button" onClick={() => turn(-1)} aria-label="Photo before" className={`${round} left-2 md:left-8`}><ChevronLeft size={26} aria-hidden /></button><button type="button" onClick={() => turn(1)} aria-label="Next photo" className={`${round} right-2 md:right-8`}><ChevronRight size={26} aria-hidden /></button></>}
-                            <p aria-live="polite" className="absolute inset-x-0 bottom-3.5 text-center text-white/75">{at === photos.length ? 'After the photos' : `${at + 1} of ${photos.length}`}</p>
+                            <p aria-live="polite" className="absolute inset-x-0 bottom-3.5 text-center text-white/75">{at < photos.length && photos[at]?.words && <span className="mx-auto line-clamp-2 block max-w-3xl px-4 text-white">{photos[at]?.words}</span>}{at === photos.length ? 'After the photos' : `${at + 1} of ${photos.length}`}</p>
                         </> : <div className="absolute inset-0 overflow-y-auto p-3 md:p-8"><div className="mx-auto grid min-h-full max-w-5xl content-center gap-3">
                             {part === 'plan' && <Titled title="Floor Plan">{plans.map((one, index) => <div key={one.id} className="relative"><img src={one.urls?.l} alt={one.caption ?? `Floor plan ${index + 1}`} draggable={!mark} className="w-full rounded-card bg-white object-contain" /><PhotoMark words={mark} /></div>)}</Titled>}
                             {part === 'video' && <Titled title="Property Video"><Watch player={video} label="Play the video" picture={photos[1]?.urls?.l ?? photos[0]?.urls?.l} /></Titled>}

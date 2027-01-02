@@ -35,6 +35,10 @@
     /* Words for screen readers inside a table stay inside it, so the page never gets wider than the phone. */
     :where(.overflow-x-auto) { position: relative; }
     html:has(:target) { scroll-behavior: smooth; }
+    /* The word Social: its colours move slowly, as on the website before. Still for who asked for less movement. */
+    .social-word { background-image: linear-gradient(90deg, #4cc3ff, #8fd3ff, #ff7a6d, #ffb36d, #4cc3ff); background-size: 300% 100%; }
+    @media (prefers-reduced-motion: no-preference) { .social-word { animation: social-word 8s linear infinite; } }
+    @keyframes social-word { to { background-position: -300% 0; } }
     /* While a window is open, the page behind it stays where it is. */
     html:has(dialog:modal) { overflow: hidden; scrollbar-gutter: stable; }
     /* Slim, round bars without arrows, that stay out of the way. Firefox has its own words for it. */

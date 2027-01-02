@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Listings;
 
 use App\Modules\Files\Contracts\FileStore;
+use App\Platform\Features\Features;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Storage;
@@ -58,6 +59,11 @@ final class MakePhoto implements ShouldQueue
 
         if ($states !== null && ($states->ready === 1 || $states->waiting === 0)) {
             $listings->touched(Listing::query()->findOrFail($media->listing_id), ['photos']);
+        }
+
+        // The last one of a lot: now AI can look at all of them together.
+        if ($upload !== null && $states?->waiting === 0 && $media->kind === 'photo' && app(Features::class)->enabled('listings.photo-rooms')) {
+            NamePhotos::dispatch($media->listing_id);
         }
 
         if ($upload !== null) {

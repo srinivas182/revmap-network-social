@@ -19,7 +19,7 @@ type Step = { data: Data; set: SetData; errors: Errors };
 export const times = Array.from({ length: 27 }, (_, at) => { const hour = 8 + Math.floor(at / 2); return { value: `${String(hour).padStart(2, '0')}:${at % 2 ? '30' : '00'}`, label: `${hour > 12 ? hour - 12 : hour}:${at % 2 ? '30' : '00'} ${hour < 12 ? 'am' : 'pm'}` }; });
 export const methods: [string, string, string][] = [['treaty', 'Private treaty', 'A price, and private talks. The usual way for a house.'], ['tender', 'Tender', 'Sealed offers until a day. Nobody sees the others.'], ['interest', 'Expression of interest', 'First see who wants it, and at what price.']];
 export const kinds: [string, string, string, [boolean, string][]][] = [
-    ['interest', 'Express interest', 'The easiest. Buyers answer in a minute.', [[true, 'A price and a few words'], [false, 'No ID'], [false, 'No terms']]],
+    ['interest', 'Express interest', 'The easiest. Buyers answer in a minute.', [[true, 'Name, email, mobile and a price'], [false, 'No ID'], [false, 'No terms']]],
     ['intent', 'Show intent', 'A full offer, from people we know.', [[true, 'Price, deposit, days and conditions'], [true, 'ID, when you ask for it'], [false, 'No conveyancer needed']]],
     ['serious', 'Serious buyers', 'From buyers who are ready to sign.', [[true, 'Price, deposit, days and conditions'], [true, 'ID, always'], [true, 'Their conveyancer or solicitor']]],
 ];

@@ -81,6 +81,7 @@ final class Drafter
             $listing->beds === null ? null : "Bedrooms: {$listing->beds}", $listing->baths === null ? null : "Bathrooms: {$listing->baths}", $listing->cars === null ? null : "Car spaces: {$listing->cars}",
             $listing->land_m2 === null ? null : 'Land: '.number_format($listing->land_m2).' square metres', $listing->building_m2 === null ? null : 'Building: '.number_format($listing->building_m2).' square metres',
             $listing->features === [] ? null : 'Features: '.implode(', ', $listing->features),
+            ($seen = $listing->media()->where(['kind' => 'photo', 'status' => 'ready'])->where('by_ai', false)->whereNotNull('caption')->orderBy('position')->limit(12)->get()->map(fn (Media $one): string => trim("{$one->room}: {$one->caption}", ': '))->all()) === [] ? null : "What the agent wrote under the photos:\n".implode("\n", $seen),
         ]));
     }
 

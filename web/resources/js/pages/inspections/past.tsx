@@ -22,7 +22,7 @@ export default function PastVisits({ rows, page, pages, found, find, result, fro
             <PageTitle title="Past inspections">{formatNumber(found)} {found === 1 ? 'visit' : 'visits'}</PageTitle>
             <Card>
                 <form onSubmit={(event: FormEvent) => { event.preventDefault(); go({ page: 1 }); }} className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_auto] lg:items-end">
-                    <TextField label="Name, phone or home" type="search" value={text} onChange={(event) => setText(event.target.value)} />
+                    <TextField label="Address, name or phone" type="search" placeholder="Such as 12 Sample Street" value={text} onChange={(event) => setText(event.target.value)} />
                     <SelectField label="What came of it" options={[{ value: '', label: 'Everything' }, { value: 'came', label: 'Came' }, { value: 'missed', label: 'Did not come' }, { value: 'cancelled', label: 'Cancelled' }]} value={result} onChange={(event) => go({ result: event.target.value, page: 1 })} />
                     <TextField label="From" type="date" value={from} onChange={(event) => go({ from: event.target.value, page: 1 })} />
                     <TextField label="Until" type="date" value={until} onChange={(event) => go({ until: event.target.value, page: 1 })} />

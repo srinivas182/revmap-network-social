@@ -85,7 +85,7 @@ final class ListingsModule extends Module
 
     public function features(): array
     {
-        return [new Feature('listings.helper', 'Numbers and posts for a home', 'Shows an agent how each home does, what to do next, and drafts a post to copy.'), new Feature('listings.reports', 'Report a home', 'Shows a link on each home, so anyone can say that something is wrong.')];
+        return [new Feature('listings.helper', 'Numbers and posts for a home', 'Shows an agent how each home does, what to do next, and drafts a post to copy.'), new Feature('listings.photo-rooms', 'AI names the rooms on photos', 'After an agent sends photos, AI says which room each one shows, and suggests a line for it. The agent can change both. SRE pays, within the limit for free help.'), new Feature('listings.reports', 'Report a home', 'Shows a link on each home, so anyone can say that something is wrong.')];
     }
 
     public function settings(): array

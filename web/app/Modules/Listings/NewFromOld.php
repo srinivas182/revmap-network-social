@@ -22,7 +22,7 @@ final readonly class NewFromOld
             $new = $this->listings->save(new Listing(['agency_id' => $old->agency_id, 'agent_id' => $old->agent_id ?? $by->id, 'created_by' => $by->id, 'with_agents' => $old->with_agents]), $facts, $by);
 
             foreach ($old->media()->where('status', 'ready')->orderBy('position')->get() as $one) {
-                $photo = Media::query()->create(['listing_id' => $new->id, 'kind' => $one->kind, 'source' => "copy:{$one->place}:{$one->path}-l.webp", 'source_key' => "copy:{$one->id}", 'position' => $one->position, 'caption' => $one->caption]);
+                $photo = Media::query()->create(['listing_id' => $new->id, 'kind' => $one->kind, 'source' => "copy:{$one->place}:{$one->path}-l.webp", 'source_key' => "copy:{$one->id}", 'position' => $one->position, 'caption' => $one->caption, 'room' => $one->room, 'by_ai' => $one->by_ai]);
                 MakePhoto::dispatch($photo->id)->afterCommit();
             }
 

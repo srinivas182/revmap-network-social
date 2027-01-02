@@ -28,7 +28,7 @@ final class Waiting implements HomesToPublish
 
                 return [
                     'id' => $one->id, 'address' => $one->address() ?: 'No address yet', 'rental' => $one->is_rental, 'kind' => $one->kind->value, 'kindLabel' => $one->category ?? $one->kind->label(), 'value' => $value === 0 ? null : $value, 'price' => $one->priceLabel(),
-                    'photo' => $one->media->first(fn (Media $photo): bool => $photo->status === 'ready')?->toView($this->files)['urls']['s'] ?? null, 'missing' => $one->missing(), 'fromCrm' => $one->fromCrm(),
+                    'photo' => $one->media->first(fn (Media $photo): bool => $photo->status === 'ready')?->toView($this->files)['urls']['s'] ?? null, 'missing' => $one->missing(), 'step' => $one->gaps()[0]['step'] ?? 'check', 'fromCrm' => $one->fromCrm(),
                 ];
             })->all());
     }
