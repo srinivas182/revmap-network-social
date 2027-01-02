@@ -25,13 +25,16 @@ use Inertia\Response;
 /** Admin: the packages, credit packs and advert spots, and their prices. */
 final class AdminPackagesController
 {
+    /** What people read about the Basic package. */
+    public const BASIC = ['summary' => 'A small card, for less.', 'points' => ['Paid once, and it stays until it is sold', 'Its own page on the site', 'A small card, under the other homes', 'A smaller bonus for sharing (SNB)']];
+
     public function index(Features $features, Settings $settings): Response
     {
         $paid = BillLine::query()->join('bills', 'bills.id', '=', 'bill_id')->where('bills.status', 'paid')->where('paid_at', '>=', now()->subDays(30))->whereNotNull('product_id')->selectRaw('product_id, sum(bill_lines.amount) as total')->groupBy('product_id')->pluck('total', 'product_id');
         $sold = BillLine::query()->join('bills', 'bills.id', '=', 'bill_id')->where('bills.status', 'paid')->whereNotNull('full_amount')->where('paid_at', '>=', now()->subDays(30))->selectRaw('product_id, count(*) as total')->groupBy('product_id')->pluck('total', 'product_id');
 
         return Inertia::render('billing/admin-packages', [
-            'campaigns' => array_map(fn (Campaign $one): array => ['value' => $one->value, 'label' => $one->label(), 'rental' => $one->isRental(), 'byDay' => $one->byDay()], Campaign::cases()),
+            'campaigns' => array_map(fn (Campaign $one): array => ['value' => $one->value, 'label' => $one->label(), 'rental' => $one->isRental(), 'plain' => $one->isPlain(), 'byDay' => $one->byDay()], Campaign::cases()),
             'kinds' => array_map(fn (HomeKind $one): array => ['value' => $one->value, 'label' => $one->label()], HomeKind::cases()),
             'numbers' => ['homes' => self::numbers($settings, ['billing.account-fee' => '%', 'billing.back-days' => 'days']), 'seen' => $settings->get('boosts.by-snb') ? self::numbers($settings, ['boosts.least' => '$', 'boosts.featured-from' => '%', 'boosts.days' => 'days']) : []],
             'codesOn' => $features->audience('billing.codes') !== Audience::Off,
@@ -66,7 +69,7 @@ final class AdminPackagesController
         return back()->with('message', "{$product->name} is added. Set its price, then switch it on.");
     }
 
-    /** The four packages with their usual rules. No price is guessed, so none can be sold before Admin sets it. */
+    /** The packages with their usual rules. No price is guessed, so none can be sold before Admin sets it. */
     public function starter(Audit $audit): RedirectResponse
     {
         abort_if(Product::query()->where('kind', Kind::Listing->value)->exists(), 409, 'The packages are there already.');
@@ -74,12 +77,15 @@ final class AdminPackagesController
             [Campaign::ExtendedSale, 'Half now, half after 30 days.', ['Stays on the site until it is sold', 'The second half after 30 days, or when it is sold or withdrawn before'], 0, false],
             [Campaign::Accelerated, 'For a fast sale. Sell sooner, pay less.', ['Paid once, counted by the day', 'Sold sooner: the unused days go back to you'], 25, false],
             [Campaign::PhasedRelease, 'Early Access first, then everyone.', ['Agents first, then paid members, then everyone', 'Sold sooner: the unused days go back to you'], 25, false],
+            [Campaign::Basic, self::BASIC['summary'], self::BASIC['points'], 0, false],
             [Campaign::ExtendedRent, 'One fee for a home to rent.', ['Paid once', 'Stays until it is let'], 0, false],
         ];
 
         DB::transaction(function () use ($words, $audit): void {
             foreach ($words as $at => [$campaign, $summary, $points, $days, $endsFree]) {
-                Product::query()->create(['kind' => Kind::Listing, 'name' => $campaign->label(), 'summary' => $summary, 'points' => $points, 'position' => ($at + 1) * 10, 'rule' => (new PackageRule($campaign, $campaign->isRental() || $campaign->byDay() ? 100 : 50, $days, endsFree: $endsFree))->toArray()]);
+                $package = Product::query()->create(['kind' => Kind::Listing, 'name' => $campaign->label(), 'summary' => $summary, 'points' => $points, 'position' => ($at + 1) * 10, 'rule' => (new PackageRule($campaign, $campaign->isRental() || $campaign->isPlain() || $campaign->byDay() ? 100 : 50, $days, endsFree: $endsFree, split: $campaign->isPlain() ? Campaign::SPLIT : null))->toArray()]);
+                // Not a guess: it follows the price of the normal package.
+                $campaign->isPlain() && $package->prices()->create(['starts_on' => Product::today()->toDateString(), 'rows' => [['less' => Campaign::LESS]]]);
             }
 
             foreach ([50, 200, 500] as $at => $credits) {
@@ -163,6 +169,7 @@ final class AdminPackagesController
     public function price(#[CurrentUser] User $user, Request $request, Audit $audit, int $id): RedirectResponse
     {
         $product = Product::query()->findOrFail($id);
+        abort_if($product->rules()->campaign?->isPlain() === true, 409, 'Basic follows the normal package. Change the percent under Edit.');
         $input = $request->validate([
             'starts_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.Product::today()->toDateString()], 'table' => ['required', 'string', 'max:20000'],
             'founding' => ['nullable', 'required_with:until', 'numeric', 'min:0.5', 'max:100000'], 'until' => ['nullable', 'required_with:founding', 'date_format:Y-m-d', 'after_or_equal:starts_on'],

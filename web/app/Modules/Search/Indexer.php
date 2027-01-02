@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Search;
 
+use App\Modules\Billing\Contracts\PackagePrices;
 use App\Modules\Listings\Contracts\PublicHome;
 use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Places\Contracts\PlaceFinder;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 /** Keeps the search table the same as the listings. It always reads the listing as it is now, so the order of events does not matter. */
 final class Indexer
 {
-    public function __construct(private readonly PublicHomes $homes, private readonly PlaceFinder $places, private readonly SearchEngine $engine) {}
+    public function __construct(private readonly PublicHomes $homes, private readonly PlaceFinder $places, private readonly SearchEngine $engine, private readonly PackagePrices $packages) {}
 
     /** @return bool whether people can see the home */
     public function refresh(int $listingId): bool
@@ -41,6 +42,6 @@ final class Indexer
     private function put(SearchEngine $engine, PublicHome $home): void
     {
         $place = $this->places->locate($home->unit, $home->number, $home->street, $home->suburb, $home->state, $home->postcode);
-        $engine->put($home, $place['lat'] ?? null, $place['lng'] ?? null, $place['exact'] ?? false);
+        $engine->put($home, $place['lat'] ?? null, $place['lng'] ?? null, $place['exact'] ?? false, $this->packages->isBasic($home->id));
     }
 }

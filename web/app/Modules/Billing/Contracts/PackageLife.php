@@ -11,7 +11,7 @@ interface PackageLife
 {
     /**
      * @param  list<int>  $listingIds
-     * @return array<int, array{name: string, byOwner: bool, until: string|null, days: int, rest: int, rate: array{paid: int, listing: int, rest: int, used: int, back: int, day: int, days: int, each: list<int>, ends: bool, paused: bool}|null}> home => its package. days: how long an agent may bring it back. rest: cents that are still to pay when it comes back. rate: a package that is paid in full and counted by the day, in cents
+     * @return array<int, array{name: string, byOwner: bool, basic: bool, until: string|null, days: int, rest: int, rate: array{paid: int, listing: int, rest: int, used: int, back: int, day: int, days: int, each: list<int>, ends: bool, paused: bool}|null}> home => its package. basic: it can go up to a normal package. days: how long an agent may bring it back. rest: cents that are still to pay when it comes back. rate: a package that is paid in full and counted by the day, in cents
      */
     public function of(array $listingIds): array;
 

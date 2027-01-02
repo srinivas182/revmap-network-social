@@ -46,19 +46,19 @@ final class PostgresEngine implements SearchEngine
     /** Degrees across. Half a degree is about 45 kilometres. */
     private const WIDE = 0.5;
 
-    public function put(PublicHome $home, ?float $lat, ?float $lng, bool $exact): void
+    public function put(PublicHome $home, ?float $lat, ?float $lng, bool $exact, bool $isBasic = false): void
     {
         $slug = Str::slug("{$home->suburb} {$home->state} {$home->postcode}");
 
         DB::statement('
-            insert into '.$this->table.' (listing_id, market, status, kind, category, price, beds, baths, cars, land, suburb, state, postcode, exact, next_visit, since, card, agent_id, with_agents, agency_id, ended_on, place, features, marks, words, floor, auction, is_new)
-            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?, case when ?::float8 is null then null else point(?::float8, ?::float8) end, array(select jsonb_array_elements_text(?::jsonb)), ?, to_tsvector(\'english\', ?), ?, ?, ?)
+            insert into '.$this->table.' (listing_id, market, status, kind, category, price, beds, baths, cars, land, suburb, state, postcode, exact, next_visit, since, card, agent_id, with_agents, agency_id, ended_on, place, features, marks, words, floor, auction, is_new, basic)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?, case when ?::float8 is null then null else point(?::float8, ?::float8) end, array(select jsonb_array_elements_text(?::jsonb)), ?, to_tsvector(\'english\', ?), ?, ?, ?, ?)
             on conflict (listing_id) do update set market = excluded.market, status = excluded.status, kind = excluded.kind, category = excluded.category, price = excluded.price, beds = excluded.beds, baths = excluded.baths, cars = excluded.cars,
-                land = excluded.land, suburb = excluded.suburb, state = excluded.state, postcode = excluded.postcode, exact = excluded.exact, next_visit = excluded.next_visit, since = excluded.since, card = excluded.card, agent_id = excluded.agent_id, with_agents = excluded.with_agents, agency_id = excluded.agency_id, ended_on = excluded.ended_on, place = excluded.place, features = excluded.features, marks = excluded.marks, words = excluded.words, floor = excluded.floor, auction = excluded.auction, is_new = excluded.is_new',
+                land = excluded.land, suburb = excluded.suburb, state = excluded.state, postcode = excluded.postcode, exact = excluded.exact, next_visit = excluded.next_visit, since = excluded.since, card = excluded.card, agent_id = excluded.agent_id, with_agents = excluded.with_agents, agency_id = excluded.agency_id, ended_on = excluded.ended_on, place = excluded.place, features = excluded.features, marks = excluded.marks, words = excluded.words, floor = excluded.floor, auction = excluded.auction, is_new = excluded.is_new, basic = excluded.basic',
             [
                 $home->id, $home->market, $home->status, $home->kind, $home->category, $home->price, $home->beds, $home->baths, $home->cars, $home->land, $slug, $home->state, $home->postcode, $exact ? 'true' : 'false', $home->status === 'coming_soon' ? null : $home->nextVisit, $home->since,
-                json_encode($home->card, JSON_THROW_ON_ERROR), $home->agentId, json_encode($home->withAgents, JSON_THROW_ON_ERROR), $home->agencyId, $home->endedOn, $lng, $lng, $lat, json_encode($home->features, JSON_THROW_ON_ERROR), Marks::of($home->features), mb_substr($home->words.' '.implode(' ', $home->features), 0, 20000),
-                $home->floor, $home->isAuction ? 'true' : 'false', $home->isNew === null ? null : ($home->isNew ? 'true' : 'false'),
+                json_encode($isBasic ? self::small($home->card) : $home->card, JSON_THROW_ON_ERROR), $home->agentId, json_encode($home->withAgents, JSON_THROW_ON_ERROR), $home->agencyId, $home->endedOn, $lng, $lng, $lat, json_encode($home->features, JSON_THROW_ON_ERROR), Marks::of($home->features), mb_substr($home->words.' '.implode(' ', $home->features), 0, 20000),
+                $home->floor, $home->isAuction ? 'true' : 'false', $home->isNew === null ? null : ($home->isNew ? 'true' : 'false'), $isBasic ? 'true' : 'false',
             ]);
     }
 
@@ -76,7 +76,7 @@ final class PostgresEngine implements SearchEngine
 
     public function place(int $listingId, array $boosted, int $most): ?array
     {
-        $home = $this->rows()->where('listing_id', $listingId)->first(['market', 'suburb', 'since']);
+        $home = $this->rows()->where('listing_id', $listingId)->first(['market', 'suburb', 'since', 'basic']);
 
         if ($home === null) {
             return null;
@@ -86,7 +86,7 @@ final class PostgresEngine implements SearchEngine
         $tops = $boosted === [] ? [] : array_slice(array_values(array_intersect($boosted, $near()->whereIn('listing_id', $boosted)->pluck('listing_id')->all())), 0, $most);
         $at = array_search($listingId, $tops, true);
 
-        return ['place' => $at !== false ? $at + 1 : count($tops) + 1 + $near()->whereNotIn('listing_id', $tops)->whereRaw('(since, listing_id) > (?::timestamptz, ?)', [$home->since, $listingId])->count(), 'of' => $near()->count()];
+        return ['place' => $at !== false ? $at + 1 : count($tops) + 1 + $near()->whereNotIn('listing_id', $tops)->whereRaw('(not basic, since, listing_id) > (?, ?::timestamptz, ?)', [$home->basic ? 'false' : 'true', $home->since, $listingId])->count(), 'of' => $near()->count()];
     }
 
     public function find(Filters $filters, array $tops = []): array
@@ -110,7 +110,7 @@ final class PostgresEngine implements SearchEngine
             default => $query->orderByDesc('since')->orderByDesc('listing_id'),
         };
 
-        $ids = $query->offset(max(0, ($filters->page - 1) * Filters::PAGE - count($tops)))->limit(max(0, Filters::PAGE - count(self::onPage($filters, $tops))))->pluck('listing_id')->all();
+        $ids = self::basicLast($query, max(0, ($filters->page - 1) * Filters::PAGE - count($tops)), max(0, Filters::PAGE - count(self::onPage($filters, $tops))));
         // The cards are read last, and only for this page. The rest of the work stays inside the indexes.
         $cards = $this->rows()->whereIn('listing_id', $ids)->get(['listing_id', 'card', 'next_visit'])->keyBy('listing_id');
         $page = [];
@@ -122,6 +122,36 @@ final class PostgresEngine implements SearchEngine
 
         // The search above already counted as far as we count.
         return ['homes' => $page, 'total' => count($few)];
+    }
+
+    /**
+     * The card of a Basic package: one photo and the facts, without the agent and the agency (Wes, 2 January 2027).
+     *
+     * @param  array<string, mixed>  $card
+     * @return array<string, mixed>
+     */
+    private static function small(array $card): array
+    {
+        return [...$card, 'small' => true, 'photos' => array_slice((array) ($card['photos'] ?? []), 0, 1), 'agency' => '', 'agencyLogo' => null, 'colour' => null, 'agent' => null, 'agentPhoto' => null, 'headline' => null];
+    }
+
+    /**
+     * Homes with a Basic package stand under all others, whatever the order. Two short questions, so each one follows its index.
+     *
+     * @return list<int>
+     */
+    private static function basicLast(Builder $query, int $from, int $most): array
+    {
+        $read = fn (Builder $some): array => array_map(intval(...), array_values($some->pluck('listing_id')->all()));
+        $ids = $read((clone $query)->whereRaw('not basic')->offset($from)->limit($most));
+
+        if (count($ids) === $most) {
+            return $ids;
+        }
+
+        $others = $ids !== [] || $from === 0 ? $from + count($ids) : (clone $query)->whereRaw('not basic')->reorder()->count();
+
+        return [...$ids, ...$read($query->whereRaw('basic')->offset(max(0, $from - $others))->limit($most - count($ids)))];
     }
 
     /**

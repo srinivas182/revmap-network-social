@@ -14,6 +14,8 @@ export type Property = {
     mark?: string | null;
     /** Featured: three more photos under the large one. */
     large?: boolean;
+    /** Basic: one photo on the left, and the facts beside it. */
+    small?: boolean;
     bonus: string | null;
     price: string;
     address: string;
@@ -41,7 +43,7 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
     const [at, setAt] = useState(0);
     const [why, setWhy] = useState(false);
     const finger = useRef<number | null>(null);
-    const photos = (property.photos ?? (property.photo ? [property.photo] : [])).slice(0, 5);
+    const photos = (property.photos ?? (property.photo ? [property.photo] : [])).slice(0, property.small ? 1 : 5);
     const turn = (by: number) => setAt((at + by + photos.length) % photos.length);
     const facts = ([
         [BedDouble, property.beds, 'beds'], [Bath, property.baths, 'baths'], [CarFront, property.cars, 'car spaces'],
@@ -53,18 +55,18 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
         <article className={`relative flex h-full flex-col overflow-hidden rounded-lg border bg-surface ${picked ? 'border-action ring-2 ring-action' : 'border-line'} shadow-[0_1px_4px_#00000029] transition hover:shadow-[0_12px_26px_#0f1b2d24]`}>
             {/* It lies under the photo, the address and the small buttons, and takes every other press. */}
             {onPick && <button type="button" aria-pressed={picked} aria-label={`Show ${property.address} on the map`} onClick={onPick} className="absolute inset-0" />}
-            <div style={property.agency.colour ? { backgroundColor: property.agency.colour } : undefined} className="relative flex h-11 items-center justify-between gap-3 bg-strip pr-20 pl-4 text-white">
+            {!property.small && <div style={property.agency.colour ? { backgroundColor: property.agency.colour } : undefined} className="relative flex h-11 items-center justify-between gap-3 bg-strip pr-20 pl-4 text-white">
                 {property.agency.logo ? <img src={property.agency.logo} alt={property.agency.name} className="h-7 w-auto" /> : <strong className="min-w-0 truncate text-sm font-bold">{property.agency.name}</strong>}
                 {property.agent.name !== property.agency.name && <span className="truncate text-sm font-semibold">{property.agent.name}</span>}
                 {property.mark && <span className="sr-only">{property.mark}. </span>}
                 <span aria-hidden className="absolute top-0 right-0.5 z-10 grid size-15 place-items-center overflow-hidden rounded-pill border-2 border-white/60 bg-action font-semibold">
                     {property.agent.photo ? <img src={property.agent.photo} alt="" className="size-full object-cover" /> : initials(property.agent.name)}
                 </span>
-            </div>
-            <div className={wide ? 'flex flex-1 flex-col sm:grid sm:grid-cols-[1.45fr_1fr]' : 'contents'}><div className={wide ? 'relative' : 'contents'}>
+            </div>}
+            <div className={wide ? 'flex flex-1 flex-col sm:grid sm:grid-cols-[1.45fr_1fr]' : property.small ? 'grid flex-1 grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : 'contents'}><div className={wide ? 'relative' : property.small ? 'grid bg-[#21282e]' : 'contents'}>
             {photos.length > 0
                 ? <div className="group relative bg-[#21282e]" onTouchStart={(event) => { finger.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { const way = (event.changedTouches[0]?.clientX ?? 0) - (finger.current ?? 0); if (finger.current !== null && Math.abs(way) > 40 && photos.length > 1) turn(way < 0 ? 1 : -1); finger.current = null; }}>
-                    <a href={property.href} tabIndex={-1} aria-hidden="true"><img src={photos[at]} alt="" loading="lazy" className="aspect-16/9 w-full object-cover" /></a>
+                    <a href={property.href} tabIndex={-1} aria-hidden="true"><img src={photos[at]} alt="" loading="lazy" className={property.small ? 'absolute inset-0 size-full object-cover' : 'aspect-16/9 w-full object-cover'} /></a>
                     {offer && <LiveOffers ends={offerEnds} />}
                     {property.badge && <span className="absolute bottom-2.5 left-2.5 rounded-[5px] bg-chart-3 px-2.5 py-0.5 text-xs font-bold text-white">{property.badge}</span>}
                     {photos.length > 1 && <>
@@ -74,7 +76,7 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                         <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-1.5 z-10 flex justify-center *:pointer-events-auto">{photos.map((one, index) => <button key={one} type="button" tabIndex={-1} onClick={() => setAt(index)} className="grid h-6 w-3.5 place-items-center"><span className={`rounded-pill bg-white ${index === at ? 'size-2' : 'size-1.75 opacity-50'}`} /></button>)}</span>
                     </>}
                 </div>
-                : <div className="grid aspect-16/9 place-items-center bg-[linear-gradient(135deg,#c9d6e5,#9fb3c8)] text-ink">Photo coming soon</div>}
+                : <div className={`grid ${property.small ? 'p-2 text-center text-sm' : 'aspect-16/9'} place-items-center bg-[linear-gradient(135deg,#c9d6e5,#9fb3c8)] text-ink`}>Photo coming soon</div>}
             {property.large && photos.length > 1 && <div className="relative z-10 grid grid-cols-3 gap-[3px] pt-[3px]">{photos.slice(1, 4).map((one) => <a key={one} href={property.href} tabIndex={-1} aria-hidden="true"><img src={one} alt="" loading="lazy" className="aspect-4/3 w-full object-cover" /></a>)}</div>}
             </div>
             <div className={`flex flex-1 flex-col px-4 pt-3 pb-3 ${wide ? 'sm:justify-center sm:px-5' : ''}`}>
@@ -88,7 +90,7 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                 </div>
                 <p title={property.price} className="truncate text-[1.25rem] leading-snug font-bold text-[#132544]">{property.price}</p>
                 {/* The link covers the card, so the whole card opens the home. */}
-                <h3 className="truncate text-[0.94rem] font-semibold"><a href={property.href} title={property.address} className={onPick ? 'relative z-10 hover:underline' : 'after:absolute after:inset-0'}>{property.address}</a></h3>
+                <h3 className={`${property.small ? 'line-clamp-2' : 'truncate'} text-[0.94rem] font-semibold`}><a href={property.href} title={property.address} className={onPick ? 'relative z-10 hover:underline' : 'after:absolute after:inset-0'}>{property.address}</a></h3>
                 <ul className="mt-2 flex h-6 flex-wrap gap-x-2.5 overflow-hidden text-[0.88rem] text-[#5c6670]">
                     {facts.map(([Icon, value, label]) => <li key={label} className="flex items-center gap-1.5"><Icon size={19} aria-hidden /><span className="sr-only">{label}: </span>{value}</li>)}
                 </ul>

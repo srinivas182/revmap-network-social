@@ -15,7 +15,7 @@ interface SearchEngine
 {
     public const COUNT_TO = 1000;
 
-    public function put(PublicHome $home, ?float $lat, ?float $lng, bool $exact): void;
+    public function put(PublicHome $home, ?float $lat, ?float $lng, bool $exact, bool $isBasic = false): void;
 
     public function remove(int $listingId): void;
 

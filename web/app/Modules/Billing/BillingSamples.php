@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Modules\Billing;
 
+use App\Models\User;
+use App\Modules\Listings\Contracts\AgentHomes;
+use App\Modules\Listings\Contracts\HomesToPublish;
 use App\Platform\Audit\Audit;
 use App\Platform\Audit\AuditEntry;
 use App\Platform\Features\Audience;
@@ -102,6 +105,7 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
         $this->priceList();
         $this->founding();
         $this->lender();
+        $this->basicHome();
     }
 
     /** The six spots come with a price but Off, so no tester could buy an advert. Only once: what HQ turns off later stays off. */
@@ -178,6 +182,34 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
         if ($year !== null && $year->prices->count() === 1 && $year->prices->first()?->user_id === null && $year->price()?->forPostcode() === 11_900) {
             $year->prices()->create(['starts_on' => Product::today()->toDateString(), 'rows' => [['amount' => 7900]]]);
             $year->prices()->create(['starts_on' => Product::today()->addMonthsNoOverflow(3)->toDateString(), 'rows' => [['amount' => 11_900]]]);
+        }
+    }
+
+    /** One home of the sample agent has a Basic package, so testers see the small card, the plain page and the upgrade. Only once. */
+    private function basicHome(): void
+    {
+        $agent = User::query()->where('email', 'agent@sample.test')->first();
+        $product = Product::query()->with('prices')->where('kind', Kind::Listing->value)->get()->first(fn (Product $one): bool => $one->rules()->campaign === Campaign::Basic && $one->is_on);
+
+        if ($agent === null || $product === null || AuditEntry::query()->where('action', 'package.basic-home')->exists()) {
+            return;
+        }
+
+        foreach (array_reverse(app(AgentHomes::class)->of($agent->id, false)) as $home) {
+            $value = app(HomesToPublish::class)->value($home['id']);
+            $fee = $value === null ? null : $product->price()?->forHome($value, Campaign::Basic);
+
+            if ($fee === null || FeePlan::query()->where('listing_id', $home['id'])->exists()) {
+                continue;
+            }
+
+            $payer = Payer::query()->firstOrCreate(['user_id' => $agent->id], ['name' => $agent->name, 'email' => $agent->email]);
+            $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $agent->id, 'kind' => Kind::Listing, 'status' => 'cart', 'total' => $fee, 'gst' => intdiv($fee + 5, 11)]);
+            $bill->lines()->create(['product_id' => $product->id, 'subject_id' => $home['id'], 'words' => mb_substr("Basic, a sample: {$home['address']}", 0, 250), 'amount' => $fee, 'full_amount' => $fee, 'rule' => [...$product->rules()->toArray(), 'most' => $fee]]);
+            app(Book::class)->settle($bill->id, null);
+            $this->audit->record('package.basic-home', "listing:{$home['id']}");
+
+            return;
         }
     }
 
