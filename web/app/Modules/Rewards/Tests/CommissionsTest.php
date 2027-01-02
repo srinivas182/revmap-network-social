@@ -23,17 +23,21 @@ use App\Modules\Ledger\Books;
 use App\Modules\Listings\Listing;
 use App\Modules\Listings\Listings;
 use App\Modules\Listings\Status;
+use App\Modules\Messages\LetterMail;
 use App\Modules\People\Agency;
 use App\Modules\People\People;
 use App\Modules\Rewards\Contracts\BonusPlan;
 use App\Modules\Rewards\Credit;
+use App\Modules\Rewards\GiftAsk;
 use App\Modules\Rewards\Reward;
 use App\Modules\Rewards\RewardRule;
 use App\Modules\Rewards\RewardsSamples;
+use App\Modules\Rewards\RewardsWork;
 use App\Modules\Rewards\Source;
 use App\Modules\Rewards\Split;
 use App\Modules\Rewards\Terms;
 use App\Modules\Rewards\Who;
+use App\Modules\Sellers\Seller;
 use App\Modules\Sharing\Contracts\Brought;
 use App\Modules\Sharing\Contracts\ShareTrail;
 use App\Platform\Features\Audience;
@@ -257,39 +261,82 @@ it('asks a person when nobody did marketing that counts', function (): void {
     expect($pot->status)->toBe('check')->and($pot->flags)->toBe(['nobody'])->and(($this->bonus)($home))->toBe(0);
 });
 
-it('divides it equally when nobody did real marketing: who shared first, and community groups up to five', function (): void {
+it('gives it to the community group that the seller chose, and SRE never chooses', function (): void {
     $home = ($this->home)();
     ($this->pay)($home);
-    $ana = User::factory()->create();
-    $bob = User::factory()->create();
-    // Four people opened the link of Ana, and only one the link of Bob. The agency itself never counts.
-    ($this->trail)([...array_map(fn (int $at): Brought => ($this->did)($ana, "visitor:{$at}", ['opened']), [1, 2, 3, 4]), ($this->did)($bob, 'visitor:5', ['opened']), ...array_map(fn (int $at): Brought => ($this->did)($this->owner, "visitor:{$at}", ['opened']), [6, 7, 8])]);
+    ($this->trail)([]);
+    $seller = User::factory()->create(['name' => 'Grace Nolan', 'email' => 'grace@example.test']);
+    Seller::query()->create(['listing_id' => $home->id, 'user_id' => $seller->id, 'email' => $seller->email, 'status' => 'active', 'token' => Str::random(40)]);
     ($this->to)($home, Status::Sold);
     ($this->later)(14);
     $pot = Reward::query()->where('who', Who::Sharer)->sole();
-    $groups = array_map(function (array $one): int {
-        $account = User::factory()->create(['name' => $one[0]]);
+    $ask = GiftAsk::query()->sole();
+    expect($pot->status)->toBe('check')->and($ask->state())->toBe('asked')->and(DB::table('alerts')->where('user_id', $seller->id)->pluck('title')->all())->toContain('Choose who gets a gift from your sale')->and(app(RewardsWork::class)->waiting())->toBe([]);
+    $group = function (string $name, ?string $suburb, string $abn): int {
+        $account = User::factory()->create(['name' => $name]);
         $account->forceFill(['is_group' => true])->save();
-        Group::query()->create(['account_id' => $account->id, 'legal_name' => $one[0], 'abn' => $one[2], 'name' => $one[0], 'status' => 'live', 'page' => ['cause' => 'x', 'aim' => null, 'goal' => null, 'suburb' => $one[1], 'picture' => null]]);
+        Group::query()->create(['account_id' => $account->id, 'legal_name' => $name, 'abn' => $abn, 'name' => $name, 'status' => 'live', 'page' => ['cause' => 'x', 'aim' => null, 'goal' => null, 'suburb' => $suburb, 'picture' => null]]);
 
         return $account->id;
-    }, [['Any Club', 'Torquay', '11111111111'], ['Geelong Food Bank', 'Geelong', '22222222222'], ['Surf Club', null, '33333333333']]);
+    };
+    [$any, $food] = [$group('Any Club', 'Torquay', '11111111111'), $group('Geelong Food Bank', 'Geelong', '22222222222')];
+
+    // HQ cannot give before the seller chose.
     $hq = User::factory()->create(['is_staff' => true]);
     app(People::class)->add($hq, Role::Admin, null, 'active');
-    $this->withoutMiddleware(EnsureRecentSignIn::class)->actingAs($hq)->get("/admin/rewards/{$pot->id}")->assertOk()->assertInertia(fn ($page) => $page->where('equal.most', 10)->has('equal.people', 1)->where('equal.people.0', ['id' => $ana->id, 'name' => $ana->name, 'opened' => 4])->has('equal.groups', 3)->where('equal.groups.0.name', 'Geelong Food Bank')->where('equal.picked', fn ($all): bool => count($all) === 4 && $all[0] === $ana->id && $all[1] === $groups[1]));
-    $give = fn (array $who) => $this->post("/admin/rewards/{$pot->id}/give", ['who' => $who, 'reason' => 'Nobody went further']);
-    $give([])->assertSessionHasErrors('who');
-    $give([$hq->id])->assertNotFound();
-    $give([$bob->id])->assertNotFound();
-    // No part under $150: then two of them at most.
-    app(Settings::class)->set('rewards.equal-least', 150, 'test');
-    $give([$ana->id, ...$groups])->assertSessionHasErrors('who');
-    app(Settings::class)->set('rewards.equal-least', 10, 'test');
-    $give([$ana->id, ...$groups])->assertSessionHasNoErrors();
-    $give([$groups[2]])->assertNotFound();
-    $parts = Reward::query()->where('parent_id', $pot->id)->get();
-    expect($parts)->toHaveCount(4)->and($parts->pluck('status')->unique()->all())->toBe(['ready'])->and((int) $parts->sum('amount'))->toBe($pot->amount)->and($parts->max('amount') - $parts->min('amount'))->toBeLessThan(3)->and(app(Books::class)->prove()['problems'])->toBe([]);
-    expect($parts->firstWhere('user_id', $ana->id)->why[0])->toContain('people opened your link');
+    $this->withoutMiddleware(EnsureRecentSignIn::class)->actingAs($hq)->get("/admin/rewards/{$pot->id}")->assertInertia(fn ($page) => $page->where('gift.state', 'asked')->where('gift.groups.0.name', 'Geelong Food Bank'));
+    $this->post("/admin/rewards/{$pot->id}/give", ['reason' => 'I like them'])->assertStatus(409);
+
+    // The link in the message is enough. It does not find anything else.
+    $this->app['auth']->forgetGuards();
+    $this->get('/gift/'.str_repeat('a', 40))->assertNotFound();
+    $this->get("/gift/{$ask->token}")->assertOk()->assertInertia(fn ($page) => $page->component('rewards/gift')->where('money', $pot->left())->has('groups', 2));
+    $this->post("/gift/{$ask->token}", [])->assertSessionHasErrors('group');
+    $this->post("/gift/{$ask->token}", ['group' => $seller->id])->assertNotFound();
+    $this->post("/gift/{$ask->token}", ['wish' => 'Lara Football Club'])->assertSessionHasNoErrors();
+    expect($ask->refresh()->state())->toBe('wish')->and(app(RewardsWork::class)->waiting())->toHaveCount(1);
+    $this->post("/gift/{$ask->token}", ['group' => $any, 'name' => 'Grace'])->assertSessionHasNoErrors();
+    expect($ask->refresh()->state())->toBe('chosen')->and($ask->wish)->toBeNull();
+
+    $this->actingAs($hq)->post("/admin/rewards/{$pot->id}/give", ['reason' => 'The seller chose it'])->assertSessionHasNoErrors();
+    $part = Reward::query()->where('parent_id', $pot->id)->sole();
+    expect($part->user_id)->toBe($any)->and($part->amount)->toBe($pot->amount)->and($part->status)->toBe('ready')->and($part->why[0])->toBe('A gift from Grace and Social Real Estate. The seller chose your group.')->and(app(Books::class)->prove()['problems'])->toBe([]);
+    expect(DB::table('alerts')->where('user_id', $seller->id)->pluck('title')->all())->toContain('Any Club has your gift');
+    $this->post("/gift/{$ask->token}", ['group' => $food])->assertNotFound();
+});
+
+it('reminds the seller twice, then asks SRE to call, and finds a seller without an account', function (): void {
+    $home = ($this->home)();
+    ($this->pay)($home);
+    ($this->trail)([]);
+    ($this->to)($home, Status::Sold);
+    ($this->later)(14);
+    $ask = GiftAsk::query()->sole();
+    $pot = Reward::query()->where('who', Who::Sharer)->sole();
+    // Nobody told us who sells it, so HQ asks the agent.
+    expect($ask->state())->toBe('nobody')->and(app(RewardsWork::class)->waiting())->toHaveCount(1);
+    $hq = User::factory()->create(['is_staff' => true]);
+    app(People::class)->add($hq, Role::Admin, null, 'active');
+    $this->withoutMiddleware(EnsureRecentSignIn::class)->actingAs($hq)->post("/admin/rewards/{$pot->id}/seller", [])->assertSessionHasErrors('email');
+    $this->post("/admin/rewards/{$pot->id}/seller", ['email' => 'Seller@example.test'])->assertSessionHasNoErrors();
+    Mail::assertQueued(LetterMail::class, fn (LetterMail $mail): bool => $mail->hasTo('seller@example.test'));
+    expect($ask->refresh()->state())->toBe('asked');
+    foreach ([3 => 1, 7 => 2, 20 => 2] as $days => $reminders) {
+        $this->travelTo($ask->asked_at->addDays($days)->addHour());
+        $this->artisan('rewards:run');
+        $this->artisan('rewards:run');
+        expect($ask->refresh()->reminders)->toBe($reminders);
+    }
+    expect($ask->state())->toBe('silent')->and(app(RewardsWork::class)->waiting())->toHaveCount(1);
+
+    $account = User::factory()->create(['name' => 'Surf Club']);
+    $account->forceFill(['is_group' => true])->save();
+    Group::query()->create(['account_id' => $account->id, 'legal_name' => 'Surf Club', 'abn' => '33333333333', 'name' => 'Surf Club', 'status' => 'live', 'page' => ['cause' => 'x', 'aim' => null, 'goal' => null, 'suburb' => null, 'picture' => null]]);
+    $this->post("/admin/rewards/{$pot->id}/phone", ['group' => $account->id, 'reason' => 'short'])->assertSessionHasErrors('reason');
+    $this->post("/admin/rewards/{$pot->id}/phone", ['group' => $account->id, 'reason' => 'Spoke to Grace today at ten'])->assertSessionHasNoErrors();
+    expect($ask->refresh()->by_phone)->toBeTrue();
+    $this->post("/admin/rewards/{$pot->id}/give", ['reason' => 'The seller chose it'])->assertSessionHasNoErrors();
+    expect((int) Reward::query()->where('user_id', $account->id)->sum('amount'))->toBe($pot->amount);
 });
 
 it('pays the line of the introducer for everything that is bought', function (string $kind, array $want): void {

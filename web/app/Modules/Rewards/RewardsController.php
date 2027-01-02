@@ -17,8 +17,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -49,7 +49,7 @@ final class RewardsController
         ]);
     }
 
-    public function show(OpenTimes $homes, Equal $equal, ShareTrail $trail, Receipts $receipts, int $id): Response
+    public function show(OpenTimes $homes, Gifts $gifts, ShareTrail $trail, Receipts $receipts, int $id): Response
     {
         $reward = Reward::query()->with(['source.rule', 'source.rewards.user:id,name', 'source.rewards.source', 'user:id,name,email,phone,created_at', 'decider:id,name'])->findOrFail($id);
         $source = $reward->source;
@@ -67,7 +67,7 @@ final class RewardsController
         $isFree = $reward->status === 'check' && $reward->user_id === null && in_array('nobody', $reward->flags, true);
 
         return Inertia::render('rewards/show', [
-            'equal' => $isFree ? $equal->plan($reward) : null,
+            'gift' => $isFree ? $this->gift($gifts, (int) $source->subject_id) : null,
             'reward' => [...self::card($reward), 'reason' => $reward->reason, 'decider' => $reward->decider?->name, 'decidedAt' => $reward->decided_at?->toIso8601String(), 'why' => $reward->why, 'email' => $reward->user?->email, 'since' => $reward->user?->created_at->toIso8601String(), 'asked' => $reward->asked_at !== null && $reward->asked_done_at === null ? $reward->asked_words : null, 'pot' => $reward->who === Who::Sharer && $reward->user_id === null],
             'signs' => array_map(fn (string $flag): array => ['title' => Checks::SIGNS[$flag][0] ?? $flag, 'words' => Checks::SIGNS[$flag][1] ?? ''], $reward->flags),
             'source' => ['about' => $source->about, 'bill' => $source->bill_id, 'paidAt' => $source->paid_at->toIso8601String(), 'amount' => $source->amount, 'back' => $source->shown($source->back), 'full' => $source->full(), 'withGst' => $source->withGst(), 'net' => $line['net'] ?? null, 'gross' => $line['gross'] ?? null, 'home' => $source->kind === 'listing' ? $homes->home((int) $source->subject_id)?->link : null],
@@ -88,29 +88,56 @@ final class RewardsController
         return redirect('/admin/rewards')->with('message', $input['ok'] ? 'Done.' : 'This reward is cancelled.');
     }
 
-    /** Nobody did marketing that counts: people whose link was opened, and groups near the home, get the same part each. */
-    public function give(#[CurrentUser] User $user, Request $request, Engine $engine, Equal $equal, GroupAccounts $groups, Audit $audit, int $id): RedirectResponse
+    /** HQ agrees to the group that the seller chose. SRE never chooses for the seller. */
+    public function give(#[CurrentUser] User $user, Request $request, Engine $engine, Gifts $gifts, GroupAccounts $groups, Audit $audit, int $id): RedirectResponse
     {
-        $input = $request->validate(['who' => ['required', 'array', 'min:1', 'max:'.Equal::PEOPLE], 'who.*' => ['integer', 'distinct'], 'reason' => ['required', 'string', 'min:3', 'max:300']], ['who.required' => 'Choose at least one.', 'who.max' => 'Choose '.Equal::PEOPLE.' at most.', 'reason.required' => 'Write why. The history keeps it.']);
+        $input = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:300']], ['reason.required' => 'Write why. The history keeps it.']);
+        [$reward, $ask] = $this->free($user, $id, $gifts);
+        abort_if($ask->account_id === null || $ask->chosen_at === null, 409, 'The seller has not chosen yet.');
+        $name = array_column($gifts->groups($ask->listing_id), 'name', 'account')[$ask->account_id] ?? abort(409, 'This group cannot get money now. Ask the seller for another one.');
+        abort_if(in_array($ask->account_id, $groups->managed($user->id), true), 403, 'This is for your group, so another person must decide.');
+        $money = $gifts->money($ask->listing_id);
+        $gifts->give($ask, $engine, $input['reason'], $user);
+        $audit->record('reward.given', "reward:{$reward->id}", after: ['money' => Reward::money($money), 'to' => [$name]], reason: $input['reason']);
+
+        return redirect('/admin/rewards')->with('message', 'Done. '.Reward::money($money)." is in the wallet of {$name}.");
+    }
+
+    /** Asks the seller: for the first time with an email that the agent gave, or once more. */
+    public function askSeller(#[CurrentUser] User $user, Request $request, Gifts $gifts, int $id): RedirectResponse
+    {
+        $email = $request->validate(['email' => ['nullable', 'email:rfc,filter', 'max:190']])['email'] ?? null;
+        [, $ask] = $this->free($user, $id, $gifts);
+        $email === null || $ask->update(['email' => mb_strtolower($email)]);
+
+        if (! $gifts->send($ask, 'hq-'.now()->timestamp)) {
+            throw ValidationException::withMessages(['email' => 'We know no seller of this home. Ask the agent for the email.']);
+        }
+
+        return back()->with('message', 'Sent to the seller.');
+    }
+
+    /** The seller said it on the phone. */
+    public function byPhone(#[CurrentUser] User $user, Request $request, Gifts $gifts, Audit $audit, int $id): RedirectResponse
+    {
+        $input = $request->validate(['group' => ['required', 'integer'], 'reason' => ['required', 'string', 'min:10', 'max:300']], ['group.required' => 'Which group did the seller choose?', 'reason.*' => 'Write who you spoke to, and when.']);
+        [$reward, $ask] = $this->free($user, $id, $gifts);
+        $name = array_column($gifts->groups($ask->listing_id), 'name', 'account')[(int) $input['group']] ?? abort(404);
+        $ask->update(['account_id' => (int) $input['group'], 'chosen_at' => now(), 'wish' => null, 'by_phone' => true, 'asked_at' => $ask->asked_at ?? now()]);
+        $audit->record('reward.seller-chose', "reward:{$reward->id}", after: ['to' => $name], reason: $input['reason']);
+
+        return back()->with('message', "Saved: the seller chose {$name}.");
+    }
+
+    /** @return array{Reward, GiftAsk} */
+    private function free(User $user, int $id, Gifts $gifts): array
+    {
         $reward = Reward::query()->with('source')->where('status', 'check')->whereNull('user_id')->findOrFail($id);
         abort_unless(in_array('nobody', $reward->flags, true), 404);
         abort_if($reward->source->user_id === $user->id, 403, 'This is about you, so another person must decide.');
-        $plan = $equal->plan($reward);
-        $known = array_column($plan['people'], 'name', 'id') + array_column($plan['groups'], 'name', 'account');
-        $chosen = array_values(array_intersect(array_map(intval(...), $input['who']), array_keys($known)));
-        abort_if(count($chosen) !== count($input['who']), 404);
+        $home = (int) $reward->source->subject_id;
 
-        if (count($chosen) > $plan['most']) {
-            throw ValidationException::withMessages(['who' => "Choose {$plan['most']} at most, so each part is worth it."]);
-        }
-
-        abort_if(in_array($user->id, $chosen, true) || array_intersect($chosen, $groups->managed($user->id)) !== [], 403, 'This is for you or your group, so another person must decide.');
-        $people = array_values(array_intersect($chosen, array_column($plan['people'], 'id')));
-        $engine->give($reward, $people, array_values(array_diff($chosen, $people)), $input['reason'], $user);
-        $names = array_values(array_intersect_key($known, array_flip($chosen)));
-        $audit->record('reward.given', "reward:{$id}", after: ['money' => Reward::money($reward->left()), 'to' => $names], reason: $input['reason']);
-
-        return redirect('/admin/rewards')->with('message', 'Done. The bonus is in the wallet of '.Arr::join($names, ', ', ' and ').'.');
+        return [$reward, $gifts->open($home) ?? GiftAsk::query()->create(['listing_id' => $home, 'token' => Str::random(40)])];
     }
 
     /** The member asked to look again at a no. Another person than the first one decides, when there is one. */
@@ -135,6 +162,15 @@ final class RewardsController
         $audit->record('reward.buyer-named', "reward:{$id}", after: ['person' => $input['person']], reason: $input['reason']);
 
         return back()->with('message', 'Saved. Now press Agree to divide it.');
+    }
+
+    /** @return array<string, mixed> */
+    private function gift(Gifts $gifts, int $home): array
+    {
+        $ask = $gifts->open($home);
+        $groups = $gifts->groups($home);
+
+        return ['state' => $ask?->state() ?? 'nobody', 'money' => $gifts->money($home), 'groups' => $groups, 'group' => array_column($groups, 'name', 'account')[$ask?->account_id] ?? null, 'wish' => $ask?->wish, 'name' => $ask?->name, 'byPhone' => $ask->by_phone ?? false, 'askedAt' => $ask?->asked_at?->toIso8601String(), 'chosenAt' => $ask?->chosen_at?->toIso8601String()];
     }
 
     /** @return array<string, mixed> */

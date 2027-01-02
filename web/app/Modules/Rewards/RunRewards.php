@@ -12,9 +12,10 @@ final class RunRewards extends Command
 
     protected $description = 'Divide the rewards that are due, check them, and tell people';
 
-    public function handle(Engine $engine, Books $books): int
+    public function handle(Engine $engine, Books $books, Gifts $gifts): int
     {
         $this->info($engine->run().' rewards were due.');
+        $this->info($gifts->look().' sellers were asked for a community group.');
 
         $this->option('all') && $this->info($engine->grow().' bonuses grew.');
 

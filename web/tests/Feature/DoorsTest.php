@@ -22,6 +22,7 @@ const OPEN_DOORS = [
     'GET agency/{slug}',
     'GET agent/{slug}',
     'GET agents', 'GET agents/compare',
+    'GET gift/{token}', 'POST gift/{token}',
     'GET stays', 'GET stays/calendar/{key}.ics', 'GET stays/{slug}', 'GET trips/new', 'GET trips/in', 'POST report/stay/{id}', 'POST stays/words', 'POST stays/{id}/ask', 'GET sitemaps/stays.xml',
     'GET api/v1/ask/{kind}/{id}',
     'GET api/v1/assistant/agents',

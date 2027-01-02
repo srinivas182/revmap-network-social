@@ -112,6 +112,7 @@ final class Library
             'billing.package' => ['Package of a home', 'When a package ends soon, has ended, or is used by a new agent', 'Your package ends in 30 days', 'Your package ends in 30 days', 'Until then you can list your home again, also with another agent, at no new cost.', 'See my home'],
             'billing.no-refund' => ['No refund', 'When HQ refuses a refund', 'About your refund for 1024', 'We cannot give this refund', 'The campaign had started.', 'See the invoice'],
             'money.reward' => ['Reward', 'When a reward is ready or cancelled', 'You earned $20', 'You earned $20', 'From a home you shared.', 'See my rewards'],
+            'rewards.gift' => ['A gift from a sale', 'To the seller, when nobody earned the bonus for sharing', 'Choose who gets a gift from your sale', 'Choose who gets a gift from your sale', 'You choose a community group. The gift is from you and from us, together.', 'Choose a group'],
             'money.statement' => ['Statement', 'Each month, to members who earn', 'Your statement for January', 'Your statement for January', 'You earned $64.', 'See the statement'],
             'money.payout' => ['Money to your bank', 'When a payout moves', '$120 is on its way', '$120 is on its way', 'It takes one or two days.', 'See my payouts'],
             'money.bank' => ['Bank account changed', 'At once, for safety', 'Your bank account was changed', 'Your bank account was changed', 'Was this not you? Tell us now.', 'See your details'],

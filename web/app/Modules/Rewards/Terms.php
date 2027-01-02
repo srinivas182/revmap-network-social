@@ -215,7 +215,7 @@ final readonly class Terms
         $lines[] = match ($this->release) {
             'sold' => 'It is earned when the home is sold or let', 'ended' => 'It is earned when the home is sold, let or taken off', 'closed' => 'It is earned when the package is over, sold or not', default => 'It is earned when the customer has paid'
         }.($this->days === 0 ? '.' : ", and is ready {$this->days} ".Str::plural('day', $this->days).' later.');
-        $this->has(Who::Sharer) && $this->credit === 'top' && $lines[] = ($this->least === 0 ? '' : 'Whoever has less than '.self::percent($this->least).' of all points gets nothing. ').($this->fades === 0 ? '' : "A step counts less each day, and nothing after {$this->fades} days. ").($this->empty === 'hold' ? 'When nobody earned it, a person at SRE decides.' : 'When nobody earned it, SRE keeps it.');
+        $this->has(Who::Sharer) && $this->credit === 'top' && $lines[] = ($this->least === 0 ? '' : 'Whoever has less than '.self::percent($this->least).' of all points gets nothing. ').($this->fades === 0 ? '' : "A step counts less each day, and nothing after {$this->fades} days. ").($this->empty === 'hold' ? 'When nobody earned it, the seller chooses a community group.' : 'When nobody earned it, SRE keeps it.');
         $this->has(Who::Sharer) && $this->raise !== null && $lines[] = 'When an agent pays extra to raise the bonus, '.self::percent($this->raise).' of the extra is for people who shared.';
         $this->release === 'closed' && $this->has(Who::Introducer) && $lines[] = 'For a package by the day, the part for the listing is ready before that, because it never goes back.';
         $this->states === [] || $lines[] = 'Only for homes in '.Arr::join($this->states, ', ', ' and ').'.';
