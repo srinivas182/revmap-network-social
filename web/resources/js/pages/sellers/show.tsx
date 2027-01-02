@@ -132,7 +132,7 @@ function Pays({ card, proof, packages, months, life, bought, mayBuy, home, asks,
     const one = packages.find((some) => some.key === pack) ?? packages[0];
     return (
         <Card>
-            <WhoPays value={side} onChange={setSide} agent="Your agent pays SRE. The package ends if they take your home off." seller={`You pay SRE. It is yours for ${term} months from the day your home is listed.`} />
+            <WhoPays value={side} onChange={setSide} agent="Your agent pays SRE. The package ends if they take your home off." seller={`You pay SRE. It is yours for ${term} months from the day your home is listed. If you raise the price of the home later, and the package for that price costs more, you pay the difference. Packages go by the price of the home, and SRE does not set that price.`} />
             {side === 'agent' && <p className="mt-4 rounded-control bg-canvas px-4 py-3">Nothing to do here. Choose your agent, and they pay for the package when they list your home. Ask them if it is part of their marketing cost.</p>}
             {side === 'seller' && (proof?.status !== 'ok' ? <div className="mt-4"><Notice>First, show SRE that the home is yours. Then you can buy.</Notice></div> : one === undefined ? <div className="mt-4"><Notice>Type what it sells for under “What it costs in all”, and the packages appear here.</Notice></div> : (
                 <div className="mt-4 grid gap-4">

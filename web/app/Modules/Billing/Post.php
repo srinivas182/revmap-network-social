@@ -16,13 +16,21 @@ final class Post
 
     public function paid(Bill $bill): void
     {
-        $this->send($bill, "Paid: {$this->money($bill)}", 'Thank you, it is paid', ["We received {$this->money($bill)} for {$bill->words()}.", $bill->paid_with === null ? '' : "Paid with: {$bill->paid_with}."], 'See the invoice', "Invoice {$bill->number}");
+        $this->send($bill, "Paid: {$this->money($bill)}", 'Thank you, it is paid', ["We received {$this->money($bill)} for {$bill->words()}.", ...$this->reason($bill), $bill->paid_with === null ? '' : "Paid with: {$bill->paid_with}."], 'See the invoice', "Invoice {$bill->number}");
+    }
+
+    /** @return list<string> why a home costs more now, as the payer may not expect it (Wes, 2 January 2027) */
+    private function reason(Bill $bill): array
+    {
+        $isMore = $bill->lines->contains(fn (BillLine $one): bool => str_contains($one->words, 'the difference, because the'));
+
+        return $isMore ? ['Packages go by the price of the property, and SRE does not set that price. You pay only the difference.'] : [];
     }
 
     /** For a payer with no saved card or bank account. */
     public function ask(Bill $bill): void
     {
-        $this->send($bill, "{$this->money($bill)} to pay by {$bill->due_on?->format('j F')}", 'You have an invoice to pay', ["{$this->money($bill)} for {$bill->words()}.", "Please pay by {$bill->due_on?->format('j F')}."], 'Pay now', "Invoice {$bill->number}");
+        $this->send($bill, "{$this->money($bill)} to pay by {$bill->due_on?->format('j F')}", 'You have an invoice to pay', ["{$this->money($bill)} for {$bill->words()}.", ...$this->reason($bill), "Please pay by {$bill->due_on?->format('j F')}."], 'Pay now', "Invoice {$bill->number}");
     }
 
     /** @param list<string> $for */
