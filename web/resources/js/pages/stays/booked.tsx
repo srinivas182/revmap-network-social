@@ -1,4 +1,5 @@
-import { Link, useForm } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
+import { useEffect } from 'react';
 import { Button, ButtonLink } from '@/ui/button';
 import { SiteShell } from '@/ui/public/site-shell';
 import { ArrowLeft } from '@/ui/icons';
@@ -20,6 +21,12 @@ export default function Booked({ stay, trip, price, isFree, terms, ways, way, pa
     const door = `/trips/in?${new URLSearchParams({ stay: stay.slug, ...days, way: form.data.way })}`;
     const byCard = form.data.way === 'card' && price !== null && price.now !== null;
     const send = () => { form.transform((data) => ({ ...data, pay: data.way === 'card' }) as typeof data); form.post('/trips', { preserveScroll: true }); };
+    // The browser may keep this page while Stripe is open. Coming back, we ask the server again, and the nights are free.
+    useEffect(() => {
+        const back = (event: PageTransitionEvent) => { if (event.persisted) router.reload(); };
+        window.addEventListener('pageshow', back);
+        return () => window.removeEventListener('pageshow', back);
+    }, []);
     const choices = ([
         ['card', part === null ? `Pay ${dollars(price?.now ?? 0)} now by card` : `Pay ${dollars(price?.now ?? 0)} now by card, the rest at the property`, `You are booked at once.${price && price.off > 0 ? ` You save ${dollars(price.off)}.` : ''}`],
         ['home', price ? `Pay ${dollars(price.total)} at the property` : 'Pay at the property', `${stay.host} says yes or no in ${hours} hours. We keep the nights for you.`],

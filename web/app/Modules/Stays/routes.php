@@ -33,6 +33,7 @@ Route::middleware(['auth', 'module:module.stays'])->group(function (): void {
     Route::prefix('trips')->whereNumber('id')->controller(TripsController::class)->group(function (): void {
         Route::post('/', 'store')->middleware('throttle:form');
         Route::get('/{id}', 'show');
+        Route::get('/{id}/back', 'back')->middleware('throttle:places');
         Route::get('/{id}/calendar.ics', 'file');
         Route::post('/{id}/cancel', 'cancel')->middleware('throttle:form');
         Route::post('/{id}/longer', 'longer')->middleware('throttle:form');
