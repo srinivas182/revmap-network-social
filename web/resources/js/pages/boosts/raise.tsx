@@ -7,7 +7,7 @@ import { ChooseField, homeChoice } from '@/ui/choose-field';
 import { Dialog } from '@/ui/dialog';
 import { TextField } from '@/ui/field';
 
-export type Raise = { least: number; percent: number; days: number; base: number; raised: number; featured: boolean; share: number | null; top: number; others: number };
+export type Raise = { least: number; percent: number; days: number; base: number; raised: number; /** What the package cost, in dollars. */ package: number; /** The whole raise from which the home is Featured. */ line: number | null; featured: boolean; share: number | null; top: number; others: number };
 type Home = { id: number; address: string; suburb: string; postcode: string; bonus: number | null; early: boolean };
 
 const dollars = (value: number) => formatMoney(value * 100);
@@ -24,11 +24,11 @@ export function RaiseSnb({ homes, home, raise, canPay }: { homes: Record<string,
     const small = typed !== '' && sum < raise.least;
     const good = sum >= raise.least && raise.share !== null && !home.early;
     const all = raise.raised + sum;
-    const line = Math.ceil((raise.base * raise.percent) / 100);
-    const becomes = raise.base > 0 && all * 100 >= raise.base * raise.percent;
+    const line = raise.line ?? 0;
+    const becomes = raise.line !== null && all >= line;
     /** Above the highest raise of another home, and enough to be Featured: then it stands first. */
     const first = Math.max(raise.top + 1, line) - raise.raised;
-    const picks = [...new Set([raise.least, raise.least * 2, raise.least * 4, ...(raise.base > 0 && line - raise.raised > raise.least ? [line - raise.raised] : []), ...(raise.base > 0 && first > raise.least ? [first] : [])])].sort((a, b) => a - b).slice(0, 5);
+    const picks = [...new Set([raise.least, raise.least * 2, raise.least * 4, ...(raise.line !== null && line - raise.raised > raise.least ? [line - raise.raised] : []), ...(raise.line !== null && first > raise.least ? [first] : [])])].sort((a, b) => a - b).slice(0, 5);
     const until = raise.days === 0 ? 'until it is sold or withdrawn' : `for ${raise.days} days`;
     const pay = () => router.post('/boosts', { home: home.id, raise: sum }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => { setBusy(false); setAsking(false); } });
     const row = (label: string, value: string, strong = false) => <div><p className="mb-1.5 font-medium">{label}</p><p className={`flex min-h-12 items-center rounded-control bg-canvas px-4 ${strong ? 'text-lg font-semibold' : 'text-ink-soft'}`}>{value}</p></div>;
@@ -38,14 +38,14 @@ export function RaiseSnb({ homes, home, raise, canPay }: { homes: Record<string,
                 <ChooseField label="Select property" required choices={Object.entries(homes).map(([value, label]) => homeChoice(value, label))} value={String(home.id)} onChange={(value) => router.get('/boosts', { home: value }, { preserveScroll: true })} />
                 <div className="grid gap-4 sm:grid-cols-2">{row('Current SNB', home.bonus === null ? 'None yet' : dollars(home.bonus))}{row('Raised so far', raise.raised === 0 ? 'Not yet' : dollars(raise.raised))}</div>
                 <TextField label="Raise the SNB by ($)" required inputMode="numeric" placeholder={`From ${raise.least}`} value={typed === '' ? '' : formatNumber(Number(typed))} onChange={(event) => setTyped(event.target.value.replace(/\D/g, '').slice(0, 6))} error={small ? `The smallest raise is ${dollars(raise.least)}.` : wrong} />
-                <div role="group" aria-label="Quick choices" className="flex flex-wrap gap-2">{picks.map((one) => <button key={one} type="button" aria-pressed={sum === one} onClick={() => setTyped(String(one))} className={`min-h-11 rounded-control border px-4 font-medium ${sum === one ? 'border-action bg-action-soft text-action-dark' : 'border-line-strong hover:bg-canvas'}`}>{dollars(one)}{raise.base === 0 ? '' : one === first && raise.top > 0 ? ', first place' : one === line - raise.raised && !raise.featured ? ', Featured' : ''}</button>)}</div>
+                <div role="group" aria-label="Quick choices" className="flex flex-wrap gap-2">{picks.map((one) => <button key={one} type="button" aria-pressed={sum === one} onClick={() => setTyped(String(one))} className={`min-h-11 rounded-control border px-4 font-medium ${sum === one ? 'border-action bg-action-soft text-action-dark' : 'border-line-strong hover:bg-canvas'}`}>{dollars(one)}{raise.line === null ? '' : one === first && raise.top > 0 ? ', first place' : one === line - raise.raised && !raise.featured ? ', Featured' : ''}</button>)}</div>
                 <div className="grid gap-4 sm:grid-cols-2">{row('New SNB', good ? dollars((home.bonus ?? 0) + sum) : 'Type an amount', good)}{row('Total payable, with GST', good && raise.share !== null ? dollars(toPay(sum, raise.share)) : formatMoney(0), good)}</div>
-                {good && <p className={`rounded-control px-4 py-3 ${becomes ? 'bg-action-soft text-action-dark' : 'bg-canvas'}`}>{becomes ? <><strong>This home is Featured</strong>, with three more photos under the large one, {until}.</> : raise.base > 0 ? <>This home is <strong>Boosted</strong>: the bonus is higher, and people find it with “Boosted” in the order of the search. It does not stand on top. It becomes <strong>Featured</strong>, and stands on top, when the SNB is up by {dollars(line)} or more.</> : 'This home had no SNB before, so it can be Boosted but not become Featured.'}</p>}
+                {good && <p className={`rounded-control px-4 py-3 ${becomes ? 'bg-action-soft text-action-dark' : 'bg-canvas'}`}>{becomes ? <><strong>This home is Featured</strong>, with three more photos under the large one, {until}.</> : raise.line !== null ? <>This home is <strong>Boosted</strong>: the bonus is higher, and people find it with “Boosted” in the order of the search. It does not stand on top. It becomes <strong>Featured</strong>, and stands on top, when you pay more than {dollars((raise.package * raise.percent) / 100)} on top of the package of {dollars(raise.package)}. That is a raise of {dollars(line)} or more.</> : 'This home has no package, so it can be Boosted but not become Featured.'}</p>}
                 {raise.share === null && <p className="rounded-control bg-canvas px-4 py-3">The SNB is off now, so it cannot be raised.</p>}
                 <Button className="min-h-12 w-full" disabled={!good} onClick={() => setAsking(true)}>Update SNB</Button>
             </div></Card>
             <Card title="Where the home stands">
-                <ul className="list-disc space-y-1.5 pl-5"><li><strong>Featured:</strong> the SNB is up by {raise.percent}% or more. When somebody searches and the home fits, it stands on top, with a larger card. The highest raise stands first.</li><li><strong>Boosted:</strong> from {dollars(raise.least)}. The home keeps its place by date. People find it when they choose “Boosted” in the order.</li><li>All other homes stand from the newest to the oldest.</li><li>It stays {until}. Each raise adds to the one before.</li></ul>
+                <ul className="list-disc space-y-1.5 pl-5"><li><strong>Featured:</strong> you pay more than {raise.percent}% of the package on top{raise.package > 0 && <> (more than {dollars((raise.package * raise.percent) / 100)} for this home)</>}. When somebody searches and the home fits, it stands on top, with a larger card. The highest raise stands first.</li><li><strong>Boosted:</strong> from {dollars(raise.least)}. The home keeps its place by date. People find it when they choose “Boosted” in the order.</li><li>All other homes stand from the newest to the oldest.</li><li>It stays {until}. Each raise adds to the one before.</li></ul>
                 <p className="mt-4 rounded-control bg-canvas px-4 py-3">{raise.others === 0 ? `No other home in ${home.postcode} has a raise now.` : <>{raise.others === 1 ? 'One other home' : `${raise.others} other homes`} in {home.postcode} {raise.others === 1 ? 'has' : 'have'} a raise. The highest is <strong>{dollars(raise.top)}</strong>.</>}</p>
                 {raise.raised > 0 && <p className="mt-3 flex items-center gap-2"><Badge tone="good">{raise.featured ? 'Featured now' : 'Boosted now'}</Badge>up by {dollars(raise.raised)}</p>}
             </Card>

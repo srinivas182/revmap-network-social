@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Boosts;
 
 use App\Models\User;
+use App\Modules\Billing\Contracts\PackagePrices;
 use App\Modules\Billing\Contracts\Till;
 use App\Modules\Boosts\Contracts\BoostPrice;
 use App\Modules\Listings\Contracts\PublicHome;
@@ -16,8 +17,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The rule of Wes (2 January 2027): a raise of 30% or more of the SNB makes a home Featured, with three more photos, and only
- * those stand on top, the highest raise first. A smaller raise, from $25, makes it Boosted: it keeps its place by date, and
+ * The rule of Wes (2 January 2027): an agent who pays more than 30% of the full package price on top makes a home Featured, with
+ * three more photos, and only those stand on top, the highest raise first. A smaller raise, from $25, makes it Boosted: it keeps its place by date, and
  * people find it with "Boosted" in the order. Both stay until the home is sold or withdrawn.
  */
 final readonly class Raises implements BoostPrice
@@ -25,7 +26,10 @@ final readonly class Raises implements BoostPrice
     /** The share is asked for with a big sum, so rounding does not matter. */
     private const PROBE = 100_000_000;
 
-    public function __construct(private Settings $settings, private BonusPlan $plan, private Till $till, private Features $features) {}
+    /** The SNB is this percent of a package. It tells the price of the package of a home that came without one, such as a sample. */
+    private const SNB = 40;
+
+    public function __construct(private Settings $settings, private BonusPlan $plan, private Till $till, private Features $features, private PackagePrices $prices) {}
 
     public function isOn(): bool
     {
@@ -42,19 +46,35 @@ final readonly class Raises implements BoostPrice
     /**
      * Everything the page needs to count while the agent types.
      *
-     * @return array{least: int, percent: int, days: int, base: int, raised: int, featured: bool, share: int|null, top: int, others: int}
+     * @return array{least: int, percent: int, days: int, base: int, raised: int, package: int, line: int|null, featured: bool, share: int|null, top: int, others: int}
      */
     public function quote(PublicHome $home): array
     {
-        $mine = $this->of([$home->id])[$home->id] ?? ['raise' => 0, 'base' => null];
+        $mine = $this->of([$home->id])[$home->id] ?? ['raise' => 0, 'base' => null, 'paid' => 0, 'package' => 0];
         $near = Boost::live()->whereNotNull('raise')->where('postcode', $home->postcode)->where('listing_id', '<>', $home->id)->toBase()->selectRaw('listing_id, sum(raise) as total')->groupBy('listing_id')->pluck('total');
         // The whole SNB, and never less than what the card says already.
         $base = $mine['base'] ?? max(intdiv($this->plan->whole($home->id), 100), (int) ($home->card['bonus'] ?? 0));
 
+        $package = $mine['package'] ?: $this->package($home->id, $base, $this->prices->full([$home->id]));
+        $share = $this->share($home);
+
         return [
             'least' => (int) $this->settings->get('boosts.least'), 'percent' => (int) $this->settings->get('boosts.featured-from'), 'days' => (int) $this->settings->get('boosts.days'),
-            'base' => $base, 'raised' => $mine['raise'], 'featured' => $this->isFeatured($mine['raise'], $base), 'share' => $this->share($home), 'top' => (int) $near->max(), 'others' => $near->count(),
+            'base' => $base, 'raised' => $mine['raise'], 'package' => intdiv($package, 100), 'line' => $this->line($mine['raise'], $mine['paid'], $package, $share), 'featured' => $this->isFeatured($mine['paid'], $package), 'share' => $share, 'top' => (int) $near->max(), 'others' => $near->count(),
         ];
+    }
+
+    /** The whole raise in dollars, together with the ones before, from which the home is Featured. Null when nothing can be counted. */
+    private function line(int $raised, int $paid, int $package, ?int $share): ?int
+    {
+        if ($package < 1 || $share === null) {
+            return null;
+        }
+
+        // More than this, in whole dollars, and what was paid before counts too.
+        $dollars = intdiv(intdiv($package * (int) $this->settings->get('boosts.featured-from'), 100) - $paid, 100) + 1;
+
+        return $dollars < 1 ? $raised : $raised + intdiv(($dollars - 1) * $share, self::PROBE) + 1;
     }
 
     /** What an agent pays so that the SNB goes up by this much: whole dollars, always rounded up. */
@@ -103,22 +123,36 @@ final readonly class Raises implements BoostPrice
      */
     public function featured(array $ids): array
     {
-        return array_keys(array_filter($this->of($ids), fn (array $one): bool => $this->isFeatured($one['raise'], (int) $one['base'])));
+        return array_keys(array_filter($this->of($ids), fn (array $one): bool => $this->isFeatured($one['paid'], $one['package'])));
     }
 
-    private function isFeatured(int $raise, int $base): bool
+    private function isFeatured(int $paid, int $package): bool
     {
-        // Without an SNB at the start there is nothing to count a percentage from.
-        return $base > 0 && $raise * 100 >= $base * (int) $this->settings->get('boosts.featured-from');
+        // Without a package price there is nothing to count a percentage from.
+        return $package > 0 && $paid * 100 > $package * (int) $this->settings->get('boosts.featured-from');
+    }
+
+    /** @param array<int, int> $known home => cents */
+    private function package(int $id, int $base, array $known): int
+    {
+        return $known[$id] ?? intdiv($base * 100 * 100, self::SNB);
     }
 
     /**
      * @param  list<int>  $ids
-     * @return array<int, array{raise: int, base: int|null}>
+     * @return array<int, array{raise: int, base: int|null, paid: int, package: int}>
      */
     private function of(array $ids): array
     {
-        return $ids === [] ? [] : Boost::live()->whereNotNull('raise')->whereIn('listing_id', $ids)->orderBy('id')->get(['id', 'listing_id', 'raise', 'base'])->groupBy('listing_id')->map(fn (Collection $some): array => ['raise' => (int) $some->sum('raise'), 'base' => $some->first()?->base])->all();
+        if ($ids === []) {
+            return [];
+        }
+
+        $all = Boost::live()->whereNotNull('raise')->whereIn('listing_id', $ids)->orderBy('id')->get(['id', 'listing_id', 'raise', 'base', 'paid'])->groupBy('listing_id');
+        $prices = $this->prices->full(array_map(intval(...), array_values($all->keys()->all())));
+
+        // A raise that nobody paid for, such as a sample, counts as if it was paid: half of it goes to the people who share.
+        return $all->map(fn (Collection $some, int $id): array => ['raise' => (int) $some->sum('raise'), 'base' => $some->first()?->base, 'paid' => (int) $some->sum(fn (Boost $one): int => $one->paid > 0 ? $one->paid : 200 * (int) $one->raise), 'package' => $this->package($id, (int) $some->first()?->base, $prices)])->all();
     }
 
     /** Of 100,000,000 cents that an agent pays, how many go to the people who share. */

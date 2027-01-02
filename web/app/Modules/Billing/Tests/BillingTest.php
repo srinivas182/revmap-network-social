@@ -18,6 +18,7 @@ use App\Modules\Billing\FeePlan;
 use App\Modules\Billing\Kind;
 use App\Modules\Billing\Money;
 use App\Modules\Billing\Payer;
+use App\Modules\Billing\Post;
 use App\Modules\Billing\PriceTable;
 use App\Modules\Billing\Product;
 use App\Modules\Billing\Refunds;
@@ -29,6 +30,8 @@ use App\Modules\Listings\Listing;
 use App\Modules\Listings\Listings;
 use App\Modules\Listings\NewFromOld;
 use App\Modules\Listings\Status;
+use App\Modules\Messages\Contracts\Letter;
+use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\Messages\LetterMail;
 use App\Modules\People\Agency;
 use App\Modules\People\People;
@@ -286,6 +289,15 @@ it('asks for the difference when the price goes up, and once only', function ():
     }
     $this->artisan('billing:run');
     expect(Bill::query()->latest('id')->first()->total)->toBe(40000)->and(Bill::query()->count())->toBe(2);
+    // The payer reads why, as nobody at SRE sets the price of the home.
+    $letter = null;
+    $post = $this->mock(Messenger::class);
+    $post->shouldReceive('canEmail')->andReturn(true);
+    $post->shouldReceive('email')->andReturnUsing(function (string $to, Letter $one) use (&$letter): void {
+        $letter = $one;
+    });
+    app(Post::class)->ask(Bill::query()->latest('id')->first());
+    expect(implode(' ', $letter->lines))->toContain('the difference, because the price is now $700,000')->toContain('SRE does not set that price');
 });
 
 it('asks the whole fee of a rental at the start, also when the package said half, and then only the difference for a higher rent', function (string $how): void {

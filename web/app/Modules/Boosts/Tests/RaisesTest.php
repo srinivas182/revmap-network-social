@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Boosts\Tests;
 
 use App\Models\User;
+use App\Modules\Billing\Contracts\PackagePrices;
 use App\Modules\Billing\Contracts\Till;
 use App\Modules\Billing\Kind;
 use App\Modules\Billing\Product;
@@ -75,7 +76,7 @@ beforeEach(function (): void {
         return $product;
     };
     $this->alerts = fn (User $who): array => DB::table('alerts')->where('user_id', $who->id)->orderBy('id')->pluck('title')->all();
-    $this->raise = fn (Listing $home, int $raise, ?int $base, int $bill) => app(OnPaid::class)->handle(new RecordedEvent(['name' => 'billing.paid', 'payload' => ['bill' => $bill, 'kind' => 'boost', 'agency_id' => null, 'user_id' => $this->mia->id, 'by' => $this->mia->id, 'lines' => [['product' => 1, 'name' => 'SNB raise', 'subject' => $home->id, 'amount' => $raise * 125, 'credits' => 0, 'days' => 0, 'early' => false, 'raise' => $raise, 'base' => $base]]]]));
+    $this->raise = fn (Listing $home, int $raise, ?int $base, int $bill) => app(OnPaid::class)->handle(new RecordedEvent(['name' => 'billing.paid', 'payload' => ['bill' => $bill, 'kind' => 'boost', 'agency_id' => null, 'user_id' => $this->mia->id, 'by' => $this->mia->id, 'lines' => [['product' => 1, 'name' => 'SNB raise', 'subject' => $home->id, 'amount' => $raise * 200, 'credits' => 0, 'days' => 0, 'early' => false, 'raise' => $raise, 'base' => $base]]]]));
 });
 
 it('counts what an agent pays, so the SNB goes up by exactly what was typed', function (int $raise, int $share, int $cents): void {
@@ -97,9 +98,9 @@ it('says what a raise costs before there is a listing', function (): void {
 
 it('puts only Featured homes on top, the highest raise first, and a smaller raise keeps its place by date', function (): void {
     $homes = collect(range(1, 6))->map(fn (int $one): Listing => ($this->home)([], 30 - $one));
-    ($this->raise)($homes[0], 150, 500, 1);
+    ($this->raise)($homes[0], 188, 500, 1);
     ($this->raise)($homes[1], 200, 500, 2);
-    ($this->raise)($homes[2], 149, 500, 3);
+    ($this->raise)($homes[2], 187, 500, 3);
     ($this->raise)($homes[3], 25, 500, 4);
     $of = fn (int ...$at): array => array_map(fn (int $one): int => $homes[$one]->id, $at);
     $newest = $of(1, 0, 5, 4, 3, 2);
@@ -118,10 +119,10 @@ it('puts only Featured homes on top, the highest raise first, and a smaller rais
     expect(($this->ids)('&sort=high')[0])->toBe($homes[5]->id)->and(($this->ids)('&min=800000'))->toBe([$homes[5]->id]);
 });
 
-it('makes a home Featured from 30%, in every order, until it is sold', function (): void {
+it('makes a home Featured above 30% of the package, in every order, until it is sold', function (): void {
     [$small, $big, $none] = [($this->home)([], 9), ($this->home)([], 8), ($this->home)([], 7)];
-    ($this->raise)($small, 149, 500, 1);
-    ($this->raise)($big, 150, 500, 2);
+    ($this->raise)($small, 187, 500, 1);
+    ($this->raise)($big, 188, 500, 2);
     ($this->raise)($none, 400, null, 3);
     $marks = fn (string $more = ''): array => array_column($this->get("/search?market=buy&places=geelong-vic-3220{$more}")->viewData('page')['props']['homes'], 'mark', 'id');
     expect($marks())->toBe([$big->id => 'Featured'])->and($marks('&sort=low'))->toBe([$big->id => 'Featured']);
@@ -137,9 +138,25 @@ it('makes a home Featured from 30%, in every order, until it is sold', function 
     expect($marks())->not->toHaveKey($small->id);
 });
 
+it('counts from the full price of the package, as in the example of Wes', function (): void {
+    $home = ($this->home)();
+    $this->mock(PackagePrices::class)->shouldReceive('full')->andReturn([$home->id => 60000]);
+    $this->mock(BonusPlan::class, function ($plan): void {
+        $plan->shouldReceive('raise')->andReturn(50_000_000);
+        $plan->shouldReceive('whole')->andReturn(24000);
+    });
+    $raise = fn () => $this->actingAs($this->mia)->get("/boosts?home={$home->id}")->inertiaProps('raise');
+    // The package is $600, so more than $180 on top: $181 pays for a raise of $91, and $180 only for $90.
+    expect($raise())->toMatchArray(['package' => 600, 'line' => 91, 'featured' => false]);
+    ($this->raise)($home, 90, 240, 1);
+    expect($raise())->toMatchArray(['raised' => 90, 'line' => 91, 'featured' => false]);
+    ($this->raise)($home, 1, 240, 2);
+    expect($raise())->toMatchArray(['raised' => 91, 'featured' => true]);
+});
+
 it('shows every home once, also with more raises than fit on a page', function (): void {
     $homes = collect(range(1, 50))->map(fn (int $one): Listing => ($this->home)([], 60 - $one));
-    $homes->take(30)->each(fn (Listing $home, int $at) => ($this->raise)($home, 150 + $at, 500, 100 + $at));
+    $homes->take(30)->each(fn (Listing $home, int $at) => ($this->raise)($home, 188 + $at, 500, 100 + $at));
     $all = [];
 
     for ($page = 1; ($ids = ($this->ids)("&page={$page}")) !== []; $page++) {
@@ -176,13 +193,13 @@ it('takes an order for the sum that was typed, once, and refuses what is wrong',
     ($this->raise)($home, 160, 500, 6);
     ($this->raise)($home, 160, 500, 6);
     expect(Boost::query()->count())->toBe(1);
-    $page()->assertInertia(fn ($page) => $page->where('raise.raised', 160)->where('raise.featured', true)->where('boosts.0.hasEnd', false));
+    $page()->assertInertia(fn ($page) => $page->where('raise.raised', 160)->where('raise.featured', false)->where('raise.package', 1250)->where('boosts.0.hasEnd', false));
 });
 
 it('finds a home that was boosted by the day under Boosted, and never on top', function (): void {
     [$day, $snb, $new] = [($this->home)([], 9), ($this->home)([], 8), ($this->home)([], 1)];
     ($this->paid)('boost', $day, $this->mia, 14, 22000, 1);
-    ($this->raise)($snb, 150, 500, 2);
+    ($this->raise)($snb, 200, 500, 2);
     expect(($this->ids)())->toBe([$snb->id, $new->id, $day->id])->and(($this->ids)('&sort=boosted'))->toBe([$snb->id, $day->id, $new->id]);
     $this->travel(15)->days();
     expect(($this->ids)('&sort=boosted'))->toBe([$snb->id, $new->id, $day->id]);
