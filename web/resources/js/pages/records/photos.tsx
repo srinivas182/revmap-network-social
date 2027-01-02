@@ -48,9 +48,14 @@ export default function PhotosPage({ home, rooms, photos, kinds, canSort, most }
     const move = (one: Photo, place: Place, index?: number) => {
         const row = inPlace(place).filter((two) => two.id !== one.id).map((two) => two.id);
         row.splice(index ?? row.length, 0, one.id);
-        router.put(`${at}/photos/${one.id}`, { ...(placeOf(one) === place ? {} : { to: String(place) }), ...(place === 'loose' ? {} : { order: row }) }, quiet);
+        // It moves at once on the page. If the server says no, it goes back by itself.
+        const now = (was: Partial<Props>) => {
+            const mine = (was.photos ?? []).map((two) => (two.id === one.id ? { ...two, kind: place === 'loose' ? 'loose' as const : 'photo' as const, room: typeof place === 'number' ? place : null, byAi: false } : two));
+            return { photos: [...mine.filter((two) => !row.includes(two.id)), ...row.flatMap((id) => mine.filter((two) => two.id === id))] };
+        };
+        router.optimistic<Props>(now).put(`${at}/photos/${one.id}`, { ...(placeOf(one) === place ? {} : { to: String(place) }), ...(place === 'loose' ? {} : { order: row }) }, quiet);
     };
-    const moveRoom = (id: number, to: number) => { const order = rooms.map((one) => one.id).filter((one) => one !== id); order.splice(to, 0, id); router.put(`${at}/rooms`, { rooms: order }, quiet); };
+    const moveRoom = (id: number, to: number) => { const order = rooms.map((one) => one.id).filter((one) => one !== id); order.splice(to, 0, id); router.optimistic<Props>((was) => ({ rooms: order.flatMap((one) => (was.rooms ?? []).filter((two) => two.id === one)) })).put(`${at}/rooms`, { rooms: order }, quiet); };
     const drop = async (one: Photo) => { const answer = await ask(`/property-card/photos/${one.key}`, 'DELETE'); if (typeof answer === 'string') say(answer, 'bad'); else router.reload(); };
     const clear = () => { setHeld(null); setHeldRoom(null); setOver(null); };
     const onDrop = (event: DragEvent, place: Place, index?: number) => {
@@ -77,7 +82,7 @@ export default function PhotosPage({ home, rooms, photos, kinds, canSort, most }
             <section key={place} aria-label={title} onDragOver={over_(`place-${place}`)} onDrop={(event) => onDrop(event, place)} className={`rounded-3xl bg-canvas p-3.5 sm:p-4.5 ${over === `place-${place}` ? 'ring-3 ring-action' : 'ring-1 ring-line'} ${heldRoom === place ? 'opacity-50' : ''}`}>
                 <div className="flex min-h-11 items-center gap-2"><div draggable={at_ !== undefined} onDragStart={(event) => { if (at_ === undefined) return; setHeldRoom(Number(place)); event.dataTransfer.effectAllowed = 'move'; }} onDragEnd={clear} className={`flex min-w-0 flex-1 items-center gap-2 ${at_ === undefined ? '' : 'cursor-grab'}`}>{at_ !== undefined && <Grip size={22} aria-hidden className="shrink-0 text-ink-soft" />}<h2 className="truncate text-lg font-bold">{title}</h2><span className="shrink-0 text-ink-soft">{mine.length > 0 && mine.length}</span></div>
                     {at_ !== undefined && <><Tool label={`Move ${title} up`} off={at_ === 0} onClick={() => moveRoom(Number(place), at_ - 1)}><ArrowUp size={18} aria-hidden /></Tool><Tool label={`Move ${title} down`} off={at_ === rooms.length - 1} onClick={() => moveRoom(Number(place), at_ + 1)}><ArrowDown size={18} aria-hidden /></Tool></>}</div>
-                {mine.length > 0 ? <ul className={`mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-3 ${place === 'loose' ? 'lg:grid-cols-4 xl:grid-cols-5' : 'lg:grid-cols-4 xl:grid-cols-3'}`}>{mine.map((one, index) => picture(one, place, index, mine.length))}</ul> : <p className="mt-1 rounded-2xl border-2 border-dashed border-line-strong px-4 py-3 text-ink-soft">No photo yet. Drag one here.</p>}
+                {mine.length > 0 ? <ul className={`mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-3 ${place === 'loose' ? 'lg:grid-cols-4 xl:grid-cols-5' : 'xl:grid-cols-2 2xl:grid-cols-3'}`}>{mine.map((one, index) => picture(one, place, index, mine.length))}</ul> : <p className="mt-1 rounded-2xl border-2 border-dashed border-line-strong px-4 py-3 text-ink-soft">No photo yet. Drag one here.</p>}
             </section>
         );
     };
