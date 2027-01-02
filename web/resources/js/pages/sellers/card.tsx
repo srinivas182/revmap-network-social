@@ -58,7 +58,7 @@ function Elsewhere({ isHoliday }: { isHoliday: boolean }) {
     return (
         <div className="rounded-card border border-line bg-canvas p-4 sm:p-5">
             <h2 className="text-lg font-semibold">{isHoliday ? 'Guests book it by the night' : 'A home for rent starts with an agent'}</h2>
-            <p className="mt-1">{isHoliday ? 'You do that yourself, as a host: photos, prices, a calendar and your guests. There is no agent and no sale.' : 'You do not fill in a card for it. Choose an agent, press Contact on their page, and write the address and the rent you hope for. The agent lists it, finds the tenant, and looks after the home if you want.'}</p>
+            <p className="mt-1">{isHoliday ? 'You do that yourself, as a host: photos, prices, a calendar and your guests. There is no agent and no sale.' : 'You do not fill in a card for it. Choose an agent, press Ask on their page, and write the address and the rent you hope for. The agent lists it, finds the tenant, and looks after the home if you want.'}</p>
             <ButtonLink plain className="mt-4 w-full sm:w-auto" href={isHoliday ? '/join?role=host' : '/agents'}>{isHoliday ? 'Start as a host' : 'Find an agent'}</ButtonLink>
         </div>
     );
