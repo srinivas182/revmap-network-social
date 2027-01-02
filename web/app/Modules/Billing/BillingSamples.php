@@ -48,6 +48,9 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
             $product->prices()->create(['starts_on' => today()->subDay()->toDateString(), 'rows' => PriceTable::read($table, $product)]);
             $product->update(['is_on' => true]);
         }
+
+        // Its price follows the normal package, so it has one from the start.
+        Product::query()->where('kind', Kind::Listing->value)->where('rule->campaign', Campaign::Basic->value)->update(['is_on' => true]);
     }
 
     /** One free plan and one that costs money, so testers can try both ways. What HQ changed later stays as it is. */
@@ -195,7 +198,10 @@ final class BillingSamples implements AddsSamples, ProvidesSamples
             return;
         }
 
-        foreach (array_reverse(app(AgentHomes::class)->of($agent->id, false)) as $home) {
+        // The home that was made for it comes first.
+        $homes = collect(app(AgentHomes::class)->of($agent->id, false))->sortByDesc(fn (array $one): bool => str_contains($one['address'], 'Basic Check Road'));
+
+        foreach ($homes as $home) {
             $value = app(HomesToPublish::class)->value($home['id']);
             $fee = $value === null ? null : $product->price()?->forHome($value, Campaign::Basic);
 

@@ -75,7 +75,7 @@ if ! grep -q 'https://stage.test' <<<"$page" || grep -q 'http://stage.test' <<<"
 echo "PROVED: every link on the page is https"
 # The same command that a person runs, in the real image: it makes photos, so it needs every part of PHP.
 as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose exec -T app php artisan platform:samples"
-expect "$(as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose exec -T postgres psql -U sre -d sre -tAc \"select count(*) from listing_media where status = 'ready'\"")" 264 "the sample homes have their photos"
+expect "$(as "SRE_VERSION=one SRE_IMAGE=sre-proof docker compose exec -T postgres psql -U sre -d sre -tAc \"select count(*) from listing_media where status = 'ready'\"")" 269 "the sample homes have their photos"
 expect "$(status https://stage.test/search)" 200 "the search opens with homes"
 # An agency's CRM sends a file by FTP, to the real server, and only with its own password.
 sudo env FTP_ADDRESS=127.0.0.1 SRE_IMAGE=sre-proof SRE_HOME=/srv/sre bash deploy/ftp-on.sh stage.test
