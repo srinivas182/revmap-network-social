@@ -35,6 +35,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $baths
  * @property int|null $cars
  * @property list<string> $features
+ * @property array<string, string> $distances what is near by => how far, in the words of the owner
  * @property array<int|string, int> $prices
  * @property bool $asks_longer
  * @property int|null $cleaning
@@ -82,7 +83,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 final class Stay extends Model
 {
     /** What the owner writes, and the form shows again. */
-    public const ABOUT = ['title', 'about', 'kind', 'is_room', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'guests', 'bedrooms', 'beds', 'baths', 'cars', 'features', 'prices', 'asks_longer', 'cleaning', 'bond', 'min_nights', 'pays', 'pay_at_home', 'part', 'now_off', 'cancel', 'cancel_words', 'site_link', 'pay_link', 'arrive', 'leave', 'early_from', 'early_price', 'late_until', 'late_price', 'house_rules', 'registration', 'video', 'tour', 'private_notes', 'right'];
+    public const ABOUT = ['title', 'about', 'kind', 'is_room', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'guests', 'bedrooms', 'beds', 'baths', 'cars', 'features', 'distances', 'prices', 'asks_longer', 'cleaning', 'bond', 'min_nights', 'pays', 'pay_at_home', 'part', 'now_off', 'cancel', 'cancel_words', 'site_link', 'pay_link', 'arrive', 'leave', 'early_from', 'early_price', 'late_until', 'late_price', 'house_rules', 'registration', 'video', 'tour', 'private_notes', 'right'];
 
     /** Who the home is, as SRE checked it. */
     public const ADDRESS = ['unit', 'street_number', 'street', 'suburb', 'state', 'postcode'];
@@ -91,11 +92,11 @@ final class Stay extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['status' => 'draft', 'is_room' => false, 'features' => '[]', 'prices' => '{}', 'asks_longer' => false, 'min_nights' => 1, 'arrive' => '15:00', 'leave' => '10:00', 'proof' => '[]'];
+    protected $attributes = ['status' => 'draft', 'is_room' => false, 'features' => '[]', 'distances' => '{}', 'prices' => '{}', 'asks_longer' => false, 'min_nights' => 1, 'arrive' => '15:00', 'leave' => '10:00', 'proof' => '[]'];
 
     protected function casts(): array
     {
-        return ['is_room' => 'boolean', 'asks_longer' => 'boolean', 'pay_at_home' => 'boolean', 'features' => 'array', 'prices' => 'array', 'next_links' => 'array', 'proof' => 'array', 'private_notes' => 'encrypted', 'guide' => 'encrypted:array', 'featured_until' => 'immutable_date', 'boosted_until' => 'immutable_date', 'sent_at' => 'immutable_datetime', 'decided_at' => 'immutable_datetime', 'live_at' => 'immutable_datetime'];
+        return ['is_room' => 'boolean', 'asks_longer' => 'boolean', 'pay_at_home' => 'boolean', 'features' => 'array', 'distances' => 'array', 'prices' => 'array', 'next_links' => 'array', 'proof' => 'array', 'private_notes' => 'encrypted', 'guide' => 'encrypted:array', 'featured_until' => 'immutable_date', 'boosted_until' => 'immutable_date', 'sent_at' => 'immutable_datetime', 'decided_at' => 'immutable_datetime', 'live_at' => 'immutable_datetime'];
     }
 
     /** @return BelongsTo<User, $this> */

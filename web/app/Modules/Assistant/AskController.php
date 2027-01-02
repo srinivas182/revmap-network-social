@@ -21,11 +21,11 @@ final class AskController
 
     public function ask(Request $request, #[CurrentUser] ?User $user, CurrentRole $current, Ask $ask): JsonResponse
     {
-        $input = $request->validate(['question' => ['required', 'string', 'min:2', 'max:500'], 'home' => ['nullable', 'integer', 'min:1'], 'before' => ['nullable', 'string', 'max:500'], 'search' => ['nullable', 'array', 'max:20'], 'page' => ['nullable', 'integer', 'min:1'], 'chat' => ['nullable', 'string', 'regex:/^[A-Za-z0-9-]{8,40}$/'], 'talk' => ['nullable', 'array', 'max:6'], 'talk.*.q' => ['required', 'string', 'max:500'], 'talk.*.a' => ['required', 'string', 'max:1500'], 'office' => ['nullable', 'boolean'], 'at' => ['nullable', 'string', 'max:200']], ['question.required' => 'Type your question.', 'question.min' => 'Type your question.']);
+        $input = $request->validate(['question' => ['required', 'string', 'min:2', 'max:500'], 'home' => ['nullable', 'integer', 'min:1'], 'stay' => ['nullable', 'integer', 'min:1'], 'before' => ['nullable', 'string', 'max:500'], 'search' => ['nullable', 'array', 'max:20'], 'page' => ['nullable', 'integer', 'min:1'], 'chat' => ['nullable', 'string', 'regex:/^[A-Za-z0-9-]{8,40}$/'], 'talk' => ['nullable', 'array', 'max:6'], 'talk.*.q' => ['required', 'string', 'max:500'], 'talk.*.a' => ['required', 'string', 'max:1500'], 'office' => ['nullable', 'boolean'], 'at' => ['nullable', 'string', 'max:200']], ['question.required' => 'Type your question.', 'question.min' => 'Type your question.']);
         $home = isset($input['home']) ? (int) $input['home'] : null;
         $talk = array_values(array_map(fn (array $one): array => ['q' => (string) $one['q'], 'a' => (string) $one['a']], $input['talk'] ?? []));
         $where = Where::find($request, $user, $home, isset($input['page']) ? (int) $input['page'] : null);
-        $answer = $ask->answer($input['question'], new Asker($user, $user === null ? null : $current->get(), $home, (string) ($input['before'] ?? ''), $input['search'] ?? [], $where->page, (string) ($input['at'] ?? '')), $where, $input['chat'] ?? null, $talk, (bool) ($input['office'] ?? false));
+        $answer = $ask->answer($input['question'], new Asker($user, $user === null ? null : $current->get(), $home, (string) ($input['before'] ?? ''), $input['search'] ?? [], $where->page, (string) ($input['at'] ?? ''), isset($input['stay']) ? (int) $input['stay'] : null), $where, $input['chat'] ?? null, $talk, (bool) ($input['office'] ?? false));
         $request->session()->put(self::MINE, array_slice([...(array) $request->session()->get(self::MINE, []), $answer['id']], -30));
 
         return response()->json($answer);

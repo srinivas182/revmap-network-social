@@ -29,6 +29,9 @@ final class Lists
         'Not included' => ['No smoking', 'No parties', 'No children under 12', 'No linen'],
     ];
 
+    /** How far it is, as the owner says it. Guests ask this most, and nobody at SRE can know it. */
+    public const NEAR = ['Beach', 'Shops', 'Restaurants and cafes', 'Public transport', 'Airport', 'Hospital or doctor'];
+
     public const PAYS = ['now' => 'All of it, to book', 'part' => 'A part to book, the rest at the property', 'arrival' => 'Only at the property'];
 
     public const CANCEL = ['flexible' => 'Money back until 1 day before', 'week' => 'Money back until 7 days before', 'fortnight' => 'Money back until 14 days before', 'none' => 'No money back', 'own' => 'My own rule'];

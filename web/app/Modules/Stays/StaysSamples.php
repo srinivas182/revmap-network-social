@@ -89,6 +89,7 @@ final readonly class StaysSamples implements AddsSamples, ProvidesSamples
         $this->trips($guest);
         $this->reviews();
         $this->numbers();
+        $this->questions($guest);
     }
 
     /** Emily takes cards, so a test server shows both ways to pay. The other owners are paid at the property. */
@@ -101,6 +102,19 @@ final readonly class StaysSamples implements AddsSamples, ProvidesSamples
         DB::table('stay_accounts')->where('user_id', $owner->id)->delete();
         DB::table('stay_accounts')->insert(['user_id' => $owner->id, 'stripe_id' => OwnerStripe::SAMPLE.$owner->id, 'is_ready' => true, 'created_at' => now(), 'updated_at' => now()]);
         Stay::query()->where(['user_id' => $owner->id, 'street' => 'Sample Street', 'pays' => 'now'])->whereNull('now_off')->update(['now_off' => 5]);
+    }
+
+    /** One home says how far things are, and has a question with an answer. The others say nothing, so a question goes to the owner. */
+    private function questions(User $guest): void
+    {
+        $stay = Stay::query()->where(['title' => 'Quiet garden home near the surf', 'street' => 'Sample Street', 'status' => 'live'])->first();
+
+        if ($stay === null || StayQuestion::query()->where('stay_id', $stay->id)->exists()) {
+            return;
+        }
+
+        $stay->distances === [] && $stay->update(['distances' => ['Beach' => '5 minutes on foot', 'Shops' => '10 minutes on foot', 'Airport' => '50 minutes by car']]);
+        StayQuestion::query()->create(['stay_id' => $stay->id, 'user_id' => $guest->id, 'name' => $guest->name, 'words' => 'Is there a gate, so our dog stays in the garden?', 'answer' => 'Yes. The fence goes all around, and the gate closes by itself.', 'is_open' => true, 'answered_at' => now()]);
     }
 
     /** People who looked in the last two months, so the numbers of an owner have something to show. */

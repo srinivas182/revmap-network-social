@@ -12,6 +12,9 @@ final readonly class OnAccountErased
 
     public function handle(RecordedEvent $event): void
     {
+        StayQuestion::query()->where('user_id', (int) $event->payload['user_id'])->whereNull('answered_at')->delete();
+        // An answer on the page stays, without the name of who asked.
+        StayQuestion::query()->where('user_id', (int) $event->payload['user_id'])->update(['name' => 'Somebody', 'user_id' => null]);
         StayTrip::query()->where('guest_id', (int) $event->payload['user_id'])->delete();
         Stay::query()->where('user_id', (int) $event->payload['user_id'])->get()->each($this->desk->remove(...));
     }

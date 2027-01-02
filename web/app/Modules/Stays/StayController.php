@@ -71,7 +71,7 @@ final class StayController
                 'from' => Price::from($stay), 'cancelWords' => $stay->cancel === 'own' ? $stay->cancel_words : (Lists::CANCEL[$stay->cancel] ?? null),
                 'video' => $stay->video, 'tour' => $stay->tour, 'status' => $stay->status,
             ],
-            'special' => $this->special($stay), 'features' => $this->features($stay),
+            'special' => $this->special($stay), 'near_by' => (object) $stay->distances, 'questions' => StayQuestion::shown($stay->id)->limit(20)->get()->map(fn (StayQuestion $one): array => ['id' => $one->id, 'words' => $one->words, 'answer' => $one->answer])->values(), 'features' => $this->features($stay),
             'photos' => $stay->photos->map->view()->values(), 'host' => $stay->user->firstName(),
             'trip' => $trip->view(), 'price' => $price, 'isFree' => $trip->arrive === null || $trip->leave === null || $nights->isFree($stay, $trip->arrive, $trip->leave), 'taken' => $nights->taken($stay), 'weekends' => $nights->weekends($stay),
             'adverts' => (object) ($stay->status === 'live' && $stay->postcode !== null ? $adverts->forStay($stay->postcode) : []), 'banners' => (object) $banners->forStay(),

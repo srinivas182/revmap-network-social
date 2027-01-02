@@ -21,7 +21,7 @@ const daily: Record<string, string[]> = {
     community: ['/dashboard', '/group', '/share', '/messages', '/mail', '/contacts', '/tasks'],
     socialiser: ['/dashboard', '/share', '/shares', '/wallet', '/rewards', '/enquiries/chats', '/messages', '/mail', '/contacts', '/tasks'],
     guest: ['/trips', '/messages'],
-    host: ['/host', '/host/guests', '/host/calendar', '/host/numbers', '/host/fees', '/messages', '/mail', '/contacts', '/tasks'],
+    host: ['/host', '/host/guests', '/host/questions', '/host/calendar', '/host/numbers', '/host/fees', '/messages', '/mail', '/contacts', '/tasks'],
     advertiser: ['/dashboard', '/my-adverts', '/enquiries', '/leads', '/contacts', '/messages', '/mail', '/tasks'],
 };
 
