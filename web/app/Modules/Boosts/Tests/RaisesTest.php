@@ -96,17 +96,19 @@ it('says what a raise costs before there is a listing', function (): void {
     expect(app(BoostPrice::class)->now())->toBeNull();
 });
 
-it('puts only Featured homes on top, the highest percent first, and a smaller raise keeps its place by date', function (): void {
+it('puts homes with a raise on top, the highest percent first, and the others by date', function (): void {
     $homes = collect(range(1, 6))->map(fn (int $one): Listing => ($this->home)([], 30 - $one));
     ($this->raise)($homes[0], 188, 500, 1);
     ($this->raise)($homes[1], 200, 500, 2);
     ($this->raise)($homes[2], 187, 500, 3);
     ($this->raise)($homes[3], 25, 500, 4);
+    // Nobody knows its package, so it cannot be compared.
+    ($this->raise)($homes[4], 400, 0, 9);
     $of = fn (int ...$at): array => array_map(fn (int $one): int => $homes[$one]->id, $at);
-    $newest = $of(1, 0, 5, 4, 3, 2);
+    $newest = $of(1, 0, 2, 3, 4, 5);
     expect(($this->ids)())->toBe($newest)->and(($this->ids)('&sort=new'))->toBe($newest);
     // Featured first, then the other raises from high to low, then by date. Boosted: the last raise first, then by date.
-    expect(($this->ids)('&sort=featured'))->toBe($of(1, 0, 3, 2, 5, 4))->and(($this->ids)('&sort=boosted'))->toBe($of(3, 2, 1, 0, 5, 4));
+    expect(($this->ids)('&sort=featured'))->toBe($of(1, 0, 2, 3, 4, 5))->and(($this->ids)('&sort=boosted'))->toBe($of(4, 3, 2, 1, 0, 5));
     // A raise by less than that has no label on the card.
     $marks = array_column($this->get('/search?market=buy&places=geelong-vic-3220&sort=boosted')->viewData('page')['props']['homes'], 'mark', 'id');
     expect($marks)->toHaveCount(2)->toHaveKeys($of(0, 1));
@@ -168,11 +170,11 @@ it('puts the highest percent first, so a small package can stand above a large o
     ($this->raise)($small, 93, 240, 1);
     ($this->raise)($large, 150, 400, 2);
     ($this->raise)($none, 149, 400, 3);
-    expect(($this->ids)())->toBe([$small->id, $large->id, $none->id])->and(app(Raises::class)->order())->toBe([$small->id, $large->id]);
+    expect(($this->ids)())->toBe([$small->id, $large->id, $none->id])->and(app(Raises::class)->order())->toBe([$small->id, $large->id, $none->id]);
     // The large one sees what puts it first: more than 31% of $1,000.
     expect($this->actingAs($this->mia)->get("/boosts?home={$large->id}")->inertiaProps('raise'))->toMatchArray(['top' => 31, 'first' => 156, 'featured' => true]);
     ($this->raise)($large, 6, 400, 4);
-    expect(app(Raises::class)->order())->toBe([$large->id, $small->id]);
+    expect(app(Raises::class)->order())->toBe([$large->id, $small->id, $none->id]);
 });
 
 it('shows every home once, also with more raises than fit on a page', function (): void {

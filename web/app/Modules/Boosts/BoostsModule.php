@@ -55,7 +55,7 @@ final class BoostsModule extends Module
     public function settings(): array
     {
         return [
-            new SettingDefinition('boosts.by-snb', 'An agent boosts a home by raising its SNB', 'On: a big raise makes the home Featured, and only Featured homes stand on top, the highest percent of its package first. A smaller raise makes it Boosted: people find it with that order in the search. Both stay until the home is sold or withdrawn. Off: boosts and featured places by the day, at the prices under Packages.', 'boolean', true),
+            new SettingDefinition('boosts.by-snb', 'An agent boosts a home by raising its SNB', 'On: homes with a raise stand on top, the highest percent of the package first. A big raise makes the home Featured, with a wide card. A smaller one makes it Boosted, with the card it had. Both stay until the home is sold or withdrawn. Off: boosts and featured places by the day, at the prices under Packages.', 'boolean', true),
             new SettingDefinition('boosts.least', 'Smallest raise of an SNB, in dollars', 'The agent types any amount from here.', 'integer', 25, ['min:1', 'max:10000'], normal: [10, 100]),
             new SettingDefinition('boosts.featured-from', 'Featured when the agent pays more than this on top, in % of the package', 'All raises of the home together, counted from the full price of its package.', 'integer', 30, ['min:1', 'max:1000'], normal: [20, 100]),
             new SettingDefinition('boosts.days', 'Days that a raise keeps its place', '0 means until the home is sold or withdrawn. The SNB itself stays.', 'integer', 0, ['min:0', 'max:365']),

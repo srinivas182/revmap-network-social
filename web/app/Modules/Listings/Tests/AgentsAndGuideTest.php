@@ -63,9 +63,21 @@ it('puts the price guide on the page, replaces it, and takes it off', function (
     $send('two');
     Storage::disk('media')->assertMissing($old);
     $this->actingAs($this->rival)->delete("/listings/{$this->home->id}/guide")->assertNotFound();
-    $this->actingAs($this->first)->delete("/listings/{$this->home->id}/guide")->assertRedirect();
+    // While it is online in Victoria it can be replaced, and not taken off.
+    $this->actingAs($this->first)->delete("/listings/{$this->home->id}/guide")->assertSessionHasErrors('guide');
+    $this->home->refresh()->update(['state' => 'NSW']);
+    $this->delete("/listings/{$this->home->id}/guide")->assertSessionHasNoErrors();
+    expect($this->home->refresh()->guide)->toBeNull();
     ($this->page)()->assertInertia(fn ($page) => $page->where('page.guide', null));
 });
+
+it('asks for the price guide only where the law does: Victoria, a home, for sale, by an agent', function (array $with, bool $isNeeded): void {
+    $home = new Listing([...$this->home->only(['agency_id', 'agent_id', 'kind', 'category', 'street', 'suburb', 'state', 'postcode']), ...$with]);
+    expect(in_array('guide', array_column($home->gaps(), 'field'), true))->toBe($isNeeded);
+})->with([
+    'an agent in Victoria' => [[], true], 'another state' => [['state' => 'NSW'], false], 'a rental' => [['is_rental' => true], false], 'an owner' => [['by_owner' => true], false], 'a shop' => [['kind' => 'commercial'], false],
+    'from a CRM' => [['external_id' => 'E1', 'crm_status' => 'active'], false], 'with a guide' => [['guide' => ['place' => 'media', 'path' => 'a.pdf', 'name' => 'a.pdf', 'on' => '2027-01-02']], false],
+]);
 
 it('reads the colleagues and the price guide from a CRM file', function (): void {
     $xml = '<propertyList date="2026-12-26-10:00:00"><residential modTime="2026-12-26-10:00:00" status="current"><agentID>A1</agentID><uniqueID>U1</uniqueID><listingAgent id="1"><name>Ann</name><email>ann@x.test</email></listingAgent><listingAgent id="2"><name>Bob</name><email>bob@x.test</email></listingAgent><listingAgent id="3"/><headline>Hi</headline><category name="House"/><address display="yes"><street>Example Street</street><streetNumber>12</streetNumber><suburb>Lara</suburb><state>VIC</state><postcode>3212</postcode></address><media><attachment id="1" usage="statementOfInformation" url="https://files.test/soi.pdf" contentType="application/pdf"/></media></residential></propertyList>';

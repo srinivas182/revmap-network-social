@@ -132,7 +132,7 @@ final class ListingsController
             'asked' => $listing->is_rental ? (object) [] : (object) app(HomeBuyers::class)->asked($listing->id), 'buyer' => app(HomeBuyers::class)->of($listing->id),
             'helper' => app(Features::class)->enabled('listings.helper', $user), 'rated' => $listing->published_at === null ? null : app(BuyerTotals::class)->of($listing->id),
             'sellers' => $this->sellers($listing, $user), 'bills' => app(HomeBills::class)->of($user, $listing->id),
-            'guide' => $listing->guide === null ? null : ['name' => $listing->guide['name'], 'on' => $listing->guide['on'], 'link' => $this->files->url($listing->guide['place'], $listing->guide['path'])], 'needsGuide' => $listing->guide === null && $listing->state === 'VIC' && $listing->kind === Kind::Residential && ! $listing->is_rental && in_array($listing->status, [Status::Active, Status::ComingSoon, Status::Draft], true),
+            'guide' => $listing->guide === null ? null : ['name' => $listing->guide['name'], 'on' => $listing->guide['on'], 'link' => $this->files->url($listing->guide['place'], $listing->guide['path'])], 'needsGuide' => $listing->guide === null && $listing->needsGuide() && in_array($listing->status, [Status::Active, Status::ComingSoon, Status::Draft], true),
             'offers' => app(HomeOffers::class)->of($listing->id, null), 'winner' => app(HomeOffers::class)->winner($listing->id), 'zone' => HomeTime::zone($listing->state), 'listing' => $this->full($listing), 'needsPackage' => $this->listings->needsPackage($listing), 'life' => app(PackageLife::class)->of([$listing->id])[$listing->id] ?? null, 'package' => $listing->package === null ? null : ($packages->names([$listing->package])[$listing->package] ?? null),
             'moves' => array_map(fn (Status $one): array => ['key' => $one->value, 'label' => $one->label()], $this->moves($listing)),
             'history' => $listing->events()->with('user:id,name')->limit(40)->get()->map(fn (ListingEvent $event): array => [
@@ -316,6 +316,11 @@ final class ListingsController
         $listing = $this->find($user, $id);
         abort_if($listing->isPutAway(), 409, 'This home is off the market. Open it as a draft first.');
         abort_if($listing->isFinished(), 409, $listing->finished());
+        // Online without it is not allowed there. A new one simply takes the place of the old one.
+        if ($listing->needsGuide() && in_array($listing->status->value, Status::live(), true)) {
+            throw ValidationException::withMessages(['guide' => 'In Victoria a home for sale needs it while it is online. Add the new one, and it takes the place of this one.']);
+        }
+
         $listing->guide === null || $files->delete($listing->guide['place'], $listing->guide['path']);
         $this->listings->save($listing, ['guide' => null], $user);
 
@@ -471,6 +476,7 @@ final class ListingsController
             'terms' => (object) ($listing->terms ?? []), 'authority' => $listing->authority, 'auction_on' => $listing->auction_at?->setTimezone(HomeTime::zone($listing->state))->format('Y-m-d\TH:i'), 'available_on' => $listing->available_on?->toDateString(), 'kind' => $listing->kind->value, 'status' => $listing->status->value, 'statusLabel' => $listing->status->label(), 'address' => $listing->address(), 'priceLabel' => $listing->priceLabel(),
             'fromCrm' => $listing->fromCrm(), 'byOwner' => $listing->by_owner, 'missing' => $listing->missing(), 'gaps' => $listing->fromCrm() ? [] : $listing->gaps(), 'photosNeeded' => $listing->photosNeeded(), 'agent' => $listing->agent->name ?? $listing->crm_agent['name'] ?? null,
             'media' => $listing->media->map(fn (Media $one): array => $one->toEdit($this->files))->values(),
+            'guide' => $listing->guide === null ? null : ['name' => $listing->guide['name'], 'on' => $listing->guide['on'], 'link' => $this->files->url($listing->guide['place'], $listing->guide['path'])], 'needsGuide' => $listing->needsGuide(),
             'visits' => $listing->visits->filter(fn (Visit $one): bool => $one->ends_at->isFuture())->values()->map(fn (Visit $one): array => ['id' => $one->id, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String()]),
             'publishedAt' => $listing->published_at?->toIso8601String(), 'soldOn' => $listing->status === Status::Sold ? $listing->sold_on?->toIso8601String() : null, 'changedAt' => $listing->updated_at->toIso8601String(),
         ];

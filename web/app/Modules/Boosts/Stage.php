@@ -26,7 +26,7 @@ final readonly class Stage implements TopPlaces
             return [];
         }
 
-        // Only a big raise of the SNB stands on top (Wes, 2 January 2027).
+        // The highest percent stands first, Featured or not (Wes, 2 January 2027).
         if ($this->raises->isOn()) {
             return $this->raises->order();
         }

@@ -219,9 +219,16 @@ final class Listing extends Model
             ['rent_week', 'price', $this->kind === Kind::Commercial ? 'The yearly rent' : 'The weekly rent', $this->is_rental && $this->rent_week === null],
             // Buyers can filter by price, and the package depends on it. The page can still say Contact agent.
             ['price', 'price', 'The price. You choose if buyers see it', ! $this->is_rental && $this->price === null && ! ($this->fromCrm() && $this->price_text)],
+            ['guide', 'price', 'The price guide (Statement of Information), as a PDF', $this->guide === null && ! $this->fromCrm() && $this->needsGuide()],
         ];
 
         return array_values(array_map(fn (array $one): array => ['field' => $one[0], 'step' => $one[1], 'words' => $one[2]], array_filter($all, fn (array $one): bool => $one[3])));
+    }
+
+    /** In Victoria an agent shows a Statement of Information for a home for sale. An owner who sells alone does not need one (Wes, 2 January 2027). */
+    public function needsGuide(): bool
+    {
+        return $this->state === 'VIC' && $this->kind === Kind::Residential && ! $this->is_rental && ! $this->by_owner && (bool) app(Settings::class)->get('listings.guide-needed');
     }
 
     /** A unit has no land of its own. A CRM decides for itself. */
