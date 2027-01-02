@@ -41,6 +41,23 @@ it('adds a package with tiers and its own percentages, and shows them again', fu
     expect($one->prices()->count())->toBe(2)->and($one->refresh()->load('prices')->price()->rows)->toHaveCount(2);
 });
 
+it('saves Basic as so many percent less than the normal package, and follows its price', function (): void {
+    $this->post('/admin/packages/home', ($this->form)(['way' => 'fee', 'for' => 'agent', 'rows' => [['upto' => 300000, 'fee' => '600'], ['upto' => 700000, 'fee' => '1000']]]))->assertSessionHasNoErrors();
+    Product::query()->sole()->update(['is_on' => true]);
+    $basic = ($this->form)(['name' => 'Basic', 'campaign' => 'basic', 'for' => null, 'kinds' => [], 'start' => 50, 'way' => 'less', 'less' => 60, 'rows' => []]);
+    $this->post('/admin/packages/home', [...$basic, 'less' => 96])->assertSessionHasErrors('less');
+    $this->post('/admin/packages/home', [...$basic, 'way' => 'fee'])->assertSessionHasErrors('way');
+    $this->post('/admin/packages/home', $basic)->assertSessionHasNoErrors();
+    $one = fn (): Product => Product::query()->where('name', 'Basic')->sole();
+    expect($one()->rules()->first)->toBe(100)->and($one()->price()->forHome(250000, Campaign::Basic))->toBe(24000)->and($one()->price()->forHome(600000, Campaign::Basic))->toBe(40000);
+    $this->get("/admin/packages/home/{$one()->id}")->assertInertia(fn ($page) => $page->where('product.rows.0.less', 60)->where('normal.rows.0.cents', 60000)->where('normal.name', 'Extended Sale'));
+    $this->put("/admin/packages/home/{$one()->id}", [...$basic, 'less' => 50])->assertSessionHasNoErrors();
+    expect($one()->price()->forHome(600000, Campaign::Basic))->toBe(50000);
+    Product::query()->where('name', 'Extended Sale')->sole()->prices()->create(['starts_on' => '2027-01-20', 'rows' => [['upto' => 700000, 'amount' => 120000]]]);
+    expect($one()->price()->forHome(600000, Campaign::Basic))->toBe(60000);
+    $this->post("/admin/packages/{$one()->id}/prices", ['starts_on' => '2027-01-20', 'table' => '300000 1'])->assertConflict();
+});
+
 it('keeps the start fee of a package by the day as the part that never goes back', function (): void {
     $this->post('/admin/packages/home', ($this->form)(['campaign' => 'phased_release', 'start' => 50, 'days' => 25]))->assertSessionHasNoErrors();
     expect(Product::query()->sole()->rules())->toMatchObject(['first' => 100, 'open' => 50, 'days' => 25])->and(Product::query()->sole()->rules()->byRate())->toBeTrue();

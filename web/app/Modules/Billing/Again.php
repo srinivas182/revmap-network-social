@@ -33,8 +33,16 @@ final readonly class Again implements PackageLife
     /** Called once, when a package is bought. */
     public function bought(FeePlan $plan, Bill $bill): void
     {
+        // Whoever paid for the upgrade, the months of an owner who bought Basic go on.
+        $old = isset($plan->rule['up']) ? FeePlan::query()->where('listing_id', $plan->listing_id)->whereKey((int) $plan->rule['up'])->first() : null;
         // What came before for this home is finished, or it would be charged beside the new one.
         FeePlan::query()->where('listing_id', $plan->listing_id)->whereKeyNot($plan->id)->whereIn('status', self::OPEN)->update(['status' => 'over', 'good_until' => null]);
+
+        if ($old?->owner_id !== null) {
+            $plan->update($old->only(['owner_id', 'place', 'good_until']));
+
+            return;
+        }
 
         if ($bill->user_id !== null && $bill->payer->agency_id === null && $this->owners->sells($bill->user_id, $plan->listing_id)) {
             $plan->update(['owner_id' => $bill->user_id, 'place' => $this->homes->places([$plan->listing_id])[$plan->listing_id] ?? null, 'good_until' => $plan->started_on->addMonthsNoOverflow($this->months())]);
@@ -209,7 +217,7 @@ final readonly class Again implements PackageLife
 
     public function of(array $listingIds): array
     {
-        return FeePlan::query()->whereIn('listing_id', $listingIds)->whereIn('status', self::OPEN)->orderBy('id')->get()->mapWithKeys(fn (FeePlan $one): array => [$one->listing_id => ['name' => (string) Product::query()->whereKey($one->product_id)->value('name'), 'byOwner' => $one->owner_id !== null, 'until' => $one->good_until?->toDateString(), 'days' => $this->days(), 'rest' => $this->rest($one), 'rate' => Rule::from($one->rule)->byRate() ? app(DayRate::class)->look($one) : null]])->all();
+        return FeePlan::query()->whereIn('listing_id', $listingIds)->whereIn('status', self::OPEN)->orderBy('id')->get()->mapWithKeys(fn (FeePlan $one): array => [$one->listing_id => ['name' => (string) Product::query()->whereKey($one->product_id)->value('name'), 'byOwner' => $one->owner_id !== null, 'basic' => Rule::from($one->rule)->campaign?->isPlain() === true && $one->status === 'running', 'until' => $one->good_until?->toDateString(), 'days' => $this->days(), 'rest' => $this->rest($one), 'rate' => Rule::from($one->rule)->byRate() ? app(DayRate::class)->look($one) : null]])->all();
     }
 
     public function paid(int $listingId): ?string

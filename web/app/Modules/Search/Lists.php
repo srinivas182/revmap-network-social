@@ -22,7 +22,7 @@ final class Lists implements HomeLists
 
     public function newest(int $most): array
     {
-        return $this->cards(DB::table('search_homes')->where('market', 'buy')->whereRaw("jsonb_array_length(card->'photos') > 0")->orderByDesc('since')->orderByDesc('listing_id'), $most);
+        return $this->cards(DB::table('search_homes')->where('market', 'buy')->whereRaw("jsonb_array_length(card->'photos') > 0")->orderBy('basic')->orderByDesc('since')->orderByDesc('listing_id'), $most);
     }
 
     public function of(string $who, int $id, array $markets, int $most, ?int $except = null): array

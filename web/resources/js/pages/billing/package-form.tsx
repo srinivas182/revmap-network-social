@@ -9,11 +9,12 @@ import { TextArea } from '@/ui/text-area';
 import { Bar, levelNames as levels, Line, number, plain } from './levels';
 import type { Campaign } from './packages';
 
-type Saved = { upto?: number; amount?: number; list?: number; social?: number };
+type Saved = { upto?: number; amount?: number; list?: number; social?: number; less?: number };
 type Tier = { upto: string; intro: string; social: string; fee: string };
 type Props = {
     campaigns: Campaign[]; kinds: { value: string; label: string }[]; today: string; own: boolean; rentalBonus: boolean; rentalPayout: number;
     product: { id: number; name: string; summary: string | null; points: string; on: boolean; for: string | null; kinds: string[]; campaign: string; start: number; days: number; credits: number; gift: number | null; endsFree: boolean; from: string | null; rows: Saved[] } | null;
+    /** What the normal package costs: Basic follows it. */ normal: { name: string; rows: { upto: number; cents: number }[] } | null;
     split: { admin: string; levels: string[]; social: string; raise: string };
 };
 const cents = (value: number) => formatMoney(Math.round(value * 100));
@@ -28,19 +29,20 @@ function toTier(row: Saved): Tier {
 }
 
 /** A listing package on one page, with the fields of the old admin. */
-export default function PackageForm({ campaigns, kinds, today, product, split, own, rentalBonus, rentalPayout }: Props) {
+export default function PackageForm({ campaigns, kinds, today, product, split, normal, own, rentalBonus, rentalPayout }: Props) {
     const rows = product?.rows ?? [];
     const form = useForm({
         name: product?.name ?? '', summary: product?.summary ?? '', points: product?.points ?? '', for: product?.for ?? '', kinds: (product?.kinds ?? []).join(','), campaign: product?.campaign ?? campaigns[0]?.value ?? '',
         start: String(product?.start ?? 50), days: String(product?.days || 25), credits: String(product?.credits ?? 0), gift: product?.gift == null ? '' : String(product.gift), endsFree: product?.endsFree ?? false,
-        way: rows.some((row) => row.list !== undefined) || rows.length === 0 ? 'percent' : 'fee', starts_on: today, rows: rows.length > 0 ? rows.map(toTier) : [empty],
-        admin: split.admin, levels: split.levels, social: split.social, raise: split.raise,
+        way: rows.some((row) => row.list !== undefined) || rows.length === 0 ? 'percent' : 'fee', starts_on: today, rows: rows.length > 0 && rows[0]?.less === undefined ? rows.map(toTier) : [empty],
+        less: String(rows[0]?.less ?? 60), admin: split.admin, levels: split.levels, social: split.social, raise: split.raise,
     });
     const { data } = form;
     const errors = form.errors as Record<string, string | undefined>;
     const campaign = campaigns.find((one) => one.value === data.campaign);
-    const isPercent = data.way === 'percent';
-    const text = (key: 'name' | 'summary' | 'start' | 'days' | 'credits' | 'gift' | 'admin' | 'social' | 'raise') => ({ value: data[key], error: errors[key], onChange: (event: { target: { value: string } }) => form.setData(key, event.target.value) });
+    const isBasicNow = campaign?.plain ?? false;
+    const isPercent = data.way === 'percent' && !isBasicNow;
+    const text = (key: 'name' | 'summary' | 'start' | 'days' | 'credits' | 'gift' | 'admin' | 'social' | 'raise' | 'less') => ({ value: data[key], error: errors[key], onChange: (event: { target: { value: string } }) => form.setData(key, event.target.value) });
     const tier = (at: number, change: Partial<Tier>) => form.setData('rows', data.rows.map((row, index) => (index === at ? { ...row, ...change } : row)));
     const [tryAt, setTryAt] = useState(0);
     const sum = data.levels.reduce((all, one) => all + number(one), 0);
@@ -67,9 +69,13 @@ export default function PackageForm({ campaigns, kinds, today, product, split, o
     const inOrder = () => { if (data.rows.every((one) => one.upto !== '')) form.setData('rows', [...data.rows].sort((a, b) => number(a.upto) - number(b.upto))); };
 
     // The example: one row of the table, divided as it would be on the day the package is over.
-    const row = data.rows[Math.min(tryAt, data.rows.length - 1)] ?? empty;
+    const less = Math.min(100, number(data.less));
+    const normals = normal?.rows ?? [];
+    const choices = isBasicNow ? normals.map((one) => ({ ...empty, upto: formatNumber(one.upto), fee: String(Math.round((one.cents * (100 - less)) / 10_000)) })) : data.rows;
+    const row = choices[Math.min(tryAt, choices.length - 1)] ?? empty;
     const upto = number(row.upto);
     // A home for rent has no marketing part: a fixed part of the whole fee is paid out (Wes, 2 January 2027). Both settings stand under Rewards.
+    const isBasic = isBasicNow;
     const noSharing = isRental && !rentalBonus && data.kinds !== 'commercial';
     const [half, other] = isPercent ? [(upto * number(row.intro)) / 100, (upto * number(row.social)) / 100] : [number(row.fee) / 2, number(row.fee) / 2];
     const [intro, social] = noSharing ? [half + other, 0] : [half, other];
@@ -84,8 +90,8 @@ export default function PackageForm({ campaigns, kinds, today, product, split, o
         event.preventDefault();
         const clean = (value: string) => value.replace(/[,$%\s]/g, '');
         form.transform((now) => ({
-            ...now, for: now.for || null, kinds: now.kinds === '' ? [] : now.kinds.split(','), gift: clean(now.gift) || null, start: clean(now.start), days: clean(now.days) || null, credits: clean(now.credits), admin: clean(now.admin), social: clean(now.social), raise: clean(now.raise),
-            levels: now.levels.map((one) => clean(one) || '0'), rows: now.rows.map((one) => ({ upto: clean(one.upto), intro: clean(one.intro), social: clean(one.social), fee: clean(one.fee) })),
+            ...now, way: isBasic ? 'less' : now.way, less: clean(now.less), for: now.for || null, kinds: now.kinds === '' ? [] : now.kinds.split(','), gift: clean(now.gift) || null, start: clean(now.start), days: clean(now.days) || null, credits: clean(now.credits), admin: clean(now.admin), social: clean(now.social), raise: clean(now.raise),
+            levels: now.levels.map((one) => clean(one) || '0'), rows: isBasic ? [] : now.rows.map((one) => ({ upto: clean(one.upto), intro: clean(one.intro), social: clean(one.social), fee: clean(one.fee) })),
         }) as unknown as typeof now);
         const done = { preserveScroll: true, onError: () => setTimeout(() => document.querySelector('[aria-invalid="true"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80) };
         if (product) form.put(`/admin/packages/home/${product.id}`, done); else form.post('/admin/packages/home', done);
@@ -100,15 +106,20 @@ export default function PackageForm({ campaigns, kinds, today, product, split, o
             <form onSubmit={send} noValidate className="grid gap-4 xl:grid-cols-[1fr_19rem] xl:items-start xl:gap-5">
                 <div className="grid min-w-0 gap-4 lg:gap-5">
                     <Card title="Package details"><div className="grid gap-4 sm:grid-cols-2">
-                        <SelectField label="Package for" required options={[...(product && product.for === null ? [{ value: '', label: 'Agent and seller, as it is now' }] : product ? [] : [{ value: '', label: 'Choose' }]), { value: 'agent', label: 'Agent' }, { value: 'seller', label: 'Seller' }]} value={data.for} onChange={(event) => form.setData('for', event.target.value)} error={errors.for} help={product?.for === null && data.for !== '' ? `The ${data.for === 'agent' ? 'seller' : 'agent'} can no longer choose it. Add a package for them too` : 'Who may choose it and pays for it'} />
+                        <SelectField label="Package for" required options={[...(product && product.for === null ? [{ value: '', label: 'Agent and seller, as it is now' }] : product ? [] : [{ value: '', label: isBasic ? 'Agent and seller' : 'Choose' }]), { value: 'agent', label: 'Agent' }, { value: 'seller', label: 'Seller' }]} value={data.for} onChange={(event) => form.setData('for', event.target.value)} error={errors.for} help={product?.for === null && data.for !== '' ? `The ${data.for === 'agent' ? 'seller' : 'agent'} can no longer choose it. Add a package for them too` : 'Who may choose it and pays for it'} />
                         <SelectField label="Listing type" required options={[...(product ? [] : [{ value: 'sale:', label: 'Choose' }]), ...types]} value={type} onChange={(event) => pick(event.target.value)} error={errors.kinds} help={more.includes('') ? 'A package for one type wins over one for every type' : 'What kind of property, and whether it is for sale or for rent'} />
                         <SelectField label="Package type" required options={campaigns.filter((one) => one.rental === isRental).map((one) => ({ value: one.value, label: one.label }))} value={data.campaign} onChange={(event) => { const next = campaigns.find((one) => one.value === event.target.value); form.setData({ ...data, campaign: event.target.value, name: data.name === '' || campaigns.some((one) => one.label === data.name) ? (next?.label ?? data.name) : data.name }); }} error={errors.campaign} />
-                        {isRental ? <div><p className="font-medium">Fair start fee</p><p className="mt-1.5 flex min-h-12 items-center rounded-control bg-canvas px-4 font-semibold">100%, all of it at the start</p><p className="mt-1.5 text-sm text-ink-soft">A rental is paid once</p></div> : <TextField label="Fair start fee (%)" required inputMode="numeric" {...text('start')} help={campaign?.byDay ? 'The part for the listing. It never goes back' : `Paid now. The rest after 30 days, or when it is ${campaign?.rental ? 'let' : 'sold'} or taken off`} />}
+                        {isRental || isBasic ? <div><p className="font-medium">Fair start fee</p><p className="mt-1.5 flex min-h-12 items-center rounded-control bg-canvas px-4 font-semibold">100%, all of it at the start</p><p className="mt-1.5 text-sm text-ink-soft">{isBasic ? 'Basic' : 'A rental'} is paid once</p></div> : <TextField label="Fair start fee (%)" required inputMode="numeric" {...text('start')} help={campaign?.byDay ? 'The part for the listing. It never goes back' : `Paid now. The rest after 30 days, or when it is ${campaign?.rental ? 'let' : 'sold'} or taken off`} />}
                         {campaign?.byDay && <TextField label="Days that the rest is counted over" required inputMode="numeric" {...text('days')} help="All is paid at the start. Unused days go back when it is sold" />}
-                        <div className="sm:col-span-2"><TextField label="Increased Social Marketing Bonus distribution (%)" required inputMode="decimal" {...text('raise')} help="When an agent pays extra to raise the bonus: this part of the extra is for people who share" /></div>
+                        {!isBasic && <div className="sm:col-span-2"><TextField label="Increased Social Marketing Bonus distribution (%)" required inputMode="decimal" {...text('raise')} help="When an agent pays extra to raise the bonus: this part of the extra is for people who share" /></div>}
                         <TextField label="Name" required maxLength={60} {...text('name')} /><TextField label="Short text" maxLength={160} {...text('summary')} help="Under the name, where people choose" />
                     </div></Card>
-                    <Card title="Commission tiers" note={`${data.rows.length} ${data.rows.length === 1 ? 'row' : 'rows'}`}>
+                    {isBasic && <Card title="Price"><p className="text-ink-soft">Basic follows {normal?.name ?? 'the normal package, Extended Sale'}. When you change the price there, Basic changes with it.</p>
+                        <div className="mt-4 max-w-sm"><TextField label="Less than the normal package (%)" required inputMode="numeric" {...text('less')} help="60 means: a package of $1,000 costs $400 as Basic" /></div>
+                        {normals.length > 0 && <table className="mt-4 w-full max-w-lg text-left"><thead className="text-sm text-ink-soft"><tr><th className="py-2 font-medium">A home up to</th><th className="py-2 text-right font-medium">Normal</th><th className="py-2 text-right font-medium">Basic</th></tr></thead><tbody>{normals.slice(0, 6).map((one) => <tr key={one.upto} className="border-t border-line"><td className="py-2">${formatNumber(one.upto)}</td><td className="py-2 text-right">{formatMoney(one.cents)}</td><td className="py-2 text-right font-semibold">{formatMoney(Math.round((one.cents * (100 - less)) / 10_000) * 100)}</td></tr>)}</tbody></table>}
+                        {normals.length === 0 && <p className="mt-4 rounded-control bg-canvas px-4 py-3">There is no normal package on sale now, so Basic has no price.</p>}
+                        <p className="mt-3 text-sm text-ink-soft">A home that is paid keeps its own price, whatever you change here later.</p></Card>}
+                    {!isBasic && <Card title="Commission tiers" note={`${data.rows.length} ${data.rows.length === 1 ? 'row' : 'rows'}`}>
                         <div className="mb-4 grid gap-4 sm:grid-cols-2"><SelectField label="Prices as" options={[{ value: 'percent', label: 'Percent of the listing amount' }, { value: 'fee', label: 'A fee in dollars' }]} value={data.way} onChange={(event) => form.setData('way', event.target.value)} help="Changing this keeps what you typed" /></div>
                         {errors.rows && <p role="alert" className="mb-3 font-medium text-bad">{errors.rows}</p>}
                         <p className="mb-3 text-ink-soft">{isPercent ? 'Introduction is the agent’s introduction bonus, and marketing is the social marketing bonus. Together they are the price.' : 'The fee has GST in it. Half of it is the introduction part, and half is the marketing part.'}</p>
@@ -122,7 +133,7 @@ export default function PackageForm({ campaigns, kinds, today, product, split, o
                             </li>); })}</ol>
                         <Button look="line" className="mt-3 w-full sm:w-auto" onClick={() => form.setData('rows', [...data.rows, empty])}><Plus size={18} aria-hidden />Add a row</Button>
                         <p className="mt-3 text-sm text-ink-soft">A new price counts from now, as soon as you save. The rows go from low to high. A home of exactly 450,000 uses the row of 450,000. A home of 450,001 uses the next row. Above the last row, the last one counts. A home that is paid keeps its own price and percentages, whatever you change here later.</p>
-                    </Card>
+                    </Card>}
                     <Card title="Commission distribution">
                         {!own && product && <div className="mb-4"><Notice>This package uses the usual percentages now. After you save, it has its own, and you can change them for this package alone.</Notice></div>}
                         <h3 className="text-lg font-semibold">A. Agent’s introduction, network payouts</h3><p className="text-ink-soft">For whoever introduced the one who pays, and the people above them.</p>
@@ -139,7 +150,7 @@ export default function PackageForm({ campaigns, kinds, today, product, split, o
                         <div className="mt-4"><TextArea label="What they get, one on each line" rows={4} maxLength={1000} value={data.points} onChange={(event) => form.setData('points', event.target.value)} error={errors.points} /></div></Card>
                 </div>
                 <div className="grid gap-4 xl:sticky xl:top-4"><Card title="An example" note="it counts while you type">
-                    <SelectField label="Which row" options={data.rows.map((one, at) => ({ value: String(at), label: one.upto === '' ? `Row ${at + 1}` : `Up to $${one.upto}` }))} value={String(Math.min(tryAt, data.rows.length - 1))} onChange={(event) => setTryAt(Number(event.target.value))} />
+                    <SelectField label="Which row" options={choices.map((one, at) => ({ value: String(at), label: one.upto === '' ? `Row ${at + 1}` : `Up to $${one.upto}` }))} value={String(Math.max(0, Math.min(tryAt, choices.length - 1)))} onChange={(event) => setTryAt(Number(event.target.value))} />
                     <dl className="mt-4 grid gap-2"><Line name="The package costs" value={cents(total)} strong /><Line name="GST in it" value={cents(gst)} /></dl>
                     <h3 className="mt-4 border-t border-line pt-3 font-semibold">A. Introduction, {cents(intro)}</h3>
                     <dl className="mt-2 grid gap-2"><Line name={`${noSharing ? 'SRE keeps' : 'Network admin fee,'} ${plain(sreFee)}%`} value={cents(intro - forLine)} /><Line name="To the network" value={cents(paid.reduce((all, one) => all + one, 0))} strong /></dl>

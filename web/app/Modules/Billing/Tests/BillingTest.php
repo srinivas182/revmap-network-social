@@ -10,6 +10,7 @@ use App\Modules\Billing\BillingSamples;
 use App\Modules\Billing\Campaign;
 use App\Modules\Billing\Checkout;
 use App\Modules\Billing\Contracts\HomeBills;
+use App\Modules\Billing\Contracts\PackagePrices;
 use App\Modules\Billing\Contracts\Receipts;
 use App\Modules\Billing\Contracts\Till;
 use App\Modules\Billing\Coupon;
@@ -26,6 +27,7 @@ use App\Modules\Billing\Rule;
 use App\Modules\Integrations\Contracts\Credentials;
 use App\Modules\Listings\Contracts\IncomingListing;
 use App\Modules\Listings\Contracts\ListingIntake;
+use App\Modules\Listings\Contracts\PublicHomes;
 use App\Modules\Listings\Listing;
 use App\Modules\Listings\Listings;
 use App\Modules\Listings\NewFromOld;
@@ -35,6 +37,9 @@ use App\Modules\Messages\Contracts\Messenger;
 use App\Modules\Messages\LetterMail;
 use App\Modules\People\Agency;
 use App\Modules\People\People;
+use App\Modules\Search\Contracts\SearchEngine;
+use App\Modules\Search\Filters;
+use App\Modules\Search\Indexer;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Http\Middleware\EnsureRecentSignIn;
@@ -381,6 +386,104 @@ it('tells an owner who looks as a member where the invoices of the agency are', 
     $this->owner->forceFill(['last_role' => (string) $member->id])->save();
     $this->actingAs($this->owner->refresh())->get('/billing')->assertInertia(fn ($page) => $page->where('agencyRole', ['id' => $agency, 'name' => 'Bay Realty']));
 });
+
+it('sells a Basic package once, and the home stands under all others in every order, with a small card', function (): void {
+    foreach (['search.site', 'site.public', 'boosts.on'] as $switch) {
+        app(Features::class)->change($switch, Audience::Everyone, 'test');
+    }
+
+    // 60% less than the normal package, whatever that costs.
+    ($this->sell)('basic', '1000000 200')->prices()->update(['rows' => json_encode([['less' => 60]])]);
+    ($this->sell)('extended_sale');
+    [$low, $high, $basic, $cheap] = array_map(fn (int $price): Listing => ($this->home)(['price' => $price]), [500000, 900000, 700000, 100000]);
+    ($this->paid)(($this->buy)([$low, $high], 'extended_sale'));
+    $this->travel(1)->days();
+    $bill = ($this->paid)(($this->buy)([$basic, $cheap], 'basic'));
+    // All of it now, and nothing later.
+    expect($bill->total)->toBe(48000 + 32000)->and(FeePart::query()->whereNull('bill_id')->where('status', 'waiting')->whereHas('plan', fn ($plan) => $plan->whereIn('listing_id', [$basic->id, $cheap->id]))->count())->toBe(0);
+
+    foreach ([$low, $high, $basic, $cheap] as $home) {
+        app(Indexer::class)->refresh($home->id);
+    }
+
+    $ids = fn (array $with): array => array_column(app(SearchEngine::class)->page(Filters::from(['market' => 'buy', ...$with]))['homes'], 'id');
+    expect($ids(['sort' => 'low']))->toBe([$low->id, $high->id, $cheap->id, $basic->id])
+        ->and($ids(['sort' => 'high']))->toBe([$high->id, $low->id, $basic->id, $cheap->id])
+        ->and(array_slice($ids([]), 2))->toEqualCanonicalizing([$basic->id, $cheap->id])
+        ->and(app(SearchEngine::class)->place($cheap->id, [], 5)['place'])->toBeGreaterThan(2)->and(app(SearchEngine::class)->place($low->id, [], 5)['place'])->toBeLessThan(3);
+    $cards = collect(app(SearchEngine::class)->page(Filters::from(['market' => 'buy']))['homes'])->keyBy('id');
+    expect($cards[$basic->id]['small'])->toBeTrue()->and($cards[$basic->id]['agent'])->toBeNull()->and($cards[$basic->id]['agency'])->toBe('')->and($cards[$low->id])->not->toHaveKey('small');
+    // The owner asks a higher price: 60% less of the higher normal price, and only the difference.
+    app(Listings::class)->save($cheap->refresh(), ['price' => 900000], null);
+    expect(FeePart::query()->latest('id')->first()->amount)->toBe(48000 - 32000);
+    $this->actingAs($this->owner)->get("/boosts?home={$basic->id}")->assertInertia(fn ($page) => $page->where('raise.basic', true)->where('raise.share', null));
+    $this->post('/boosts', ['home' => $basic->id, 'raise' => 50])->assertSessionHasErrors(['raise' => 'This home has the Basic package. It goes up to a normal package first.']);
+});
+
+it('goes up from Basic for the difference, and then it is a normal home', function (): void {
+    foreach (['search.site', 'site.public', 'boosts.on'] as $switch) {
+        app(Features::class)->change($switch, Audience::Everyone, 'test');
+    }
+
+    ($this->sell)('basic')->prices()->update(['rows' => json_encode([['less' => 60]])]);
+    $normal = ($this->sell)('extended_sale', "500000\t600\n1000000\t1000");
+    $home = ($this->home)(['price' => 700000]);
+    $other = ($this->home)(['price' => 700000]);
+    ($this->paid)(($this->buy)($home, 'basic'));
+    ($this->paid)(($this->buy)($other, 'extended_sale'));
+    $page = fn () => $this->actingAs($this->owner)->get("/publish/{$home->id}/upgrade");
+    $page()->assertInertia(fn ($page) => $page->component('billing/upgrade')->where('full', 100000)->where('paid', 40000)->where('pay', 60000));
+    $this->get("/listings/{$home->id}")->assertInertia(fn ($page) => $page->where('life.basic', true));
+    $this->get("/listings/{$other->id}")->assertInertia(fn ($page) => $page->where('life.basic', false));
+    $this->get("/publish/{$other->id}/upgrade")->assertRedirect("/listings/{$other->id}");
+    // The price on the page is the price that is paid, and nobody upgrades the home of somebody else.
+    $this->post("/publish/{$home->id}/upgrade", ['pay' => 1])->assertSessionHasErrors('order');
+    $this->actingAs($this->admin)->post("/publish/{$home->id}/upgrade", ['pay' => 60000])->assertNotFound();
+    $this->actingAs($this->owner)->post("/publish/{$home->id}/upgrade", ['pay' => 60000], ['X-Inertia' => 'true'])->assertStatus(409);
+    $bill = Bill::query()->latest('id')->first();
+    expect($bill->total)->toBe(60000)->and($bill->lines->sole()->words)->toContain('the difference, up from Basic');
+    // Its page says nothing about who sells it, and two photos at most.
+    DB::table('listing_media')->where('listing_id', $home->id)->delete();
+    foreach (range(1, 4) as $at) {
+        $home->media()->create(['kind' => 'photo', 'position' => $at, 'status' => 'ready', 'source_key' => "p{$at}", 'source' => "p{$at}"]);
+    }
+    $slug = app(PublicHomes::class)->page($home->id)['slug'];
+    auth()->logout();
+    $this->get("/property/{$slug}")->assertInertia(fn ($page) => $page->where('isBasic', true)->where('agent', null)->where('agency', null)->has('page.media', 2)->where('page.phone', null)->where('home.agency', 'Social Real Estate')->where('home.agent', null));
+    $this->actingAs($this->owner);
+    // Left without paying: it stays Basic.
+    expect(app(PackagePrices::class)->isBasic($home->id))->toBeTrue();
+    $published = $home->refresh()->published_at;
+    ($this->paid)($bill);
+    app(Indexer::class)->refresh($home->id);
+    expect($home->refresh()->package)->toBe((string) $normal->id)->and($home->status)->toBe(Status::Active)->and($home->published_at->equalTo($published))->toBeTrue()
+        ->and(app(PackagePrices::class)->isBasic($home->id))->toBeFalse()->and(app(PackagePrices::class)->full([$home->id, $other->id]))->toBe([$home->id => 100000, $other->id => 100000])
+        ->and(DB::table('search_homes')->where('listing_id', $home->id)->value('basic'))->toBeFalse();
+    $this->get("/property/{$slug}")->assertInertia(fn ($page) => $page->where('isBasic', false)->where('agency.name', 'Bay Realty')->has('page.media', 4));
+    $this->get("/boosts?home={$home->id}")->assertInertia(fn ($page) => $page->where('raise.basic', false)->where('raise.package', 1000));
+    $page()->assertRedirect("/listings/{$home->id}");
+    // Nothing is asked twice: not after 30 days, and not for the same price.
+    ($this->on)('2027-04-20');
+    expect(Bill::query()->whereHas('lines', fn ($line) => $line->where('subject_id', $home->id))->sum('total'))->toEqual(100000);
+    app(Listings::class)->save($home->refresh(), ['price' => 400000], null);
+    app(Listings::class)->save($home->refresh(), ['price' => 900000], null);
+    expect(FeePart::query()->whereHas('plan', fn ($plan) => $plan->where('listing_id', $home->id))->where('why', 'like', 'the difference%')->count())->toBe(0);
+});
+
+it('shows the homes of every page once, also when Basic homes begin in the middle of a page', function (int $others, int $basics): void {
+    foreach (range(1, $others + $basics) as $n) {
+        $home = ($this->home)(['status' => 'active', 'price' => 400000 + $n * 1000]);
+        app(Indexer::class)->refresh($home->id);
+        $n <= $basics && DB::table('search_homes')->where('listing_id', $home->id)->update(['basic' => true]);
+    }
+
+    $all = [];
+    foreach (range(1, 4) as $page) {
+        $all = [...$all, ...array_column(app(SearchEngine::class)->page(Filters::from(['market' => 'buy', 'sort' => 'low', 'page' => $page]))['homes'], 'id')];
+    }
+    $right = [...DB::table('search_homes')->where('basic', false)->orderBy('price')->pluck('listing_id'), ...DB::table('search_homes')->where('basic', true)->orderBy('price')->pluck('listing_id')];
+    expect($all)->toBe(array_slice($right, 0, 4 * Filters::PAGE))->and(count($all))->toBe($others + $basics);
+})->with([[30, 30], [24, 10], [0, 30], [50, 1]]);
 
 it('takes a rental fee once', function (): void {
     ($this->sell)('extended_rent', '1000	195', ['first' => 100]);

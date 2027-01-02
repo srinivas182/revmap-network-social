@@ -28,6 +28,7 @@ use App\Modules\People\Agency;
 use App\Modules\People\People;
 use App\Modules\Rewards\Contracts\BonusPlan;
 use App\Modules\Rewards\Credit;
+use App\Modules\Rewards\Engine;
 use App\Modules\Rewards\GiftAsk;
 use App\Modules\Rewards\Reward;
 use App\Modules\Rewards\RewardRule;
@@ -491,6 +492,24 @@ it('pays every scenario of the commission story to the cent', function (array $p
         'one below 2 percent' => [$day, 60, Status::Sold, ['buy+offer+offer+offer', 'ask'], ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [400, 0], 'sre' => 409.09, 'pot' => 0]],
         'nobody' => [$day, 60, Status::Sold, [], ['back' => 0, 'line' => [65, 12, 8, 6, 5, 4], 'snb' => [], 'sre' => 409.09, 'pot' => 400]],
     ];
+});
+
+it('divides a Basic package as Wes said: 20% of the list side, and 60% of the social side', function (): void {
+    app(Settings::class)->set('billing.gst', true, 'test');
+    $home = ($this->home)();
+    $payer = Payer::query()->createOrFirst(['agency_id' => $this->agency->id], ['name' => 'Bay Realty', 'email' => 'bay@example.test']);
+    $product = Product::query()->create(['kind' => Kind::Listing, 'name' => 'Basic', 'is_on' => true, 'rule' => $rule = ['campaign' => 'basic', 'first' => 100, 'split' => Campaign::SPLIT]]);
+    $bill = Bill::query()->create(['payer_id' => $payer->id, 'user_id' => $this->owner->id, 'agency_id' => $payer->agency_id, 'kind' => Kind::Listing, 'status' => 'cart', 'total' => 40000, 'gst' => 3636]);
+    $bill->lines()->create(['product_id' => $product->id, 'subject_id' => $home->id, 'words' => 'Basic', 'amount' => 40000, 'full_amount' => 40000, 'rule' => $rule]);
+    app(Book::class)->settle($bill->id, ['id' => 'pi_1', 'amount_received' => 40000, 'currency' => 'aud', 'payment_method' => ['id' => 'pm', 'type' => 'card', 'card' => []]]);
+    // People see the bonus from the first day.
+    expect(app(Engine::class)->bonusNow($home->id, true))->toBe(12000);
+    $ana = User::factory()->create();
+    ($this->trail)([($this->did)($ana, 'lead:900', ['asked', 'bought'])]);
+    ($this->to)($home, Status::Sold);
+    ($this->later)(15);
+    $of = fn (int $id): float => (int) Reward::query()->where('user_id', $id)->sum(DB::raw('amount - back')) / 100;
+    expect([array_map(fn (int $level): float => $of($this->line[$level]->id), range(1, 6)), $of($ana->id)])->toEqual([[26, 4.8, 3.2, 2.4, 2, 1.6], 120]);
 });
 
 it('divides a rental, and only a commercial one has a bonus for sharing', function (?int $social, string $kind, array $want): void {

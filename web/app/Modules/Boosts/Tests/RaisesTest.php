@@ -96,7 +96,7 @@ it('says what a raise costs before there is a listing', function (): void {
     expect(app(BoostPrice::class)->now())->toBeNull();
 });
 
-it('puts only Featured homes on top, the highest raise first, and a smaller raise keeps its place by date', function (): void {
+it('puts only Featured homes on top, the highest percent first, and a smaller raise keeps its place by date', function (): void {
     $homes = collect(range(1, 6))->map(fn (int $one): Listing => ($this->home)([], 30 - $one));
     ($this->raise)($homes[0], 188, 500, 1);
     ($this->raise)($homes[1], 200, 500, 2);
@@ -140,18 +140,39 @@ it('makes a home Featured above 30% of the package, in every order, until it is 
 
 it('counts from the full price of the package, as in the example of Wes', function (): void {
     $home = ($this->home)();
-    $this->mock(PackagePrices::class)->shouldReceive('full')->andReturn([$home->id => 60000]);
+    $this->mock(PackagePrices::class)->shouldReceive('full')->andReturn([$home->id => 60000])->getMock()->shouldReceive('isBasic')->andReturn(false);
     $this->mock(BonusPlan::class, function ($plan): void {
         $plan->shouldReceive('raise')->andReturn(50_000_000);
         $plan->shouldReceive('whole')->andReturn(24000);
     });
     $raise = fn () => $this->actingAs($this->mia)->get("/boosts?home={$home->id}")->inertiaProps('raise');
-    // The package is $600, so more than $180 on top: $181 pays for a raise of $91, and $180 only for $90.
-    expect($raise())->toMatchArray(['package' => 600, 'line' => 91, 'featured' => false]);
-    ($this->raise)($home, 90, 240, 1);
-    expect($raise())->toMatchArray(['raised' => 90, 'line' => 91, 'featured' => false]);
+    // The package is $600, so $180 on top is enough: half of it raises the SNB by $90.
+    expect($raise())->toMatchArray(['package' => 600, 'line' => 90, 'featured' => false]);
+    ($this->raise)($home, 89, 240, 1);
+    expect($raise())->toMatchArray(['raised' => 89, 'line' => 90, 'featured' => false]);
     ($this->raise)($home, 1, 240, 2);
-    expect($raise())->toMatchArray(['raised' => 91, 'featured' => true]);
+    expect($raise())->toMatchArray(['raised' => 90, 'featured' => true]);
+});
+
+it('puts the highest percent first, so a small package can stand above a large one', function (): void {
+    [$small, $large, $none] = [($this->home)([], 9), ($this->home)([], 8), ($this->home)([], 7)];
+    $this->mock(PackagePrices::class, function ($prices) use ($small, $large, $none): void {
+        $prices->shouldReceive('full')->andReturn([$small->id => 60000, $large->id => 100000, $none->id => 100000]);
+        $prices->shouldReceive('isBasic')->andReturn(false);
+    });
+    $this->mock(BonusPlan::class, function ($plan): void {
+        $plan->shouldReceive('raise')->andReturn(50_000_000);
+        $plan->shouldReceive('whole')->andReturn(40000);
+    });
+    // $186 on $600 is 31%. $300 on $1,000 is 30%. $298 is not enough, though it is more than $186.
+    ($this->raise)($small, 93, 240, 1);
+    ($this->raise)($large, 150, 400, 2);
+    ($this->raise)($none, 149, 400, 3);
+    expect(($this->ids)())->toBe([$small->id, $large->id, $none->id])->and(app(Raises::class)->order())->toBe([$small->id, $large->id]);
+    // The large one sees what puts it first: more than 31% of $1,000.
+    expect($this->actingAs($this->mia)->get("/boosts?home={$large->id}")->inertiaProps('raise'))->toMatchArray(['top' => 31, 'first' => 156, 'featured' => true]);
+    ($this->raise)($large, 6, 400, 4);
+    expect(app(Raises::class)->order())->toBe([$large->id, $small->id]);
 });
 
 it('shows every home once, also with more raises than fit on a page', function (): void {

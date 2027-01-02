@@ -161,7 +161,7 @@ final class Fees
     {
         foreach (FeePlan::query()->where(['listing_id' => $listingId, 'status' => 'running'])->lockForUpdate()->get() as $plan) {
             $rule = Rule::from($plan->rule);
-            $fee = Price::query()->where('product_id', $plan->product_id)->where('starts_on', '<=', $plan->started_on)->orderByDesc('starts_on')->orderByDesc('id')->first()?->forHome($value, $rule->campaign);
+            $fee = Price::query()->where('product_id', $plan->product_id)->where('starts_on', '<=', $plan->started_on)->orderByDesc('starts_on')->orderByDesc('id')->first()?->forHome($value, $rule->campaign, $plan->started_on);
             $most = (int) ($plan->rule['most'] ?? $plan->total);
             $full = $fee === null ? 0 : $rule->full($fee);
 

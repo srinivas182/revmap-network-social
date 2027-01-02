@@ -252,15 +252,17 @@ final class Checkout implements Packages, Till
                 throw ValidationException::withMessages(['order' => "There is no price for {$order->words} yet."]);
             }
 
+            // From Basic to a normal package: only the difference, and all of it now.
+            $fee = $order->up === null ? $fee : max(0, $fee - $order->paid);
             $fee = intdiv($fee * $order->times * (100 - $order->off) + 50, 100);
             $extra = $later ? (int) $this->settings->get('billing.account-fee') : 0;
             $fee = self::later($fee, $extra);
-            $rule = $isWhole ? Rule::from([...$product->rules()->toArray(), 'first' => 100]) : $product->rules();
+            $rule = $isWhole || $order->up !== null ? Rule::from([...$product->rules()->toArray(), 'first' => 100]) : $product->rules();
             $was += $rule->first($fee);
             $fee = $coupon?->percent !== null && in_array($coupon->product_id, [null, $product->id], true) ? intdiv($fee * (100 - $coupon->percent) + 50, 100) : $fee;
             $full = $rule->full($fee);
             $first = $rule->first($fee);
-            $lines[] = ['product_id' => $product->id, 'subject_id' => $order->subjectId, 'words' => mb_substr("{$product->name}: {$order->words}".($extra === 0 ? '' : ", with {$extra}% admin fee").($first < $full ? ' (first payment)' : ''), 0, 250), 'amount' => $first, 'full_amount' => $full, 'rule' => [...$rule->toArray(), ...($extra === 0 ? [] : ['fee' => $extra]), ...($order->raise === null ? [] : ['raise' => $order->raise, 'base' => $order->base]), 'most' => $rule->full((int) ($product->kind === Kind::Listing ? $product->price()?->forHome((int) $order->value, $rule->campaign) : $fee)), ...($product->kind === Kind::Listing ? ['social' => $product->price()?->social((int) $order->value)] : [])]];
+            $lines[] = ['product_id' => $product->id, 'subject_id' => $order->subjectId, 'words' => mb_substr("{$product->name}: {$order->words}".($order->up === null ? '' : ' (the difference, up from Basic)').($extra === 0 ? '' : ", with {$extra}% admin fee").($first < $full ? ' (first payment)' : ''), 0, 250), 'amount' => $first, 'full_amount' => $full, 'rule' => [...$rule->toArray(), ...($extra === 0 ? [] : ['fee' => $extra]), ...($order->up === null ? [] : ['up' => $order->up]), ...($order->raise === null ? [] : ['raise' => $order->raise, 'base' => $order->base]), 'most' => $rule->full((int) ($product->kind === Kind::Listing ? $product->price()?->forHome((int) $order->value, $rule->campaign) : $fee)), ...($product->kind === Kind::Listing ? ['social' => $product->price()?->social((int) $order->value)] : [])]];
         }
 
         // A fixed amount comes off what is paid now.

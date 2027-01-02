@@ -6,6 +6,7 @@ namespace App\Modules\Site;
 
 use App\Modules\Adverts\Contracts\AdvertSpots;
 use App\Modules\Adverts\Contracts\SiteBanners;
+use App\Modules\Billing\Contracts\PackagePrices;
 use App\Modules\Boosts\Contracts\EarlyHomes;
 use App\Modules\Groups\Contracts\HomeGifts;
 use App\Modules\Inspections\Contracts\Viewing;
@@ -30,7 +31,7 @@ use Inertia\Response;
 
 final class PropertyController
 {
-    public function __construct(private readonly PublicHomes $homes, private readonly HomeLists $lists, private readonly PublicPeople $people, private readonly Features $features, private readonly OldPages $old) {}
+    public function __construct(private readonly PublicHomes $homes, private readonly HomeLists $lists, private readonly PublicPeople $people, private readonly Features $features, private readonly OldPages $old, private readonly PackagePrices $packages) {}
 
     public function show(Request $request, MapSource $maps, AdvertSpots $adverts, SiteBanners $banners, Schools $schools, PlaceFinder $places, Viewing $viewing, HomeViews $views, HomeGifts $gifts, HomeOffers $offers, Renting $renting, EarlyHomes $early, AgentStars $stars, string $slug): Response|RedirectResponse
     {
@@ -63,12 +64,22 @@ final class PropertyController
         preg_match('/bot|crawl|spider|slurp|preview|curl|wget|python|headless|monitor/i', (string) $request->userAgent()) === 1 || in_array($request->user()?->getAuthIdentifier(), array_filter([$home->agentId, $home->ownerId]), true) || $views->seen($id, is_string($visitor) ? $visitor : $request->ip().$request->userAgent());
         $agent = $home->agentId === null ? null : ($this->people->agents([$home->agentId])[$home->agentId] ?? null);
         $agency = $home->agencyId === null ? null : ($this->people->agencies([$home->agencyId])[$home->agencyId] ?? null);
+        // A Basic package: two photos and the facts, and nothing about who sells it (Wes, 2 January 2027). Questions still reach the agent.
+        $isBasic = $this->packages->isBasic($id);
+        $card = $home->card;
+
+        if ($isBasic) {
+            [$agent, $agency] = [null, null];
+            $card = [...$card, 'agency' => 'Social Real Estate', 'agencyLogo' => null, 'colour' => null, 'agent' => null, 'agentPhoto' => null, 'photos' => array_slice((array) $card['photos'], 0, PackagePrices::BASIC_PHOTOS)];
+            $page = [...$page, 'media' => array_slice(array_values(array_filter($page['media'], fn (array $one): bool => $one['kind'] === 'photo')), 0, PackagePrices::BASIC_PHOTOS), 'video' => null, 'tour' => null, 'phone' => null];
+        }
+
         $place = $this->lists->place($id);
         $area = $place === null ? $this->lists->area($id) : null;
         $map = ($place !== null || $area !== null) && $this->features->enabled('search.map', $request->user()) ? $maps->current() : null;
         $video = Player::from($page['video']);
         $tour = Player::from($page['tour']);
-        $more = $home->agencyId === null ? [] : $this->lists->of('agency', $home->agencyId, ['buy', 'rent'], 4, $id);
+        $more = $home->agencyId === null || $isBasic ? [] : $this->lists->of('agency', $home->agencyId, ['buy', 'rent'], 4, $id);
         $similar = array_values(array_filter($this->lists->like($id, 8), fn (array $one): bool => ! in_array($one['id'], array_column($more, 'id'), true)));
         $similar = array_slice($similar, 0, 4);
         $user = $request->user();
@@ -79,13 +90,13 @@ final class PropertyController
         $page['visits'] = $may['hidden'] ? [] : $page['visits'];
 
         return Inertia::render('site/property', [
-            'home' => $home->card, 'market' => $home->market, 'costs' => $page['costs'] && ($agent['showsCosts'] ?? true) && $home->market === 'buy' && in_array($home->kind, ['residential', 'rural'], true), 'page' => [...$page, 'video' => $video, 'tour' => $tour, 'phone' => $agent['phone'] ?? $page['phone'] ?? $agency['phone'] ?? null],
+            'home' => $card, 'isBasic' => $isBasic, 'market' => $home->market, 'costs' => $page['costs'] && ($agent['showsCosts'] ?? true) && $home->market === 'buy' && in_array($home->kind, ['residential', 'rural'], true), 'page' => [...$page, 'video' => $video, 'tour' => $tour, 'phone' => $agent['phone'] ?? $page['phone'] ?? $agency['phone'] ?? null],
             'agent' => $agent, 'agency' => $agency, 'place' => $place, 'area' => $area, 'map' => $map, 'schools' => $place === null ? ['zoned' => [], 'near' => []] : ['zoned' => $schools->zonedFor($place['lat'], $place['lng']), 'near' => $schools->near($place['lat'], $place['lng'])],
             'suburb' => ['slug' => $places->slug($home->suburb, $home->state, $home->postcode), 'name' => $home->suburb, 'state' => $home->state],
-            'others' => array_values(array_map(fn (array $one): array => ['name' => $one['name'], 'slug' => $one['slug'], 'photo' => $one['photo'], 'stars' => $theirs[$one['id']] ?? null], $this->people->agents($home->withAgents))),
-            'stars' => $home->agentId !== null && $this->features->enabled('module.reviews', $user) ? ['of' => $stars->of([$home->agentId])[$home->agentId] ?? null] : null, 'early' => $isEarly ? $early->opens($id) : null, 'guest' => $isEarly ? $early->guest($id, $user) : null, 'gift' => $gifts->of($id), 'offers' => $offers->of($id, $user?->id), 'rent' => $renting->takes($id, $user), 'viewing' => [...$may, 'planned' => $planned], 'adverts' => (object) $adverts->forPage($home->postcode), 'banners' => (object) ($isEarly ? [] : $banners->forHome()), 'more' => $more, 'similar' => $similar, 'alerts' => $this->features->enabled('search.alerts', $user),
+            'others' => array_values(array_map(fn (array $one): array => ['name' => $one['name'], 'slug' => $one['slug'], 'photo' => $one['photo'], 'stars' => $theirs[$one['id']] ?? null], $isBasic ? [] : $this->people->agents($home->withAgents))),
+            'stars' => $home->agentId !== null && ! $isBasic && $this->features->enabled('module.reviews', $user) ? ['of' => $stars->of([$home->agentId])[$home->agentId] ?? null] : null, 'early' => $isEarly ? $early->opens($id) : null, 'guest' => $isEarly ? $early->guest($id, $user) : null, 'gift' => $gifts->of($id), 'offers' => $offers->of($id, $user?->id), 'rent' => $renting->takes($id, $user), 'viewing' => [...$may, 'planned' => $planned], 'adverts' => (object) $adverts->forPage($home->postcode), 'banners' => (object) ($isEarly ? [] : $banners->forHome()), 'more' => $more, 'similar' => $similar, 'alerts' => $this->features->enabled('search.alerts', $user),
             'saved' => $user === null ? [] : $this->lists->savedBy((int) $user->getAuthIdentifier(), [$id, ...array_column($more, 'id'), ...array_column($similar, 'id')]),
-        ])->withViewData($isEarly ? Seo::view('A home in Early Access', 'Members see it now. It opens for everyone soon.', '/early', list: false) : $this->seo($home, $page, $agent, $agency, $place));
+        ])->withViewData($isEarly ? Seo::view('A home in Early Access', 'Members see it now. It opens for everyone soon.', '/early', list: false) : $this->seo($isBasic ? $home->with($card) : $home, $page, $agent, $agency, $place));
     }
 
     /** A home that was here and has gone. Search engines are told, and people get homes nearby. */

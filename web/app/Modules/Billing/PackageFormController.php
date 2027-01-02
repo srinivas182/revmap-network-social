@@ -33,7 +33,7 @@ final class PackageFormController
         $percent = fn (int $one): string => rtrim(rtrim(number_format($one / 100, 2, '.', ''), '0'), '.');
 
         return Inertia::render('billing/package-form', [
-            'campaigns' => array_map(fn (Campaign $one): array => ['value' => $one->value, 'label' => $one->label(), 'rental' => $one->isRental(), 'byDay' => $one->byDay()], Campaign::cases()),
+            'campaigns' => array_map(fn (Campaign $one): array => ['value' => $one->value, 'label' => $one->label(), 'rental' => $one->isRental(), 'plain' => $one->isPlain(), 'byDay' => $one->byDay()], Campaign::cases()),
             'kinds' => array_map(fn (HomeKind $one): array => ['value' => $one->value, 'label' => $one->label()], HomeKind::cases()),
             'today' => Product::today()->toDateString(), 'own' => $rule?->split !== null, 'rentalBonus' => (bool) $settings->get('rewards.rental-homes'), 'rentalPayout' => (int) $settings->get('rewards.rental-payout'),
             'product' => $product === null ? null : [
@@ -41,6 +41,7 @@ final class PackageFormController
                 'start' => $rule->byRate() ? $rule->open : $rule->first, 'days' => $rule->days, 'credits' => $rule->credits, 'gift' => $rule->gift === null ? null : $rule->gift / 100, 'endsFree' => $rule->endsFree,
                 'from' => $price?->starts_on->toDateString(), 'rows' => $price->rows ?? [],
             ],
+            'normal' => $this->normal($product),
             'split' => ['admin' => $percent($split['admin']), 'levels' => array_map($percent, $split['levels']), 'social' => $percent($split['social']), 'raise' => $percent($split['raise'])],
         ]);
     }
@@ -52,12 +53,13 @@ final class PackageFormController
         $before = $id === null ? null : $product->only(['name', 'summary', 'points', 'rule']);
         $campaign = Campaign::from($input['campaign']);
         $isPercent = $input['way'] === 'percent';
-        $rows = array_map(fn (array $row): array => $isPercent ? ['upto' => (int) $row['upto'], 'list' => (float) $row['intro'], 'social' => (float) $row['social']] : ['upto' => (int) $row['upto'], 'amount' => (int) round((float) $row['fee'] * 100)], $input['rows']);
+        $rows = array_map(fn (array $row): array => $isPercent ? ['upto' => (int) $row['upto'], 'list' => (float) $row['intro'], 'social' => (float) $row['social']] : ['upto' => (int) $row['upto'], 'amount' => (int) round((float) $row['fee'] * 100)], $input['rows'] ?? []);
         usort($rows, fn (array $a, array $b): int => $a['upto'] <=> $b['upto']);
+        $rows = $campaign->isPlain() ? [['less' => (int) $input['less']]] : $rows;
         $share = fn (mixed $one): int => (int) round((float) $one * 100);
         // By the day: all is paid at the start, and the start fee is the part that never goes back.
         $isByDay = $campaign->byDay();
-        $rule = new PackageRule($campaign, $isByDay || $campaign->isRental() ? 100 : (int) $input['start'], $isByDay ? (int) $input['days'] : 0, array_values($input['kinds'] ?? []), (int) $input['credits'],
+        $rule = new PackageRule($campaign, $isByDay || $campaign->isRental() || $campaign->isPlain() ? 100 : (int) $input['start'], $isByDay ? (int) $input['days'] : 0, array_values($input['kinds'] ?? []), (int) $input['credits'],
             endsFree: ! $campaign->isRental() && (bool) $input['endsFree'], gift: isset($input['gift']) ? $share($input['gift']) : null, open: $isByDay ? (int) $input['start'] : 50, for: $input['for'] ?? null,
             split: ['admin' => $share($input['admin']), 'levels' => array_map($share, array_values($input['levels'])), 'social' => $share($input['social']), 'raise' => $share($input['raise'])]);
 
@@ -78,19 +80,34 @@ final class PackageFormController
         return redirect('/admin/packages?show=homes')->with('message', $before === null ? "{$product->name} is added. Switch it on when it may be sold." : 'Saved. Homes that are paid already keep the old price and percentages.');
     }
 
+    /**
+     * What the normal package costs, row by row, so HQ sees what "60% less" means.
+     *
+     * @return array{name: string, rows: list<array{upto: int, cents: int}>}|null
+     */
+    private function normal(?Product $basic): ?array
+    {
+        $rule = $basic?->rules();
+        $package = PublishController::pick(Product::query()->with('prices')->where(['kind' => Kind::Listing->value, 'is_on' => true])->get(), Campaign::NORMAL, false, $rule->kinds[0] ?? 'residential', $rule->for ?? 'agent');
+        $price = $package?->price();
+
+        return $package === null || $price === null ? null : ['name' => $package->name, 'rows' => array_map(fn (array $row): array => ['upto' => (int) ($row['upto'] ?? 0), 'cents' => (int) $price->forHome((int) ($row['upto'] ?? 0), Campaign::NORMAL)], $price->rows)];
+    }
+
     /** @return array<string, mixed> */
     private function input(Request $request, ?PackageRule $old): array
     {
-        // A package is for one kind of payer and one type of listing. The first packages are for all, and may stay so.
-        $mayBeAll = fn (bool $wasAll): string => $wasAll ? 'nullable' : 'required';
+        // A package is for one kind of payer and one type of listing. The first packages are for all, and may stay so, and anyone can buy Basic.
+        $isBasic = Campaign::tryFrom((string) $request->input('campaign'))?->isPlain() ?? false;
+        $mayBeAll = fn (bool $wasAll): string => $wasAll || $isBasic ? 'nullable' : 'required';
         $percent = ['required', 'numeric', 'min:0', 'max:100', 'decimal:0,2'];
         $isByDay = Campaign::tryFrom((string) $request->input('campaign'))?->byDay() ?? false;
         $input = $request->validate([
             'name' => ['required', 'string', 'max:60'], 'summary' => ['nullable', 'string', 'max:160'], 'points' => ['nullable', 'string', 'max:1000'], 'for' => [$mayBeAll($old !== null && $old->for === null), Rule::in(['agent', 'seller'])],
             'kinds' => [$mayBeAll($old !== null && $old->kinds === []), 'array'], 'kinds.*' => [Rule::enum(HomeKind::class)], 'campaign' => ['required', Rule::enum(Campaign::class)], 'start' => ['required', 'integer', 'min:1', $isByDay ? 'max:99' : 'max:100'], 'days' => [$isByDay ? 'required' : 'nullable', 'integer', 'min:2', 'max:365'],
             'credits' => ['required', 'integer', 'min:0', 'max:100000'], 'gift' => ['nullable', 'numeric', 'min:0', 'max:10000'], 'endsFree' => ['required', 'boolean'],
-            'way' => ['required', Rule::in(['percent', 'fee'])], 'starts_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.Product::today()->toDateString()],
-            'rows' => ['required', 'array', 'min:1', 'max:100'], 'rows.*.upto' => ['required', 'integer', 'min:1', 'max:1000000000', 'distinct'],
+            'way' => ['required', Rule::in($isBasic ? ['less'] : ['percent', 'fee'])], 'less' => ['exclude_unless:way,less', 'required', 'integer', 'min:1', 'max:95'], 'starts_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.Product::today()->toDateString()],
+            'rows' => ['exclude_if:way,less', 'required', 'array', 'min:1', 'max:100'], 'rows.*.upto' => ['exclude_if:way,less', 'required', 'integer', 'min:1', 'max:1000000000', 'distinct'],
             'rows.*.intro' => ['exclude_unless:way,percent', 'required', 'numeric', 'min:0', 'max:50', 'decimal:0,4'], 'rows.*.social' => ['exclude_unless:way,percent', 'required', 'numeric', 'min:0', 'max:50', 'decimal:0,4'], 'rows.*.fee' => ['exclude_unless:way,fee', 'required', 'numeric', 'min:0', 'max:100000', 'decimal:0,2'],
             'admin' => $percent, 'levels' => ['required', 'array', 'size:6'], 'levels.*' => $percent, 'social' => $percent, 'raise' => $percent,
         ], [

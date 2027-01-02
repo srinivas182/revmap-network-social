@@ -22,4 +22,10 @@ final readonly class PublicHome
         public array $features, public string $words, public ?string $nextVisit, public string $since, public array $card, public ?int $agentId = null, public ?int $agencyId = null, public ?string $endedOn = null, public ?int $ownerId = null, public array $withAgents = [],
         public ?int $floor = null, public bool $isAuction = false, public ?bool $isNew = null,
     ) {}
+
+    /** @param array<string, mixed> $card */
+    public function with(array $card): self
+    {
+        return new self(...[...get_object_vars($this), 'card' => $card]);
+    }
 }

@@ -37,17 +37,18 @@ final class Product extends Model
         return $this->hasMany(Price::class)->orderByDesc('starts_on')->orderByDesc('id');
     }
 
-    /** A rental is paid once, whatever the package said before. Homes that are paid already go on with their own rule. */
+    /** A rental and a Basic package are paid once, whatever the package said before. Homes that are paid already go on with their own rule. */
     public function rules(): Rule
     {
-        $isRental = Campaign::tryFrom((string) ($this->rule['campaign'] ?? ''))?->isRental() === true;
+        $campaign = Campaign::tryFrom((string) ($this->rule['campaign'] ?? ''));
+        $isOnce = $campaign !== null && ($campaign->isRental() || $campaign->isPlain());
 
-        return Rule::from($isRental ? [...$this->rule, 'first' => 100] : $this->rule);
+        return Rule::from($isOnce ? [...$this->rule, 'first' => 100] : $this->rule);
     }
 
-    public function price(): ?Price
+    public function price(?CarbonImmutable $on = null): ?Price
     {
-        return $this->prices->first(fn (Price $one): bool => $one->starts_on->lte(self::today()));
+        return $this->prices->first(fn (Price $one): bool => $one->starts_on->lte($on ?? self::today()));
     }
 
     /** A higher price that is planned already, so people read what the usual price is. */
