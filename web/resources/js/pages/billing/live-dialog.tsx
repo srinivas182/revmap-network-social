@@ -21,7 +21,7 @@ export function LiveDialog({ live }: { live: Live }) {
     return (
         <Dialog title={live.title} open={open} onClose={() => setOpen(false)}>
             <div className="text-center"><CircleCheck size={60} aria-hidden className="mx-auto text-good" /><p className="mt-3 text-lg">{live.words}</p></div>
-            <div className="mt-6 grid gap-2.5 sm:grid-cols-2"><ButtonLink plain={live.link.startsWith('/property')} href={live.link}>View listing</ButtonLink><ButtonLink look="line" href="/billing">View invoice</ButtonLink></div>
+            <div className="mt-6 grid gap-2.5 sm:grid-cols-2"><ButtonLink plain={live.link.startsWith('/property')} href={live.link}>View listing</ButtonLink><ButtonLink look="line" href={`/billing/${live.id}`}>View invoice</ButtonLink></div>
         </Dialog>
     );
 }
