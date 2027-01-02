@@ -66,6 +66,12 @@ final class Subscription extends Model
     }
 
     /** From month to year on the same day: the days that are paid already come off the price of the year. */
+    /** The next payment comes from the same card, so there is nothing to press. */
+    public function renews(): bool
+    {
+        return $this->status === 'active' && ! $this->stops && $this->until()->gt(self::today());
+    }
+
     public function mayGoYearly(): bool
     {
         return $this->status === 'active' && $this->cycle === 'month' && $this->paid_until !== null && $this->paid_until->gt(self::today());
