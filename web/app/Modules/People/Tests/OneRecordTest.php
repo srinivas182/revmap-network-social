@@ -83,3 +83,18 @@ it('says on the invitation why an agent of another agency cannot accept yet', fu
     $new = Membership::query()->where(['user_id' => $this->noah->id, 'agency_id' => $hill->id])->sole();
     $this->get("/checks/{$new->id}")->assertInertia(fn ($page) => $page->where('last', null)->where('before.abn', '51824753556')->where('before.licence_expires_on', '2030-01-01'));
 });
+
+it('lets HQ find an agency by its name, its ABN or its owner', function (): void {
+    $this->boss->update(['name' => 'Olivia Owner']);
+    $this->agency->update(['abn' => '51824753556']);
+    $new = User::factory()->create(['name' => 'Wes New', 'email' => 'wes.new@example.test']);
+    $this->people->add($new, Role::Agency, Agency::query()->create(['name' => 'River Homes', 'owner_id' => $new->id]), 'waiting');
+    $this->people->add($this->noah, Role::Agent, $this->agency, 'active');
+    $found = fn (string $query): array => array_column($this->actingAs(staff())->get("/admin/agencies{$query}")->assertOk()->inertiaProps('agencies'), 'name');
+    // Who waits for SRE stands first.
+    expect($found(''))->toBe(['River Homes', 'Coast Realty'])->and($found('?search=coast'))->toBe(['Coast Realty'])->and($found('?search=51 824 753'))->toBe(['Coast Realty'])->and($found('?search=olivia'))->toBe(['Coast Realty'])->and($found('?state=waiting'))->toBe(['River Homes'])->and($found('?state=active&search=river'))->toBe([]);
+    $this->get('/admin/agencies?state=active')->assertInertia(fn ($page) => $page->where('agencies.0.people', 1)->where('agencies.0.homes', 0)->where('counts', ['waiting' => 1, 'active' => 1, 'paused' => 0]));
+    // The people of an agency come with its name.
+    expect(array_column($this->get('/admin/people?search=coast realty')->inertiaProps('people'), 'id'))->toEqualCanonicalizing([$this->boss->id, $this->noah->id]);
+    $this->actingAs($this->boss)->get('/admin/agencies')->assertNotFound();
+});

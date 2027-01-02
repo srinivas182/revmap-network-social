@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\People\AgenciesController;
 use App\Modules\People\ApprovalsController;
 use App\Modules\People\ChecksController;
 use App\Modules\People\HomeController;
@@ -65,6 +66,8 @@ Route::middleware(['auth', 'staff:approvals'])->prefix('admin/approvals')->contr
     Route::get('/{id}', 'show')->whereNumber('id');
     Route::post('/{id}', 'decide')->whereNumber('id');
 });
+
+Route::get('/admin/agencies', AgenciesController::class)->middleware(['auth', 'staff:people']);
 
 Route::middleware(['auth', 'staff:people'])->prefix('admin/people')->controller(PeopleController::class)->group(function (): void {
     Route::get('/', 'index');

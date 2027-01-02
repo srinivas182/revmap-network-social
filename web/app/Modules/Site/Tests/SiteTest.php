@@ -162,3 +162,13 @@ it('lets the agent take the cost to buy off one home, or off all', function (): 
     $this->post('/profile', ['is_shown' => true, 'show_costs' => false])->assertSessionHasNoErrors();
     $costs(false);
 });
+
+it('speaks of stays only while they are open', function (): void {
+    app(Features::class)->change('module.stays', Audience::Off, 'test');
+    $this->get('/for/stays')->assertNotFound();
+    $this->get('/')->assertInertia(fn ($page) => $page->where('stays', false));
+    app(Features::class)->change('module.stays', Audience::Everyone, 'test');
+    $this->get('/for/stays')->assertOk()->assertInertia(fn ($page) => $page->where('who', 'stays'));
+    $this->get('/')->assertInertia(fn ($page) => $page->where('stays', true));
+    $this->get('/faqs')->assertSee('What does Social Real Estate do, and what not?');
+});

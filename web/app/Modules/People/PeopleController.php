@@ -32,12 +32,13 @@ final class PeopleController
         $people = User::query()->stillHere()->where('is_group', false)->when($isClosed, fn (Builder $query) => $query->whereNotNull('closes_at'))
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $like = '%'.addcslashes($search, '%_\\').'%';
-                $query->where(fn (Builder $inner) => $inner->whereLike('name', $like)->orWhereLike('email', $like));
+                $query->where(fn (Builder $inner) => $inner->whereLike('name', $like)->orWhereLike('email', $like)
+                    ->orWhereIn('id', Membership::query()->select('user_id')->where('status', '<>', 'ended')->whereIn('agency_id', Agency::query()->select('id')->whereLike('name', $like))));
             })
             ->when($role !== null, fn (Builder $query) => $query->whereIn('id', Membership::query()->select('user_id')->where('role', $role?->value)->where('status', '<>', 'ended')))
             ->latest('id')->cursorPaginate(25)->withQueryString();
 
-        $roles = Membership::query()->whereIn('user_id', array_column($people->items(), 'id'))->where('status', '<>', 'ended')->orderBy('id')->get()->groupBy('user_id');
+        $roles = Membership::query()->with('agency')->whereIn('user_id', array_column($people->items(), 'id'))->where('status', '<>', 'ended')->orderBy('id')->get()->groupBy('user_id');
         $counts = Membership::query()->toBase()->where('status', '<>', 'ended')->selectRaw('role, count(*) as total')->groupBy('role')->pluck('total', 'role');
 
         return Inertia::render('people/index', [
@@ -45,6 +46,7 @@ final class PeopleController
             'people' => array_map(fn (User $user): array => [
                 'id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'paused' => $user->suspended_at !== null, 'closes' => $user->closes_at?->toIso8601String(), 'joinedAt' => $user->created_at->toIso8601String(), 'seenAt' => $user->last_seen_at?->toIso8601String(),
                 'roles' => array_values($roles->get($user->id, collect())->map(fn (Membership $one): string => $one->role->label())->all()),
+                'agency' => $roles->get($user->id, collect())->map(fn (Membership $one): ?string => $one->agency?->name)->filter()->unique()->implode(', '),
             ], $people->items()),
             'older' => $people->nextPageUrl(), 'newer' => $people->previousPageUrl(),
             'noRole' => User::query()->stillHere()->where('is_group', false)->whereNotIn('id', Membership::query()->select('user_id')->where('status', '<>', 'ended'))->count(),

@@ -8,7 +8,7 @@ import { DataTable } from '@/ui/data-table';
 import { SelectField, TextField } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
 
-type Person = { id: number; name: string; email: string; paused: boolean; closes: string | null; joinedAt: string; seenAt: string | null; roles: string[] };
+type Person = { id: number; name: string; email: string; paused: boolean; closes: string | null; joinedAt: string; seenAt: string | null; roles: string[]; agency: string };
 type Props = { closed: boolean; closing: number; gone: number; toApprove: number; waiting: Record<string, number>; search: string; chosenRole: string | null; people: Person[]; noRole: number; older: string | null; newer: string | null; total: number; week: number; active: number; paused: number; byRole: { key: string; label: string; value: number }[] };
 
 export default function People({ toApprove, waiting, search, chosenRole, people, older, newer, total, week, active, paused, byRole, noRole, closed, closing, gone }: Props) {
@@ -27,13 +27,13 @@ export default function People({ toApprove, waiting, search, chosenRole, people,
             <div className="grid gap-4 xl:grid-cols-[1.9fr_1fr] xl:items-start xl:gap-5">
                 <Card>
                     <form onSubmit={(event: FormEvent) => { event.preventDefault(); go(text, chosenRole ?? ''); }} className="mb-3 grid gap-2.5 sm:grid-cols-[1fr_200px_auto] sm:items-end">
-                        <TextField label="Name or email" type="search" value={text} onChange={(event) => setText(event.target.value)} />
+                        <TextField label="Name, email or agency" type="search" value={text} onChange={(event) => setText(event.target.value)} />
                         <SelectField label="Role" options={[{ value: '', label: 'Every role' }, ...byRole.map((one) => ({ value: one.key, label: one.label }))]} value={chosenRole ?? ''} onChange={(event) => go(text, event.target.value)} />
                         <Button type="submit" className="min-h-12">Search</Button>
                     </form>
                     {(closing > 0 || gone > 0 || closed) && <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-control bg-canvas px-4 py-2.5"><p><strong className="font-semibold">{formatNumber(closing)} closed their account</strong> in the last 14 days, and can still come back. {formatNumber(gone)} are gone for good.</p><Link href={closed ? '/admin/people' : '/admin/people?closed=1'} className="inline-flex min-h-11 items-center font-medium text-action-dark underline">{closed ? 'Show everyone' : 'Show closed accounts'}</Link></div>}
-                    <DataTable caption="People" rows={people} rowKey={(person) => person.id} empty={<Empty title="Nobody found">Try part of the name or email.</Empty>} columns={[
-                        { key: 'name', label: 'Name', cell: (person) => <Link href={`/admin/people/${person.id}`} prefetch className="inline-flex min-h-11 flex-col justify-center text-action-dark hover:underline">{person.name}<span className="font-normal text-ink-soft">{person.email}</span></Link> },
+                    <DataTable caption="People" rows={people} rowKey={(person) => person.id} empty={<Empty title="Nobody found">Try part of the name, email or agency.</Empty>} columns={[
+                        { key: 'name', label: 'Name', cell: (person) => <Link href={`/admin/people/${person.id}`} prefetch className="inline-flex min-h-11 flex-col justify-center text-action-dark hover:underline">{person.name}<span className="font-normal text-ink-soft">{person.email}</span>{person.agency && <span className="font-normal text-ink-soft">{person.agency}</span>}</Link> },
                         { key: 'roles', label: 'Roles', cell: (person) => <span className="flex flex-wrap items-center justify-end gap-1.5 md:justify-start">{waiting[person.id] && <Link href={`/admin/approvals/${waiting[person.id]}`} className="inline-flex min-h-11 md:min-h-9 items-center rounded-pill bg-action px-3 text-sm font-semibold text-white hover:bg-action-dark">Approve</Link>}{person.paused && <Badge tone="bad">Paused</Badge>}{person.closes && <Badge tone="warn">{`Closed. Gone on ${formatDateTime(person.closes).split(',')[0]}`}</Badge>}{person.roles.map((one) => <Badge key={one}>{one}</Badge>)}</span> },
                         { key: 'joined', label: 'Joined', cell: (person) => formatDateTime(person.joinedAt).split(',')[0] },
                         { key: 'seen', label: 'Last here', cell: (person) => person.seenAt ? formatDateTime(person.seenAt) : 'Not yet' },

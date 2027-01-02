@@ -1,4 +1,4 @@
-import { Building, HandHeart, KeyRound, Search, Share2, type LucideIcon } from '@/ui/icons';
+import { BedDouble, Building, HandHeart, KeyRound, Search, Share2, type LucideIcon } from '@/ui/icons';
 
 export type Audience = { key: string; name: string; line: string; icon: LucideIcon; colour: string; heading: string; intro: string; points: [string, string][]; questions: [string, string][]; join: string };
 
@@ -20,3 +20,19 @@ export const audiences: Audience[] = [
         points: [['Your own link', 'Every home you share gets a link that is yours.'], ['See your numbers', 'My shares shows how many people opened each link.'], ['First come, first kept', 'The first person who shares keeps the credit for 90 days.'], ['No spam', 'Share with people you know. That is what makes it work.']],
         questions: [['What is the SNB on a home?', 'Socialiser Network Bonus: an amount an agent offers on that home. The rules for earning it are shown before rewards open.'], ['Do I need a licence?', 'In some states you may need one to be paid for introducing a buyer, seller or tenant. We show the rules for your state before you take part.'], ['Does it cost anything?', 'No. Joining and sharing are free.']] },
 ];
+
+/** Holiday homes. Shown beside the others while Stays is open. */
+export const stays: Audience = {
+    key: 'stays', name: 'Stays', line: 'Book a holiday home, or advertise yours.', icon: BedDouble, colour: 'bg-stay', join: '/join?role=host', heading: 'Holiday homes, straight from the owner', intro: 'Guests book here and pay the owner. Owners pay a fixed price a week, and keep the whole booking.',
+    points: [['Guests: the whole price', 'Choose your nights, and you see everything the owner asks for, before you book.'], ['Guests: ask first', 'Ask SRE reads the page for you. What it does not know goes to the owner, and you need no account.'], ['Owners: no commission', 'One price a week for each home. It is the same when you are fully booked.'], ['Owners: one calendar', 'Connect the calendars of other sites, so the same night is not taken twice.']],
+    questions: [['What does SRE do?', 'We advertise the home. We do not own, manage, insure or guard it, and we are not part of the booking. The owner answers for the home, the price, refunds and the bond.'], ['Who do I pay?', 'The owner. At the property, or by card on the secure page of Stripe when the owner offers it. SRE never holds the money.'], ['Who answers my question about a home?', 'Its owner. Press Ask the owner on the page of the home.'], ['Does SRE check the homes?', 'We look at a paper that shows the right to let the home, before it goes on the site. That is no promise about the home or the owner. In danger, call 000.'], ['What does it cost to advertise my home?', 'A fixed price a week for each home. The page Prices shows it. We take nothing from your bookings.']],
+};
+
+/** One more question on the page of each kind of reader, while Stays is open. */
+export const aboutStays: Record<string, [string, string]> = {
+    agents: ['My client has a holiday home. Can it be here?', 'Yes. The owner, or you for the owner, can advertise it under Stays. Homes for sale and rent stay apart from it.'],
+    buyers: ['Can I sleep near the homes I want to see?', 'Yes. Stays has holiday homes all over Australia. You book with the owner.'],
+    sellers: ['Can I let my home for holidays?', 'Yes, where your state and council allow it. Advertise it under Stays for a fixed price a week.'],
+    community: ['Somebody in our club has a holiday home. Is there a place for it?', 'Yes. Under Stays the owner advertises it for a fixed price a week. Share the link of your group, so we know who sent them.'],
+    socialisers: ['Can I share holiday homes too?', 'Yes. Each stay has a Share button, and the link is yours. The reward rules say when there is money.'],
+};
