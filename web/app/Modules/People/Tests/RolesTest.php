@@ -53,7 +53,7 @@ it('opens only the parts of Admin a person was given', function (): void {
     $this->get('/admin/people')->assertForbidden();
     $this->get('/admin/integrations')->assertForbidden();
     $this->put('/admin/switches/module.design-guide', ['audience' => 'off', 'reason' => 'Trying'])->assertForbidden();
-    expect(array_column($this->get('/admin')->inertiaProps('menu'), 'label'))->toBe(['Dashboard', 'To decide', 'Design guide', 'Security']);
+    expect(array_column($this->get('/admin')->inertiaProps('menu'), 'label'))->toBe(['Dashboard', 'To decide', 'Approvals', 'Design guide', 'Security']);
 });
 
 it('stops Admin people giving more than they have', function (): void {

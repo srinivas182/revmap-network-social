@@ -107,6 +107,11 @@ final class InboxModule extends Module
         $schedule->command('inbox:forget')->dailyAt('03:25')->timezone('Australia/Melbourne')->onOneServer();
     }
 
+    public function finds(): string
+    {
+        return InboxFinds::class;
+    }
+
     public function work(): string
     {
         return InboxWork::class;

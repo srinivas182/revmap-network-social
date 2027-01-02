@@ -48,7 +48,7 @@ final class WorkController
         return Inertia::render('control/work', [
             'show' => $show, 'kind' => $kind, 'me' => $user->id,
             'items' => $all->when($show === 'mine', fn ($rows) => $rows->where('ownerId', $user->id))->when($show === 'late', fn ($rows) => $rows->where('isLate', true))->when($kind !== '', fn ($rows) => $rows->where('kind', $kind))->take(200)->values(),
-            'kinds' => $all->countBy('kind')->map(fn (int $total, string $label): array => ['label' => $label, 'value' => $total])->sortByDesc('value')->values(),
+            'kinds' => $all->countBy('kind')->map(fn (int $total, string $label): array => ['label' => $label, 'value' => $total])->sortBy(fn (array $one): array => [in_array($one['label'], ['New member', 'New licence'], true) ? 0 : 1, -$one['value']])->values(),
             'numbers' => ['waiting' => $all->count(), 'mine' => $all->where('ownerId', $user->id)->count(), 'late' => $all->where('isLate', true)->count(), 'done' => (int) $done->total, 'good' => (int) $done->total === 0 ? null : (int) round(100 * (int) $done->good / (int) $done->total), 'wait' => $done->wait === null ? null : (int) round((float) $done->wait / 60)],
             'days' => array_map(fn (int $ago): array => ['at' => $day = today()->subDays($ago)->toDateString(), 'total' => (int) ($days[$day] ?? 0)], range(13, 0)),
         ]);

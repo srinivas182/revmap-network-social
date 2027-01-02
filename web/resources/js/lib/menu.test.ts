@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { groupMenu, tabsFor } from './menu';
+import { fits, groupMenu, tabsFor } from './menu';
 
 const item = (href: string) => ({ label: href, href, icon: 'home' });
 
@@ -17,4 +17,10 @@ it('puts what a role does every day on top, every page once, and an unknown one 
 it('gives each role its own four places, and fills them when a page is off', () => {
     expect(tabsFor('agent', ['/dashboard', '/helper', '/search', '/messages', '/enquiries', '/inspections'].map(item)).map((one) => one.href)).toEqual(['/dashboard', '/enquiries', '/inspections', '/messages']);
     expect(tabsFor('agent', ['/dashboard', '/helper', '/search'].map(item)).map((one) => one.href)).toEqual(['/dashboard', '/helper', '/search']);
+});
+
+it('finds a page by other words too', () => {
+    const approvals = { label: 'Approvals', href: '/admin/approvals', icon: 'checks' };
+    expect(['Appr', 'agency', 'licence check'].every((words) => fits(approvals, words))).toBe(true);
+    expect(fits(approvals, 'invoice')).toBe(false);
 });

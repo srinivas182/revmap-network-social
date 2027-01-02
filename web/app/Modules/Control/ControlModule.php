@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Control;
 
 use App\Platform\Features\Feature;
+use App\Platform\Features\Features;
 use App\Platform\Modules\MenuItem;
 use App\Platform\Modules\Module;
+use App\Platform\Roles\CurrentRole;
+use App\Platform\Roles\Role;
 use App\Platform\Roles\StaffArea;
 use App\Platform\Settings\SettingDefinition;
 use App\Platform\Settings\Settings;
@@ -47,7 +50,7 @@ final class ControlModule extends Module
 
     public function features(): array
     {
-        return [new Feature('control.second-person', 'Two people for sensitive changes', 'Access to Admin, larger refunds, monthly credit and tax details need a yes from a second person at SRE. Works from two people on.')];
+        return [new Feature('control.second-person', 'Two people for sensitive changes', 'Access to Admin, larger refunds, monthly credit and tax details need a yes from a second person at SRE. Works from two people on.'), new Feature('control.find', 'Search everything in HQ', 'A search at the top of every HQ page: pages, people, agencies, homes, stays, groups, invoices and the help desk.')];
     }
 
     public function settings(): array
@@ -63,6 +66,11 @@ final class ControlModule extends Module
     public function work(): string
     {
         return ControlWork::class;
+    }
+
+    public function samples(): string
+    {
+        return ControlSamples::class;
     }
 
     public function sensitive(): array
@@ -82,6 +90,7 @@ final class ControlModule extends Module
 
     public function boot(): void
     {
+        Inertia::share('canFind', fn (): bool => app(CurrentRole::class)->get()?->role === Role::Admin && app(Features::class)->enabled('control.find', auth()->user()));
         // A band on every page says that someone looks at values that nobody else has.
         Inertia::share('poweredBy', fn (): string => (string) (app(Settings::class)->get('look.powered-by') ?: 'Social Real Estate'));
         Inertia::share('trial', fn (): array => array_map(fn (string $key): string => app(Settings::class)->definition($key)->label, array_keys(app(Settings::class)->trial())));

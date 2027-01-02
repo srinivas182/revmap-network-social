@@ -10,9 +10,12 @@ use App\Modules\Billing\Bill;
 use App\Modules\Billing\Payer;
 use App\Modules\Billing\SendRefund;
 use App\Modules\Control\Change;
+use App\Modules\People\Agency;
+use App\Modules\People\People;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Http\Middleware\EnsureRecentSignIn;
+use App\Platform\Roles\Role;
 use App\Platform\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -68,7 +71,7 @@ it('shows each person only what they may decide', function (): void {
 });
 
 it('keeps every page of Admin behind its own part', function (): void {
-    $open = ['admin', 'admin/work', 'admin/work/{key}', 'admin/changes/{id}', 'admin/design-guide', 'admin/sign-in'];
+    $open = ['admin', 'admin/work', 'admin/work/{key}', 'admin/changes/{id}', 'admin/find', 'admin/design-guide', 'admin/sign-in'];
     $bare = collect(Route::getRoutes()->getRoutes())->filter(fn ($route): bool => Str::startsWith($route->uri(), 'admin') && ! in_array($route->uri(), $open, true) && ! collect($route->gatherMiddleware())->contains(fn ($one): bool => is_string($one) && Str::startsWith($one, 'staff:')))->map(fn ($route): string => $route->uri());
     expect($bare->values()->implode(', '))->toBe('');
 });
@@ -169,4 +172,31 @@ it('lets one person try a setting without anyone else seeing it', function (): v
     $this->put('/admin/settings/adverts.check-hours', ['value' => 24, 'reason' => 'Put back to what it was']);
     expect(app(Settings::class)->real('adverts.check-hours'))->toBe(24);
     $this->actingAs($this->sam)->post('/admin/trial/adverts.check-hours', ['value' => 5])->assertForbidden();
+});
+
+it('shows how many wait in the menu, the same number as on the page', function (): void {
+    ($this->advert)();
+    ($this->advert)(['business' => 'Second']);
+    $this->actingAs($this->boss)->get('/admin')->assertInertia(fn ($page) => $page->where('todo', fn ($todo): bool => $todo['/admin/work'] === 2));
+    $this->get('/admin/work')->assertInertia(fn ($page) => $page->where('numbers.waiting', 2));
+    // Someone who may not decide them sees no number.
+    $this->actingAs(User::factory()->create(['is_staff' => true, 'staff_areas' => ['support']]))->get('/admin')->assertInertia(fn ($page) => $page->where('todo', fn ($todo): bool => $todo['/admin/work'] === 0));
+});
+
+it('finds people, agencies and homes for SRE, and nothing that someone may not open', function (): void {
+    $wes = User::factory()->create(['name' => 'Wes Waits', 'email' => 'wes@example.test']);
+    $agency = Agency::query()->create(['name' => 'Harbour Lights Realty', 'owner_id' => $wes->id]);
+    app(People::class)->add($wes, Role::Agency, $agency, 'waiting');
+    Bill::query()->create(['payer_id' => Payer::query()->create(['name' => 'Harbour Lights Realty', 'email' => 'pay@example.test'])->id, 'number' => 'SRE-77', 'kind' => 'listing', 'status' => 'paid', 'total' => 5500, 'gst' => 500, 'paid_at' => now(), 'issued_on' => today()]);
+    $this->actingAs($this->boss)->get('/admin/find?q=harbour')->assertNotFound();
+    app(Features::class)->change('control.find', Audience::Everyone, 'test');
+    $this->get('/admin')->assertInertia(fn ($page) => $page->where('canFind', true));
+    $this->getJson('/admin/find?q=harbour')->assertOk()->assertJsonPath('parts.0.label', 'People and agencies')->assertJsonPath('parts.0.lines.0.title', 'Wes Waits')
+        ->assertJsonPath('parts.0.lines.0.href', "/admin/people/{$wes->id}")->assertJsonPath('parts.1.label', 'Invoices')->assertJsonPath('parts.1.lines.0.title', 'SRE-77')->assertJsonCount(2, 'parts');
+    expect($this->getJson('/admin/find?q=harbour')->json('parts.0.lines.0.detail'))->toContain('Waits for approval')->toContain('Harbour Lights Realty');
+    // One letter, or a sign that means “anything” in the database, finds nothing.
+    $this->getJson('/admin/find?q=h')->assertJsonCount(0, 'parts');
+    $this->getJson('/admin/find?q=%25%25')->assertJsonCount(0, 'parts');
+    $this->actingAs($this->sam)->getJson('/admin/find?q=harbour')->assertOk()->assertJsonCount(0, 'parts');
+    $this->actingAs($wes)->get('/admin/find?q=harbour')->assertNotFound();
 });

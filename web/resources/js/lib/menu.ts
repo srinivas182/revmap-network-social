@@ -1,5 +1,13 @@
 export type Item = { label: string; href: string; icon: string };
 
+/** Other words that someone types for a page. */
+const alsoCalled: Record<string, string> = {
+    '/admin/work': 'approve approval waiting queue jobs', '/admin/approvals': 'approve new member agency agent licence check abn verify', '/admin/people': 'users members agents agencies accounts', '/admin/listings': 'homes properties', '/admin/stays': 'holiday host',
+    '/admin/stays/prices': 'holiday fee week', '/admin/modules': 'settings features on off', '/admin/payouts': 'bank withdraw', '/admin/money': 'billing revenue', '/admin/support': 'tickets chat questions', '/admin/emails': 'templates', '/admin/team': 'staff rights',
+};
+
+export const fits = (item: Item, words: string) => words.toLowerCase().split(/\s+/).filter(Boolean).every((word) => `${item.label} ${alsoCalled[item.href] ?? ''}`.toLowerCase().includes(word));
+
 /** What a role opens every day. It stands on top, without a title. */
 const daily: Record<string, string[]> = {
     admin: ['/admin', '/admin/work', '/tasks', '/admin/support'],
@@ -21,7 +29,7 @@ const daily: Record<string, string[]> = {
 const parts: [string, string[]][] = [
     ['Properties', ['/my-homes', '/property-card', '/listings', '/pulse', '/inspections', '/video', '/offers', '/applications', '/sellers', '/publish', '/publish/cost', '/sell', '/search', '/saved', '/early', '/my-search', '/clients', '/my-visits', '/renting', '/admin/listings', '/admin/stays', '/admin/sellers', '/admin/offers', '/admin/boosts']],
     ['Leads', ['/leads', '/refer', ...['buyer', 'seller', 'investor', 'tenant'].flatMap((one) => [`/refer?kind=${one}`, `/admin/referrals?kind=${one}`]), '/refer/value']],
-    ['People', ['/admin/people', '/admin/network', '/admin/modules?only=people', '/admin/groups', '/admin/rooms', '/admin/reviews', '/admin/top-sharers', '/admin/regions', '/admin/team']],
+    ['People', ['/admin/approvals', '/admin/people', '/admin/network', '/admin/modules?only=people', '/admin/groups', '/admin/rooms', '/admin/reviews', '/admin/top-sharers', '/admin/regions', '/admin/team']],
     ['Share and earn', ['/group', '/rooms', '/share', '/network', '/share/invite', '/network/tree', '/shares', '/social', '/wallet', '/rewards', '/moments', '/top-sharers']],
     ['Marketing and promotion', ['/boosts', '/offers/campaigns', '/share/canva']],
     ['Money', ['/admin/money', '/admin/rewards', '/engagement', '/admin/adverts', '/admin/adverts/banners', '/admin/ledger', '/admin/payouts', '/admin/reports']],

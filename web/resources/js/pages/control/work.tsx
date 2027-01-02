@@ -13,8 +13,9 @@ const howLong = (minutes: number | null) => (minutes === null ? 'None yet' : min
 
 export default function Work({ show, kind, me, items, kinds, numbers, days }: Props) {
     const [most, setMost] = useState(10);
+    const [allKinds, setAllKinds] = useState(false);
     const go = (which: string, what: string) => router.get('/admin/work', { ...(which !== 'all' && { show: which }), ...(what && { kind: what }) }, { preserveState: true, preserveScroll: true });
-    const pill = (on: boolean) => `flex min-h-11 items-center justify-center rounded-pill px-4 font-medium whitespace-nowrap ${on ? 'bg-action text-white' : 'border border-line-strong bg-surface hover:bg-canvas'}`;
+    const pill = (on: boolean) => `flex min-h-11 items-center justify-center rounded-pill px-2.5 font-medium sm:px-4 whitespace-nowrap ${on ? 'bg-action text-white' : 'border border-line-strong bg-surface hover:bg-canvas'}`;
     return (
         <>
             <Head title="To decide" />
@@ -27,8 +28,8 @@ export default function Work({ show, kind, me, items, kinds, numbers, days }: Pr
             ]} />
             <div className="grid gap-4 lg:grid-cols-[1.9fr_1fr] lg:items-start lg:gap-5">
                 <div className="min-w-0">
-                    <div className="mb-3 grid grid-cols-3 gap-2" role="group" aria-label="Which ones">{([['all', 'Everyone', numbers.waiting], ['mine', 'Mine', numbers.mine], ['late', 'Late', numbers.late]] as const).map(([key, label, total]) => <button key={key} type="button" aria-pressed={show === key} onClick={() => go(key, kind)} className={pill(show === key)}>{label} ({total})</button>)}</div>
-                    {kinds.length > 1 && <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Kind"><button type="button" aria-pressed={kind === ''} onClick={() => go(show, '')} className={pill(kind === '')}>All kinds</button>{kinds.map((one) => <button key={one.label} type="button" aria-pressed={kind === one.label} onClick={() => go(show, kind === one.label ? '' : one.label)} className={pill(kind === one.label)}>{one.label} ({one.value})</button>)}</div>}
+                    <div className="mb-3 grid grid-cols-3 gap-2" role="group" aria-label="Which ones">{([['all', 'All', numbers.waiting], ['mine', 'Mine', numbers.mine], ['late', 'Late', numbers.late]] as const).map(([key, label, total]) => <button key={key} type="button" aria-pressed={show === key} onClick={() => go(key, kind)} className={pill(show === key)}>{label} ({total})</button>)}</div>
+                    {kinds.length > 1 && <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Kind"><button type="button" aria-pressed={kind === ''} onClick={() => go(show, '')} className={pill(kind === '')}>All kinds</button>{kinds.filter((one, at) => allKinds || at < 5 || one.label === kind).map((one) => <button key={one.label} type="button" aria-pressed={kind === one.label} onClick={() => go(show, kind === one.label ? '' : one.label)} className={pill(kind === one.label)}>{one.label} ({one.value})</button>)}{kinds.length > 5 && <button type="button" aria-expanded={allKinds} onClick={() => setAllKinds(!allKinds)} className="min-h-11 px-2 font-semibold text-action-dark underline">{allKinds ? 'Fewer' : `${kinds.length - 5} more`}</button>}</div>}
                     {show === 'mine' && items.some((one) => one.isLate) && <p className="mb-3 text-ink-soft">These are yours. The late ones stand first.</p>}
                     <Card>{items.length === 0 ? <Empty title="Nothing here">New things come here by themselves.</Empty> : <ul>{items.slice(0, most).map((one) => (
                         <li key={one.key} className="grid gap-x-4 gap-y-2.5 border-t border-line py-3.5 first:border-0 first:pt-0 last:pb-0 md:grid-cols-[1fr_13rem] md:items-center">
