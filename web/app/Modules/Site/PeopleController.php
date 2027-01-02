@@ -8,6 +8,7 @@ use App\Modules\Adverts\Contracts\AdvertSpots;
 use App\Modules\Billing\Contracts\PackageLife;
 use App\Modules\Launch\Contracts\OldPages;
 use App\Modules\Market\Contracts\SuburbFacts;
+use App\Modules\People\Contracts\Field;
 use App\Modules\People\Contracts\PublicPeople;
 use App\Modules\Places\Contracts\PlaceFinder;
 use App\Modules\Places\Contracts\Suburb;
@@ -96,14 +97,15 @@ final class PeopleController
         $pick = fn (string $box, array $known): string => in_array($found = (string) $request->string($box), $known, true) ? $found : $known[0];
         $kind = $pick('show', ['sales', 'buyers', 'managers', 'agencies']);
         $order = $pick('order', ['new', 'old', 'a-z', 'z-a']);
+        $field = Field::tryFrom((string) $request->string('field'));
         $cards = match (true) {
-            $suburb !== null => $this->cards($this->lists->agentsIn($slug, 24)),
-            $kind === 'agencies' => $this->agencyCards($this->people->browseAgencies($order, $words, 24)),
-            default => $this->cards($this->people->browse($kind, $order, $words, 24)),
+            $suburb !== null => $this->cards($field === null ? $this->lists->agentsIn($slug, 24) : array_slice($this->people->working($this->lists->agentsIn($slug, 500), $field), 0, 24)),
+            $kind === 'agencies' => $this->agencyCards($this->people->browseAgencies($order, $words, 24, $field)),
+            default => $this->cards($this->people->browse($kind, $order, $words, 24, $field)),
         };
 
-        return Inertia::render('site/agents', ['months' => app(PackageLife::class)->ownerMonths(), 'words' => $words, 'kind' => $kind, 'order' => $order, 'suburb' => $suburb?->label(), 'agents' => $cards])
-            ->withViewData(Seo::view($suburb === null ? 'Find an agent' : "Agents in {$suburb->name}", 'Find a real estate agent by name, agency or suburb.', $suburb === null ? '/agents' : "/agents?suburb={$slug}", list: $words === ''));
+        return Inertia::render('site/agents', ['months' => app(PackageLife::class)->ownerMonths(), 'words' => $words, 'kind' => $kind, 'order' => $order, 'field' => $field?->value, 'place' => $suburb === null ? null : $slug, 'suburb' => $suburb?->label(), 'agents' => $cards])
+            ->withViewData(Seo::view($suburb === null ? 'Find an agent' : "Agents in {$suburb->name}", 'Find a real estate agent by name, agency or suburb.', $suburb === null ? '/agents' : "/agents?suburb={$slug}", list: $words === '' && $field === null));
     }
 
     /** Two to four agents or agencies side by side. The address holds them, so it can be sent to somebody. */
@@ -144,7 +146,7 @@ final class PeopleController
         foreach ($ids as $id) {
             if (isset($agents[$id])) {
                 $one = $agents[$id];
-                $found[] = ['id' => $id, ...$isOn ? ['stars' => $stars[$id] ?? null] : [], ...$this->work('agent', $id), 'name' => $one['name'], 'slug' => $one['slug'], 'photo' => $one['photo'], 'headline' => $one['headline'], 'agency' => $agencies[$one['agencyId'] ?? 0]['name'] ?? null, 'colour' => $agencies[$one['agencyId'] ?? 0]['colour'] ?? null, 'logo' => $agencies[$one['agencyId'] ?? 0]['logo'] ?? null];
+                $found[] = ['id' => $id, ...$isOn ? ['stars' => $stars[$id] ?? null] : [], ...$this->work('agent', $id), 'name' => $one['name'], 'slug' => $one['slug'], 'photo' => $one['photo'], 'headline' => $one['headline'], 'worksIn' => array_map(fn (string $field): string => Field::from($field)->label(), $one['worksIn']), 'agency' => $agencies[$one['agencyId'] ?? 0]['name'] ?? null, 'colour' => $agencies[$one['agencyId'] ?? 0]['colour'] ?? null, 'logo' => $agencies[$one['agencyId'] ?? 0]['logo'] ?? null];
             }
         }
 

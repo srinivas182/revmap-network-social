@@ -45,9 +45,25 @@ final class Duty
         $isLive = $who !== 'let' && isset($rows['live']) && ($state !== 'VIC' || $price <= self::VIC_LIVE);
         $row = $isLive ? $rows['live'] : $all;
         $sum = $this->sum($state, $price, json_decode((string) $row->bands, true, flags: JSON_THROW_ON_ERROR));
-        [$sum, $isMost, $notes] = $who === 'first' ? $this->first($state, $price, $sum, $isNew) : [$sum, false, $isLive ? ['With the lower rate for a home that you live in.'] : []];
+        [$sum, $isMost, $notes] = $who === 'first' ? $this->first($state, $price, $sum, $isNew) : [$sum, false, $this->words($state, $price, $who, $isLive, isset($rows['live']))];
 
         return ['sum' => (int) round($sum), 'isMost' => $isMost, 'notes' => $notes, 'source' => (string) $row->source, 'checked' => (string) $row->checked_on];
+    }
+
+    /**
+     * Why it is the same, or not, for someone who lives there and someone who rents it out. Without it a button seems to do nothing.
+     *
+     * @return list<string>
+     */
+    private function words(string $state, int $price, string $who, bool $isLive, bool $hasLive): array
+    {
+        $lower = $hasLive && ($state !== 'VIC' || $price <= self::VIC_LIVE);
+
+        return match (true) {
+            $isLive => ['With the lower rate for a home that you live in.'],
+            $who === 'let' && $lower => ['The lower rate is only for a home that you live in.'],
+            default => [self::NAMES[$state].' takes the same duty at this price if you live in it or rent it out.'],
+        };
     }
 
     /** @param list<array{over: int|float, base: int|float, per: int|float, whole?: bool}> $bands */

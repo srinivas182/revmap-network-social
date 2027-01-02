@@ -20,7 +20,7 @@ import { Photos } from './photos';
 import type { Listing } from './types';
 
 type Event = { id: number; kind: string; at: string; who: string; changes: Record<string, [string | null, string | null]> };
-const names: Record<string, string> = { price_text: 'Price words', rent_week: 'Rent a week', land_m2: 'Land size', building_m2: 'Building size', is_rental: 'For rent', street_number: 'Number', show_price: 'Show price', show_address: 'Show address', sold_price: 'Sold price', sold_on: 'Sold on', available_on: 'Free from' };
+const names: Record<string, string> = { price_text: 'Price words', rent_week: 'Rent a week', land_m2: 'Land size', building_m2: 'Building size', is_rental: 'For rent', street_number: 'Number', show_price: 'Show price', show_costs: 'Show the cost to buy', show_address: 'Show address', sold_price: 'Sold price', sold_on: 'Sold on', available_on: 'Free from' };
 const name = (key: string) => names[key] ?? key.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
 
 export default function Show({ listing, moves, history, needsPackage, life, package: chosen, helper, offers, zone, sellers: people, guide, needsGuide, asked, buyer, winner, rated }: { rated: Rated; winner: Winner; asked: Record<string, string>; buyer: Buyer | null; life: Life | null; sellers: SellersOf | null; guide: { name: string; on: string; link: string } | null; needsGuide: boolean; offers: OnPage; zone: string; helper: boolean; needsPackage: boolean; package: string | null; listing: Listing; moves: { key: string; label: string }[]; history: Event[] }) {

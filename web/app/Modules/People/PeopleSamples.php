@@ -8,15 +8,18 @@ use App\Models\User;
 use App\Modules\Files\Contracts\PictureMaker;
 use App\Platform\Roles\Permission;
 use App\Platform\Roles\Role;
+use App\Platform\Samples\AddsSamples;
 use App\Platform\Samples\Cast;
 use App\Platform\Samples\ProvidesSamples;
 use App\Platform\Samples\StockPhoto;
 
 /** Two agencies, one person for each role, and two people who wait for a yes from SRE. */
-final class PeopleSamples implements ProvidesSamples
+final class PeopleSamples implements AddsSamples, ProvidesSamples
 {
     /** The number that the ABN register itself uses as its example. */
     private const ABN = '51824753556';
+
+    private const FIELDS = ['agent' => ['residential', 'rural'], 'agent2' => ['residential', 'commercial'], 'agency' => ['residential'], 'agency2' => ['residential', 'rural'], 'manager' => ['residential', 'commercial'], 'buyersagent' => ['residential', 'commercial']];
 
     /** Stock photos of models, not of the made-up people themselves. */
     private const FACES = ['agent' => '1556157382-97eda2d62296', 'agent2' => '1573497019940-1c28c88b4f3e', 'agency' => '1594744803329-e58b31de8bf5', 'agency2' => '1560250097-0b93528c311a', 'manager' => '1580489944761-15a19d654956', 'buyersagent' => '1573496359142-b8d87734a5a2'];
@@ -61,6 +64,14 @@ final class PeopleSamples implements ProvidesSamples
         }
     }
 
+    /** What each of them works with came later than the people themselves. */
+    public function add(): void
+    {
+        foreach (self::FIELDS as $key => $fields) {
+            AgentProfile::query()->whereNull('works_in')->whereIn('user_id', User::query()->select('id')->where('email', $key.Cast::DOMAIN))->update(['works_in' => json_encode($fields)]);
+        }
+    }
+
     private function join(Cast $cast, string $key, string $name, Role $role): Membership
     {
         $user = $cast->add($key, $name);
@@ -86,7 +97,7 @@ final class PeopleSamples implements ProvidesSamples
     private function page(string $key, User $user, string $headline): void
     {
         $face = isset(self::FACES[$key]) ? StockPhoto::face(self::FACES[$key]) : null;
-        AgentProfile::query()->create(['user_id' => $user->id, 'headline' => $headline, 'photo' => $face === null ? null : $this->pictures->make("people/{$user->id}", $face, ['s' => 160, 'm' => 480]), 'about' => "I help people buy, sell and rent around Geelong, Lara and the coast.\n\nCall me for a plain answer about any street.", 'phone' => '0400 555 0'.str_pad((string) ($user->id % 100), 2, '0', STR_PAD_LEFT)]);
+        AgentProfile::query()->create(['user_id' => $user->id, 'works_in' => self::FIELDS[$key] ?? ['residential'], 'headline' => $headline, 'photo' => $face === null ? null : $this->pictures->make("people/{$user->id}", $face, ['s' => 160, 'm' => 480]), 'about' => "I help people buy, sell and rent around Geelong, Lara and the coast.\n\nCall me for a plain answer about any street.", 'phone' => '0400 555 0'.str_pad((string) ($user->id % 100), 2, '0', STR_PAD_LEFT)]);
     }
 
     private function approve(Membership $member, ?string $business): void

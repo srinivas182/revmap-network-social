@@ -12,15 +12,16 @@ import { TextField, Toggle } from '@/ui/field';
 import { FileField } from '@/ui/file-field';
 import { AddressParts } from '@/ui/address-parts';
 import { TextArea } from '@/ui/text-area';
+import { WorksIn } from '@/ui/works-in';
 
-type Me = { name: string; email: string; code: string; mobile: string | null; mobileOk: boolean; mobileCan: boolean; mobileWaits: string | null; isPublic: boolean; works: boolean; headline: string | null; about: string | null; phone: string | null; address: string | null; calendar_link: string | null; links: Record<string, string>; is_shown: boolean; photo: string | null; page: string };
+type Me = { show_costs: boolean; worksIn: string[] | null; fields: { value: string; label: string }[]; name: string; email: string; code: string; mobile: string | null; mobileOk: boolean; mobileCan: boolean; mobileWaits: string | null; isPublic: boolean; works: boolean; headline: string | null; about: string | null; phone: string | null; address: string | null; calendar_link: string | null; links: Record<string, string>; is_shown: boolean; photo: string | null; page: string };
 type Signature = { look: string; closing: string; name: string; title: string; line: string | null; phone: string | null; email: string; address: string | null; calendar: string | null; photo: string | null; logo: string | null; colour: string; agency: string | null; links: Record<string, string> };
 type Agency = { email: string | null; contact: string | null; name: string; about: string | null; phone: string | null; website: string | null; address: string | null; colour: string | null; logo: string | null; page: string };
 type Props = { me: Me; agency: Agency | null; ai: AiOffer; approved: boolean; bank: { status: string; end: string; reason: string | null } | null; signature: { on: boolean; card: Signature }; kinds: Record<string, string> };
 
 export default function Profile({ me, agency, ai, approved, bank, signature, kinds }: Props) {
     const [left, setLeft] = useState(ai.left);
-    const parts: [string, boolean][] = [['Your photo', me.photo !== null], ['One line about you', !!me.headline], ['About you', !!me.about], ['A phone number', !!me.phone], ['Your social pages', Object.keys(me.links).length > 0]];
+    const parts: [string, boolean][] = [...(me.fields.length ? [['What you work with', (me.worksIn ?? []).length > 0] as [string, boolean]] : []), ['Your photo', me.photo !== null], ['One line about you', !!me.headline], ['About you', !!me.about], ['A phone number', !!me.phone], ['Your social pages', Object.keys(me.links).length > 0]];
     const done = parts.filter(([, there]) => there).length;
     return (
         <>
@@ -110,7 +111,7 @@ function MyMobile({ me }: { me: Me }) {
 }
 
 function MyPage({ me, kinds, ...ai }: { me: Me; kinds: Record<string, string> } & Ai) {
-    const form = useForm<{ headline: string; about: string; phone: string; address: string; calendar_link: string; links: Record<string, string>; is_shown: boolean; photo: File | null }>({ headline: me.headline ?? '', about: me.about ?? '', phone: me.phone ?? '', address: me.address ?? '', calendar_link: me.calendar_link ?? '', links: Object.fromEntries(Object.keys(kinds).map((key) => [key, me.links[key] ?? ''])), is_shown: me.is_shown, photo: null });
+    const form = useForm<{ show_costs: boolean; works_in: string[]; headline: string; about: string; phone: string; address: string; calendar_link: string; links: Record<string, string>; is_shown: boolean; photo: File | null }>({ show_costs: me.show_costs, works_in: me.worksIn ?? [], headline: me.headline ?? '', about: me.about ?? '', phone: me.phone ?? '', address: me.address ?? '', calendar_link: me.calendar_link ?? '', links: Object.fromEntries(Object.keys(kinds).map((key) => [key, me.links[key] ?? ''])), is_shown: me.is_shown, photo: null });
     const [writing, setWriting] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
     const errors = form.errors as Record<string, string>;
@@ -118,8 +119,9 @@ function MyPage({ me, kinds, ...ai }: { me: Me; kinds: Record<string, string> } 
     return (
         <Card title={me.name}>
             <div className="mb-4"><MyMobile me={me} /></div>
-            <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); form.post('/profile', { forceFormData: true, preserveScroll: true, onSuccess: () => form.setData('photo', null) }); }}>
+            <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (me.fields.length && form.data.works_in.length === 0) { form.setError('works_in', 'Choose one or more.'); return; } form.post('/profile', { forceFormData: true, preserveScroll: true, onSuccess: () => form.setData('photo', null) }); }}>
                 <div className="flex items-center gap-4">{me.photo ? <img src={me.photo} alt="You, as people see you now" className="size-20 shrink-0 rounded-pill object-cover" /> : <span aria-hidden className="grid size-20 shrink-0 place-items-center rounded-pill bg-action-soft text-2xl font-bold text-action-dark">{me.name.split(' ').slice(0, 2).map((part) => part[0]).join('')}</span>}<div className="min-w-0 flex-1"><FileField label={me.photo ? 'Change your photo' : 'Your photo'} help="A clear face, up to 15 MB" accept="image/jpeg,image/png,image/webp" file={form.data.photo} onChange={(file) => form.setData('photo', file)} error={form.errors.photo} /></div></div>
+                {me.fields.length > 0 && <WorksIn options={me.fields} value={form.data.works_in} onChange={(next) => { form.setData('works_in', next); form.clearErrors('works_in'); }} error={errors.works_in} />}
                 <div className="grid gap-2.5 sm:grid-cols-2"><Locked label="Email you signed up with" value={me.email} /><Locked label="Your member code, so people find you in SRE Mail" value={me.code} /></div>
                 <div><TextField label="One line about you" maxLength={120} placeholder="Such as: Homes on the Bellarine" value={form.data.headline} onChange={(event) => form.setData('headline', event.target.value)} error={form.errors.headline} />{ai.ai.on && <Button look="line" className="mt-2" busy={writing} busyText="Writing" onClick={line}><Sparkles size={17} aria-hidden />Write it with AI</Button>}{problem && <div className="mt-2"><Notice tone="warn">{problem}</Notice></div>}</div>
                 <TextField label="Phone people may call" type="tel" autoComplete="tel" value={form.data.phone} onChange={(event) => form.setData('phone', event.target.value)} error={form.errors.phone} />
@@ -127,6 +129,7 @@ function MyPage({ me, kinds, ...ai }: { me: Me; kinds: Record<string, string> } 
                 <TextField label="Link where people book a time" type="url" placeholder="https://calendly.com/you" value={form.data.calendar_link} onChange={(event) => form.setData('calendar_link', event.target.value)} error={form.errors.calendar_link} />
                 <fieldset><legend className="mb-2 font-bold">Your social pages</legend><div className="grid gap-3 sm:grid-cols-2">{Object.entries(kinds).map(([key, label]) => <TextField key={key} label={label} type="url" placeholder="https://" value={form.data.links[key] ?? ''} onChange={(event) => form.setData('links', { ...form.data.links, [key]: event.target.value })} error={errors[`links.${key}`]} />)}</div></fieldset>
                 <About who="me" value={form.data.about} onChange={(text) => form.setData('about', text)} error={form.errors.about} {...ai} />
+                {me.isPublic && <div className="flex items-center justify-between gap-4 rounded-control border border-line p-3"><span><strong className="block">Show “Cost to buy” on my homes</strong><span className="text-ink-soft">Stamp duty, deposit and loan. Off takes it from all your homes. You can also choose it for one home, under Price.</span></span><Toggle on={form.data.show_costs} label="Show Cost to buy on my homes" onChange={(on) => form.setData('show_costs', on)} /></div>}
                 {me.isPublic && <div className="flex items-center justify-between gap-4 rounded-control border border-line p-3"><span><strong className="block">Show my page</strong><span className="text-ink-soft">Off hides you from the agent lists. Your homes stay.</span></span><Toggle on={form.data.is_shown} label="Show my page" onChange={(on) => form.setData('is_shown', on)} /></div>}
                 <Button type="submit" busy={form.processing} className="w-full">Save</Button>
             </form>

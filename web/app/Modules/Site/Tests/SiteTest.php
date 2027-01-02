@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Listings\Listing;
 use App\Modules\Listings\Listings;
 use App\Modules\People\Agency;
+use App\Modules\People\AgentProfile;
 use App\Modules\People\People;
 use App\Modules\Site\Player;
 use App\Platform\Features\Audience;
@@ -122,4 +123,42 @@ it('allows only players it knows', function (?string $link, ?string $frame): voi
 it('says what a home costs to buy, and not for a shop or a rental', function (): void {
     $costs = fn (array $more): bool => $this->followingRedirects()->get(($this->path)(($this->home)($more)))->assertOk()->inertiaProps('costs');
     expect($costs([]))->toBeTrue()->and($costs(['street_number' => '2', 'is_rental' => true]))->toBeFalse()->and($costs(['street_number' => '3', 'kind' => 'commercial', 'category' => 'Retail']))->toBeFalse();
+});
+
+it('shows agents by what they told us they work with', function (): void {
+    $add = function (string $name, ?array $fields): int {
+        $one = User::factory()->create(['name' => $name]);
+        app(People::class)->add($one, Role::Agent, $this->agency, 'active');
+        $fields === null || AgentProfile::query()->updateOrCreate(['user_id' => $one->id], ['works_in' => $fields]);
+
+        return $one->id;
+    };
+    $shop = $add('Cara Commercial', ['commercial']);
+    $both = $add('Ray Rural', ['rural', 'residential']);
+    $names = fn (string $address): array => collect($this->get($address)->assertOk()->inertiaProps('agents'))->pluck('name')->sort()->values()->all();
+    expect($names('/agents?field=commercial'))->toBe(['Cara Commercial'])->and($names('/agents?field=rural'))->toBe(['Ray Rural'])
+        // Olivia was never asked, and counts as residential.
+        ->and($names('/agents?field=residential'))->toBe(['Olivia Owner', 'Ray Rural'])->and($names('/agents'))->toHaveCount(3)
+        ->and($names('/agents?field=boats'))->toHaveCount(3)->and($names('/agents?field=rural&q=cara'))->toBe([]);
+    // An agency does what its people do.
+    expect($names('/agents?field=rural&show=agencies'))->toBe(['Bay Realty']);
+    AgentProfile::query()->whereKey($both)->update(['works_in' => json_encode(['residential'])]);
+    expect($names('/agents?field=rural&show=agencies'))->toBe([]);
+    // In one suburb too.
+    ($this->home)(['agent_id' => $shop]);
+    ($this->home)();
+    expect($names('/agents?suburb=geelong-vic-3220&field=commercial'))->toBe(['Cara Commercial'])->and($names('/agents?suburb=geelong-vic-3220&field=rural'))->toBe([]);
+    $this->get('/agents?suburb=geelong-vic-3220&field=commercial')->assertInertia(fn ($page) => $page->where('field', 'commercial')->where('place', 'geelong-vic-3220')->where('agents.0.worksIn', ['Commercial']));
+});
+
+it('lets the agent take the cost to buy off one home, or off all', function (): void {
+    $home = ($this->home)();
+    $costs = fn (bool $is) => $this->get(($this->path)($home))->assertInertia(fn ($page) => $page->where('costs', $is));
+    $costs(true);
+    $this->actingAs($this->owner)->put("/listings/{$home->id}", ['show_costs' => false])->assertSessionHasNoErrors();
+    $costs(false);
+    $this->put("/listings/{$home->id}", ['show_costs' => true]);
+    $costs(true);
+    $this->post('/profile', ['is_shown' => true, 'show_costs' => false])->assertSessionHasNoErrors();
+    $costs(false);
 });
