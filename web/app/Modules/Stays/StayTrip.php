@@ -41,6 +41,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $asked_review_at
  * @property bool $shows_friends
  * @property CarbonImmutable $created_at
+ * @property CarbonImmutable $updated_at
  * @property-read Stay $stay
  * @property-read User $guest
  */

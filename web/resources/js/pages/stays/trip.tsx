@@ -1,6 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, formatWholeDay } from '@/lib/format';
 import { Button, ButtonLink } from '@/ui/button';
 import { Notice } from '@/ui/card';
 import { CopyButton } from '@/ui/copy-button';
@@ -16,11 +16,14 @@ import { guestWords } from './ticket';
 import { tripWords, type TripCard } from './trips';
 
 type Wish = { id: number; kind: 'early' | 'late' | 'dates'; arrive: string | null; leave: string | null; extra: number };
+/** A no of the owner, or no answer in time. */
+type Answer = { why: string | null; isLate: boolean; on: string };
+type Answers = Partial<Record<Wish['kind'] | 'longer', Answer>>;
 type Offer = { at: string; price: number };
 type Wrote = { stars: number; words: string | null };
 type Props = {
     trip: TripCard & { words: string | null; paid: number | null; thread: number | null; isNear: boolean; rest: number; kept: number; endedByOwner: boolean; early: string | null; late: string | null; isHere: boolean; problem: string | null; wasThere: boolean };
-    wishes: Wish[]; offers: { early: Offer | null; late: Offer | null }; taken: string[]; wrong: Record<string, string>;
+    wishes: Wish[]; answers: Answers; offers: { early: Offer | null; late: Offer | null }; taken: string[]; wrong: Record<string, string>;
     longer: { asked: { id: number; leave: string; extra: number | null } | null; until: string | null; isOpenEnd: boolean; prices: Record<string, number | null> };
     stay: { slug: string | null; host: string; arrive: string; leave: string; rules: string | null; cancelWords: string | null; address: string | null };
     guide: { way: string | null; tips: string | null; door: string | null; wifi: string | null; hasDoor: boolean; out: string | null }; review: { mayWrite: boolean; mine: Wrote | null; theirs: Wrote | null }; today: string; terms: string[];
@@ -28,7 +31,7 @@ type Props = {
 const Part = ({ sign: Sign, title, children }: { sign: LucideIcon; title: string; children: ReactNode }) => <section className="rounded-3xl bg-surface p-5 shadow-sm"><h2 className="mb-2 flex items-center gap-2.5 text-lg font-bold"><Sign size={22} aria-hidden className="text-stay" />{title}</h2>{children}</section>;
 
 /** One trip: when, where, how to get in, and a chat with the owner. */
-export default function TripPage({ trip, wishes, offers, taken, wrong, longer, stay, guide, review, today, terms }: Props) {
+export default function TripPage({ trip, wishes, answers, offers, taken, wrong, longer, stay, guide, review, today, terms }: Props) {
     const [ending, setEnding] = useState(false);
     const isSure = trip.status === 'confirmed';
     const isOver = trip.leave < today;
@@ -43,14 +46,14 @@ export default function TripPage({ trip, wishes, offers, taken, wrong, longer, s
                     <div className="mt-5 grid grid-cols-2 gap-4 border-t-2 border-dashed border-line-strong pt-5 sm:grid-cols-4"><Fact label="You arrive" strong={dayWords(trip.arrive)} words={`from ${hourWords(trip.early ?? stay.arrive)}`} /><Fact label="You leave" strong={dayWords(trip.leave)} words={`by ${hourWords(trip.late ?? stay.leave)}`} /><Fact label="Who" strong={guestWords(trip.guests)} words={`${trip.nights} ${trip.nights === 1 ? 'night' : 'nights'}`} />{trip.total !== null && <Fact label="All in" strong={dollars(trip.total)} words={trip.paid === null ? 'you pay at the property' : trip.total !== null && trip.paid < trip.total * 100 ? `${formatMoney(trip.paid)} paid, ${formatMoney(trip.total * 100 - trip.paid)} left` : 'paid'} />}</div></div>
             </section>
             {trip.status === 'asked' && <div className="mt-4"><Notice>{stay.host} has your booking, and says yes or no within a day. We keep the nights for you, and you hear it by email. You paid nothing.</Notice></div>}
-            {trip.status === 'refused' && <div className="mt-4"><Notice tone="warn">{trip.words ? <><strong>{stay.host} says:</strong> {trip.words}</> : `${stay.host} did not answer in time.`} You paid nothing. Try other days, or look at other homes.</Notice></div>}
+            {trip.status === 'refused' && <div className="mt-4"><Notice tone="warn">{trip.words ? <p><strong className="block">Why {stay.host} said no</strong>{trip.words}</p> : <p>{stay.host} did not answer in time.</p>}<p className="mt-3 border-t border-current/20 pt-3"><strong className="block">What you can do</strong>You paid nothing. Try other days, or look at other homes.</p></Notice></div>}
             {trip.status === 'cancelled' && (trip.words || trip.paid !== null) && <div className="mt-4"><Notice tone="warn">{trip.endedByOwner && trip.words && <p><strong>{stay.host} says:</strong> {trip.words}</p>}{trip.paid !== null && <p>{trip.paid > trip.kept ? `${formatMoney(trip.paid - trip.kept)} went back to your card. Your bank shows it in 5 to 10 days.` : trip.endedByOwner ? `${stay.host} sends back what you paid by card.` : `You paid ${formatMoney(trip.paid)} by card. ${stay.host} sends back what the rule says.`}</p>}</Notice></div>}
             {trip.status === 'missed' && <Missed id={trip.id} host={stay.host} paid={trip.paid} />}
             {trip.isHere && <Wrong id={trip.id} host={stay.host} why={wrong} now={trip.problem} />}
             {isSure && guide.out && <section aria-label="Before you leave" className="mt-5 rounded-3xl bg-stay-soft p-5"><h2 className="text-lg font-bold">Before you leave, by {hourWords(trip.late ?? stay.leave)}</h2><p className="mt-1 whitespace-pre-line">{guide.out}</p></section>}
             {isSure && trip.rest > 0 && <Rest id={trip.id} cents={trip.rest} host={stay.host} />}
-            {isSure && !isOver && <Longer id={trip.id} leave={trip.leave} hour={trip.late ?? stay.leave} host={stay.host} longer={longer} thread={trip.thread} isHere={trip.arrive <= today} />}
-            {isSure && !isOver && <Changes trip={trip} host={stay.host} wishes={wishes} offers={offers} taken={taken} mayMove={trip.arrive > today} />}
+            {isSure && !isOver && <Longer id={trip.id} leave={trip.leave} hour={trip.late ?? stay.leave} host={stay.host} longer={longer} no={answers.longer} thread={trip.thread} isHere={trip.arrive <= today} />}
+            {isSure && !isOver && <Changes trip={trip} host={stay.host} wishes={wishes} answers={answers} offers={offers} taken={taken} mayMove={trip.arrive > today} />}
             {(review.mayWrite || review.mine || review.theirs) && <section className="mt-5 rounded-3xl bg-surface p-5 shadow-sm sm:p-7">{review.mayWrite ? <div className="mx-auto max-w-xl"><h2 className="text-center text-2xl font-bold">You were at {trip.name}</h2><p className="mb-4 text-center text-ink-soft">{stay.host} reads it only after both of you wrote.</p><WriteReview address={`/trips/${trip.id}/review`} about="What should the next guest know?" place="Such as: warm pool, five minutes to the beach" asksFriends /></div> : <div className="grid gap-5 md:grid-cols-2">{review.mine && <div><h2 className="font-bold">You wrote</h2><StarRow value={review.mine.stars} /><p className="mt-1 whitespace-pre-line">{review.mine.words}</p></div>}{review.theirs ? <div><h2 className="font-bold">{stay.host} wrote about you</h2><StarRow value={review.theirs.stars} /><p className="mt-1 whitespace-pre-line">{review.theirs.words}</p></div> : review.mine && <p className="text-ink-soft">You can read what {stay.host} says when both of you wrote, or after 14 days.</p>}</div>}</section>}
             {isSure && <div className="mt-5 grid gap-4 lg:grid-cols-2">
                 <Part sign={MapPin} title="The way there"><p className="text-lg font-semibold">{stay.address}</p>{guide.way && <p className="mt-2 whitespace-pre-line">{guide.way}</p>}<a href={`https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: stay.address ?? '' })}`} target="_blank" rel="noopener noreferrer" className={`mt-4 flex min-h-13 items-center justify-center rounded-2xl bg-stay px-5 font-semibold text-white hover:bg-stay-dark hover:text-white`}>Open the map</a></Part>
@@ -67,8 +70,14 @@ export default function TripPage({ trip, wishes, offers, taken, wrong, longer, s
 const more = (extra: number) => (extra > 0 ? `${dollars(extra)} more` : extra < 0 ? `${dollars(-extra)} less` : 'the same price');
 const row = 'flex flex-wrap items-center justify-between gap-3 border-t border-line py-3.5 first:border-0';
 
+/** Stands under the question until the guest asks again. */
+function SaidNo({ host, no }: { host: string; no?: Answer }) {
+    if (!no) return null;
+    return <p className="mt-1 w-full rounded-2xl bg-warn-soft px-4 py-3 text-warn"><strong>{no.isLate ? `${host} did not answer in time` : `${host} said no`}, {formatWholeDay(no.on)}.</strong>{no.why && <span className="block">The reason: {no.why}</span>}</p>;
+}
+
 /** Early, late, or other days. The guest sees the price first, and only a yes of the owner changes something. */
-function Changes({ trip, host, wishes, offers, taken, mayMove }: { trip: Props['trip']; host: string; wishes: Wish[]; offers: Props['offers']; taken: string[]; mayMove: boolean }) {
+function Changes({ trip, host, wishes, answers, offers, taken, mayMove }: { trip: Props['trip']; host: string; wishes: Wish[]; answers: Answers; offers: Props['offers']; taken: string[]; mayMove: boolean }) {
     const [asking, setAsking] = useState<'early' | 'late' | 'dates' | null>(null);
     const [pick, setPick] = useState<{ arrive: string | null; leave: string | null }>({ arrive: trip.arrive, leave: trip.leave });
     const [found, setFound] = useState<{ why: string | null; extra: number | null } | null>(null);
@@ -87,8 +96,8 @@ function Changes({ trip, host, wishes, offers, taken, mayMove }: { trip: Props['
     const offer = asking === 'early' ? offers.early : asking === 'late' ? offers.late : null;
     return (
         <section aria-label="Change something" className="mt-5 rounded-3xl bg-surface px-5 py-2 shadow-sm">
-            {rows.map(([kind, label, one]) => { const wish = open(kind); return <div key={kind} className={row}>{wish ? waits(wish) : one && <><p className="min-w-0 flex-1 basis-60"><strong className="block">{label}</strong><span className="text-ink-soft">{kind === 'early' ? 'From' : 'Until'} {hourWords(one.at)}, {one.price === 0 ? 'at no cost' : `${dollars(one.price)} more`}</span></p><Button look="line" className="rounded-2xl! max-sm:w-full" onClick={() => setAsking(kind)}>Ask {host}</Button></>}</div>; })}
-            {mayMove && <div className={row}>{dates ? waits(dates) : <><p className="min-w-0 flex-1 basis-60"><strong className="block">Other days</strong><span className="text-ink-soft">Choose free days, and see the price first.</span></p><Button look="line" className="rounded-2xl! max-sm:w-full" onClick={() => setAsking('dates')}>Change the days</Button></>}</div>}
+            {rows.map(([kind, label, one]) => { const wish = open(kind); return <div key={kind} className={row}>{wish ? waits(wish) : one && <><p className="min-w-0 flex-1 basis-60"><strong className="block">{label}</strong><span className="text-ink-soft">{kind === 'early' ? 'From' : 'Until'} {hourWords(one.at)}, {one.price === 0 ? 'at no cost' : `${dollars(one.price)} more`}</span></p><Button look="line" className="rounded-2xl! max-sm:w-full" onClick={() => setAsking(kind)}>{answers[kind] ? 'Ask again' : `Ask ${host}`}</Button><SaidNo host={host} no={answers[kind]} /></>}</div>; })}
+            {mayMove && <div className={row}>{dates ? waits(dates) : <><p className="min-w-0 flex-1 basis-60"><strong className="block">Other days</strong><span className="text-ink-soft">Choose free days, and see the price first.</span></p><Button look="line" className="rounded-2xl! max-sm:w-full" onClick={() => setAsking('dates')}>Change the days</Button><SaidNo host={host} no={answers.dates} /></>}</div>}
             <Dialog title={asking === 'dates' ? 'When do you come?' : asking === 'early' ? 'Arrive early' : 'Leave late'} open={asking !== null} onClose={() => setAsking(null)} wide={asking === 'dates'}>
                 {asking === 'dates' ? <><MonthPicker arrive={pick.arrive} leave={pick.leave} taken={new Set(taken)} onPick={choose} />{pick.arrive && pick.leave && found && <p role="status" className={`mt-4 rounded-2xl p-4 text-lg ${found.why ? 'bg-warn-soft text-warn' : 'bg-stay-soft'}`}>{found.why ?? <><strong>{dayWords(pick.arrive)} to {dayWords(pick.leave)}</strong>, {more(found.extra ?? 0)}</>}</p>}</>
                     : offer && <p className="text-lg">{asking === 'early' ? `You can come from ${hourWords(offer.at)}` : `You can stay until ${hourWords(offer.at)}`}{offer.price > 0 && <>, for <strong>{dollars(offer.price)} more</strong></>}. {host} says yes when the home is free and ready.</p>}
@@ -129,7 +138,7 @@ function Rest({ id, cents, host }: { id: number; cents: number; host: string }) 
 }
 
 /** The next nights: free or taken, what they cost, and a question to the owner. */
-function Longer({ id, leave, hour, host, longer, thread, isHere }: { id: number; leave: string; hour: string; host: string; longer: Props['longer']; thread: number | null; isHere: boolean }) {
+function Longer({ id, leave, hour, host, longer, no, thread, isHere }: { no?: Answer; id: number; leave: string; hour: string; host: string; longer: Props['longer']; thread: number | null; isHere: boolean }) {
     const days = Object.entries(longer.prices);
     const [open, setOpen] = useState(false);
     const form = useForm({ leave: '' });
@@ -140,6 +149,7 @@ function Longer({ id, leave, hour, host, longer, thread, isHere }: { id: number;
             {longer.asked ? <div className="flex flex-wrap items-center justify-between gap-3"><p className="min-w-0 flex-1 basis-60"><strong className="block text-lg">{host} has your question to stay until {dayWords(longer.asked.leave)}</strong>Until {host} says yes, you leave on {out}.</p><Button look="line" className="rounded-2xl! max-sm:w-full" onClick={() => router.post(`/trips/${longer.asked?.id}/cancel`, {}, { preserveScroll: true })}>Take it back</Button></div>
                 : days.length === 0 ? <p><strong className="block text-lg">You leave on {out}</strong>Another guest has the next night, so you cannot stay longer.</p>
                     : <div className="flex flex-wrap items-center justify-between gap-3"><p className="min-w-0 flex-1 basis-60"><strong className="block text-lg">{isHere ? 'Do you like it here?' : 'One more night?'}</strong>{longer.isOpenEnd ? 'The next nights are free.' : `The nights until ${dayWords(longer.until ?? leave)} are free. Then another guest comes.`}</p><Button className={`${stayButton} max-sm:w-full`} onClick={() => setOpen(true)}>Stay longer</Button></div>}
+            {!longer.asked && <SaidNo host={host} no={no} />}
             <Dialog title="Until when?" open={open && !longer.asked} onClose={() => setOpen(false)}>
                 <fieldset><legend className="sr-only">The new day to leave</legend><div className="grid max-h-80 gap-2 overflow-y-auto">{days.map(([day, more], at) => <label key={day} className="flex min-h-13 cursor-pointer items-center gap-3 rounded-2xl border border-line-strong px-4 has-checked:border-stay has-checked:bg-stay-soft"><input type="radio" name="leave" aria-label={dayWords(day)} checked={form.data.leave === day} onChange={() => form.setData('leave', day)} className="size-5 accent-stay" /><span className="flex-1"><strong>{dayWords(day)}</strong>, {at + 1} {at === 0 ? 'night' : 'nights'} more</span><strong>{more === null ? 'ask in the chat' : more === 0 ? 'no extra' : `+ ${dollars(more)}`}</strong></label>)}</div></fieldset>
                 {form.errors.leave && <p role="alert" className="mt-3 font-medium text-bad">{form.errors.leave}</p>}
