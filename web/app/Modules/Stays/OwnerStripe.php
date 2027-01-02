@@ -93,7 +93,7 @@ final readonly class OwnerStripe
     public function page(StayTrip $trip, int $cents): string
     {
         try {
-            $session = $this->open($trip, $cents, "stay-trip-{$trip->id}", url("/stays/{$trip->stay->slug}?arrive={$trip->arrive->toDateString()}&leave={$trip->leave->toDateString()}&guests={$trip->guests}"));
+            $session = $this->open($trip, $cents, "stay-trip-{$trip->id}", url("/trips/{$trip->id}/back"));
         } catch (Throwable $problem) {
             report($problem);
             $trip->delete();

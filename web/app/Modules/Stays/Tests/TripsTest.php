@@ -213,6 +213,45 @@ it('lets the nights go when nobody paid, and finds a guest who paid and did not 
     expect(count(app(Nights::class)->taken($this->stay)))->toBe($nights)->and(StayTrip::query()->where('status', 'paying')->count())->toBe(0);
 })->with([['expired', 'unpaid', 0], ['complete', 'paid', 3]]);
 
+it('frees the nights at once when the guest comes back from Stripe without paying', function (string $way): void {
+    $this->mock(Credentials::class)->shouldReceive('for')->andReturn(['secret_key' => 'sk_test_1']);
+    app(Features::class)->change('stays.pay-path', Audience::Everyone, 'test');
+    DB::table('stay_accounts')->insert(['user_id' => $this->emily->id, 'stripe_id' => 'acct_emily', 'is_ready' => true]);
+    $this->closed = 0;
+    $this->state = ['status' => 'open', 'payment_status' => 'unpaid'];
+    Http::fake(function ($request) {
+        if (str_ends_with($request->url(), '/expire')) {
+            $this->closed++;
+
+            return Http::response(['status' => 'expired']);
+        }
+
+        return str_ends_with($request->url(), '/sessions') ? Http::response(['id' => 'cs_1', 'url' => 'https://checkout.stripe.com/c/1']) : Http::response([...$this->state, 'client_reference_id' => 'stay-trip-'.StayTrip::query()->max('id'), 'currency' => 'aud', 'amount_total' => 21000]);
+    });
+    ($this->book)($this->mia, ['pay' => true]);
+    $trip = StayTrip::query()->sole();
+    Http::assertSent(fn ($request): bool => ($request->data()['cancel_url'] ?? '') === url("/trips/{$trip->id}/back"));
+    $form = '/trips/new?'.http_build_query(['stay' => $this->stay->slug, 'arrive' => $trip->arrive->toDateString(), 'leave' => $trip->leave->toDateString(), 'guests' => $trip->guests]);
+
+    // Somebody else can neither free the nights nor see them free.
+    $leo = User::factory()->create();
+    $this->actingAs($leo)->get("/trips/{$trip->id}/back")->assertRedirect('/stays');
+    $this->get($form)->assertInertia(fn ($page) => $page->where('isFree', false));
+
+    if ($way === 'paid') {
+        $this->state = ['status' => 'complete', 'payment_status' => 'paid'];
+        $this->actingAs($this->mia)->get("/trips/{$trip->id}/back")->assertRedirect("/trips/{$trip->id}");
+        expect($trip->refresh()->status)->toBe('confirmed')->and($this->closed)->toBe(0);
+
+        return;
+    }
+
+    $way === 'stripe' ? $this->actingAs($this->mia)->get("/trips/{$trip->id}/back")->assertRedirect($form)->assertSessionHas('message') : $this->actingAs($this->mia)->get($form)->assertInertia(fn ($page) => $page->where('isFree', true));
+    expect(StayTrip::query()->count())->toBe(0)->and($this->closed)->toBe(1)->and(app(Nights::class)->taken($this->stay))->toBe([]);
+    $this->actingAs($this->mia)->get("/trips/{$trip->id}/back")->assertRedirect('/stays');
+    $this->actingAs($leo)->get($form)->assertInertia(fn ($page) => $page->where('isFree', true));
+})->with(['the button of Stripe' => 'stripe', 'the button of the browser' => 'browser', 'paid after all' => 'paid']);
+
 it('closes the chat of a stay that is over', function (): void {
     ($this->book)($this->mia);
     $trip = StayTrip::query()->sole();

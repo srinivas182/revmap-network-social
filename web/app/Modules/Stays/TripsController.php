@@ -62,6 +62,9 @@ final class TripsController
             return redirect("/stays/{$stay->slug}");
         }
 
+        // Back with the button of the browser: what this guest started and did not pay lets the nights go.
+        $user === null || $this->trips->clear($user, $stay);
+
         if (! $request->session()->has("stay-went.{$stay->id}")) {
             $request->session()->put("stay-went.{$stay->id}", true);
             $shown->count($stay, 'went');
@@ -106,6 +109,22 @@ final class TripsController
         $cents = 100 * ($price['now'] ?? 0);
 
         return Inertia::location($this->stripe->page($one->load(['stay', 'guest']), $cents));
+    }
+
+    /** The guest pressed Back on the page of Stripe. That page is closed, so nobody can pay there any more, and the nights are free at once. */
+    public function back(#[CurrentUser] User $user, int $id): RedirectResponse
+    {
+        $trip = StayTrip::query()->with('stay')->where('guest_id', $user->id)->find($id);
+
+        if ($trip === null || $trip->status !== 'paying') {
+            return redirect($trip === null ? '/stays' : "/trips/{$id}");
+        }
+
+        $this->trips->clear($user, $trip->stay);
+
+        // Paid after all, or Stripe did not answer: the page of the trip asks once more and says what is true.
+        return StayTrip::query()->whereKey($id)->exists() ? redirect("/trips/{$id}") : redirect('/trips/new?'.http_build_query(['stay' => $trip->stay->slug, 'arrive' => $trip->arrive->toDateString(), 'leave' => $trip->leave->toDateString(), 'guests' => $trip->guests]))
+            ->with('message', 'Nothing was paid, so nothing is booked. The nights are free again.');
     }
 
     public function show(#[CurrentUser] User $user, Reviews $reviews, Nights $nights, int $id): Response|RedirectResponse
