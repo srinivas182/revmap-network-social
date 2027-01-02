@@ -83,3 +83,14 @@ it('uses the row of the amount itself, and the next row one dollar above it', fu
 it('is only for the money team', function (): void {
     $this->actingAs(User::factory()->create())->get('/admin/packages/home/new')->assertNotFound();
 });
+
+it('lets the owner of land and of a rural home use the packages for homes, when they have none of their own', function (): void {
+    $make = fn (string $name, array $kinds): Product => Product::query()->create(['kind' => Kind::Listing, 'name' => $name, 'is_on' => true, 'position' => 1, 'rule' => ['campaign' => 'extended_sale', 'first' => 100, 'for' => 'seller', 'kinds' => $kinds]]);
+    Product::query()->delete();
+    $make('Homes', ['residential']);
+    $make('Shops', ['commercial']);
+    $pick = fn (string $kind): ?string => PublishController::pick(Product::query()->get(), Campaign::ExtendedSale, false, $kind, 'seller')?->name;
+    expect($pick('land'))->toBe('Homes')->and($pick('rural'))->toBe('Homes')->and($pick('commercial'))->toBe('Shops')->and($pick('business'))->toBeNull();
+    $make('Land', ['land']);
+    expect($pick('land'))->toBe('Land')->and(PublishController::pick(Product::query()->get(), Campaign::ExtendedSale, true, 'land', 'seller'))->toBeNull();
+});

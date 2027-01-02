@@ -1,13 +1,11 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, router, usePage, useRemember } from '@inertiajs/react';
 import { BarnSign, BedDouble, Easel, HomeSign, HouseFull, HouseHeart, Megaphone, PeopleFull, Search, SearchFull, ShopSign, type LucideIcon } from '@/ui/icons';
-import { useState } from 'react';
 import { HomeGrid } from '@/pages/search/home-card';
 import type { Card } from '@/pages/search/types';
 import { Button, ButtonLink } from '@/ui/button';
 import { PlaceBox } from '@/ui/place-box';
 import { Section, SiteShell } from '@/ui/public/site-shell';
 import { ListAStay, Seek } from '@/pages/stays/seek';
-import { Say } from '@/pages/stays/say';
 import { audiences, stays as holidays } from './audiences';
 
 type Place = { slug: string; label: string; school?: boolean };
@@ -56,10 +54,11 @@ export default function Home({ stays: hasStays, homes, saved, art, search, plain
 
 function SearchCard({ plain }: { plain: boolean }) {
     const { hasStays } = usePage().props as unknown as { hasStays?: boolean };
-    const [kind, setKind] = useState('residential');
+    // Who looks at a result and comes back finds the search as it was.
+    const [kind, setKind] = useRemember('residential', 'kind');
     const isStay = kind === 'stays';
-    const [market, setMarket] = useState<(typeof markets)[number][0]>('buy');
-    const [typed, setTyped] = useState('');
+    const [market, setMarket] = useRemember<(typeof markets)[number][0]>('buy', 'market');
+    const [typed, setTyped] = useRemember('', 'typed');
     const agents = market === 'agents';
     const go = (words = typed) => {
         const said = words.trim();
@@ -70,7 +69,7 @@ function SearchCard({ plain }: { plain: boolean }) {
     return (
         <div className="mx-auto mt-7 rounded-2xl bg-white/97 p-4 shadow-xl sm:p-7">
             <div role="group" aria-label="Kind of property" className={`grid grid-flow-col justify-center auto-cols-[minmax(0,5rem)] sm:auto-cols-[7rem]`}>{(hasStays && !agents ? [...kinds, stays] : kinds).map(([key, label, Icon, colour]) => <button key={key} type="button" aria-label={label} aria-pressed={kind === key} onClick={() => { setKind(key); if (key === 'rural' && (market === 'rent' || market === 'let')) setMarket('buy'); }} className="grid justify-items-center gap-1.5"><span aria-hidden className={`relative grid size-12 place-items-center rounded-pill text-white ${colour} ${kind === key ? 'shadow-md' : ''}`}><Icon size={27} />{key === 'stays' && kind !== key && <span className="absolute -top-2 left-7 rounded-pill bg-[#fb0000] px-2 py-0.5 text-xs font-bold ring-2 ring-white">New</span>}</span><span className={`border-b-2 pb-1 ${kind === key ? 'border-ink font-bold' : 'border-transparent'}`}><span className="sm:hidden">{short[key] ?? label}</span><span className="max-sm:hidden">{label}</span></span></button>)}</div>
-            {isStay && <><div className="mx-auto mt-4 flex w-fit rounded-pill border border-line bg-[#ececec] p-0.5"><span aria-current="true" className="grid min-h-11 place-items-center rounded-pill bg-white px-5 font-bold shadow-sm">Find a stay</span><ListAStay className="grid min-h-11 place-items-center rounded-pill px-5 hover:underline">List a stay</ListAStay></div><div className="mt-4"><Seek />{plain && <Say />}</div></>}
+            {isStay && <><div className="mx-auto mt-4 flex w-fit rounded-pill border border-line bg-[#ececec] p-0.5"><span aria-current="true" className="grid min-h-11 place-items-center rounded-pill bg-white px-5 font-bold shadow-sm">Find a stay</span><ListAStay className="grid min-h-11 place-items-center rounded-pill px-5 hover:underline">List a stay</ListAStay></div><div className="mt-4"><Seek say={plain ? '' : undefined} /></div></>}
             {!isStay && <><div role="group" aria-label="What you want to do" className="mx-auto mt-4 flex w-fit max-w-full rounded-pill border border-line bg-[#ececec] p-0.5">{markets.filter(([key]) => kind !== 'rural' || agents || (key !== 'rent' && key !== 'let')).map(([key, label]) => <button key={key} type="button" aria-pressed={market === key} onClick={() => setMarket(key)} className={`min-h-11 rounded-pill px-2.5 min-[24rem]:px-3 sm:px-6 ${market === key ? 'bg-white font-bold shadow' : ''}`}>{label}</button>)}</div>
             <div className="mt-4 flex items-center rounded-pill border border-line-strong bg-white p-1.5 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-action">
                 <PlaceBox<Place> label={agents ? 'Agent, agency or suburb' : 'Suburb, postcode or school'} hideLabel className="flex-1" value={typed} onChange={setTyped} placeholder={agents ? 'Agent, agency or suburb' : 'Suburb, Postcode or School'} address={agents ? '/places/suburbs' : '/places/suburbs?schools=1'} words={(one) => one.label} onEnter={() => go()}

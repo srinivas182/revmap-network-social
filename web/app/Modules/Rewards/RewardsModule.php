@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Rewards;
 
 use App\Modules\Ledger\Contracts\ComingMoney;
+use App\Modules\Ledger\Contracts\Explains;
 use App\Modules\Rewards\Contracts\BonusPlan;
 use App\Modules\Rewards\Contracts\Earnings;
 use App\Modules\Rewards\Contracts\GivenAway;
@@ -113,5 +114,10 @@ final class RewardsModule extends Module
     public function samples(): string
     {
         return RewardsSamples::class;
+    }
+
+    public function boot(): void
+    {
+        app()->tag(RewardReasons::class, Explains::class);
     }
 }

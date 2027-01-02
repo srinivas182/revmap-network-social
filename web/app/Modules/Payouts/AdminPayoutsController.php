@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Payouts;
 
 use App\Models\User;
+use App\Modules\Ledger\Contracts\Ledger;
 use App\Platform\Audit\Audit;
 use App\Platform\Support\Sheet;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -18,7 +19,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** For SRE: one person prepares payments, another agrees, and everyone sees how far they are. */
 final class AdminPayoutsController
 {
-    public function __construct(private readonly Cashier $cashier, private readonly Signs $signs, private readonly Ways $ways) {}
+    public function __construct(private readonly Cashier $cashier, private readonly Signs $signs, private readonly Ways $ways, private readonly Ledger $ledger) {}
 
     public function index(#[CurrentUser] User $user): Response
     {
@@ -190,6 +191,6 @@ final class AdminPayoutsController
     /** @return array<string, mixed> */
     private function told(Withdrawal $one): array
     {
-        return ['id' => $one->id, 'way' => $one->way, 'number' => $one->number(), 'name' => $one->user->name ?? 'A closed account', 'email' => $one->user?->email, 'to' => $one->to['name'], 'bankEnd' => mb_substr($one->to['number'], -3), 'abn' => $one->to['abn'], 'gross' => $one->gross, 'gst' => $one->gst_on_top ? $one->gst : 0, 'held' => $one->held, 'net' => $one->net, 'status' => $one->status, 'label' => $one->label(), 'reason' => $one->reason, 'at' => $one->created_at->toIso8601String(), 'signs' => in_array($one->status, ['asked', 'prepared'], true) ? $this->signs->of($one) : []];
+        return ['id' => $one->id, 'way' => $one->way, 'number' => $one->number(), 'name' => $one->user->name ?? 'A closed account', 'email' => $one->user?->email, 'to' => $one->to['name'], 'bankEnd' => mb_substr($one->to['number'], -3), 'abn' => $one->to['abn'], 'gross' => $one->gross, 'gst' => $one->gst_on_top ? $one->gst : 0, 'held' => $one->held, 'net' => $one->net, 'status' => $one->status, 'label' => $one->label(), 'parts' => $one->status === 'cancelled' ? [] : ($this->ledger->madeOf($one->user_id, ["payout:{$one->id}"])["payout:{$one->id}"] ?? []), 'reason' => $one->reason, 'at' => $one->created_at->toIso8601String(), 'signs' => in_array($one->status, ['asked', 'prepared'], true) ? $this->signs->of($one) : []];
     }
 }

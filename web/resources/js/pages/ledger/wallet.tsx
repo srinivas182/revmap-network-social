@@ -6,7 +6,7 @@ import { Card, Empty, PageTitle } from '@/ui/card';
 import { ColumnChart } from '@/ui/charts';
 import { KpiGrid } from '@/ui/kpi';
 
-export type Movement = { number: string; at: string; title: string; words: string; cents: number; left: number };
+export type Movement = { number: string; at: string; title: string; words: string; why: string[]; cents: number; left: number };
 type Coming = { title: string; about: string; cents: number; on: string | null; isHeld: boolean };
 type Props = { canMove: boolean; leaving: number; available: number; pending: number; check: number; paid: number; coming: Coming[]; rows: Movement[]; month: string; months: { at: string; money: number }[]; statements: { key: string; label: string; isOver: boolean }[] };
 
@@ -42,7 +42,7 @@ export default function Wallet({ canMove, leaving, available, pending, check, pa
 }
 
 export function Movements({ rows }: { rows: Movement[] }) {
-    return <ul>{rows.map((one, index) => <li key={`${one.number}${index}`} className="flex items-start gap-4 border-t border-line py-3.5 first:border-0 first:pt-0"><span className="min-w-0 flex-1"><strong className="block font-semibold">{one.title}</strong><span className="block wrap-anywhere">{one.words}</span><span className="text-sm text-ink-soft">{formatDateTime(one.at)}, {one.number}</span></span><span className="shrink-0 text-right"><strong className={`block text-lg ${one.cents < 0 ? 'text-bad' : 'text-good'}`}>{one.cents > 0 ? '+' : ''}{formatMoney(one.cents)}</strong><span className="text-sm text-ink-soft">{formatMoney(one.left)}</span></span></li>)}</ul>;
+    return <ul>{rows.map((one, index) => <li key={`${one.number}${index}`} className="flex items-start gap-4 border-t border-line py-3.5 first:border-0 first:pt-0"><span className="min-w-0 flex-1"><strong className="block font-semibold">{one.title}</strong><span className="block wrap-anywhere">{one.words}</span>{one.why.map((why) => <span key={why} className="block text-sm font-medium wrap-anywhere">{why}</span>)}<span className="text-sm text-ink-soft">{formatDateTime(one.at)}, {one.number}</span></span><span className="shrink-0 text-right"><strong className={`block text-lg ${one.cents < 0 ? 'text-bad' : 'text-good'}`}>{one.cents > 0 ? '+' : ''}{formatMoney(one.cents)}</strong><span className="text-sm text-ink-soft">{formatMoney(one.left)}</span></span></li>)}</ul>;
 }
 
 

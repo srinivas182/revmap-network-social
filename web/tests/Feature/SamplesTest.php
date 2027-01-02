@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Modules\Offers\OffersSamples;
+use App\Modules\Offers\Round;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Samples\Cast;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +36,14 @@ it('fills a test server once, and every login opens its first page', function ()
     $adverts = DB::table('adverts')->count();
     $this->artisan('platform:samples --update')->assertSuccessful();
     expect(DB::table('adverts')->count())->toBe($adverts);
+
+    // A tester always finds one offer to change, also after the time of the first one is over.
+    $open = fn () => Round::query()->where('status', 'open')->whereHas('offers', fn ($offer) => $offer->whereHas('user', fn ($user) => $user->where('email', 'buyer@sample.test')))->sole();
+    $first = $open();
+    $first->update(['status' => 'stopped']);
+    app(OffersSamples::class)->add();
+    app(OffersSamples::class)->add();
+    expect($open()->id)->not->toBe($first->id)->and($open()->ends_at->gt(now()->addDays(10)))->toBeTrue();
 
     foreach (Cast::logins() as $email) {
         $this->post('/login', ['email' => $email]);

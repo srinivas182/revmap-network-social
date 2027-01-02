@@ -234,7 +234,7 @@ final class PublishController
      */
     private static function sellerMayBuy(Collection $products, array $home): bool
     {
-        return $products->contains(fn (Product $one): bool => $one->rules()->sells('seller') && $one->rules()->fits($home['rental'], $home['kind']));
+        return self::fitting($products->filter(fn (Product $one): bool => $one->rules()->sells('seller')), $home['rental'], $home['kind'])->isNotEmpty();
     }
 
     /** Some packages are only for sellers, or only for agents. */
@@ -250,7 +250,28 @@ final class PublishController
      */
     public static function pick(Collection $products, Campaign $campaign, bool $rental, string $kind, ?string $for = null): ?Product
     {
-        return $products->filter(fn (Product $one): bool => $one->rules()->campaign === $campaign && $one->rules()->fits($rental, $kind) && $one->rules()->sells($for))->sortByDesc(fn (Product $one): int => ($one->rules()->kinds === [] ? 0 : 2) + ($one->rules()->for === null ? 0 : 1))->first();
+        return self::fitting($products->filter(fn (Product $one): bool => $one->rules()->campaign === $campaign && $one->rules()->sells($for)), $rental, $kind)->sortByDesc(fn (Product $one): int => ($one->rules()->kinds === [] ? 0 : 2) + ($one->rules()->for === null ? 0 : 1))->first();
+    }
+
+    /**
+     * Land and rural homes use the packages for homes when they have none of their own. Otherwise nobody could list them.
+     *
+     * @param  Collection<int, Product>  $products
+     * @return Collection<int, Product>
+     */
+    private static function fitting(Collection $products, bool $rental, string $kind): Collection
+    {
+        foreach (match ($kind) {
+            'land' => ['land', 'residential', 'commercial'], 'rural' => ['rural', 'residential'], default => [$kind],
+        } as $one) {
+            $found = $products->filter(fn (Product $product): bool => $product->rules()->fits($rental, $one));
+
+            if ($found->isNotEmpty()) {
+                return $found;
+            }
+        }
+
+        return $products->take(0);
     }
 
     /** @return array<int, int> home => a price typed only to work out the fee */

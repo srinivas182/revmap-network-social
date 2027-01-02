@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Referrals;
 
+use App\Modules\Ledger\Contracts\Explains;
 use App\Platform\Features\Feature;
 use App\Platform\Features\Features;
 use App\Platform\Http\Middleware\EnsureAgencyMay;
@@ -98,5 +99,10 @@ final class ReferralsModule extends Module
     public function samples(): string
     {
         return ReferralsSamples::class;
+    }
+
+    public function boot(): void
+    {
+        app()->tag(BonusReasons::class, Explains::class);
     }
 }

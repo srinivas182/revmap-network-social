@@ -43,7 +43,7 @@ export function Walk({ at, address, photos, parts, part, first, keeper, done }: 
     const words = typeof one?.mark === 'number' ? (one.mark >= 3 ? item?.best : item?.worst) : null;
     if (!item) return null;
     return (
-        <section aria-label={`${parts[part]?.title}: ${address}`} className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-surface lg:static lg:z-auto lg:grid lg:h-[calc(100dvh-9.5rem)] lg:min-h-150 lg:grid-cols-[1fr_27rem] lg:rounded-3xl lg:border lg:border-line lg:shadow-sm">
+        <section data-full aria-label={`${parts[part]?.title}: ${address}`} className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-surface lg:static lg:z-auto lg:grid lg:h-[calc(100dvh-9.5rem)] lg:min-h-150 lg:grid-cols-[1fr_27rem] lg:rounded-3xl lg:border lg:border-line lg:shadow-sm">
             <input ref={camera} type="file" accept="image/*" capture="environment" multiple className="hidden" aria-hidden tabIndex={-1} onChange={(event) => { void took(event.target.files, shooting.current).then(() => { if (camera.current) camera.current.value = ''; }); }} />
             <div className="relative min-h-0 flex-1 overflow-hidden bg-[#14263f] lg:h-full">
                 {picture ? <img src={picture} alt="" className="absolute inset-0 size-full object-cover transition-[transform,object-position] duration-700 ease-out" style={{ objectPosition: `${x}% ${y}%`, transformOrigin: `${x}% ${y}%`, transform: `scale(${near})` }} />

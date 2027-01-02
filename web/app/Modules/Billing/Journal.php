@@ -23,6 +23,11 @@ final class Journal implements Receipts
         return array_values(Bill::query()->with(['lines.product', 'payer'])->where(['status' => 'paid', 'kind' => $kind])->where('total', '>', 0)->whereBetween('paid_at', [$from, $to])->orderByDesc('paid_at')->limit($most)->get()->reverse()->map($this->read(...))->all());
     }
 
+    public function numbers(array $billIds): array
+    {
+        return Bill::query()->whereKey($billIds)->whereNotNull('number')->pluck('number', 'id')->map(strval(...))->all();
+    }
+
     public function forHome(int $listingId): int
     {
         // An owner can take a paid package to another agent. The money goes with it.

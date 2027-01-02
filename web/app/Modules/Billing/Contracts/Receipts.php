@@ -11,6 +11,12 @@ interface Receipts
 {
     public function find(int $billId): ?Receipt;
 
+    /**
+     * @param  list<int>  $billIds
+     * @return array<int, string> bill => the number on the invoice
+     */
+    public function numbers(array $billIds): array;
+
     /** @return list<Receipt> oldest first */
     public function between(CarbonImmutable $from, CarbonImmutable $to, string $kind, int $most = 500): array;
 

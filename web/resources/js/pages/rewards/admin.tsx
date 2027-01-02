@@ -11,6 +11,14 @@ export type Row = { id: number; who: string; name: string | null; about: string;
 type State = { key: string; label: string; money: number; total: number };
 type Props = { show: string; states: State[]; weeks: { at: string; sre: number; people: number }[]; who: { label: string; value: number }[]; rewards: Row[]; older: string | null; newer: string | null; rules: number };
 
+/** What each list is for, in one look. */
+const told: Record<string, string> = {
+    waiting: 'These wait for the sale, or for the days after it. Nobody can take this money yet. A payment of a home makes a payout only after the home is sold, or after the package is over.',
+    ready: 'The sale and the waiting days are over. This money is in the wallet of the member, and they can ask for it.',
+    kept: 'The part of a payment that SRE keeps: its own admin fee, a level where nobody stands (nobody invited that person), and a part that nobody earned. It is never paid out.',
+    cancelled: 'The customer got the money back, or a person at SRE said no.',
+};
+
 export const tones: Record<string, Tone> = { check: 'warn', waiting: 'info', ready: 'good', cancelled: 'bad', kept: 'plain' };
 
 export default function Rewards({ show, states, weeks, who, rewards, older, newer, rules }: Props) {
@@ -27,7 +35,7 @@ export default function Rewards({ show, states, weeks, who, rewards, older, newe
             ]} />
             {any && <div className="mb-4 grid gap-4 lg:mb-5 lg:grid-cols-[1.6fr_1fr] lg:gap-5"><Card title="For people, by week" note="12 weeks, in dollars"><ColumnChart title="For people, by week" name="Dollars" labels={weeks.map((one) => formatDay(one.at))} values={weeks.map((one) => Math.round(one.people / 100))} /></Card><Card title="Who earns" note="in dollars">{who.length > 0 ? <RankBars items={who} /> : <p className="text-ink-soft">Nobody yet.</p>}</Card></div>}
             <nav aria-label="Show" className="mb-3 flex gap-2 overflow-x-auto pb-1">{states.map((one) => <Link key={one.key} href={`/admin/rewards?show=${one.key}`} preserveScroll aria-current={one.key === show ? 'page' : undefined} className={`inline-flex min-h-11 items-center rounded-pill px-4 font-medium whitespace-nowrap ${one.key === show ? 'bg-action text-white' : 'border border-line-strong bg-surface'}`}>{one.label} {formatNumber(one.total)}</Link>)}</nav>
-            <Card><DataTable caption="Rewards" rows={rewards} rowKey={(one) => one.id} empty={<Empty title={show === 'check' ? 'Nothing to check' : 'Nothing here'}>{show === 'check' ? 'A reward comes here when the rule asks for a yes, or when something looks wrong.' : 'Rewards come when customers pay.'}</Empty>} columns={[
+            <Card>{told[show] && <p className="mb-4 rounded-control bg-canvas px-4 py-3">{told[show]}</p>}<DataTable caption="Rewards" rows={rewards} rowKey={(one) => one.id} empty={<Empty title={show === 'check' ? 'Nothing to check' : 'Nothing here'}>{show === 'check' ? 'A reward comes here when the rule asks for a yes, or when something looks wrong.' : 'Rewards come when customers pay.'}</Empty>} columns={[
                 { key: 'who', label: 'Who', cell: (one) => <Link href={`/admin/rewards/${one.id}`} className="inline-flex min-h-11 flex-col justify-center font-semibold text-action-dark hover:underline">{one.name ?? one.who}{one.name && <span className="font-normal text-ink-soft">{one.who}</span>}</Link> }, { key: 'about', label: 'For', cell: (one) => <span>{one.about}<span className="block text-ink-soft">Paid {formatDateTime(one.paidAt)}</span></span> },
                 { key: 'left', label: 'Amount', right: true, cell: (one) => <strong>{formatMoney(one.left)}</strong> }, { key: 'state', label: 'Now', cell: (one) => one.signs.length > 0 ? <span className="flex flex-wrap gap-1.5">{one.signs.map((sign) => <Badge key={sign} tone="bad">{sign}</Badge>)}</span> : <Badge tone={tones[one.status]}>{one.status === 'waiting' ? (one.readyOn ? `Ready ${formatDateTime(one.readyOn)}` : 'Waits for the sale') : one.label}</Badge> },
             ]} />

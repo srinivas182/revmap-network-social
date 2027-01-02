@@ -6,9 +6,9 @@ import { Button, ButtonLink } from '@/ui/button';
 import { Badge, Card, Empty, Notice, PageTitle } from '@/ui/card';
 import { TextField } from '@/ui/field';
 import { KpiGrid } from '@/ui/kpi';
-import { stateTone, SumLines, type Sum } from './parts';
+import { stateTone, Purpose, SumLines, type Part, type Sum } from './parts';
 
-type Payment = Omit<Sum, 'why'> & { id: number; way: string; number: string; status: string; label: string; bankEnd: string; at: string; from: string | null; paidAt: string | null; reason: string | null; papers: { id: number; number: string; label: string }[] };
+type Payment = Omit<Sum, 'why'> & { id: number; way: string; number: string; status: string; label: string; parts: Part[]; bankEnd: string; at: string; from: string | null; paidAt: string | null; reason: string | null; papers: { id: number; number: string; label: string }[] };
 type Stripe = { isReady: boolean; isStarted: boolean; note: string | null };
 type Props = { way: string; stripe: Stripe | null; available: number; leaving: number; least: number; most: number; days: number; year: { net: number; held: number; gst: number }; details: { status: string; reason: string | null; name: string; kind: string; abn: string | null; gst: boolean; bankEnd: string; from: string | null } | null; payments: Payment[] };
 
@@ -78,6 +78,7 @@ function PaymentRow({ one }: { one: Payment }) {
             {one.from && <p className="mt-1">Goes from {formatDateTime(one.from)}, because your {one.way === 'stripe' ? 'Stripe' : 'bank'} account is new.</p>}
             {(one.status === 'asked' || one.status === 'prepared') && <p className="mt-1 text-ink-soft">{one.status === 'asked' ? 'SRE has your request. One person prepares it, another agrees, and then it goes to your bank.' : 'One person at SRE prepared it. Another one must agree, and then it goes to your bank.'}</p>}
             {one.reason && <p className="mt-1">{one.reason}</p>}
+            <Purpose parts={one.parts} />
             {(one.papers.length > 0 || one.status === 'asked') && <div className="mt-3 grid gap-2.5 sm:grid-cols-2">{one.papers.map((paper) => <a key={paper.id} href={`/payout/papers/${paper.id}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-line-strong px-4 font-semibold hover:bg-canvas"><Download size={18} aria-hidden />{paper.label}</a>)}{one.status === 'asked' && <Button look="line" onClick={() => router.post(`/payout/${one.id}/cancel`, {}, { preserveScroll: true })}>Cancel</Button>}</div>}
         </li>
     );

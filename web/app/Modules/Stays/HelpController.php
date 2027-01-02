@@ -25,7 +25,17 @@ final class HelpController
         $typed = $request->validate(['words' => ['required', 'string', 'max:300']])['words'];
         $read = $reader->read($typed, $features->enabled('search.ai', $request->user()));
 
-        return redirect('/stays?'.http_build_query($read['query']))->with('stayWords', ['typed' => $typed, 'left' => $read['left']]);
+        $query = $read['query'];
+        $boxes = $request->validate(['place' => ['nullable', 'string', 'max:120'], 'arrive' => ['nullable', 'date_format:Y-m-d'], 'leave' => ['nullable', 'date_format:Y-m-d', 'after:arrive'], 'guests' => ['nullable', 'integer', 'between:1,30']]);
+
+        // What was chosen in the boxes counts, when the words do not say it.
+        if (! isset($query['arrive']) && isset($boxes['arrive'], $boxes['leave'])) {
+            $query = [...$query, 'arrive' => $boxes['arrive'], 'leave' => $boxes['leave']];
+        }
+
+        $query += array_filter(['place' => $boxes['place'] ?? null, 'guests' => $boxes['guests'] ?? null]);
+
+        return redirect('/stays?'.http_build_query($query))->with('stayWords', ['typed' => $typed, 'left' => $read['left']]);
     }
 
     public function draft(#[CurrentUser] User $user, Request $request, Drafter $drafter, int $id): JsonResponse

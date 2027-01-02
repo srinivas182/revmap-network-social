@@ -26,7 +26,7 @@ final class BillingController
 {
     public function __construct(private readonly CurrentRole $current, private readonly SeenBills $bills) {}
 
-    private const SHOW = ['homes' => [Kind::Listing, Kind::Offers, Kind::Boost, Kind::Featured], 'early' => [Kind::Early], 'subscription' => [Kind::Member, Kind::Stay], 'other' => [Kind::Advert, Kind::Credits, Kind::Referral]];
+    private const SHOW = ['homes' => [Kind::Listing, Kind::Offers, Kind::Boost, Kind::Featured], 'early' => [Kind::Early], 'subscription' => [Kind::Member, Kind::Stay], 'leads' => [Kind::Referral], 'other' => [Kind::Advert, Kind::Credits]];
 
     public function index(#[CurrentUser] User $user, Request $request, HomesToPublish $homes, Coming $coming): Response
     {

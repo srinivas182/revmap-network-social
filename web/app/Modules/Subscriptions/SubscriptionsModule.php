@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Subscriptions;
 
+use App\Modules\Ledger\Contracts\Explains;
 use App\Modules\Subscriptions\Contracts\Subscribers;
 use App\Modules\Subscriptions\Contracts\SubscriptionShares;
 use App\Platform\Features\Audience;
@@ -84,5 +85,10 @@ final class SubscriptionsModule extends Module
     public function schedule(Schedule $schedule): void
     {
         $schedule->command('subscriptions:look')->dailyAt('08:10')->timezone('Australia/Melbourne')->onOneServer();
+    }
+
+    public function boot(): void
+    {
+        app()->tag(SubscriptionReasons::class, Explains::class);
     }
 }

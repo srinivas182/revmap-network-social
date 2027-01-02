@@ -47,6 +47,18 @@ if (typeof window !== 'undefined') {
         if (!visit.prefetch && !visit.async) asked = { url: visit.url.href, isRead: visit.method === 'get', again: asked?.url === visit.url.href && asked.again };
     });
     router.on('success', () => { asked = null; });
+    // A line that went dead without a word would say "Saving" for ever. Then we stop, and say what to do. Sending files has all the time it needs.
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    router.on('start', (event) => {
+        const { visit } = event.detail;
+        if (visit.prefetch || visit.async || visit.forceFormData || visit.data instanceof FormData) return;
+        clearTimeout(wait);
+        wait = setTimeout(() => {
+            router.cancelAll({ async: false, prefetch: false });
+            say(visit.method === 'get' ? 'SRE did not answer in time. Please press it once more.' : 'SRE did not answer in time. What you typed is still here. Please press it once more.', 'bad');
+        }, visit.method === 'post' ? 90_000 : 40_000);
+    });
+    router.on('finish', (event) => { if (!event.detail.visit.async && !event.detail.visit.prefetch) clearTimeout(wait); });
     router.on('networkError', () => {
         const last = asked;
         if (leaving || last === null) return;

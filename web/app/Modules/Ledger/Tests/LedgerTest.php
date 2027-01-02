@@ -17,6 +17,7 @@ use App\Modules\Leads\Stage;
 use App\Modules\Ledger\Books;
 use App\Modules\Ledger\Contracts\Account;
 use App\Modules\Ledger\Contracts\Balance;
+use App\Modules\Ledger\Contracts\Ledger;
 use App\Modules\Ledger\Posting;
 use App\Modules\Listings\Listing;
 use App\Modules\Listings\Listings;
@@ -238,4 +239,23 @@ it('lets a member ask once about a no, and another person looks again', function
     $this->actingAs($two)->post("/admin/rewards/{$reward->id}/again", ['ok' => true, 'reason' => 'We found the link.'])->assertSessionHasNoErrors();
     expect($reward->refresh()->status)->toBe('ready')->and(app(Books::class)->of($this->ivy->id)['ready'])->toBe(6000);
     ($this->agrees)();
+});
+
+it('says what a payment to the bank is made of: the oldest money leaves first', function (): void {
+    $user = User::factory()->create();
+    $books = app(Ledger::class);
+    $give = fn (string $topic, int $cents) => $books->stand($topic, [new Balance(Account::Ready, $cents, $user->id, "For {$topic}"), new Balance(Account::Sre, -$cents)], 'in', 'x');
+    $pay = fn (int $id, int $cents) => $books->stand("payout:{$id}", $cents === 0 ? [] : [new Balance(Account::Ready, -$cents, $user->id), new Balance(Account::Leaving, $cents, $user->id)], $cents === 0 ? 'returned' : 'out', 'x');
+    $made = fn (int $id): array => array_map(fn (array $one): array => [$one['words'], $one['cents']], $books->madeOf($user->id, ["payout:{$id}"])["payout:{$id}"] ?? []);
+
+    $give('a', 1000);
+    $give('b', 500);
+    $pay(1, 1200);
+    $pay(2, 300);
+    expect($made(1))->toBe([['For a', 1000], ['For b', 200]])->and($made(2))->toBe([['For b', 300]]);
+    // The first one came back. The next payment takes the same money again, and a refund later changes nothing that was paid.
+    $pay(1, 0);
+    $pay(3, 1100);
+    $give('a', 400);
+    expect($made(1))->toBe([])->and($made(3))->toBe([['For a', 1000], ['For b', 100]]);
 });

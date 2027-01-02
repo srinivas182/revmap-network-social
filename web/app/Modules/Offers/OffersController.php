@@ -37,7 +37,7 @@ final class OffersController
     public function index(#[CurrentUser] User $user, HomeOwners $owners): Response
     {
         $sells = in_array($this->current->get()?->role, [Role::Agent, Role::Agency, Role::Staff, Role::Seller], true);
-        $mine = Offer::query()->with(['round', 'versions'])->where('user_id', $user->id)->latest('id')->limit(50)->get();
+        $mine = Offer::query()->with(['round', 'versions'])->where('user_id', $user->id)->latest('id')->limit(50)->get()->sortByDesc(fn (Offer $one): bool => $one->round->status === 'open')->values();
         $homes = $sells ? $this->homes->sales($user, $this->current->get()) : [];
         $rounds = $sells ? Round::query()->with('offers.versions')->where(fn (Builder $any) => $any->whereIn('listing_id', [...array_keys($homes), ...$owners->homes($user->id)])->orWhere('opened_by', $user->id)->orWhereJsonContains('helpers', $user->id))->orderByRaw("status in ('open', 'agreed') desc")->orderByDesc('ends_at')->limit(100)->get()->filter(fn (Round $one): bool => $this->view->isHost($user, $this->current->get(), $one->listing_id)) : collect();
         $busy = $rounds->whereIn('status', ['open', 'agreed'])->pluck('listing_id')->all();

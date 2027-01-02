@@ -39,7 +39,7 @@
 </table>
 <table class="lines">
     <tr><th>Date</th><th>What</th><th class="right">Amount</th><th class="right">Available</th></tr>
-    @forelse($statement->rows as $row)<tr><td class="soft" style="white-space: nowrap">{{ $day($row['at']) }}<br>{{ $row['number'] }}</td><td><strong>{{ $row['title'] }}</strong><br>{{ $row['words'] }}</td><td class="right">{{ $money($row['cents']) }}</td><td class="right">{{ $money($row['left']) }}</td></tr>
+    @forelse($statement->rows as $row)<tr><td class="soft" style="white-space: nowrap">{{ $day($row['at']) }}<br>{{ $row['number'] }}</td><td><strong>{{ $row['title'] }}</strong><br>{{ $row['words'] }}@foreach($row['why'] as $why)<br><span class="soft">{{ $why }}</span>@endforeach</td><td class="right">{{ $money($row['cents']) }}</td><td class="right">{{ $money($row['left']) }}</td></tr>
     @empty<tr><td colspan="4">Nothing happened in this time.</td></tr>@endforelse
 </table>
 <p class="foot soft">Rewards that are pending or being checked are not on this statement. This is not a tax invoice.</p>
