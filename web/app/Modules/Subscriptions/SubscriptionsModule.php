@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Subscriptions;
 
 use App\Modules\Ledger\Contracts\Explains;
+use App\Modules\Ledger\Contracts\MoreComing;
 use App\Modules\Subscriptions\Contracts\Subscribers;
 use App\Modules\Subscriptions\Contracts\SubscriptionShares;
 use App\Platform\Features\Audience;
@@ -90,5 +91,6 @@ final class SubscriptionsModule extends Module
     public function boot(): void
     {
         app()->tag(SubscriptionReasons::class, Explains::class);
+        app()->tag(ComingShares::class, MoreComing::class);
     }
 }

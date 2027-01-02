@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use stdClass;
 
 /** Everything about subscriptions on one page of HQ: prices, free days, shares and who pays. */
 final readonly class AdminController
@@ -43,9 +44,24 @@ final readonly class AdminController
             'counts' => array_map(fn (string $key): int => (int) ($counts[$key] ?? 0), array_combine(array_keys(Subscription::STATES), array_keys(Subscription::STATES))), 'running' => $running, 'states' => Subscription::STATES,
             'months' => array_map(fn (int $ago): array => ['at' => $month = now('Australia/Melbourne')->startOfMonth()->subMonthsNoOverflow($ago)->format('Y-m'), 'total' => (int) ($months[$month] ?? 0)], range(5, 0)),
             'given' => (int) DB::table('subscription_parts')->sum('cents'), 'came' => (int) DB::table('subscription_payments')->sum('divided'),
+            'paid' => $this->paid(),
             'find' => $find, 'state' => $state, 'page' => $page->currentPage(), 'pages' => $page->lastPage(), 'found' => $page->total(),
             'people' => array_map(fn (Subscription $one): array => ['id' => $one->id, 'user' => $one->user_id, 'name' => $one->user->name, 'email' => $one->user->email, 'plan' => $one->plan->name, 'status' => $one->status, 'cycle' => $one->cycle, 'stops' => $one->stops, 'until' => $one->until()->toDateString()], $page->items()),
         ]);
+    }
+
+    /** @return list<array<string, mixed>> the last payments, and who gets what of each */
+    private function paid(): array
+    {
+        $rows = DB::table('subscription_payments')->join('subscriptions', 'subscriptions.id', '=', 'subscription_id')->join('users', 'users.id', '=', 'subscriptions.user_id')->join('bills', 'bills.id', '=', 'bill_id')
+            ->latest('subscription_payments.paid_at')->limit(20)->get(['subscription_payments.id', 'divided', 'subscription_payments.paid_at', 'ready_at', 'users.name', 'bill_id', 'bills.number']);
+        $parts = DB::table('subscription_parts')->leftJoin('users', 'users.id', '=', 'user_id')->whereIn('subscription_payment_id', $rows->pluck('id'))->orderBy('level')->get(['subscription_payment_id', 'level', 'share', 'cents', 'users.name', 'user_id'])->groupBy('subscription_payment_id');
+
+        return array_values($rows->map(fn (stdClass $one): array => [
+            'id' => (int) $one->id, 'name' => $one->name, 'number' => $one->number, 'bill' => (int) $one->bill_id, 'divided' => (int) $one->divided, 'at' => $one->paid_at, 'readyAt' => $one->ready_at, 'isReady' => now()->gte((string) $one->ready_at),
+            'kept' => (int) $one->divided - (int) ($parts[$one->id] ?? collect())->sum('cents'),
+            'parts' => array_values(($parts[$one->id] ?? collect())->map(fn (stdClass $part): array => ['level' => (int) $part->level, 'share' => (int) $part->share, 'cents' => (int) $part->cents, 'name' => $part->name, 'user' => $part->user_id])->all()),
+        ])->all());
     }
 
     public function plan(Request $request, ?int $id = null): RedirectResponse

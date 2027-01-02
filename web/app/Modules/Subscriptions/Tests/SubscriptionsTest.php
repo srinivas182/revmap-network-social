@@ -243,3 +243,39 @@ it('uses the percentages of the plan when it has its own', function (): void {
     $this->actingAs($hq)->put("/admin/subscriptions/plans/{$plan->id}", $form)->assertSessionHasNoErrors();
     expect($plan->refresh()->split)->toBeNull()->and((int) DB::table('subscription_parts')->where('level', 1)->value('share'))->toBe(3250);
 });
+
+it('shows who gets a part from the day of the payment, and asks nobody to pay twice', function (): void {
+    $this->withoutMiddleware(EnsureRecentSignIn::class);
+    $this->actingAs($this->noah)->get('/subscription')->assertInertia(fn ($page) => $page->where('one.renews', false));
+    $this->post('/subscription', ['cycle' => 'year'], ['X-Inertia' => 'true']);
+    ($this->pay)();
+
+    // The year goes on by itself.
+    $this->get('/subscription')->assertInertia(fn ($page) => $page->where('one.renews', true)->where('one.more', null));
+    $this->post('/subscription', ['cycle' => 'year'])->assertSessionHasErrors('cycle');
+    $this->put('/subscription', ['stops' => true]);
+    $this->post('/subscription', ['cycle' => 'year'], ['X-Inertia' => 'true'])->assertStatus(409);
+
+    app(Features::class)->change('wallet.on', Audience::Everyone, 'test');
+    // Who invited Noah sees it while it waits: whose, which level, how much of what, and the invoice.
+    $this->up[1]->forceFill(['last_role' => (string) app(People::class)->add($this->up[1], Role::Socialiser, null, 'active')->id])->save();
+    $coming = $this->actingAs($this->up[1])->get('/wallet')->assertOk()->inertiaProps('coming');
+    expect($coming)->toHaveCount(1)->and($coming[0]['cents'])->toBe(8909)->and($coming[0]['about'])->toStartWith('Introduction, subscription of Noah, level 1: 20% of $445.45')->and($coming[0]['on'])->not->toBeNull();
+
+    // HQ sees all six levels, and what stays with SRE.
+    $hq = User::factory()->create(['is_staff' => true, 'staff_areas' => null]);
+    $paid = $this->actingAs($hq)->get('/admin/subscriptions')->assertOk()->inertiaProps('paid');
+    expect($paid)->toHaveCount(1)->and($paid[0]['name'])->toBe('Noah Reid')->and($paid[0]['parts'])->toHaveCount(6)->and($paid[0]['kept'] + array_sum(array_column($paid[0]['parts'], 'cents')))->toBe($paid[0]['divided']);
+});
+
+it('asks a new agent to pay first when HQ sets the free days to 0, and takes no day from anybody who has them', function (): void {
+    $this->actingAs($this->noah)->get('/subscription')->assertInertia(fn ($page) => $page->where('one.left', 30));
+    Plan::query()->where('name', 'Agent')->sole()->update(['trial_days' => 0]);
+    $this->get('/subscription')->assertInertia(fn ($page) => $page->where('one.left', 30));
+    $this->get('/dashboard')->assertOk();
+
+    $new = User::factory()->create(['name' => 'Ada New']);
+    $new->forceFill(['last_role' => (string) app(People::class)->add($new, Role::Agent, null, 'active')->id])->save();
+    $this->actingAs($new)->get('/dashboard')->assertRedirect('/subscription');
+    $this->get('/subscription')->assertOk()->assertInertia(fn ($page) => $page->where('one.left', 0)->where('isLocked', true));
+});

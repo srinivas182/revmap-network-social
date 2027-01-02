@@ -7,6 +7,7 @@ namespace App\Modules\Ledger;
 use App\Models\User;
 use App\Modules\Ledger\Contracts\ComingMoney;
 use App\Modules\Ledger\Contracts\Ledger;
+use App\Modules\Ledger\Contracts\MoreComing;
 use App\Platform\Features\Features;
 use App\Platform\Support\Sheet;
 use Carbon\CarbonImmutable;
@@ -27,10 +28,25 @@ final class WalletController
 
         return Inertia::render('ledger/wallet', [
             'available' => $sums['ready'], 'pending' => $sums['pending'], 'check' => $sums['check'], 'paid' => $sums['paid'], 'leaving' => $sums['leaving'], 'canMove' => $features->enabled('module.payouts', $user),
-            'coming' => $coming->for($user->id), 'rows' => array_slice(array_reverse(Statement::of($user->id, $month)->rows), 0, 60), 'month' => $month->label,
+            'coming' => $this->coming($user->id, $coming), 'rows' => array_slice(array_reverse(Statement::of($user->id, $month)->rows), 0, 60), 'month' => $month->label,
             'months' => array_map(fn (Period $one): array => ['at' => $one->key, 'money' => array_sum(array_map(fn (array $row): int => $row['cents'], array_filter(Statement::of($user->id, $one)->rows, fn (array $row): bool => ! in_array($row['title'], ['Paid to you', 'Moved to your bank', 'Came back to your wallet'], true))))], $six),
             'statements' => $this->statements($user->id),
         ]);
+    }
+
+    /** @return list<array{title: string, about: string, cents: int, on: string|null, isHeld: bool}> the soonest first, and last what waits for a sale */
+    private function coming(int $userId, ComingMoney $rewards): array
+    {
+        $all = $rewards->for($userId);
+
+        foreach (app()->tagged(MoreComing::class) as $one) {
+            assert($one instanceof MoreComing);
+            $all = [...$all, ...$one->for($userId)];
+        }
+
+        usort($all, fn (array $a, array $b): int => [$a['isHeld'], $a['on'] === null, strtotime($a['on'] ?? 'now')] <=> [$b['isHeld'], $b['on'] === null, strtotime($b['on'] ?? 'now')]);
+
+        return $all;
     }
 
     public function statement(#[CurrentUser] User $user, string $key): Response

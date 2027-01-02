@@ -70,6 +70,11 @@ final readonly class Subscriptions implements Subscribers
     /** The agency pays for its agents, so its subscription counts for them. */
     public function isLocked(User $user, RoleContext $role): bool
     {
+        // The free days run from the first day at work, also for somebody who never opens the page of the subscription.
+        if ($role->approved && ! $this->isCovered($role) && ! Subscription::query()->where('user_id', $user->id)->exists()) {
+            $this->of($user, $role);
+        }
+
         return $role->approved && $this->settings->get('subscriptions.locks') !== false && $this->plan($this->isCovered($role) ? Role::Agency : $role->role) !== null && ! $this->mayPublish($this->isCovered($role) ? 0 : $user->id, $role->agencyId);
     }
 
@@ -77,6 +82,10 @@ final readonly class Subscriptions implements Subscribers
     {
         if ($one->status === 'active' && $one->cycle === 'year' && $cycle === 'month' && $one->until()->gt(Subscription::today())) {
             throw ValidationException::withMessages(['cycle' => 'Your year is paid already. Choose “Change to monthly after this year”, and nothing is lost.']);
+        }
+
+        if ($one->renews() && $one->cycle === $cycle) {
+            throw ValidationException::withMessages(['cycle' => "It is paid until {$one->until()->format('j F Y')}, and goes on by itself. You need not pay again."]);
         }
 
         $isMore = $cycle === 'year' && $one->mayGoYearly();

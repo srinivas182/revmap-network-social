@@ -25,7 +25,7 @@ final readonly class NeedsSubscription
             return $next($request);
         }
 
-        $words = $this->subscriptions->isCovered($role) ? 'The subscription of your agency has ended. The owner can start it again.' : 'Your subscription has ended. Choose monthly or yearly to go on.';
+        $words = $this->subscriptions->isCovered($role) ? 'The subscription of your agency has ended. The owner can start it again.' : ($this->subscriptions->of($user, $role)?->started_on === null ? 'Choose monthly or yearly to start. Your work pages open as soon as it is paid.' : 'Your subscription has ended. Choose monthly or yearly to go on.');
 
         return $request->expectsJson() && ! $request->header('X-Inertia') ? response()->json(['message' => $words], 402) : redirect('/subscription')->with('message', $words)->with('tone', 'bad');
     }
