@@ -111,6 +111,25 @@ final class TripsController
         return Inertia::location($this->stripe->page($one->load(['stay', 'guest']), $cents));
     }
 
+    /**
+     * The last answer to each question, when it was no: the guest reads it here too, and not only in the email.
+     *
+     * @return array<string, array{why: string|null, isLate: bool, on: string}>
+     */
+    private function answers(StayTrip $trip): array
+    {
+        $all = [];
+
+        foreach (Wish::query()->where('stay_trip_id', $trip->id)->orderBy('id')->get() as $one) {
+            $all[$one->kind] = in_array($one->status, ['no', 'gone'], true) ? ['why' => $one->words, 'isLate' => $one->status === 'gone', 'on' => $one->updated_at->toIso8601String()] : null;
+        }
+
+        $last = StayTrip::query()->where('extends_id', $trip->id)->latest('id')->first();
+        $all['longer'] = $last?->status === 'refused' ? ['why' => $last->words, 'isLate' => $last->words === null, 'on' => $last->updated_at->toIso8601String()] : null;
+
+        return array_filter($all);
+    }
+
     /** The guest pressed Back on the page of Stripe. That page is closed, so nobody can pay there any more, and the nights are free at once. */
     public function back(#[CurrentUser] User $user, int $id): RedirectResponse
     {
@@ -158,6 +177,7 @@ final class TripsController
 
         return Inertia::render('stays/trip', [
             'trip' => [...$this->card($trip), 'words' => $trip->words, 'paid' => $trip->paid, 'thread' => $trip->thread_id, 'isNear' => $trip->isNear(), 'rest' => $this->money->rest($trip), 'kept' => $trip->paid === null ? 0 : $this->money->kept($trip), 'endedByOwner' => $trip->ended_by_owner, 'early' => $trip->early_at, 'late' => $trip->late_at, 'isHere' => $trip->isHere(), 'problem' => StayTrip::WRONG[$trip->problem] ?? null, 'wasThere' => $trip->there_at !== null],
+            'answers' => $isSure ? $this->answers($trip) : [],
             'wishes' => $isSure ? Wish::query()->where(['stay_trip_id' => $trip->id, 'status' => 'asked'])->get()->map(fn (Wish $one): array => ['id' => $one->id, 'kind' => $one->kind, 'arrive' => $one->arrive?->toDateString(), 'leave' => $one->leave?->toDateString(), 'extra' => $one->extra])->values() : [],
             'offers' => ['early' => $isSure && $stay->early_price !== null && $trip->early_at === null && $trip->arrive->greaterThanOrEqualTo(Nights::today()) ? ['at' => $stay->early_from, 'price' => $stay->early_price] : null, 'late' => $isSure && $stay->late_price !== null && $trip->late_at === null && $trip->leave->greaterThanOrEqualTo(Nights::today()) ? ['at' => $stay->late_until, 'price' => $stay->late_price] : null],
             'taken' => $isSure && $trip->arrive->greaterThan(Nights::today()) ? array_values(array_filter($nights->taken($stay), fn (string $day): bool => $day < $trip->arrive->toDateString() || $day >= $trip->leave->toDateString())) : [], 'wrong' => StayTrip::WRONG,

@@ -470,6 +470,10 @@ it('asks to come early and to leave late, and only a yes changes the price', fun
     expect(($this->props)('/host/guests')['wishes'])->toHaveCount(2);
     $this->post("/host/wishes/{$early->id}", ['yes' => false, 'words' => 'The cleaner is there'])->assertSessionHasNoErrors();
     $this->post("/host/wishes/{$late->id}", ['yes' => true])->assertSessionHasNoErrors();
+    // The guest reads the no and the reason with the trip, until the next question.
+    $answers = fn (): array => $this->actingAs($this->mia)->get("/trips/{$trip->id}")->viewData('page')['props']['answers'];
+    expect($answers())->toHaveKeys(['early'])->not->toHaveKey('late')->and($answers()['early'])->toMatchArray(['why' => 'The cleaner is there', 'isLate' => false]);
+    $this->actingAs($this->emily);
     expect($trip->refresh()->only(['early_at', 'late_at', 'total']))->toBe(['early_at' => null, 'late_at' => '14:00', 'total' => 750])->and(($this->alerts)($this->mia))->toContain('Emily says no this time', 'Emily says yes');
     $this->post("/host/wishes/{$late->id}", ['yes' => true]);
     expect($trip->refresh()->total)->toBe(750);
@@ -501,6 +505,8 @@ it('moves a stay to other free days, keeps both until the answer, and gives back
     expect(app(Nights::class)->taken($this->stay))->toBe(['2027-01-15', '2027-01-16', '2027-01-17', '2027-01-18', '2027-01-22', '2027-01-23']);
     $wish = Wish::query()->sole();
     $this->post("/trips/{$trip->id}/wish/{$wish->id}/back");
+    // Taken back by the guest: nobody said no.
+    $this->get("/trips/{$trip->id}")->assertInertia(fn ($page) => $page->where('answers', []));
     expect(app(Nights::class)->taken($this->stay))->not->toContain('2027-01-18');
 
     $this->post("/trips/{$trip->id}/wish", ['kind' => 'dates', 'arrive' => '2027-01-17', 'leave' => '2027-01-19']);

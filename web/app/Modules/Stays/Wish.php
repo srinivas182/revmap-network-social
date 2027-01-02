@@ -17,9 +17,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $arrive
  * @property CarbonImmutable|null $leave
  * @property int $extra dollars
- * @property string $status asked, yes, no or gone
+ * @property string $status asked, yes, no, gone (nobody answered) or back (the guest took it back)
  * @property string|null $words
  * @property CarbonImmutable $created_at
+ * @property CarbonImmutable $updated_at
  * @property-read StayTrip $trip
  */
 final class Wish extends Model

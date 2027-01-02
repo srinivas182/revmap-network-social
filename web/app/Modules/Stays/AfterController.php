@@ -39,7 +39,7 @@ final class AfterController
 
     public function takeBack(#[CurrentUser] User $user, int $id, int $wish): RedirectResponse
     {
-        $this->wishes->no(Wish::query()->where('stay_trip_id', $this->ofGuest($user, $id)->id)->findOrFail($wish), null, 'gone', false);
+        $this->wishes->no(Wish::query()->where('stay_trip_id', $this->ofGuest($user, $id)->id)->findOrFail($wish), null, 'back', false);
 
         return back()->with('message', 'Taken back. Your stay is as before.');
     }
