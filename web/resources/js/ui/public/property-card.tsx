@@ -58,7 +58,7 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
     if (property.small) return <SmallCard {...{ property, photos, at, turn, facts, picked, onPick, onShare, compared, onCompare, offer, offerEnds, onFeatures, saved }} onSave={onSave && (() => { if (onSave(!saved) !== false) setSaved(!saved); })} />;
 
     return (
-        <article className={`relative flex h-full flex-col overflow-hidden rounded-lg border bg-surface ${picked ? 'border-action ring-2 ring-action' : 'border-line'} shadow-[0_1px_4px_#00000029] transition hover:shadow-[0_12px_26px_#0f1b2d24]`}>
+        <article className={`@container relative flex h-full flex-col overflow-hidden rounded-lg border bg-surface ${picked ? 'border-action ring-2 ring-action' : 'border-line'} shadow-[0_1px_4px_#00000029] transition hover:shadow-[0_12px_26px_#0f1b2d24]`}>
             {/* It lies under the photo, the address and the small buttons, and takes every other press. */}
             {onPick && <button type="button" aria-pressed={picked} aria-label={`Show ${property.address} on the map`} onClick={onPick} className="absolute inset-0" />}
             <div style={property.agency.colour ? { backgroundColor: property.agency.colour } : undefined} className="relative flex h-11 items-center justify-between gap-3 bg-strip pr-20 pl-4 text-white">
@@ -69,10 +69,10 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                     {property.agent.photo ? <img src={property.agent.photo} alt="" className="size-full object-cover" /> : initials(property.agent.name)}
                 </span>
             </div>
-            <div className={wide ? 'flex flex-1 flex-col sm:grid sm:grid-cols-[1.45fr_1fr]' : 'contents'}><div className={wide ? 'relative' : 'contents'}>
+            <div className={wide ? 'flex flex-1 flex-col @xl:grid @xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]' : 'contents'}><div className={wide ? `relative ${photos.length > 1 ? '@xl:grid @xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @xl:gap-[3px]' : ''}` : 'contents'}>
             {photos.length > 0
-                ? <div className="group relative bg-[#21282e]" onTouchStart={(event) => { finger.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { const way = (event.changedTouches[0]?.clientX ?? 0) - (finger.current ?? 0); if (finger.current !== null && Math.abs(way) > 40 && photos.length > 1) turn(way < 0 ? 1 : -1); finger.current = null; }}>
-                    <a href={property.href} tabIndex={-1} aria-hidden="true"><img src={photos[at]} alt="" loading="lazy" className="aspect-16/9 w-full object-cover" /></a>
+                ? <div className={`group relative bg-[#21282e] ${wide ? '@xl:aspect-4/3 @xl:min-h-full @xl:w-full' : ''}`} onTouchStart={(event) => { finger.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { const way = (event.changedTouches[0]?.clientX ?? 0) - (finger.current ?? 0); if (finger.current !== null && Math.abs(way) > 40 && photos.length > 1) turn(way < 0 ? 1 : -1); finger.current = null; }}>
+                    <a href={property.href} tabIndex={-1} aria-hidden="true"><img src={photos[at]} alt="" loading="lazy" className={`aspect-16/9 w-full object-cover ${wide ? '@xl:absolute @xl:inset-0 @xl:aspect-auto @xl:h-full' : ''}`} /></a>
                     {offer && <LiveOffers ends={offerEnds} />}
                     {property.badge && <span className="absolute bottom-2.5 left-2.5 rounded-[5px] bg-chart-3 px-2.5 py-0.5 text-xs font-bold text-white">{property.badge}</span>}
                     {photos.length > 1 && <>
@@ -83,9 +83,9 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                     </>}
                 </div>
                 : <div className="grid aspect-16/9 place-items-center bg-[linear-gradient(135deg,#c9d6e5,#9fb3c8)] text-ink">Photo coming soon</div>}
-            {property.large && photos.length > 1 && <div className="relative z-10 grid grid-cols-3 gap-[3px] pt-[3px]">{photos.slice(1, 4).map((one) => <a key={one} href={property.href} tabIndex={-1} aria-hidden="true"><img src={one} alt="" loading="lazy" className="aspect-4/3 w-full object-cover" /></a>)}</div>}
+            {property.large && photos.length > 1 && <div className={`relative z-10 grid grid-cols-3 gap-[3px] pt-[3px] ${wide ? '@xl:grid-cols-1 @xl:grid-rows-2 @xl:pt-0' : ''}`}>{photos.slice(1, 4).map((one, index) => <a key={one} href={property.href} tabIndex={-1} aria-hidden="true" className={wide ? `relative ${index === 2 ? '@xl:hidden' : ''}` : ''}><img src={one} alt="" loading="lazy" className={`aspect-4/3 w-full object-cover ${wide ? '@xl:absolute @xl:inset-0 @xl:aspect-auto @xl:h-full' : ''}`} /></a>)}</div>}
             </div>
-            <div className={`flex flex-1 flex-col px-4 pt-3 pb-3 ${wide ? 'sm:justify-center sm:px-5' : ''}`}>
+            <div className={`flex flex-1 flex-col px-4 pt-3 pb-3 ${wide ? '@xl:justify-center @xl:px-5' : ''}`}>
                 <div className="relative z-10 flex min-h-9 flex-wrap items-center justify-end gap-0.5">
                     {property.mark && <span className={`mr-auto rounded-pill ${property.large ? 'bg-action' : 'bg-ink'} px-2.5 py-0.5 text-xs font-semibold text-white`}>{property.mark}</span>}
                     {property.bonus && <button type="button" onClick={() => setWhy(true)} className="mr-1.5 flex items-center gap-1.5 whitespace-nowrap rounded-pill border border-[#b7ebd0] bg-[#e8f8ee] px-2.5 py-[3px] text-xs font-semibold text-[#17683a] hover:bg-[#d4f5e0]">SNB: {property.bonus}<CircleHelpFull size={14} aria-hidden /><span className="sr-only">What is this?</span></button>}
@@ -100,7 +100,10 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                 <ul className="mt-2 flex h-6 flex-wrap gap-x-2.5 overflow-hidden text-[0.88rem] text-[#5c6670]">
                     {facts.map(([Icon, value, label]) => <li key={label} className="flex items-center gap-1.5"><Icon size={19} aria-hidden /><span className="sr-only">{label}: </span>{value}</li>)}
                 </ul>
-                {wide && property.headline && <p className="mt-3 line-clamp-4 text-[0.94rem] text-ink-soft max-sm:hidden">{property.headline}</p>}
+                {wide && <div className="relative z-10 mt-4 flex items-start gap-3 @max-xl:hidden">
+                    <span aria-hidden className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-pill bg-action font-semibold text-white">{property.agent.photo ? <img src={property.agent.photo} alt="" className="size-full object-cover" /> : initials(property.agent.name)}</span>
+                    <div className="min-w-0"><p className="truncate font-semibold">{property.agent.name}</p>{property.agent.name !== property.agency.name && <p className="truncate text-sm text-ink-soft">{property.agency.name}</p>}<a href={`${property.href}#enquire`} aria-label={`Enquire about ${property.address}`} className="mt-2 inline-flex min-h-11 items-center rounded-control border border-ink px-5 font-medium hover:bg-canvas">Enquire</a></div>
+                </div>}
                 {property.wishes && property.wishes.length > 0 && <ul aria-label="Has what you asked for" className="relative z-10 mt-2 flex flex-wrap gap-1.5">{property.wishes.map((one) => <li key={one} title={one} className="grid size-8 place-items-center rounded-control border border-[#3fae49] bg-[#f0fdef] text-[#17683a]"><FeatureSign name={one} size={17} /><span className="sr-only">{one}</span></li>)}</ul>}
                 {onFeatures ? <button type="button" onClick={onFeatures} aria-label={`Features of ${property.address}`} title="Features" className="relative z-10 mt-auto ml-auto grid size-11 place-items-center rounded-pill text-ink hover:bg-canvas md:size-9"><Ellipsis size={20} aria-hidden /></button> : <a href={`${property.href}#features`} aria-label={`All features of ${property.address}`} className="relative z-10 mt-auto ml-auto grid size-9 place-items-center rounded-pill text-ink hover:bg-canvas"><Ellipsis size={20} aria-hidden /></a>}
             </div>

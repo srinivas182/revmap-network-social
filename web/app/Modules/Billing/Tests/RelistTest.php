@@ -146,6 +146,12 @@ it('takes a paid package to another agent, for nothing', function (): void {
 
 it('asks the owner when a part is still to pay', function (): void {
     $old = ($this->owned)('extended_sale', true);
+    // Sellers pay all of it at the start now. This one paid half, before 2 January 2027.
+    $plan = FeePlan::query()->sole();
+    $plan->update(['rule' => [...$plan->rule, 'first' => 50]]);
+    $plan->parts()->where('is_first', true)->update(['amount' => 40000]);
+    Bill::query()->sole()->lines()->update(['amount' => 40000]);
+    $plan->parts()->create(['due_on' => $plan->started_on->addDays(30), 'amount' => 40000]);
     ($this->move)($old, Status::Withdrawn);
     $new = ($this->home)($this->tom);
     ($this->owns)($new);

@@ -124,7 +124,6 @@ function Page(props: Props) {
                     </div>
                     {map && isHere && <div className={view === 'map' ? 'h-[70dvh] lg:sticky lg:top-32 lg:mt-3 lg:h-[calc(100dvh-9rem)]' : 'max-lg:hidden lg:sticky lg:top-32 lg:mt-3 lg:h-[calc(100dvh-9rem)]'}><Suspense key={`${view === 'list' ? 'wide' : 'side'}-${fit}`} fallback={<div className="grid h-full place-items-center rounded-card border border-line bg-canvas text-ink-soft">Opening the map</div>}><HomeMap map={map} filters={filters} edges={props.edges} picked={picked} onSight={inSight} onArea={(area) => go({ area, places: area ? undefined : filters.places })} /></Suspense></div>}
                 </div>
-                <p className="mt-8 text-sm text-ink-soft">Address places: G-NAF Core © Geoscape Australia, used under the Open G-NAF Core End User Licence Agreement.</p>
             </main>
             <SiteFooter />
             <Toast message={null} visit="search" />

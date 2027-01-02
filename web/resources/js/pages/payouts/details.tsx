@@ -7,6 +7,7 @@ import { Card, Notice, PageTitle } from '@/ui/card';
 import { formatMoney } from '@/lib/format';
 import { TextField } from '@/ui/field';
 import { SignBox } from '@/ui/sign-box';
+import { FindAddress } from '@/ui/find-address';
 import { PlaceFields } from '@/ui/place-fields';
 
 type Now = { kind: string; tax: string; abn: string; name: string; street: string; suburb: string; state: string; postcode: string; bankEnd: string; status: string; reason: string | null };
@@ -95,6 +96,7 @@ export default function Details({ kinds, states, percent, over, days, now, me, m
                         <h2 className="text-xl font-semibold">Name and address for the papers</h2>
                         {seen?.name && <Notice tone="good">{`The register knows this ABN: ${seen.name}${seen.gst ? ', registered for GST' : ''}.`}</Notice>}
                         <TextField required label={isPerson ? 'Your full legal name' : 'Legal name'} autoComplete={isPerson ? 'name' : 'organization'} {...field('name')} />
+                        <FindAddress onPick={(place) => form.setData((was) => ({ ...was, ...place }))} />
                         <TextField required label="Street and number" autoComplete="street-address" {...field('street')} />
                         <PlaceFields required states={states} value={data} errors={errors} onChange={(place) => form.setData((was) => ({ ...was, ...place }))} />
                     </>}

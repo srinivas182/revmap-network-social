@@ -114,7 +114,16 @@ it('lets the owner of land and of a rural home use the packages for homes, when 
     $make('Homes', ['residential']);
     $make('Shops', ['commercial']);
     $pick = fn (string $kind): ?string => PublishController::pick(Product::query()->get(), Campaign::ExtendedSale, false, $kind, 'seller')?->name;
-    expect($pick('land'))->toBe('Homes')->and($pick('rural'))->toBe('Homes')->and($pick('commercial'))->toBe('Shops')->and($pick('business'))->toBeNull();
+    expect($pick('land'))->toBe('Homes')->and($pick('rural'))->toBe('Homes')->and($pick('commercial'))->toBe('Shops')->and($pick('business'))->toBe('Shops');
     $make('Land', ['land']);
     expect($pick('land'))->toBe('Land')->and(PublishController::pick(Product::query()->get(), Campaign::ExtendedSale, true, 'land', 'seller'))->toBeNull();
+});
+
+it('asks a seller for all of it at the start, also when HQ typed less or the package is for both', function (): void {
+    $this->post('/admin/packages/home', ($this->form)(['for' => 'seller', 'start' => '50']))->assertSessionHasNoErrors();
+    expect(Product::query()->sole()->rules()->first)->toBe(100);
+    Product::query()->delete();
+    Product::query()->create(['kind' => Kind::Listing, 'name' => 'Both', 'is_on' => true, 'rule' => ['campaign' => 'extended_sale', 'first' => 50]]);
+    $first = fn (string $for): ?int => PublishController::pick(Product::query()->get(), Campaign::ExtendedSale, false, 'residential', $for)?->rules()->first;
+    expect($first('seller'))->toBe(100)->and($first('agent'))->toBe(50);
 });

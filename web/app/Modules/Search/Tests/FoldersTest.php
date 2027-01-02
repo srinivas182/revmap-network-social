@@ -82,11 +82,19 @@ it('keeps a document locked, and private until it is shared', function (): void 
     expect(Storage::disk('local')->get($file->path))->not->toContain('SECRET')->and($file->name)->toBe('Building report.pdf');
     $this->actingAs($this->tom)->get("/saved/files/{$file->id}")->assertNotFound();
     $this->get($this->at)->assertInertia(fn ($page) => $page->has('files', 0));
-    $this->put("/saved/files/{$file->id}", ['shared' => true])->assertForbidden();
+    $this->put("/saved/files/{$file->id}", ['shared' => true])->assertNotFound();
     $this->actingAs($this->mia)->put("/saved/files/{$file->id}", ['shared' => true]);
     expect($this->actingAs($this->tom)->get("/saved/files/{$file->id}")->assertOk()->getContent())->toContain('SECRET');
     $this->actingAs($this->eve)->get("/saved/files/{$file->id}")->assertNotFound();
     $this->actingAs($this->mia)->post("{$this->at}/files", ['file' => UploadedFile::fake()->create('a.exe', 10), 'name' => 'A', 'tag' => 'general', 'shared' => false])->assertSessionHasErrors('file');
+
+    // Private is private, also for somebody who manages the folder.
+    $this->actingAs($this->mia)->put("/saved/files/{$file->id}", ['shared' => false])->assertSessionHasNoErrors();
+    $this->put("{$this->at}/people/{$this->tom->id}", ['level' => 'manage'])->assertSessionHasNoErrors();
+    $this->actingAs($this->tom)->get($this->at)->assertInertia(fn ($page) => $page->has('files', 0));
+    $this->get("/saved/files/{$file->id}")->assertNotFound();
+    $this->put("/saved/files/{$file->id}", ['shared' => true])->assertNotFound();
+    $this->actingAs($this->mia);
 
     // The folder goes, and its papers with it, also from the disk.
     $this->delete($this->at)->assertRedirect('/saved');

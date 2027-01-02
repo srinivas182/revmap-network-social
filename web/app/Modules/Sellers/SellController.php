@@ -319,7 +319,7 @@ final class SellController
     /** @return array<string, mixed> */
     private static function options(): array
     {
-        return ['kinds' => array_map(fn (Kind $kind): array => ['key' => $kind->value, 'label' => $kind->label(), 'categories' => $kind->categories(), 'rooms' => $kind->hasRooms()], [Kind::Residential, Kind::Land, Kind::Rural]), 'states' => StateRule::query()->orderBy('state')->pluck('state')];
+        return ['kinds' => array_map(fn (Kind $kind): array => ['key' => $kind->value, 'label' => $kind->label(), 'categories' => $kind->categories(), 'rooms' => $kind->hasRooms()], Kind::cases()), 'states' => StateRule::query()->orderBy('state')->pluck('state')];
     }
 
     /** @return array<string, list<mixed>> */
@@ -328,7 +328,7 @@ final class SellController
         $number = fn (int $most): array => ['nullable', 'integer', 'min:0', "max:{$most}"];
 
         return [
-            'kind' => ['required', Rule::in(['residential', 'land', 'rural'])], 'category' => ['required', 'string', 'max:40'], 'unit' => ['nullable', 'string', 'max:20', 'regex:/^(?=.*\d)[\w \-\/.]{1,20}$|^[A-Za-z]{1,2}$/'], 'street_number' => ['required', 'string', 'max:30'], 'street' => ['required', 'string', 'max:120'],
+            'kind' => ['required', Rule::in(['residential', 'land', 'rural', 'commercial', 'business'])], 'category' => ['required', 'string', 'max:40'], 'unit' => ['nullable', 'string', 'max:20', 'regex:/^(?=.*\d)[\w \-\/.]{1,20}$|^[A-Za-z]{1,2}$/'], 'street_number' => ['required', 'string', 'max:30'], 'street' => ['required', 'string', 'max:120'],
             'suburb' => ['required', 'string', 'max:80'], 'state' => ['required', Rule::exists('seller_states', 'state')], 'postcode' => ['required', 'digits:4', new PostcodeInState], 'beds' => $number(99), 'baths' => $number(99), 'cars' => $number(99), 'land_m2' => $number(100_000_000), 'hope' => ['nullable', 'integer', 'min:1000', 'max:2000000000'], 'sell_when' => ['required', Rule::in(['now', 'soon', 'later', 'unsure'])],
         ];
     }

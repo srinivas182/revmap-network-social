@@ -70,6 +70,12 @@ export default function Property(props: Props) {
     const isOpen = market === 'buy' || market === 'rent';
     const mayBook = viewing.private || (viewing.open && viewing.planned > 0);
     const mayAsk = (usePage().props as unknown as { leads: boolean }).leads && (agent !== null || agency !== null || page.byOwner || isBasic);
+    // “Enquire” on the card of a Featured home comes straight to the form.
+    useEffect(() => {
+        if (!mayAsk || window.location.hash !== '#enquire') return;
+        const timer = setTimeout(() => { setAsking(true); window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search); }, 0);
+        return () => clearTimeout(timer);
+    }, [mayAsk]);
     const hasMail = typeof (usePage().props as unknown as { mailNews?: number | null }).mailNews === 'number';
     const { tools } = usePage().props as unknown as { tools: { sums: boolean; checks: boolean } };
     const amount = priceOf(home.price);

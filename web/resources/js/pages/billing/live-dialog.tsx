@@ -8,8 +8,9 @@ export type Live = { id: number; title: string; words: string; link: string };
 /** Going back in the browser brings the old page with its message. This window opens once for each payment. */
 function isNew(id: number): boolean {
     try {
-        if (window.sessionStorage.getItem('live') === String(id)) return false;
-        window.sessionStorage.setItem('live', String(id));
+        const seen = (window.sessionStorage.getItem('live') ?? '').split(',');
+        if (seen.includes(String(id))) return false;
+        window.sessionStorage.setItem('live', [...seen.slice(-20), id].join(','));
     } catch { /* No storage: then it can come twice. */ }
     return true;
 }
@@ -18,6 +19,14 @@ function isNew(id: number): boolean {
 export function LiveDialog({ live }: { live: Live }) {
     const [open, setOpen] = useState(false);
     useEffect(() => { const timer = setTimeout(() => { if (isNew(live.id)) setOpen(true); }, 0); return () => clearTimeout(timer); }, [live.id]);
+    // Chrome and Safari keep the whole page when you leave it, with the window still open. Back must not show it again.
+    useEffect(() => {
+        const shut = () => setOpen(false);
+        const back = (event: PageTransitionEvent) => { if (event.persisted) shut(); };
+        window.addEventListener('pagehide', shut);
+        window.addEventListener('pageshow', back);
+        return () => { window.removeEventListener('pagehide', shut); window.removeEventListener('pageshow', back); };
+    }, []);
     return (
         <Dialog title={live.title} open={open} onClose={() => setOpen(false)}>
             <div className="text-center"><CircleCheck size={60} aria-hidden className="mx-auto text-good" /><p className="mt-3 text-lg">{live.words}</p></div>
