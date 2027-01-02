@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 final readonly class NewFromOld
 {
     /** Never the package, the bonus, the invoices, the dates or the people. */
-    private const TAKES = ['kind', 'is_rental', 'category', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'show_address', 'price', 'price_text', 'show_price', 'rent_week', 'bond', 'beds', 'baths', 'cars', 'land_m2', 'building_m2', 'rooms', 'headline', 'description', 'features', 'video_url', 'tour_url', 'terms'];
+    private const TAKES = ['kind', 'is_rental', 'category', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'show_address', 'price', 'price_text', 'show_price', 'show_costs', 'rent_week', 'bond', 'beds', 'baths', 'cars', 'land_m2', 'building_m2', 'rooms', 'headline', 'description', 'features', 'video_url', 'tour_url', 'terms'];
 
     public function __construct(private Listings $listings) {}
 

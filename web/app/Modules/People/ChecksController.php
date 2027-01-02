@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\People;
 
 use App\Models\User;
+use App\Modules\People\Contracts\Field;
 use App\Platform\Audit\Audit;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
@@ -52,6 +53,7 @@ final class ChecksController
                 'businessName' => $last->business_name, 'tradingName' => $last->trading_name, 'title' => $last->title, 'abn' => $last->abn, 'licenceNumber' => $last->licence_number, 'licenceState' => $last->licence_state, 'licenceEnds' => $last->licence_expires_on?->toDateString(),
                 'documents' => $last->documents->map(fn (CheckDocument $file): array => ['id' => $file->id, 'kind' => $file->kind, 'name' => $file->name]),
             ],
+            'fields' => $membership->role->needsLicence() ? Field::options() : [], 'worksIn' => AgentProfile::query()->find($user->id)->works_in ?? [],
             'states' => self::STATES, 'titles' => $membership->role === Role::Community ? self::titles() : [],
         ]);
     }
@@ -103,6 +105,7 @@ final class ChecksController
         $file = ['file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'];
 
         $input = $request->validate([
+            'works_in' => [$licence ? 'required' : 'exclude', 'array', 'min:1', 'max:3'], 'works_in.*' => [Rule::enum(Field::class), 'distinct'],
             'business_name' => [$named ? 'required' : 'nullable', 'string', 'max:120'],
             'abn' => ['required', 'string', function (string $name, mixed $value, Closure $fail): void {
                 Abn::tidy((string) $value) ?? $fail('This is not a real ABN. Its numbers do not fit together, so one of them is wrong.');
@@ -114,10 +117,14 @@ final class ChecksController
             'licence' => [$licence && ! $has['licence'] ? 'required' : 'nullable', ...$file],
             'proof' => [$membership->role === Role::Community && ! $has['proof'] ? 'required' : 'nullable', ...$file],
             'id' => ['nullable', ...$file],
-        ], ['mimes' => 'Use a PDF or a photo.', 'max.file' => 'Use a file under 10 MB.', 'after' => 'This licence has ended. Enter the new date.', 'required' => 'Please fill this in.']);
+        ], ['mimes' => 'Use a PDF or a photo.', 'max.file' => 'Use a file under 10 MB.', 'after' => 'This licence has ended. Enter the new date.', 'required' => 'Please fill this in.', 'works_in.required' => 'Choose one or more.']);
 
         $taken = $checks->taken($membership, (string) Abn::tidy($input['abn']), $input['licence_number'] ?? null, $input['licence_state'] ?? null);
         $taken === [] || throw ValidationException::withMessages($taken);
+
+        if (isset($input['works_in'])) {
+            AgentProfile::query()->updateOrCreate(['user_id' => $user->id], ['works_in' => array_values($input['works_in'])]);
+        }
 
         $files = array_filter(['licence' => $request->file('licence'), 'proof' => $request->file('proof'), 'id' => $request->file('id')], fn ($one): bool => $one instanceof UploadedFile);
         $check = $checks->send($membership, [

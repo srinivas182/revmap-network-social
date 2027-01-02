@@ -315,7 +315,7 @@ type Says = (typeof says)[number][0];
 
 function Price({ listing, options, zone }: { listing: Listing; options: Options; zone: string | null }) {
     const plain = /^contact (agent|owner)\.?$/i.test(listing.price_text ?? '');
-    const form = useForm({ price: text(listing.price), price_text: plain ? '' : (listing.price_text ?? ''), says: (listing.price_text && !plain ? 'words' : listing.show_price && !plain ? 'price' : 'contact') as Says, rent_week: text(listing.rent_week), bond: text(listing.bond), available_on: listing.available_on ?? '',
+    const form = useForm({ show_costs: listing.show_costs, price: text(listing.price), price_text: plain ? '' : (listing.price_text ?? ''), says: (listing.price_text && !plain ? 'words' : listing.show_price && !plain ? 'price' : 'contact') as Says, rent_week: text(listing.rent_week), bond: text(listing.bond), available_on: listing.available_on ?? '',
         terms: { show: text(listing.terms.show) || 'week', lease: text(listing.terms.lease), lease_words: text(listing.terms.lease_words), rent_year: text(listing.terms.rent_year), psm_from: text(listing.terms.psm_from), psm_to: text(listing.terms.psm_to), outgoings: text(listing.terms.outgoings), lease_term: text(listing.terms.lease_term), lease_ends: text(listing.terms.lease_ends)} });
     const errors = form.errors as Record<string, string>;
     const isShop = listing.kind === 'commercial';
@@ -346,6 +346,7 @@ function Price({ listing, options, zone }: { listing: Listing; options: Options;
                     <fieldset><legend className="mb-1.5 font-medium">What do buyers see?</legend><div className="grid gap-2 sm:grid-cols-3">{says.map(([key, label]) => <label key={key} className="flex min-h-12 cursor-pointer items-center justify-center rounded-control border border-line-strong px-3 text-center font-medium has-checked:border-action has-checked:bg-action-soft has-checked:ring-2 has-checked:ring-action has-focus-visible:outline-3 has-focus-visible:outline-action hover:bg-canvas"><input type="radio" name="says" className="sr-only" checked={form.data.says === key} onChange={() => { form.setData('says', key); setLacks(false); }} />{key === 'contact' && listing.byOwner ? 'Contact owner' : label}</label>)}</div></fieldset>
                     {words && <TextField label="Your words" aria-required placeholder="Such as Offers over 850,000, or Price on request" maxLength={80} value={form.data.price_text} onChange={(event) => { form.setData('price_text', event.target.value); setLacks(false); }} error={form.errors.price_text ?? (lacks ? 'Type the words, or choose another line above.' : undefined)} />}
                     <p className="rounded-control bg-canvas px-4 py-3">On the page of the home: <strong>{seen || (words ? 'Type your words' : 'Type the price first')}</strong></p>
+                    {['residential', 'rural'].includes(listing.kind) && <div className="flex items-center justify-between gap-4 rounded-control border border-line p-3"><span><strong className="block">Show “Cost to buy”</strong><span className="text-ink-soft">Buyers see stamp duty, deposit and loan under the home.</span></span><Toggle on={form.data.show_costs} label="Show Cost to buy" onChange={(on) => form.setData('show_costs', on)} /></div>}
                 </>
             )}
             <Save busy={form.processing} listing={listing} step="price" />

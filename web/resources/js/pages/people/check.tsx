@@ -8,12 +8,13 @@ import { SelectField, TextField } from '@/ui/field';
 import { FileField, sending } from '@/ui/file-field';
 import { PlaceBox } from '@/ui/place-box';
 import { Status } from '@/ui/status';
+import { WorksIn } from '@/ui/works-in';
 
 type Props = {
     membership: { id: number; role: string; status: string; agency: string | null; needsName: boolean; needsLicence: boolean; needsProof: boolean };
     before: { abn: string; licence_number: string | null; licence_state: string | null; licence_expires_on: string | null } | null;
     last: { status: string; reason: string | null; sentAt: string; businessName: string | null; tradingName: string | null; title: string | null; abn: string; licenceNumber: string | null; licenceState: string | null; licenceEnds: string | null; documents: { id: string; kind: string; name: string }[] } | null;
-    states: string[]; titles: string[]; asked: { open: boolean; must: boolean; now: { name: string; status: string } | null } | null; others: { id: number; role: string; sentAt: string | null }[];
+    fields: { value: string; label: string }[]; worksIn: string[]; states: string[]; titles: string[]; asked: { open: boolean; must: boolean; now: { name: string; status: string } | null } | null; others: { id: number; role: string; sentAt: string | null }[];
 };
 type Register = { valid: boolean; result: { found: boolean; active: boolean; name: string | null } | null };
 
@@ -22,7 +23,7 @@ const words: Record<string, [string, string]> = {
     more: ['We need one more thing', 'Add it below and send again.'], refused: ['We could not approve this', 'Correct the details and send again.'], paused: ['Send your new licence', 'Your role starts again after we check it.'], active: ['You are approved', 'Send a new licence before the old one ends, and nothing stops.'],
 };
 
-export default function CheckPage({ membership, last, before, states, titles, asked, others }: Props) {
+export default function CheckPage({ membership, last, before, fields, worksIn, states, titles, asked, others }: Props) {
     // The agency opens the role of its agents. For everyone else a person at SRE does.
     const by = asked?.must ? (asked.now?.status === 'waiting' ? asked.now.name : 'your agency') : null;
     const [title, text] = by !== null && membership.status === 'waiting' ? (asked?.now?.status === 'waiting' ? [`Waiting for ${by}`, 'We have your details. We email you when the owner says yes.'] : ['Choose your agency', 'We have your details. The yes of your agency opens your role.']) : (words[membership.status] ?? ['Your checks', '']);
@@ -34,7 +35,7 @@ export default function CheckPage({ membership, last, before, states, titles, as
             {others.length > 0 && membership.status !== 'waiting' && <div className="mb-4"><Notice><strong className="block">Each role has its own check</strong>{others.map((one) => <span key={one.id} className="block">{one.role}: we have your details{one.sentAt && `, sent ${formatDateTime(one.sentAt)}`}, and check them now. <Link href={`/checks/${one.id}`} className="font-semibold underline">See what I sent</Link></span>)}This page is for your {membership.role} role.</Notice></div>}
             {last?.reason && ['more', 'refused'].includes(last.status) && <div className="mb-4"><Notice tone="warn"><strong className="block">From the SRE team</strong>{last.reason}</Notice></div>}
             <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5">
-                <div className="grid min-w-0 gap-4 lg:gap-5">{asked?.must && <MyAgency key={asked.now?.status} id={membership.id} now={asked.now} must />}{edit ? <Details {...{ membership, last, before, states, titles }} /> : (
+                <div className="grid min-w-0 gap-4 lg:gap-5">{asked?.must && <MyAgency key={asked.now?.status} id={membership.id} now={asked.now} must />}{edit ? <Details {...{ membership, last, before, fields, worksIn, states, titles }} /> : (
                     <Card title={membership.role}>
                         <Sent last={last} />
                         <Button look="line" onClick={() => setEdit(true)} className="mt-4">{membership.status === 'active' ? 'Send a new licence' : 'Change my details'}</Button>
@@ -84,9 +85,9 @@ function Sent({ last }: { last: Props['last'] }) {
     );
 }
 
-function Details({ membership, last, before, states, titles }: Pick<Props, 'membership' | 'last' | 'before' | 'states' | 'titles'>) {
-    const form = useForm<{ business_name: string; abn: string; licence_number: string; licence_state: string; trading_name: string; title: string; licence_expires_on: string; licence: File | null; proof: File | null; id: File | null }>({
-        business_name: last?.businessName ?? '', abn: last?.abn ?? before?.abn ?? '', licence_number: last?.licenceNumber ?? before?.licence_number ?? '', licence_state: last?.licenceState ?? before?.licence_state ?? 'VIC', licence_expires_on: [last?.licenceEnds, before?.licence_expires_on].find((day) => day && day >= tomorrow()) ?? '', trading_name: last?.tradingName ?? '', title: last?.title ?? '', licence: null, proof: null, id: null,
+function Details({ membership, last, before, fields, worksIn, states, titles }: Pick<Props, 'membership' | 'last' | 'before' | 'fields' | 'worksIn' | 'states' | 'titles'>) {
+    const form = useForm<{ works_in: string[]; business_name: string; abn: string; licence_number: string; licence_state: string; trading_name: string; title: string; licence_expires_on: string; licence: File | null; proof: File | null; id: File | null }>({
+        works_in: worksIn, business_name: last?.businessName ?? '', abn: last?.abn ?? before?.abn ?? '', licence_number: last?.licenceNumber ?? before?.licence_number ?? '', licence_state: last?.licenceState ?? before?.licence_state ?? 'VIC', licence_expires_on: [last?.licenceEnds, before?.licence_expires_on].find((day) => day && day >= tomorrow()) ?? '', trading_name: last?.tradingName ?? '', title: last?.title ?? '', licence: null, proof: null, id: null,
     });
     const [register, setRegister] = useState<Register | null>(null);
     const digits = form.data.abn.replace(/\D/g, '');
@@ -111,6 +112,7 @@ function Details({ membership, last, before, states, titles }: Pick<Props, 'memb
                 </div>
                 {membership.needsLicence && (
                     <>
+                        <WorksIn options={fields} value={form.data.works_in} onChange={(next) => form.setData('works_in', next)} error={form.errors.works_in} />
                         <div className="grid gap-5 sm:grid-cols-[1fr_1.6fr]">
                             <SelectField label="State" options={states.map((state) => ({ value: state, label: state }))} value={form.data.licence_state} onChange={(event) => form.setData('licence_state', event.target.value)} error={form.errors.licence_state} />
                             <TextField label="Licence number" required value={form.data.licence_number} onChange={(event) => form.setData('licence_number', event.target.value)} error={form.errors.licence_number} />

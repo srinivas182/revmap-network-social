@@ -9,7 +9,7 @@ import { TextField } from '@/ui/field';
 import { Status } from '@/ui/status';
 import type { Row } from './approvals';
 
-type Check = Row & {
+type Check = Row & { worksIn: string[];
     tradingName: string | null; title: string | null; status: string; reason: string | null; abn: string; sameAbn: string[]; register: { found: boolean; active: boolean; name: string | null; type: string | null; state: string | null; gst: boolean } | null;
     licenceNumber: string | null; licenceState: string | null; licenceEnds: string | null; keeper: string | null; needsLicence: boolean; documents: { id: string; kind: string; name: string; size: number }[];
 };
@@ -24,6 +24,7 @@ export default function Approval({ check }: { check: Check }) {
         ['Name', check.business ?? check.name, check.register?.name ?? null], ['ABN', check.abn, check.register ? (check.register.active ? 'Active' : check.register.found ? 'Not active' : 'Not found') : null],
         ...(check.tradingName ? [['Known as', check.tradingName, null] as [string, string | null, string | null]] : []), ...(check.title ? [['Their title', check.title, null] as [string, string | null, string | null]] : []),
         ...(check.agency ? [['Agency', check.agency, null] as [string, string | null, string | null]] : []),
+        ...(check.worksIn.length ? [['Works with', check.worksIn.join(', '), null] as [string, string | null, string | null]] : []),
         ['Kind', check.role, check.register?.type ?? null], ['State', check.licenceState, check.register?.state ?? null],
     ];
     return (

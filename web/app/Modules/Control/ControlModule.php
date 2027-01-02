@@ -68,11 +68,6 @@ final class ControlModule extends Module
         return ControlWork::class;
     }
 
-    public function samples(): string
-    {
-        return ControlSamples::class;
-    }
-
     public function sensitive(): array
     {
         return ['control.setting' => ChangeSetting::class];

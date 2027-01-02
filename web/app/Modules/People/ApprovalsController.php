@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\People;
 
 use App\Models\User;
+use App\Modules\People\Contracts\Field;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -41,6 +42,7 @@ final class ApprovalsController
 
         return Inertia::render('people/approval', ['check' => [
             ...$this->row($check, $this->asked([$check->membership_id])),
+            'worksIn' => array_map(fn (string $one): string => Field::from($one)->label(), AgentProfile::query()->find($check->membership->user_id)->works_in ?? []),
             'status' => $check->status, 'reason' => $check->reason,
             'tradingName' => $check->trading_name, 'title' => $check->title, 'abn' => $check->abn, 'sameAbn' => $checks->sameAbn($check), 'register' => $check->abn_result, 'licenceNumber' => $check->licence_number, 'licenceState' => $check->licence_state,
             'licenceEnds' => $check->licence_expires_on?->toDateString(), 'keeper' => self::REGISTERS[$check->licence_state] ?? null,

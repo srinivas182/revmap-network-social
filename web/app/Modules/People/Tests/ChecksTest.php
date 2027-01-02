@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Integrations\Integration;
 use App\Modules\Messages\LetterMail;
 use App\Modules\People\Abn;
+use App\Modules\People\AgentProfile;
 use App\Modules\People\Check;
 use App\Modules\People\CheckDocument;
 use App\Modules\People\Membership;
@@ -42,7 +43,7 @@ function roleOf(User $user, Role $role): Membership
 /** @return array<string, mixed> */
 function licence(array $change = []): array
 {
-    return [...['business_name' => 'Sample Realty', 'abn' => GOOD_ABN, 'licence_number' => '012345', 'licence_state' => 'VIC', 'licence_expires_on' => now()->addYear()->toDateString(), 'licence' => UploadedFile::fake()->create('licence.pdf', 100, 'application/pdf')], ...$change];
+    return [...['business_name' => 'Sample Realty', 'abn' => GOOD_ABN, 'works_in' => ['residential'], 'licence_number' => '012345', 'licence_state' => 'VIC', 'licence_expires_on' => now()->addYear()->toDateString(), 'licence' => UploadedFile::fake()->create('licence.pdf', 100, 'application/pdf')], ...$change];
 }
 
 it('knows a real ABN', function (string $abn, ?string $clean): void {
@@ -152,4 +153,22 @@ it('takes a licence from one person and an ABN from one agency, and tells HQ abo
 
     $send(person(Role::Agency), Role::Agency)->assertSessionHasNoErrors();
     $send(person(Role::Agency), Role::Agency, ['licence_number' => '99'])->assertSessionHasErrors('abn');
+});
+
+it('asks who sells or manages homes what they work with, and lets them change it', function (): void {
+    $user = person(Role::Agent);
+    $role = roleOf($user, Role::Agent);
+    $this->actingAs($user)->get("/checks/{$role->id}")->assertInertia(fn ($page) => $page->has('fields', 3)->where('worksIn', []));
+    $this->post("/checks/{$role->id}", [...licence(), 'works_in' => []])->assertSessionHasErrors('works_in');
+    $this->post("/checks/{$role->id}", licence(['works_in' => ['boats']]))->assertSessionHasErrors('works_in.0');
+    $this->post("/checks/{$role->id}", licence(['works_in' => ['commercial', 'rural']]))->assertSessionHasNoErrors();
+    expect(AgentProfile::query()->findOrFail($user->id)->works_in)->toBe(['commercial', 'rural']);
+    $this->actingAs(staff())->get('/admin/approvals/'.Check::query()->sole()->id)->assertInertia(fn ($page) => $page->where('check.worksIn', ['Commercial', 'Rural']));
+    $role->update(['status' => 'active']);
+    $this->actingAs($user)->get('/profile')->assertInertia(fn ($page) => $page->where('me.worksIn', ['commercial', 'rural'])->has('me.fields', 3));
+    $this->post('/profile', ['works_in' => ['residential'], 'is_shown' => true])->assertSessionHasNoErrors();
+    expect(AgentProfile::query()->findOrFail($user->id)->works_in)->toBe(['residential']);
+    // A local business is not asked.
+    $shop = person(Role::Advertiser);
+    $this->actingAs($shop)->get('/checks/'.roleOf($shop, Role::Advertiser)->id)->assertInertia(fn ($page) => $page->has('fields', 0));
 });

@@ -43,3 +43,12 @@ it('counts many homes at once with the same tables', function (): void {
     $this->getJson('/calculators/homes?who=live&homes=XX:1')->assertUnprocessable();
     $this->getJson('/calculators/homes?who=live&homes='.implode(',', array_map(fn (int $at): string => 'VIC:'.(600000 + $at), range(1, 41))))->assertUnprocessable();
 });
+
+it('says why a choice changes nothing, so no button seems broken', function (): void {
+    app(Features::class)->change('module.tools', Audience::Everyone, 'test');
+    $words = fn (string $state, string $who, int $price = 300_000): string => implode(' ', $this->getJson("/calculators/duty?state={$state}&price={$price}&who={$who}")->assertOk()->json('notes'));
+    expect($words('SA', 'live'))->toBe('South Australia takes the same duty at this price if you live in it or rent it out.')->and($words('SA', 'let'))->toBe($words('SA', 'live'))
+        ->and($words('SA', 'first'))->toBe('South Australia helps with a new first home only.')
+        ->and($words('VIC', 'live'))->toBe('With the lower rate for a home that you live in.')->and($words('VIC', 'let'))->toBe('The lower rate is only for a home that you live in.')
+        ->and($words('VIC', 'let', 900_000))->toContain('takes the same duty');
+});

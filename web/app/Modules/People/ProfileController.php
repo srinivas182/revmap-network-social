@@ -11,6 +11,7 @@ use App\Modules\Assistant\Contracts\Task;
 use App\Modules\Files\Contracts\BadPicture;
 use App\Modules\Files\Contracts\PictureMaker;
 use App\Modules\Payouts\Contracts\BankDetails;
+use App\Modules\People\Contracts\Field;
 use App\Platform\Events\EventRecorder;
 use App\Platform\Roles\CurrentRole;
 use App\Platform\Roles\Role;
@@ -49,7 +50,7 @@ final class ProfileController
         $agency = $this->ownsAgency() ? AgencyProfile::query()->findOrNew($role?->agencyId) : null;
 
         return Inertia::render('people/profile', [
-            'me' => [...$profile->only(['headline', 'about', 'phone', 'is_shown', 'address', 'calendar_link']), 'links' => (object) ($profile->links ?? []), 'email' => $user->email, 'mobile' => $user->phone, 'mobileOk' => $user->phone_verified_at !== null, 'mobileCan' => $proof->canAsk(), 'mobileWaits' => session('phone_waiting'), 'code' => trim(chunk_split((string) $user->share_code, 4, ' ')), 'isPublic' => $this->isPublic(), 'works' => Address::works($user->id), 'name' => $user->name, 'photo' => $this->showcase->address($profile->photo, 'm'), 'page' => '/agent/'.($this->showcase->agents([$user->id])[$user->id]['slug'] ?? '')],
+            'me' => ['worksIn' => $profile->works_in, 'fields' => $this->isPublic() ? Field::options() : [], ...$profile->only(['show_costs', 'headline', 'about', 'phone', 'is_shown', 'address', 'calendar_link']), 'links' => (object) ($profile->links ?? []), 'email' => $user->email, 'mobile' => $user->phone, 'mobileOk' => $user->phone_verified_at !== null, 'mobileCan' => $proof->canAsk(), 'mobileWaits' => session('phone_waiting'), 'code' => trim(chunk_split((string) $user->share_code, 4, ' ')), 'isPublic' => $this->isPublic(), 'works' => Address::works($user->id), 'name' => $user->name, 'photo' => $this->showcase->address($profile->photo, 'm'), 'page' => '/agent/'.($this->showcase->agents([$user->id])[$user->id]['slug'] ?? '')],
             'agency' => $agency === null ? null : [...$agency->only(['about', 'phone', 'website', 'address', 'colour', 'contact']), 'email' => $agency->email, 'name' => $role?->agencyName, 'logo' => $this->showcase->address($agency->logo, 'm'), 'page' => '/agency/'.($this->showcase->agencies([(int) $role?->agencyId])[(int) $role?->agencyId]['slug'] ?? '')],
             'signature' => ['on' => $profile->signature['on'] ?? true, 'card' => $this->signatures->make($user, $profile, always: true)], 'kinds' => SignatureMaker::LINKS,
             'ai' => $desk->offer($user, $role?->agencyId), 'approved' => $role->approved ?? false,
@@ -60,7 +61,7 @@ final class ProfileController
 
     public function update(#[CurrentUser] User $user, Request $request, PictureMaker $pictures): RedirectResponse
     {
-        $rules = ['headline' => ['nullable', 'string', 'max:120'], 'about' => ['nullable', 'string', 'max:3000'], 'phone' => $this->phone(), 'is_shown' => ['required', 'boolean'], 'address' => ['nullable', 'string', 'max:160'], 'calendar_link' => ['nullable', 'url:https', 'max:250'], 'links' => ['nullable', 'array:'.implode(',', array_keys(SignatureMaker::LINKS))], 'links.*' => ['nullable', 'url:https,http', 'max:250', new PublicWebsite], 'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:15360']];
+        $rules = ['show_costs' => ['sometimes', 'boolean'], 'works_in' => ['sometimes', 'array', 'min:1', 'max:3'], 'works_in.*' => [Rule::enum(Field::class), 'distinct'], 'headline' => ['nullable', 'string', 'max:120'], 'about' => ['nullable', 'string', 'max:3000'], 'phone' => $this->phone(), 'is_shown' => ['required', 'boolean'], 'address' => ['nullable', 'string', 'max:160'], 'calendar_link' => ['nullable', 'url:https', 'max:250'], 'links' => ['nullable', 'array:'.implode(',', array_keys(SignatureMaker::LINKS))], 'links.*' => ['nullable', 'url:https,http', 'max:250', new PublicWebsite], 'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:15360']];
         // Every wrong link shows at once.
         $input = Validator::make($request->all(), $rules)->after(fn (ValidatorContract $check) => self::addAll($check, self::ownPages((array) $request->input('links', []))))->validate();
         $this->ownMobile($user, $input['phone'] ?? null);

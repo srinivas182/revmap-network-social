@@ -43,6 +43,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $price
  * @property string|null $price_text
  * @property bool $show_price
+ * @property bool $show_costs buyers see what it costs to buy this home
  * @property int|null $rent_week
  * @property int|null $bond
  * @property CarbonImmutable|null $available_on
@@ -88,12 +89,12 @@ final class Listing extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['status' => 'draft', 'is_rental' => false, 'features' => '[]', 'notes' => '[]', 'show_address' => true, 'show_price' => true, 'show_sold_price' => true, 'held_at' => null, 'held_why' => null, 'by_owner' => false, 'pay_by' => null, 'with_agents' => '[]', 'guide' => null, 'terms' => null];
+    protected $attributes = ['status' => 'draft', 'is_rental' => false, 'features' => '[]', 'notes' => '[]', 'show_address' => true, 'show_price' => true, 'show_costs' => true, 'show_sold_price' => true, 'held_at' => null, 'held_why' => null, 'by_owner' => false, 'pay_by' => null, 'with_agents' => '[]', 'guide' => null, 'terms' => null];
 
     protected function casts(): array
     {
         return [
-            'kind' => Kind::class, 'status' => Status::class, 'is_rental' => 'boolean', 'show_address' => 'boolean', 'show_price' => 'boolean', 'show_sold_price' => 'boolean', 'by_owner' => 'boolean',
+            'kind' => Kind::class, 'status' => Status::class, 'is_rental' => 'boolean', 'show_address' => 'boolean', 'show_price' => 'boolean', 'show_costs' => 'boolean', 'show_sold_price' => 'boolean', 'by_owner' => 'boolean',
             'features' => 'array', 'with_agents' => 'array', 'guide' => 'array', 'terms' => 'array', 'notes' => 'array', 'crm_agent' => 'array', 'source_modified_at' => 'immutable_datetime', 'auction_at' => 'immutable_datetime', 'published_at' => 'immutable_datetime',
             'available_on' => 'immutable_date', 'sold_on' => 'immutable_date', 'held_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime', 'updated_at' => 'immutable_datetime',
             'price' => 'integer', 'rent_week' => 'integer', 'bond' => 'integer', 'beds' => 'integer', 'baths' => 'integer', 'cars' => 'integer', 'is_new' => 'boolean', 'land_m2' => 'integer', 'building_m2' => 'integer', 'rooms' => 'array', 'sold_price' => 'integer', 'bonus' => 'integer',

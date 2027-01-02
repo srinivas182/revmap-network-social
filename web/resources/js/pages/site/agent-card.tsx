@@ -2,7 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { ArrowLeftRight, Mail, MapPin, MessageCircle } from '@/ui/icons';
 import { StarLine, type StarCount } from '@/ui/public/stars';
 
-export type AgentCardData = { id: number; name: string; slug: string; photo: string | null; headline: string | null; agency: string | null; colour: string | null; logo: string | null; live: number; sold: number; liveIn: number; soldIn: number; suburbs: number; people?: number; stars?: StarCount };
+export type AgentCardData = { id: number; name: string; slug: string; photo: string | null; headline: string | null; agency: string | null; colour: string | null; logo: string | null; live: number; sold: number; liveIn: number; soldIn: number; suburbs: number; worksIn?: string[]; people?: number; stars?: StarCount };
 type Acts = { chosen: number[]; onCompare: (id: number) => void; onAsk?: (one: AgentCardData) => void; hasChat?: boolean };
 const initials = (name: string) => name.split(' ').slice(0, 2).map((part) => part[0]).join('');
 export const count = (total: number, one: string) => `${total} ${one}${total === 1 ? '' : 's'}`;
@@ -22,6 +22,7 @@ export function AgentCards({ agents, path = '/agent', acts }: { agents: AgentCar
                     <Face name={one.name} photo={one.photo} size="size-18 border-3 border-[#bfd4fb] text-2xl" />
                     <h3 className="mt-2 text-lg font-bold"><Link href={`${path}/${one.slug}`} className="after:absolute after:inset-0">{one.name}</Link></h3>
                     <p className="font-medium text-good">{one.live + one.sold === 0 ? 'New on SRE' : <span className="line-clamp-1 font-normal text-ink-soft">{one.headline}</span>}</p>
+                    {(one.worksIn ?? []).length > 0 && <p className="text-sm text-ink-soft">{one.worksIn?.join(' · ')}</p>}
                     {one.stars !== undefined && <p className="mt-1"><StarLine stars={one.stars} /></p>}
                     <dl className="mt-3 grid grid-cols-2 rounded-control bg-canvas py-2.5">{([[one.live + one.sold, 'Listings'], [one.suburbs, 'Suburbs']] as const).map(([value, label]) => <div key={label} className="flex flex-col-reverse"><dt className="text-sm text-ink-soft">{label}</dt><dd className="text-lg font-bold text-action-dark">{value}</dd></div>)}</dl>
                     <dl className="mt-3 grid gap-1.5">{([['Active', one.live, one.liveIn], ['Sold', one.sold, one.soldIn]] as const).map(([label, homes, places]) => <div key={label} className="flex justify-center gap-3"><dt className="font-semibold">{label}</dt><dd className="text-ink-soft">{count(homes, 'Listing')} · {count(places, 'Suburb')}</dd></div>)}</dl>

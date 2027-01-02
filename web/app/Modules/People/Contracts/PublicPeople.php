@@ -9,7 +9,7 @@ interface PublicPeople
 {
     /**
      * @param  list<int>  $ids
-     * @return array<int, array{id: int, name: string, slug: string, photo: string|null, headline: string|null, about: string|null, phone: string|null, agencyId: int|null, since: string}>
+     * @return array<int, array{id: int, name: string, slug: string, photo: string|null, headline: string|null, about: string|null, phone: string|null, agencyId: int|null, since: string, worksIn: list<string>, showsCosts: bool}>
      */
     public function agents(array $ids): array;
 
@@ -36,13 +36,19 @@ interface PublicPeople
      * @param  string  $order  new, old, a-z or z-a
      * @return list<int>
      */
-    public function browse(string $kind, string $order, string $words, int $most): array;
+    public function browse(string $kind, string $order, string $words, int $most, ?Field $field = null): array;
+
+    /**
+     * @param  list<int>  $ids
+     * @return list<int> those who work with this kind of property, in the same order
+     */
+    public function working(array $ids, Field $field): array;
 
     /**
      * @param  string  $order  new, old, a-z or z-a
      * @return list<int>
      */
-    public function browseAgencies(string $order, string $words, int $most): array;
+    public function browseAgencies(string $order, string $words, int $most, ?Field $field = null): array;
 
     /** @return list<int> the next agents, for a site map */
     public function agentsAfter(int $id, int $most): array;
