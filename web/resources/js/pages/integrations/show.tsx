@@ -8,6 +8,7 @@ import { SecretField, SelectField, TextField, Toggle } from '@/ui/field';
 import { SettingsCard, type Setting } from './settings';
 import { GuideCard, NextCard, type Guide } from './guide';
 import { state, type Service } from './service';
+import { StoreCard } from './store';
 
 type Field = { key: string; label: string; help: string; secret: boolean; options: string[]; value: string; hint: string | null };
 
@@ -57,6 +58,7 @@ export default function Integration({ service }: { service: Service & { guide: G
                         {service.testMessage && <div className="mt-3"><Notice tone={service.testOk ? 'good' : 'bad'}>{service.testMessage}</Notice></div>}
                         <Button look="line" onClick={test} busy={testing} busyText="Testing" disabled={!service.saved} className="mt-4 w-full">Test</Button>
                     </Card>
+                    {service.key === 'do-spaces' && service.saved && <StoreCard isOn={service.on} />}
                     {service.guide && <NextCard guide={service.guide} />}
                 </div>
             </div>

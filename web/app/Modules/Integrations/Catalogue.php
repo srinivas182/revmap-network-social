@@ -7,13 +7,16 @@ namespace App\Modules\Integrations;
 use App\Modules\Integrations\Contracts\StripeVersion;
 use App\Platform\Settings\Settings;
 use App\Platform\Support\ServiceTokens;
+use App\Platform\Support\SpacesStore;
 use Aws\Exception\AwsException;
 use Aws\S3\S3Client;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Number;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Every outside service the platform knows. To add one, add an entry here.
@@ -78,14 +81,26 @@ final class Catalogue
                 ),
             ),
             new Service(
-                'cloudflare-r2', 'Cloudflare R2', 'Files', 'Stores listing photos and videos, apart from hosting.',
+                'do-spaces', 'File storage (DigitalOcean Spaces)', 'Files', 'Keeps photos and private papers in Sydney, apart from the server.',
+                [
+                    new Field('photos_bucket', 'Photos: name of the store', 'Such as '.self::store('photos'), secret: false, pattern: '/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/', suggested: self::store('photos')),
+                    new Field('photos_key', 'Photos: access key', 'It starts with DO', pattern: '/^\\S{10,}$/'),
+                    new Field('photos_secret', 'Photos: secret key', 'It shows only once', pattern: '/^\\S{20,}$/'),
+                    new Field('papers_bucket', 'Papers: name of the store', 'Such as '.self::store('papers'), secret: false, pattern: '/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/', suggested: self::store('papers')),
+                    new Field('papers_key', 'Papers: access key', 'Another key than for the photos', pattern: '/^\\S{10,}$/'),
+                    new Field('papers_secret', 'Papers: secret key', 'It shows only once', pattern: '/^\\S{20,}$/'),
+                ],
+                $this->testSpaces(...), onlyOne: true,
+            ),
+            new Service(
+                'cloudflare-r2', 'Cloudflare R2', 'Files', 'Another place for public photos. Not needed with File storage.',
                 [
                     new Field('account_id', 'Account ID', secret: false, pattern: '/^[0-9a-f]{32}$/i'),
                     new Field('bucket', 'Bucket name', secret: false, pattern: '/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/'),
                     new Field('access_key_id', 'Access key ID'),
                     new Field('secret_access_key', 'Secret access key'),
                 ],
-                $this->testR2(...),
+                $this->testR2(...), onlyOne: true,
             ),
             ...array_map(fn (string $name): Service => new Service(
                 Str::lower($name).'-sign-in', "Sign in with {$name}", 'Sign-in', "Lets people join and sign in with their {$name} account.",
@@ -442,6 +457,75 @@ final class Catalogue
         return $accepted
             ? new TestResult(true, 'ABN Lookup accepted your GUID.')
             : new TestResult(false, 'ABN Lookup did not accept this GUID.');
+    }
+
+    /** Stage and live have their own stores, so the name says which one it is. */
+    private static function store(string $what): string
+    {
+        return 'sre-'.(app()->isProduction() ? 'live' : 'stage')."-{$what}";
+    }
+
+    /** @param array<string, string> $keys */
+    private function testSpaces(array $keys): TestResult
+    {
+        if ($keys['photos_bucket'] === $keys['papers_bucket']) {
+            return new TestResult(false, 'Photos and papers need two different stores.');
+        }
+
+        foreach (['photos' => 'Photos', 'papers' => 'Papers'] as $key => $name) {
+            $wrong = $this->lookAtStore($keys["{$key}_bucket"], $keys["{$key}_key"], $keys["{$key}_secret"]);
+
+            if ($wrong !== null) {
+                return new TestResult(false, "{$name}: {$wrong}");
+            }
+        }
+
+        return new TestResult(true, 'Both stores work: we saved a file, read it, and a stranger could not open it. Then we took it away.');
+    }
+
+    /** Null when all is good. Saves, reads, looks from outside, and deletes. */
+    private function lookAtStore(string $bucket, string $key, string $secret): ?string
+    {
+        $path = 'check-'.Str::lower(Str::random(20)).'.txt';
+
+        try {
+            $disk = SpacesStore::disk($bucket, $key, $secret);
+            $owner = $disk->exists(SpacesStore::MARK) ? trim((string) $disk->get(SpacesStore::MARK)) : null;
+
+            if ($owner !== null && $owner !== SpacesStore::site()) {
+                return "this store belongs to {$owner}. This site is ".SpacesStore::site().'. Make another store here.';
+            }
+
+            $disk->put($path, $words = Str::random(40), 'private');
+
+            if ($disk->get($path) !== $words) {
+                return 'we saved a file, and read something else. Try again soon.';
+            }
+
+            $isOpen = Http::timeout(10)->get(SpacesStore::address($bucket, $path))->successful();
+            $disk->delete($path);
+
+            if ($isOpen) {
+                return 'strangers can open the files. In DigitalOcean open the store, Settings, and restrict the access.';
+            }
+
+            $owner === null && $disk->put(SpacesStore::MARK, SpacesStore::site(), 'private');
+        } catch (ConnectionException) {
+            return 'we could not look at the store from outside. Try again soon.';
+        } catch (Throwable $no) {
+            $inner = $no;
+
+            while ($inner !== null && ! $inner instanceof AwsException) {
+                $inner = $inner->getPrevious();
+            }
+
+            return match ($inner?->getAwsErrorCode()) {
+                'NoSuchBucket' => 'there is no store with this name. Look at the name, and that it is in Sydney.', 'InvalidAccessKeyId' => 'the access key is not right. Copy it again.', 'SignatureDoesNotMatch' => 'the secret key is not right. It shows only once, so make a new key.',
+                'AccessDenied' => 'this key may not open this store. Give it Read/Write/Delete for this store.', default => 'we could not open it. Look at the name and the two keys.',
+            };
+        }
+
+        return null;
     }
 
     /** @param array<string, string> $keys */

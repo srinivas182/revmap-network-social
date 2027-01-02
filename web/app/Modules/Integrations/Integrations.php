@@ -6,6 +6,7 @@ namespace App\Modules\Integrations;
 
 use App\Modules\Integrations\Contracts\Credentials;
 use App\Modules\Integrations\Contracts\DataFiles;
+use App\Modules\Integrations\Contracts\KeptKeys;
 use App\Modules\Integrations\Contracts\KeyAges;
 use App\Modules\Integrations\Contracts\ServiceNotes;
 use App\Platform\Audit\Audit;
@@ -15,7 +16,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
-final class Integrations implements Credentials, DataFiles, KeyAges, ServiceNotes
+final class Integrations implements Credentials, DataFiles, KeptKeys, KeyAges, ServiceNotes
 {
     public function __construct(
         private readonly Catalogue $catalogue,
@@ -28,6 +29,11 @@ final class Integrations implements Credentials, DataFiles, KeyAges, ServiceNote
         $saved = Integration::query()->find($service);
 
         return $saved?->is_on ? $saved->credentials : null;
+    }
+
+    public function kept(string $service): ?array
+    {
+        return Integration::query()->find($service)?->credentials;
     }
 
     /**

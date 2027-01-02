@@ -311,6 +311,28 @@ final class Guides
                     ['problem' => 'Zoom ends a call after 40 minutes', 'do' => 'The host has a free plan. Our calls take 30 minutes, private visits at most 60.'],
                 ],
             ),
+            'do-spaces' => new Guide(
+                'Keeps all files apart from the server, in Sydney: photos in one store, private papers in another. The server never fills up, and the files survive when a server is lost.', 20, 'From US$5 a month for both stores together, with 250 GB.',
+                [
+                    new Step('Sign in to DigitalOcean with the account of SRE. Open Spaces Object Storage, and press Create a Spaces bucket.', ['Open Spaces', 'https://cloud.digitalocean.com/spaces']),
+                    new Step('Choose Sydney (SYD1) and Standard storage. Leave the CDN off: our site hands out the photos itself. Give the first store this name. When somebody has the name already, add a word.', copy: [['label' => 'Name of the store for photos', 'value' => 'sre-'.(app()->isProduction() ? 'live' : 'stage').'-photos']]),
+                    new Step('Do the same again for the private papers, also in Sydney.', copy: [['label' => 'Name of the store for papers', 'value' => 'sre-'.(app()->isProduction() ? 'live' : 'stage').'-papers']]),
+                    new Step('Open the tab Access Keys, and press Create Access Key. Choose Limited access, and only the store for photos, with Read/Write/Delete. Give it a name, and press Create Access Key.', ['Open Access Keys', 'https://cloud.digitalocean.com/spaces/access_keys']),
+                    new Step('Copy the access key and the secret key into the boxes for Photos here, at once. The secret shows only once.'),
+                    new Step('Make a second key in the same way, only for the store with the papers. Copy it into the boxes for Papers.'),
+                    new Step('Press Save, and then Test. We save a small file in both stores, read it, see that a stranger cannot open it, and take it away.'),
+                    new Step('Switch it on. New files are copied every five minutes. Then press Copy all files below, for the ones that were here before.'),
+                ],
+                ['The DigitalOcean account of SRE, with a card', 'Two different stores and two different keys', 'About 20 minutes'],
+                [['words' => 'Wait until both lines say that all files are copied and compared.'], ['words' => 'Add a photo to a home, and look at it after ten minutes.']],
+                [
+                    ['problem' => 'There is no store with this name', 'do' => 'The name is not the same, or the store is not in Sydney. A store cannot move: delete the empty one, and make it again in Sydney.'],
+                    ['problem' => 'This key may not open this store', 'do' => 'The key is for the other store, or has only Read. Make a new key with Read/Write/Delete.'],
+                    ['problem' => 'This store belongs to another site', 'do' => 'Stage and live each have their own two stores. Make two new ones for this site.'],
+                    ['problem' => 'The secret is lost', 'do' => 'Nobody can show it again. Make a new key, type it here, press Test, and delete the old key.'],
+                ],
+                'Files are always saved on the server first. So uploads go on when the store does not answer, and nothing is lost. Without File storage everything stays on the server, as before.',
+            ),
             'cloudflare-r2' => new Guide(
                 'Keeps photos and videos apart from the server, so the server stays fast and never fills up.', 15, 'Free up to an amount, then a small price for the space.',
                 [

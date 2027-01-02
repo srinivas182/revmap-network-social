@@ -25,7 +25,7 @@ final readonly class IntegrationsGates implements ProvidesGates
             new Gate('stripe', 'Card payments are on (Stripe)', $on('stripe') && ($isReal || ! app()->isProduction()), $on('stripe') && ! $isReal ? 'It has test keys. The live site needs live keys.' : 'Packages and adverts are paid with it.', 'Wes', $page, order: 11),
             new Gate('map', 'A map is on', $this->maps->current() !== null, 'OpenStreetMap is free and needs no key.', 'MCS', $page, order: 12),
             new Gate('abn', 'ABN Lookup is on', $on('abn-lookup'), 'It checks every business that joins.', 'MCS', $page, order: 13),
-            new Gate('photos', 'Photos are kept apart (Cloudflare R2)', $on('cloudflare-r2'), 'So pages stay fast, and photos survive when a server is lost.', 'MCS', $page, order: 14),
+            new Gate('photos', 'Files are kept apart (File storage)', $on('do-spaces'), 'Photos and papers survive when a server is lost.', 'Wes', $page, order: 14),
             new Gate('ai', 'Ask SRE has its key (Anthropic)', $on('anthropic'), 'Without it Ask SRE answers from our own pages only.', 'MCS', $page, false, 15),
             new Gate('sms', 'Texts are on (Twilio)', $on('twilio'), 'For codes by text and reminders. Email works without it.', 'MCS', $page, false, 16),
         ];
