@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
+import type { Seeking } from './seek';
 import { Notice } from '@/ui/card';
 import { ArrowRight, Sparkles } from '@/ui/icons';
 
@@ -7,9 +8,9 @@ export type Heard = { typed: string; left: string[] } | null;
 const example = 'Beach house for 8 with a dog, last weekend of January';
 
 /** Say it in your own words. What it found stands in the normal search, so everybody can see and change it. */
-export function Say({ start = '' }: { start?: string }) {
+export function Say({ start = '', with: chosen, onFound }: { start?: string; /** What stands in the boxes. It counts when the words do not say it. */ with?: Seeking; onFound?: () => void }) {
     const [words, setWords] = useState(start);
-    const go = (said: string) => said.trim() !== '' && router.post('/stays/words', { words: said });
+    const go = (said: string) => said.trim() !== '' && router.post('/stays/words', { words: said, ...(chosen ? { place: chosen.place?.slug ?? null, arrive: chosen.leave ? chosen.arrive : null, leave: chosen.leave, guests: chosen.guests } : {}) }, { onSuccess: onFound });
     return (
         <form className="mt-4" onSubmit={(event) => { event.preventDefault(); go(words); }}>
             <label className="flex min-h-13 items-center gap-2.5 rounded-2xl bg-stay-soft py-1 pr-1.5 pl-4 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-stay"><Sparkles size={20} aria-hidden className="shrink-0 text-stay" /><span className="sr-only">Or just say it</span>

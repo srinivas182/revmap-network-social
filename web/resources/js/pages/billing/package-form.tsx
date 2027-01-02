@@ -12,7 +12,7 @@ import type { Campaign } from './packages';
 type Saved = { upto?: number; amount?: number; list?: number; social?: number };
 type Tier = { upto: string; intro: string; social: string; fee: string };
 type Props = {
-    campaigns: Campaign[]; kinds: { value: string; label: string }[]; today: string; own: boolean;
+    campaigns: Campaign[]; kinds: { value: string; label: string }[]; today: string; own: boolean; rentalBonus: boolean;
     product: { id: number; name: string; summary: string | null; points: string; on: boolean; for: string | null; kinds: string[]; campaign: string; start: number; days: number; credits: number; gift: number | null; endsFree: boolean; from: string | null; rows: Saved[] } | null;
     split: { admin: string; levels: string[]; social: string; raise: string };
 };
@@ -28,7 +28,7 @@ function toTier(row: Saved): Tier {
 }
 
 /** A listing package on one page, with the fields of the old admin. */
-export default function PackageForm({ campaigns, kinds, today, product, split, own }: Props) {
+export default function PackageForm({ campaigns, kinds, today, product, split, own, rentalBonus }: Props) {
     const rows = product?.rows ?? [];
     const form = useForm({
         name: product?.name ?? '', summary: product?.summary ?? '', points: product?.points ?? '', for: product?.for ?? '', kinds: (product?.kinds ?? []).join(','), campaign: product?.campaign ?? campaigns[0]?.value ?? '',
@@ -71,7 +71,9 @@ export default function PackageForm({ campaigns, kinds, today, product, split, o
     const upto = number(row.upto);
     const [intro, social] = isPercent ? [(upto * number(row.intro)) / 100, (upto * number(row.social)) / 100] : [number(row.fee) / 2, number(row.fee) / 2];
     const forLine = (intro * (100 - number(data.admin))) / 100;
-    const forSharers = (social * (100 - number(data.social))) / 100;
+    // Sharing a home for rent has no bonus, so that part stays with SRE. The setting stands under Rewards.
+    const noSharing = isRental && !rentalBonus && data.kinds !== 'commercial';
+    const forSharers = noSharing ? 0 : (social * (100 - number(data.social))) / 100;
     const paid = levels.map((_, at) => (forLine * number(data.levels[at] ?? '')) / 100);
     const total = intro + social;
     const gst = total / 11;
@@ -135,9 +137,13 @@ export default function PackageForm({ campaigns, kinds, today, product, split, o
                 </div>
                 <div className="grid gap-4 xl:sticky xl:top-4"><Card title="An example" note="it counts while you type">
                     <SelectField label="Which row" options={data.rows.map((one, at) => ({ value: String(at), label: one.upto === '' ? `Row ${at + 1}` : `Up to $${one.upto}` }))} value={String(Math.min(tryAt, data.rows.length - 1))} onChange={(event) => setTryAt(Number(event.target.value))} />
-                    <dl className="mt-4 grid gap-2"><Line name="The package costs" value={cents(total)} strong /><Line name="Introduction part" value={cents(intro)} /><Line name="Marketing part" value={cents(social)} /></dl>
-                    <dl className="mt-3 grid gap-2 border-t border-line pt-3">{levels.map((name, at) => <Line key={name} name={name} value={cents(paid[at] ?? 0)} />)}<Line name="The best five who shared" value={cents(forSharers)} /></dl>
-                    <dl className="mt-3 grid gap-2 border-t border-line pt-3"><Line name="GST, for the tax office" value={cents(gst)} /><Line name="SRE keeps" value={cents(total - gst - paid.reduce((all, one) => all + one, 0) - forSharers)} strong /></dl>
+                    <dl className="mt-4 grid gap-2"><Line name="The package costs" value={cents(total)} strong /><Line name="GST in it" value={cents(gst)} /></dl>
+                    <h3 className="mt-4 border-t border-line pt-3 font-semibold">A. Introduction, {cents(intro)}</h3>
+                    <dl className="mt-2 grid gap-2"><Line name={`Network admin fee, ${plain(number(data.admin))}%`} value={cents(intro - forLine)} /><Line name="To the network" value={cents(paid.reduce((all, one) => all + one, 0))} strong /></dl>
+                    <dl className="mt-2 grid gap-1.5 border-l-2 border-line pl-3 text-sm">{levels.map((name, at) => <Line key={name} name={name} value={cents(paid[at] ?? 0)} />)}</dl>
+                    <h3 className="mt-4 border-t border-line pt-3 font-semibold">B. Marketing, {cents(social)}</h3>
+                    {noSharing ? <p className="mt-2 text-sm">Sharing a home for rent has no bonus, so this part stays with SRE.</p> : <dl className="mt-2 grid gap-2"><Line name={`Marketing admin fee, ${plain(number(data.social))}%`} value={cents(social - forSharers)} /><Line name="To the people who shared (SNB)" value={cents(forSharers)} strong /></dl>}
+                    <dl className="mt-4 grid gap-2 border-t-2 border-ink pt-3"><Line name="All that is paid out" value={cents(paid.reduce((all, one) => all + one, 0) + forSharers)} /><Line name="SRE keeps, after GST" value={cents(total - gst - paid.reduce((all, one) => all + one, 0) - forSharers)} strong /></dl>
                     <p className="mt-3 text-sm text-ink-soft">When every day is used and every level has somebody. A level with nobody stays with SRE.</p>
                 </Card>
                     <div className="grid grid-cols-2 gap-2.5"><ButtonLink href="/admin/packages?show=homes" look="line">Cancel</ButtonLink><Button type="submit" busy={form.processing}>{product ? 'Update' : 'Add'}</Button></div></div>

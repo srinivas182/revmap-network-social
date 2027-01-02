@@ -1,7 +1,7 @@
 import { X } from '@/ui/icons';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 
-/** Uses the browser's own dialog: focus stays inside, Escape closes, focus returns. */
+/** Uses the browser's own dialog: focus stays inside, Escape closes, focus returns. A window can open another one: closing that leaves this one open. */
 export function Dialog({ title, open, onClose, children, wide = false }: { title: string; open: boolean; onClose: () => void; children: ReactNode; wide?: boolean }) {
     const ref = useRef<HTMLDialogElement>(null);
     const id = useId();
@@ -12,7 +12,7 @@ export function Dialog({ title, open, onClose, children, wide = false }: { title
         if (!open && dialog.open) dialog.close();
     }, [open]);
     return (
-        <dialog ref={ref} aria-labelledby={id} onClose={onClose} className={`mx-auto mt-auto mb-0 max-h-[92dvh] w-full max-w-none flex-col overflow-hidden rounded-t-2xl bg-surface p-0 text-ink shadow-2xl backdrop:bg-[#0b1220]/55 open:flex sm:my-auto sm:rounded-2xl ${wide ? 'sm:max-w-5xl' : 'sm:max-w-lg'}`}>
+        <dialog ref={ref} aria-labelledby={id} onClose={(event) => { if (event.target === ref.current) onClose(); }} className={`mx-auto mt-auto mb-0 max-h-[92dvh] w-full max-w-none flex-col overflow-hidden rounded-t-2xl bg-surface p-0 text-ink shadow-2xl backdrop:bg-[#0b1220]/55 open:flex sm:my-auto sm:rounded-2xl ${wide ? 'sm:max-w-5xl' : 'sm:max-w-lg'}`}>
             {open && (
                 <>
                     <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-3.5 sm:px-6">

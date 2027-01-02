@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Billing\Rule as PackageRule;
 use App\Modules\Listings\Contracts\Kind as HomeKind;
 use App\Platform\Audit\Audit;
+use App\Platform\Settings\Settings;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ final class PackageFormController
     /** The percentages of the old admin, and of Wes (30 December 2026). */
     private const USUAL = ['admin' => 8000, 'levels' => [6500, 1200, 800, 600, 500, 400], 'social' => 2000, 'raise' => 5000];
 
-    public function show(?int $id = null): Response
+    public function show(Settings $settings, ?int $id = null): Response
     {
         $product = $id === null ? null : Product::query()->with('prices')->where('kind', Kind::Listing->value)->findOrFail($id);
         $rule = $product?->rules();
@@ -34,7 +35,7 @@ final class PackageFormController
         return Inertia::render('billing/package-form', [
             'campaigns' => array_map(fn (Campaign $one): array => ['value' => $one->value, 'label' => $one->label(), 'rental' => $one->isRental(), 'byDay' => $one->byDay()], Campaign::cases()),
             'kinds' => array_map(fn (HomeKind $one): array => ['value' => $one->value, 'label' => $one->label()], HomeKind::cases()),
-            'today' => Product::today()->toDateString(), 'own' => $rule?->split !== null,
+            'today' => Product::today()->toDateString(), 'own' => $rule?->split !== null, 'rentalBonus' => (bool) $settings->get('rewards.rental-homes'),
             'product' => $product === null ? null : [
                 'id' => $product->id, 'name' => $product->name, 'summary' => $product->summary, 'points' => implode("\n", $product->points), 'on' => $product->is_on, 'for' => $rule->for, 'kinds' => $rule->kinds, 'campaign' => $rule->campaign?->value,
                 'start' => $rule->byRate() ? $rule->open : $rule->first, 'days' => $rule->days, 'credits' => $rule->credits, 'gift' => $rule->gift === null ? null : $rule->gift / 100, 'endsFree' => $rule->endsFree,

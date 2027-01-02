@@ -345,6 +345,14 @@ it('shows on the page of a home the invoices that this person may read, and no o
         $this->actingAs($person->refresh())->get("/listings/{$home->id}")->assertOk()->assertInertia(fn ($page) => $page->has('bills', 1)->where('bills.0.id', $bill->id)->where('bills.0.status', 'paid'));
     }
     expect(app(HomeBills::class)->of($leo, $home->id))->toBe([]);
+
+    // What the agency paid to raise the bonus of this home is there too, and for nobody else. An advert of the agency is not.
+    $more = fn (string $kind, string $number): Bill => tap(Bill::query()->create(['payer_id' => $bill->payer_id, 'user_id' => $this->owner->id, 'agency_id' => $this->agency->id, 'kind' => $kind, 'status' => 'paid', 'total' => 9000, 'gst' => 818, 'number' => $number, 'issued_on' => today(), 'due_on' => today(), 'paid_at' => now(), 'seller' => [], 'buyer' => []]), fn (Bill $one) => $one->lines()->create(['subject_id' => $home->id, 'words' => 'SNB raise', 'amount' => 9000]));
+    [$boost, $advert] = [$more('boost', 'SRE-B1'), $more('advert', 'SRE-A1')];
+    $this->actingAs($mia)->get("/listings/{$home->id}")->assertInertia(fn ($page) => $page->has('bills', 2)->where('bills.0.id', $boost->id));
+    $this->get("/billing/{$boost->id}")->assertOk();
+    $this->get("/billing/{$advert->id}")->assertNotFound();
+    $this->actingAs($leo)->get("/billing/{$boost->id}")->assertNotFound();
 });
 
 it('comes back to the invoice when a home was live before, and to the listings when it goes live now', function (): void {

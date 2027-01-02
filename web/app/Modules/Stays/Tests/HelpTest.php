@@ -34,12 +34,21 @@ it('understands plain words the same way every time', function (string $typed, a
     ['cabin with a log fire for two under $250 a night, 3 nights from 12 june', ['guests' => 2, 'has' => ['Open fireplace'], 'kind' => 'Cabin', 'most' => 250, 'arrive' => '2027-06-12', 'leave' => '2027-06-15'], []],
     ['15 to 18 jan, sleeps 6, 3 bedrooms, pool', ['guests' => 6, 'rooms' => 3, 'has' => ['Pool'], 'arrive' => '2027-01-15', 'leave' => '2027-01-18'], []],
     ['28 dec to 3 jan romantic cottage with a zorb', ['guests' => 2, 'kind' => 'Cottage', 'arrive' => '2027-12-28', 'leave' => '2028-01-03'], ['zorb']],
+    // The last Monday of January 2027 is the 25th, and the one of this week's Monday is the 4th.
+    ['Beach house for 8 with a dog, last monday of January', ['guests' => 8, 'has' => ['Pets allowed', 'Beach access'], 'kind' => 'House', 'arrive' => '2027-01-25', 'leave' => '2027-01-27'], []],
+    ['first friday in january, 3 nights', ['arrive' => '2028-01-07', 'leave' => '2028-01-10'], []],
+    ['cabin from next friday for 2', ['guests' => 2, 'kind' => 'Cabin', 'arrive' => '2027-01-08', 'leave' => '2027-01-10'], []],
+    ['house on monday', ['kind' => 'House', 'arrive' => '2027-01-04', 'leave' => '2027-01-06'], []],
     ['first weekend of march, spa', ['has' => ['Hot tub'], 'arrive' => '2027-03-05', 'leave' => '2027-03-07'], []],
 ]);
 
 it('leads to the normal search and says what it could not use', function (): void {
     $this->post('/stays/words', ['words' => 'house for 8 with a zorb'])->assertRedirect('/stays?guests=8&kind=House');
     $this->get('/stays?guests=8&kind=House')->assertInertia(fn ($page) => $page->where('heard.left', ['zorb'])->where('count', 1));
+    // Days from the boxes stay, and words that name other days win.
+    $boxes = ['arrive' => '2027-02-10', 'leave' => '2027-02-12', 'guests' => 4];
+    $this->post('/stays/words', ['words' => 'house', ...$boxes])->assertRedirect('/stays?kind=House&arrive=2027-02-10&leave=2027-02-12&guests=4');
+    $this->post('/stays/words', ['words' => 'house for 6, 1 to 3 march', ...$boxes])->assertRedirect('/stays?guests=6&kind=House&arrive=2027-03-01&leave=2027-03-03');
     app(Features::class)->change('search.plain-words', Audience::Off, 'test');
     $this->post('/stays/words', ['words' => 'house'])->assertNotFound();
 });

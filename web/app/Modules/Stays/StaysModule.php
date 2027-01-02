@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Stays;
 
+use App\Modules\Ledger\Contracts\Explains;
 use App\Modules\Stays\Contracts\StayCounts;
 use App\Modules\Stays\Contracts\StayPages;
 use App\Platform\Features\Feature;
@@ -109,5 +110,10 @@ final class StaysModule extends Module
     public function samples(): string
     {
         return StaysSamples::class;
+    }
+
+    public function boot(): void
+    {
+        app()->tag(StayReasons::class, Explains::class);
     }
 }

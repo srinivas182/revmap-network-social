@@ -35,6 +35,8 @@
     /* Words for screen readers inside a table stay inside it, so the page never gets wider than the phone. */
     :where(.overflow-x-auto) { position: relative; }
     html:has(:target) { scroll-behavior: smooth; }
+    /* While a window is open, the page behind it stays where it is. */
+    html:has(dialog:modal) { overflow: hidden; scrollbar-gutter: stable; }
     /* Slim, round bars without arrows, that stay out of the way. Firefox has its own words for it. */
     ::-webkit-scrollbar { width: 9px; height: 9px; }
     ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }

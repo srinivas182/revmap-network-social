@@ -76,6 +76,34 @@ final class StayWords
             return [$friday, $friday->addDays($long)];
         }
 
+        $week = '(?:(mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?)';
+        $which = fn (string $word): int => (int) array_search(substr($word, 0, 3), ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], true);
+
+        // "last monday of january", "first friday in march"
+        if (($found = $this->take("(?:the )?(first|second|third|fourth|last) {$week} (?:of|in) {$month}")) !== null) {
+            $first = $this->month($found[3], $today);
+            $find = function (CarbonImmutable $first) use ($found, $which): CarbonImmutable {
+                $day = $which($found[2]);
+                $at = $first->addDays(($day - $first->dayOfWeek + 7) % 7);
+
+                return $found[1] === 'last' ? ($at->addWeeks(4)->isSameMonth($first) ? $at->addWeeks(4) : $at->addWeeks(3)) : $at->addWeeks((int) array_search($found[1], ['first', 'second', 'third', 'fourth'], true));
+            };
+            $arrive = $find($first);
+            // This month, but that day is over: the same one next year.
+            $arrive = $arrive->lessThan($today) ? $find($first->addYear()) : $arrive;
+
+            return [$arrive, $arrive->addDays($long)];
+        }
+
+        // "next friday", "on monday"
+        if (($found = $this->take("(this |next |on |from )?(?:the )?{$week}")) !== null && $found !== []) {
+            $day = $which($found[2]);
+            $arrive = $today->addDays(($day - $today->dayOfWeek + 7) % 7);
+            $arrive = $found[1] === 'next ' && $today->diffInDays($arrive) < 2 ? $arrive->addWeek() : $arrive;
+
+            return [$arrive, $arrive->addDays($long)];
+        }
+
         if (($found = $this->take('(this|next|the) weekend')) !== null) {
             $friday = $today->isFriday() ? $today : ($today->isSaturday() ? $today : $today->next(CarbonImmutable::FRIDAY));
             $friday = $found[1] === 'next' && $today->diffInDays($friday) < 7 && ! $today->isSunday() ? $friday->next(CarbonImmutable::FRIDAY) : $friday;

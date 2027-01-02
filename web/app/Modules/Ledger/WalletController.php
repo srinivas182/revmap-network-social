@@ -49,7 +49,7 @@ final class WalletController
     {
         $statement = Statement::of($user->id, Period::read($key) ?? abort(404));
 
-        return Sheet::download("sre-statement-{$key}.csv", ['Date', 'Number', 'What', 'For', 'Amount', 'Available'], array_map(fn (array $row): array => [CarbonImmutable::parse($row['at'])->setTimezone(Period::ZONE)->toDateString(), $row['number'], $row['title'], $row['words'], $row['cents'] / 100, $row['left'] / 100], $statement->rows));
+        return Sheet::download("sre-statement-{$key}.csv", ['Date', 'Number', 'What', 'For', 'Type, part and invoice', 'Amount', 'Available'], array_map(fn (array $row): array => [CarbonImmutable::parse($row['at'])->setTimezone(Period::ZONE)->toDateString(), $row['number'], $row['title'], $row['words'], implode('; ', $row['why']), $row['cents'] / 100, $row['left'] / 100], $statement->rows));
     }
 
     /**

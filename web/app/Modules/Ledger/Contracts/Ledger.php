@@ -21,9 +21,17 @@ interface Ledger
     /**
      * What moved in the wallet last, the newest first.
      *
-     * @return list<array{number: string, at: string, title: string, words: string, cents: int, left: int}>
+     * @return list<array{number: string, at: string, title: string, words: string, why: list<string>, cents: int, left: int}>
      */
     public function recent(int $userId): array;
+
+    /**
+     * What payments to the bank are made of: the oldest money in the wallet leaves first.
+     *
+     * @param  list<string>  $topics  such as payout:12
+     * @return array<string, list<array{cents: int, words: string, why: list<string>}>>
+     */
+    public function madeOf(int $userId, array $topics): array;
 
     /** What one account holds for one topic, in cents. */
     public function standing(string $topic, Account $account): int;

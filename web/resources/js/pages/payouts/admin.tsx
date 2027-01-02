@@ -8,9 +8,9 @@ import { ColumnChart } from '@/ui/charts';
 import { KpiGrid } from '@/ui/kpi';
 import { ReasonDialog } from '@/ui/reason-dialog';
 import type { Tone } from '@/ui/tone';
-import { stateTone } from './parts';
+import { Purpose, stateTone, type Part } from './parts';
 
-export type Told = { id: number; way: string; number: string; name: string; email: string | null; to: string; bankEnd: string; abn: string | null; gross: number; gst: number; held: number; net: number; status: string; label: string; reason: string | null; at: string; signs: { title: string; tone: Tone }[] };
+export type Told = { id: number; way: string; number: string; name: string; email: string | null; to: string; bankEnd: string; abn: string | null; gross: number; gst: number; held: number; net: number; status: string; label: string; parts: Part[]; reason: string | null; at: string; signs: { title: string; tone: Tone }[] };
 export type BatchLine = { id: number; way: string; number: string; status: string; label: string; people: number; cents: number; at: string };
 type Asked = Told & { isMine: boolean; check: number | null; from: string | null };
 type Props = { ways: { key: string; label: string; missing: string | null }[]; missing: string[]; numbers: { asked: number; people: number; moving: number; paid: number; failed: number; held: number }; asked: Asked[]; batches: BatchLine[]; months: { at: string; net: number }[]; details: { id: number; name: string; kind: string; doubts: string[] }[]; year: number };
@@ -65,5 +65,5 @@ export default function AdminPayouts({ ways, missing, numbers, asked, batches, m
 }
 
 export function PersonLine({ one }: { one: Told }) {
-    return <><strong className="block font-semibold">{one.name}</strong><span className="block text-ink-soft wrap-anywhere">{one.way === 'stripe' ? 'Through Stripe' : `To ${one.to}, account ending in ${one.bankEnd}`}</span>{(one.held > 0 || one.gst > 0) && <span className="block text-ink-soft">{formatMoney(one.gross)} earned{one.held > 0 ? `, ${formatMoney(one.held)} held back` : ''}{one.gst > 0 ? `, ${formatMoney(one.gst)} GST on top` : ''}</span>}{one.signs.length > 0 && <span className="mt-1.5 flex flex-wrap gap-1.5">{one.signs.map((sign) => <Badge key={sign.title} tone={sign.tone}>{sign.title}</Badge>)}</span>}</>;
+    return <><strong className="block font-semibold">{one.name}</strong><span className="block text-ink-soft wrap-anywhere">{one.way === 'stripe' ? 'Through Stripe' : `To ${one.to}, account ending in ${one.bankEnd}`}</span>{(one.held > 0 || one.gst > 0) && <span className="block text-ink-soft">{formatMoney(one.gross)} earned{one.held > 0 ? `, ${formatMoney(one.held)} held back` : ''}{one.gst > 0 ? `, ${formatMoney(one.gst)} GST on top` : ''}</span>}{one.signs.length > 0 && <span className="mt-1.5 flex flex-wrap gap-1.5">{one.signs.map((sign) => <Badge key={sign.title} tone={sign.tone}>{sign.title}</Badge>)}</span>}<Purpose parts={one.parts} /></>;
 }

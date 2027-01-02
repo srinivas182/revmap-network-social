@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\User;
 use App\Modules\Integrations\Contracts\Credentials;
 use App\Modules\Leads\Lead;
+use App\Modules\Ledger\Contracts\Ledger;
 use App\Modules\Listings\Listing;
 use App\Modules\Listings\Listings;
 use App\Modules\Messages\SendText;
@@ -221,6 +222,10 @@ it('sends an invoice when the home of a referred seller is sold, and divides wha
     expect($bonus->status)->toBe('billed')->and($bonus->amount)->toBe(550000)->and((int) $bill->total)->toBe(550000)->and((int) $bill->gst)->toBe(50000)->and($bill->status)->toBe('open')->and($bill->number)->not->toBeNull()->and($bill->kind)->toBe('referral');
     expect(DB::table('seller_bonus_parts')->count())->toBe(0);
 
+    // The agency pays it, and the agent finds it in their own list of invoices.
+    $this->actingAs($this->noah)->get('/billing')->assertOk()->assertInertia(fn ($page) => $page->where('bills.0.id', $bill->id)->where('kinds.leads', 1));
+    $this->get("/billing/{$bill->id}")->assertOk();
+
     DB::table('bills')->where('id', $bill->id)->update(['status' => 'paid', 'paid_at' => now()]);
     app(Bonuses::class)->look((int) $bill->id);
     app(Bonuses::class)->look((int) $bill->id);
@@ -235,6 +240,7 @@ it('sends an invoice when the home of a referred seller is sold, and divides wha
     $this->travel(15)->days();
     $this->artisan('referrals:settle')->assertSuccessful();
     expect($wallet($this->mia, 'pending'))->toBe(0)->and($wallet($this->mia, 'ready'))->toBe(200000);
+    expect(app(Ledger::class)->recent($this->mia->id)[0]['why'])->toBe(["SRB, level 1: 40% of \$5,000.00, invoice {$bill->number}"]);
 
     // All of the money goes back: nobody keeps a part of it.
     DB::table('bills')->where('id', $bill->id)->update(['refunded' => 550000]);

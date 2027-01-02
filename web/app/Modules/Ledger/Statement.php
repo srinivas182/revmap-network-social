@@ -13,7 +13,7 @@ final readonly class Statement
 
     /**
      * @param  array<string, int>  $sums  Earned, Taken back, … in cents
-     * @param  list<array{number: string, at: string, title: string, words: string, cents: int, left: int}>  $rows
+     * @param  list<array{number: string, at: string, title: string, words: string, why: list<string>, cents: int, left: int}>  $rows
      */
     private function __construct(public Period $period, public int $open, public int $close, public array $sums, public array $rows) {}
 
@@ -24,11 +24,13 @@ final readonly class Statement
         $left = $open;
         $sums = array_fill_keys(array_unique(array_values(self::GROUPS)), 0);
         $rows = [];
+        $all = $lines()->with('posting')->where('at', '>=', $period->from)->where('at', '<', $period->to)->orderBy('posting_id')->get('ledger_lines.*');
+        $why = app(Purposes::class)->reasons($userId, array_values($all->map(fn (Line $one): string => $one->posting->topic)->unique()->all()));
 
-        foreach ($lines()->with('posting')->where('at', '>=', $period->from)->where('at', '<', $period->to)->orderBy('posting_id')->get('ledger_lines.*') as $one) {
+        foreach ($all as $one) {
             $left += $one->cents;
             $sums[self::GROUPS[$one->posting->code] ?? 'Corrections'] += $one->cents;
-            $rows[] = ['number' => $one->posting->number(), 'at' => $one->posting->at->toIso8601String(), 'title' => self::title($one->posting->code, $one->cents), 'words' => $one->words ?? $one->posting->words, 'cents' => $one->cents, 'left' => $left];
+            $rows[] = ['number' => $one->posting->number(), 'at' => $one->posting->at->toIso8601String(), 'title' => self::title($one->posting->code, $one->cents), 'words' => $one->words ?? $one->posting->words, 'why' => Purposes::words($why[$one->posting->topic] ?? [], $one->cents), 'cents' => $one->cents, 'left' => $left];
         }
 
         return new self($period, $open, $left, array_filter($sums), $rows);
