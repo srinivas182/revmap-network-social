@@ -68,7 +68,7 @@ final class Checks
     }
 
     /**
-     * @param  array{business_name?: string|null, abn: string, licence_number?: string|null, licence_state?: string|null, licence_expires_on?: string|null}  $details
+     * @param  array{business_name?: string|null, abn: string, licence_number?: string|null, licence_state?: string|null, licence_expires_on?: string|null, register_link?: string|null, portal_link?: string|null, website_link?: string|null}  $details
      * @param  array<string, UploadedFile>  $files
      */
     public function send(Membership $membership, array $details, array $files): Check

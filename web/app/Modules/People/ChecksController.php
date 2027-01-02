@@ -47,13 +47,15 @@ final class ChecksController
             'membership' => ['id' => $membership->id, 'role' => $membership->role->label(), 'status' => $membership->status, 'agency' => $membership->agency?->name, 'needsName' => in_array($membership->role, [Role::Agency, Role::Community, Role::Advertiser], true), 'needsLicence' => $membership->role->needsLicence(), 'needsProof' => $membership->role === Role::Community],
             'asked' => $membership->agency_id !== null || ! in_array($membership->role, AgencyRequests::ROLES, true) ? null : ['open' => true, 'must' => app(RoleRules::class)->throughAgency(), 'now' => ($ask = AgencyRequest::query()->with('agency')->where('membership_id', $membership->id)->latest('id')->first()) === null ? null : ['name' => $ask->agency->name, 'status' => $ask->status]],
             'others' => Membership::query()->with('checks')->where('user_id', $user->id)->whereKeyNot($membership->id)->where('status', 'waiting')->get()->map(fn (Membership $one): array => ['id' => $one->id, 'role' => $one->role->label(), 'sentAt' => $one->checks->last()?->created_at->toIso8601String()]),
-            'before' => $before === null ? null : [...$before->only(['abn', 'licence_number', 'licence_state']), 'licence_expires_on' => $before->licence_expires_on?->toDateString()],
+            'before' => $before === null ? null : [...$before->only(['abn', 'licence_number', 'licence_state', ...array_keys(AgentLinks::FIELDS)]), 'licence_expires_on' => $before->licence_expires_on?->toDateString()],
             'last' => $last === null ? null : [
                 'status' => $last->status, 'reason' => $last->reason, 'sentAt' => $last->created_at->toIso8601String(),
                 'businessName' => $last->business_name, 'tradingName' => $last->trading_name, 'title' => $last->title, 'abn' => $last->abn, 'licenceNumber' => $last->licence_number, 'licenceState' => $last->licence_state, 'licenceEnds' => $last->licence_expires_on?->toDateString(),
+                'links' => $last->only(array_keys(AgentLinks::FIELDS)),
                 'documents' => $last->documents->map(fn (CheckDocument $file): array => ['id' => $file->id, 'kind' => $file->kind, 'name' => $file->name]),
             ],
             'fields' => $membership->role->needsLicence() ? Field::options() : [], 'worksIn' => AgentProfile::query()->find($user->id)->works_in ?? [],
+            'needsPortal' => AgentLinks::needsPortal($membership->role), 'registers' => $membership->role->needsLicence() ? array_map(fn (array $one): string => $one[1], AgentLinks::REGISTERS) : (object) [],
             'states' => self::STATES, 'titles' => $membership->role === Role::Community ? self::titles() : [],
         ]);
     }
@@ -104,7 +106,10 @@ final class ChecksController
         $has = $this->has($membership, $request->input('licence_number'), $request->input('licence_expires_on'));
         $file = ['file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'];
 
+        $request->merge(array_map(AgentLinks::tidy(...), $request->only(array_keys(AgentLinks::FIELDS))));
+
         $input = $request->validate([
+            ...AgentLinks::rules($membership->role),
             'works_in' => [$licence ? 'required' : 'exclude', 'array', 'min:1', 'max:3'], 'works_in.*' => [Rule::enum(Field::class), 'distinct'],
             'business_name' => [$named ? 'required' : 'nullable', 'string', 'max:120'],
             'abn' => ['required', 'string', function (string $name, mixed $value, Closure $fail): void {
@@ -130,6 +135,7 @@ final class ChecksController
         $check = $checks->send($membership, [
             'business_name' => $input['business_name'] ?? null, 'trading_name' => $input['trading_name'] ?? null, 'title' => $input['title'] ?? null, 'abn' => (string) Abn::tidy($input['abn']),
             'licence_number' => $input['licence_number'] ?? null, 'licence_state' => $input['licence_state'] ?? null, 'licence_expires_on' => $input['licence_expires_on'] ?? null,
+            'register_link' => $input['register_link'] ?? null, 'portal_link' => $input['portal_link'] ?? null, 'website_link' => $input['website_link'] ?? null,
         ], $files);
 
         return redirect($membership->refresh()->status === 'active' ? '/dashboard' : "/checks/{$membership->id}")->with('message', $membership->refresh()->status === 'active' ? 'You are approved.' : 'Sent. We will email you when it is checked.');

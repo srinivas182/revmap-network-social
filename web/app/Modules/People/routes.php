@@ -65,6 +65,8 @@ Route::middleware(['auth', 'staff:approvals'])->prefix('admin/approvals')->contr
     Route::get('/', 'index');
     Route::get('/{id}', 'show')->whereNumber('id');
     Route::post('/{id}', 'decide')->whereNumber('id');
+    Route::post('/{id}/register', 'again')->whereNumber('id')->middleware('throttle:form');
+    Route::post('/{id}/abn-search', 'search')->whereNumber('id')->middleware('throttle:form');
 });
 
 Route::get('/admin/agencies', AgenciesController::class)->middleware(['auth', 'staff:people']);

@@ -24,6 +24,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $licence_number
  * @property string|null $licence_state
  * @property CarbonImmutable|null $licence_expires_on
+ * @property string|null $register_link the register of the state
+ * @property string|null $portal_link their profile on a large property site
+ * @property string|null $website_link their page on the website of the agency
  * @property string|null $reason
  * @property int|null $decided_by
  * @property CarbonImmutable|null $decided_at
@@ -35,7 +38,7 @@ final class Check extends Model
 {
     protected $guarded = [];
 
-    protected $attributes = ['trading_name' => null, 'title' => null, 'reason' => null, 'decided_at' => null, 'decided_by' => null, 'abn_result' => null, 'licence_number' => null, 'licence_state' => null, 'licence_expires_on' => null, 'business_name' => null];
+    protected $attributes = ['trading_name' => null, 'title' => null, 'reason' => null, 'decided_at' => null, 'decided_by' => null, 'abn_result' => null, 'licence_number' => null, 'licence_state' => null, 'licence_expires_on' => null, 'business_name' => null, 'register_link' => null, 'portal_link' => null, 'website_link' => null];
 
     protected function casts(): array
     {

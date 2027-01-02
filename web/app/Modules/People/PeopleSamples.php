@@ -111,7 +111,7 @@ final class PeopleSamples implements AddsSamples, ProvidesSamples
         Check::query()->create([
             'membership_id' => $member->id, 'status' => $status, 'business_name' => $business, 'abn' => self::ABN, 'decided_at' => $status === 'approved' ? now() : null,
             'abn_result' => ['found' => true, 'active' => true, 'name' => $business ?? 'SAMPLE PERSON', 'type' => 'Individual/Sole Trader', 'state' => 'VIC', 'gst' => true],
-            ...$member->role->needsLicence() ? ['licence_number' => 'SAMPLE-1', 'licence_state' => 'VIC', 'licence_expires_on' => now()->addDays(300)->toDateString()] : [],
+            ...$member->role->needsLicence() ? ['licence_number' => 'SAMPLE-1', 'licence_state' => 'VIC', 'licence_expires_on' => now()->addDays(300)->toDateString(), 'register_link' => AgentLinks::REGISTERS['VIC'][1], 'portal_link' => $member->role === Role::BuyersAgent ? null : 'https://www.realestate.com.au/find-agent', 'website_link' => 'https://www.example.com.au/team'] : [],
         ]);
     }
 }

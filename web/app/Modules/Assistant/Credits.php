@@ -51,10 +51,7 @@ final class Credits implements AiDesk
 
     public function free(Task $task, string $rules, string $facts, int $words, array $pictures = []): ?string
     {
-        $today = now('Australia/Melbourne')->toDateString();
-        Cache::add("assistant.free.{$today}", 0, now()->addDays(2));
-
-        if (! $this->writer->isReady() || $this->spentCents() >= (int) $this->settings->get('assistant.month-limit') * 100 || Cache::increment("assistant.free.{$today}") > (int) $this->settings->get('assistant.free-daily')) {
+        if (! $this->writer->isReady() || ! $this->mayHelpFree()) {
             return null;
         }
 
@@ -71,6 +68,15 @@ final class Credits implements AiDesk
         return $answer['text'];
     }
 
+    /** Counts one more free help of today, inside the limits of the day and the month. */
+    public function mayHelpFree(): bool
+    {
+        $today = now('Australia/Melbourne')->toDateString();
+        Cache::add("assistant.free.{$today}", 0, now()->addDays(2));
+
+        return $this->spentCents() < (int) $this->settings->get('assistant.month-limit') * 100 && Cache::increment("assistant.free.{$today}") <= (int) $this->settings->get('assistant.free-daily');
+    }
+
     /** What free help cost this month, in US cents. */
     public function spentCents(): float
     {
@@ -85,7 +91,7 @@ final class Credits implements AiDesk
     }
 
     /** @param array{text: string, in: int, out: int} $answer */
-    private function spend(Task $task, array $answer): void
+    public function spend(Task $task, array $answer): void
     {
         DB::table('ai_free_days')->upsert([['day' => now('Australia/Melbourne')->toDateString(), 'task' => $task->value, 'uses' => 1, 'tokens_in' => $answer['in'], 'tokens_out' => $answer['out']]], ['day', 'task'], ['uses' => DB::raw('ai_free_days.uses + 1'), 'tokens_in' => DB::raw('ai_free_days.tokens_in + excluded.tokens_in'), 'tokens_out' => DB::raw('ai_free_days.tokens_out + excluded.tokens_out')]);
     }

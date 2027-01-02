@@ -31,7 +31,7 @@ beforeEach(function (): void {
     $this->noah = User::factory()->create(['name' => 'Noah Reid']);
     $this->role = app(People::class)->add($this->noah, Role::Agent, null, 'todo');
     $this->noah->forceFill(['last_role' => (string) $this->role->id])->save();
-    $this->papers = ['abn' => '51 824 753 556', 'works_in' => ['residential'], 'licence_number' => '012345', 'licence_state' => 'VIC', 'licence_expires_on' => now()->addYear()->toDateString(), 'licence' => UploadedFile::fake()->create('licence.pdf', 100, 'application/pdf')];
+    $this->papers = ['abn' => '51 824 753 556', 'works_in' => ['residential'], 'licence_number' => '012345', 'licence_state' => 'VIC', 'licence_expires_on' => now()->addYear()->toDateString(), 'register_link' => 'https://www.consumer.vic.gov.au/businesses/licensed-businesses/estate-agents/public-register', 'portal_link' => 'https://www.realestate.com.au/agent/noah-reid-12345', 'website_link' => 'https://www.bayrealty.com.au/team/noah', 'licence' => UploadedFile::fake()->create('licence.pdf', 100, 'application/pdf')];
 });
 
 it('opens the role of an agent with the yes of the agency, and not before', function (): void {

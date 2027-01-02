@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\People;
 
 use App\Models\User;
+use App\Modules\Assistant\Contracts\WebLook;
 use App\Modules\People\Contracts\Field;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -15,12 +17,6 @@ use Inertia\Response;
 
 final class ApprovalsController
 {
-    /** Who keeps the licence register in each state. */
-    private const REGISTERS = [
-        'VIC' => 'Business Licensing Authority, Consumer Affairs Victoria', 'NSW' => 'NSW Fair Trading', 'QLD' => 'Queensland Office of Fair Trading', 'WA' => 'WA Consumer Protection',
-        'SA' => 'SA Consumer and Business Services', 'TAS' => 'Property Agents Board, Tasmania', 'ACT' => 'Access Canberra', 'NT' => 'NT licensing register',
-    ];
-
     public function index(): Response
     {
         $waiting = Check::query()->with(['membership.user', 'membership.agency'])->where('status', 'waiting')->oldest('id')->limit(100)->get();
@@ -36,7 +32,7 @@ final class ApprovalsController
         ]);
     }
 
-    public function show(Checks $checks, int $id): Response
+    public function show(Checks $checks, WebLook $web, int $id): Response
     {
         $check = Check::query()->with(['membership.user', 'membership.agency', 'documents'])->findOrFail($id);
 
@@ -45,10 +41,34 @@ final class ApprovalsController
             'worksIn' => array_map(fn (string $one): string => Field::from($one)->label(), AgentProfile::query()->find($check->membership->user_id)->works_in ?? []),
             'status' => $check->status, 'reason' => $check->reason,
             'tradingName' => $check->trading_name, 'title' => $check->title, 'abn' => $check->abn, 'sameAbn' => $checks->sameAbn($check), 'register' => $check->abn_result, 'licenceNumber' => $check->licence_number, 'licenceState' => $check->licence_state,
-            'licenceEnds' => $check->licence_expires_on?->toDateString(), 'keeper' => self::REGISTERS[$check->licence_state] ?? null,
+            'licenceEnds' => $check->licence_expires_on?->toDateString(), 'keeper' => AgentLinks::REGISTERS[$check->licence_state] ?? null, 'links' => AgentLinks::of($check),
+            'hasAi' => $web->isReady(), 'needsPortal' => AgentLinks::needsPortal($check->membership->role),
             'needsLicence' => $check->membership->role->needsLicence(),
             'documents' => $check->documents->map(fn (CheckDocument $file): array => ['id' => $file->id, 'kind' => $file->kind, 'name' => $file->name, 'size' => $file->size]),
         ]]);
+    }
+
+    /** Asks the register once more. What it says is kept with the details. */
+    public function again(AbnRegister $register, int $id): RedirectResponse
+    {
+        $check = Check::query()->whereIn('status', ['waiting', 'more'])->findOrFail($id);
+        $result = $register->look($check->abn);
+
+        if ($result === null) {
+            return back()->withErrors(['abn' => 'ABN Lookup is still off or not answering. Use one of the other three ways.']);
+        }
+
+        $check->update(['abn_result' => $result]);
+
+        return back()->with('message', 'The register answered.');
+    }
+
+    /** What AI finds on the public web about this ABN. It is shown, never saved as an answer of the register. */
+    public function search(AbnSearch $search, int $id): JsonResponse
+    {
+        $check = Check::query()->findOrFail($id);
+
+        return response()->json($search->look($check->abn) ?? abort(503, 'AI did not answer.'));
     }
 
     public function decide(Request $request, #[CurrentUser] User $user, Checks $checks, int $id): RedirectResponse

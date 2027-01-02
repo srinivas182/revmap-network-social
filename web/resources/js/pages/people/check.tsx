@@ -10,11 +10,12 @@ import { PlaceBox } from '@/ui/place-box';
 import { Status } from '@/ui/status';
 import { WorksIn } from '@/ui/works-in';
 
+type Links = { register_link: string | null; portal_link: string | null; website_link: string | null };
 type Props = {
     membership: { id: number; role: string; status: string; agency: string | null; needsName: boolean; needsLicence: boolean; needsProof: boolean };
-    before: { abn: string; licence_number: string | null; licence_state: string | null; licence_expires_on: string | null } | null;
-    last: { status: string; reason: string | null; sentAt: string; businessName: string | null; tradingName: string | null; title: string | null; abn: string; licenceNumber: string | null; licenceState: string | null; licenceEnds: string | null; documents: { id: string; kind: string; name: string }[] } | null;
-    fields: { value: string; label: string }[]; worksIn: string[]; states: string[]; titles: string[]; asked: { open: boolean; must: boolean; now: { name: string; status: string } | null } | null; others: { id: number; role: string; sentAt: string | null }[];
+    before: { abn: string; licence_number: string | null; licence_state: string | null; licence_expires_on: string | null } & Links | null;
+    last: { status: string; reason: string | null; sentAt: string; businessName: string | null; tradingName: string | null; title: string | null; abn: string; licenceNumber: string | null; licenceState: string | null; licenceEnds: string | null; links: Links; documents: { id: string; kind: string; name: string }[] } | null;
+    fields: { value: string; label: string }[]; worksIn: string[]; states: string[]; titles: string[]; needsPortal: boolean; registers: Record<string, string>; asked: { open: boolean; must: boolean; now: { name: string; status: string } | null } | null; others: { id: number; role: string; sentAt: string | null }[];
 };
 type Register = { valid: boolean; result: { found: boolean; active: boolean; name: string | null } | null };
 
@@ -23,7 +24,7 @@ const words: Record<string, [string, string]> = {
     more: ['We need one more thing', 'Add it below and send again.'], refused: ['We could not approve this', 'Correct the details and send again.'], paused: ['Send your new licence', 'Your role starts again after we check it.'], active: ['You are approved', 'Send a new licence before the old one ends, and nothing stops.'],
 };
 
-export default function CheckPage({ membership, last, before, fields, worksIn, states, titles, asked, others }: Props) {
+export default function CheckPage({ membership, last, before, fields, worksIn, states, titles, needsPortal, registers, asked, others }: Props) {
     // The agency opens the role of its agents. For everyone else a person at SRE does.
     const by = asked?.must ? (asked.now?.status === 'waiting' ? asked.now.name : 'your agency') : null;
     const [title, text] = by !== null && membership.status === 'waiting' ? (asked?.now?.status === 'waiting' ? [`Waiting for ${by}`, 'We have your details. We email you when the owner says yes.'] : ['Choose your agency', 'We have your details. The yes of your agency opens your role.']) : (words[membership.status] ?? ['Your checks', '']);
@@ -35,7 +36,7 @@ export default function CheckPage({ membership, last, before, fields, worksIn, s
             {others.length > 0 && membership.status !== 'waiting' && <div className="mb-4"><Notice><strong className="block">Each role has its own check</strong>{others.map((one) => <span key={one.id} className="block">{one.role}: we have your details{one.sentAt && `, sent ${formatDateTime(one.sentAt)}`}, and check them now. <Link href={`/checks/${one.id}`} className="font-semibold underline">See what I sent</Link></span>)}This page is for your {membership.role} role.</Notice></div>}
             {last?.reason && ['more', 'refused'].includes(last.status) && <div className="mb-4"><Notice tone="warn"><strong className="block">From the SRE team</strong>{last.reason}</Notice></div>}
             <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-5">
-                <div className="grid min-w-0 gap-4 lg:gap-5">{asked?.must && <MyAgency key={asked.now?.status} id={membership.id} now={asked.now} must />}{edit ? <Details {...{ membership, last, before, fields, worksIn, states, titles }} /> : (
+                <div className="grid min-w-0 gap-4 lg:gap-5">{asked?.must && <MyAgency key={asked.now?.status} id={membership.id} now={asked.now} must />}{edit ? <Details {...{ membership, last, before, fields, worksIn, states, titles, needsPortal, registers }} /> : (
                     <Card title={membership.role}>
                         <Sent last={last} />
                         <Button look="line" onClick={() => setEdit(true)} className="mt-4">{membership.status === 'active' ? 'Send a new licence' : 'Change my details'}</Button>
@@ -80,14 +81,16 @@ function Sent({ last }: { last: Props['last'] }) {
         <>
             <div className="mb-3"><Status value={last.status} /></div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">{rows.filter(([, value]) => value).map(([label, value]) => <div key={label} className="contents"><dt className="text-ink-soft">{label}</dt><dd className="font-medium">{value}</dd></div>)}</dl>
+            {[last.links.register_link, last.links.portal_link, last.links.website_link].some(Boolean) && <ul className="mt-3">{[last.links.register_link, last.links.portal_link, last.links.website_link].filter((one) => one !== null).map((one) => <li key={one} className="wrap-anywhere text-ink-soft">{one}</li>)}</ul>}
             <ul className="mt-3">{last.documents.map((file) => <li key={file.id}><a href={`/documents/${file.id}`} className="inline-flex min-h-11 items-center gap-2 font-medium text-action-dark hover:underline"><FileText size={18} aria-hidden />{file.name}</a></li>)}</ul>
         </>
     );
 }
 
-function Details({ membership, last, before, fields, worksIn, states, titles }: Pick<Props, 'membership' | 'last' | 'before' | 'fields' | 'worksIn' | 'states' | 'titles'>) {
-    const form = useForm<{ works_in: string[]; business_name: string; abn: string; licence_number: string; licence_state: string; trading_name: string; title: string; licence_expires_on: string; licence: File | null; proof: File | null; id: File | null }>({
-        works_in: worksIn, business_name: last?.businessName ?? '', abn: last?.abn ?? before?.abn ?? '', licence_number: last?.licenceNumber ?? before?.licence_number ?? '', licence_state: last?.licenceState ?? before?.licence_state ?? 'VIC', licence_expires_on: [last?.licenceEnds, before?.licence_expires_on].find((day) => day && day >= tomorrow()) ?? '', trading_name: last?.tradingName ?? '', title: last?.title ?? '', licence: null, proof: null, id: null,
+function Details({ membership, last, before, fields, worksIn, states, titles, needsPortal, registers }: Pick<Props, 'membership' | 'last' | 'before' | 'fields' | 'worksIn' | 'states' | 'titles' | 'needsPortal' | 'registers'>) {
+    const links = last?.links ?? before;
+    const form = useForm<{ works_in: string[]; business_name: string; abn: string; licence_number: string; licence_state: string; trading_name: string; title: string; licence_expires_on: string; register_link: string; portal_link: string; website_link: string; licence: File | null; proof: File | null; id: File | null }>({
+        works_in: worksIn, business_name: last?.businessName ?? '', abn: last?.abn ?? before?.abn ?? '', licence_number: last?.licenceNumber ?? before?.licence_number ?? '', licence_state: last?.licenceState ?? before?.licence_state ?? 'VIC', licence_expires_on: [last?.licenceEnds, before?.licence_expires_on].find((day) => day && day >= tomorrow()) ?? '', trading_name: last?.tradingName ?? '', title: last?.title ?? '', register_link: links?.register_link ?? '', portal_link: links?.portal_link ?? '', website_link: links?.website_link ?? '', licence: null, proof: null, id: null,
     });
     const [register, setRegister] = useState<Register | null>(null);
     const digits = form.data.abn.replace(/\D/g, '');
@@ -119,6 +122,12 @@ function Details({ membership, last, before, fields, worksIn, states, titles }: 
                         </div>
                         <TextField label="Licence ends on" type="date" min={tomorrow()} required value={form.data.licence_expires_on} onChange={(event) => form.setData('licence_expires_on', event.target.value)} error={form.errors.licence_expires_on} />
                         <FileField label={kept('licence') ? 'Another photo or PDF of your licence' : 'Photo or PDF of your licence'} required={!kept('licence')} help={kept('licence') ? `We have ${kept('licence')}. Add a file only when it changed.` : 'Take a photo or choose a file, up to 10 MB'} file={form.data.licence} onChange={(file) => form.setData('licence', file)} error={form.errors.licence} />
+                        <fieldset className="space-y-5 rounded-card border border-line p-4"><legend className="px-1 font-semibold">Links that show who you are</legend>
+                            <div><TextField label="Your entry in the state register" inputMode="url" autoCapitalize="none" spellCheck={false} required placeholder="https://" help="Find your licence there, and copy the address of the page. Has it no page of its own? Use the address of the register." value={form.data.register_link} onChange={(event) => form.setData('register_link', event.target.value)} error={form.errors.register_link} />
+                                {registers[form.data.licence_state] && <div className="flex flex-wrap gap-x-5"><a href={registers[form.data.licence_state]} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-medium text-action-dark underline">Open the {form.data.licence_state} register</a><button type="button" onClick={() => form.setData('register_link', registers[form.data.licence_state] ?? '')} className="min-h-11 font-medium text-action-dark underline">Use its address</button></div>}</div>
+                            <TextField label="Your profile on realestate.com.au or Domain" inputMode="url" autoCapitalize="none" spellCheck={false} required={needsPortal} placeholder="https://www.realestate.com.au/agent/" help={needsPortal ? 'Open your own profile there, and copy its address' : 'Only when you have one'} value={form.data.portal_link} onChange={(event) => form.setData('portal_link', event.target.value)} error={form.errors.portal_link} />
+                            <TextField label="Your page on the agency website" inputMode="url" autoCapitalize="none" spellCheck={false} required placeholder="https://" help="The page that shows your name and details" value={form.data.website_link} onChange={(event) => form.setData('website_link', event.target.value)} error={form.errors.website_link} />
+                        </fieldset>
                     </>
                 )}
                 {membership.needsProof && <FileField label="Something that shows you act for the group" required={!kept('proof')} help={kept('proof') ? `We have ${kept('proof')}. Add a file only when it changed.` : 'Such as a letter or the minutes, up to 10 MB'} file={form.data.proof} onChange={(file) => form.setData('proof', file)} error={form.errors.proof} />}
