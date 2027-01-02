@@ -61,8 +61,8 @@
 }
 
 /* One size for the headings of a part, in all the site: 20 on a computer and 18 on a phone (Shubham, 2 January 2027). The front page keeps its own. */
-main h2:is([class*='text-xl'], [class*='text-2xl'], [class*='text-[1.7rem]']):not([data-own-size] *) { font-size: 1.125rem; line-height: 1.4; }
-@media (width >= 48rem) { main h2:is([class*='text-xl'], [class*='text-2xl'], [class*='text-[1.7rem]']):not([data-own-size] *) { font-size: 1.25rem; } }
+main h2:is([class*='text-xl'], [class*='text-2xl'], [class*='text-[1.7rem]']):not([data-own-size] *), [data-words] h2 { font-size: 1.125rem; line-height: 1.4; }
+@media (width >= 48rem) { main h2:is([class*='text-xl'], [class*='text-2xl'], [class*='text-[1.7rem]']):not([data-own-size] *), [data-words] h2 { font-size: 1.25rem; } }
 
 /* Map buttons are drawn by MapLibre at 29px. Fingers need 44. */
 .maplibregl-ctrl-group button { width: 44px !important; height: 44px !important; }
