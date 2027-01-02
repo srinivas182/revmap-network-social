@@ -90,7 +90,8 @@ final class ListingsModule extends Module
 
     public function settings(): array
     {
-        return [new SettingDefinition('listings.by-agency', 'Agencies can add listings', 'On: the owner and the office of an agency add a listing, and choose the agent it belongs to. Off: only agents add listings, as on the old website. The agency still sees them all.', 'boolean', true), new SettingDefinition('listings.photos', 'Photos that a property needs', 'Before it can go live. The page shows one large photo and three beside it. A home from a CRM needs one.', 'integer', 4, ['min:1', 'max:20'], normal: [1, 6]), new SettingDefinition('listings.report-hours', 'Look at a reported home within this many hours', 'People may pay for a home that is not real.', 'integer', 12, ['min:1', 'max:72'])];
+        return [new SettingDefinition('listings.guide-needed', 'Victoria: a home for sale needs a price guide', 'On: an agent adds the Statement of Information as a PDF before a home goes live. Owners who sell alone, rentals and homes from a CRM do not wait for it. In other states it is a choice.', 'boolean', true),
+            new SettingDefinition('listings.by-agency', 'Agencies can add listings', 'On: the owner and the office of an agency add a listing, and choose the agent it belongs to. Off: only agents add listings, as on the old website. The agency still sees them all.', 'boolean', true), new SettingDefinition('listings.photos', 'Photos that a property needs', 'Before it can go live. The page shows one large photo and three beside it. A home from a CRM needs one.', 'integer', 4, ['min:1', 'max:20'], normal: [1, 6]), new SettingDefinition('listings.report-hours', 'Look at a reported home within this many hours', 'People may pay for a home that is not real.', 'integer', 12, ['min:1', 'max:72'])];
     }
 
     public function answers(): string

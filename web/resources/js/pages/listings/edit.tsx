@@ -12,7 +12,7 @@ import { PlaceFields } from '@/ui/place-fields';
 import { HomePapers } from '../papers/host';
 import { Photos } from './photos';
 import { Owner } from './owner';
-import { Sellers, OpenHomes, type SellersOf } from './extras';
+import { PriceGuide, Sellers, OpenHomes, type SellersOf } from './extras';
 import type { Listing, Options } from './types';
 
 const steps = [['address', 'Address'], ['details', 'Details'], ['photos', 'Photos'], ['words', 'Words'], ['price', 'Price'], ['check', 'Check']] as const;
@@ -45,7 +45,7 @@ export default function Edit({ listing, options, same, ai, sellers, zone }: { ai
             {status && step !== 'check' && <div role="alert" className="mb-4"><Notice tone="warn">{status}</Notice></div>}
             <div className="mx-auto max-w-[96rem]"><Card key={step} title={steps[now]?.[1]}>
                 {!listing ? <NewHome options={options} /> : step === 'address' && listing.byOwner ? <><p className="text-lg font-semibold">{listing.address}</p><p className="mt-1">SRE checked this address with your papers, so it stays as it is.</p><Button className="mt-5 min-h-13 w-full text-lg" onClick={() => router.visit(`/listings/${listing.id}/edit?step=details`)}>Continue</Button></> : step === 'address' ? <Address listing={listing} options={options} /> : step === 'details' ? <Details listing={listing} options={options} zone={zone} /> : step === 'photos' ? <PhotoStep listing={listing} /> : step === 'words' ? <Words listing={listing} ai={ai ?? { on: false, left: 0, costs: {} }} /> : step === 'price' ? <Price key={String(listing.is_rental)} listing={listing} options={options} zone={zone} /> : <Review listing={listing} sellers={sellers} zone={zone} />}
-            </Card>{listing && step === 'photos' && papers && <div className="mt-4"><HomePapers home={listing.id} /></div>}{listing && step === 'check' && sellers && !listing.byOwner && !listing.is_rental && <div className="mt-4"><Owner id={listing.id} note="if you like, also later" /></div>}</div>
+            </Card>{listing && step === 'price' && !listing.is_rental && !listing.byOwner && <div className="mt-4"><PriceGuide key={listing.guide?.link} id={listing.id} guide={listing.guide} isNeeded={listing.needsGuide && listing.guide === null} /></div>}{listing && step === 'photos' && papers && <div className="mt-4"><HomePapers home={listing.id} /></div>}{listing && step === 'check' && sellers && !listing.byOwner && !listing.is_rental && <div className="mt-4"><Owner id={listing.id} note="if you like, also later" /></div>}</div>
         </>
     );
 }

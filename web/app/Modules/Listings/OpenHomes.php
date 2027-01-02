@@ -83,7 +83,7 @@ final class OpenHomes implements PublicHomes
                 'price' => $sold ? ($price ? 'Sold $'.number_format($price) : 'Sold') : $home->priceLabel(), 'status' => $home->status->value, 'statusLabel' => $home->status->label(), 'headline' => $home->headline,
                 'beds' => $home->beds, 'baths' => $home->baths, 'cars' => $home->cars, 'land' => $home->land_m2, 'kind' => $home->category,
                 'agency' => $agency['name'] ?? $agent ?? ($home->by_owner ? 'For sale by the owner' : 'Private seller'), 'agencyLogo' => $agency['logo'] ?? null, 'colour' => $agency['colour'] ?? null, 'agent' => $agent, 'agentPhoto' => $person['photo'] ?? null, 'bonus' => $home->bonus, 'slug' => self::slug($home),
-                'photos' => array_values(array_filter($home->media->take(self::PHOTOS)->map(fn (Media $one): ?string => $one->toView($this->files)['urls']['m'] ?? null)->all())), 'photoCount' => $home->media->count(),
+                'photos' => array_values(array_filter($home->media->take(self::PHOTOS)->map(fn (Media $one): ?string => $one->toView($this->files)['urls']['m'] ?? null)->all())), 'photoCount' => $home->media->count(), 'guide' => $home->guide !== null && ! $home->is_rental && ! $sold,
             ],
             $person['id'] ?? null, $agency['id'] ?? null, $home->sold_on?->toDateString(), $home->by_owner ? $home->agent_id : null, $home->by_owner || $home->with_agents === [] ? [] : array_keys($this->people->agents($home->with_agents)),
             $home->building_m2, $home->auction_at !== null || strtolower((string) $home->authority) === 'auction', $home->is_new,

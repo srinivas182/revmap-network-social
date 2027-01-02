@@ -19,6 +19,7 @@ use App\Modules\People\People;
 use App\Platform\Features\Audience;
 use App\Platform\Features\Features;
 use App\Platform\Roles\Role;
+use App\Platform\Settings\Settings;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -28,6 +29,8 @@ use Illuminate\Validation\ValidationException;
 beforeEach(function (): void {
     Storage::fake('local');
     Storage::fake('media');
+    // The price guide of Victoria has tests of its own.
+    app(Settings::class)->set('listings.guide-needed', false, 'test');
 });
 
 function agent(?Agency $agency = null, Role $role = Role::Agent, string $status = 'active'): User

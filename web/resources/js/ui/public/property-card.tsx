@@ -14,8 +14,12 @@ export type Property = {
     mark?: string | null;
     /** Featured: three more photos under the large one. */
     large?: boolean;
-    /** Basic: one photo on the left, and the facts beside it. */
+    /** Basic: the photos on the left, the facts beside them, and nothing about who sells it. */
     small?: boolean;
+    /** Small signs at the bottom of a small card. */
+    signs?: string[];
+    /** A link to the price guide on the page of the home. */
+    guide?: boolean;
     bonus: string | null;
     price: string;
     address: string;
@@ -43,7 +47,7 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
     const [at, setAt] = useState(0);
     const [why, setWhy] = useState(false);
     const finger = useRef<number | null>(null);
-    const photos = (property.photos ?? (property.photo ? [property.photo] : [])).slice(0, property.small ? 1 : 5);
+    const photos = (property.photos ?? (property.photo ? [property.photo] : [])).slice(0, 5);
     const turn = (by: number) => setAt((at + by + photos.length) % photos.length);
     const facts = ([
         [BedDouble, property.beds, 'beds'], [Bath, property.baths, 'baths'], [CarFront, property.cars, 'car spaces'],
@@ -51,22 +55,24 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
     ] as [LucideIcon, string | number | undefined, string][]).filter(([, value]) => value !== undefined && value !== 0);
     const arrow = 'absolute top-1/2 z-10 hidden size-7.5 -translate-y-1/2 place-items-center rounded-pill bg-black/50 text-white opacity-0 transition group-hover:opacity-80 hover:opacity-100 focus-visible:opacity-100 md:grid';
 
+    if (property.small) return <SmallCard {...{ property, photos, at, turn, facts, picked, onPick, onShare, compared, onCompare, offer, offerEnds, onFeatures, saved }} onSave={onSave && (() => { if (onSave(!saved) !== false) setSaved(!saved); })} />;
+
     return (
         <article className={`relative flex h-full flex-col overflow-hidden rounded-lg border bg-surface ${picked ? 'border-action ring-2 ring-action' : 'border-line'} shadow-[0_1px_4px_#00000029] transition hover:shadow-[0_12px_26px_#0f1b2d24]`}>
             {/* It lies under the photo, the address and the small buttons, and takes every other press. */}
             {onPick && <button type="button" aria-pressed={picked} aria-label={`Show ${property.address} on the map`} onClick={onPick} className="absolute inset-0" />}
-            {!property.small && <div style={property.agency.colour ? { backgroundColor: property.agency.colour } : undefined} className="relative flex h-11 items-center justify-between gap-3 bg-strip pr-20 pl-4 text-white">
+            <div style={property.agency.colour ? { backgroundColor: property.agency.colour } : undefined} className="relative flex h-11 items-center justify-between gap-3 bg-strip pr-20 pl-4 text-white">
                 {property.agency.logo ? <img src={property.agency.logo} alt={property.agency.name} className="h-7 w-auto" /> : <strong className="min-w-0 truncate text-sm font-bold">{property.agency.name}</strong>}
                 {property.agent.name !== property.agency.name && <span className="truncate text-sm font-semibold">{property.agent.name}</span>}
                 {property.mark && <span className="sr-only">{property.mark}. </span>}
                 <span aria-hidden className="absolute top-0 right-0.5 z-10 grid size-15 place-items-center overflow-hidden rounded-pill border-2 border-white/60 bg-action font-semibold">
                     {property.agent.photo ? <img src={property.agent.photo} alt="" className="size-full object-cover" /> : initials(property.agent.name)}
                 </span>
-            </div>}
-            <div className={wide ? 'flex flex-1 flex-col sm:grid sm:grid-cols-[1.45fr_1fr]' : property.small ? 'grid flex-1 grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : 'contents'}><div className={wide ? 'relative' : property.small ? 'grid bg-[#21282e]' : 'contents'}>
+            </div>
+            <div className={wide ? 'flex flex-1 flex-col sm:grid sm:grid-cols-[1.45fr_1fr]' : 'contents'}><div className={wide ? 'relative' : 'contents'}>
             {photos.length > 0
                 ? <div className="group relative bg-[#21282e]" onTouchStart={(event) => { finger.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { const way = (event.changedTouches[0]?.clientX ?? 0) - (finger.current ?? 0); if (finger.current !== null && Math.abs(way) > 40 && photos.length > 1) turn(way < 0 ? 1 : -1); finger.current = null; }}>
-                    <a href={property.href} tabIndex={-1} aria-hidden="true"><img src={photos[at]} alt="" loading="lazy" className={property.small ? 'absolute inset-0 size-full object-cover' : 'aspect-16/9 w-full object-cover'} /></a>
+                    <a href={property.href} tabIndex={-1} aria-hidden="true"><img src={photos[at]} alt="" loading="lazy" className="aspect-16/9 w-full object-cover" /></a>
                     {offer && <LiveOffers ends={offerEnds} />}
                     {property.badge && <span className="absolute bottom-2.5 left-2.5 rounded-[5px] bg-chart-3 px-2.5 py-0.5 text-xs font-bold text-white">{property.badge}</span>}
                     {photos.length > 1 && <>
@@ -76,7 +82,7 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                         <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-1.5 z-10 flex justify-center *:pointer-events-auto">{photos.map((one, index) => <button key={one} type="button" tabIndex={-1} onClick={() => setAt(index)} className="grid h-6 w-3.5 place-items-center"><span className={`rounded-pill bg-white ${index === at ? 'size-2' : 'size-1.75 opacity-50'}`} /></button>)}</span>
                     </>}
                 </div>
-                : <div className={`grid ${property.small ? 'p-2 text-center text-sm' : 'aspect-16/9'} place-items-center bg-[linear-gradient(135deg,#c9d6e5,#9fb3c8)] text-ink`}>Photo coming soon</div>}
+                : <div className="grid aspect-16/9 place-items-center bg-[linear-gradient(135deg,#c9d6e5,#9fb3c8)] text-ink">Photo coming soon</div>}
             {property.large && photos.length > 1 && <div className="relative z-10 grid grid-cols-3 gap-[3px] pt-[3px]">{photos.slice(1, 4).map((one) => <a key={one} href={property.href} tabIndex={-1} aria-hidden="true"><img src={one} alt="" loading="lazy" className="aspect-4/3 w-full object-cover" /></a>)}</div>}
             </div>
             <div className={`flex flex-1 flex-col px-4 pt-3 pb-3 ${wide ? 'sm:justify-center sm:px-5' : ''}`}>
@@ -88,9 +94,9 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                     {onShare && <IconButton label="Share" onClick={onShare}><Share2 size={17} aria-hidden /></IconButton>}
                     {onSave && <IconButton label="Save" pressed={saved} onClick={() => { if (onSave(!saved) !== false) setSaved(!saved); }}>{saved ? <HeartFull size={18} aria-hidden className="text-[#dc3545]" /> : <Heart size={18} aria-hidden />}</IconButton>}
                 </div>
-                <p title={property.price} className="truncate text-[1.25rem] leading-snug font-bold text-[#132544]">{property.price}</p>
+                <div className="flex items-baseline justify-between gap-3"><p title={property.price} className="truncate text-[1.25rem] leading-snug font-bold text-[#132544]">{property.price}</p>{property.guide && <PriceGuide property={property} />}</div>
                 {/* The link covers the card, so the whole card opens the home. */}
-                <h3 className={`${property.small ? 'line-clamp-2' : 'truncate'} text-[0.94rem] font-semibold`}><a href={property.href} title={property.address} className={onPick ? 'relative z-10 hover:underline' : 'after:absolute after:inset-0'}>{property.address}</a></h3>
+                <h3 className="truncate text-[0.94rem] font-semibold"><a href={property.href} title={property.address} className={onPick ? 'relative z-10 hover:underline' : 'after:absolute after:inset-0'}>{property.address}</a></h3>
                 <ul className="mt-2 flex h-6 flex-wrap gap-x-2.5 overflow-hidden text-[0.88rem] text-[#5c6670]">
                     {facts.map(([Icon, value, label]) => <li key={label} className="flex items-center gap-1.5"><Icon size={19} aria-hidden /><span className="sr-only">{label}: </span>{value}</li>)}
                 </ul>
@@ -99,9 +105,56 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                 {onFeatures ? <button type="button" onClick={onFeatures} aria-label={`Features of ${property.address}`} title="Features" className="relative z-10 mt-auto ml-auto grid size-11 place-items-center rounded-pill text-ink hover:bg-canvas md:size-9"><Ellipsis size={20} aria-hidden /></button> : <a href={`${property.href}#features`} aria-label={`All features of ${property.address}`} className="relative z-10 mt-auto ml-auto grid size-9 place-items-center rounded-pill text-ink hover:bg-canvas"><Ellipsis size={20} aria-hidden /></a>}
             </div>
             </div>
-            <Dialog title="Socialiser Network Bonus" open={why} onClose={() => setWhy(false)}><p>The SNB is a bonus for the people who do the most to get this property seen. It is shared by one network of up to 5 members, or by 5 separate people. Each share depends on their own checked engagement.</p><p className="mt-3">It is paid when the campaign ends, whether the property sells or the seller withdraws it. The more you share, the bigger your part.</p></Dialog>
+            <AboutBonus open={why} onClose={() => setWhy(false)} />
         </article>
     );
+}
+
+/** For a home with a Basic package, as Wes drew it on 2 January 2027: low, without the bar of the agency, and with round corners on every side. */
+function SmallCard({ property, photos, at, turn, facts, picked, onPick, onShare, compared, onCompare, offer, offerEnds, onFeatures, saved, onSave }: { property: Property; photos: string[]; at: number; turn: (by: number) => void; facts: [LucideIcon, string | number | undefined, string][]; saved: boolean; onSave?: () => void } & Omit<Actions, 'saved' | 'onSave' | 'wide'>) {
+    const [why, setWhy] = useState(false);
+    const arrow = 'absolute top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center text-white drop-shadow-[0_1px_2px_#000000b3]';
+    const bonus = (place: string) => property.bonus && <button type="button" onClick={() => setWhy(true)} className={`relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded-pill border border-[#b7ebd0] bg-[#e8f8ee] px-2.5 py-[3px] text-xs font-semibold text-[#17683a] hover:bg-[#d4f5e0] ${place}`}>SNB: {property.bonus}<span className="sr-only">What is this?</span></button>;
+    return (
+        <article className={`@container relative overflow-hidden rounded-xl border bg-surface ${picked ? 'border-action ring-2 ring-action' : 'border-line'} shadow-[0_1px_4px_#00000029] transition hover:shadow-[0_12px_26px_#0f1b2d24]`}>
+            {onPick && <button type="button" aria-pressed={picked} aria-label={`Show ${property.address} on the map`} onClick={onPick} className="absolute inset-0" />}
+            <div className="grid min-h-46 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @md:grid-cols-2">
+                <div className="relative bg-[#21282e]">
+                    {photos.length > 0 ? <a href={property.href} tabIndex={-1} aria-hidden="true"><img src={photos[at]} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" /></a> : <div className="grid size-full place-items-center bg-[linear-gradient(135deg,#c9d6e5,#9fb3c8)] p-2 text-center text-sm text-ink">Photo coming soon</div>}
+                    {offer && <LiveOffers ends={offerEnds} />}
+                    {photos.length > 1 && <><button type="button" aria-label="Photo before" onClick={() => turn(-1)} className={`${arrow} left-0`}><ChevronLeft size={26} aria-hidden /></button><button type="button" aria-label="Next photo" onClick={() => turn(1)} className={`${arrow} right-0`}><ChevronRight size={26} aria-hidden /></button><span className="sr-only" aria-live="polite">Photo {at + 1} of {photos.length}</span></>}
+                    {property.badge && <span className="absolute top-2 left-2 rounded-[5px] bg-chart-3 px-2 py-0.5 text-xs font-bold text-white">{property.badge}</span>}
+                    {bonus('absolute! bottom-2 left-2 @md:hidden')}
+                </div>
+                <div className="flex min-w-0 flex-col px-3.5 pt-1.5 pb-1.5">
+                    <div className="relative z-10 flex min-h-9 items-center justify-end gap-0.5">
+                        {bonus('mr-1 hidden @md:flex')}
+                        {onCompare && <IconButton label="Compare" pressed={compared} onClick={onCompare}><ArrowLeftRight size={18} aria-hidden /></IconButton>}
+                        {onShare && <IconButton label="Share" onClick={onShare}><Share2 size={17} aria-hidden /></IconButton>}
+                        {onSave && <IconButton label="Save" pressed={saved} onClick={onSave}>{saved ? <HeartFull size={18} aria-hidden className="text-[#dc3545]" /> : <Heart size={18} aria-hidden />}</IconButton>}
+                    </div>
+                    <p title={property.price} className="truncate text-[1.12rem] leading-snug font-bold text-[#132544]">{property.price}</p>
+                    <h3 className="mt-0.5 line-clamp-2 text-[0.92rem] leading-snug"><a href={property.href} title={property.address} className={onPick ? 'relative z-10 hover:underline' : 'after:absolute after:inset-0'}>{property.address}</a></h3>
+                    <ul className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.84rem] text-[#3b4551]">{facts.map(([Icon, value, label]) => <li key={label} className="flex items-center gap-0.5 whitespace-nowrap">{label === 'type' ? <span aria-hidden className="mr-0.5">·</span> : <Icon size={16} aria-hidden />}<span className="sr-only">{label}: </span>{value}</li>)}</ul>
+                    <div className="mt-auto flex items-center justify-between gap-2">
+                        {property.guide ? <PriceGuide property={property} /> : <span />}
+                        <div className="flex items-center gap-2.5 text-[#3b4551]"><ul aria-label="Features" className="hidden items-center gap-2.5 @md:flex">{(property.signs ?? []).map((one) => <li key={one} title={one}><FeatureSign name={one} size={16} /><span className="sr-only">{one}</span></li>)}</ul>
+                            {onFeatures ? <button type="button" onClick={onFeatures} aria-label={`Features of ${property.address}`} title="Features" className="relative z-10 -mr-2 grid size-11 place-items-center rounded-pill text-ink hover:bg-canvas md:size-9"><Ellipsis size={20} aria-hidden /></button> : <a href={`${property.href}#features`} aria-label={`All features of ${property.address}`} className="relative z-10 -mr-2 grid size-11 place-items-center rounded-pill text-ink hover:bg-canvas md:size-9"><Ellipsis size={20} aria-hidden /></a>}</div>
+                    </div>
+                </div>
+            </div>
+            <AboutBonus open={why} onClose={() => setWhy(false)} />
+        </article>
+    );
+}
+
+/** In Victoria an agent must show one for a home for sale. */
+function PriceGuide({ property }: { property: Property }) {
+    return <a href={`${property.href}#guide`} aria-label={`Price guide of ${property.address}`} className="relative z-10 inline-flex min-h-9 shrink-0 items-center text-[0.84rem] text-[#3b4551] underline hover:text-action-dark max-md:min-h-11">Price guide</a>;
+}
+
+function AboutBonus({ open, onClose }: { open: boolean; onClose: () => void }) {
+    return <Dialog title="Socialiser Network Bonus" open={open} onClose={onClose}><p>The SNB is a bonus for the people who do the most to get this property seen. It is shared by one network of up to 5 members, or by 5 separate people. Each share depends on their own checked engagement.</p><p className="mt-3">It is paid when the campaign ends, whether the property sells or the seller withdraws it. The more you share, the bigger your part.</p></Dialog>;
 }
 
 function IconButton({ label, pressed, onClick, children }: { label: string; pressed?: boolean; onClick?: () => void; children: ReactNode }) {

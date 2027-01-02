@@ -17,9 +17,9 @@ use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The rule of Wes (2 January 2027): an agent who pays 30% of the full package price on top makes a home Featured, with
- * three more photos, and only those stand on top, the highest percent first. A smaller raise, from $25, makes it Boosted: it keeps its place by date, and
- * people find it with "Boosted" in the order. Both stay until the home is sold or withdrawn.
+ * The rule of Wes (2 January 2027): an agent who pays 30% of the full package price on top makes a home Featured, with a wide card and
+ * three more photos. A smaller raise, from $25, makes it Boosted, with the card it had. Homes with a raise stand above all others, the
+ * highest percent first. Both stay until the home is sold or withdrawn.
  */
 final readonly class Raises implements BoostPrice
 {
@@ -53,7 +53,7 @@ final readonly class Raises implements BoostPrice
         $mine = $this->of([$home->id])[$home->id] ?? ['raise' => 0, 'base' => null, 'paid' => 0, 'package' => 0];
         $near = array_map(intval(...), array_values(Boost::live()->whereNotNull('raise')->where('postcode', $home->postcode)->where('listing_id', '<>', $home->id)->distinct()->limit(500)->pluck('listing_id')->all()));
         // In hundredths of a percent of the package of each.
-        $top = (int) max([0, ...array_map(fn (array $one): int => $one['package'] < 1 ? 0 : intdiv($one['paid'] * 10_000, $one['package']), $this->of($near))]);
+        $top = (int) max([0, ...array_map(fn (array $one): int => intdiv(self::percent($one), 100), $this->of($near))]);
         // The whole SNB, and never less than what the card says already.
         $base = $mine['base'] ?? max(intdiv($this->plan->whole($home->id), 100), (int) ($home->card['bonus'] ?? 0));
 
@@ -64,7 +64,7 @@ final readonly class Raises implements BoostPrice
         return [
             'basic' => $isBasic, 'least' => (int) $this->settings->get('boosts.least'), 'percent' => (int) $this->settings->get('boosts.featured-from'), 'days' => (int) $this->settings->get('boosts.days'),
             'base' => $base, 'raised' => $mine['raise'], 'package' => intdiv($package, 100), 'line' => $line = $this->reach(intdiv($package * (int) $this->settings->get('boosts.featured-from') + 99, 100), $mine['raise'], $mine['paid'], $package, $share),
-            'first' => $line === null ? null : max($line, (int) $this->reach(intdiv($package * ($top + 1) + 9_999, 10_000), $mine['raise'], $mine['paid'], $package, $share)), 'featured' => $this->isFeatured($mine['paid'], $package), 'share' => $share, 'top' => intdiv($top, 100), 'others' => count($near),
+            'first' => $line === null ? null : (int) $this->reach(intdiv($package * ($top + 1) + 9_999, 10_000), $mine['raise'], $mine['paid'], $package, $share), 'featured' => $this->isFeatured($mine['paid'], $package), 'share' => $share, 'top' => intdiv($top, 100), 'others' => count($near),
         ];
     }
 
@@ -105,18 +105,28 @@ final readonly class Raises implements BoostPrice
     }
 
     /**
-     * Homes that went up enough to be Featured, the highest percent of its package first, so $180 on $600 counts as much as $300 on
-     * $1,000 (Wes, 2 January 2027). Two that are the same: the newer home first.
+     * Every home with a raise, the highest percent of its package first, so $180 on $600 counts as much as $300 on $1,000, and $100
+     * stands above homes that raised less or nothing. Featured homes come first by themselves, as they have the most (Wes, 2 January 2027). Two that are the same: the newer home first.
      *
      * @return list<int>
      */
     public function order(): array
     {
-        $all = array_filter($this->of(array_map(intval(...), array_values(Boost::live()->whereNotNull('raise')->distinct()->orderByDesc('listing_id')->limit(5000)->pluck('listing_id')->all()))), fn (array $one): bool => $this->isFeatured($one['paid'], $one['package']));
+        $all = $this->of(array_map(intval(...), array_values(Boost::live()->whereNotNull('raise')->distinct()->orderByDesc('listing_id')->limit(5000)->pluck('listing_id')->all())));
         $ids = array_keys($all);
-        usort($ids, fn (int $a, int $b): int => [$all[$b]['paid'] * $all[$a]['package'], $b] <=> [$all[$a]['paid'] * $all[$b]['package'], $a]);
+        usort($ids, fn (int $a, int $b): int => [self::percent($all[$b]), $b] <=> [self::percent($all[$a]), $a]);
 
         return $ids;
+    }
+
+    /**
+     * What was paid on top, in ten-thousandths of a percent of the package. Without a package price nothing can be compared, so that home stands under the others with a raise.
+     *
+     * @param  array{raise: int, base: int|null, paid: int, package: int}  $one
+     */
+    private static function percent(array $one): int
+    {
+        return $one['package'] < 1 ? 0 : intdiv($one['paid'] * 1_000_000, $one['package']);
     }
 
     /** @return list<int> every home with a raise now, or a boost by the day that still runs, the last one first */

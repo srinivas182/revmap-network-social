@@ -4,19 +4,26 @@ declare(strict_types=1);
 
 namespace App\Modules\Search;
 
+use App\Platform\Samples\AddsSamples;
 use App\Platform\Samples\Cast;
 use App\Platform\Samples\ProvidesSamples;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
 /** Puts the homes in the search, and gives the buyer saved homes and a saved search. */
-final class SearchSamples implements ProvidesSamples
+final class SearchSamples implements AddsSamples, ProvidesSamples
 {
     public function __construct(private readonly Alerts $alerts) {}
 
     public function order(): int
     {
         return 90;
+    }
+
+    /** A new version can show more on a card. The night does this too, and testers need not wait for it. */
+    public function add(): void
+    {
+        Artisan::call('search:rebuild');
     }
 
     public function samples(Cast $cast): void

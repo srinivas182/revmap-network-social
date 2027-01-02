@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Search;
 
+use App\Modules\Billing\Contracts\PackagePrices;
 use App\Modules\Listings\Contracts\PublicHome;
 use App\Modules\Places\Contracts\Schools;
 use App\Modules\Search\Contracts\Marks;
@@ -39,6 +40,9 @@ final class PostgresEngine implements SearchEngine
         return DB::table($this->table)->when($this->only !== null, fn (Builder $query) => $query->whereIn('listing_id', (array) $this->only));
     }
 
+    /** Features with a sign on the card of a Basic package. */
+    private const SIGNS = 5;
+
     private const COLUMNS = 14;
 
     private const ROWS = 10;
@@ -57,7 +61,7 @@ final class PostgresEngine implements SearchEngine
                 land = excluded.land, suburb = excluded.suburb, state = excluded.state, postcode = excluded.postcode, exact = excluded.exact, next_visit = excluded.next_visit, since = excluded.since, card = excluded.card, agent_id = excluded.agent_id, with_agents = excluded.with_agents, agency_id = excluded.agency_id, ended_on = excluded.ended_on, place = excluded.place, features = excluded.features, marks = excluded.marks, words = excluded.words, floor = excluded.floor, auction = excluded.auction, is_new = excluded.is_new, basic = excluded.basic',
             [
                 $home->id, $home->market, $home->status, $home->kind, $home->category, $home->price, $home->beds, $home->baths, $home->cars, $home->land, $slug, $home->state, $home->postcode, $exact ? 'true' : 'false', $home->status === 'coming_soon' ? null : $home->nextVisit, $home->since,
-                json_encode($isBasic ? self::small($home->card) : $home->card, JSON_THROW_ON_ERROR), $home->agentId, json_encode($home->withAgents, JSON_THROW_ON_ERROR), $home->agencyId, $home->endedOn, $lng, $lng, $lat, json_encode($home->features, JSON_THROW_ON_ERROR), Marks::of($home->features), mb_substr($home->words.' '.implode(' ', $home->features), 0, 20000),
+                json_encode($isBasic ? self::small($home->card, $home->features) : $home->card, JSON_THROW_ON_ERROR), $home->agentId, json_encode($home->withAgents, JSON_THROW_ON_ERROR), $home->agencyId, $home->endedOn, $lng, $lng, $lat, json_encode($home->features, JSON_THROW_ON_ERROR), Marks::of($home->features), mb_substr($home->words.' '.implode(' ', $home->features), 0, 20000),
                 $home->floor, $home->isAuction ? 'true' : 'false', $home->isNew === null ? null : ($home->isNew ? 'true' : 'false'), $isBasic ? 'true' : 'false',
             ]);
     }
@@ -125,14 +129,15 @@ final class PostgresEngine implements SearchEngine
     }
 
     /**
-     * The card of a Basic package: one photo and the facts, without the agent and the agency (Wes, 2 January 2027).
+     * The card of a Basic package: the photos on the left and the facts beside them, without the agent and the agency (Wes, 2 January 2027).
      *
      * @param  array<string, mixed>  $card
+     * @param  list<string>  $features
      * @return array<string, mixed>
      */
-    private static function small(array $card): array
+    private static function small(array $card, array $features): array
     {
-        return [...$card, 'small' => true, 'photos' => array_slice((array) ($card['photos'] ?? []), 0, 1), 'agency' => '', 'agencyLogo' => null, 'colour' => null, 'agent' => null, 'agentPhoto' => null, 'headline' => null];
+        return [...$card, 'small' => true, 'photos' => array_slice((array) ($card['photos'] ?? []), 0, PackagePrices::BASIC_PHOTOS), 'agency' => '', 'agencyLogo' => null, 'colour' => null, 'agent' => null, 'agentPhoto' => null, 'headline' => null, 'signs' => array_slice($features, 0, self::SIGNS)];
     }
 
     /**
