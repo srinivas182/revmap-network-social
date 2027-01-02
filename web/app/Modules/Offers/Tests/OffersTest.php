@@ -519,3 +519,17 @@ it('fills in the address from the profile, and keeps the first one that a buyer 
     AgentProfile::query()->updateOrCreate(['user_id' => $this->mia->id], ['address' => '1 Bay Road, Geelong VIC 3220']);
     expect(app(Signatures::class)->of($this->mia->id)['address'])->toBe('1 Bay Road, Geelong VIC 3220');
 });
+
+it('shows the time that is left on the card of a home, only where everybody may see it', function (): void {
+    $round = ($this->open)();
+    $ends = fn (): array => app(HomeOffers::class)->clocks([$this->home->id]);
+    expect($ends())->toBe([$this->home->id => $round->ends_at->toIso8601String()]);
+    $round->update(['has_clock' => false]);
+    expect($ends())->toBe([]);
+    $round->update(['has_clock' => true, 'options' => ['buyers' => ['clock'], 'public' => ['count']]]);
+    expect($ends())->toBe([]);
+    $round->update(['options' => ['buyers' => ['clock'], 'public' => ['clock']]]);
+    expect($ends())->toHaveCount(1);
+    $round->update(['ends_at' => now()->subMinute()]);
+    expect($ends())->toBe([]);
+});

@@ -16,8 +16,9 @@ use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The rule of Wes (31 December 2026): the highest raise of an SNB stands first, the others from new to old. A raise of
- * more than 30% makes a home Featured, with three more photos. It stays until the home is sold or withdrawn.
+ * The rule of Wes (2 January 2027): a raise of 30% or more of the SNB makes a home Featured, with three more photos, and only
+ * those stand on top, the highest raise first. A smaller raise, from $25, makes it Boosted: it keeps its place by date, and
+ * people find it with "Boosted" in the order. Both stay until the home is sold or withdrawn.
  */
 final readonly class Raises implements BoostPrice
 {
@@ -79,13 +80,21 @@ final readonly class Raises implements BoostPrice
     }
 
     /**
-     * Homes with a raise now, the highest first. Two that raised the same: the newer home first.
+     * Homes that went up enough to be Featured, the highest raise first. Two that raised the same: the newer home first.
      *
      * @return list<int>
      */
     public function order(): array
     {
-        return array_map(intval(...), array_values(Boost::live()->whereNotNull('raise')->toBase()->selectRaw('listing_id, sum(raise) as total')->groupBy('listing_id')->orderByDesc('total')->orderByDesc('listing_id')->limit(5000)->pluck('listing_id')->all()));
+        $all = array_map(intval(...), array_values(Boost::live()->whereNotNull('raise')->toBase()->selectRaw('listing_id, sum(raise) as total')->groupBy('listing_id')->orderByDesc('total')->orderByDesc('listing_id')->limit(5000)->pluck('listing_id')->all()));
+
+        return array_values(array_intersect($all, $this->featured($all)));
+    }
+
+    /** @return list<int> every home with a raise now, or a boost by the day that still runs, the last one first */
+    public function latest(): array
+    {
+        return array_map(intval(...), array_values(Boost::live()->where('kind', 'boost')->toBase()->selectRaw('listing_id, max(id) as last')->groupBy('listing_id')->orderByDesc('last')->limit(5000)->pluck('listing_id')->all()));
     }
 
     /**
@@ -100,7 +109,7 @@ final readonly class Raises implements BoostPrice
     private function isFeatured(int $raise, int $base): bool
     {
         // Without an SNB at the start there is nothing to count a percentage from.
-        return $base > 0 && $raise * 100 > $base * (int) $this->settings->get('boosts.featured-from');
+        return $base > 0 && $raise * 100 >= $base * (int) $this->settings->get('boosts.featured-from');
     }
 
     /**

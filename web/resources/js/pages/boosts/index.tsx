@@ -32,7 +32,7 @@ export default function Boosts({ raise, homes, home, shelf, canPay, again, boost
     return (
         <>
             <Head title="Boost property ranking" />
-            <PageTitle title="Boost property ranking">Raise the SNB of a home, so it stands higher, and see what it did.</PageTitle>
+            <PageTitle title="Boost property ranking">Raise the SNB of a home, so more people share it, and see what it did.</PageTitle>
             {wrong && <div className="mb-4"><Notice tone="bad">{wrong}</Notice></div>}
             {!canPay && <div className="mb-4"><Notice>Paying online is not open yet. You can look, and buy soon.</Notice></div>}
             {list.length === 0 || !home || !shelf ? <Card><Empty title="No home to show">When a home is on the site, you can show it first here.</Empty></Card> : <>

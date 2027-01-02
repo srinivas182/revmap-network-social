@@ -48,4 +48,11 @@ final readonly class OnPage implements HomeOffers
     {
         return $listingIds === [] || ! $this->isOpen() ? [] : Round::query()->whereIn('listing_id', $listingIds)->where('status', 'open')->get()->filter(fn (Round $one): bool => $one->takesOffers())->mapWithKeys(fn (Round $one): array => [$one->listing_id => $one->id])->all();
     }
+
+    public function clocks(array $listingIds): array
+    {
+        return $listingIds === [] || ! $this->isOpen() ? [] : Round::query()->whereIn('listing_id', $listingIds)->where(['status' => 'open', 'has_clock' => true])->get()
+            ->filter(fn (Round $one): bool => $one->takesOffers() && ! $one->isEndless() && ! $one->waits() && $one->pausedFor() === null && in_array('clock', Options::of($one)->public, true))
+            ->mapWithKeys(fn (Round $one): array => [$one->listing_id => $one->ends_at->toIso8601String()])->all();
+    }
 }

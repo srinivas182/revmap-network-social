@@ -1,6 +1,6 @@
 import { ArrowLeftRight, Bath, BedDouble, Building, CarFront, ChevronLeft, ChevronRight, CircleHelpFull, Ellipsis, HandCoins, Heart, HeartFull, House, Share2, SquareDashed, Sun, type LucideIcon } from '@/ui/icons';
 import { FeatureSign } from '@/ui/feature-sign';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Dialog } from '@/ui/dialog';
 
 export type Property = {
@@ -22,6 +22,8 @@ export type Property = {
     cars?: number;
     land?: string;
     kind?: string;
+    /** Shown where there is room: on a wide featured card. */
+    headline?: string | null;
     /** Chosen in the search, and this home has them. */
     wishes?: string[];
 };
@@ -29,10 +31,10 @@ export type Property = {
 const initials = (name: string) => name.split(' ').slice(0, 2).map((part) => part[0]).join('');
 const signs: Record<string, LucideIcon> = { House, Townhouse: House, Unit: Building, Apartment: Building };
 
-type Actions = { saved?: boolean; /** False when a window asks first. */ onSave?: (on: boolean) => unknown; onShare?: () => void; compared?: boolean; onCompare?: () => void; offer?: string; /** Beside a map: a press on the card shows the home there, and the photo or the address opens its page. */ onPick?: () => void; picked?: boolean; /** Opens the features here, without leaving the list. */ onFeatures?: () => void };
+type Actions = { saved?: boolean; /** False when a window asks first. */ onSave?: (on: boolean) => unknown; onShare?: () => void; compared?: boolean; onCompare?: () => void; offer?: string; /** When the offers of this home close. */ offerEnds?: string; /** From a tablet on: the photos on the left, the facts on the right. */ wide?: boolean; /** Beside a map: a press on the card shows the home there, and the photo or the address opens its page. */ onPick?: () => void; picked?: boolean; /** Opens the features here, without leaving the list. */ onFeatures?: () => void };
 
 /** The card of the website: the bar of the agency, photos with dots, and arrows that come with the mouse. */
-export function PropertyCard({ property, saved: savedFirst = false, onSave, onShare, compared, onCompare, offer, onPick, picked = false, onFeatures }: { property: Property } & Actions) {
+export function PropertyCard({ property, saved: savedFirst = false, onSave, onShare, compared, onCompare, offer, onPick, picked = false, onFeatures, offerEnds, wide = false }: { property: Property } & Actions) {
     const [saved, setSaved] = useState(savedFirst);
     const [was, setWas] = useState(savedFirst);
     if (was !== savedFirst) { setWas(savedFirst); setSaved(savedFirst); }
@@ -59,9 +61,11 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                     {property.agent.photo ? <img src={property.agent.photo} alt="" className="size-full object-cover" /> : initials(property.agent.name)}
                 </span>
             </div>
+            <div className={wide ? 'flex flex-1 flex-col sm:grid sm:grid-cols-[1.45fr_1fr]' : 'contents'}><div className={wide ? 'relative' : 'contents'}>
             {photos.length > 0
                 ? <div className="group relative bg-[#21282e]" onTouchStart={(event) => { finger.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { const way = (event.changedTouches[0]?.clientX ?? 0) - (finger.current ?? 0); if (finger.current !== null && Math.abs(way) > 40 && photos.length > 1) turn(way < 0 ? 1 : -1); finger.current = null; }}>
                     <a href={property.href} tabIndex={-1} aria-hidden="true"><img src={photos[at]} alt="" loading="lazy" className="aspect-16/9 w-full object-cover" /></a>
+                    {offer && <LiveOffers ends={offerEnds} />}
                     {property.badge && <span className="absolute bottom-2.5 left-2.5 rounded-[5px] bg-chart-3 px-2.5 py-0.5 text-xs font-bold text-white">{property.badge}</span>}
                     {photos.length > 1 && <>
                         <button type="button" aria-label="Photo before" onClick={() => turn(-1)} className={`${arrow} left-2.5`}><ChevronLeft size={18} aria-hidden /></button>
@@ -72,7 +76,8 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                 </div>
                 : <div className="grid aspect-16/9 place-items-center bg-[linear-gradient(135deg,#c9d6e5,#9fb3c8)] text-ink">Photo coming soon</div>}
             {property.large && photos.length > 1 && <div className="relative z-10 grid grid-cols-3 gap-[3px] pt-[3px]">{photos.slice(1, 4).map((one) => <a key={one} href={property.href} tabIndex={-1} aria-hidden="true"><img src={one} alt="" loading="lazy" className="aspect-4/3 w-full object-cover" /></a>)}</div>}
-            <div className="flex flex-1 flex-col px-4 pt-3 pb-3">
+            </div>
+            <div className={`flex flex-1 flex-col px-4 pt-3 pb-3 ${wide ? 'sm:justify-center sm:px-5' : ''}`}>
                 <div className="relative z-10 flex min-h-9 flex-wrap items-center justify-end gap-0.5">
                     {property.mark && <span className={`mr-auto rounded-pill ${property.large ? 'bg-action' : 'bg-ink'} px-2.5 py-0.5 text-xs font-semibold text-white`}>{property.mark}</span>}
                     {property.bonus && <button type="button" onClick={() => setWhy(true)} className="mr-1.5 flex items-center gap-1.5 whitespace-nowrap rounded-pill border border-[#b7ebd0] bg-[#e8f8ee] px-2.5 py-[3px] text-xs font-semibold text-[#17683a] hover:bg-[#d4f5e0]">SNB: {property.bonus}<CircleHelpFull size={14} aria-hidden /><span className="sr-only">What is this?</span></button>}
@@ -87,8 +92,10 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
                 <ul className="mt-2 flex h-6 flex-wrap gap-x-2.5 overflow-hidden text-[0.88rem] text-[#5c6670]">
                     {facts.map(([Icon, value, label]) => <li key={label} className="flex items-center gap-1.5"><Icon size={19} aria-hidden /><span className="sr-only">{label}: </span>{value}</li>)}
                 </ul>
+                {wide && property.headline && <p className="mt-3 line-clamp-4 text-[0.94rem] text-ink-soft max-sm:hidden">{property.headline}</p>}
                 {property.wishes && property.wishes.length > 0 && <ul aria-label="Has what you asked for" className="relative z-10 mt-2 flex flex-wrap gap-1.5">{property.wishes.map((one) => <li key={one} title={one} className="grid size-8 place-items-center rounded-control border border-[#3fae49] bg-[#f0fdef] text-[#17683a]"><FeatureSign name={one} size={17} /><span className="sr-only">{one}</span></li>)}</ul>}
                 {onFeatures ? <button type="button" onClick={onFeatures} aria-label={`Features of ${property.address}`} title="Features" className="relative z-10 mt-auto ml-auto grid size-11 place-items-center rounded-pill text-ink hover:bg-canvas md:size-9"><Ellipsis size={20} aria-hidden /></button> : <a href={`${property.href}#features`} aria-label={`All features of ${property.address}`} className="relative z-10 mt-auto ml-auto grid size-9 place-items-center rounded-pill text-ink hover:bg-canvas"><Ellipsis size={20} aria-hidden /></a>}
+            </div>
             </div>
             <Dialog title="Socialiser Network Bonus" open={why} onClose={() => setWhy(false)}><p>The SNB is a bonus for the people who do the most to get this property seen. It is shared by one network of up to 5 members, or by 5 separate people. Each share depends on their own checked engagement.</p><p className="mt-3">It is paid when the campaign ends, whether the property sells or the seller withdraws it. The more you share, the bigger your part.</p></Dialog>
         </article>
@@ -97,4 +104,19 @@ export function PropertyCard({ property, saved: savedFirst = false, onSave, onSh
 
 function IconButton({ label, pressed, onClick, children }: { label: string; pressed?: boolean; onClick?: () => void; children: ReactNode }) {
     return <button type="button" aria-label={label} title={label} aria-pressed={pressed} onClick={onClick} className={`grid size-11 place-items-center rounded-pill text-ink hover:bg-canvas md:size-9 ${pressed && label === 'Compare' ? 'bg-action-soft text-action-dark' : ''}`}>{children}</button>;
+}
+
+/** A small sign on the photo while buyers can offer, with the time that is left. It starts to count after the page is there, so nobody sees an old time. */
+function LiveOffers({ ends }: { ends?: string }) {
+    const [left, setLeft] = useState<number | null>(null);
+    useEffect(() => {
+        if (!ends) return;
+        const look = () => setLeft(Math.max(0, new Date(ends).getTime() - Date.now()));
+        look();
+        const timer = setInterval(look, 1000);
+        return () => clearInterval(timer);
+    }, [ends]);
+    const [days, rest] = [Math.floor((left ?? 0) / 86_400_000), Math.floor(((left ?? 0) % 86_400_000) / 1000)];
+    const clock = [Math.floor(rest / 3600), Math.floor((rest % 3600) / 60), rest % 60].map((one) => String(one).padStart(2, '0')).join(':');
+    return <span className="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-pill bg-white/95 px-2.5 py-1 text-xs font-bold text-[#132544] shadow"><span aria-hidden className="size-2 rounded-pill bg-[#dc3545] motion-safe:animate-pulse" />Live offers{left !== null && left > 0 && <span aria-hidden className="font-semibold tabular-nums">{days > 0 ? `${days}d ${clock}` : clock}</span>}</span>;
 }

@@ -10,5 +10,6 @@ php artisan make:module ProofSample
 vendor/bin/pest --compact "$module/Tests"
 rm -rf "$module"
 [[ "$(git status --porcelain)" == "$before" ]] || { echo "FAILED: something else changed"; exit 1; }
-vendor/bin/pest --compact
-echo "PROVED: added, switched on, removed, and every other module still works"
+# The whole set of tests runs beside this, in parts. Here: nothing that lists the modules is broken.
+vendor/bin/pest --compact tests
+echo "PROVED: added, switched on, removed, and nothing else changed"

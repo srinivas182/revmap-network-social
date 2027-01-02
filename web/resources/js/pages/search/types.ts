@@ -1,6 +1,6 @@
 export type Card = {
     id: number; address: string; suburb: string; price: string; status: string; statusLabel: string; headline: string | null; beds: number | null; baths: number | null; cars: number | null; land: number | null;
-    kind: string | null; agency: string; agent: string | null; bonus: number | null; photos: string[]; photoCount: number; slug: string; agencyLogo: string | null; colour: string | null; agentPhoto: string | null; visit?: string | null; large?: boolean; mark?: string | null; wishes?: string[]; /** The campaign that takes offers for this home now. */ offer?: number;
+    kind: string | null; agency: string; agent: string | null; bonus: number | null; photos: string[]; photoCount: number; slug: string; agencyLogo: string | null; colour: string | null; agentPhoto: string | null; visit?: string | null; large?: boolean; mark?: string | null; wishes?: string[]; /** The campaign that takes offers for this home now. */ offer?: number; /** When its offers close. */ offerEnds?: string;
 };
 export type Filters = {
     market: string; places?: string[]; kinds?: string[]; types?: string[]; not?: string[]; min?: number; max?: number; beds?: number; baths?: number; cars?: number; land?: number;
@@ -22,7 +22,7 @@ const money = new Intl.NumberFormat('en-AU');
 export const dollars = (sum: number) => (sum >= 1_000_000 ? `$${+(sum / 1_000_000).toFixed(2)}m` : sum >= 10_000 ? `$${+(sum / 1000).toFixed(0)}k` : `$${money.format(sum)}`);
 export const landSize = (m2: number) => (m2 >= 10_000 ? `${money.format(+(m2 / 10_000).toFixed(1))} ha` : `${money.format(m2)} m²`);
 
-export const orders: [string, string][] = [['new', 'Date (Newest-Oldest)'], ['old', 'Date (Oldest-Newest)'], ['low', 'Price (Lowest-Highest)'], ['high', 'Price (Highest-Lowest)'], ['visit', 'Next inspection']];
+export const orders: [string, string][] = [['featured', 'Featured'], ['new', 'Newest to Oldest'], ['boosted', 'Boosted (Latest to Oldest)'], ['old', 'Oldest to Newest'], ['low', 'Price (Lowest-Highest)'], ['high', 'Price (Highest-Lowest)'], ['visit', 'Next inspection']];
 export const markets: [string, string][] = [['buy', 'Buy'], ['rent', 'Rent'], ['let', 'Let'], ['sold', 'Sold']];
 /** A farm is bought, not rented. */
 export const marketsOf = (family: string) => (family === 'rural' ? markets.filter(([key]) => key === 'buy' || key === 'sold') : markets);

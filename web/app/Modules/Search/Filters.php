@@ -15,7 +15,7 @@ final readonly class Filters
 {
     public const MARKETS = ['buy', 'rent', 'sold', 'let'];
 
-    public const SORTS = ['new', 'old', 'low', 'high', 'visit', 'match'];
+    public const SORTS = ['new', 'featured', 'boosted', 'old', 'low', 'high', 'visit', 'match'];
 
     /** Listed in the last so many days. */
     public const DAYS = [7, 30, 60];
