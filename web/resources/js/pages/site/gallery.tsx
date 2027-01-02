@@ -19,7 +19,7 @@ export function Gallery({ photos, onLook, ...view }: { photos: Photo[]; onLook?:
     // Somebody who may not keep these photos: no menu, no dragging and no print.
     const keep = mark ? { onContextMenu: (event: { preventDefault: () => void }) => event.preventDefault(), onDragStart: (event: { preventDefault: () => void }) => event.preventDefault() } : {};
     const hide = mark ? 'print:hidden' : '';
-    const alt = (index: number) => all[index]?.caption ?? `${name}, photo ${index + 1}`;
+    const alt = (index: number) => all[index]?.words ?? `${name}, photo ${index + 1}`;
     const show = (index: number) => { onLook?.('photos'); setOpen({ part: 'photos', at: index }); };
     // A home from a CRM can have two or three photos. Then fewer stand beside the large one.
     const small = Math.min(video ? 2 : 3, all.length - 1);

@@ -14,7 +14,7 @@ interface HomesToPublish
      * Drafts of this person or their agency, newest first.
      *
      * @param  list<int>|null  $ids  only these
-     * @return list<array{id: int, address: string, rental: bool, kind: string, kindLabel: string, value: int|null, price: string, photo: string|null, missing: list<string>, fromCrm: bool}>
+     * @return list<array{id: int, address: string, rental: bool, kind: string, kindLabel: string, value: int|null, price: string, photo: string|null, missing: list<string>, step: string, fromCrm: bool}>
      */
     public function waiting(User $user, ?RoleContext $role, ?array $ids = null): array;
 

@@ -69,6 +69,10 @@ export function gapsOf(part: Part, all: Data, with_: { asksLoan: boolean; needsI
         }
     }
     if (part === 'deposit') {
+        if (with_.isInterest) {
+            const one = all.buyers[0];
+            need('more.buyers.0.first', one?.first ?? '', 'Type the first name.'); need('more.buyers.0.last', one?.last ?? '', 'Type the last name.'); need('more.buyers.0.email', one?.email ?? '', 'Type the email.'); need('more.buyers.0.phone', one?.phone ?? '', 'Type the mobile.');
+        }
         const price = Number(all.price || 0);
         if (price < 1000) out.price = 'Type the whole price, such as 640,000.';
         else if (with_.least !== null && price * 100 < with_.least) out.price = `Your price cannot go down. It was ${with_.money(with_.least)}.`;

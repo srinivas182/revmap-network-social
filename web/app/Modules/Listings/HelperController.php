@@ -108,6 +108,7 @@ final class HelperController
             'Kind: '.($home->category ?? $home->kind->label()).($home->is_rental ? ', for rent' : ', for sale'), 'Place: '.($home->show_address ? $home->address() : trim("{$home->suburb} {$home->state}")), "Price: {$home->priceLabel()}",
             $home->beds === null ? null : "Bedrooms: {$home->beds}", $home->baths === null ? null : "Bathrooms: {$home->baths}", $home->cars === null ? null : "Car spaces: {$home->cars}", $home->land_m2 === null ? null : 'Land: '.number_format($home->land_m2).' square metres',
             $home->features === [] ? null : 'Features: '.implode(', ', $home->features), $home->headline === null ? null : "Headline: {$home->headline}",
+            ($seen = $home->media()->where(['kind' => 'photo', 'status' => 'ready'])->where('by_ai', false)->whereNotNull('caption')->orderBy('position')->limit(12)->get()->map(fn (Media $one): string => trim("{$one->room}: {$one->caption}", ': '))->all()) === [] ? null : "What the agent wrote under the photos:\n".implode("\n", $seen),
         ]));
     }
 

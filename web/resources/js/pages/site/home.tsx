@@ -27,7 +27,7 @@ export default function Home({ stays: hasStays, homes, saved, art, search, plain
             <div className="relative grid min-h-[34rem] place-items-center overflow-hidden bg-[#252b30] bg-[url(/brand/hero.webp)] bg-cover bg-center px-4 py-12 max-md:bg-left md:min-h-[35rem]">
                 <div aria-hidden className="absolute inset-0 bg-black/45 md:bg-black/15" />
                 <div className="relative w-full max-w-[53rem]">
-                    <h1 className="text-center text-[clamp(1.6rem,3.8vw,2.75rem)] leading-tight font-bold text-white [text-shadow:0_2px_12px_#0009]">The future of real estate is <span className="bg-linear-to-r from-[#4cc3ff] to-[#ff7a6d] bg-clip-text text-transparent [text-shadow:none]">Social</span></h1>
+                    <h1 className="text-center text-[clamp(1.6rem,3.8vw,2.75rem)] leading-tight font-bold text-white [text-shadow:0_2px_12px_#0009]">The future of real estate is <span className="social-word bg-clip-text text-transparent [text-shadow:none]">Social</span></h1>
                     {search && <SearchCard plain={plain} />}
                 </div>
             </div>

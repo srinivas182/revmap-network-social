@@ -6,12 +6,13 @@ import { Card, Notice, PageTitle } from '@/ui/card';
 import { CopyButton } from '@/ui/copy-button';
 import { SelectField, TextField } from '@/ui/field';
 import { Check, Printer } from '@/ui/icons';
+import { WhoPays } from '@/ui/who-pays';
 
 type Fee = { key: string; name: string; summary: string | null; points: string[]; words: string; now: number | null; full: number | null };
-type Props = { kinds: { value: string; label: string }[]; asked: { kind: string; for: 'sale' | 'rent'; value: number | null }; sides: { agent: Fee[]; seller?: Fee[] }; agent: string; boost: { share: number; least: number; percent: number } | null };
+type Props = { kinds: { value: string; label: string }[]; asked: { kind: string; for: 'sale' | 'rent'; value: number | null }; sides: { agent: Fee[]; seller?: Fee[] }; agent: string; boost: { share: number; least: number; percent: number } | null; /** How long a package of a seller stays good. */ months: number };
 
 /** The price of each package for one property, before there is a listing. */
-export default function Estimate({ kinds, asked, sides, agent, boost }: Props) {
+export default function Estimate({ kinds, asked, sides, agent, boost, months }: Props) {
     const [address, setAddress] = useState('');
     const [typed, setTyped] = useState(asked.value === null ? '' : String(asked.value));
     const [side, setSide] = useState<'agent' | 'seller'>('agent');
@@ -34,7 +35,7 @@ export default function Estimate({ kinds, asked, sides, agent, boost }: Props) {
     const total = chosen?.full != null && up > 0 ? chosen.full + cost(up) : null;
     const line = (one: Fee) => `${one.name}: ${one.full === null ? '' : formatMoney(one.full)}${one.now !== null && one.full !== null && one.now < one.full ? ` (${formatMoney(one.now)} at the start)` : ''}, GST included`;
     const today = formatDate(new Date().toISOString());
-    const words = ['Estimated advertising cost on Social Real Estate', address.trim() || null, `${word}, ${isRent ? 'for rent' : 'for sale'}, ${value}`, '', ...(chosen ? [line(chosen), chosen.words] : fees.map(line)), ...(up > 0 ? [`Boost, the bonus for sharing goes up by $${formatNumber(up)}: ${formatMoney(cost(up))}, GST included`, ...(total === null ? [] : [`Together: ${formatMoney(total)}`])] : []), '', `Prices of ${today}. The price is counted again from the final ${isRent ? 'rent' : 'price'} of the listing.`, 'Please answer with a yes, and I will prepare the listing.', agent].filter((one) => one !== null).join('\n');
+    const words = ['Estimated advertising cost on Social Real Estate', address.trim() || null, `${word}, ${isRent ? 'for rent' : 'for sale'}, ${value}`, '', ...(sides.seller ? [side === 'seller' ? `Seller Paid: the package stays good for ${months} months from the day the home is listed, also with another agent.` : 'Agent Paid: the package ends when the home is taken off the market.', ''] : []), ...(chosen ? [line(chosen), chosen.words] : fees.map(line)), ...(up > 0 ? [`Boost, the bonus for sharing goes up by $${formatNumber(up)}: ${formatMoney(cost(up))}, GST included`, ...(total === null ? [] : [`Together: ${formatMoney(total)}`])] : []), '', `Prices of ${today}. The price is counted again from the final ${isRent ? 'rent' : 'price'} of the listing.`, 'Please answer with a yes, and I will prepare the listing.', agent].filter((one) => one !== null).join('\n');
     return (
         <>
             <Head title="Package cost" />
@@ -44,7 +45,7 @@ export default function Estimate({ kinds, asked, sides, agent, boost }: Props) {
                     <TextField label="Address (if you know it)" autoComplete="off" maxLength={160} placeholder="Such as 12 Sample Street, Geelong" help="Only for the words to the owner. We do not save it." value={address} onChange={(event) => setAddress(event.target.value)} />
                     <div className="grid grid-cols-2 gap-4"><SelectField label="Property type" options={kinds} value={asked.kind} onChange={(event) => ask({ kind: event.target.value })} /><SelectField label="For" options={[{ value: 'sale', label: 'Sale' }, { value: 'rent', label: 'Rent' }]} value={asked.for} onChange={(event) => { setTyped(''); setPicked(null); setSide('agent'); ask({ for: event.target.value, value: '' }); }} /></div>
                     <TextField label={isRent ? 'Weekly rent ($)' : 'Estimated value ($)'} required inputMode="numeric" placeholder={isRent ? 'Such as 550' : 'Such as 750,000'} value={typed === '' ? '' : formatNumber(Number(typed))} onChange={(event) => { const next = event.target.value.replace(/\D/g, '').slice(0, 10); setTyped(next); ask({ value: next }, 400); }} />
-                    {sides.seller && <fieldset><legend className="mb-1.5 font-medium">Who pays?</legend><div className="grid grid-cols-2 gap-2">{([['agent', 'Agent Paid'], ['seller', 'Seller Paid']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={side === key} onClick={() => { setSide(key); setPicked(null); }} className={`min-h-12 rounded-control border px-3 font-medium ${side === key ? 'border-action bg-action text-white' : 'border-line-strong bg-surface hover:bg-canvas'}`}>{label}</button>)}</div></fieldset>}
+                    {sides.seller && <WhoPays value={side} onChange={(next) => { setSide(next); setPicked(null); }} agent={`The package ends when the home is taken off the market. There are no ${months} months to use it again.`} seller={`The package stays good for ${months} months from the day the home is listed, also with another agent.`} />}
                 </div></Card>
                 <div className="grid gap-4 lg:gap-5">
                     {address.trim() !== '' && <p className="hidden text-lg font-semibold print:block">{address}</p>}

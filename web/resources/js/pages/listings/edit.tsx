@@ -61,6 +61,9 @@ function BackButton({ listing, step }: { listing: Listing; step: Step }) {
     return to ? <Button look="line" className="min-h-13 text-lg" onClick={() => goTo(listing.id, to)}><ArrowLeft size={19} aria-hidden />Back</Button> : null;
 }
 
+/** The person pressed something that is still missing, so it stands in red. */
+const isNeeded = () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('need') === '1';
+
 /** Back, Continue, and Publish when nothing is missing. Who has no time now can go on without the rest. */
 function Save({ busy, listing, step = 'address' }: { busy: boolean; listing?: Listing; step?: Step }) {
     const errors = usePage().props.errors as Record<string, string>;
@@ -80,11 +83,21 @@ function Save({ busy, listing, step = 'address' }: { busy: boolean; listing?: Li
 type Put = (address: string, options: { onSuccess?: () => void; onError?: () => void }) => void;
 
 /** Saves this step. Continue asks for what the step needs. With the button to publish the home goes live after it is saved. */
-function useStep<Data extends object>(listing: Listing, at: Step, form: { data: Data; isDirty: boolean; put: Put; transform: (change: (data: Data) => object) => void }) {
+function useStep<Data extends object>(listing: Listing, at: Step, form: { data: Data; isDirty: boolean; put: Put; transform: (change: (data: Data) => object) => void; setError: unknown }) {
     const box = useRef<HTMLFormElement>(null);
-    const next = steps[steps.findIndex(([key]) => key === at) + 1]?.[0] ?? 'check';
+    const need = isNeeded();
+    // Who came to finish the home goes to the next thing that is missing, not to the next step.
+    const gap = need ? steps.find(([key]) => key !== at && listing.gaps.some((one) => one.step === key))?.[0] : undefined;
+    const next = gap ?? (need ? 'check' : (steps[steps.findIndex(([key]) => key === at) + 1]?.[0] ?? 'check'));
     // The first box that is wrong comes into sight, ready to type in.
     const show = () => setTimeout(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-wrong="true"] button')?.focus(), 60);
+    useEffect(() => {
+        const wrong = Object.fromEntries(listing.gaps.filter((one) => one.step === at).map((one) => [one.field, `Still needed: ${one.words.charAt(0).toLowerCase()}${one.words.slice(1)}.`]));
+        if (!need || Object.keys(wrong).length === 0) return;
+        (form.setError as (errors: Record<string, string>) => void)(wrong);
+        show();
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the page opens
+    }, []);
     useEffect(() => {
         keep = (to) => {
             if (!form.isDirty) { router.visit(`/listings/${listing.id}/edit?step=${to}`); return; }
@@ -96,7 +109,7 @@ function useStep<Data extends object>(listing: Listing, at: Step, form: { data: 
     const onSubmit = (event: FormEvent) => {
         event.preventDefault();
         const isLast = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === 'publish';
-        form.transform((data) => ({ ...data, go: next, at, must: true }));
+        form.transform((data) => ({ ...data, go: next, at, must: true, need }));
         form.put(`/listings/${listing.id}`, { onError: show, ...(isLast && { onSuccess: () => publish(listing) }) });
     };
     return { onSubmit, ref: box };
@@ -107,7 +120,7 @@ function PhotoStep({ listing }: { listing: Listing }) {
     return (
         <>
             <Photos listing={listing.id} media={listing.media} locked={false} needed={listing.photosNeeded} />
-            {lack && <div className="mt-5"><Notice tone="warn">Add {listing.photosNeeded === 1 ? 'one photo' : `${listing.photosNeeded} photos`} or more. A home cannot go live without them.</Notice></div>}
+            {lack && <div className="mt-5"><Notice tone={isNeeded() ? 'bad' : 'warn'}>Add {listing.photosNeeded === 1 ? 'one photo' : `${listing.photosNeeded} photos`} or more. A home cannot go live without them.</Notice></div>}
             <div className="mt-5 space-y-2.5 border-t border-line pt-5"><div className="grid grid-cols-[auto_1fr] gap-2.5"><BackButton listing={listing} step="photos" /><Button disabled={lack} className="min-h-13 w-full text-lg" onClick={() => goTo(listing.id, 'words')}>Continue</Button></div>
                 {lack && <Button look="line" className="w-full" onClick={() => goTo(listing.id, 'words')}>Add photos later</Button>}
                 {isReady(listing) && <Button look="line" className="min-h-13 w-full text-lg" onClick={() => publish(listing)}>Publish now</Button>}</div>
@@ -363,7 +376,7 @@ function Review({ listing, sellers, zone }: { listing: Listing; sellers: Sellers
         <div className="space-y-5">
             {listing.media[0]?.urls && <img src={listing.media[0].urls.m} alt="" className="aspect-3/2 w-full rounded-card object-cover" />}
             <div><p className="text-2xl font-bold">{listing.priceLabel}</p><p className="font-semibold">{listing.address}</p><p className="mt-1 text-lg">{listing.headline}</p></div>
-            {ready ? <Notice tone="good">Everything is here. You can publish.</Notice> : <section aria-label="Still needed" className="rounded-card border border-[#f0d9a8] bg-warn-soft p-4"><strong className="block">Still needed. Press one to fill it in.</strong><ul className="mt-2 grid gap-2">{listing.gaps.map((one) => <li key={one.field}><Link href={`/listings/${listing.id}/edit?step=${one.step}`} className="flex min-h-11 items-center justify-between gap-3 rounded-control bg-surface px-3.5 font-medium hover:text-action-dark">{one.words}<ChevronRight size={18} aria-hidden /></Link></li>)}{others.map((one) => <li key={one} className="px-3.5 py-1.5">{one}</li>)}</ul></section>}
+            {ready ? <Notice tone="good">Everything is here. You can publish.</Notice> : <section aria-label="Still needed" className="rounded-card border border-bad bg-bad-soft p-4"><strong className="block text-bad">Still needed. Press one to fill it in.</strong><ul className="mt-2 grid gap-2">{listing.gaps.map((one) => <li key={one.field}><Link href={`/listings/${listing.id}/edit?step=${one.step}&need=1`} className="flex min-h-11 items-center justify-between gap-3 rounded-control bg-surface px-3.5 font-medium hover:text-action-dark">{one.words}<ChevronRight size={18} aria-hidden /></Link></li>)}{others.map((one) => <li key={one} className="px-3.5 py-1.5">{one}</li>)}</ul></section>}
             {sellers && listing.status === 'draft' && <Sellers key={`${sellers.first}-${sellers.with.join()}`} id={listing.id} sellers={sellers} />}
             {!listing.byOwner && listing.status === 'draft' && <OpenHomes listing={listing} zone={zone} />}
             {errors.status && <p role="alert" className="font-medium text-bad">{errors.status}</p>}

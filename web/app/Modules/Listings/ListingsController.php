@@ -171,7 +171,7 @@ final class ListingsController
             self::ask(array_filter($listing->load('media')->gaps(), fn (array $one): bool => $one['step'] === $request->string('at')->toString()));
         }
 
-        return $request->filled('go') ? redirect("/listings/{$listing->id}/edit?step=".urlencode($request->string('go')->limit(12, '')->toString())) : back()->with('message', 'Saved.');
+        return $request->filled('go') ? redirect("/listings/{$listing->id}/edit?step=".urlencode($request->string('go')->limit(12, '')->toString()).($request->boolean('need') ? '&need=1' : '')) : back()->with('message', 'Saved.');
     }
 
     /** @param array<int, array{field: string, step: string, words: string}> $gaps */
@@ -346,7 +346,10 @@ final class ListingsController
             $one->update(['status' => 'waiting', 'error' => null, 'tries' => 0]);
             MakePhoto::dispatch($one->id);
         } else {
-            $one->update($request->validate(['caption' => ['nullable', 'string', 'max:150']]));
+            $input = $request->validate(['caption' => ['sometimes', 'nullable', 'string', 'max:400'], 'room' => ['sometimes', 'nullable', Rule::in(PhotoRooms::NAMES)]], ['caption.max' => 'Use 400 letters or fewer.']);
+            // A person looked at it now, so it is theirs.
+            $one->update([...$input, 'by_ai' => false]);
+            $this->listings->touched($listing, ['photos']);
         }
 
         return back();
@@ -467,7 +470,7 @@ final class ListingsController
             ...$listing->only(['id', 'category', 'is_rental', 'is_new', 'unit', 'street_number', 'street', 'suburb', 'state', 'postcode', 'show_address', 'price', 'price_text', 'show_price', 'show_costs', 'rent_week', 'bond', 'beds', 'baths', 'cars', 'land_m2', 'building_m2', 'rooms', 'headline', 'description', 'features', 'video_url', 'tour_url', 'sold_price', 'notes', 'bonus']),
             'terms' => (object) ($listing->terms ?? []), 'authority' => $listing->authority, 'auction_on' => $listing->auction_at?->setTimezone(HomeTime::zone($listing->state))->format('Y-m-d\TH:i'), 'available_on' => $listing->available_on?->toDateString(), 'kind' => $listing->kind->value, 'status' => $listing->status->value, 'statusLabel' => $listing->status->label(), 'address' => $listing->address(), 'priceLabel' => $listing->priceLabel(),
             'fromCrm' => $listing->fromCrm(), 'byOwner' => $listing->by_owner, 'missing' => $listing->missing(), 'gaps' => $listing->fromCrm() ? [] : $listing->gaps(), 'photosNeeded' => $listing->photosNeeded(), 'agent' => $listing->agent->name ?? $listing->crm_agent['name'] ?? null,
-            'media' => $listing->media->map(fn (Media $one): array => $one->toView($this->files))->values(),
+            'media' => $listing->media->map(fn (Media $one): array => $one->toEdit($this->files))->values(),
             'visits' => $listing->visits->filter(fn (Visit $one): bool => $one->ends_at->isFuture())->values()->map(fn (Visit $one): array => ['id' => $one->id, 'start' => $one->starts_at->toIso8601String(), 'end' => $one->ends_at->toIso8601String()]),
             'publishedAt' => $listing->published_at?->toIso8601String(), 'soldOn' => $listing->status === Status::Sold ? $listing->sold_on?->toIso8601String() : null, 'changedAt' => $listing->updated_at->toIso8601String(),
         ];

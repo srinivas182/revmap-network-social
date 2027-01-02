@@ -216,6 +216,7 @@ final class EarnController
         $facts = implode("\n", array_filter([
             'Kind: '.strtolower($home->category).' '.['buy' => 'for sale', 'rent' => 'for rent', 'sold' => 'that was sold', 'let' => 'that was let'][$home->market], "Place: {$this->today->address($home)}", "Price: {$card['price']}", $home->beds === null ? null : "Bedrooms: {$home->beds}", $home->baths === null ? null : "Bathrooms: {$home->baths}", $home->cars === null ? null : "Car spaces: {$home->cars}",
             $home->features === [] ? null : 'Features: '.implode(', ', $home->features), $card['headline'] === null ? null : "Headline: {$card['headline']}",
+            ($seen = array_slice(array_filter(array_column($this->homes->page($id)['media'] ?? [], 'caption')), 0, 8)) === [] ? null : 'What the agent wrote under the photos: '.implode(' ', $seen),
         ]));
         $reply = $this->desk->ask($user, null, Task::PostDraft, self::RULES.$how, $facts, $words);
 
