@@ -21,13 +21,13 @@ final class FreshStart extends Command
 {
     /** What the SRE team set up, and what comes from public files. A test fails when a new table is on neither list. */
     public const KEEP = [
-        'users', 'migrations', 'feature_switches', 'settings', 'integrations', 'products', 'product_prices', 'coupons', 'site_pages', 'help_articles', 'letter_editions', 'letter_sends', 'workflows', 'reward_rules', 'ask_types', 'bonus_levels', 'referral_levels', 'subscription_plans', 'subscription_levels', 'seller_states', 'stay_terms', 'offer_states', 'regions',
+        'users', 'migrations', 'feature_switches', 'settings', 'integrations', 'store_goodbyes', 'products', 'product_prices', 'coupons', 'site_pages', 'help_articles', 'letter_editions', 'letter_sends', 'workflows', 'reward_rules', 'ask_types', 'bonus_levels', 'referral_levels', 'subscription_plans', 'subscription_levels', 'seller_states', 'stay_terms', 'offer_states', 'regions',
         'place_suburbs', 'place_addresses', 'place_files', 'place_schools', 'place_school_zones', 'place_school_shapes', 'market_files', 'market_sales', 'market_middles', 'market_tests', 'duty_rates', 'launch_ticks', 'banners', 'old_links', 'audit_log', 'backups', 'breach_cases', 'scale_trials',
         // The way in of the SRE team.
         'passkeys', 'authenticators', 'backup_codes',
     ];
 
-    private const FOLDERS = ['listings', 'people', 'adverts', 'groups', 'proofs', 'renters', 'authorities', 'checks', 'documents', 'folders', 'mails', 'home-checks', 'home-records', 'stays', 'stay-proofs'];
+    private const FOLDERS = ['listings', 'people', 'adverts', 'groups', 'proofs', 'renters', 'authorities', 'checks', 'documents', 'folders', 'mails', 'home-checks', 'home-records', 'stays', 'stay-proofs', 'papers', 'offers', 'talks', 'ideas', 'packs', 'listing-uploads', 'feeds'];
 
     private const WORDS = 'CLEAR PEOPLE AND HOMES';
 
@@ -79,6 +79,7 @@ final class FreshStart extends Command
         foreach (self::FOLDERS as $folder) {
             Storage::disk('public')->deleteDirectory($folder);
             Storage::disk('local')->deleteDirectory($folder);
+            Storage::disk('media')->deleteDirectory($folder);
         }
 
         Cache::flush();

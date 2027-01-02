@@ -6,6 +6,7 @@ namespace App\Modules\Integrations;
 
 use App\Modules\Integrations\Contracts\Credentials;
 use App\Modules\Integrations\Contracts\DataFiles;
+use App\Modules\Integrations\Contracts\KeptKeys;
 use App\Modules\Integrations\Contracts\KeyAges;
 use App\Modules\Integrations\Contracts\MapSource;
 use App\Modules\Integrations\Contracts\ServiceNotes;
@@ -38,7 +39,7 @@ final class IntegrationsModule extends Module
 
     public function bindings(): array
     {
-        return [Credentials::class => Integrations::class, ServiceNotes::class => Integrations::class, KeyAges::class => Integrations::class, DataFiles::class => Integrations::class, MapSource::class => Maps::class, MapHost::class => Maps::class];
+        return [Credentials::class => Integrations::class, ServiceNotes::class => Integrations::class, KeyAges::class => Integrations::class, KeptKeys::class => Integrations::class, DataFiles::class => Integrations::class, MapSource::class => Maps::class, MapHost::class => Maps::class];
     }
 
     public function samples(): string
