@@ -122,6 +122,33 @@ final class ListingsSamples implements AddsSamples, ProvidesSamples
                 $at % 2 === 0 && $second !== null && $second !== $home->agent_id && $this->listings->save($home, ['with_agents' => [(int) $second]], null);
             }
         }
+
+        $this->forBasic();
+    }
+
+    /** Testers sell or publish the other homes, so the Basic package has one of its own. At $700,000 its sums are the ones of Wes: $400, and an SNB of $120. */
+    private function forBasic(): void
+    {
+        $agent = User::query()->where('email', 'agent'.Cast::DOMAIN)->value('id');
+        $agency = $agent === null ? null : Listing::query()->where('agent_id', $agent)->whereNotNull('agency_id')->value('agency_id');
+
+        if ($agency === null || Listing::query()->where('street', 'Basic Check Road')->exists()) {
+            return;
+        }
+
+        $home = $this->listings->save(new Listing(['agency_id' => $agency, 'agent_id' => $agent]), [
+            'kind' => 'residential', 'category' => 'House', 'status' => Status::Active, 'street_number' => '12', 'street' => 'Basic Check Road', 'suburb' => 'Geelong', 'state' => 'VIC', 'postcode' => '3220',
+            'beds' => 3, 'baths' => 2, 'cars' => 2, 'land_m2' => 612, 'price' => 700_000, 'headline' => 'A plain listing with a good garden', 'features' => ['Shed', 'Study', ...self::MORE[0]],
+            'description' => self::WORDS[0]."\n\nThis is a made-up home for testing. The photos are stock photos of other homes.",
+        ], null, 'sample');
+        $position = 0;
+
+        foreach (SamplePhotos::of(4) as $part => $picture) {
+            $home->media()->create([...$this->photos->make($home->id, $picture), 'kind' => 'photo', 'source' => 'sample', 'source_key' => hash('sha256', "{$home->id}-{$part}"), 'position' => $position++, 'status' => 'ready']);
+        }
+
+        $this->listings->keepGuide($home, self::guide($home), 'Statement of Information.pdf', app(FileStore::class), null);
+        $this->listings->touched($home, ['media']);
     }
 
     private static function guide(Listing $home): string

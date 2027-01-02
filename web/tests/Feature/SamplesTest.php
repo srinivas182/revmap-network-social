@@ -28,14 +28,17 @@ it('fills a test server once, and every login opens its first page', function ()
     config(['access.test_code' => true]);
     $this->artisan('platform:samples')->expectsOutputToContain('The code is always 123456')->assertSuccessful();
     $homes = DB::table('listings')->count();
-    expect($homes)->toBe(44)->and(DB::table('search_homes')->count())->toBeGreaterThan(20)->and(DB::table('leads')->count())->toBeGreaterThan(20);
+    expect($homes)->toBe(45)->and(DB::table('search_homes')->count())->toBeGreaterThan(20)->and(DB::table('leads')->count())->toBeGreaterThan(20);
     $this->artisan('platform:samples')->expectsOutputToContain('here already')->assertSuccessful();
     expect(DB::table('listings')->count())->toBe($homes);
 
     // A deploy runs this each time. It adds nothing twice.
     $adverts = DB::table('adverts')->count();
     $this->artisan('platform:samples --update')->assertSuccessful();
-    expect(DB::table('adverts')->count())->toBe($adverts);
+    expect(DB::table('adverts')->count())->toBe($adverts)->and(DB::table('listings')->count())->toBe($homes);
+    // One home has the Basic package, and its card shows the bonus for the people who share.
+    $basic = DB::table('search_homes')->where('basic', true)->sole();
+    expect(json_decode($basic->card, true))->toMatchArray(['address' => '12 Basic Check Road, Geelong VIC 3220', 'small' => true, 'agent' => null, 'guide' => true])->and(json_decode($basic->card, true)['bonus'])->toBeGreaterThan(100);
 
     // A tester always finds one offer to change, also after the time of the first one is over.
     $open = fn () => Round::query()->where('status', 'open')->whereHas('offers', fn ($offer) => $offer->whereHas('user', fn ($user) => $user->where('email', 'buyer@sample.test')))->sole();
@@ -54,7 +57,7 @@ it('fills a test server once, and every login opens its first page', function ()
     }
 
     $this->get('/')->assertOk();
-    expect(DB::table('listing_media')->where('status', 'ready')->count())->toBe(44 * 6)->and(DB::table('adverts')->where('status', 'live')->distinct()->count(DB::raw("postcode || '-' || spot")))->toBe(5 * 6 + 20 * 6)->and(DB::table('agent_profiles')->whereNotNull('photo')->count())->toBe(6 + 8);
+    expect(DB::table('listing_media')->where('status', 'ready')->count())->toBe(45 * 6)->and(DB::table('adverts')->where('status', 'live')->distinct()->count(DB::raw("postcode || '-' || spot")))->toBe(5 * 6 + 20 * 6)->and(DB::table('agent_profiles')->whereNotNull('photo')->count())->toBe(6 + 8);
     // None of them can open HQ.
     expect(User::query()->where('is_staff', true)->count())->toBe(0);
 });
